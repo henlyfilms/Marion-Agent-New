@@ -284,6 +284,10 @@ export function parseCreateAgent(value: unknown): CreateAgentInput {
     if (!isProviderAccountId(value.providerAccountId)) throw new Error("Invalid provider account.");
     result.providerAccountId = value.providerAccountId;
   }
+  if (value.roleMode !== undefined) {
+    if (!isAgentRoleMode(value.roleMode)) throw new Error("Invalid role mode.");
+    result.roleMode = value.roleMode;
+  }
   return result;
 }
 

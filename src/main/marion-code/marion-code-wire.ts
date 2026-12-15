@@ -120,13 +120,21 @@ const TurnTokenUsage = Schema.Struct({
   costUsd: Schema.optionalKey(Schema.Number),
 });
 
+const RunAttempt = Schema.Struct({
+  id: Schema.String,
+  runId: Schema.String,
+});
+type MarionCodeRunAttempt = typeof RunAttempt.Type;
+
 const ProviderTurn = Schema.Struct({
   id: Schema.String,
+  runAttemptId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   status: Schema.String,
   model: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  tokenUsage: Schema.optionalKey(Schema.NullOr(ContextUsage)),
   turnTokenUsage: Schema.optionalKey(Schema.NullOr(TurnTokenUsage)),
 });
-type MarionCodeProviderTurn = typeof ProviderTurn.Type;
+export type MarionCodeProviderTurn = typeof ProviderTurn.Type;
 
 const Thread = Schema.Struct({
   id: Schema.String,
@@ -141,6 +149,7 @@ type MarionCodeThread = typeof Thread.Type;
 const Projection = Schema.Struct({
   thread: Thread,
   runs: Schema.Array(Schema.Unknown),
+  attempts: Schema.optionalKey(Schema.Array(Schema.Unknown)),
   messages: Schema.optionalKey(Schema.Array(Schema.Unknown)),
   turnItems: Schema.optionalKey(Schema.Array(Schema.Unknown)),
   runtimeRequests: Schema.optionalKey(Schema.Array(Schema.Unknown)),
@@ -224,6 +233,7 @@ const decodeMessage = Schema.decodeUnknownOption(Message);
 const decodeTurnItem = Schema.decodeUnknownOption(TurnItem);
 const decodeRuntimeRequest = Schema.decodeUnknownOption(RuntimeRequest);
 const decodeProviderThread = Schema.decodeUnknownOption(ProviderThread);
+const decodeRunAttempt = Schema.decodeUnknownOption(RunAttempt);
 const decodeProviderTurn = Schema.decodeUnknownOption(ProviderTurn);
 const decodeThread = Schema.decodeUnknownOption(Thread);
 const decodeProjection = Schema.decodeUnknownOption(Projection);
@@ -243,6 +253,7 @@ interface MarionCodeThreadSnapshot {
   sequence: number;
   thread: MarionCodeThread;
   runs: readonly MarionCodeRun[];
+  attempts: readonly MarionCodeRunAttempt[];
   messages: readonly MarionCodeMessage[];
   turnItems: readonly MarionCodeTurnItem[];
   runtimeRequests: readonly MarionCodeRuntimeRequest[];
@@ -271,6 +282,7 @@ function snapshotOf(sequence: number, projection: unknown): MarionCodeThreadSnap
     sequence,
     thread: decoded.thread,
     runs: decodeEach(decoded.runs, decodeRun),
+    attempts: decodeEach(decoded.attempts, decodeRunAttempt),
     messages: decodeEach(decoded.messages, decodeMessage),
     turnItems: decodeEach(decoded.turnItems, decodeTurnItem),
     runtimeRequests: decodeEach(decoded.runtimeRequests, decodeRuntimeRequest),

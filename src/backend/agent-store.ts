@@ -372,12 +372,14 @@ export class AgentStore {
       if (!isAvatarSeed(input.avatarSeed)) throw new Error("Invalid avatar seed.");
       if (input.avatarHue !== null && !isAvatarHue(input.avatarHue)) throw new Error("Invalid avatar hue.");
       if (input.avatarColor != null && !isAvatarColor(input.avatarColor)) throw new Error("Invalid avatar color.");
+      if (input.roleMode !== undefined && !isAgentRoleMode(input.roleMode)) throw new Error("Invalid role mode.");
       const record = this.#createRecord(`agent-${randomUUID()}`, name, "", description);
       record.avatarSeed = input.avatarSeed;
       record.avatarShape = input.avatarShape ?? agentAvatarShapeForId(input.avatarSeed);
       record.avatarStemColor = DEFAULT_AGENT_AVATAR_STEM_COLOR;
       record.avatarHue = input.avatarHue;
       applyAvatarColor(record, input.avatarHue, input.avatarColor);
+      if (input.roleMode !== undefined) record.roleMode = input.roleMode;
       if (profileOperationId) yield* this.#profileCreationRecovery.begin(record.id, profileOperationId);
       yield* storedIO(() => mkdir(record.workspacePath, { recursive: true, mode: 0o700 }));
       this.#state.agents.unshift(record);

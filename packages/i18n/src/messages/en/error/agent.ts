@@ -11,6 +11,10 @@ export const messages = defineMessages("error.agent", {
     "Marion Agent restarted before the Builder confirmed its result. Check for a running process and reconcile its changes before continuing.",
   "error.agent.coderProviderMissing":
     "{label} cannot run: the {command} command is not installed. Install it in Settings > Providers, then ask again.",
+  "error.agent.coderOllamaNeedsOpenCode":
+    "Ollama Builders run through OpenCode, and the opencode command is not installed. Install OpenCode in Settings > Providers, then ask again.",
+  "error.agent.coderOllamaUnreachable":
+    "Ollama Builders need the Ollama server, and it does not answer at {address}. Start Ollama, then ask again.",
   "error.agent.coderEngineOff":
     "{label} Builders use {engine}, and {engine} is off in Marion Agent. Turn on {engine} in Settings > Providers first.",
   "error.agent.coderStalled":

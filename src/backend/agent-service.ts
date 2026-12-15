@@ -6225,6 +6225,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
+  claudeSignInUsesSavedKey(): boolean {
+    return this.#providers.ownSignInUsesKey("claude");
+  }
+
+  builderAccount(
+    agentId: string,
+    provider: AgentProvider,
+  ): { readonly accountId: string; readonly environment: Readonly<Record<string, string>> } | null {
+    const agent = this.#store.get(agentId);
+    const accountId = agent?.provider === provider ? agent.providerAccountId : undefined;
+    if (!accountId || accountId === DEFAULT_PROVIDER_ACCOUNT_ID) return null;
+    return this.#providers.accountEnvironment(provider, accountId);
+  }
+
   liveVoiceAccount(): string | null {
     return this.#providers.liveVoiceAccount();
   }

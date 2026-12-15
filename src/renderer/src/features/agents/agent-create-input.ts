@@ -6,7 +6,7 @@ export type NewAgentDraft = Pick<
   FirstAgentDraft,
   "name" | "purpose" | "avatarSeed" | "avatarHue" | "avatarColor" | "avatarShape"
 > &
-  Partial<Pick<FirstAgentDraft, "provider" | "model" | "reasoningEffort" | "providerAccountId">>;
+  Partial<Pick<FirstAgentDraft, "provider" | "model" | "reasoningEffort" | "providerAccountId" | "roleMode">>;
 
 export function newAgentInput(
   draft: NewAgentDraft,
@@ -21,6 +21,7 @@ export function newAgentInput(
     avatarHue: draft.avatarHue,
     avatarColor: draft.avatarColor ?? null,
     ...(draft.avatarShape ? { avatarShape: draft.avatarShape } : {}),
+    ...(draft.roleMode ? { roleMode: draft.roleMode } : {}),
     ...(createModelSupported && !followsDefaults && draft.provider && draft.model
       ? {
           provider: draft.provider,

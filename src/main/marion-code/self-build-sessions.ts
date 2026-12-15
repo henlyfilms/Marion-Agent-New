@@ -8,10 +8,12 @@ import { Effect } from "effect";
 import { MARION_CODE_PROVIDERS } from "../../backend/agent/coder-relay-rules";
 import {
   SELF_BUILD_PROVIDERS,
+  type SelfBuildMove,
   type SelfBuildProvider,
   type SelfBuildSession,
   type SelfBuildSessionSink,
   type SelfBuildTranscriptMessage,
+  type SelfBuildTurn,
 } from "../../backend/agent/self-build-runs";
 import type { MarionCodeConnection } from "./marion-code-service";
 
@@ -29,10 +31,10 @@ const FINISHED_ATTEMPT_LIMIT = 20;
 const TITLE_LIMIT = 200;
 
 type RegistrationState = "running" | "finished";
-type RegistrationReply = "observed" | "pending" | "owned-elsewhere" | "dismissed";
+type RegistrationReply = "observed" | "pending" | "owned-elsewhere" | "dismissed" | "continued";
 
 interface Registration {
-  readonly session: SelfBuildSession;
+  session: SelfBuildSession;
   messages: readonly SelfBuildTranscriptMessage[];
   state: RegistrationState;
   attempts: number;
@@ -62,6 +64,7 @@ function decodeReply(value: unknown): RegistrationReply | null {
     case "pending":
     case "owned-elsewhere":
     case "dismissed":
+    case "continued":
       return value.status;
     default:
       return null;
@@ -72,6 +75,30 @@ function decodeMessage(value: unknown): SelfBuildTranscriptMessage | null {
   if (!isDynamicRecord(value) || !isString(value.text) || !isString(value.createdAt)) return null;
   if (value.role !== "user" && value.role !== "assistant") return null;
   return { role: value.role, text: value.text, createdAt: value.createdAt };
+}
+
+function decodeTurn(value: unknown): SelfBuildTurn | null {
+  if (
+    !isDynamicRecord(value) ||
+    !isString(value.agentId) ||
+    !isString(value.publicThreadId) ||
+    !isString(value.turnId) ||
+    !isString(value.startedAt)
+  )
+    return null;
+  return {
+    agentId: value.agentId,
+    publicThreadId: value.publicThreadId,
+    turnId: value.turnId,
+    startedAt: value.startedAt,
+  };
+}
+
+function turnMessages(
+  messages: readonly SelfBuildTranscriptMessage[],
+  turn: SelfBuildTurn,
+): SelfBuildTranscriptMessage[] {
+  return messages.filter((message) => message.createdAt >= turn.startedAt);
 }
 
 function decodeRegistration(value: unknown): Registration | null {
@@ -93,6 +120,7 @@ function decodeRegistration(value: unknown): Registration | null {
       runId: session.runId,
       provider,
       sessionId: session.sessionId,
+      turn: decodeTurn(session.turn),
       cwd: session.cwd,
       repository: session.repository,
       title: session.title,
@@ -124,6 +152,7 @@ export class SelfBuildSessions implements SelfBuildSessionSink {
   readonly #registrations = new Map<string, Registration>();
   readonly #heartbeats = new Map<string, ReturnType<typeof setInterval>>();
   readonly #lastSent = new Map<string, number>();
+  readonly #moveListeners: Array<(move: SelfBuildMove) => void> = [];
   #queue: Promise<void> = Promise.resolve();
   #failing = false;
   #disposed = false;
@@ -150,13 +179,15 @@ export class SelfBuildSessions implements SelfBuildSessionSink {
     return selfBuildThreadId(provider, sessionId);
   }
 
+  onMoved(listener: (move: SelfBuildMove) => void): void {
+    this.#moveListeners.push(listener);
+  }
+
   started(session: SelfBuildSession, messages: readonly SelfBuildTranscriptMessage[]): void {
     if (this.#disposed) return;
     this.#evict();
     this.#registrations.set(session.runId, { session, messages, state: "running", attempts: 0 });
-    const heartbeat = setInterval(() => this.#send(session.runId), this.#options.heartbeatMs ?? HEARTBEAT_MS);
-    heartbeat.unref?.();
-    this.#heartbeats.set(session.runId, heartbeat);
+    this.#keepSending(session.runId);
     this.#persist();
     this.#send(session.runId);
   }
@@ -164,22 +195,25 @@ export class SelfBuildSessions implements SelfBuildSessionSink {
   progress(runId: string, messages: readonly SelfBuildTranscriptMessage[]): void {
     const registration = this.#registrations.get(runId);
     if (registration?.state !== "running") return;
-    registration.messages = messages;
+    registration.messages = this.#own(registration, messages);
     if (Date.now() - (this.#lastSent.get(runId) ?? 0) >= PROGRESS_MIN_MS) this.#send(runId);
   }
 
   finished(runId: string, messages: readonly SelfBuildTranscriptMessage[]): void {
     const registration = this.#registrations.get(runId);
     if (!registration) return;
-    registration.messages = messages;
+    registration.messages = this.#own(registration, messages);
     registration.state = "finished";
-    this.#stopHeartbeat(runId);
+    this.#keepSending(runId);
     this.#persist();
     this.#send(runId);
   }
 
   ready(): void {
-    for (const runId of this.#registrations.keys()) this.#send(runId);
+    for (const runId of this.#registrations.keys()) {
+      this.#keepSending(runId);
+      this.#send(runId);
+    }
   }
 
   pending(): ReadonlyArray<{ readonly runId: string; readonly state: RegistrationState }> {
@@ -193,6 +227,54 @@ export class SelfBuildSessions implements SelfBuildSessionSink {
   dispose(): void {
     this.#disposed = true;
     for (const runId of [...this.#heartbeats.keys()]) this.#stopHeartbeat(runId);
+  }
+
+  #own(
+    registration: Registration,
+    messages: readonly SelfBuildTranscriptMessage[],
+  ): readonly SelfBuildTranscriptMessage[] {
+    const { turn } = registration.session;
+    return turn !== null && this.#movedSession(registration.session, turn) ? turnMessages(messages, turn) : messages;
+  }
+
+  #movedSession(session: SelfBuildSession, turn: SelfBuildTurn): boolean {
+    return session.sessionId.endsWith(`:${turn.turnId}`);
+  }
+
+  #move(runId: string, registration: Registration): void {
+    const { session } = registration;
+    const { turn } = session;
+    if (turn === null || this.#movedSession(session, turn)) {
+      logger.warn("Marion Code refused a self-build turn that cannot move to its own thread.", {
+        provider: session.provider,
+      });
+      this.#forget(runId);
+      this.#persist();
+      return;
+    }
+    const moved: SelfBuildSession = { ...session, sessionId: `${session.sessionId}:${turn.turnId}` };
+    registration.session = moved;
+    registration.messages = turnMessages(registration.messages, turn);
+    registration.attempts = 0;
+    this.#persist();
+    const move: SelfBuildMove = {
+      session: moved,
+      turn,
+      threadId: selfBuildThreadId(moved.provider, moved.sessionId),
+    };
+    if (this.#moveListeners.length === 0)
+      logger.warn("No work card follows a self-build turn that moved to its own thread.", {
+        provider: session.provider,
+      });
+    for (const listener of this.#moveListeners) listener(move);
+    this.#send(runId);
+  }
+
+  #keepSending(runId: string): void {
+    if (this.#disposed || this.#heartbeats.has(runId)) return;
+    const heartbeat = setInterval(() => this.#send(runId), this.#options.heartbeatMs ?? HEARTBEAT_MS);
+    heartbeat.unref?.();
+    this.#heartbeats.set(runId, heartbeat);
   }
 
   #stopHeartbeat(runId: string): void {
@@ -243,6 +325,10 @@ export class SelfBuildSessions implements SelfBuildSessionSink {
       this.#lastSent.set(runId, Date.now());
       const reply = await this.#post(connection, registration, state);
       if (this.#registrations.get(runId) !== registration) return;
+      if (reply === "continued") {
+        this.#move(runId, registration);
+        return;
+      }
       if (reply === "owned-elsewhere" || reply === "dismissed") {
         this.#forget(runId);
         this.#persist();
@@ -283,6 +369,7 @@ export class SelfBuildSessions implements SelfBuildSessionSink {
       ...(session.title.trim() ? { title: session.title.trim().slice(0, TITLE_LIMIT) } : {}),
       messages: registration.messages,
       state,
+      ...(session.turn === null ? {} : { turnStartedAt: session.turn.startedAt }),
     });
     try {
       const response = await this.#fetch(`${connection.baseUrl}${OBSERVED_SESSIONS_PATH}`, {

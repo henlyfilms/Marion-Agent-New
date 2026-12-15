@@ -11,6 +11,7 @@ import type {
   AgentModelId,
   AgentProviderId,
   AgentReasoningEffort,
+  AgentRoleMode,
   AgentStatus,
   AvatarColor,
   AvatarHue,
@@ -19,7 +20,7 @@ import type {
   CustomProviderSummary,
   ProviderRuntimeStatus,
 } from "@marion/contracts/ipc";
-import { BUILT_IN_REASONING_EFFORT, effortWithin } from "@marion/contracts/ipc";
+import { BUILT_IN_REASONING_EFFORT, DEFAULT_AGENT_ROLE_MODE, effortWithin } from "@marion/contracts/ipc";
 import type { AppTextKey, AppTranslate } from "@marion/i18n";
 import { Button, Field, Input, Textarea } from "@marion/ui";
 import type { ExpressionId } from "@norbert_bodziony/bloub";
@@ -35,6 +36,7 @@ import { ProviderModelPicker } from "../../components/ProviderModelPicker";
 import { currentText, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "./AgentAvatar";
+import { AgentRoleControl } from "./AgentRoleControl";
 import { avatarColorChoiceLabel } from "./avatar-hue-label";
 import { BERRY_SHAPE_LABEL_KEYS } from "./berry-shape-labels";
 import { InstructionsLimit, instructionsTooLong } from "./InstructionsLimit";
@@ -51,6 +53,7 @@ export interface FirstAgentDraft {
   model: AgentModelId;
   reasoningEffort?: AgentReasoningEffort | undefined;
   providerAccountId?: string | undefined;
+  roleMode?: AgentRoleMode | undefined;
 }
 
 export interface FirstAgentSuggestion {
@@ -544,6 +547,14 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
                 onValueChange={(purpose) => updateDraft({ purpose })}
               />
               <InstructionsLimit text={props.value.purpose} />
+            </Field>
+            <Field label={t("agentSettings.role.title")}>
+              <AgentRoleControl
+                value={props.value.roleMode ?? DEFAULT_AGENT_ROLE_MODE}
+                label={t("agentSettings.role.label")}
+                disabled={props.submitting}
+                onChange={(roleMode) => updateDraft({ roleMode })}
+              />
             </Field>
             <Show when={props.modelOptions}>
               {(options) => (

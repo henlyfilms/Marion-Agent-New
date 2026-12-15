@@ -31,6 +31,7 @@ import {
   isGroqVoiceModelId,
   isLocalVoiceModelId,
   isManagedToolRuntime,
+  isProviderEnvironmentProvider,
   isUpdateBusyPhase,
   LINUX_COMPUTER_IMAGE,
   LOCAL_OWNER_ID,
@@ -63,7 +64,12 @@ import {
 import { antigravityGeminiHome } from "../backend/acp-flavor-antigravity";
 import { toAgentRemovalFailed } from "../backend/agent/agent-removal";
 import { BUILDER_SKILLS_FOLDER } from "../backend/agent/builder-skills";
-import { BUILDER_PROVIDERS, builderEngineProviders, MARION_CODE_PROVIDERS } from "../backend/agent/coder-relay-rules";
+import {
+  BUILDER_PROVIDERS,
+  builderEngineProviders,
+  CODER_DEFAULTS,
+  MARION_CODE_PROVIDERS,
+} from "../backend/agent/coder-relay-rules";
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
@@ -270,12 +276,14 @@ import {
   showMainWindow,
 } from "./main-window";
 import { DATA_SKILL_SLUG, ManagedSkillService, SKILL_CREATOR_SKILL_SLUG } from "./managed-skill-service";
+import { BuilderProviderInstances, builderSavedKeyEnvironment } from "./marion-code/builder-provider-instances";
 import { BuilderThreadRuns } from "./marion-code/builder-thread-runs";
 import { MarionCodeClient } from "./marion-code/marion-code-client";
 import { removeStaleMarionCodeCookies } from "./marion-code/marion-code-cookies";
 import { spawnElectronMarionCodeServer } from "./marion-code/marion-code-electron-spawner";
 import { rememberMarionCodeOrigin } from "./marion-code/marion-code-origin";
 import { MarionCodeService, resolveMarionCodeServerEntry } from "./marion-code/marion-code-service";
+import { checkOllamaServer, ollamaServerAddress } from "./marion-code/ollama-server";
 import { SELF_BUILD_SESSIONS_FILE, SelfBuildSessions } from "./marion-code/self-build-sessions";
 import { MARION_IMPORT_LEDGER_FILE, MarionImportLedger } from "./marion-import/import-ledger";
 import { mappedColor, marionLedgerKey } from "./marion-import/import-plan";
@@ -1632,6 +1640,25 @@ export async function createApplicationServices({
     path: join(app.getPath("userData"), SELF_BUILD_SESSIONS_FILE),
   });
   await selfBuildSessions.load();
+  const builderProviderInstances = new BuilderProviderInstances(marionCodeClient, (agentId, provider) => {
+    const agentProvider = CODER_DEFAULTS[provider].agentProvider;
+    const account = service.builderAccount(agentId, agentProvider);
+    const variables = isProviderEnvironmentProvider(agentProvider)
+      ? providerEnvironmentSetting.resolve(agentProvider)
+      : {};
+    const savedKey = account
+      ? {}
+      : builderSavedKeyEnvironment(
+          provider,
+          providerCredentials.get(agentProvider),
+          variables,
+          service.claudeSignInUsesSavedKey(),
+        );
+    return {
+      accountId: account?.accountId ?? null,
+      environment: { ...account?.environment, ...savedKey, ...variables },
+    };
+  });
   const coderRelay = new CoderRelay({
     path: join(app.getPath("userData"), CODER_FOLDERS_FILE),
     threads: new BuilderThreadRuns(marionCodeClient),
@@ -1648,6 +1675,10 @@ export async function createApplicationServices({
           );
       }),
     commandAvailable: (command) => marionCodeForBuilders?.commandAvailable(command) ?? Effect.succeed(false),
+    ollamaServer: () =>
+      checkOllamaServer(ollamaServerAddress({ ...process.env, ...githubConnector.agentEnvironment() })),
+    providerInstance: (agentId, provider) => builderProviderInstances.instanceFor(agentId, provider),
+    compactionWindowTokens: () => claudeCompactWindow.get().tokens,
     offProviders: () => providerUse.off(),
     planUsage: (provider) =>
       service.getProviderAccountUsage().pipe(

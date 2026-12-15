@@ -249,6 +249,14 @@ interface MarionCodeMcpServer {
 export interface MarionCodeHostOptions {
   mcpServers?: Readonly<Record<string, MarionCodeMcpServer>>;
   additionalDirectories?: readonly string[];
+  compactionWindowTokens?: number;
+}
+
+export interface MarionCodeProviderInstance {
+  driver: string;
+  displayName: string;
+  enabled: true;
+  environment: readonly MarionCodeVariable[];
 }
 
 const HOST_MCP_SERVER_LIMIT = 32;
@@ -266,13 +274,14 @@ function mcpServerName(name: string, index: number): string {
   return `${accepted || "server"}-${index + 1}`;
 }
 
-function variables(values: Readonly<Record<string, string>>): MarionCodeVariable[] {
+export function marionCodeVariables(values: Readonly<Record<string, string>>): MarionCodeVariable[] {
   return Object.entries(values).map(([name, value]) => ({ name, value, sensitive: true }));
 }
 
 export function marionCodeHostOptions(
   mcpServers: Readonly<Record<string, ClaudeMcpServer>>,
   additionalDirectories: readonly string[],
+  compactionWindowTokens: number | null = null,
 ): MarionCodeHostOptions | undefined {
   const servers = Object.entries(mcpServers)
     .slice(0, HOST_MCP_SERVER_LIMIT)
@@ -287,16 +296,17 @@ export function marionCodeHostOptions(
                 ...(server.cwd
                   ? { command: "/bin/sh", args: ["-c", IN_FOLDER_SCRIPT, server.cwd, server.command, ...server.args] }
                   : { command: server.command, args: server.args }),
-                env: variables(server.env),
+                env: marionCodeVariables(server.env),
               }
-            : { type: "http", url: server.url, headers: variables(server.headers) },
+            : { type: "http", url: server.url, headers: marionCodeVariables(server.headers) },
       },
     ]);
   const directories = [...new Set(additionalDirectories)].slice(0, HOST_DIRECTORY_LIMIT);
-  if (servers.length === 0 && directories.length === 0) return undefined;
+  if (servers.length === 0 && directories.length === 0 && compactionWindowTokens === null) return undefined;
   return {
     ...(servers.length > 0 ? { mcpServers: Object.fromEntries(servers) } : {}),
     ...(directories.length > 0 ? { additionalDirectories: directories } : {}),
+    ...(compactionWindowTokens === null ? {} : { compactionWindowTokens }),
   };
 }
 
@@ -342,6 +352,7 @@ type HostCommand =
       modelSelection?: MarionCodeModelSelection;
     }
   | { type: "run.interrupt"; threadId: string; runId: string; reason: string }
+  | { type: "queued-run.cancel"; threadId: string; runId: string }
   | { type: "thread.stop"; threadId: string; reason: string }
   | { type: "thread.runtime-mode.set"; threadId: string; runtimeMode: MarionCodeRuntimeMode }
   | {
@@ -372,6 +383,7 @@ export interface MarionCodeThreads {
   launchThread(input: MarionCodeLaunchInput): Effect.Effect<MarionCodeLaunchResult, MarionCodeRequestFailed>;
   dispatchMessage(input: MarionCodeDispatchInput): Effect.Effect<void, MarionCodeRequestFailed>;
   interruptRun(threadId: string, runId: string, reason: string): Effect.Effect<void, MarionCodeRequestFailed>;
+  cancelQueuedRun(threadId: string, runId: string): Effect.Effect<void, MarionCodeRequestFailed>;
   stopThread(threadId: string, reason: string): Effect.Effect<void, MarionCodeRequestFailed>;
   setRuntimeMode(threadId: string, runtimeMode: MarionCodeRuntimeMode): Effect.Effect<void, MarionCodeRequestFailed>;
   respondToRequest(
@@ -418,6 +430,27 @@ export class MarionCodeClient implements MarionCodeThreads {
   setDefaultRuntimeMode(runtimeMode: MarionCodeRuntimeMode): Effect.Effect<void, MarionCodeRequestFailed> {
     return Effect.asVoid(
       this.#call("set the default access mode", "server.setHostDefaultRuntimeMode", { runtimeMode }),
+    );
+  }
+
+  upsertProviderInstance(
+    instanceId: string,
+    instance: MarionCodeProviderInstance,
+  ): Effect.Effect<void, MarionCodeRequestFailed> {
+    return Effect.asVoid(
+      this.#call("save the provider account", "server.updateSettings", {
+        patch: {},
+        providerInstanceMutation: { operation: "upsert", instanceId, instance },
+      }),
+    );
+  }
+
+  removeProviderInstance(instanceId: string): Effect.Effect<void, MarionCodeRequestFailed> {
+    return Effect.asVoid(
+      this.#call("remove the provider account", "server.updateSettings", {
+        patch: {},
+        providerInstanceMutation: { operation: "remove", instanceId },
+      }),
     );
   }
 
@@ -485,6 +518,10 @@ export class MarionCodeClient implements MarionCodeThreads {
 
   interruptRun(threadId: string, runId: string, reason: string): Effect.Effect<void, MarionCodeRequestFailed> {
     return this.#command("stop the run", { type: "run.interrupt", threadId, runId, reason });
+  }
+
+  cancelQueuedRun(threadId: string, runId: string): Effect.Effect<void, MarionCodeRequestFailed> {
+    return this.#command("cancel the queued run", { type: "queued-run.cancel", threadId, runId });
   }
 
   stopThread(threadId: string, reason: string): Effect.Effect<void, MarionCodeRequestFailed> {

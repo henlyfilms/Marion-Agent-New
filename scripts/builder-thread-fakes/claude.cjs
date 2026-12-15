@@ -6,7 +6,12 @@ const logPath = process.env.BUILDER_FAKE_LOG;
 const log = (entry) => {
   if (logPath) fs.appendFileSync(logPath, `${JSON.stringify({ fake: "claude", pid: process.pid, ...entry })}\n`);
 };
-log({ argv: args });
+const LOGGED_ENV = ["CLAUDE_CONFIG_DIR"];
+log({
+  argv: args,
+  env: Object.fromEntries(LOGGED_ENV.flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : []))),
+  apiKey: Boolean(process.env.ANTHROPIC_API_KEY),
+});
 if (args.includes("--version")) {
   process.stdout.write("2.1.337 (Claude Code)\n");
   process.exit(0);
@@ -46,7 +51,7 @@ function assistant(uuid, text, usage, extra) {
   );
 }
 
-function result(text, failed, usage, cost) {
+function result(text, failed, usage, cost, modelUsage) {
   write(
     frame({
       type: "result",
@@ -60,14 +65,73 @@ function result(text, failed, usage, cost) {
       num_turns: 1,
       total_cost_usd: cost,
       usage,
+      ...(modelUsage ? { modelUsage } : {}),
       permission_denials: [],
     }),
   );
 }
 
+function init() {
+  write(
+    frame({
+      type: "system",
+      subtype: "init",
+      uuid: randomUUID(),
+      cwd: process.cwd(),
+      model,
+      tools: ["Bash", "Read", "Edit", "Write"],
+      mcp_servers: [],
+      permissionMode: option("--permission-mode") ?? "default",
+      apiKeySource: "none",
+      claude_code_version: "2.1.337",
+      slash_commands: [],
+      output_style: "default",
+    }),
+  );
+}
+
+function toolUse(id, name, input) {
+  const uuid = randomUUID();
+  write(
+    frame({
+      type: "assistant",
+      uuid,
+      message: {
+        id: `msg_${uuid}`,
+        type: "message",
+        role: "assistant",
+        model,
+        content: [{ type: "tool_use", id, name, input }],
+        stop_reason: "tool_use",
+        usage: { input_tokens: 20, output_tokens: 6 },
+      },
+    }),
+  );
+}
+
+function toolResult(id, content, failed) {
+  write(
+    frame({
+      type: "user",
+      uuid: randomUUID(),
+      message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: failed }] },
+    }),
+  );
+}
+
+function showActivity() {
+  toolUse("toolu_command", "Bash", { command: "npm test", description: "Run the tests" });
+  toolResult("toolu_command", "Exit code 1\n1 test failed", true);
+  const path = require("node:path").join(process.cwd(), "notes.md");
+  fs.writeFileSync(path, "fixed\n");
+  toolUse("toolu_edit", "Write", { file_path: path, content: "fixed\n" });
+  toolResult("toolu_edit", `File created successfully at: ${path}`, false);
+}
+
 function turn(message) {
   const text = JSON.stringify(message.message);
   log({ prompt: text.slice(0, 600) });
+  init();
   const uuid = randomUUID();
   const limit = /FAKE:LIMIT:([^\s"\\]+)/u.exec(text)?.[1];
   if (limit) {
@@ -75,6 +139,13 @@ function turn(message) {
     const failure = "You hit your usage limit. Try again later.";
     assistant(uuid, failure, { input_tokens: 12, output_tokens: 4 }, { error: "rate_limit" });
     result(failure, true, { input_tokens: 12, output_tokens: 4 }, 0);
+    return;
+  }
+  if (text.includes("FAKE:ACTIVITY")) {
+    showActivity();
+    const usage = { input_tokens: 30, output_tokens: 9 };
+    assistant(randomUUID(), "Fixed the notes.", usage);
+    result("Fixed the notes.", false, usage, 0);
     return;
   }
   if (text.includes("FAKE:USAGE")) {
@@ -85,7 +156,18 @@ function turn(message) {
       output_tokens: 1_300,
     };
     assistant(uuid, "Claude done", usage);
-    result("Claude done", false, usage, 1.234);
+    result("Claude done", false, usage, 1.234, {
+      [model]: {
+        inputTokens: usage.input_tokens,
+        outputTokens: usage.output_tokens,
+        cacheReadInputTokens: usage.cache_read_input_tokens,
+        cacheCreationInputTokens: usage.cache_creation_input_tokens,
+        webSearchRequests: 0,
+        costUSD: 1.234,
+        contextWindow: 1_000_000,
+        maxOutputTokens: 64_000,
+      },
+    });
     return;
   }
   const usage = { input_tokens: 12, output_tokens: 4 };

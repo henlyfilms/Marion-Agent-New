@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { basename } from "node:path";
+import { basename, isAbsolute } from "node:path";
 import {
   type AgentProviderId,
   type AgentReasoningEffort,
@@ -17,6 +17,8 @@ import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { getArray, getRecord, getString } from "../protocol";
 import { projectRepositoryOfEdit } from "./reporter-build-guard";
+import { gitRepositoryState, type RepositoryReading, type RepositoryState } from "./repository-state";
+import { shellWorkFolders } from "./thread-file-history";
 import { type ToolUsage, toolUsage, toThreadItem } from "./thread-items";
 import {
   endWorkRun,
@@ -30,6 +32,11 @@ const logger = createMarionLogger("self-build-runs");
 
 export const SELF_BUILD_PROVIDERS = ["claude", "codex", "antigravity", "opencode", "ollama"] as const;
 export type SelfBuildProvider = (typeof SELF_BUILD_PROVIDERS)[number] & ConversationWorkRunProvider;
+
+const NATIVE_SESSION_PROVIDERS: ReadonlySet<SelfBuildProvider> = new Set(["claude", "codex"]);
+const SESSION_HISTORY_LIMIT = 50;
+const SHELL_TOOL_KINDS: ReadonlySet<string> = new Set(["execute"]);
+const WATCHED_REPOSITORY_LIMIT = 8;
 
 const CLAUDE_EDIT_TOOLS: ReadonlySet<string> = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const ACP_EDIT_KINDS: ReadonlySet<string> = new Set(["edit", "delete", "move"]);
@@ -60,10 +67,18 @@ export interface SelfBuildTranscriptMessage {
   readonly createdAt: string;
 }
 
+export interface SelfBuildTurn {
+  readonly agentId: string;
+  readonly publicThreadId: string;
+  readonly turnId: string;
+  readonly startedAt: string;
+}
+
 export interface SelfBuildSession {
   readonly runId: string;
   readonly provider: SelfBuildProvider;
   readonly sessionId: string;
+  readonly turn: SelfBuildTurn | null;
   readonly cwd: string;
   readonly repository: string;
   readonly title: string;
@@ -71,8 +86,15 @@ export interface SelfBuildSession {
   readonly effort: AgentReasoningEffort | null;
 }
 
+export interface SelfBuildMove {
+  readonly session: SelfBuildSession;
+  readonly turn: SelfBuildTurn;
+  readonly threadId: string;
+}
+
 export interface SelfBuildSessionSink {
   threadIdFor(provider: SelfBuildProvider, sessionId: string): string;
+  onMoved(listener: (move: SelfBuildMove) => void): void;
   started(session: SelfBuildSession, messages: readonly SelfBuildTranscriptMessage[]): void;
   progress(runId: string, messages: readonly SelfBuildTranscriptMessage[]): void;
   finished(runId: string, messages: readonly SelfBuildTranscriptMessage[]): void;
@@ -84,6 +106,7 @@ interface SelfBuildRunsOptions {
   agent(agentId: string): AgentSummary | undefined;
   redact(text: string): string;
   sessions: SelfBuildSessionSink | null;
+  repositoryState?: RepositoryState | undefined;
 }
 
 interface SeenItem {
@@ -98,13 +121,21 @@ interface TurnWatch {
   readonly cwd: string;
   readonly items: SeenItem[];
   readonly editPaths: Map<string, string[]>;
+  readonly baselines: Map<string, Promise<RepositoryReading | null>>;
+  readonly startedAtMs: number;
+  externalThreadId: string;
+  checks: number;
+  checked: Promise<void>;
+  endStatus: string | null;
 }
 
 interface SelfBuildRun {
   readonly agentId: string;
   readonly publicThreadId: string;
   readonly turnId: string;
-  readonly session: SelfBuildSession;
+  session: SelfBuildSession;
+  readonly historyKey: string | null;
+  earlier: readonly SelfBuildTranscriptMessage[];
   readonly userMessages: SelfBuildTranscriptMessage[];
   readonly activity: Map<string, ConversationWorkRunActivity>;
   readonly transcript: Map<string, { readonly message: SelfBuildTranscriptMessage; readonly tool: boolean }>;
@@ -114,6 +145,24 @@ interface SelfBuildRun {
 
 function selfBuildProvider(provider: AgentProviderId): SelfBuildProvider | null {
   return SELF_BUILD_PROVIDERS.find((candidate) => candidate === provider) ?? null;
+}
+
+function isShellItem(item: DynamicRecord): boolean {
+  if (item.type === "commandExecution") return true;
+  if (item.type !== "toolCall") return false;
+  const kind = getString(item, "toolKind");
+  return kind !== null ? SHELL_TOOL_KINDS.has(kind) : getString(item, "name") === "Bash";
+}
+
+function shellFolders(item: DynamicRecord): string[] {
+  if (item.type !== "toolCall") return shellWorkFolders({ ...item, status: "completed" });
+  const input = getRecord(item, "arguments") ?? getRecord(item, "input");
+  const command = getString(item, "command") ?? getString(input, "command") ?? "";
+  const cwd = getString(input, "cwd") ?? getString(input, "dir_path");
+  return [
+    ...shellWorkFolders({ type: "toolCall", name: "Bash", status: "completed", command }),
+    ...(cwd !== null && isAbsolute(cwd) ? [cwd] : []),
+  ];
 }
 
 function failed(item: DynamicRecord): boolean {
@@ -178,9 +227,40 @@ export class SelfBuildRuns {
   readonly #options: SelfBuildRunsOptions;
   readonly #watches = new Map<string, TurnWatch>();
   readonly #runs = new Map<string, SelfBuildRun>();
+  readonly #histories = new Map<string, readonly SelfBuildTranscriptMessage[]>();
+  readonly #repositoryState: RepositoryState;
 
   constructor(options: SelfBuildRunsOptions) {
     this.#options = options;
+    this.#repositoryState = options.repositoryState ?? gitRepositoryState;
+    options.sessions?.onMoved((move) => this.#moved(move));
+  }
+
+  #moved(move: SelfBuildMove): void {
+    const run = [...this.#runs.values()].find((candidate) => candidate.session.runId === move.session.runId);
+    if (run) {
+      run.session = move.session;
+      run.earlier = [];
+      this.#write(run, { ...run.card, marionCodeThreadId: move.threadId });
+      return;
+    }
+    try {
+      const card = this.#options.conversation
+        .ensureSnapshot(move.turn.agentId, move.turn.publicThreadId)
+        .messages.find((message) => message.workRun?.id === move.session.runId)?.workRun;
+      if (!card) {
+        logger.warn("The work card of a moved self-build session is gone.", { runId: move.session.runId });
+        return;
+      }
+      writeWorkRunCard(
+        this.#options.conversation,
+        this.#options.database,
+        { agentId: move.turn.agentId, threadId: move.turn.publicThreadId, turnId: move.turn.turnId },
+        { ...card, marionCodeThreadId: move.threadId },
+      );
+    } catch (error) {
+      logger.warn("Could not link a work card to its new Marion Code thread.", toLogValue(error));
+    }
   }
 
   observeItem(
@@ -197,11 +277,13 @@ export class SelfBuildRuns {
       this.#schedule(run);
       return;
     }
-    const watch = this.#watch(agentId, turnId);
+    const watch = this.#watch(agentId, externalThreadId, turnId);
     if (watch === null) return;
+    watch.externalThreadId = externalThreadId;
     const seen = { item, completed, at: new Date().toISOString() };
     watch.items.push(seen);
     if (watch.items.length > EARLY_ITEM_LIMIT) watch.items.shift();
+    if (isShellItem(item)) this.#followShell(watch, turnId, item, completed);
     const itemId = getString(item, "id") ?? "";
     const paths = [...selfBuildEditPaths(item, filePaths), ...(watch.editPaths.get(itemId) ?? [])];
     if (!completed) {
@@ -217,7 +299,9 @@ export class SelfBuildRuns {
   }
 
   endTurn(turnId: string, status: string): void {
-    this.#watches.delete(turnId);
+    const watch = this.#watches.get(turnId);
+    if (watch && watch.checks > 0) watch.endStatus = status;
+    else this.#watches.delete(turnId);
     const run = this.#runs.get(turnId);
     if (!run) return;
     this.#runs.delete(turnId);
@@ -228,10 +312,22 @@ export class SelfBuildRuns {
       error: null,
     });
     this.#write(run, ended);
-    this.#options.sessions?.finished(run.session.runId, this.#transcript(run));
+    const transcript = this.#transcript(run);
+    if (run.historyKey !== null) this.#remember(run.historyKey, transcript);
+    this.#options.sessions?.finished(run.session.runId, transcript);
   }
 
-  #watch(agentId: string, turnId: string): TurnWatch | null {
+  #remember(key: string, transcript: readonly SelfBuildTranscriptMessage[]): void {
+    this.#histories.delete(key);
+    this.#histories.set(key, transcript);
+    while (this.#histories.size > SESSION_HISTORY_LIMIT) {
+      const oldest = this.#histories.keys().next();
+      if (oldest.done === true) break;
+      this.#histories.delete(oldest.value);
+    }
+  }
+
+  #watch(agentId: string, externalThreadId: string, turnId: string): TurnWatch | null {
     const existing = this.#watches.get(turnId);
     if (existing) return existing;
     const agent = this.#options.agent(agentId);
@@ -244,9 +340,72 @@ export class SelfBuildRuns {
       cwd: agent.workspacePath,
       items: [],
       editPaths: new Map(),
+      baselines: new Map(),
+      startedAtMs: this.#turnStartedAt(agentId, externalThreadId, turnId),
+      externalThreadId: "",
+      checks: 0,
+      checked: Promise.resolve(),
+      endStatus: null,
     };
     this.#watches.set(turnId, watch);
+    for (const folder of agent.additionalFolders ?? []) this.#baseline(watch, folder);
     return watch;
+  }
+
+  #turnStartedAt(agentId: string, externalThreadId: string, turnId: string): number {
+    const publicThreadId = this.#options.conversation.publicThreadId(agentId, externalThreadId);
+    const requested = this.#userMessages(agentId, publicThreadId, turnId)
+      .map((message) => Date.parse(message.createdAt))
+      .filter((time) => !Number.isNaN(time));
+    return Math.min(Date.now(), ...requested);
+  }
+
+  #baseline(watch: TurnWatch, folder: string): string | null {
+    const repository = projectRepositoryOfEdit(watch.cwd, [folder]);
+    if (repository === null) return null;
+    if (!watch.baselines.has(repository) && watch.baselines.size < WATCHED_REPOSITORY_LIMIT)
+      watch.baselines.set(repository, this.#repositoryState(repository, null));
+    return watch.baselines.has(repository) ? repository : null;
+  }
+
+  #followShell(watch: TurnWatch, turnId: string, item: DynamicRecord, completed: boolean): void {
+    for (const folder of shellFolders(item)) this.#baseline(watch, folder);
+    if (!completed || watch.baselines.size === 0) return;
+    const repositories = [...watch.baselines.keys()];
+    watch.checks += 1;
+    watch.checked = watch.checked
+      .then(() => this.#changedRepository(watch, turnId, repositories))
+      .then(
+        (changed) => this.#shellChecked(watch, turnId, changed),
+        (error: unknown) => {
+          logger.warn("Could not compare a repository after a shell command.", toLogValue(error));
+          this.#shellChecked(watch, turnId, null);
+        },
+      );
+  }
+
+  async #changedRepository(watch: TurnWatch, turnId: string, repositories: readonly string[]): Promise<string | null> {
+    for (const repository of repositories) {
+      if (this.#watches.get(turnId) !== watch) return null;
+      const before = await watch.baselines.get(repository);
+      const after = await this.#repositoryState(repository, watch.startedAtMs);
+      if (after === null) continue;
+      if (after.changedSince || (before !== null && before !== undefined && after.digest !== before.digest))
+        return repository;
+    }
+    return null;
+  }
+
+  #shellChecked(watch: TurnWatch, turnId: string, repository: string | null): void {
+    watch.checks -= 1;
+    if (this.#watches.get(turnId) !== watch) return;
+    if (repository !== null && !this.#runs.has(turnId)) {
+      this.#watches.delete(turnId);
+      this.#start(watch, watch.externalThreadId, turnId, repository);
+      if (watch.endStatus !== null) this.endTurn(turnId, watch.endStatus);
+      return;
+    }
+    if (watch.endStatus !== null && watch.checks === 0) this.#watches.delete(turnId);
   }
 
   #start(watch: TurnWatch, externalThreadId: string, turnId: string, repository: string): void {
@@ -256,10 +415,23 @@ export class SelfBuildRuns {
     const opening = userMessages[0]?.text.split("\n").find((line) => line.trim() !== "") ?? "";
     const title = opening.trim() || basename(repository);
     const runId = randomUUID().replaceAll("-", "").slice(0, 16);
+    const native = NATIVE_SESSION_PROVIDERS.has(watch.provider);
+    const historyKey = native ? `${watch.provider}:${externalThreadId}` : null;
+    const startedAt = new Date().toISOString();
+    const firstRequest = userMessages.reduce<string | null>(
+      (earliest, message) => (earliest === null || message.createdAt < earliest ? message.createdAt : earliest),
+      null,
+    );
     const session: SelfBuildSession = {
       runId,
       provider: watch.provider,
-      sessionId: externalThreadId,
+      sessionId: native ? externalThreadId : `${externalThreadId}:${turnId}`,
+      turn: {
+        agentId: watch.agentId,
+        publicThreadId,
+        turnId,
+        startedAt: firstRequest !== null && firstRequest < startedAt ? firstRequest : startedAt,
+      },
       cwd: watch.cwd,
       repository,
       title: agent ? `${agent.name}: ${title}` : title,
@@ -282,13 +454,15 @@ export class SelfBuildRuns {
       publicThreadId,
       turnId,
       session,
+      historyKey,
+      earlier: historyKey === null ? [] : (this.#histories.get(historyKey) ?? []),
       userMessages,
       activity: new Map(),
       transcript: new Map(),
       card:
         sessions === null
           ? card
-          : { ...card, marionCodeThreadId: sessions.threadIdFor(watch.provider, externalThreadId) },
+          : { ...card, marionCodeThreadId: sessions.threadIdFor(watch.provider, session.sessionId) },
       timer: null,
     };
     for (const seen of watch.items) this.#note(run, seen);
@@ -346,7 +520,7 @@ export class SelfBuildRuns {
         };
       else assistant.push({ ...entry });
     }
-    return boundedTranscript([...run.userMessages, ...assistant.map((entry) => entry.message)]);
+    return boundedTranscript([...run.earlier, ...run.userMessages, ...assistant.map((entry) => entry.message)]);
   }
 
   #withActivity(run: SelfBuildRun, settled: boolean): ConversationWorkRun {

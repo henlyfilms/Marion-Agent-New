@@ -54,6 +54,10 @@ try {
     assert.equal(final.status, "completed");
     const shown = kinds(final.usage);
     assert.ok(shown.includes("command:done:Preparing workspace"), shown.join(" | "));
+    assert.ok(
+      shown.some((entry) => entry.startsWith("other:done:Read") && entry.includes("README.md")),
+      shown.join(" | "),
+    );
     assert.ok(shown.includes("note:done:OK from fake"), shown.join(" | "));
     assert.ok(
       shown.every((entry) => !entry.includes(":running:")),
@@ -75,6 +79,48 @@ try {
     const shown = kinds(final.usage);
     assert.ok(shown.includes("note:done:OK from fake Claude"), shown.join(" | "));
     return { shown };
+  });
+
+  await step("A Claude Builder shows a failed command, a file edit and its note on the card", async () => {
+    const claudeWork = harness.repository("claude-activity");
+    const { report: final } = await runBuilder(
+      relay,
+      harness.run(claudeWork, { provider: "claude", model: "claude-opus-5-5", prompt: "FAKE:ACTIVITY fix the notes" }),
+    );
+    assert.equal(final.status, "completed");
+    const shown = kinds(final.usage);
+    assert.ok(
+      shown.some((entry) => entry.startsWith("command:failed:") && entry.includes("npm test")),
+      shown.join(" | "),
+    );
+    assert.ok(
+      shown.some((entry) => entry.startsWith("edit:done:") && entry.includes("notes.md")),
+      shown.join(" | "),
+    );
+    assert.ok(shown.includes("note:done:Fixed the notes."), shown.join(" | "));
+    return { shown };
+  });
+
+  await step("A Codex Builder shows a failed command, a file edit, its note and its tokens on the card", async () => {
+    const codexWork = harness.repository("codex-activity");
+    const { report: final } = await runBuilder(
+      relay,
+      harness.run(codexWork, { provider: "codex", model: "gpt-6.2-sol", prompt: "FAKE:ACTIVITY fix the notes" }),
+    );
+    assert.equal(final.status, "completed");
+    const shown = kinds(final.usage);
+    assert.ok(
+      shown.some((entry) => entry.startsWith("command:failed:") && entry.includes("npm test")),
+      shown.join(" | "),
+    );
+    assert.ok(
+      shown.some((entry) => entry.startsWith("edit:done:") && entry.includes("notes.md")),
+      shown.join(" | "),
+    );
+    assert.ok(shown.includes("note:done:NOTED"), shown.join(" | "));
+    assert.ok((final.usage?.usage?.tokens.output ?? 0) > 0, JSON.stringify(final.usage?.usage));
+    assert.equal(final.usage?.context?.window, 272_000);
+    return { shown, tokens: final.usage?.usage?.tokens, context: final.usage?.context };
   });
 
   await step("Work shows live while the run works, and a stop settles it on the card", async () => {

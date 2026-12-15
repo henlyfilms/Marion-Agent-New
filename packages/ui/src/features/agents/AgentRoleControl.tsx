@@ -7,6 +7,7 @@ import { AGENT_ROLE_LABEL, AgentRoleGlyph } from "./AgentRoleBadge";
 export function AgentRoleControl(props: {
   value: AgentRoleMode;
   label: string;
+  disabled?: boolean | undefined;
   onChange: (mode: AgentRoleMode) => void;
 }) {
   const { t } = useText();
@@ -16,6 +17,7 @@ export function AgentRoleControl(props: {
       aria-label={props.label}
       orientation="horizontal"
       value={props.value}
+      disabled={props.disabled}
       onChange={(value) => {
         if (isAgentRoleMode(value) && value !== props.value) props.onChange(value);
       }}

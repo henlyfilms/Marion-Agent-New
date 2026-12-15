@@ -1,9 +1,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { Effect } from "effect";
+import { Effect, Option, Schema } from "effect";
 import type { CoderRecovery, CoderRunUsage } from "../src/backend/agent/personal-tools";
 import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
+import {
+  BuilderProviderInstances,
+  builderSavedKeyEnvironment,
+} from "../src/main/marion-code/builder-provider-instances";
 import { isTerminalRunStatus, type MarionCodeRun } from "../src/main/marion-code/marion-code-wire";
+import { checkOllamaServer, ollamaServerAddress } from "../src/main/marion-code/ollama-server";
 import { runBuilder, startBuilderThreadHarness, waitUntil } from "./builder-thread-fakes/harness";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/builder-marion-code-thread-e2e");
@@ -15,6 +20,10 @@ interface Step {
 }
 
 const steps: Step[] = [];
+
+const decodeClaudeSettings = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)) })),
+);
 
 async function step(name: string, body: () => Promise<string>): Promise<void> {
   try {
@@ -123,6 +132,73 @@ try {
     return `thread ${threadId}`;
   });
 
+  await step("A Claude Builder gets the compaction window and the bot's account", async () => {
+    const accountFolder = harness.repository("account-repo");
+    const configDirectory = join(harness.root, "claude-account-work");
+    mkdirSync(configDirectory, { recursive: true });
+    const instances = new BuilderProviderInstances(harness.client, () => ({
+      accountId: "work",
+      environment: { CLAUDE_CONFIG_DIR: configDirectory },
+    }));
+    const accountRelay = harness.relay({
+      providerInstance: (agentId, provider) => instances.instanceFor(agentId, provider),
+      compactionWindowTokens: () => 300_000,
+    });
+    await Effect.runPromise(accountRelay.load());
+    const before = harness.fakeLog().length;
+    const { report } = await runBuilder(
+      accountRelay,
+      harness.run(accountFolder, { provider: "claude", model: "claude-opus-5-5" }),
+    );
+    expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+    const session = harness
+      .fakeLog()
+      .slice(before)
+      .findLast((entry) => entry.fake === "claude" && entry.argv?.includes("--input-format"));
+    const argv = session?.argv ?? [];
+    const settingsText = argv[argv.indexOf("--settings") + 1] ?? "{}";
+    const window = Option.getOrUndefined(decodeClaudeSettings(settingsText))?.env?.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+    expect(
+      session?.env?.CLAUDE_CONFIG_DIR === configDirectory,
+      `The Claude session used ${session?.env?.CLAUDE_CONFIG_DIR}.`,
+    );
+    expect(window === "300000", `The compaction window was ${window}.`);
+    return `account folder ${session?.env?.CLAUDE_CONFIG_DIR}, compaction window ${window}`;
+  });
+
+  await step("A Claude Builder gets the saved key only while the Claude CLI is signed out", async () => {
+    const keyFolder = harness.repository("saved-key-repo");
+    let signedOut = true;
+    const instances = new BuilderProviderInstances(harness.client, (_agentId, provider) => ({
+      accountId: null,
+      environment: builderSavedKeyEnvironment(provider, "sk-ant-e2e-saved", {}, signedOut),
+    }));
+    const keyRelay = harness.relay({
+      providerInstance: (agentId, provider) => instances.instanceFor(agentId, provider),
+    });
+    await Effect.runPromise(keyRelay.load());
+    const usedKey = async (newSession: boolean) => {
+      const before = harness.fakeLog().length;
+      const { report } = await runBuilder(
+        keyRelay,
+        harness.run(keyFolder, { provider: "claude", model: "claude-opus-5-5", newSession }),
+      );
+      expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+      const session = harness
+        .fakeLog()
+        .slice(before)
+        .findLast((entry) => entry.fake === "claude" && entry.argv?.includes("--input-format"));
+      expect(session !== undefined, "No Claude session started.");
+      return session?.apiKey === true;
+    };
+    const whileSignedOut = await usedKey(true);
+    expect(whileSignedOut, "The Claude process had no saved key while the CLI was signed out.");
+    signedOut = false;
+    const whileSignedIn = await usedKey(true);
+    expect(!whileSignedIn, "The Claude process had the saved key while the CLI was signed in.");
+    return "key only while signed out";
+  });
+
   await step("A steer from a second Marion Code client reaches the host run", async () => {
     const steerFolder = harness.repository("steer-repo");
     let threadId = "";
@@ -187,6 +263,55 @@ try {
     return `worked in ${opened?.cwd}`;
   });
 
+  await step("Parallel worktree runs get their own threads and a follow-up continues the newest finished", async () => {
+    const parallelFolder = harness.repository("parallel-tree-repo");
+    const before = harness.fakeLog().length;
+    const threads = { a: "", b: "" };
+    const start = (hold: "a" | "b") =>
+      runBuilder(
+        relay,
+        harness.run(parallelFolder, { worktree: true, prompt: `FAKE:HOLD:tree-${hold} work on part ${hold}` }),
+        90_000,
+        (usage) => {
+          threads[hold] = usage.marionCodeThreadId ?? threads[hold];
+        },
+      );
+    const first = start("a");
+    await waitUntil(() => threads.a !== "", 30_000, "the first worktree thread");
+    const second = start("b");
+    await waitUntil(() => threads.b !== "", 30_000, "the second worktree thread");
+    expect(threads.a !== threads.b, `Both runs used thread ${threads.a}.`);
+    harness.release("tree-b");
+    const secondReport = (await second).report;
+    harness.release("tree-a");
+    const firstReport = (await first).report;
+    expect(firstReport.status === "completed", `first ${firstReport.status}: ${firstReport.error}`);
+    expect(secondReport.status === "completed", `second ${secondReport.status}: ${secondReport.error}`);
+    const folders = [
+      ...new Set(
+        harness
+          .fakeLog()
+          .slice(before)
+          .flatMap((entry) => (entry.method === "session/new" && entry.cwd ? [entry.cwd] : [])),
+      ),
+    ];
+    expect(folders.length === 2, `The runs worked in ${folders.join(", ")}.`);
+    expect(!folders.includes(parallelFolder), "A worktree run worked in the folder itself.");
+    expect(
+      relay.threadFor("agent-1", "antigravity", parallelFolder, true) === threads.a,
+      "The index does not hold the newest finished thread.",
+    );
+    const followUp = await runBuilder(relay, harness.run(parallelFolder, { worktree: true }));
+    expect(followUp.report.status === "completed", `follow-up ${followUp.report.status}: ${followUp.report.error}`);
+    expect(
+      followUp.report.usage?.marionCodeThreadId === threads.a,
+      `The follow-up used ${followUp.report.usage?.marionCodeThreadId}, not ${threads.a}.`,
+    );
+    const runs = await threadRuns(threads.a);
+    expect(runs.length === 2, `The continued thread has ${runs.length} runs.`);
+    return `threads ${threads.a} and ${threads.b} in ${folders.join(" and ")}; follow-up continued ${threads.a}`;
+  });
+
   await step("A Codex run works in a thread and edits its folder", async () => {
     const codexFolder = harness.repository("codex-repo");
     const output = join(codexFolder, "codex.txt");
@@ -230,9 +355,28 @@ try {
     await Effect.runPromise(harness.client.setProviderEnabled("antigravity", true));
     const accepted = await runBuilder(relay, harness.run(offFolder, { newSession: true }));
     expect(accepted.report.status === "completed", `status ${accepted.report.status}: ${accepted.report.error}`);
-    await Effect.runPromise(harness.client.setDefaultRuntimeMode("full-access"));
-    await Effect.runPromise(harness.client.setDefaultRuntimeMode("auto"));
     return `refused with "${refused.report.error}", then ran`;
+  });
+
+  await step("Full access runs a request for the owner without a wait", async () => {
+    const fullFolder = harness.repository("full-access-repo");
+    const fullRelay = harness.relay({ fullAccess: () => true });
+    await Effect.runPromise(fullRelay.load());
+    await Effect.runPromise(harness.client.setDefaultRuntimeMode("full-access"));
+    try {
+      const { report, progress } = await runBuilder(
+        fullRelay,
+        harness.run(fullFolder, { prompt: "FAKE:ASK remove the build" }),
+      );
+      expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+      expect(report.text.includes("asked:"), `text ${report.text}`);
+      const waited = progress.find((usage) => typeof usage.waitingForOwner === "string");
+      expect(waited === undefined, `The card waited for the owner: ${waited?.waitingForOwner}`);
+      const permission = harness.fakeLog().findLast((entry) => entry.permission !== undefined)?.permission;
+      return `answered without the owner: ${JSON.stringify(permission)}`;
+    } finally {
+      await Effect.runPromise(harness.client.setDefaultRuntimeMode("auto"));
+    }
   });
 
   await step("A long silent command is not a stall", async () => {
@@ -360,6 +504,26 @@ try {
     expect(message.includes("opencode") && message.includes("not installed"), `message ${message}`);
     await waitUntil(() => relay.running().length === 0, 5_000, "the end of all runs");
     return message;
+  });
+
+  await step("An Ollama Builder names OpenCode or the Ollama server when one is missing", async () => {
+    const ollamaRun = () => harness.run(folder, { provider: "ollama", model: "default" });
+    const failure = async (target: typeof relay) => {
+      const outcome = await Effect.runPromise(Effect.result(target.start(ollamaRun(), () => undefined)));
+      expect(outcome._tag === "Failure", "The Ollama run started.");
+      return outcome._tag === "Failure" ? String(outcome.failure.cause) : "";
+    };
+    const noOpenCode = await failure(relay);
+    expect(noOpenCode.includes("OpenCode") && noOpenCode.includes("opencode"), `message ${noOpenCode}`);
+    const address = ollamaServerAddress({ OLLAMA_HOST: "127.0.0.1:9" });
+    const serverRelay = harness.relay({
+      commandAvailable: () => Effect.succeed(true),
+      ollamaServer: () => checkOllamaServer(address, 2_000),
+    });
+    await Effect.runPromise(serverRelay.load());
+    const noServer = await failure(serverRelay);
+    expect(noServer.includes("Ollama server") && noServer.includes(address), `message ${noServer}`);
+    return `${noOpenCode} / ${noServer}`;
   });
 
   await step("No process named gemini was spawned", async () => {

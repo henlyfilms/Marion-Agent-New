@@ -187,7 +187,6 @@ export const messages = defineMessages("composer", {
   "composer.error.changeEffort": "Could not change effort. Try again.",
   "composer.error.changeFastMode": "Could not change fast mode. Try again.",
   "composer.error.changeBuilderLocation": "Could not change the Builder location. Try again.",
-  "composer.error.changeRoleMode": "Could not change the role. Try again.",
   "composer.fastMode.confirmTitle": "Turn on fast mode?",
   "composer.fastMode.confirmDescription":
     "Claude answers faster, but each token costs more. With a Claude subscription, fast mode always uses usage credits, also when your plan has usage left.",

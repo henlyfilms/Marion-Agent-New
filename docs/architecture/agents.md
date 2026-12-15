@@ -819,6 +819,23 @@ The channel threads of the agent (`ChannelStore.contextThreadsForAgent`) are ret
 work steps are saved. A channel turn also carries its own self-contained context packet. The
 instance transfer file keeps `taskLimit`, and its server preferences keep the host turn limits.
 
+## Builder bot turns
+
+A Builder or Builder-Reporter bot can change a project in its own turn, without a Builder run.
+`SelfBuildRuns` (`src/backend/agent/self-build-runs.ts`) watches the items of that turn. The turn
+becomes a Work Card and a writable Marion Code thread when it edits a project file, or when a
+finished shell command changes a project repository. For a shell command, the host reads the git
+HEAD, the status and the file times of the changed paths (`src/backend/agent/repository-state.ts`,
+3 s limit). It reads them at the start of the turn for the folders of the bot, and at the start of
+the command for other repositories. After the command, a different state, a new HEAD log entry or a
+changed path with a file time after the start of the turn starts the card. A Reporter bot never
+gets a card. `SelfBuildSessions` (`src/main/marion-code/self-build-sessions.ts`) sends the turn to
+Marion Code. A Claude or Codex session keeps one thread for all its turns. Other providers get one
+thread for each turn. When the owner continued the thread in Marion Code, Marion Code answers
+`continued` for a later turn of the bot and does not write it there. The host then sends that turn
+as a new thread with only its own messages, and links the Work Card to the new thread. This also
+occurs for a turn that waited in the queue file while the app restarted.
+
 ## Deleted chat messages
 
 `AgentService.deleteConversationMessage` (`src/backend/agent/message-deletion.ts`) deletes one shown

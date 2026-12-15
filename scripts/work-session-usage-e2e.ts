@@ -74,6 +74,12 @@ async function relayChecks(harness: BuilderThreadHarness): Promise<{ report: Cod
     output: 1_300,
     reasoning: 0,
   });
+  equal("relay: final report carries the reported cost", report.usage?.usage?.costUsd, 1.234);
+  equal("relay: main session and no subagent", report.usage?.usage?.sessions, 1);
+  equal("relay: context of the turn in the reported 1M window", report.usage?.context, {
+    used: 105_315,
+    window: 1_000_000,
+  });
   check(
     "relay: ring from cost-weighted tokens",
     report.usage?.usage?.taskBasis === "tokens" && (report.usage.usage.taskPercent ?? 0) > 0,

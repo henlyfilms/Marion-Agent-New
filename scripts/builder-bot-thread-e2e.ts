@@ -47,6 +47,7 @@ const { MarionCodeService, nodeMarionCodeSpawner } = await import("../src/main/m
 const { SelfBuildSessions } = await import("../src/main/marion-code/self-build-sessions");
 
 const EDIT_PATTERN = '/EDIT:([^\\s"\\\\]+)/u';
+const SHELL_PATTERN = '/SHELL:([^\\s"\\\\]+)/u';
 const HOLD_RELEASE = JSON.stringify(releaseFile);
 
 const FAKE_CLAUDE = `#!${process.execPath}
@@ -201,6 +202,15 @@ function handle(message) {
   if (message.method === "session/resume" || message.method === "session/load") return write({ id: message.id, result: { sessionId: params.sessionId, models } });
   if (message.method === "session/prompt") {
     const text = (params.prompt ?? []).map((block) => block.text ?? "").join("");
+    const shell = ${SHELL_PATTERN}.exec(text)?.[1];
+    if (shell) {
+      const toolCallId = "shell-" + Date.now();
+      const command = "cd " + shell + " && printf 'shell change' > src/app.txt";
+      update(params.sessionId, { sessionUpdate: "tool_call", toolCallId, title: command, kind: "execute", status: "in_progress", rawInput: { command } });
+      fs.writeFileSync(shell + "/src/app.txt", "shell change");
+      update(params.sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed", rawOutput: { exitCode: 0 } });
+      return finish(message, params.sessionId, "I ran the command.");
+    }
     const edit = ${EDIT_PATTERN}.exec(text)?.[1];
     if (!edit) return finish(message, params.sessionId, "Hello.");
     const toolCallId = "edit-" + Date.now();
@@ -243,6 +253,7 @@ const shim = (command: string, body: string) => {
 const fakeLog = join(root, "marion-code-fakes.jsonl");
 shim("agy", `BUILDER_FAKE_LOG="${fakeLog}" exec "${process.execPath}" "${join(FAKES, "agy.ts")}" "$@"`);
 shim("claude", `BUILDER_FAKE_LOG="${fakeLog}" exec "${node}" "${join(FAKES, "claude.cjs")}" "$@"`);
+shim("codex", `BUILDER_FAKE_LOG="${fakeLog}" exec "${process.execPath}" "${join(FAKES, "codex.ts")}" "$@"`);
 shim("gemini", "exit 1");
 const searchPath = [bin, dirname(node), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":");
 const serverEntry = [
@@ -262,6 +273,10 @@ const makeServer = () =>
     serverEntryPath: serverEntry,
     spawner: nodeMarionCodeSpawner(node, { HOME: home }),
     launchPath: async () => searchPath,
+    providerExecutable: (runtime) => {
+      const command = join(bin, runtime === "antigravity" ? "agy" : runtime);
+      return existsSync(command) ? command : null;
+    },
     workingDirectory: root,
     readinessTimeoutMs: 60_000,
     changed: (status) => {
@@ -381,7 +396,9 @@ const MODELS: Readonly<Record<string, string>> = {
   antigravity: "gemini-4-neon",
 };
 
-function openService(withSessions: boolean) {
+const OWNER_REPLIES: Readonly<Record<string, string>> = { claude: "OK from fake Claude", codex: "NOTED" };
+
+function openService(selfBuildSessions: InstanceType<typeof SelfBuildSessions> | null) {
   const database = new MarionDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -393,7 +410,7 @@ function openService(withSessions: boolean) {
     offProviders: AGENT_PROVIDERS.filter((provider) => !BOT_PROVIDERS.includes(provider)),
     busyMessageMode: () => "queue",
     clientFactory: clientFor,
-    selfBuildSessions: withSessions ? sessions : null,
+    selfBuildSessions,
   });
   return { database, store, agents };
 }
@@ -431,11 +448,19 @@ interface CaseReport {
   threadInServer?: boolean;
   transcriptHasRequest?: boolean;
   ownerReply?: string | null;
+  secondThreadId?: string;
+  firstTranscriptKept?: boolean;
+  secondTranscriptHasRequest?: boolean;
+  afterOwnerThreadId?: string;
+  afterOwnerTranscript?: boolean;
   transcriptItems?: string[];
 }
 const report: {
   cases: CaseReport[];
   reporterCards?: number;
+  shellCard?: { status: string; threadId: string | null };
+  queuedConversation?: string[];
+  queuedAfterRestart?: { ownedThread: string; queuedThread: string; queuedTranscript: boolean };
   chatOnlyCards?: number;
   workspaceEditCards?: number;
   serverOff?: { pendingBeforeStart: number; threadAfterStart: boolean; cardStatus: string };
@@ -444,7 +469,9 @@ const report: {
   error?: string;
 } = { cases: [], passed: false };
 
-const main = openService(true);
+const main = openService(sessions);
+const extraServices: ReturnType<typeof openService>[] = [];
+let reloaded: InstanceType<typeof SelfBuildSessions> | null = null;
 const { agents } = main;
 const idle = (service: typeof agents, agentId: string) =>
   service
@@ -472,6 +499,12 @@ const createBot = async (provider: AgentProviderId, name: string) => {
 const say = async (agentId: string, text: string) => {
   await runCauseEffect(agents.sendMessage({ agentId, text }));
   await waitFor(`the message "${text.slice(0, 40)}" to settle`, () => idle(agents, agentId));
+};
+const threadMessages = async (threadId: string): Promise<string[]> => {
+  const items = await Effect.runPromise(client().transcript(threadId));
+  return items.flatMap((item) =>
+    item.type === "user_message" || item.type === "assistant_message" ? [`${item.type}: ${item.text ?? ""}`] : [],
+  );
 };
 const transcriptText = async (threadId: string): Promise<string> => {
   const items = await Effect.runPromise(client().transcript(threadId));
@@ -505,22 +538,28 @@ try {
     entry.transcriptHasRequest = await waitFor(`the ${provider} transcript`, async () =>
       (await transcriptText(threadId)).includes("Fix the app"),
     );
-    if (provider !== "codex") {
-      await Effect.runPromise(
-        client().dispatchMessage({
-          threadId,
-          messageId: randomUUID(),
-          text: "Owner follow-up from Marion Code.",
-          dispatchMode: { type: "start_immediately" },
-          sender: "owner",
-        }),
+    await say(bot.id, `Fix it again EDIT:${join(repo, "src", "app.txt")}`);
+    const next = await waitFor(`the second ${provider} card to settle`, async () =>
+      (await cards(agents, bot.id)).find((run) => run.id !== card.id && run.status !== "running"),
+    );
+    assert.equal(next.status, "completed", `The second ${provider} card ends as completed.`);
+    await sessions.idle();
+    const nextThread = next.marionCodeThreadId ?? "";
+    entry.secondThreadId = nextThread;
+    if (provider === "antigravity") {
+      assert.notEqual(nextThread, threadId, "A second Antigravity turn gets its own thread.");
+      entry.firstTranscriptKept = await waitFor("the first Antigravity transcript to stay", async () =>
+        (await transcriptText(threadId)).includes("Fix the app"),
       );
-      const expected = provider === "claude" ? "OK from fake Claude" : "OK from fake";
-      entry.ownerReply = await waitFor(
-        `the ${provider} reply to the owner`,
-        async () => ((await transcriptText(threadId)).includes(expected) ? expected : null),
-        90_000,
-      ).catch(async (error: unknown) => {
+      entry.secondTranscriptHasRequest = await waitFor("the second Antigravity transcript", async () =>
+        (await transcriptText(nextThread)).includes("Fix it again"),
+      );
+    } else {
+      assert.equal(nextThread, threadId, `A second ${provider} turn stays in the same thread.`);
+      entry.secondTranscriptHasRequest = await waitFor(`the second ${provider} turn in the transcript`, async () => {
+        const text = await transcriptText(threadId);
+        return text.includes("Fix the app") && text.includes("Fix it again");
+      }).catch(async (error: unknown) => {
         const items = await Effect.runPromise(client().transcript(threadId));
         entry.transcriptItems = items.map((item) =>
           [item.type, item.status ?? "", item.text ?? item.message ?? item.failure?.message ?? ""]
@@ -530,7 +569,65 @@ try {
         throw error;
       });
     }
+    await Effect.runPromise(
+      client().dispatchMessage({
+        threadId,
+        messageId: randomUUID(),
+        text: "Owner follow-up from Marion Code.",
+        dispatchMode: { type: "start_immediately" },
+        sender: "owner",
+      }),
+    );
+    const expected = OWNER_REPLIES[provider] ?? "OK from fake";
+    entry.ownerReply = await waitFor(
+      `the ${provider} reply to the owner`,
+      async () => ((await transcriptText(threadId)).includes(expected) ? expected : null),
+      90_000,
+    ).catch(async (error: unknown) => {
+      const items = await Effect.runPromise(client().transcript(threadId));
+      entry.transcriptItems = items.map((item) =>
+        [item.type, item.status ?? "", item.text ?? item.message ?? item.failure?.message ?? ""]
+          .join(" | ")
+          .slice(0, 300),
+      );
+      throw error;
+    });
+    const ownerThread = await threadMessages(threadId);
+    await say(bot.id, `Fix it once more EDIT:${join(repo, "src", "app.txt")}`);
+    const third = await waitFor(`the ${provider} card after the owner continued to link its own thread`, async () => {
+      await sessions.idle();
+      return (await cards(agents, bot.id)).find(
+        (run) =>
+          run.id !== card.id &&
+          run.id !== next.id &&
+          run.status !== "running" &&
+          run.marionCodeThreadId !== undefined &&
+          run.marionCodeThreadId !== threadId,
+      );
+    });
+    const thirdThread = third.marionCodeThreadId ?? "";
+    entry.afterOwnerThreadId = thirdThread;
+    assert.equal(third.status, "completed", `The ${provider} turn after the owner continued ends as completed.`);
+    entry.afterOwnerTranscript = await waitFor(`the ${provider} turn after the owner in its own thread`, async () => {
+      const text = await transcriptText(thirdThread);
+      return text.includes("Fix it once more") && !text.includes("Fix the app");
+    });
+    assert.deepEqual(
+      await threadMessages(threadId),
+      ownerThread,
+      `The ${provider} thread that the owner continued does not change.`,
+    );
   }
+
+  const shellRepo = repository("repo-shell");
+  const shellBot = await createBot("antigravity", "shell builder");
+  await say(shellBot.id, `Change it with a command SHELL:${shellRepo}`);
+  const shellCard = await waitFor("the shell card to settle", async () =>
+    (await cards(agents, shellBot.id)).find((run) => run.folder === shellRepo && run.status !== "running"),
+  );
+  report.shellCard = { status: shellCard.status, threadId: shellCard.marionCodeThreadId ?? null };
+  assert.equal(shellCard.status, "completed", "A shell change in a project makes a completed card.");
+  assert.ok(shellCard.marionCodeThreadId, "The shell card names its Marion Code thread.");
 
   const reporterRepo = repository("repo-reporter");
   const reporter = await createBot("antigravity", "reporter bot");
@@ -572,6 +669,80 @@ try {
   });
   report.serverOff = { pendingBeforeStart, threadAfterStart, cardStatus: offCard.status };
 
+  const queuedRepo = repository("repo-queued-continued");
+  const queuedBot = await createBot("claude", "queued claude builder");
+  await say(queuedBot.id, `Fix the app EDIT:${join(queuedRepo, "src", "app.txt")}`);
+  const queuedFirst = await waitFor("the first queued-case card", async () =>
+    (await cards(agents, queuedBot.id)).find((run) => run.status !== "running"),
+  ).catch(async (error: unknown) => {
+    const conversation = await runCauseEffect(agents.readConversation(queuedBot.id));
+    report.queuedConversation = conversation.messages.map(
+      (message) => `${message.author}:${message.status}:${message.text.slice(0, 200)}`,
+    );
+    throw error;
+  });
+  const ownedThread = queuedFirst.marionCodeThreadId ?? "";
+  await sessions.idle();
+  await waitFor("the queued-case thread in Marion Code", () => Effect.runPromise(client().threadExists(ownedThread)));
+  await Effect.runPromise(
+    client().dispatchMessage({
+      threadId: ownedThread,
+      messageId: randomUUID(),
+      text: "Owner follow-up before the restart.",
+      dispatchMode: { type: "start_immediately" },
+      sender: "owner",
+    }),
+  );
+  await waitFor(
+    "the owner reply before the restart",
+    async () => (await transcriptText(ownedThread)).includes("OK from fake Claude"),
+    90_000,
+  );
+  const ownedBefore = await threadMessages(ownedThread);
+  for (const open of clients) open.dispose();
+  clients.length = 0;
+  await Effect.runPromise(current.dispose());
+  current = makeServer();
+  servers.push(current);
+  await say(queuedBot.id, `Fix it after the owner EDIT:${join(queuedRepo, "src", "app.txt")}`);
+  const queuedCard = await waitFor("the queued card", async () =>
+    (await cards(agents, queuedBot.id)).find((run) => run.id !== queuedFirst.id && run.status !== "running"),
+  );
+  await sessions.idle();
+  assert.ok(
+    sessions.pending().some((entry) => entry.runId === queuedCard.id),
+    "The turn waits in the queue file while Marion Code is off.",
+  );
+  sessions.dispose();
+  const restartedSessions = new SelfBuildSessions({
+    connection: () => current.connection(),
+    path: join(userData, "self-build-sessions.json"),
+    heartbeatMs: 1_000,
+  });
+  await restartedSessions.load();
+  reloaded = restartedSessions;
+  const third = openService(restartedSessions);
+  extraServices.push(third);
+  await runCauseEffect(third.agents.initialize());
+  const queuedStatus = await Effect.runPromise(current.ensureStarted());
+  assert.equal(queuedStatus.state, "ready");
+  restartedSessions.ready();
+  const linked = await waitFor("the queued card to link its own thread after the restart", async () => {
+    await restartedSessions.idle();
+    const card = (await cards(third.agents, queuedBot.id)).find((run) => run.id === queuedCard.id);
+    return card?.marionCodeThreadId !== undefined && card.marionCodeThreadId !== ownedThread ? card : null;
+  });
+  const queuedThread = linked.marionCodeThreadId ?? "";
+  await waitFor("the queued thread in Marion Code", () => Effect.runPromise(client().threadExists(queuedThread)));
+  report.queuedAfterRestart = {
+    ownedThread,
+    queuedThread,
+    queuedTranscript: await waitFor("the queued turn in its own thread", async () =>
+      (await transcriptText(queuedThread)).includes("Fix it after the owner"),
+    ),
+  };
+  assert.deepEqual(await threadMessages(ownedThread), ownedBefore, "The owner's thread does not change.");
+
   const holdRepo = repository("repo-restart");
   const holdBot = await createBot("antigravity", "restart builder");
   await runCauseEffect(
@@ -580,7 +751,7 @@ try {
   const running = await waitFor("the held card to run", async () =>
     (await cards(agents, holdBot.id)).find((run) => run.status === "running"),
   );
-  const second = openService(false);
+  const second = openService(null);
   await runCauseEffect(second.agents.initialize());
   const after = (await cards(second.agents, holdBot.id)).find((run) => run.id === running.id);
   report.restart = { cardBefore: running.status, cardAfterRestart: after?.status ?? "missing" };
@@ -603,6 +774,11 @@ try {
   await runCauseEffect(agents.stop()).catch(() => undefined);
   main.database.close();
   sessions.dispose();
+  reloaded?.dispose();
+  for (const extra of extraServices) {
+    await runCauseEffect(extra.agents.stop()).catch(() => undefined);
+    extra.database.close();
+  }
   for (const open of clients) open.dispose();
   for (const server of servers) await Effect.runPromise(server.dispose());
   mkdirSync(OUT, { recursive: true });

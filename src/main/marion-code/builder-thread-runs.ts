@@ -22,6 +22,7 @@ import {
 import {
   isTerminalRunStatus,
   type MarionCodeMessage,
+  type MarionCodeProviderTurn,
   type MarionCodeRun,
   type MarionCodeRuntimeMode,
   type MarionCodeStreamItem,
@@ -40,6 +41,7 @@ const PROGRESS_INTERVAL_MS = 1_500;
 const INTERRUPT_GRACE_MS = 15_000;
 const STOP_GRACE_MS = 10_000;
 const RUN_START_LIMIT_MS = 120_000;
+const NOT_STARTED_RUN_STATUSES: ReadonlySet<string> = new Set(["preparing", "queued"]);
 
 export function builderStallTimeoutMs(environment: Readonly<Record<string, string | undefined>> = process.env): number {
   const minutes = Number(environment[BUILDER_STALL_MINUTES_ENV]);
@@ -77,6 +79,7 @@ const ACTIVITY_STATUS: Readonly<Record<string, ConversationWorkRunActivityStatus
 function inputText(input: unknown): string {
   if (typeof input === "string") return input;
   if (input === undefined || input === null) return "";
+  if (typeof input === "object" && Object.keys(input).length === 0) return "";
   try {
     return JSON.stringify(input);
   } catch (error) {
@@ -160,6 +163,11 @@ class BuilderRunTracker {
       for (const message of item.snapshot.messages) this.#messages.set(message.id, message);
       for (const turnItem of item.snapshot.turnItems) this.#items.set(turnItem.id, turnItem);
       for (const providerThread of item.snapshot.providerThreads) this.#seeContext(providerThread.contextUsage);
+      const runOfAttempt = new Map(item.snapshot.attempts.map((attempt) => [attempt.id, attempt.runId]));
+      const runId = this.#run?.id;
+      if (runId === undefined) return;
+      for (const turn of item.snapshot.providerTurns)
+        if (turn.runAttemptId != null && runOfAttempt.get(turn.runAttemptId) === runId) this.#seeTurn(turn);
       return;
     }
     const event = item.event;
@@ -178,21 +186,7 @@ class BuilderRunTracker {
         return;
       case "provider-turn": {
         const mine = event.runId === null ? this.#active() : event.runId === this.#run?.id;
-        if (!mine) return;
-        if (event.turn.model) this.#model = event.turn.model;
-        const usage = event.turn.turnTokenUsage;
-        if (!usage) return;
-        if (usage.costUsd !== undefined) this.#turnCosts.set(event.turn.id, usage.costUsd);
-        this.#turnTokens.set(event.turn.id, {
-          input: Math.max(
-            0,
-            (usage.inputTokens ?? 0) - (usage.cachedInputTokens ?? 0) - (usage.cacheCreationTokens ?? 0),
-          ),
-          cached: usage.cachedInputTokens ?? 0,
-          cacheWrite: usage.cacheCreationTokens ?? 0,
-          output: usage.outputTokens ?? 0,
-          reasoning: usage.reasoningTokens ?? 0,
-        });
+        if (mine) this.#seeTurn(event.turn);
         return;
       }
       default:
@@ -233,6 +227,15 @@ class BuilderRunTracker {
     );
   }
 
+  waitsBehindAnotherRun(): boolean {
+    const own = this.#run;
+    if (own !== null && !NOT_STARTED_RUN_STATUSES.has(own.status)) return false;
+    for (const run of this.#runs.values())
+      if (run.id !== own?.id && !isTerminalRunStatus(run.status) && !NOT_STARTED_RUN_STATUSES.has(run.status))
+        return true;
+    return false;
+  }
+
   #active(): boolean {
     return this.#run !== null && !isTerminalRunStatus(this.#run.status);
   }
@@ -240,6 +243,21 @@ class BuilderRunTracker {
   #seeRun(run: MarionCodeRun): void {
     this.#runs.set(run.id, run);
     if (this.#run?.id === run.id || (this.#run === null && this.#owns(run))) this.#run = run;
+  }
+
+  #seeTurn(turn: MarionCodeProviderTurn): void {
+    if (turn.model) this.#model = turn.model;
+    this.#seeContext(turn.tokenUsage);
+    const usage = turn.turnTokenUsage;
+    if (!usage) return;
+    if (usage.costUsd !== undefined) this.#turnCosts.set(turn.id, usage.costUsd);
+    this.#turnTokens.set(turn.id, {
+      input: Math.max(0, (usage.inputTokens ?? 0) - (usage.cachedInputTokens ?? 0) - (usage.cacheCreationTokens ?? 0)),
+      cached: usage.cachedInputTokens ?? 0,
+      cacheWrite: usage.cacheCreationTokens ?? 0,
+      output: usage.outputTokens ?? 0,
+      reasoning: usage.reasoningTokens ?? 0,
+    });
   }
 
   #seeContext(usage: { usedTokens: number; maxTokens?: number | null } | null | undefined): void {
@@ -499,6 +517,15 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
         const run = tracker.run;
         if (settled || interruptSent || ending === null || !run || isTerminalRunStatus(run.status)) return;
         interruptSent = true;
+        if (run.status === "queued") {
+          Effect.runPromise(threads.cancelQueuedRun(threadId, run.id)).catch((error: unknown) =>
+            logger.warn("Could not cancel a queued Builder run in Marion Code.", {
+              threadId,
+              error: toLogValue(error),
+            }),
+          );
+          return;
+        }
         const reason =
           ending === "stalled" ? "Marion Agent saw no progress for too long." : "The owner stopped the Builder run.";
         Effect.runPromise(threads.interruptRun(threadId, run.id, reason)).catch((error: unknown) =>
@@ -511,6 +538,10 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
         interrupt();
         graceTimer = setTimeout(() => {
           if (settled) return;
+          if (tracker.waitsBehindAnotherRun()) {
+            finish(kind, null);
+            return;
+          }
           Effect.runPromise(threads.stopThread(threadId, "The Builder run did not stop.")).catch((error: unknown) =>
             logger.warn("Could not stop a Builder thread in Marion Code.", { threadId, error: toLogValue(error) }),
           );
@@ -550,6 +581,10 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
         () => {
           if (settled || ending !== null) return;
           const now = Date.now();
+          if (tracker.waitsBehindAnotherRun()) {
+            lastEventAt = now;
+            return;
+          }
           if (
             !tracker.run &&
             dispatched &&

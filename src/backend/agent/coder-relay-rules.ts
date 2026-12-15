@@ -45,7 +45,7 @@ export const MARION_CODE_PROVIDERS: Readonly<Record<CoderRunnerProvider, MarionC
   codex: { instanceId: "codex", command: "codex", effortOption: "reasoningEffort" },
   antigravity: { instanceId: "antigravity", command: "agy", effortOption: "thought_level" },
   opencode: { instanceId: "opencode", command: "opencode", effortOption: "variant" },
-  ollama: { instanceId: "ollama", command: "ollama", effortOption: null },
+  ollama: { instanceId: "ollama", command: "opencode", effortOption: null },
 };
 
 export interface MarionCodeBuilderModel {

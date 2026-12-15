@@ -13,6 +13,7 @@ import { coderFileMatches } from "../backend/agent/coder-file-evidence";
 import {
   builderEngineProviders,
   CODER_DEFAULTS,
+  type CoderRunnerProvider,
   coderRunnerProvider,
   MARION_CODE_PROVIDERS,
   marionCodeBuilderModel,
@@ -38,7 +39,8 @@ import {
   builderStallTimeoutMs,
   type ForeignBuilderRun,
 } from "./marion-code/builder-thread-runs";
-import { marionCodeHostOptions } from "./marion-code/marion-code-client";
+import { type MarionCodeRequestFailed, marionCodeHostOptions } from "./marion-code/marion-code-client";
+import type { OllamaServerCheck } from "./marion-code/ollama-server";
 import { ParkedCoderRequests } from "./parked-coder-requests";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
 
@@ -130,6 +132,11 @@ export interface CoderRelayOptions {
   threads: BuilderThreadRunner;
   prepare?: (() => Effect.Effect<void, ToolOperationFailed>) | undefined;
   commandAvailable?: ((command: string) => Effect.Effect<boolean>) | undefined;
+  ollamaServer?: (() => Effect.Effect<OllamaServerCheck>) | undefined;
+  providerInstance?:
+    | ((agentId: string, provider: CoderRunnerProvider) => Effect.Effect<string, MarionCodeRequestFailed>)
+    | undefined;
+  compactionWindowTokens?: (() => number | null) | undefined;
   offProviders?: (() => readonly AgentProviderId[]) | undefined;
   planUsage?: ((provider: AgentProviderId) => Effect.Effect<AccountSessionUsage | null>) | undefined;
   stallTimeoutMs?: (() => number) | undefined;
@@ -146,6 +153,7 @@ interface ActiveRun {
   controller: AbortController;
   provider: CoderRunStart["provider"];
   stoppedByOwner: boolean;
+  threadId: string | null;
 }
 
 function currentBranch(folder: string): Promise<string | null> {
@@ -173,6 +181,12 @@ export class CoderRelay implements CoderHost {
   readonly #threads: BuilderThreadRunner;
   readonly #prepare: () => Effect.Effect<void, ToolOperationFailed>;
   readonly #commandAvailable: (command: string) => Effect.Effect<boolean>;
+  readonly #ollamaServer: (() => Effect.Effect<OllamaServerCheck>) | undefined;
+  readonly #providerInstance: (
+    agentId: string,
+    provider: CoderRunnerProvider,
+  ) => Effect.Effect<string, MarionCodeRequestFailed>;
+  readonly #compactionWindowTokens: () => number | null;
   readonly #offProviders: () => readonly AgentProviderId[];
   readonly #planUsage: (provider: AgentProviderId) => Effect.Effect<AccountSessionUsage | null>;
   readonly #stallTimeoutMs: () => number;
@@ -210,6 +224,10 @@ export class CoderRelay implements CoderHost {
     this.#threads = options.threads;
     this.#prepare = options.prepare ?? (() => Effect.void);
     this.#commandAvailable = options.commandAvailable ?? (() => Effect.succeed(true));
+    this.#ollamaServer = options.ollamaServer;
+    this.#providerInstance =
+      options.providerInstance ?? ((_agentId, provider) => Effect.succeed(MARION_CODE_PROVIDERS[provider].instanceId));
+    this.#compactionWindowTokens = options.compactionWindowTokens ?? (() => null);
     this.#offProviders = options.offProviders ?? (() => []);
     this.#planUsage = options.planUsage ?? (() => Effect.succeed(null));
     this.#stallTimeoutMs = options.stallTimeoutMs ?? (() => builderStallTimeoutMs());
@@ -365,14 +383,22 @@ export class CoderRelay implements CoderHost {
               }),
         ),
       });
+    const ollama = coderRunnerProvider(run.provider) === "ollama";
     if (!(yield* this.#commandAvailable(route.command)))
       return yield* new ToolOperationFailed({
         cause: new Error(
-          sourceText("error.agent.coderProviderMissing", {
-            label: CODER_DEFAULTS[run.provider].label,
-            command: route.command,
-          }),
+          ollama
+            ? sourceText("error.agent.coderOllamaNeedsOpenCode")
+            : sourceText("error.agent.coderProviderMissing", {
+                label: CODER_DEFAULTS[run.provider].label,
+                command: route.command,
+              }),
         ),
+      });
+    const ollamaServer = ollama && this.#ollamaServer ? yield* this.#ollamaServer() : null;
+    if (ollamaServer && !ollamaServer.reachable)
+      return yield* new ToolOperationFailed({
+        cause: new Error(sourceText("error.agent.coderOllamaUnreachable", { address: ollamaServer.address })),
       });
     const active: ActiveRun = {
       runId,
@@ -381,6 +407,7 @@ export class CoderRelay implements CoderHost {
       controller,
       provider: run.provider,
       stoppedByOwner: false,
+      threadId: null,
     };
     this.#runs.set(runId, active);
     yield* Effect.tryPromise({
@@ -478,8 +505,12 @@ export class CoderRelay implements CoderHost {
     const launch = Effect.gen({ self: this }, function* () {
       yield* this.#prepare();
       planAtStart = yield* readPlan;
+      const runner = coderRunnerProvider(run.provider);
+      const instanceId = yield* this.#providerInstance(run.agentId, runner);
       const worktreeSpec = worktree ? yield* this.#worktreeSpec(run) : null;
-      const known = run.newSession ? undefined : this.#threadIndex.get().threads[sessionKey];
+      const indexed = run.newSession ? undefined : this.#threadIndex.get().threads[sessionKey];
+      const known = indexed && worktree && this.#threadBusy(indexed.threadId, runId) ? undefined : indexed;
+      active.threadId = known?.threadId ?? null;
       const oldSession = !worktree && this.#checkpoints.get().sessions[sessionKey] !== undefined;
       const skillsDirectory = this.#builderSkillsDirectory;
       const skills = yield* skillsDirectory ? readBuilderSkills(skillsDirectory) : Effect.succeed([]);
@@ -490,16 +521,22 @@ export class CoderRelay implements CoderHost {
         prompt: run.prompt,
         newThreadPrompt: `${builderInstructions(skills)}\n\n${run.prompt}`,
         threadId: known?.threadId ?? null,
-        modelSelection: marionCodeBuilderModel(run.provider, run.model, run.effort),
+        modelSelection: { ...marionCodeBuilderModel(run.provider, run.model, run.effort), instanceId },
         runtimeMode: this.#fullAccess() ? "full-access" : "auto",
         worktree: worktreeSpec,
-        hostOptions: marionCodeHostOptions(run.mcpServers, run.addDirs),
+        hostOptions: marionCodeHostOptions(
+          run.mcpServers,
+          run.addDirs,
+          runner === "claude" ? this.#compactionWindowTokens() : null,
+        ),
         signal: controller.signal,
         stallTimeoutMs: this.#stallTimeoutMs(),
         threadReady: (thread) => {
           threadId = thread.threadId;
+          active.threadId = thread.threadId;
           replacedOldSession = !thread.resumed && !run.newSession && oldSession;
-          this.#rememberThread(sessionKey, run, thread.threadId, thread.resumed, oldSession);
+          if (!worktree || this.#indexFree(sessionKey, thread.threadId))
+            Effect.runFork(this.#rememberThread(sessionKey, run, thread.threadId, oldSession));
           progress?.(decorate(emptyUsage));
         },
         progress: (usage) => progress?.(decorate(usage)),
@@ -531,6 +568,8 @@ export class CoderRelay implements CoderHost {
       }),
       Effect.tap((report) =>
         Effect.gen({ self: this }, function* () {
+          if (worktree && threadId !== null && !this.#disposed)
+            yield* this.#rememberThread(sessionKey, run, threadId, false);
           if (controller.signal.aborted && !active.stoppedByOwner) return;
           yield* this.#settle(run, report, finished);
           this.#finished?.(run, report, startedAt);
@@ -647,17 +686,28 @@ export class CoderRelay implements CoderHost {
     );
   }
 
-  #rememberThread(key: string, run: CoderRunStart, threadId: string, resumed: boolean, oldSession: boolean): void {
+  #threadBusy(threadId: string, exceptRunId: string): boolean {
+    for (const active of this.#runs.values())
+      if (active.runId !== exceptRunId && active.threadId === threadId) return true;
+    return false;
+  }
+
+  #indexFree(key: string, threadId: string): boolean {
+    const entry = this.#threadIndex.get().threads[key];
+    return entry === undefined || entry.threadId === threadId;
+  }
+
+  #rememberThread(key: string, run: CoderRunStart, threadId: string, oldSession: boolean): Effect.Effect<void> {
     const origin: BuilderThreadOrigin | null = run.recovery
       ? { conversationThreadId: run.recovery.threadId, turnId: run.recovery.turnId, card: run.recovery.card }
       : null;
-    const save = this.#threadIndex
+    return this.#threadIndex
       .update(({ threads }) => {
         const { [key]: previous, ...earlier } = threads;
         const entry: BuilderThreadEntry = {
           threadId,
           agentId: run.agentId,
-          reportedOrdinal: resumed && previous?.threadId === threadId ? previous.reportedOrdinal : 0,
+          reportedOrdinal: previous?.threadId === threadId ? previous.reportedOrdinal : 0,
           origin: origin ?? previous?.origin ?? null,
         };
         return { threads: Object.fromEntries([...Object.entries(earlier), [key, entry]].slice(-CODER_SESSION_LIMIT)) };
@@ -681,7 +731,6 @@ export class CoderRelay implements CoderHost {
           ),
         ),
       );
-    Effect.runFork(save);
   }
 
   #watch(key: string): void {

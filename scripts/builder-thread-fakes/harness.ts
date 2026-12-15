@@ -33,6 +33,9 @@ const FakeLogEntrySchema = Schema.Struct({
   cwd: Schema.optionalKey(Schema.String),
   mcpServers: Schema.optionalKey(Schema.Array(Schema.String)),
   argv: Schema.optionalKey(Schema.Array(Schema.String)),
+  env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  apiKey: Schema.optionalKey(Schema.Boolean),
+  permission: Schema.optionalKey(Schema.Unknown),
 });
 type FakeLogEntry = typeof FakeLogEntrySchema.Type;
 const decodeFakeLogEntry = Schema.decodeUnknownOption(FakeLogEntrySchema);

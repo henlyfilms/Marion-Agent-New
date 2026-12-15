@@ -21,11 +21,44 @@ if (args.includes("--version")) {
 
 let threads = 0;
 let turns = 0;
+const folders = new Map<string, string>();
 const write = (message: DynamicRecord) => process.stdout.write(`${JSON.stringify(message)}${NL}`);
 const inputText = (params: DynamicRecord | null) =>
   getArray(params, "input")
     .map((item) => getString(item, "text") ?? "")
     .join(NL);
+
+function itemDone(threadId: string, turnId: string, item: DynamicRecord): void {
+  write({
+    method: "item/started",
+    params: { startedAtMs: Date.now(), threadId, turnId, item: { ...item, status: "inProgress" } },
+  });
+  write({ method: "item/completed", params: { completedAtMs: Date.now(), threadId, turnId, item } });
+}
+
+function showActivity(threadId: string, turnId: string): void {
+  const cwd = folders.get(threadId) ?? process.cwd();
+  itemDone(threadId, turnId, {
+    type: "commandExecution",
+    id: `command-${turnId}`,
+    command: "npm test",
+    cwd,
+    commandActions: [{ type: "unknown", command: "npm test" }],
+    aggregatedOutput: `1 test failed${NL}`,
+    exitCode: 1,
+    durationMs: 40,
+    source: "agent",
+    status: "failed",
+  });
+  const path = join(cwd, "notes.md");
+  writeFileSync(path, `fixed${NL}`);
+  itemDone(threadId, turnId, {
+    type: "fileChange",
+    id: `change-${turnId}`,
+    changes: [{ path, kind: { type: "add" }, diff: `+fixed${NL}` }],
+    status: "completed",
+  });
+}
 
 function runTurn(threadId: string, turnId: string, prompt: string): void {
   const edit = /\bEDIT (\S+)/u.exec(prompt)?.[1];
@@ -34,6 +67,7 @@ function runTurn(threadId: string, turnId: string, prompt: string): void {
     writeFileSync(edit, `remaining change${NL}`);
     log({ edited: edit });
   }
+  if (prompt.includes("FAKE:ACTIVITY")) showActivity(threadId, turnId);
   const item = {
     type: "agentMessage",
     id: `message-${turnId}`,
@@ -41,6 +75,17 @@ function runTurn(threadId: string, turnId: string, prompt: string): void {
     phase: "final_answer",
   };
   write({ method: "item/completed", params: { completedAtMs: Date.now(), threadId, turnId, item } });
+  const last = {
+    inputTokens: 1_200,
+    cachedInputTokens: 800,
+    outputTokens: 90,
+    reasoningOutputTokens: 30,
+    totalTokens: 1_290,
+  };
+  write({
+    method: "thread/tokenUsage/updated",
+    params: { threadId, turnId, tokenUsage: { last, total: last, modelContextWindow: 272_000 } },
+  });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, items: [], status: "completed" } } });
 }
 
@@ -102,7 +147,9 @@ function answer(id: number | string, method: string, params: DynamicRecord | nul
         threads += 1;
         log({ method, thread: threads, cwd: getString(params, "cwd") ?? undefined });
       }
-      write({ id, result: threadAnswer(resumed ?? `thread-${process.pid}-${threads}`, params) });
+      const threadId = resumed ?? `thread-${process.pid}-${threads}`;
+      folders.set(threadId, getString(params, "cwd") ?? process.cwd());
+      write({ id, result: threadAnswer(threadId, params) });
       return;
     }
     case "turn/start": {

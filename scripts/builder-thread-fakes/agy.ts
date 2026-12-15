@@ -137,6 +137,8 @@ serveFakeAcpAgent(
         title: "Read README.md",
         kind: "read",
         status: "completed",
+        locations: [{ path: join(process.cwd(), "README.md") }],
+        rawInput: { path: join(process.cwd(), "README.md") },
       });
       peer.say(sessionId, "OK from fake");
       done(peer, request);

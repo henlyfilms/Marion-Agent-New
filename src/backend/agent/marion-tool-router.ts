@@ -3018,6 +3018,7 @@ export class MarionToolRouter {
             initialMessage: args.initialMessage,
             avatarSeed: args.avatarSeed ?? randomUUID(),
             avatarHue: hue,
+            ...(args.roleMode ? { roleMode: args.roleMode } : {}),
             ...(requested
               ? {
                   provider: requested.provider,

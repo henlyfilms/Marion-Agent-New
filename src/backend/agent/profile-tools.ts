@@ -4,6 +4,7 @@ import {
   AGENT_BACKUP_MODEL_LIMIT,
   AGENT_PROVIDERS,
   AGENT_REASONING_EFFORTS,
+  AGENT_ROLE_MODES,
   type AgentAccess,
   type AgentSummary,
   AVATAR_HUES,
@@ -73,6 +74,12 @@ export const createAgentToolSchema = z
       .enum(AGENT_REASONING_EFFORTS)
       .describe(
         "An effort of the model from list_models. Omit for your own effort when the new agent gets your model, else the model's default.",
+      )
+      .optional(),
+    roleMode: z
+      .enum(AGENT_ROLE_MODES)
+      .describe(
+        "builder edits project code itself, reporter plans, delegates and reports but never edits a project, builder_reporter does both. Omit for builder_reporter.",
       )
       .optional(),
   })
