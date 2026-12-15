@@ -4,6 +4,12 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
+import {
+  type BundleSignatureReport,
+  describeBundleSignature,
+  LOCAL_SIGNER_NAME,
+  runCommand,
+} from "../src/main/local-signing";
 
 const logger = createMarionLogger("install-local-build");
 
@@ -85,6 +91,31 @@ function prepareReleaseNotes(version: string): void {
   run("bun", ["scripts/sync-whats-new.ts", `--version=${version}`]);
 }
 
+function signatureWarnings(report: BundleSignatureReport): string[] {
+  if (report.kind === "local-signer" || report.kind === "developer-id") return [];
+  const found = report.authorities[0] ?? report.kind;
+  return [
+    "WARNING: the new app is not signed by a stable identity.",
+    `WARNING: it is signed by "${found}", not by "${LOCAL_SIGNER_NAME}" or a Developer ID.`,
+    "WARNING: macOS can remove Accessibility, Screen Recording, Automation, Full Disk Access and external drive access after this install.",
+    "WARNING: run scripts/setup-local-signing.sh once, then build again.",
+  ];
+}
+
+async function verifyBuiltSignature(): Promise<void> {
+  const report = await describeBundleSignature(runCommand, BUILT_APP);
+  if (!report.verified) {
+    throw new Error(
+      `codesign --verify --deep --strict failed for ${BUILT_APP}: ${report.verifyMessage}. The installed app was not changed.`,
+    );
+  }
+  if (!report.requirement)
+    throw new Error(`${BUILT_APP} has no designated requirement. The installed app was not changed.`);
+  logger.info(`Signature verified. Authority: ${report.authorities[0] ?? report.kind}.`);
+  logger.info(`Designated requirement: ${report.requirement}`);
+  for (const line of signatureWarnings(report)) logger.warn(line);
+}
+
 const version = nextVersion();
 const skipBuild = process.argv.includes("--install-only");
 logger.info(`Building Marion Agent ${version} on this Mac.`);
@@ -108,6 +139,7 @@ if (!skipBuild) {
 }
 if (!existsSync(BUILT_APP)) throw new Error(`${BUILT_APP} is missing. Run the command without --install-only.`);
 
+await verifyBuiltSignature();
 await quitInstalledApp();
 if (existsSync(INSTALLED_APP)) {
   const trashed = join(homedir(), ".Trash", `Marion Agent ${Date.now()}.app`);

@@ -91,6 +91,8 @@ mac:
   hardenedRuntime: false
   icon: build/icon-production.icns
   extraResources:
+    - from: scripts/setup-local-signing.sh
+      to: signing/setup-local-signing.sh
     - from: build/icon-production-macos-safe-area.png
       to: icons/icon-production-macos-safe-area.png
     - from: build/icon-dev-macos-safe-area.png

@@ -30,7 +30,13 @@ import type { InterfaceSizeService } from "../interface-size-service";
 import type { LanguageService } from "../language-service";
 import { aboveAppsScreenSupport } from "../linux-wayland-output";
 import type { LogoColorService } from "../logo-color-service";
-import { MAC_AUTOMATION_SETTINGS_URL, MAC_MICROPHONE_SETTINGS_URL, MAC_PERMISSION_URLS } from "../mac-permission-urls";
+import {
+  MAC_AUTOMATION_SETTINGS_URL,
+  MAC_FILES_AND_FOLDERS_SETTINGS_URL,
+  MAC_FULL_DISK_ACCESS_SETTINGS_URL,
+  MAC_MICROPHONE_SETTINGS_URL,
+  MAC_PERMISSION_URLS,
+} from "../mac-permission-urls";
 import { exportDiagnostics, exportMarionData } from "../maintenance-service";
 import { readSetupState, writeSetupState } from "../setup-store";
 import { systemHourCycle } from "../system-hour-cycle";
@@ -65,6 +71,8 @@ const EXTERNAL_DESTINATIONS: Record<ExternalDestination, string> = {
   "mac-microphone": MAC_MICROPHONE_SETTINGS_URL,
   "mac-accessibility": MAC_PERMISSION_URLS.accessibility,
   "mac-automation": MAC_AUTOMATION_SETTINGS_URL,
+  "mac-full-disk-access": MAC_FULL_DISK_ACCESS_SETTINGS_URL,
+  "mac-files-and-folders": MAC_FILES_AND_FOLDERS_SETTINGS_URL,
 };
 
 import { universalMemoryRefusalText } from "../../backend/agent/universal-team-tools";

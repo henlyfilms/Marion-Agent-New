@@ -5,7 +5,7 @@ import { Effect } from "effect";
 
 const logger = createMarionLogger("mac-automation");
 
-const BUNDLE_IDS: Record<MacAutomationTarget, string> = {
+export const MAC_AUTOMATION_BUNDLE_IDS: Record<MacAutomationTarget, string> = {
   calendar: "com.apple.iCal",
   contacts: "com.apple.AddressBook",
   mail: "com.apple.mail",
@@ -38,7 +38,7 @@ const requestOne = (target: MacAutomationTarget) =>
       new Promise<MacAutomationResult>((resolve) => {
         execFile(
           "osascript",
-          ["-e", automationScript(BUNDLE_IDS[target])],
+          ["-e", automationScript(MAC_AUTOMATION_BUNDLE_IDS[target])],
           { timeout: PROMPT_DEADLINE_MS, signal },
           (error, _stdout, stderr) => {
             if (!error) return resolve({ target, status: "granted" });

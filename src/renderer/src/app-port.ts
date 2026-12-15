@@ -38,7 +38,10 @@ export interface AppPort {
   routineFeed: MarionDesktopApi["routineFeed"];
   events: MarionDesktopApi["events"];
   plugins: Pick<MarionDesktopApi["plugins"], "onOpenListing" | "takePendingListing">;
-  macAutomation: Pick<MarionDesktopApi["macAutomation"], "requestItem" | "accessState">;
+  macAutomation: Pick<
+    MarionDesktopApi["macAutomation"],
+    "requestItem" | "accessState" | "health" | "askHealth" | "signingStatus" | "setUpSigning" | "onSigningProgress"
+  >;
 }
 
 export function appPort(): AppPort {

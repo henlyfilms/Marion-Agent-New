@@ -93,13 +93,32 @@ export function MacAccessRow(props: { gate?: PermissionGate }) {
   };
 
   return (
+    <>
+      <MacAccessReviewRow
+        description={description()}
+        firstBlocked={firstBlocked()}
+        asking={asking()}
+        onReview={review}
+      />
+    </>
+  );
+}
+
+function MacAccessReviewRow(props: {
+  description: string;
+  firstBlocked: MacAccessItem | undefined;
+  asking: boolean;
+  onReview: () => Promise<void>;
+}) {
+  const { t } = useText();
+  return (
     <Item data-settings-row="settings.macAccess.title" class="settings-modal-row">
       <ItemContent>
         <ItemTitle>{t("settings.macAccess.title")}</ItemTitle>
-        <ItemDescription>{description()}</ItemDescription>
+        <ItemDescription>{props.description}</ItemDescription>
       </ItemContent>
       <ItemActions>
-        <Show when={firstBlocked()}>
+        <Show when={props.firstBlocked}>
           {(item) => (
             <Button
               type="button"
@@ -111,8 +130,8 @@ export function MacAccessRow(props: { gate?: PermissionGate }) {
             </Button>
           )}
         </Show>
-        <Button type="button" size="sm" variant="outline" disabled={asking()} onClick={() => void review()}>
-          {asking() ? t("settings.macAccess.asking") : t("settings.macAccess.review")}
+        <Button type="button" size="sm" variant="outline" disabled={props.asking} onClick={() => void props.onReview()}>
+          {props.asking ? t("settings.macAccess.asking") : t("settings.macAccess.review")}
         </Button>
       </ItemActions>
     </Item>

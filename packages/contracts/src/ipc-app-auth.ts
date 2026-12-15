@@ -230,6 +230,117 @@ export const MAC_ACCESS_STATES = ["granted", "denied", "not-determined", "restri
 
 export type MacAccessState = (typeof MAC_ACCESS_STATES)[number];
 
+export const MAC_HEALTH_AUTOMATION_APPS = [
+  "finder",
+  "system-events",
+  "terminal",
+  "davinci-resolve",
+  ...MAC_AUTOMATION_TARGETS,
+] as const;
+
+export type MacHealthAutomationApp = (typeof MAC_HEALTH_AUTOMATION_APPS)[number];
+
+export const MAC_HEALTH_CAPABILITIES = [
+  "full-disk-access",
+  "files-and-folders",
+  "removable-volumes",
+  "accessibility",
+  "screen-recording",
+  "automation",
+] as const;
+
+export type MacHealthCapability = (typeof MAC_HEALTH_CAPABILITIES)[number];
+
+export const MAC_HEALTH_STATES = [
+  "granted",
+  "denied",
+  "not-asked",
+  "not-installed",
+  "not-running",
+  "not-tested",
+  "failed",
+] as const;
+
+export type MacHealthState = (typeof MAC_HEALTH_STATES)[number];
+
+export const MAC_HEALTH_REASONS = [
+  "probe-ok",
+  "probe-not-permitted",
+  "probe-error",
+  "probe-timeout",
+  "macos-reports-denied",
+  "macos-not-asked",
+  "no-volumes",
+  "app-not-installed",
+  "app-not-running",
+  "apple-event-ok",
+  "apple-event-failed",
+  "unsupported-platform",
+] as const;
+
+export type MacHealthReason = (typeof MAC_HEALTH_REASONS)[number];
+
+export const MAC_HEALTH_FOLDERS = ["desktop", "documents", "downloads"] as const;
+
+export type MacHealthFolder = (typeof MAC_HEALTH_FOLDERS)[number];
+
+export interface MacHealthDetail {
+  name: string;
+  state: MacHealthState;
+  reason: MacHealthReason;
+}
+
+export interface MacHealthTarget {
+  capability: MacHealthCapability;
+  app: MacHealthAutomationApp | null;
+}
+
+export interface MacPermissionCheck extends MacHealthTarget {
+  state: MacHealthState;
+  reason: MacHealthReason;
+  details: MacHealthDetail[];
+  appVersion: string | null;
+}
+
+export interface MacPermissionHealth {
+  checkedAt: string;
+  checks: MacPermissionCheck[];
+}
+
+export const LOCAL_SIGNER_STATES = ["ready", "untrusted", "missing", "unknown"] as const;
+
+export type LocalSignerState = (typeof LOCAL_SIGNER_STATES)[number];
+
+export const APP_SIGNATURE_KINDS = ["local-signer", "developer-id", "ad-hoc", "other", "unsigned", "unknown"] as const;
+
+export type AppSignatureKind = (typeof APP_SIGNATURE_KINDS)[number];
+
+export interface LocalSigningStatus {
+  signer: LocalSignerState;
+  appSignature: AppSignatureKind;
+  canSetUp: boolean;
+}
+
+export const LOCAL_SIGNING_STEPS = ["starting", "trusting", "key-access", "finishing"] as const;
+
+export type LocalSigningStep = (typeof LOCAL_SIGNING_STEPS)[number];
+
+export const LOCAL_SIGNING_FAILURES = [
+  "unsupported-platform",
+  "script-missing",
+  "duplicate-certificate",
+  "trust-declined",
+  "timed-out",
+  "failed",
+] as const;
+
+export type LocalSigningFailure = (typeof LOCAL_SIGNING_FAILURES)[number];
+
+export interface LocalSigningSetupResult {
+  status: LocalSigningStatus;
+  failure: LocalSigningFailure | null;
+}
+
 export interface BackgroundProcess {
   id: string;
   pid: number;
@@ -331,4 +442,6 @@ export type ExternalDestination =
   | "mac-screen-recording"
   | "mac-microphone"
   | "mac-accessibility"
-  | "mac-automation";
+  | "mac-automation"
+  | "mac-full-disk-access"
+  | "mac-files-and-folders";

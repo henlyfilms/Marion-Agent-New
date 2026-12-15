@@ -852,3 +852,52 @@
   font-size: var(--marion-text-md);
   line-height: var(--marion-leading-md);
 }
+
+.mac-health-row.settings-modal-row {
+  align-items: flex-start;
+}
+
+.mac-health-details,
+.mac-health-apps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--marion-space-1-5);
+  margin: var(--marion-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mac-health-details {
+  flex-flow: row wrap;
+  gap: var(--marion-space-2) var(--marion-space-4);
+}
+
+.mac-health-detail,
+.mac-health-app {
+  display: flex;
+  align-items: center;
+  gap: var(--marion-space-2);
+  min-width: 0;
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
+  color: var(--marion-text-secondary);
+}
+
+.mac-health-app-name {
+  flex: 0 0 9.5rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--marion-text-primary);
+}
+
+.mac-health-app-reason {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--marion-text-muted);
+}
+
+.mac-health-error {
+  color: var(--marion-danger-text);
+}

@@ -28,6 +28,7 @@ import type {
   InstallSkillInput,
   MacAccessItem,
   MacAutomationTarget,
+  MacHealthTarget,
   MacPermissionId,
   MemoryReviewPreference,
   ModelDefaultsChange,
@@ -85,6 +86,8 @@ import {
   isUniversalSkillChange,
   MAC_ACCESS_ITEMS,
   MAC_AUTOMATION_TARGETS,
+  MAC_HEALTH_AUTOMATION_APPS,
+  MAC_HEALTH_CAPABILITIES,
   MODEL_DEFAULT_PROVIDERS,
   QUIT_GUARDS,
   RENDERER_TIMING_LIMITS,
@@ -417,6 +420,18 @@ export function parseMacAccessItem(input: unknown): MacAccessItem {
   return input;
 }
 
+export function parseMacHealthTarget(input: unknown): MacHealthTarget {
+  if (!isObject(input) || !isOneOf(MAC_HEALTH_CAPABILITIES, input.capability)) {
+    throw new Error("Unknown Mac permission.");
+  }
+  if (input.capability !== "automation") {
+    if (input.app !== null) throw new Error("Only Automation names an app.");
+    return { capability: input.capability, app: null };
+  }
+  if (!isOneOf(MAC_HEALTH_AUTOMATION_APPS, input.app)) throw new Error("Unknown Automation app.");
+  return { capability: input.capability, app: input.app };
+}
+
 export function parseMacAutomationTargets(input: unknown): readonly MacAutomationTarget[] {
   if (!Array.isArray(input) || !input.every((target) => isOneOf(MAC_AUTOMATION_TARGETS, target))) {
     throw new Error("Unknown Apple app.");
@@ -436,6 +451,8 @@ const EXTERNAL_DESTINATIONS = [
   "mac-microphone",
   "mac-accessibility",
   "mac-automation",
+  "mac-full-disk-access",
+  "mac-files-and-folders",
 ] as const satisfies readonly ExternalDestination[];
 
 export function parseExternalDestination(input: unknown): ExternalDestination {

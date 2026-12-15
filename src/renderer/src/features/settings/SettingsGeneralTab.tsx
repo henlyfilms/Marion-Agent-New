@@ -48,6 +48,7 @@ import { ChatBackdropSetting } from "./ChatBackdropSetting";
 import { ExternalLinkSelect } from "./ExternalLinkSelect";
 import { FullAccessSwitch } from "./FullAccessSwitch";
 import { MacAccessRow } from "./MacAccessRow";
+import { LocalSigningCard, MacPermissionsHealthPanel } from "./MacPermissionsHealthPanel";
 import { MemoryPauseSwitch } from "./MemoryPauseSwitch";
 import { MotionSwitches } from "./MotionSwitches";
 
@@ -94,6 +95,14 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
             </Show>
           </ItemGroup>
         </SettingsSection>
+        <Show when={props.platform === "darwin"}>
+          <SettingsSection title={i18n.t("settings.macHealth.section")}>
+            <ItemGroup class="settings-modal-card">
+              <MacPermissionsHealthPanel />
+              <LocalSigningCard />
+            </ItemGroup>
+          </SettingsSection>
+        </Show>
         <SettingsSection title={i18n.t("settings.conversations.title")}>
           <ItemGroup class="settings-modal-card">
             <Item data-settings-row="settings.sendShortcut.title" class="settings-modal-row">

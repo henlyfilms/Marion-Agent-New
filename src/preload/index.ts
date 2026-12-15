@@ -293,7 +293,15 @@ import {
   decodeLinuxComputerOverview,
 } from "./linux-computer-decoding";
 import { decodeLocalMemorySnapshot, decodeWorkloadSettings } from "./local-memory-decoding";
-import { decodeMacAccessResult, decodeMacAccessState, decodeMacAutomationResults } from "./mac-automation-decoding";
+import {
+  decodeLocalSigningSetupResult,
+  decodeLocalSigningStatus,
+  decodeLocalSigningStep,
+  decodeMacAccessResult,
+  decodeMacAccessState,
+  decodeMacAutomationResults,
+  decodeMacPermissionHealth,
+} from "./mac-automation-decoding";
 import { decodeMarionCodeStatus, decodeOptionalFolderPath } from "./marion-code-decoding";
 import { decodeMarionImportPreview, decodeMarionImportResult } from "./marion-import-decoding";
 import { decodeConnectivityNotice, decodeMarionLifeState, decodeMarionLifeTestResult } from "./marion-life-decoding";
@@ -782,6 +790,11 @@ const marionApi: MarionDesktopApi = {
     request: decodeMacAutomationResults,
     requestItem: decodeMacAccessResult,
     accessState: decodeMacAccessState,
+    health: decodeMacPermissionHealth,
+    askHealth: decodeMacPermissionHealth,
+    signingStatus: decodeLocalSigningStatus,
+    setUpSigning: decodeLocalSigningSetupResult,
+    signingProgress: decodeLocalSigningStep,
   }),
   marionLife: bridgeGroup(IPC_ENDPOINTS.marionLife, {
     get: decodeMarionLifeState,

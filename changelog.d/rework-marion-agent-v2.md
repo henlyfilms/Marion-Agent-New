@@ -5,6 +5,12 @@
 - Builders can run on Antigravity, OpenCode and Ollama, as well as on Claude and Codex.
 - The work card shows when a Builder waits for you, with a button that opens the exact thread.
 
+- Settings > General shows the real state of each Mac permission: Full Disk Access, folders, external
+  drives, Accessibility, Screen Recording and Automation for each app. One button opens the correct
+  page in System Settings.
+- Settings > General can set up Marion Agent Local Signer with one click, so that macOS keeps the
+  permissions after an update.
+
 ### Changed
 
 - Each Builder run is now a real Marion Code thread. You can open it, write in it and continue it from

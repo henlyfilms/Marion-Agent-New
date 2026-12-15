@@ -69,6 +69,8 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.fullAccess.title", descriptionKey: "settings.fullAccess.description" },
       { titleKey: "settings.memoryPause.title", descriptionKey: "settings.memoryPause.description" },
       { titleKey: "settings.macAccess.title", descriptionKey: "settings.macAccess.description" },
+      { titleKey: "settings.macHealth.title", descriptionKey: "settings.macHealth.notChecked" },
+      { titleKey: "settings.localSigning.title", descriptionKey: "settings.localSigning.description" },
       { titleKey: "settings.sendShortcut.title", descriptionKey: "settings.sendShortcut.description" },
       { titleKey: "sidebar.order.title", descriptionKey: "settings.chatOrder.description" },
       { titleKey: "settings.showAgentSteps.title", descriptionKey: "settings.showAgentSteps.description" },

@@ -244,6 +244,7 @@ import { createMockHostTimezone } from "./mock-host-timezone";
 import { createMockHostTurnLimits } from "./mock-host-turn-limits";
 import { createMockLinkAccount } from "./mock-link-account";
 import { mockLinuxComputerFrame } from "./mock-linux-computer";
+import { createMockMacPermissions } from "./mock-mac-permissions";
 import { createMockOnePasswordConnector } from "./mock-onepassword-connector";
 import { createMockPasswordManagers } from "./mock-password-managers";
 import { createMockProviderRuntimes, type MockProviderRuntimeOptions } from "./mock-provider-runtimes";
@@ -1489,6 +1490,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
       request: async (targets) => targets.map((target) => ({ target, status: "granted" })),
       requestItem: async (item) => ({ item, status: "granted" }),
       accessState: async () => "granted",
+      ...createMockMacPermissions(),
     },
     linuxComputer: (() => {
       let overview: LinuxComputerOverview = {
