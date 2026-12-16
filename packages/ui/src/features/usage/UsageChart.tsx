@@ -1,4 +1,4 @@
-import { analyticsDate, type HostAnalytics } from "@marion/contracts/ipc";
+import { analyticsDate, analyticsTokens, type HostAnalytics } from "@marion/contracts/ipc";
 import type { UsageSeriesRow } from "@marion/team-client/usage-series";
 import {
   Bar,
@@ -38,7 +38,9 @@ function rowTotal(row: UsageSeriesRow, series: readonly string[]): number {
 function collectedDays(result: HostAnalytics): HostAnalytics["daily"] {
   const started = new Date(result.collectionStartedAt);
   if (Number.isNaN(started.getTime())) return result.daily;
-  const since = analyticsDate(started, result.timeZone);
+  const firstUse = result.daily.find((day) => analyticsTokens(day) > 0)?.date;
+  const opened = analyticsDate(started, result.timeZone);
+  const since = firstUse !== undefined && firstUse < opened ? firstUse : opened;
   const collected = result.daily.filter((day) => day.date >= since);
   return collected.length > 0 ? collected : result.daily;
 }
@@ -100,7 +102,7 @@ export function UsageChart(props: {
       when={!chart().empty}
       fallback={
         <p class="ui-chart-empty" role="status">
-          {props.metric === "cost" ? usageCost(props.result.totals.estimatedCostUsd, text) : chart().formatValue(0)}
+          {t("usage.chart.empty")}
         </p>
       }
     >

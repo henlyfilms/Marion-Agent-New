@@ -11,6 +11,7 @@ import {
 import { Badge, Button, ChartNoAxesColumnIncreasing, Cpu, SlidingTabs } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Match, onSettled, Show, Switch } from "solid-js";
+import { ContentFlow, ContentSwap } from "../../content-stage";
 import type { AgentProfile } from "../../data";
 import { RollingPrice } from "../../rolling-price";
 import { useText } from "../../text";
@@ -52,7 +53,6 @@ import {
 export interface StatsDashboardProps {
   summary: MarionStatsSummary;
   agents: readonly AgentProfile[];
-  refreshing: boolean;
   onOpenAgent?: ((agent: MarionStatsAgent) => void) | undefined;
   onImport?: (() => void) | undefined;
   memory?: LocalMemorySnapshot | null | undefined;
@@ -68,9 +68,9 @@ const DAY_SHORT_YEAR: Intl.DateTimeFormatOptions = { ...DAY_SHORT, year: "numeri
 const MONTH_SHORT: Intl.DateTimeFormatOptions = { timeZone: "UTC", month: "short", year: "2-digit" };
 const MONTH_LONG: Intl.DateTimeFormatOptions = { timeZone: "UTC", month: "long", year: "numeric" };
 const HEAT_LEVELS = [0, 1, 2, 3, 4] as const;
-const RISE_LIMIT = 8;
 const STREAK_DOTS = 14;
 const AXIS_LABELS = 6;
+const HEATMAP_MIN_DAYS = 84;
 const HOUR_MARKS = [0, 6, 12, 18] as const;
 const CHART_MODE_LABELS = {
   activity: "stats.daily.mode.activity",
@@ -85,7 +85,7 @@ export function statsProviderName(provider: string, local: string): string {
 
 export function StatsOverview(props: { label: string; children: JSX.Element }) {
   return (
-    <section class="stats-overview stats-rise" style={{ "--stats-order": "0" }} aria-label={props.label}>
+    <section class="stats-overview" aria-label={props.label}>
       {props.children}
     </section>
   );
@@ -109,13 +109,15 @@ export function StatsFigure(props: {
   );
 }
 
-export function StatsSpark(props: { values: readonly number[] }) {
+export function StatsSpark(props: { values: readonly number[]; view: string }) {
   const path = createMemo(() => statsSparkPath(props.values));
   return (
-    <svg class="stats-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
-      <path class="stats-spark-area" d={path().area} />
-      <path class="stats-spark-line" d={path().line} />
-    </svg>
+    <ContentSwap class="stats-spark-stage" view={props.view}>
+      <svg class="stats-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+        <path class="stats-spark-area" d={path().area} />
+        <path class="stats-spark-line" d={path().line} />
+      </svg>
+    </ContentSwap>
   );
 }
 
@@ -286,7 +288,23 @@ function ColumnChart(props: {
       </div>
       <div class="stats-caption">
         <span class="stats-caption-text" aria-live="polite">
-          <Show when={hover()} fallback={t("stats.heat.hint")}>
+          <Show
+            when={hover()}
+            fallback={
+              <Show when={props.mode === "share"} fallback={t("stats.heat.hint")}>
+                <ul class="stats-legend" aria-label={t("stats.daily.legend")}>
+                  <For each={props.order}>
+                    {(provider) => (
+                      <li class="stats-caption-part" style={{ "--stats-accent": props.color(provider) }}>
+                        <i class="stats-swatch" aria-hidden="true" />
+                        {statsProviderName(provider, t("stats.providers.local"))}
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Show>
+            }
+          >
             {(column) => (
               <>
                 <strong>{columnDate(column(), props.bucket, text, true)}</strong>
@@ -351,14 +369,13 @@ function StatsHeatmap(props: { days: readonly MarionStatsDay[] }) {
           onPointerLeave={() => setHoverDate(null)}
         >
           <For each={layout().cells} keyed={false}>
-            {(day, index) => (
+            {(day) => (
               <Show when={day()} fallback={<span class="stats-cell" data-pad="" />}>
                 {(cell) => (
                   <span
                     class="stats-cell"
                     data-level={statsLevel(statsActivity(cell()), max())}
                     data-hover={hover()?.date === cell().date ? "" : undefined}
-                    style={{ "--stats-order": String(Math.floor(index / 7)) }}
                     onPointerEnter={() => setHoverDate(cell().date)}
                   />
                 )}
@@ -394,7 +411,6 @@ export function StatsChartCard(props: {
   days: readonly MarionStatsDay[];
   range: MarionStatsRange;
   color: StatsSeriesColor;
-  order?: number | undefined;
 }) {
   const text = useText();
   const { t } = text;
@@ -406,13 +422,10 @@ export function StatsChartCard(props: {
     shown() === "share" && props.range === "all" ? statsBucket(props.days.length) : "day",
   );
   const columns = createMemo(() => statsColumns(props.days, bucket()));
+  const heatmap = () => shown() === "activity" && props.range === "all" && props.days.length > HEATMAP_MIN_DAYS;
   const days = () => statsCount("stats.count.days", props.days.length, text);
   return (
-    <section
-      class="stats-card stats-rise"
-      style={{ "--stats-order": String(props.order ?? 1) }}
-      aria-label={props.title}
-    >
+    <section class="stats-card" aria-label={props.title}>
       <header class="stats-card-head">
         <span class="stats-card-title">
           <h2>{props.title}</h2>
@@ -435,21 +448,9 @@ export function StatsChartCard(props: {
           </SlidingTabs.Root>
         </Show>
       </header>
-      <Show when={shown() === "share"}>
-        <ul class="stats-legend" aria-label={t("stats.daily.legend")}>
-          <For each={providers()}>
-            {(provider) => (
-              <li style={{ "--stats-accent": props.color(provider) }}>
-                <i class="stats-swatch" aria-hidden="true" />
-                {statsProviderName(provider, t("stats.providers.local"))}
-              </li>
-            )}
-          </For>
-        </ul>
-      </Show>
-      <div class="stats-range-view" data-range={props.range} data-mode={shown()}>
+      <ContentSwap class="stats-chart-stage" view={`${props.range}:${shown()}`}>
         <Switch>
-          <Match when={shown() === "activity" && props.range === "all"}>
+          <Match when={heatmap()}>
             <StatsHeatmap days={props.days} />
           </Match>
           <Match when={true}>
@@ -467,7 +468,7 @@ export function StatsChartCard(props: {
             />
           </Match>
         </Switch>
-      </div>
+      </ContentSwap>
     </section>
   );
 }
@@ -519,13 +520,10 @@ export function StatsShareTable(props: {
         </thead>
         <tbody>
           <For each={props.rows} keyed={(row) => row.key}>
-            {(row, index) => {
+            {(row) => {
               const mark = createMemo(() => row().mark);
               return (
-                <tr
-                  class="stats-rise"
-                  style={{ "--stats-accent": row().accent, "--stats-order": String(Math.min(index(), RISE_LIMIT)) }}
-                >
+                <tr style={{ "--stats-accent": row().accent }}>
                   <th scope="row">
                     <span class="stats-key">
                       <i class="stats-swatch" aria-hidden="true" />
@@ -572,7 +570,6 @@ export function StatsTabbedCard(props: {
   detail?: string | undefined;
   tabsLabel: string;
   tabs: readonly StatsTab[];
-  order?: number | undefined;
   children: (tab: () => string) => JSX.Element;
 }) {
   const [tab, setTab] = createSignal<string | null>(null);
@@ -583,11 +580,7 @@ export function StatsTabbedCard(props: {
       : (props.tabs[0]?.value ?? "");
   };
   return (
-    <section
-      class="stats-card stats-rise"
-      style={{ "--stats-order": String(props.order ?? 2) }}
-      aria-label={props.title}
-    >
+    <section class="stats-card" aria-label={props.title}>
       <header class="stats-card-head">
         <span class="stats-card-title">
           <h2>{props.title}</h2>
@@ -638,18 +631,13 @@ export function StatsRhythmCard(props: {
   hourCounts: readonly number[];
   busiest: { day: number; count: number } | null;
   peak: { hour: number; count: number } | null;
-  order?: number | undefined;
 }) {
   const text = useText();
   const { t, format } = text;
   const maxWeekday = createMemo(() => Math.max(1, ...props.weekdayCounts));
   const maxHour = createMemo(() => Math.max(1, ...props.hourCounts));
   return (
-    <section
-      class="stats-card stats-rhythm stats-rise"
-      style={{ "--stats-order": String(props.order ?? 4) }}
-      aria-label={t("stats.highlights.title")}
-    >
+    <section class="stats-card stats-rhythm" aria-label={t("stats.highlights.title")}>
       <header class="stats-card-head">
         <span class="stats-card-title">
           <h2>{t("stats.highlights.title")}</h2>
@@ -766,11 +754,7 @@ function AgentRow(props: {
       tokens: t("stats.tokens", { amount: statsTokens(props.agent.tokens.total, text) }),
     });
   return (
-    <tr
-      class="stats-rise"
-      data-open={props.onOpen ? "" : undefined}
-      style={{ "--stats-order": String(Math.min(props.index, RISE_LIMIT)) }}
-    >
+    <tr data-open={props.onOpen ? "" : undefined}>
       <td class="stats-table-rank">{format.number(props.index + 1)}</td>
       <th scope="row">
         <span class="stats-agent">
@@ -894,7 +878,7 @@ export function StatsDashboard(props: StatsDashboardProps) {
   };
   const maxFolderRuns = createMemo(() => Math.max(1, ...summary().insights.topFolders.map((folder) => folder.runs)));
   return (
-    <div class="stats-content" data-refreshing={props.refreshing ? "" : undefined}>
+    <ContentFlow class="stats-content">
       <StatsOverview label={t("stats.overview.label")}>
         <StatsFigure
           label={t("stats.kpi.tokens")}
@@ -904,7 +888,7 @@ export function StatsDashboard(props: StatsDashboardProps) {
             output: tokens(summary().totals.tokens.output),
           })}
         >
-          <StatsSpark values={sparkColumns().map((column) => column.day.tokens)} />
+          <StatsSpark view={summary().range} values={sparkColumns().map((column) => column.day.tokens)} />
         </StatsFigure>
         <StatsFigure
           label={t("stats.kpi.messages")}
@@ -916,7 +900,7 @@ export function StatsDashboard(props: StatsDashboardProps) {
             total: format.number(summary().totals.totalMessages),
           })}
         >
-          <StatsSpark values={sparkColumns().map((column) => column.day.messages)} />
+          <StatsSpark view={summary().range} values={sparkColumns().map((column) => column.day.messages)} />
         </StatsFigure>
         <StatsFigure
           label={t("stats.kpi.streak")}
@@ -951,7 +935,7 @@ export function StatsDashboard(props: StatsDashboardProps) {
       </StatsOverview>
 
       <Show when={empty()}>
-        <div class="stats-empty stats-rise" style={{ "--stats-order": "1" }}>
+        <div class="stats-empty">
           <ChartNoAxesColumnIncreasing aria-hidden="true" />
           <strong>{t("stats.empty.title")}</strong>
           <span>{t("stats.empty.description")}</span>
@@ -974,21 +958,19 @@ export function StatsDashboard(props: StatsDashboardProps) {
         days={summary().days}
         range={summary().range}
         color={color()}
-        order={1}
       />
 
       <StatsTabbedCard
         title={t("stats.providers.title")}
         detail={t("stats.providers.detail")}
         tabsLabel={t("stats.providers.tabs")}
-        order={2}
         tabs={[
           { value: "providers", label: t("stats.providers.tab.providers") },
           ...(models().length > 0 ? [{ value: "models", label: t("stats.providers.tab.models") }] : []),
         ]}
       >
         {(tab) => (
-          <div class="stats-range-view" data-tab={tab()}>
+          <ContentSwap view={tab()}>
             <Switch>
               <Match when={tab() === "models"}>
                 <StatsShareTable
@@ -1013,11 +995,11 @@ export function StatsDashboard(props: StatsDashboardProps) {
                 />
               </Match>
             </Switch>
-          </div>
+          </ContentSwap>
         )}
       </StatsTabbedCard>
 
-      <section class="stats-card stats-rise" style={{ "--stats-order": "3" }} aria-label={t("stats.agents.title")}>
+      <section class="stats-card" aria-label={t("stats.agents.title")}>
         <header class="stats-card-head">
           <span class="stats-card-title">
             <h2>{t("stats.agents.title")}</h2>
@@ -1082,13 +1064,8 @@ export function StatsDashboard(props: StatsDashboardProps) {
           hourCounts={summary().insights.hourCounts}
           busiest={summary().insights.busiestWeekday}
           peak={summary().insights.peakHour}
-          order={4}
         />
-        <section
-          class="stats-card stats-rise"
-          style={{ "--stats-order": "5" }}
-          aria-label={t("stats.highlights.folders")}
-        >
+        <section class="stats-card" aria-label={t("stats.highlights.folders")}>
           <header class="stats-card-head">
             <span class="stats-card-title">
               <h2>{t("stats.highlights.folders")}</h2>
@@ -1128,10 +1105,9 @@ export function StatsDashboard(props: StatsDashboardProps) {
           memory={props.memory ?? null}
           settings={props.workloadSettings ?? null}
           saving={props.savingWorkload}
-          order={6}
           onSettingsChange={props.onWorkloadSettingsChange}
         />
       </Show>
-    </div>
+    </ContentFlow>
   );
 }

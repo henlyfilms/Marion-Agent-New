@@ -1,8 +1,9 @@
 import { type AnalyticsTotals, analyticsTokens, type HostAnalytics, modelLabelOrId } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
-import { Button, SlidingTabs } from "@marion/ui";
-import { createMemo, createStore, For, onSettled, Show } from "solid-js";
+import { Button, ChartNoAxesColumnIncreasing, SlidingTabs } from "@marion/ui";
+import { createMemo, createStore, For, Show } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
+import { ContentFlow } from "../../content-stage";
 import { useText } from "../../text";
 import { UsageChart } from "./UsageChart";
 import { UsageProviderMark } from "./UsageProviderMark";
@@ -57,7 +58,13 @@ function Amount(props: { value: number | null; cost?: boolean }) {
   const text = useText();
   return (
     <>
-      <span aria-hidden="true">{props.cost ? usageCost(props.value, text) : usageCompact(props.value, text)}</span>
+      <span aria-hidden="true">
+        {props.value === null
+          ? text.t("usage.noValue")
+          : props.cost
+            ? usageCost(props.value, text)
+            : usageCompact(props.value, text)}
+      </span>
       <span class="sr-only">{props.cost ? usageExactCost(props.value, text) : usageNumber(props.value, text)}</span>
     </>
   );
@@ -91,11 +98,10 @@ export function AgentUsageReport(props: {
   metric: UsageMetric;
   agentLabel: (agentId: string) => UsageAgentLabel;
   modelName?: ((provider: string, model: string) => string) | undefined;
-  onReady: () => void;
+  onShowTokens: () => void;
 }) {
   const text = useText();
   const { t, format } = text;
-  onSettled(() => queueMicrotask(props.onReady));
   const [state, setState] = createStore({ breakdown: "agent" });
   const totals = () => props.result.totals;
   const cost = () => props.metric === "cost";
@@ -140,7 +146,7 @@ export function AgentUsageReport(props: {
     });
   }
   return (
-    <>
+    <ContentFlow class="agent-usage-report">
       <Show
         when={totals().turns || totals().userMessages || totals().processedTokens}
         fallback={
@@ -149,73 +155,81 @@ export function AgentUsageReport(props: {
           </p>
         }
       >
-        <div class="agent-usage-overview">
-          <section class="agent-usage-summary" aria-label={t("usage.summary")}>
-            <div>
-              <p class="agent-usage-hero">
-                <Amount value={cost() ? totals().estimatedCostUsd : analyticsTokens(totals())} cost={cost()} />
-              </p>
-              <p class="agent-usage-secondary">
-                {t("usage.sessions", { count: totals().sessions, sessions: usageNumber(totals().sessions, text) })} ·{" "}
-                {cost() ? t("usage.costEstimate") : t("usage.knownTokens")}
-              </p>
-            </div>
-            <div class="agent-usage-providers">
-              <For each={providers()}>
-                {(provider) => (
-                  <Button variant="ghost" class="agent-usage-provider" onClick={() => showBreakdown("model")}>
-                    <span class="agent-usage-provider-heading">
-                      <span>
-                        <span
-                          class="agent-usage-series-dot"
-                          style={{ background: seriesColor()(provider.provider) }}
-                          aria-hidden="true"
-                        />
-                        <UsageProviderMark provider={provider.provider} />
-                        {usageProviderName(provider.provider)}
-                      </span>
-                      <strong>
-                        <Amount value={cost() ? provider.cost : provider.tokens} cost={cost()} />
-                      </strong>
-                    </span>
-                    <span class="agent-usage-provider-detail">
-                      <Show when={!cost() || provider.cost !== null}>
-                        {cost()
-                          ? t("usage.provider.shareOfCost", { share: share(provider.cost) })
-                          : t("usage.provider.shareOfTokens", { share: share(provider.tokens) })}{" "}
-                        ·{" "}
-                      </Show>
-                      {cost()
-                        ? t("usage.tokensNoCache", { tokens: usageCompact(provider.tokens, text) })
-                        : usageCost(provider.cost, text)}
-                    </span>
-                  </Button>
-                )}
-              </For>
-            </div>
-          </section>
-          <section class="agent-usage-trend" aria-label={t(TREND_TITLES[props.metric][bucket()])}>
-            <div class="agent-usage-section-header">
-              <h3>{t(TREND_TITLES[props.metric][bucket()])}</h3>
-              <Button variant="ghost" size="xs" onClick={() => showBreakdown("day")}>
-                {t("usage.viewDailyData")}
+        <Show
+          when={!cost() || totals().estimatedCostUsd !== null}
+          fallback={
+            <div class="agent-usage-no-cost" role="status">
+              <ChartNoAxesColumnIncreasing aria-hidden="true" />
+              <strong>{t("usage.noCost.title")}</strong>
+              <span>{t("usage.noCost.detail")}</span>
+              <Button variant="outline" size="sm" type="button" onClick={() => props.onShowTokens()}>
+                {t("usage.noCost.showTokens")}
               </Button>
             </div>
-            <Show when={`${props.metric}:${bucket()}`} keyed>
-              {(view) => (
-                <div class="agent-usage-chart-swap" data-view={view}>
-                  <UsageChart
-                    result={props.result}
-                    metric={props.metric}
-                    bucket={bucket()}
-                    label={t(TREND_TITLES[props.metric][bucket()])}
-                    seriesColor={seriesColor()}
-                  />
-                </div>
-              )}
-            </Show>
-          </section>
-        </div>
+          }
+        >
+          <div class="agent-usage-overview">
+            <section class="agent-usage-summary" aria-label={t("usage.summary")}>
+              <div>
+                <p class="agent-usage-hero">
+                  <Amount value={cost() ? totals().estimatedCostUsd : analyticsTokens(totals())} cost={cost()} />
+                </p>
+                <p class="agent-usage-secondary">
+                  {t("usage.sessions", { count: totals().sessions, sessions: usageNumber(totals().sessions, text) })} ·{" "}
+                  {cost() ? t("usage.costEstimate") : t("usage.knownTokens")}
+                </p>
+              </div>
+              <div class="agent-usage-providers">
+                <For each={providers()}>
+                  {(provider) => (
+                    <Button variant="ghost" class="agent-usage-provider" onClick={() => showBreakdown("model")}>
+                      <span class="agent-usage-provider-heading">
+                        <span>
+                          <span
+                            class="agent-usage-series-dot"
+                            style={{ background: seriesColor()(provider.provider) }}
+                            aria-hidden="true"
+                          />
+                          <UsageProviderMark provider={provider.provider} />
+                          {usageProviderName(provider.provider)}
+                        </span>
+                        <strong>
+                          <Amount value={cost() ? provider.cost : provider.tokens} cost={cost()} />
+                        </strong>
+                      </span>
+                      <span class="agent-usage-provider-detail">
+                        <Show when={!cost() || provider.cost !== null} fallback={<>{t("usage.noCostEstimate")} · </>}>
+                          {cost()
+                            ? t("usage.provider.shareOfCost", { share: share(provider.cost) })
+                            : t("usage.provider.shareOfTokens", { share: share(provider.tokens) })}{" "}
+                          ·{" "}
+                        </Show>
+                        {cost()
+                          ? t("usage.tokensNoCache", { tokens: usageCompact(provider.tokens, text) })
+                          : usageCost(provider.cost, text)}
+                      </span>
+                    </Button>
+                  )}
+                </For>
+              </div>
+            </section>
+            <section class="agent-usage-trend" aria-label={t(TREND_TITLES[props.metric][bucket()])}>
+              <div class="agent-usage-section-header">
+                <h3>{t(TREND_TITLES[props.metric][bucket()])}</h3>
+                <Button variant="ghost" size="xs" onClick={() => showBreakdown("day")}>
+                  {t("usage.viewDailyData")}
+                </Button>
+              </div>
+              <UsageChart
+                result={props.result}
+                metric={props.metric}
+                bucket={bucket()}
+                label={t(TREND_TITLES[props.metric][bucket()])}
+                seriesColor={seriesColor()}
+              />
+            </section>
+          </div>
+        </Show>
         <section aria-label={t("usage.totals.title")}>
           <h3>{t("usage.totals.title")}</h3>
           <dl class="agent-usage-totals">
@@ -405,6 +419,6 @@ export function AgentUsageReport(props: {
           <p>{t("usage.about.tokens")}</p>
         </details>
       </footer>
-    </>
+    </ContentFlow>
   );
 }
