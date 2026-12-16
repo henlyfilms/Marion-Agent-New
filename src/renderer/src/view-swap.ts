@@ -1,7 +1,7 @@
 import { prefersReducedMotion } from "@marion/ui/utils";
 import { createEffect, createSignal, flush, onCleanup, untrack } from "solid-js";
 
-export const VIEW_SWAP_TYPE = "view-swap";
+const VIEW_SWAP_TYPE = "view-swap";
 const READY_LIMIT_MS = 260;
 
 export type ViewSwapArea = "chat" | "page";
