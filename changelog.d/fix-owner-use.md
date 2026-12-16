@@ -20,3 +20,5 @@
 - Show a clear error with a Retry button when Stats cannot load a time range, and keep the last numbers in view.
 - Switch between Activity and Share, and between 7 days, 30 days and All time, without a jump of the page.
 - Open the Usage page at its top. It sometimes opened scrolled down.
+- Keep the standard model of each provider in the default model list in Settings > Models, also when the account does not
+  list it. After a change it was not possible to choose it again.
