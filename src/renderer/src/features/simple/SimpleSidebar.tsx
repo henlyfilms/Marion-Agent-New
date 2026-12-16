@@ -21,9 +21,6 @@ import {
   ContextMenu,
   DropdownMenu,
   Flame,
-  Folder,
-  FolderInput,
-  FolderPlus,
   Gauge,
   LabelTooltip,
   LabelTooltipTrigger,
@@ -81,6 +78,7 @@ import { useWhatsNew } from "../updates/whats-new-context";
 import { RailChangelogButton } from "../window/RailChangelogButton";
 import { ThemeToggleButton } from "../window/ThemeToggleButton";
 import { useWindowPage } from "../window/window-page-context";
+import { SimpleChannelMenu, SimpleMoveToMenu } from "./SimpleChatMenus";
 import { SimpleCreateMenu } from "./SimpleCreateMenu";
 import { type SimpleFolderController, SimpleFolderDraft, SimpleFolderSection } from "./SimpleSidebarFolders";
 import { createDockCrossfade } from "./simple-motion";
@@ -236,6 +234,15 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
   const hasAgents = () => pinnedAgents().length > 0 || listedAgents().length > 0;
 
   const visibleChannels = createMemo(() => channels.state.channels.filter((channel) => !channel.archived));
+  const pinnedChannels = createMemo(() =>
+    pinnedSidebarItems().flatMap((item) =>
+      item.kind === "channel" ? visibleChannels().filter((channel) => channel.id === item.id) : [],
+    ),
+  );
+  const listedChannels = createMemo(() => {
+    const pinnedIds = new Set(pinnedChannels().map((channel) => channel.id));
+    return visibleChannels().filter((channel) => !pinnedIds.has(channel.id));
+  });
   const insertMotion = createSimpleInsertMotion(() => channels.state.listed);
 
   const layoutSectionOf = (agentId: string): string | null => {
@@ -251,14 +258,21 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
       ? (agentId: string) =>
           agentId === pending.agentId ? (pending.sectionId ?? SIDEBAR_UNASSIGNED_SECTION_ID) : resolve(agentId)
       : resolve;
-    return buildSimpleSidebarFolders(listedAgents(), snapshot, sectionOf, visibleChannels());
+    return buildSimpleSidebarFolders(listedAgents(), snapshot, sectionOf, listedChannels());
   });
   const collapsedFolderIds = createMemo(() => new Set(collapsedSidebarSectionIds()));
   const folderOpen = (sectionId: string) =>
     props.collapsed() || !folderTree().headed || !collapsedFolderIds().has(sectionId);
   const orderedListedIds = () => simpleFolderAgents(folderTree()).map((agent) => agent.id);
   const visibleListedIds = () => simpleFolderAgents(folderTree(), folderOpen).map((agent) => agent.id);
-  const customFolderIds = () => [...folderTree().nodes.values()].flatMap((node) => (node.custom ? [node.id] : []));
+  const folderChoices = () =>
+    [...folderTree().nodes.values()].flatMap((node) =>
+      node.custom ? [{ id: node.id, label: simpleFolderLabel(folderTree(), node.id) }] : [],
+    );
+  const channelOrder = () => [
+    ...pinnedChannels().map((channel) => channel.id),
+    ...[...folderTree().nodes.values()].flatMap((node) => [node.id, ...node.channels.map((channel) => channel.id)]),
+  ];
 
   const refreshLayout = () =>
     loadLayout()
@@ -331,9 +345,9 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     });
   };
 
-  const assignAgentFolder = (agentId: string, sectionId: string | null) => {
-    if (layoutSectionOf(agentId) === sectionId) return;
-    slideAfter(() => void persistLayout([{ type: "assign", agentId, sectionId }]));
+  const assignChatFolder = (chatId: string, sectionId: string | null) => {
+    if (layoutSectionOf(chatId) === sectionId) return;
+    slideAfter(() => void persistLayout([{ type: "assign", agentId: chatId, sectionId }]));
   };
 
   const movePinnedAgent = (move: SimpleSidebarMove) => {
@@ -366,6 +380,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
       onMutateLayout: async (action) => {
         await applySidebarLayoutAction(action);
       },
+      onDeleteChannel: channels.remove,
     },
   });
 
@@ -409,7 +424,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
   });
   createEffect(
     () => ({
-      order: `${pinnedAgents().map((agent) => agent.id)}|${visibleListedIds()}`,
+      order: `${pinnedAgents().map((agent) => agent.id)}|${visibleListedIds()}|${channelOrder()}`,
       collapsed: props.collapsed(),
       before: scrollElement ? reorderItemRects(scrollElement) : undefined,
     }),
@@ -445,6 +460,14 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     swapView(() => {
       windowPage.showAgents();
       void channels.open(channelId);
+      props.onOpenChat();
+    });
+  };
+
+  const openChannelSettings = (channelId: string) => {
+    swapView(() => {
+      windowPage.showAgents();
+      void channels.editChannel(channelId);
       props.onOpenChat();
     });
   };
@@ -552,47 +575,12 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             </Show>
             <span>{muted() ? t("sidebar.agentMenu.unmute") : t("sidebar.agentMenu.mute")}</span>
           </ContextMenu.Item>
-          <ContextMenu.Sub>
-            <ContextMenu.SubTrigger>
-              <FolderInput class="agent-context-icon size-4" aria-hidden="true" />
-              <span>{t("sidebar.moveTo")}</span>
-              <ChevronRight class="agent-context-submenu-chevron size-4" aria-hidden="true" />
-            </ContextMenu.SubTrigger>
-            <ContextMenu.Portal>
-              <ContextMenu.SubContent
-                class="ui-action-menu agent-context-menu agent-context-submenu"
-                aria-label={t("sidebar.moveTo")}
-              >
-                <For each={customFolderIds()}>
-                  {(sectionId) => (
-                    <ContextMenu.Item onSelect={() => assignAgentFolder(agent.id, sectionId)}>
-                      <Show
-                        when={layoutSectionOf(agent.id) === sectionId}
-                        fallback={<Folder class="agent-context-icon size-4" aria-hidden="true" />}
-                      >
-                        <Check class="agent-context-icon size-4" aria-hidden="true" />
-                      </Show>
-                      <span>{simpleFolderLabel(folderTree(), sectionId)}</span>
-                    </ContextMenu.Item>
-                  )}
-                </For>
-                <ContextMenu.Item onSelect={() => assignAgentFolder(agent.id, null)}>
-                  <Show
-                    when={layoutSectionOf(agent.id) === null}
-                    fallback={<Folder class="agent-context-icon size-4" aria-hidden="true" />}
-                  >
-                    <Check class="agent-context-icon size-4" aria-hidden="true" />
-                  </Show>
-                  <span>{t("sidebar.section.unassigned")}</span>
-                </ContextMenu.Item>
-                <ContextMenu.Separator />
-                <ContextMenu.Item onSelectAfterClose={() => folderEditor.startCreateSection(agent.id)}>
-                  <FolderPlus class="agent-context-icon size-4" aria-hidden="true" />
-                  <span>{t("sidebar.new.section")}</span>
-                </ContextMenu.Item>
-              </ContextMenu.SubContent>
-            </ContextMenu.Portal>
-          </ContextMenu.Sub>
+          <SimpleMoveToMenu
+            folders={folderChoices()}
+            folderId={layoutSectionOf(agent.id)}
+            onMove={(sectionId) => assignChatFolder(agent.id, sectionId)}
+            onNewFolder={() => folderEditor.startCreateSection(agent.id)}
+          />
           <ContextMenu.Item onSelect={() => openAgentSettings(agent.id)}>
             <Pencil class="agent-context-icon size-4" aria-hidden="true" />
             <span>{t("sidebar.agentMenu.edit")}</span>
@@ -692,45 +680,98 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     );
   };
 
-  const renderChannel = (channel: ChannelSummary) => {
-    const selected = () => windowPage.page() === "agents" && channels.state.selectedId === channel.id;
-    return (
-      <LabelTooltip content={channel.name} placement="right" disabled={!props.collapsed()}>
-        <LabelTooltipTrigger
-          as="div"
-          class="simple-bot-item"
-          data-reorder-id={`channel:${channel.id}`}
-          data-reorder-static=""
-          data-channel-id={channel.id}
-        >
-          <Button
-            type="button"
-            variant="ghost"
-            class={["simple-bot-row", { "is-selected": selected() }]}
-            aria-label={channel.name}
-            aria-current={selected() ? "page" : undefined}
-            onClick={() => openChannel(channel.id)}
-          >
-            <span class="simple-bot-avatar">
-              <ChannelAvatar
-                members={channel.members}
-                agents={agentList()}
-                layout="cluster"
-                icon={channel.icon}
-                imageUrl={channel.imageUrl}
-              />
-            </span>
-            <span class="simple-bot-body simple-bot-text simple-collapse-fade">
-              <span class="simple-bot-name">{channel.name}</span>
-              <span class="simple-bot-preview">
-                {channel.lastMessage ? stripMarkdownPreview(channel.lastMessage.text) : t("app.simple.noMessages")}
-              </span>
-            </span>
-          </Button>
-        </LabelTooltipTrigger>
-      </LabelTooltip>
+  const channelSelected = (channel: ChannelSummary) =>
+    windowPage.page() === "agents" && channels.state.selectedId === channel.id;
+
+  const channelPicture = (channel: ChannelSummary, extraClass?: string) => (
+    <span class={["simple-bot-avatar", extraClass]}>
+      <ChannelAvatar
+        members={channel.members}
+        agents={agentList()}
+        layout="cluster"
+        icon={channel.icon}
+        imageUrl={channel.imageUrl}
+      />
+    </span>
+  );
+
+  const channelItem = (channel: ChannelSummary, itemClass: string, button: JSX.Element, pinned: boolean) => (
+    <LabelTooltip content={channel.name} placement="right" disabled={!props.collapsed()}>
+      <LabelTooltipTrigger
+        as="div"
+        class={itemClass}
+        data-reorder-id={`channel:${channel.id}`}
+        data-reorder-static=""
+        data-channel-id={channel.id}
+      >
+        <ContextMenu.Root modal={false}>
+          {button}
+          <SimpleChannelMenu
+            pinned={pinned}
+            deletable={channel.activeTasks === 0}
+            folders={folderChoices()}
+            folderId={layoutSectionOf(channel.id)}
+            onNewChannel={openNewChannel}
+            onTogglePin={() => {
+              const ref = { kind: "channel" as const, id: channel.id };
+              slideAfter(() => (pinned ? unpinSidebarItem(ref) : pinSidebarItem(ref)));
+            }}
+            onMove={(sectionId) => assignChatFolder(channel.id, sectionId)}
+            onNewFolder={() => folderEditor.startCreateSection(channel.id)}
+            onEdit={() => openChannelSettings(channel.id)}
+            onDelete={() => folderEditor.openDelete("channel", channel.id)}
+          />
+        </ContextMenu.Root>
+      </LabelTooltipTrigger>
+    </LabelTooltip>
+  );
+
+  const renderChannel = (channel: ChannelSummary) =>
+    channelItem(
+      channel,
+      "simple-bot-item",
+      <ContextMenu.Trigger
+        as="button"
+        type="button"
+        class={[buttonVariants({ variant: "ghost" }), "simple-bot-row", { "is-selected": channelSelected(channel) }]}
+        aria-label={channel.name}
+        aria-current={channelSelected(channel) ? "page" : undefined}
+        onClick={() => openChannel(channel.id)}
+      >
+        {channelPicture(channel)}
+        <span class="simple-bot-body simple-bot-text simple-collapse-fade">
+          <span class="simple-bot-name">{channel.name}</span>
+          <span class="simple-bot-preview">
+            {channel.lastMessage ? stripMarkdownPreview(channel.lastMessage.text) : t("app.simple.noMessages")}
+          </span>
+        </span>
+      </ContextMenu.Trigger>,
+      false,
     );
-  };
+
+  const renderPinnedChannel = (channel: ChannelSummary) =>
+    channelItem(
+      channel,
+      "simple-pinned-item",
+      <ContextMenu.Trigger
+        as="button"
+        type="button"
+        class={[
+          buttonVariants({ variant: "ghost" }),
+          "simple-pinned-tile",
+          { "is-selected": channelSelected(channel) },
+        ]}
+        aria-label={channel.name}
+        aria-current={channelSelected(channel) ? "page" : undefined}
+        onClick={() => openChannel(channel.id)}
+      >
+        {channelPicture(channel, "simple-pinned-avatar")}
+        <span class="simple-pinned-copy simple-collapse-fade">
+          <span class="simple-pinned-name">{channel.name}</span>
+        </span>
+      </ContextMenu.Trigger>,
+      true,
+    );
 
   const hiddenFolderOpen = () => collapsedFolderIds().has(SIDEBAR_HIDDEN_GROUP_OPEN_ID);
 
@@ -894,7 +935,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
 
       <div class="simple-sidebar-list">
         <div class="simple-sidebar-scroll" ref={(element) => (scrollElement = element)}>
-          <Show when={pinnedAgents().length > 0}>
+          <Show when={pinnedAgents().length + pinnedChannels().length > 0}>
             <section class="simple-pinned-group" aria-label={t("sidebar.pinned.label")}>
               <div
                 class="simple-pinned-grid"
@@ -936,6 +977,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                     );
                   }}
                 </For>
+                <For each={pinnedChannels()}>{(channel) => renderPinnedChannel(channel)}</For>
               </div>
             </section>
           </Show>
@@ -1179,6 +1221,31 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
           </LabelTooltip>
         </div>
       </div>
+
+      <Show when={folderEditor.channelDeleteTarget()}>
+        {(channel) => (
+          <ConfirmDialog
+            open
+            pending={folderEditor.deleting()}
+            error={folderEditor.deleteError()}
+            media={
+              <ChannelAvatar
+                members={channel().members}
+                agents={agentList()}
+                layout="cluster"
+                icon={channel().icon}
+                imageUrl={channel().imageUrl}
+              />
+            }
+            title={t("sidebar.delete.title", { name: channel().name })}
+            description={t("sidebar.delete.channelDescription")}
+            confirmLabel={t("common.delete")}
+            pendingLabel={t("sidebar.delete.pending")}
+            onCancel={folderEditor.closeDelete}
+            onConfirm={folderEditor.confirmDelete}
+          />
+        )}
+      </Show>
 
       <Show when={folderEditor.sectionDeleteTarget()}>
         {(section) => (
