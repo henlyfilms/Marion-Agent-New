@@ -21,7 +21,14 @@ import { type SourceMessages, sourceText } from "@marion/i18n/source";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Schema } from "effect";
 import { missionToolSummary, missionTurnPrompt } from "./mission-prompts";
-import { missionStepAfterTurn, missionTimeUsed, nextPlanSpent, planWindowPercent } from "./mission-rules";
+import {
+  missionSendRetryMs,
+  missionStepAfterTurn,
+  missionTimeUsed,
+  nextPlanSpent,
+  planWindowPercent,
+  transientSendFailure,
+} from "./mission-rules";
 import { emptyMissionRuntime, type MissionStore, type MissionTurnKind, type StoredMission } from "./mission-store";
 
 const logger = createMarionLogger("missions");
@@ -98,6 +105,8 @@ export class MissionRunner {
   readonly #clock: MissionClock;
   readonly #timers = new Map<string, () => void>();
   readonly #settling = new Set<string>();
+  readonly #sending = new Set<string>();
+  #disposed = false;
   #usage: AccountUsage | null = null;
   #marks: Map<string, MissionMessageMark> | null = null;
 
@@ -163,10 +172,12 @@ export class MissionRunner {
   }
 
   initialize(): void {
+    this.#disposed = false;
     for (const stored of this.#store.list()) {
       if (stored.mission.state !== "running") continue;
-      if (stored.runtime.turnKind !== null && stored.runtime.deliveryId === null) {
-        this.#runSend(stored.mission.id);
+      if (sendPending(stored)) {
+        if (stored.runtime.sendAttempts > 0) this.#armWait(stored);
+        else this.#runSend(stored.mission.id);
         continue;
       }
       if (stored.runtime.deliveryId === null || stored.runtime.evaluatedDeliveryId === stored.runtime.deliveryId) {
@@ -178,6 +189,7 @@ export class MissionRunner {
   }
 
   dispose(): void {
+    this.#disposed = true;
     for (const cancel of this.#timers.values()) cancel();
     this.#timers.clear();
   }
@@ -292,9 +304,12 @@ export class MissionRunner {
             turnsWithoutProgress: 0,
             updatedAt: this.#nowIso(),
           },
-          runtime: stored.runtime,
+          runtime: { ...stored.runtime, sendAttempts: 0 },
         };
-        if (this.#turnInFlight(resumed)) yield* this.#save(resumed);
+        if (sendPending(resumed)) {
+          yield* this.#save(resumed);
+          if (!this.#sending.has(mission.id)) yield* this.#send(resumed);
+        } else if (this.#turnInFlight(resumed)) yield* this.#save(resumed);
         else yield* this.#beginTurn(resumed, "continue");
         logger.info("A mission resumed.", { missionId: mission.id });
         return (yield* this.#require(mission.id)).mission;
@@ -536,7 +551,9 @@ export class MissionRunner {
 
   #armWait(stored: StoredMission): void {
     this.#cancelTimer(stored.mission.id);
-    if (stored.mission.state !== "running" || this.#turnInFlight(stored)) return;
+    if (this.#disposed || stored.mission.state !== "running") return;
+    const retriesSend = sendPending(stored) && stored.runtime.sendAttempts > 0;
+    if (!retriesSend && this.#turnInFlight(stored)) return;
     const deadline = Date.parse(stored.mission.deadline);
     const nextTurnAt = stored.mission.nextTurnAt === null ? this.#clock.now() : Date.parse(stored.mission.nextTurnAt);
     const at = Math.min(nextTurnAt, deadline);
@@ -545,14 +562,27 @@ export class MissionRunner {
       missionId,
       this.#clock.schedule(at, () => {
         this.#timers.delete(missionId);
-        this.#wake(missionId);
+        if (retriesSend) this.#retrySend(missionId);
+        else this.#wake(missionId);
       }),
     );
+  }
+
+  #retrySend(missionId: string): void {
+    const stored = this.#store.get(missionId);
+    if (stored?.mission.state !== "running" || !sendPending(stored) || this.#sending.has(missionId)) return;
+    if (stored.runtime.turnKind === "report" || !missionTimeUsed(stored.mission, this.#clock.now()))
+      this.#runSend(missionId);
+    else this.#startTurn(stored);
   }
 
   #wake(missionId: string): void {
     const stored = this.#store.get(missionId);
     if (stored?.mission.state !== "running" || this.#turnInFlight(stored)) return;
+    this.#startTurn(stored);
+  }
+
+  #startTurn(stored: StoredMission): void {
     const timeUsed = missionTimeUsed(stored.mission, this.#clock.now());
     const ready: StoredMission = timeUsed
       ? { ...stored, mission: { ...stored.mission, ending: stored.mission.ending ?? "out-of-time" } }
@@ -567,7 +597,7 @@ export class MissionRunner {
 
   #turnInFlight(stored: StoredMission): boolean {
     const { deliveryId } = stored.runtime;
-    if (deliveryId === null) return stored.runtime.turnKind !== null && stored.runtime.evaluatedDeliveryId === null;
+    if (deliveryId === null) return sendPending(stored);
     if (stored.runtime.evaluatedDeliveryId === deliveryId) return false;
     const delivery = this.#hooks.delivery(deliveryId);
     return delivery !== null && BUSY_STATUSES.has(delivery.status);
@@ -597,6 +627,7 @@ export class MissionRunner {
         evaluatedDeliveryId: null,
         turnKind: kind,
         sequence: stored.runtime.sequence + 1,
+        sendAttempts: 0,
         progressAtTurnStart: stored.runtime.progressMarks,
       },
     };
@@ -618,24 +649,73 @@ export class MissionRunner {
     const kind = stored.runtime.turnKind ?? "continue";
     const text = missionTurnPrompt(kind, stored.mission, this.#clock.now(), stored.runtime.answer);
     const key = `mission:${stored.mission.id}:${stored.runtime.sequence}`;
+    this.#sending.add(stored.mission.id);
     const sent = yield* this.#hooks
       .send(stored.mission.agentId, text, key, { missionId: stored.mission.id, kind })
       .pipe(
         Effect.map((deliveryId) => ({ ok: true as const, deliveryId })),
         Effect.catch((failure) => Effect.succeed({ ok: false as const, failure })),
+        Effect.ensuring(Effect.sync(() => this.#sending.delete(stored.mission.id))),
       );
     const current = this.#store.get(stored.mission.id);
-    if (!current) return;
+    if (!current || current.runtime.sequence !== stored.runtime.sequence) return;
     if (!sent.ok) {
-      logger.error("Could not send a mission turn.", { missionId: stored.mission.id, error: sent.failure.cause });
-      yield* this.#block(
-        { ...current, runtime: { ...current.runtime, turnKind: null } },
-        sourceText("error.mission.sendFailed", { detail: failureText(sent.failure) }),
-      );
+      yield* this.#sendFailed(current, sent.failure);
       return;
     }
-    yield* this.#save({ ...current, runtime: { ...current.runtime, deliveryId: sent.deliveryId } });
+    yield* this.#save({
+      mission: current.runtime.sendAttempts > 0 ? { ...current.mission, nextTurnAt: null } : current.mission,
+      runtime: { ...current.runtime, deliveryId: sent.deliveryId, sendAttempts: 0 },
+    });
     this.#settleMission(stored.mission.id);
+  });
+
+  readonly #sendFailed = Effect.fn("MissionRunner.sendFailed")(function* (
+    this: MissionRunner,
+    stored: StoredMission,
+    failure: MissionOperationFailed,
+  ) {
+    const { mission, runtime } = stored;
+    if (mission.state !== "running") {
+      logger.warn("A mission turn was not sent, and the mission does not run now.", {
+        missionId: mission.id,
+        state: mission.state,
+        error: failure.cause,
+      });
+      return;
+    }
+    const retryMs =
+      this.#hooks.agentExists(mission.agentId) && transientSendFailure(failure.cause)
+        ? missionSendRetryMs(runtime.sendAttempts)
+        : null;
+    if (retryMs !== null) {
+      const waiting: StoredMission = {
+        mission: {
+          ...mission,
+          nextTurnAt: new Date(this.#clock.now() + retryMs).toISOString(),
+          updatedAt: this.#nowIso(),
+        },
+        runtime: { ...runtime, sendAttempts: runtime.sendAttempts + 1 },
+      };
+      logger.warn("Could not send a mission turn. Marion Agent tries again.", {
+        missionId: mission.id,
+        attempt: waiting.runtime.sendAttempts,
+        retryMs,
+        error: failure.cause,
+      });
+      yield* this.#save(waiting);
+      this.#armWait(waiting);
+      return;
+    }
+    logger.error("Could not send a mission turn.", {
+      missionId: mission.id,
+      attempts: runtime.sendAttempts,
+      error: failure.cause,
+    });
+    yield* this.#block(
+      { mission, runtime: { ...runtime, turnKind: null, sendAttempts: 0 } },
+      sourceText("error.mission.sendFailed", { detail: failureText(failure) }),
+    );
   });
 
   readonly #block = Effect.fn("MissionRunner.block")(function* (
@@ -750,6 +830,10 @@ class MissionToolRefused extends Schema.TaggedError<MissionToolRefused>()("Missi
 
 function toolRefused(message: string): MissionToolRefused {
   return new MissionToolRefused({ message });
+}
+
+function sendPending({ runtime }: StoredMission): boolean {
+  return runtime.turnKind !== null && runtime.deliveryId === null && runtime.evaluatedDeliveryId === null;
 }
 
 function criterionId(): string {
