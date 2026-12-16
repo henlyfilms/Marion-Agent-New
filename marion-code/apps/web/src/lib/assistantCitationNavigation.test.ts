@@ -125,7 +125,7 @@ const sideChatShell = {
 };
 
 function resetRightPanels() {
-  useRightPanelStore.setState({ byThreadKey: {}, threadPanelVisibilityByThreadKey: {} });
+  useRightPanelStore.setState({ byThreadKey: {}, threadPanelOpenByThreadKey: {} });
 }
 
 /** What the route-level ChatView does once the side chat shell is known. */

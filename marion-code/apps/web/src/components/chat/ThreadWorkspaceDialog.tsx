@@ -18,6 +18,7 @@ import {
   type ThreadWorkspaceDialogRequest,
 } from "../../state/threadWorkspace";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { SteadyLabel } from "../ui/steady-label";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -82,7 +83,7 @@ export function MissingWorkspaceWarning({
               </>
             ) : null}
             <Button size="xs" variant="ghost" disabled={checking} onClick={onCheck}>
-              {checking ? gt`Checking…` : gt`Check again`}
+              <SteadyLabel busy={checking} idleLabel={gt`Check again`} busyLabel={gt`Checking…`} />
             </Button>
           </div>
         </AlertDescription>

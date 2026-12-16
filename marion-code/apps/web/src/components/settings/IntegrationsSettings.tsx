@@ -86,6 +86,7 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
 } from "../ui/alert-dialog";
+import { SteadyLabel } from "../ui/steady-label";
 import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
@@ -991,7 +992,11 @@ function DeviceIntegrationControls({
                 );
               }}
             >
-              {pending === "check" ? gt`Checking…` : gt`Check versions`}
+              <SteadyLabel
+                busy={pending === "check"}
+                idleLabel={gt`Check versions`}
+                busyLabel={gt`Checking…`}
+              />
             </Button>
           ) : null}
         </div>

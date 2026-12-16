@@ -68,7 +68,7 @@ import {
   useHasSecretProvidersEnvironment,
 } from "./useAvailableSettingsSearchItems";
 import { handleSettingsSectionKeyDown } from "./settingsSectionNavigation";
-import { SettingsNavIndicator } from "./SettingsNavIndicator";
+import { SlidingHighlight } from "../ui/sliding-highlight";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 
 const SnapShotIcon = createLucideIcon("snap-shot", [
@@ -82,6 +82,8 @@ const SnapShotIcon = createLucideIcon("snap-shot", [
   ["rect", { width: "10", height: "8", x: "7", y: "8", rx: "2", key: "window" }],
   ["circle", { cx: "12", cy: "12", r: "1.5", key: "lens" }],
 ]);
+
+import { MarionAgentReturn, MarionAgentReturnCompact } from "../sidebar/MarionAgentReturn";
 
 const MarionConnectSidebarSignIn = lazy(() =>
   import("../clerk/MarionConnectSidebarSignIn").then((module) => ({
@@ -419,13 +421,16 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                 <div
                   ref={settingsNavRef}
                   onKeyDown={handleSettingsSectionKeyDown}
-                  className="settings-nav-slider relative flex flex-col gap-4"
+                  className="relative flex flex-col gap-4"
                 >
-                  <SettingsNavIndicator containerRef={settingsNavRef} activePath={activePath} />
+                  <SlidingHighlight
+                    activeKey={activePath}
+                    selector='[data-settings-section][aria-current="page"]'
+                  />
                   {navGroups.map((group, index) => (
                     <div
                       key={group.heading}
-                      className="flex flex-col gap-1 max-md:border-t max-md:border-sidebar-border max-md:pt-4 max-md:first:border-t-0 max-md:first:pt-0"
+                      className="relative flex flex-col gap-1 max-md:border-t max-md:border-sidebar-border max-md:pt-4 max-md:first:border-t-0 max-md:first:pt-0"
                     >
                       <h3
                         id={`settings-nav-group-${index}`}
@@ -475,7 +480,9 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
           </div>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter className="max-md:hidden">
+      <SidebarFooter>
+        <MarionAgentReturn className="max-md:hidden" />
+        <MarionAgentReturnCompact className="self-center md:hidden" />
         <Suspense fallback={null}>
           <MarionConnectSidebarSignIn />
         </Suspense>

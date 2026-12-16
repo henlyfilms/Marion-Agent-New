@@ -8,12 +8,28 @@ export interface MarionCodeOpenTarget {
   readonly threadId: string | null;
 }
 
+export interface WindowControlsSpace {
+  readonly left: number;
+  readonly right: number;
+  readonly height: number;
+}
+
+export interface DragStrip {
+  readonly height: number;
+  readonly gaps: readonly { readonly left: number; readonly width: number }[];
+}
+
+const MAX_DRAG_GAPS = 32;
+const MAX_DRAG_STRIP_HEIGHT = 80;
+const WINDOW_CONTROLS_GAP = 8;
+
 export type HostToMarionCodeMessage =
   | { readonly type: "marion-code:set-theme"; readonly appearance: HostAppearance }
   | { readonly type: "marion-code:open-workspace"; readonly workspaceRoot: string }
   | { readonly type: "marion-code:open-thread"; readonly workspaceRoot: string; readonly threadId: string }
   | { readonly type: "marion-code:pick-folder-result"; readonly requestId: string; readonly path: string | null }
   | { readonly type: "marion-code:focus" }
+  | { readonly type: "marion-code:set-window-controls"; readonly controls: WindowControlsSpace }
   | {
       readonly type: "marion-code:set-toggle-shortcut";
       readonly shortcut: {
@@ -28,6 +44,7 @@ export type HostToMarionCodeMessage =
 export type MarionCodeToHostMessage =
   | { readonly type: "marion-code:ready" }
   | { readonly type: "marion-code:toggle-host" }
+  | { readonly type: "marion-code:drag-gaps"; readonly strip: DragStrip }
   | { readonly type: "marion-code:open-external"; readonly url: string }
   | { readonly type: "marion-code:pick-folder"; readonly requestId: string; readonly initialPath?: string };
 
@@ -84,11 +101,47 @@ export function isSafeExternalUrl(rawUrl: string): boolean {
   }
 }
 
+export function windowControlsSpace(input: {
+  readonly card: { readonly left: number; readonly right: number; readonly top: number };
+  readonly windowWidth: number;
+  readonly buttonsEnd: number;
+  readonly buttonsCenter: number;
+  readonly mirrored: boolean;
+}): WindowControlsSpace {
+  const covered = input.buttonsEnd - (input.mirrored ? input.windowWidth - input.card.right : input.card.left);
+  if (input.buttonsEnd <= 0 || covered <= 0) return { left: 0, right: 0, height: 0 };
+  const inset = Math.ceil(covered + WINDOW_CONTROLS_GAP);
+  return {
+    left: input.mirrored ? 0 : inset,
+    right: input.mirrored ? inset : 0,
+    height: Math.max(0, Math.round((input.buttonsCenter - input.card.top) * 2)),
+  };
+}
+
+function isDistance(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function decodeDragStrip(value: unknown): DragStrip | null {
+  if (!isDynamicRecord(value) || !isDistance(value.height) || value.height > MAX_DRAG_STRIP_HEIGHT) return null;
+  if (!Array.isArray(value.gaps) || value.gaps.length > MAX_DRAG_GAPS) return null;
+  const gaps: { left: number; width: number }[] = [];
+  for (const gap of value.gaps) {
+    if (!isDynamicRecord(gap) || !isDistance(gap.left) || !isDistance(gap.width)) return null;
+    gaps.push({ left: gap.left, width: gap.width });
+  }
+  return { height: value.height, gaps };
+}
+
 export function decodeFrameMessage(value: unknown): MarionCodeToHostMessage | null {
   if (!isDynamicRecord(value)) return null;
   const type = typeof value.type === "string" ? value.type : undefined;
   if (type === "marion-code:ready") return { type: "marion-code:ready" };
   if (type === "marion-code:toggle-host") return { type: "marion-code:toggle-host" };
+  if (type === "marion-code:drag-gaps") {
+    const strip = decodeDragStrip(value.strip);
+    return strip === null ? null : { type: "marion-code:drag-gaps", strip };
+  }
   if (type === "marion-code:open-external") {
     return typeof value.url === "string" ? { type: "marion-code:open-external", url: value.url } : null;
   }

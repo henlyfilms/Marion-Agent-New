@@ -1,12 +1,13 @@
 import { AppLogo } from "@marion/brand";
 import { ArrowLeft, Button, CircleAlert, LoaderCircle, RefreshCw } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { appPort } from "../../app-port";
 import { currentShortcut } from "../../keyboard-shortcut-preference";
 import { usePlatform } from "../../platform";
 import { useMarionCode } from "./marion-code-context";
 import {
+  type DragStrip,
   decodeFrameMessage,
   embeddedFrameUrl,
   type HostAppearance,
@@ -14,9 +15,30 @@ import {
   isSafeExternalUrl,
   messageForReadyFrame,
   parseLoopbackOrigin,
+  type WindowControlsSpace,
+  windowControlsSpace,
 } from "./marion-code-frame";
 
 const FRAME_READY_TIMEOUT_MS = 30_000;
+const MIN_TITLE_STRIP_HEIGHT = 36;
+
+interface CardPlace {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+}
+
+function placeInWindow(element: HTMLElement): CardPlace {
+  let left = element.clientLeft;
+  let top = element.clientTop;
+  let current: Element | null = element;
+  while (current instanceof HTMLElement) {
+    left += current.offsetLeft;
+    top += current.offsetTop;
+    current = current.offsetParent;
+  }
+  return { left, top, width: element.clientWidth };
+}
 
 function readHostAppearance(): HostAppearance {
   if (typeof document === "undefined") return "dark";
@@ -31,6 +53,11 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
   const [iframeElement, setIframeElement] = createSignal<HTMLIFrameElement>();
   const [frameReadyCount, setFrameReadyCount] = createSignal(0);
   const [frameStalled, setFrameStalled] = createSignal(false);
+  const [cardElement, setCardElement] = createSignal<HTMLDivElement>();
+  const [buttonsProbe, setButtonsProbe] = createSignal<HTMLDivElement>();
+  const [card, setCard] = createSignal<CardPlace>({ left: 0, top: 0, width: 0 });
+  const [controlsSpace, setControlsSpace] = createSignal<WindowControlsSpace>({ left: 0, right: 0, height: 0 });
+  const [dragStrip, setDragStrip] = createSignal<DragStrip | null>(null);
   const frameReady = () => frameReadyCount() > 0;
   const [appearance, setAppearance] = createSignal<HostAppearance>(readHostAppearance());
   const [frameUrl, setFrameUrl] = createSignal<string | null>(null);
@@ -65,6 +92,7 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
     () => marionCode.status().url,
     () => {
       setFrameReadyCount(0);
+      setDragStrip(null);
       setFrameStalled(false);
     },
   );
@@ -83,6 +111,40 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
     ([ready, nextAppearance, origin]) => {
       if (!ready || !origin) return;
       postToFrame({ type: "marion-code:set-theme", appearance: nextAppearance });
+    },
+  );
+
+  createEffect(
+    () => [cardElement(), buttonsProbe(), marionCode.open()] as const,
+    ([element, probe]) => {
+      if (!element || !probe) return;
+      const measure = () => {
+        const place = placeInWindow(element);
+        const space = getComputedStyle(probe);
+        setCard(place);
+        setControlsSpace(
+          windowControlsSpace({
+            card: { left: place.left, right: place.left + place.width, top: place.top },
+            windowWidth: window.innerWidth,
+            buttonsEnd: Number.parseFloat(space.width) || 0,
+            buttonsCenter: Number.parseFloat(space.height) || 0,
+            mirrored: document.documentElement.dir === "rtl",
+          }),
+        );
+      };
+      measure();
+      const observer = new ResizeObserver(measure);
+      observer.observe(element);
+      observer.observe(probe);
+      return () => observer.disconnect();
+    },
+  );
+
+  createEffect(
+    () => [frameReadyCount(), controlsSpace(), expectedOrigin()] as const,
+    ([ready, controls, origin]) => {
+      if (!ready || !origin) return;
+      postToFrame({ type: "marion-code:set-window-controls", controls });
     },
   );
 
@@ -129,6 +191,10 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
         case "marion-code:ready": {
           setFrameStalled(false);
           setFrameReadyCount((count) => count + 1);
+          return;
+        }
+        case "marion-code:drag-gaps": {
+          setDragStrip(message.strip);
           return;
         }
         case "marion-code:toggle-host": {
@@ -181,6 +247,10 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
     setFrameUrl(url);
   });
 
+  const liveStrip = () => (frameReady() ? dragStrip() : null);
+  const dragHeight = () => liveStrip()?.height ?? MIN_TITLE_STRIP_HEIGHT;
+  const dragGaps = () => liveStrip()?.gaps ?? [{ left: 0, width: card().width }];
+
   return (
     <Show when={marionCode.everOpened()}>
       <section
@@ -196,21 +266,8 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
         aria-hidden={marionCode.open() ? undefined : "true"}
         aria-label={t("app.marionCode.title")}
       >
-        <header class="marion-code-topbar">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            class="marion-code-return-button"
-            data-quiet={frameReady() ? "" : undefined}
-            onClick={marionCode.closeMarionCode}
-          >
-            <ArrowLeft class="marion-code-return-arrow" aria-hidden="true" />
-            <AppLogo variant="production" class="marion-code-return-logo" />
-            <span>{t("app.marionCode.backToAgent")}</span>
-          </Button>
-        </header>
-        <div class="marion-code-card">
+        <div ref={setButtonsProbe} class="marion-code-window-buttons" aria-hidden="true" />
+        <div ref={setCardElement} class="marion-code-card">
           <Show when={frameUrl()}>
             {(url) => (
               <iframe
@@ -261,8 +318,40 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
               <LoaderCircle class="marion-code-spinner" aria-label={t("app.marionCode.title")} />
             </div>
           </Show>
+
+          <Show when={!frameReady()}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              class="marion-code-return"
+              onClick={marionCode.closeMarionCode}
+            >
+              <ArrowLeft class="marion-code-return-arrow" aria-hidden="true" />
+              <AppLogo variant="production" class="marion-code-return-logo" />
+              <span>{t("app.marionCode.backToAgent")}</span>
+            </Button>
+          </Show>
         </div>
       </section>
+      <Show when={marionCode.open()}>
+        <div class="marion-code-drag-strip" aria-hidden="true">
+          <div class="marion-code-drag-gap" style={{ left: "0", top: "0", width: "100%", height: `${card().top}px` }} />
+          <For each={dragGaps()}>
+            {(gap) => (
+              <div
+                class="marion-code-drag-gap"
+                style={{
+                  left: `${card().left + gap.left}px`,
+                  top: `${card().top}px`,
+                  width: `${gap.width}px`,
+                  height: `${dragHeight()}px`,
+                }}
+              />
+            )}
+          </For>
+        </div>
+      </Show>
     </Show>
   );
 }

@@ -37,6 +37,7 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
 import { readIssueListPreferences } from "../issue/issueListPreferences";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
+import { MarionAgentReturn } from "./MarionAgentReturn";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
@@ -202,18 +203,20 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
 }
 
 function SidebarUtilityItem({
+  className,
   icon,
   label,
   onClick,
   active = false,
 }: {
+  className?: string;
   icon: ReactNode;
   label: string;
   onClick: () => void;
   active?: boolean;
 }) {
   return (
-    <SidebarMenuItem className="shrink-0">
+    <SidebarMenuItem className={cn("shrink-0", className)}>
       <SharedTooltipTrigger
         render={
           <SidebarMenuButton
@@ -279,9 +282,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
 
   return (
     <SidebarMenu className="flex-row items-center">
-      {isOnUtilityPage ? (
-        <SidebarUtilityItem icon={<ArrowLeftIcon />} label={gt`Back`} onClick={handleBackClick} />
-      ) : null}
       <SidebarUtilityItem
         icon={<SettingsIcon />}
         label={gt`Settings`}
@@ -311,6 +311,14 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
         />
       ) : null}
       <SidebarThreadUndoNotice />
+      {isOnUtilityPage ? (
+        <SidebarUtilityItem
+          className="ms-auto"
+          icon={<ArrowLeftIcon />}
+          label={gt`Back`}
+          onClick={handleBackClick}
+        />
+      ) : null}
     </SidebarMenu>
   );
 });
@@ -322,6 +330,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
         <SidebarHostPressureWarning />
         <SidebarProviderUpdatePill />
       </div>
+      <MarionAgentReturn />
       <SidebarUtilityMenu />
     </SidebarFooter>
   );

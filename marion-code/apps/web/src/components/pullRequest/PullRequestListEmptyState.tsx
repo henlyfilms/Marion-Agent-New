@@ -1,3 +1,4 @@
+import { SteadyLabel } from "../ui/steady-label";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { T, useGT, Var } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";
@@ -141,7 +142,11 @@ export function PullRequestListEmptyState({
           </Button>
           <Button size="sm" variant="outline" disabled={refreshing} onClick={onRefresh}>
             <RefreshIcon size="sm" refreshing={refreshing} />
-            {refreshing ? gt`Checking...` : gt`Check again`}
+            <SteadyLabel
+              busy={refreshing}
+              idleLabel={gt`Check again`}
+              busyLabel={gt`Checking...`}
+            />
           </Button>
         </div>
       </Empty>
@@ -172,12 +177,16 @@ export function PullRequestListEmptyState({
         )}
         {canLoadMore ? (
           <Button size="sm" variant="outline" disabled={loadingMore} onClick={onLoadMore}>
-            {loadingMore ? gt`Loading...` : gt`Load more pull requests`}
+            <SteadyLabel
+              busy={loadingMore}
+              idleLabel={gt`Load more pull requests`}
+              busyLabel={gt`Loading...`}
+            />
           </Button>
         ) : null}
         <Button size="sm" variant="outline" disabled={refreshing} onClick={onRefresh}>
           <RefreshIcon size="sm" refreshing={refreshing} />
-          {refreshing ? gt`Checking...` : gt`Check again`}
+          <SteadyLabel busy={refreshing} idleLabel={gt`Check again`} busyLabel={gt`Checking...`} />
         </Button>
       </div>
     </Empty>

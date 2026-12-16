@@ -1,9 +1,10 @@
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { Outlet, createFileRoute, redirect, useLocation, useRouter } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { RotateCcwIcon } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { useEnterOnChange } from "../hooks/useEnterOnChange";
 import { useSettingsRestore } from "../components/settings/SettingsPanels";
 
 import { AppRouteModal, AppRouteModalClose } from "../components/AppRouteModal";
@@ -154,6 +155,8 @@ function SettingsContentLayout() {
       ? environment?.environmentId
       : JSON.stringify(search);
   const [restoreSignal, setRestoreSignal] = useState(0);
+  const contentRef = useRef<HTMLDivElement>(null);
+  useEnterOnChange(contentRef, `${pathname}:${contentScopeKey}:${restoreSignal}`);
 
   return (
     <AppRouteModal label={gt`Settings`}>
@@ -171,8 +174,8 @@ function SettingsContentLayout() {
               <AppRouteModalClose />
             </div>
           </header>
-          <div key={`${contentScopeKey}:${restoreSignal}`} className="min-h-0 flex flex-1 flex-col">
-            <SettingsScopeBoundary pathname={pathname}>
+          <div ref={contentRef} className="flex min-h-0 flex-1 flex-col">
+            <SettingsScopeBoundary key={`${contentScopeKey}:${restoreSignal}`} pathname={pathname}>
               <Outlet />
             </SettingsScopeBoundary>
           </div>

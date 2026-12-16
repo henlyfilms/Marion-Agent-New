@@ -258,6 +258,7 @@ import { copyThreadReference } from "../lib/copyThreadReference";
 import { threadChipCopyTarget } from "@marion-code/client-runtime/thread-reference";
 import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcuts/dispatcher";
 import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
+import { SlidingHighlight } from "./ui/sliding-highlight";
 import {
   joinableGroups,
   openThreadGroupDialog,
@@ -3710,6 +3711,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       "after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-30 after:h-px after:content-['']",
                   )}
                 >
+                  <SlidingHighlight
+                    as="li"
+                    activeKey={routeRowThreadKey ?? routeDraftIdForRows ?? null}
+                    selector="[data-sidebar-row][aria-current]"
+                    suspended={dragState !== null}
+                  />
                   {(() => {
                     const draggedOutline =
                       dragState === null || isContextDrag

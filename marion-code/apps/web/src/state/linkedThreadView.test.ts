@@ -73,7 +73,7 @@ describe("useConnectLinkedEnvironment", () => {
         label: "Remote",
         title: null,
       });
-      useRightPanelStore.setState({ byThreadKey: {}, threadPanelVisibilityByThreadKey: {} });
+      useRightPanelStore.setState({ byThreadKey: {}, threadPanelOpenByThreadKey: {} });
       const store = useRightPanelStore.getState();
       store.open(ref, "diff");
       store.openLinkedThread(ref, surface);

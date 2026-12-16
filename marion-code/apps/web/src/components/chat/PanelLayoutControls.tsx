@@ -12,7 +12,6 @@ import { memo, type ReactNode, useLayoutEffect, useRef } from "react";
 import { cn } from "~/lib/utils";
 import { requestWorkspaceContentFocus } from "~/lib/workspaceFocus";
 
-import type { ThreadPanelPresentation } from "../../rightPanelLayout";
 import { Button } from "../ui/button";
 import { PopoverCreateHandle, PopoverTrigger } from "../ui/popover";
 import { useMobileSidebarSheetMounted } from "../ui/sidebar";
@@ -31,7 +30,6 @@ export interface PanelLayoutControlsProps {
   terminalOpen: boolean;
   terminalShortcutLabel: string | null;
   threadPanelOpen: boolean;
-  threadPanelPresentation: ThreadPanelPresentation;
   threadPanelPopoverHandle?: ReturnType<typeof PopoverCreateHandle>;
   threadPanelShortcutLabel: string | null;
   rightPanelAvailable: boolean;
@@ -39,7 +37,6 @@ export interface PanelLayoutControlsProps {
   rightPanelShortcutLabel: string | null;
   rightPanelUnavailableLabel?: string;
   onToggleTerminal: () => void;
-  onToggleThreadPanel: () => void;
   onToggleRightPanel: () => void;
 }
 
@@ -51,7 +48,6 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   terminalOpen,
   terminalShortcutLabel,
   threadPanelOpen,
-  threadPanelPresentation,
   threadPanelPopoverHandle,
   threadPanelShortcutLabel,
   rightPanelAvailable,
@@ -59,7 +55,6 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   rightPanelShortcutLabel,
   rightPanelUnavailableLabel,
   onToggleTerminal,
-  onToggleThreadPanel,
   onToggleRightPanel,
 }: PanelLayoutControlsProps) {
   const gt = useGT();
@@ -68,7 +63,6 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
     <Toggle
       className="relative shrink-0 [-webkit-app-region:no-drag]"
       pressed={threadPanelOpen}
-      onPressedChange={threadPanelPresentation === "popover" ? undefined : onToggleThreadPanel}
       aria-label={gt`Toggle thread details panel`}
       variant="ghost"
       size="default"
@@ -86,11 +80,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       }
       side="bottom"
     >
-      {threadPanelPresentation === "popover" ? (
-        <PopoverTrigger handle={threadPanelPopoverHandle} render={threadPanelToggle} />
-      ) : (
-        threadPanelToggle
-      )}
+      <PopoverTrigger handle={threadPanelPopoverHandle} render={threadPanelToggle} />
     </SharedTooltipTrigger>
   );
 
