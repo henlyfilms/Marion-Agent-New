@@ -6,6 +6,101 @@ All notable changes to Marion Agent are recorded here. The project follows
 
 ## [Unreleased]
 
+## [0.82.1] - 2026-12-16
+
+### Added
+
+- Show the weekly limit of each Claude model that has its own limit, such as Fable, under Claude on the Usage page, in
+  the usage card and in Settings > Providers.
+- `USER.md` and `MEMORY.md` in the folder of each agent show what the agent learned, between two markers. Your own text in these files does not change.
+
+### Changed
+
+- Show only the Gemini limits of Antigravity. The "Claude and GPT models" rows are gone from each place that lists
+  limits.
+- Put the agent, cost and tokens, and time range controls of the Usage page above the report that they change. The
+  selection slides, and the old report stays until the new one is ready.
+- Show the providers on the Usage page in full rows of equal height, without an empty place.
+- Show one calm message with a "Show tokens" button when the models of a range have no known price.
+- Line up the numbers, small charts, labels, icons and table columns on the Stats page.
+- Save each phone alert switch at once, and each alert text when you leave its field or press Enter. The Save button is
+  gone. A text that is not valid shows its error at the field and stays there.
+- Use the same color for a provider on the Usage page, on the Stats page and in the profile.
+- Tasks, Sessions, Usage, Stats, channels and chats change with one short fade. The old page stays until the new page is
+  ready, and the page no longer goes empty or moves during the change.
+- Settings: the highlight slides to the section that you select, and the old section stays until the new one is ready.
+- Long chats with code, tables, diagrams and pages open much faster and without stops. The last messages show first, and
+  the earlier ones come a moment later.
+- Simple mode: a right-click on a channel opens the same menu as in Advanced mode: New channel, Pin, Move to, Edit
+  channel and Delete channel. A pinned channel shows at the top with the pinned bots.
+- Simple mode: when the order of the bots changes, the rows slide to their new places.
+- Learning asks you nothing anymore. Agents save what they learn from your chats by themselves, after each reply. The "Waiting for you" list, the approve, edit and reject buttons and the Learning row in the sidebar are gone.
+- Settings > Learning > History also shows what an agent did not save, with the reason. Learning never saves text about security, permissions, passwords or payments, and it does not change items that you wrote.
+- "Learn after every response" and "Weekly cleanup" are now on. Marion Agent turns them on one time; your later choice stays.
+- Server settings > Memory > Skill learning is now Automatic or Off. The "Ask first" choice and its question card in the chat are gone; a server that had "Ask first" now uses Automatic. Old questions stay in the chat as plain history.
+- In Marion Code, thread details open on top of the chat and fade in and out. Before, the chat, the header and the
+  message box moved to the side, and the left sidebar could open or close the details.
+- In Marion Code, the selected thread and the selected settings section have one highlight that slides to the new
+  choice. Before, the highlight jumped.
+- In Marion Code, a thread or a settings section fades in over the old one, and Settings and Usage slide up when they
+  open. Before, they changed in one hard step.
+- In Marion Code, the command palette keeps its height while you go through New project, Add existing project and
+  Local folder. Before, it changed size at each step.
+- Menus in Marion Code, with the right-click menu, fade out when you close them. Before, they vanished at once.
+- The Builder and Reporter icons are now in the title of an agent, below its name, not on its picture. An agent without
+  a title shows the name of its role. The chat header shows the icons after the name.
+
+### Fixed
+
+- The model and effort lists in Settings > Models stay open and save the choice. Before, the list closed at once,
+  and the app wrote the old choice again and again in the background.
+- The Build button in Settings > Linux computers builds the image also when Docker has no buildx component, as with
+  Colima from Homebrew. Before, each build stopped at once with "unknown flag: --progress".
+- Open Stats at once with its last numbers. The page no longer starts empty or dimmed, and a failed update in the
+  background can no longer leave it waiting.
+- Show a clear error with a Retry button when Stats cannot load a time range, and keep the last numbers in view.
+- Switch between Activity and Share, and between 7 days, 30 days and All time, without a jump of the page.
+- Open the Usage page at its top. It sometimes opened scrolled down.
+- Keep the standard model of each provider in the default model list in Settings > Models, also when the account does not
+  list it. After a change it was not possible to choose it again.
+- Show the full name of each limit, such as "Weekly · Fable", in the usage card.
+- Highlight an agent row on the Stats page with one rounded shape that has space around the text.
+- Open the Usage page for the first time without a stop of the screen.
+- Keep the agent, the time range and the choice of cost or tokens on the Usage page while the app runs.
+- A channel shows its own picture in all lists: the Simple mode sidebar, search, the "Send to channel" menu and the
+  workflow channel list. Before, some of these lists showed `#`.
+- The letter in the account circle, the unread numbers and the file type labels are in the exact center of their shapes.
+  The Usage and Stats icons are also in the center.
+- Simple mode: when the sidebar opens or closes, the text no longer moves over the icons or wraps into single letters.
+- Escape and a click outside close a list also when the pointer stays on its button. Before, the label of the button came
+  over the open list and the list stayed open.
+- When you close What's New and other windows, the focus goes back to the button that opened them.
+- The arrow of a label points at its button also near the edge of the window.
+- You can move the window by the top of every page, for example Tasks, Sessions, Usage, Stats and Library.
+- Marketplace: the Back and Forward buttons work again with the mouse.
+- Simple mode: a long role no longer hides the name of an agent in a narrow window.
+- Advanced mode: the page title on Sessions, Usage and Stats no longer covers the Back and Forward buttons.
+- A label, for example "Switch to Marion Agent", no longer stays on top of Marion Code after the pointer moves there, and
+  it no longer comes up after you press its button.
+- Hands-off mode opens without a short stop, and the sound wave is in the center.
+- When earlier messages load while you scroll up, the messages stay in their place.
+- "Show the original message" always brings the message to the middle of the chat.
+- Marion Agent now also finds plain headings such as "About the owner:" and "LESSONS LEARNED" when it splits `AGENTS.md`. Settings > Learning names each agent whose file stays in one part, and why.
+- A mission tries a step again after a short provider or network problem, at 15, 45 and 120 seconds, and a cancel, a pause or a restart ends the wait.
+- The Mac stays awake as soon as a mission starts, and can sleep as soon as it ends.
+- Phone notifications to ntfy show titles with accents and other letters correctly. When a push service refuses a notification, the log has the reason.
+- The switches in Settings > Learning change at once and no longer flicker. The answer to "Learn from this chat" shows in the row of that agent, and an error stays in view.
+- The Back to Marion Agent button in Marion Code is in the sidebar again, directly above Settings, Pull requests,
+  Issues and Usage. Before, it was in a bar at the top of the window. When the sidebar is closed, a small button stays
+  in the same corner.
+- The Settings, Pull requests, Issues and Usage buttons in Marion Code stay in place when you open one of those pages.
+  Before, they moved to the side.
+- The filter buttons on the Issues page of Marion Code do not move when the issues finish loading.
+- A thread with an open terminal shows the terminal at once the first time you open it. Before, the message box moved
+  up half a second later.
+- In Marion Code, a press on a thread directly after you close Settings or Usage opens that thread. Before, the press
+  was lost.
+
 ## [0.82.0] - 2026-12-15
 
 ### Added
