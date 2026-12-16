@@ -584,7 +584,6 @@ export const messages = defineMessages("settings", {
     "Messages on this Mac sends the alert to the phone number or email you enter.",
   "settings.alerts.imessage.recipient": "Send to",
   "settings.alerts.imessage.onlyWhenPushFails": "Only when push does not reach an iPhone",
-  "settings.alerts.save": "Save",
   "settings.alerts.saved": "Alert settings saved.",
   "settings.alerts.test": "Send test alert",
   "settings.alerts.testSent": "Test alert sent.",

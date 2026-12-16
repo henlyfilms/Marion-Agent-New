@@ -18,7 +18,8 @@ import {
   SettingsSection,
   SwitchField,
 } from "@marion/ui";
-import { createStore, For, onSettled, Show } from "solid-js";
+import { useText } from "@marion/ui/text";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { useI18n } from "../../i18n-context";
 import { settingsPort } from "./settings-port";
@@ -34,155 +35,243 @@ const TEXT_LIMIT = 200;
 const URL_LIMIT = 2048;
 const TOKEN_LIMIT = 512;
 
-interface AlertsFormState {
-  saved: PhoneAlertSettings | null;
-  draft: SetPhoneAlertSettingsInput | null;
-  token: string;
-  clearToken: boolean;
-  busy: boolean;
-  pushDevices: number;
-  error: string | null;
+type AlertText = "server" | "topic" | "recipient";
+type AlertField = AlertText | "token" | "settings";
+
+interface AlertEdit {
+  field: AlertField;
+  apply: (input: SetPhoneAlertSettingsInput) => SetPhoneAlertSettingsInput;
 }
 
-function draftFrom(settings: PhoneAlertSettings): SetPhoneAlertSettingsInput {
+const ALERT_TEXTS: readonly AlertText[] = ["server", "topic", "recipient"];
+
+const keptTexts: Partial<Record<AlertText, string>> = {};
+
+function inputFrom(settings: PhoneAlertSettings): SetPhoneAlertSettingsInput {
+  const { enabled, serverUrl, topic, showDetails } = settings.ntfy;
   return {
     showDetails: settings.showDetails,
     kinds: { ...settings.kinds },
     push: { ...settings.push },
-    ntfy: {
-      enabled: settings.ntfy.enabled,
-      serverUrl: settings.ntfy.serverUrl,
-      topic: settings.ntfy.topic,
-      showDetails: settings.ntfy.showDetails,
-    },
+    ntfy: { enabled, serverUrl, topic, showDetails },
     imessage: { ...settings.imessage },
   };
 }
 
+function alertText(settings: SetPhoneAlertSettingsInput, field: AlertText): string {
+  if (field === "server") return settings.ntfy.serverUrl;
+  return field === "topic" ? settings.ntfy.topic : settings.imessage.recipient;
+}
+
+function withAlertText(
+  settings: SetPhoneAlertSettingsInput,
+  field: AlertText,
+  text: string,
+): SetPhoneAlertSettingsInput {
+  if (field === "server") return { ...settings, ntfy: { ...settings.ntfy, serverUrl: text } };
+  if (field === "topic") return { ...settings, ntfy: { ...settings.ntfy, topic: text } };
+  return { ...settings, imessage: { ...settings.imessage, recipient: text } };
+}
+
 export function UrgentAlertsSection() {
   const i18n = useI18n();
-  const [form, setForm] = createStore<AlertsFormState>({
-    saved: null,
-    draft: null,
-    token: "",
-    clearToken: false,
-    busy: false,
-    pushDevices: 0,
-    error: null,
+  const { errorMessage } = useText();
+  const [saved, setSaved] = createSignal<PhoneAlertSettings | null>(null);
+  const [edits, setEdits] = createSignal<readonly AlertEdit[]>([]);
+  const [texts, setTexts] = createSignal<Partial<Record<AlertText, string>>>({ ...keptTexts });
+  const [token, setToken] = createSignal("");
+  const [errors, setErrors] = createSignal<Partial<Record<AlertField, string>>>({});
+  const [loadError, setLoadError] = createSignal<string | null>(null);
+  const [pushDevices, setPushDevices] = createSignal(0);
+  const [testing, setTesting] = createSignal(false);
+  const inputs: Partial<Record<AlertText, HTMLInputElement>> = {};
+  const typed: Partial<Record<AlertText, string>> = { ...keptTexts };
+  const refused = new Set<AlertField>();
+  let current: PhoneAlertSettings | null = null;
+  let waiting: readonly AlertEdit[] = [];
+  let typedToken = "";
+  let sentToken = "";
+  let queue: Promise<unknown> = Promise.resolve();
+  let shown = true;
+
+  const draft = createMemo(() => {
+    const settings = saved();
+    return settings ? edits().reduce((input, edit) => edit.apply(input), inputFrom(settings)) : null;
   });
 
-  function failed(failure: unknown, fallback: AppTextKey): void {
-    setForm((state) => {
-      state.error = failure instanceof Error ? failure.message : i18n.t(fallback);
-    });
+  const wanted = (settings: PhoneAlertSettings) =>
+    waiting.reduce((input, edit) => edit.apply(input), inputFrom(settings));
+  const failureText = (failure: unknown, fallback: AppTextKey) => errorMessage(failure, i18n.t(fallback));
+
+  function setError(field: AlertField, message: string | undefined): void {
+    if (message === undefined) refused.delete(field);
+    else refused.add(field);
+    setErrors((previous) => ({ ...previous, [field]: message }));
   }
 
-  function load(settings: PhoneAlertSettings): void {
-    setForm((state) => {
-      state.saved = settings;
-      state.draft = draftFrom(settings);
-      state.token = "";
-      state.clearToken = false;
+  function keepText(field: AlertText, text: string | undefined): void {
+    if (text === undefined) {
+      delete typed[field];
+      delete keptTexts[field];
+    } else {
+      typed[field] = text;
+      keptTexts[field] = text;
+    }
+    setTexts({ ...typed });
+  }
+
+  function save(edit: AlertEdit): Promise<boolean> {
+    waiting = [...waiting, edit];
+    setEdits(waiting);
+    const result = queue.then(async () => {
+      if (!current) return false;
+      try {
+        current = await settingsPort().phoneAccess.setAlertSettings(edit.apply(inputFrom(current)));
+        setSaved(current);
+        setError(edit.field, undefined);
+        return true;
+      } catch (failure) {
+        const message = failureText(failure, "error.connector.phoneAlertSettingsFailed");
+        setError(edit.field, message);
+        if (!shown) actionToast.error(message);
+        return false;
+      } finally {
+        waiting = waiting.filter((other) => other !== edit);
+        setEdits(waiting);
+      }
     });
+    queue = result;
+    return result;
+  }
+
+  function change(apply: AlertEdit["apply"], field: AlertField = "settings"): void {
+    void save({ field, apply });
+  }
+
+  async function commitText(field: AlertText): Promise<void> {
+    const text = typed[field]?.trim();
+    if (text === undefined || !current) return;
+    if (text === alertText(wanted(current), field)) {
+      if (text !== alertText(inputFrom(current), field)) return;
+      keepText(field, undefined);
+      setError(field, undefined);
+      return;
+    }
+    if (!(await save({ field, apply: (input) => withAlertText(input, field, text) }))) return;
+    if (typed[field]?.trim() === text) keepText(field, undefined);
+    actionToast.success(i18n.t("settings.alerts.saved"));
+  }
+
+  async function saveToken(next: string | null): Promise<void> {
+    sentToken = next ?? "";
+    const done = await save({ field: "token", apply: (input) => ({ ...input, ntfy: { ...input.ntfy, token: next } }) });
+    sentToken = "";
+    if (!done) return;
+    if (typedToken.trim() === (next ?? "")) typeToken("");
+    actionToast.success(i18n.t("settings.alerts.saved"));
+  }
+
+  function commitToken(): void {
+    const text = typedToken.trim();
+    if (text !== "" && text !== sentToken) void saveToken(text);
+  }
+
+  function typeToken(text: string): void {
+    typedToken = text;
+    setToken(text);
+  }
+
+  function needsText(field: AlertText, message: AppTextKey): boolean {
+    if (current && alertText(wanted(current), field) !== "") return false;
+    setError(field, i18n.t(message));
+    requestAnimationFrame(() => inputs[field]?.focus());
+    return true;
+  }
+
+  function switchNtfy(enabled: boolean): void {
+    if (enabled && needsText("topic", "error.connector.phoneAlertNtfyTopic")) return;
+    if (enabled && needsText("server", "error.connector.phoneAlertNtfyUrl")) return;
+    change((input) => ({ ...input, ntfy: { ...input.ntfy, enabled } }), enabled ? "topic" : "settings");
+  }
+
+  function switchIMessage(enabled: boolean): void {
+    if (enabled && needsText("recipient", "error.connector.phoneAlertRecipient")) return;
+    change((input) => ({ ...input, imessage: { ...input.imessage, enabled } }), enabled ? "recipient" : "settings");
   }
 
   function fetchSettings(): void {
-    setForm((state) => {
-      state.error = null;
-    });
+    setLoadError(null);
     void settingsPort()
       .phoneAccess.getAlertSettings()
-      .then(load)
-      .catch((failure: unknown) => failed(failure, "error.connector.phoneAlertSettingsFailed"));
+      .then((settings) => {
+        current = settings;
+        setSaved(settings);
+        for (const field of ALERT_TEXTS) void commitText(field);
+      })
+      .catch((failure: unknown) => setLoadError(failureText(failure, "error.connector.phoneAlertSettingsFailed")));
   }
 
   onSettled(() => {
     const phone = settingsPort().phoneAccess;
     fetchSettings();
-    const showDevices = (count: number) =>
-      setForm((state) => {
-        state.pushDevices = count;
-      });
     void phone
       .getStatus()
-      .then((status) => showDevices(status.pushDevices))
-      .catch((failure: unknown) => failed(failure, "error.connector.phoneAccessFailed"));
-    return phone.onChanged((status) => showDevices(status.pushDevices));
+      .then((status) => setPushDevices(status.pushDevices))
+      .catch((failure: unknown) => setError("settings", failureText(failure, "error.connector.phoneAccessFailed")));
+    const unsubscribe = phone.onChanged((status) => setPushDevices(status.pushDevices));
+    return () => {
+      shown = false;
+      for (const field of ALERT_TEXTS) void commitText(field);
+      commitToken();
+      unsubscribe();
+    };
   });
 
-  function change(update: (draft: SetPhoneAlertSettingsInput) => void): void {
-    setForm((state) => {
-      if (state.draft) update(state.draft);
-    });
-  }
-
-  const dirty = () =>
-    form.token.trim() !== "" ||
-    form.clearToken ||
-    (form.saved !== null &&
-      form.draft !== null &&
-      JSON.stringify(draftFrom(form.saved)) !== JSON.stringify(form.draft));
-
-  async function save(): Promise<boolean> {
-    const draft = form.draft;
-    if (!draft) return false;
-    setForm((state) => {
-      state.busy = true;
-      state.error = null;
-    });
-    try {
-      const token = form.clearToken ? null : form.token.trim() ? form.token.trim() : undefined;
-      const input: SetPhoneAlertSettingsInput = {
-        ...draft,
-        kinds: { ...draft.kinds },
-        push: { ...draft.push },
-        imessage: { ...draft.imessage },
-        ntfy: { ...draft.ntfy, ...(token === undefined ? {} : { token }) },
-      };
-      load(await settingsPort().phoneAccess.setAlertSettings(input));
-      actionToast.success(i18n.t("settings.alerts.saved"));
-      return true;
-    } catch (failure) {
-      failed(failure, "error.connector.phoneAlertSettingsFailed");
-      return false;
-    } finally {
-      setForm((state) => {
-        state.busy = false;
-      });
-    }
-  }
-
   async function test(channel: PhoneAlertChannel): Promise<void> {
-    if (dirty() && !(await save())) return;
-    setForm((state) => {
-      state.busy = true;
-      state.error = null;
-    });
+    setTesting(true);
     try {
+      await queue;
+      const fields: readonly AlertField[] = channel === "ntfy" ? ["server", "topic", "token"] : ["recipient"];
+      if (channel !== "push" && fields.some((field) => refused.has(field))) return;
       const report = await settingsPort().phoneAccess.sendTestAlert({ channel });
       const result = report.deliveries.find((entry) => entry.channel === channel);
       if (result?.outcome === "sent") actionToast.success(i18n.t("settings.alerts.testSent"));
       else actionToast.error(result?.detail ?? i18n.t("settings.alerts.testFailed"));
     } catch (failure) {
-      failed(failure, "settings.alerts.testFailed");
+      actionToast.error(failureText(failure, "settings.alerts.testFailed"));
     } finally {
-      setForm((state) => {
-        state.busy = false;
-      });
+      setTesting(false);
     }
   }
 
+  const textField = (field: AlertText) => ({
+    ref: (element: HTMLInputElement) => {
+      inputs[field] = element;
+    },
+    onValueChange: (text: string) => keepText(field, text),
+    onBlur: () => void commitText(field),
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key === "Enter" && !event.isComposing) void commitText(field);
+    },
+  });
+
+  const fieldErrors = (fields: readonly AlertField[]) => (
+    <For each={fields.filter((field) => errors()[field])}>
+      {(field) => <ItemDescription role="alert">{errors()[field]}</ItemDescription>}
+    </For>
+  );
+
   const testButton = (channel: PhoneAlertChannel) => (
-    <Button variant="outline" size="sm" type="button" disabled={form.busy} onClick={() => void test(channel)}>
+    <Button variant="outline" size="sm" type="button" disabled={testing()} onClick={() => void test(channel)}>
       {i18n.t("settings.alerts.test")}
     </Button>
   );
 
   return (
     <Show
-      when={form.draft}
+      when={draft()}
       fallback={
-        <Show when={form.error}>
+        <Show when={loadError()}>
           {(message) => (
             <SettingsSection title={i18n.t("settings.alerts.title")}>
               <ItemGroup class="settings-modal-card">
@@ -213,12 +302,7 @@ export function UrgentAlertsSection() {
             <SwitchField
               data-settings-row="settings.alerts.showDetails.title"
               checked={draft().showDetails}
-              disabled={form.busy}
-              onChange={(checked) =>
-                change((value) => {
-                  value.showDetails = checked;
-                })
-              }
+              onChange={(checked) => change((input) => ({ ...input, showDetails: checked }))}
               label={i18n.t("settings.alerts.showDetails.title")}
               description={i18n.t("settings.alerts.showDetails.description")}
             />
@@ -229,11 +313,8 @@ export function UrgentAlertsSection() {
                   {(kind) => (
                     <SwitchField
                       checked={draft().kinds[kind]}
-                      disabled={form.busy}
                       onChange={(checked) =>
-                        change((value) => {
-                          value.kinds[kind] = checked;
-                        })
+                        change((input) => ({ ...input, kinds: { ...input.kinds, [kind]: checked } }))
                       }
                       label={i18n.t(KIND_TEXT[kind])}
                     />
@@ -246,17 +327,12 @@ export function UrgentAlertsSection() {
                 <SwitchField
                   data-settings-row="settings.alerts.push.title"
                   checked={draft().push.enabled}
-                  disabled={form.busy}
-                  onChange={(checked) =>
-                    change((value) => {
-                      value.push.enabled = checked;
-                    })
-                  }
+                  onChange={(checked) => change((input) => ({ ...input, push: { enabled: checked } }))}
                   label={i18n.t("settings.alerts.push.title")}
                   description={i18n.t("settings.alerts.push.description")}
                 />
                 <ItemDescription role="status">
-                  {i18n.t("settings.alerts.push.devices", { count: form.pushDevices })}
+                  {i18n.t("settings.alerts.push.devices", { count: pushDevices() })}
                 </ItemDescription>
                 <ItemActions>{testButton("push")}</ItemActions>
               </ItemContent>
@@ -266,12 +342,7 @@ export function UrgentAlertsSection() {
                 <SwitchField
                   data-settings-row="settings.alerts.ntfy.title"
                   checked={draft().ntfy.enabled}
-                  disabled={form.busy}
-                  onChange={(checked) =>
-                    change((value) => {
-                      value.ntfy.enabled = checked;
-                    })
-                  }
+                  onChange={switchNtfy}
                   label={i18n.t("settings.alerts.ntfy.title")}
                   description={i18n.t("settings.alerts.ntfy.description")}
                 />
@@ -283,13 +354,9 @@ export function UrgentAlertsSection() {
                   maxlength={URL_LIMIT}
                   aria-label={i18n.t("settings.alerts.ntfy.server")}
                   placeholder={i18n.t("settings.alerts.ntfy.server")}
-                  value={draft().ntfy.serverUrl}
-                  disabled={form.busy}
-                  onValueChange={(serverUrl) =>
-                    change((value) => {
-                      value.ntfy.serverUrl = serverUrl;
-                    })
-                  }
+                  value={texts().server ?? draft().ntfy.serverUrl}
+                  invalid={errors().server !== undefined}
+                  {...textField("server")}
                 />
                 <Input
                   type="text"
@@ -299,13 +366,9 @@ export function UrgentAlertsSection() {
                   maxlength={TEXT_LIMIT}
                   aria-label={i18n.t("settings.alerts.ntfy.topic")}
                   placeholder={i18n.t("settings.alerts.ntfy.topic")}
-                  value={draft().ntfy.topic}
-                  disabled={form.busy}
-                  onValueChange={(topic) =>
-                    change((value) => {
-                      value.ntfy.topic = topic;
-                    })
-                  }
+                  value={texts().topic ?? draft().ntfy.topic}
+                  invalid={errors().topic !== undefined}
+                  {...textField("topic")}
                 />
                 <Input
                   type="password"
@@ -315,43 +378,28 @@ export function UrgentAlertsSection() {
                   maxlength={TOKEN_LIMIT}
                   aria-label={i18n.t("settings.alerts.ntfy.token")}
                   placeholder={
-                    form.saved?.ntfy.hasToken && !form.clearToken
+                    saved()?.ntfy.hasToken
                       ? i18n.t("settings.alerts.ntfy.tokenSaved")
                       : i18n.t("settings.alerts.ntfy.token")
                   }
-                  value={form.token}
-                  disabled={form.busy}
-                  onValueChange={(token) =>
-                    setForm((state) => {
-                      state.token = token;
-                      state.clearToken = false;
-                    })
-                  }
+                  value={token()}
+                  onValueChange={typeToken}
+                  onBlur={commitToken}
+                  onKeyDown={(event: KeyboardEvent) => {
+                    if (event.key === "Enter" && !event.isComposing) commitToken();
+                  }}
                 />
                 <SwitchField
                   checked={draft().ntfy.showDetails}
-                  disabled={form.busy}
                   onChange={(checked) =>
-                    change((value) => {
-                      value.ntfy.showDetails = checked;
-                    })
+                    change((input) => ({ ...input, ntfy: { ...input.ntfy, showDetails: checked } }))
                   }
                   label={i18n.t("settings.alerts.ntfy.showDetails")}
                 />
+                {fieldErrors(["server", "topic", "token"])}
                 <ItemActions>
-                  <Show when={form.saved?.ntfy.hasToken && !form.clearToken}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      type="button"
-                      disabled={form.busy}
-                      onClick={() =>
-                        setForm((state) => {
-                          state.clearToken = true;
-                          state.token = "";
-                        })
-                      }
-                    >
+                  <Show when={saved()?.ntfy.hasToken}>
+                    <Button variant="ghost" size="sm" type="button" onClick={() => void saveToken(null)}>
                       {i18n.t("settings.alerts.ntfy.clearToken")}
                     </Button>
                   </Show>
@@ -364,12 +412,7 @@ export function UrgentAlertsSection() {
                 <SwitchField
                   data-settings-row="settings.alerts.imessage.title"
                   checked={draft().imessage.enabled}
-                  disabled={form.busy}
-                  onChange={(checked) =>
-                    change((value) => {
-                      value.imessage.enabled = checked;
-                    })
-                  }
+                  onChange={switchIMessage}
                   label={i18n.t("settings.alerts.imessage.title")}
                   description={i18n.t("settings.alerts.imessage.description")}
                 />
@@ -381,28 +424,22 @@ export function UrgentAlertsSection() {
                   maxlength={TEXT_LIMIT}
                   aria-label={i18n.t("settings.alerts.imessage.recipient")}
                   placeholder={i18n.t("settings.alerts.imessage.recipient")}
-                  value={draft().imessage.recipient}
-                  disabled={form.busy}
-                  onValueChange={(recipient) =>
-                    change((value) => {
-                      value.imessage.recipient = recipient;
-                    })
-                  }
+                  value={texts().recipient ?? draft().imessage.recipient}
+                  invalid={errors().recipient !== undefined}
+                  {...textField("recipient")}
                 />
                 <SwitchField
                   checked={draft().imessage.onlyWhenPushFails}
-                  disabled={form.busy}
                   onChange={(checked) =>
-                    change((value) => {
-                      value.imessage.onlyWhenPushFails = checked;
-                    })
+                    change((input) => ({ ...input, imessage: { ...input.imessage, onlyWhenPushFails: checked } }))
                   }
                   label={i18n.t("settings.alerts.imessage.onlyWhenPushFails")}
                 />
+                {fieldErrors(["recipient"])}
                 <ItemActions>{testButton("imessage")}</ItemActions>
               </ItemContent>
             </Item>
-            <Show when={form.error}>
+            <Show when={errors().settings}>
               {(message) => (
                 <Item class="settings-modal-row">
                   <ItemContent>
@@ -411,14 +448,6 @@ export function UrgentAlertsSection() {
                 </Item>
               )}
             </Show>
-            <Item class="settings-modal-row">
-              <ItemContent />
-              <ItemActions>
-                <Button type="button" size="sm" disabled={form.busy || !dirty()} onClick={() => void save()}>
-                  {i18n.t("settings.alerts.save")}
-                </Button>
-              </ItemActions>
-            </Item>
           </ItemGroup>
         </SettingsSection>
       )}

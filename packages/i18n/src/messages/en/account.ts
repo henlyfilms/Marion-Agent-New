@@ -33,6 +33,7 @@ export const messages = defineMessages("account", {
   "account.usage.window.hours": { one: "{count}-hour", other: "{count}-hour" },
   "account.usage.window.minutes": "{minutes} min",
   "account.usage.window.group": "{group} · {window}",
+  "account.usage.window.model": "{window} · {model}",
   "account.usage.window.remaining": "{percent} left",
   "account.update.failedRetry": "Update failed. Try again.",
   "account.update.managedByHost": "Managed by host",

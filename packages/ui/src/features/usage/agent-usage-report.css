@@ -76,20 +76,31 @@
 .agent-usage-trend {
   min-width: 0;
 }
-.agent-usage-chart-swap {
-  min-width: 0;
-  animation: agent-usage-chart-swap var(--marion-duration-page) var(--marion-ease-out);
+.agent-usage-no-cost {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--marion-space-2);
+  padding: var(--marion-space-8) var(--marion-space-6);
+  border: 1px solid var(--marion-border);
+  border-radius: var(--marion-radius-lg);
+  background: var(--marion-bg-surface);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-md);
+  text-align: center;
+  text-wrap: balance;
 }
-@keyframes agent-usage-chart-swap {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
+.agent-usage-no-cost > svg {
+  width: var(--marion-space-6);
+  height: var(--marion-space-6);
 }
-@media (prefers-reduced-motion: reduce) {
-  .agent-usage-chart-swap {
-    animation: none;
-  }
+.agent-usage-no-cost > strong {
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-lg);
+  font-weight: var(--marion-weight-semibold);
+}
+.agent-usage-no-cost > .ui-button {
+  margin-block-start: var(--marion-space-2);
 }
 .agent-usage-breakdown-header {
   scroll-margin-top: var(--marion-space-4);

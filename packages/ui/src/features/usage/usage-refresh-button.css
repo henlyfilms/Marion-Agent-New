@@ -1,0 +1,3 @@
+.usage-refresh-button[data-turning] > svg {
+  animation: ui-spin var(--marion-duration-meter) var(--marion-ease-ios) infinite;
+}

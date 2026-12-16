@@ -1,0 +1,9 @@
+.content-swap {
+  position: relative;
+  min-width: 0;
+}
+.content-swap-ghost {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}

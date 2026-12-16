@@ -1,4 +1,5 @@
 .plan-limits-breakdown {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--marion-space-4);
@@ -52,13 +53,31 @@
 }
 
 .plan-limits-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  --plan-limits-card-min: 14rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
   gap: var(--marion-space-4);
+}
+
+.plan-limits-grid[data-count="4"] {
+  --plan-limits-card-min: 40%;
+}
+
+.plan-limits-grid:not([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]) {
+  --plan-limits-card-min: max(14rem, 30%);
+}
+
+@container (min-width: 62rem) {
+  .plan-limits-grid[data-count="4"] {
+    --plan-limits-card-min: 14rem;
+  }
 }
 
 .plan-limits-card {
   display: flex;
+  flex: 1 1 var(--plan-limits-card-min);
+  min-width: 0;
   flex-direction: column;
   gap: var(--marion-space-3);
   padding: var(--marion-space-4);
@@ -173,7 +192,7 @@
 }
 
 .plan-limits-window-left {
-  font-size: var(--marion-text-sm);
+  flex: none;
   color: var(--marion-text-secondary);
 }
 
@@ -187,10 +206,14 @@
 
 .plan-limits-bar-fill {
   display: block;
+  width: 100%;
   height: 100%;
   border-radius: inherit;
   background: var(--marion-accent);
-  transition: width var(--marion-duration-normal) var(--marion-ease-out);
+  transform: translateX(calc((var(--plan-limits-used, 0) - 1) * 100%));
+  transition:
+    transform var(--marion-duration-meter) var(--marion-ease-ios),
+    background-color var(--marion-duration-overlay) var(--marion-ease-out);
 }
 
 .plan-limits-window[data-tone="warning"] .plan-limits-bar-fill {
@@ -201,7 +224,25 @@
   background: var(--marion-danger);
 }
 
-.plan-limits-window-reset {
+.plan-limits-window-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--marion-space-2);
   font-size: var(--marion-text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.plan-limits-window-reset {
+  overflow: hidden;
+  min-width: 0;
   color: var(--marion-text-muted);
+  text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-limits-bar-fill {
+    transition: none;
+  }
 }

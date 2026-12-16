@@ -3,6 +3,7 @@ import {
   type AccountUsage,
   type AgentEvent,
   type AgentRuntimeSnapshot,
+  usageModelWindow,
   usageQuotaForModel,
 } from "@marion/contracts/ipc";
 import { Effect, Exit, Schema, Scope } from "effect";
@@ -557,8 +558,10 @@ function verifiedQuotaReset(usage: AccountUsage | null, model: string): number |
   let latest: number | null = null;
   const now = Date.now() / 1_000;
   for (const limit of usage.limits) {
+    const own = usageModelWindow(limit, model);
     const relevant = [
       limit,
+      ...(own ? [{ primary: null, secondary: own }] : []),
       ...(limit.groups ?? []).filter(
         (group) => group.models.length === 0 || usageQuotaForModel({ ...limit, groups: [group] }, model),
       ),

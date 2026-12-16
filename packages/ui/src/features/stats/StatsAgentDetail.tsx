@@ -2,8 +2,10 @@ import type { MarionStatsAgent, MarionStatsAgentDetail, MarionStatsRole } from "
 import type { AppTextKey } from "@marion/i18n";
 import { ArrowLeft, Button, Code, ErrorReference, IconButton, ListChecks, MessageCircle } from "@marion/ui";
 import { createMemo, Match, onSettled, Show, Switch } from "solid-js";
+import { ContentFlow, ContentSwap } from "../../content-stage";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
+import { providerSeriesColor } from "../usage/provider-series-color";
 import {
   StatsAvatar,
   StatsChartCard,
@@ -27,7 +29,6 @@ import {
   statsCount,
   statsDuration,
   statsProviderShown,
-  statsSeriesColors,
   statsShares,
   statsSharesOf,
   statsTokens,
@@ -100,12 +101,6 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
       providers().reduce((sum, provider) => sum + provider.tokens.total, 0),
     ),
   );
-  const color = createMemo(() =>
-    statsSeriesColors([
-      ...providers().map((provider) => provider.provider),
-      ...(props.detail?.days ?? []).flatMap((day) => day.providers.map((entry) => entry.provider)),
-    ]),
-  );
   const roleRows = createMemo<StatsShareRow[]>(() =>
     roles().map((role, index) => ({
       key: role.role,
@@ -121,7 +116,7 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
   const modelRows = createMemo<StatsShareRow[]>(() =>
     models().map((model, index) => ({
       key: statsModelId(model.provider, model.model),
-      accent: color()(model.provider),
+      accent: providerSeriesColor(model.provider),
       mark: statsModelId(model.provider, model.model),
       name: model.label || model.model || t("stats.models.unknown"),
       cells: [format.number(model.turns)],
@@ -133,7 +128,7 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
   const providerRows = createMemo<StatsShareRow[]>(() =>
     providers().map((provider, index) => ({
       key: provider.provider,
-      accent: color()(provider.provider),
+      accent: providerSeriesColor(provider.provider),
       mark: provider.provider,
       name: statsProviderName(provider.provider, local()),
       cells: [format.number(provider.turns)],
@@ -177,7 +172,7 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
         </Show>
       </header>
 
-      <Show when={props.phase === "error" && !props.detail}>
+      <Show when={props.phase === "error"}>
         <div class="stats-page-notice">
           <p role="alert">
             {t("stats.agent.loadFailed")}
@@ -189,21 +184,21 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
         </div>
       </Show>
       <Show when={props.phase === "loading" && !props.detail}>
-        <p class="stats-card-empty" role="status">
+        <p class="stats-card-empty stats-agent-detail-loading" role="status">
           {t("stats.agent.loading")}
         </p>
       </Show>
 
       <Show when={props.detail}>
         {(detail) => (
-          <div class="stats-agent-detail-body" data-refreshing={props.phase === "loading" ? "" : undefined}>
+          <ContentFlow class="stats-agent-detail-body">
             <StatsOverview label={t("stats.overview.label")}>
               <StatsFigure
                 label={t("stats.agent.turns")}
                 value={format.number(detail().turns)}
                 detail={t("stats.agent.turnsDetail", { messages: format.number(detail().userMessages) })}
               >
-                <StatsSpark values={sparkColumns().map((column) => column.day.runs)} />
+                <StatsSpark view={detail().range} values={sparkColumns().map((column) => column.day.runs)} />
               </StatsFigure>
               <StatsFigure
                 label={t("stats.agent.tokens")}
@@ -213,7 +208,7 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
                   output: tokens(detail().tokens.output),
                 })}
               >
-                <StatsSpark values={sparkColumns().map((column) => column.day.tokens)} />
+                <StatsSpark view={detail().range} values={sparkColumns().map((column) => column.day.tokens)} />
               </StatsFigure>
               <StatsFigure
                 label={t("stats.agent.completion")}
@@ -246,15 +241,10 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
               title={t("stats.agent.daily")}
               days={detail().days}
               range={detail().range}
-              color={color()}
-              order={1}
+              color={providerSeriesColor}
             />
 
-            <section
-              class="stats-card stats-rise"
-              style={{ "--stats-order": "2" }}
-              aria-label={t("stats.agent.roles.title")}
-            >
+            <section class="stats-card" aria-label={t("stats.agent.roles.title")}>
               <header class="stats-card-head">
                 <span class="stats-card-title">
                   <h2>{t("stats.agent.roles.title")}</h2>
@@ -276,14 +266,13 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
               title={t("stats.providers.title")}
               detail={t("stats.agent.providers.detail")}
               tabsLabel={t("stats.providers.tabs")}
-              order={3}
               tabs={[
                 { value: "providers", label: t("stats.providers.tab.providers") },
                 ...(models().length > 0 ? [{ value: "models", label: t("stats.providers.tab.models") }] : []),
               ]}
             >
               {(tab) => (
-                <div class="stats-range-view" data-tab={tab()}>
+                <ContentSwap view={tab()}>
                   <Switch>
                     <Match when={tab() === "models"}>
                       <StatsShareTable
@@ -308,7 +297,7 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
                       />
                     </Match>
                   </Switch>
-                </div>
+                </ContentSwap>
               )}
             </StatsTabbedCard>
 
@@ -318,13 +307,8 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
                 hourCounts={detail().hourCounts}
                 busiest={detail().busiestWeekday}
                 peak={detail().peakHour}
-                order={4}
               />
-              <section
-                class="stats-card stats-rise"
-                style={{ "--stats-order": "5" }}
-                aria-label={t("stats.agent.moments.title")}
-              >
+              <section class="stats-card" aria-label={t("stats.agent.moments.title")}>
                 <header class="stats-card-head">
                   <span class="stats-card-title">
                     <h2>{t("stats.agent.moments.title")}</h2>
@@ -350,7 +334,7 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
                 </div>
               </section>
             </div>
-          </div>
+          </ContentFlow>
         )}
       </Show>
     </section>

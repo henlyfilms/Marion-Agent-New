@@ -13,7 +13,6 @@ export const messages = defineMessages("stats", {
   "stats.rangeDates": "{from} – {to}",
   "stats.since": "Since {date}",
   "stats.noActivity": "No activity yet",
-  "stats.updating": "Updating…",
   "stats.none": "—",
   "stats.unit.days": { one: "day", other: "days" },
   "stats.overview.label": "Overview",

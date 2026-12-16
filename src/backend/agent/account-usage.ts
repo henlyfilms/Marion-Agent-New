@@ -7,6 +7,7 @@ import {
   type AgentProviderId,
   accountUsageCoversModel,
   MAX_USAGE_GROUPS,
+  usageModelWindow,
   usageQuotaForModel,
 } from "@marion/contracts/ipc";
 import { isNumber } from "@marion/contracts/runtime-values";
@@ -52,17 +53,22 @@ function normalizeUsageGroup(group: AccountRateLimitGroupResult): AccountUsageGr
 
 export function usageWindowHasReset(limit: AccountUsageLimit): boolean {
   const now = Date.now() / 1_000;
-  return [limit, ...(limit.groups ?? [])].some((group) =>
-    usageWindows(group).some((window) => window?.resetsAt != null && window.resetsAt <= now),
-  );
+  return allUsageWindows(limit).some((window) => window?.resetsAt != null && window.resetsAt <= now);
 }
 
 export function usageWindowResetSince(limit: AccountUsageLimit, sinceMs: number): boolean {
   const now = Date.now() / 1_000;
   const since = sinceMs / 1_000;
-  return [limit, ...(limit.groups ?? [])].some((group) =>
-    usageWindows(group).some((window) => window?.resetsAt != null && window.resetsAt > since && window.resetsAt <= now),
+  return allUsageWindows(limit).some(
+    (window) => window?.resetsAt != null && window.resetsAt > since && window.resetsAt <= now,
   );
+}
+
+function allUsageWindows(limit: AccountUsageLimit) {
+  return [
+    ...[limit, ...(limit.groups ?? [])].flatMap(usageWindows),
+    ...(limit.modelWindows ?? []).map(({ window }) => window),
+  ];
 }
 
 function usageWindows(limit: Pick<AccountUsageLimit, "primary" | "secondary" | "tertiary">) {
@@ -91,10 +97,16 @@ function selectModelRateLimits(
 }
 
 function normalizeAccountLimit(id: string, limit: AccountRateLimitResult): AccountUsageLimit {
+  const modelWindows = limit.modelWindows?.slice(0, MAX_USAGE_GROUPS).flatMap(({ name, window }) => {
+    const normalized = normalizeUsageWindow(window);
+    return normalized ? [{ name: name.slice(0, INPUT_LIMITS.identifier), window: normalized }] : [];
+  });
   return {
     id: limit.limitId ?? id,
     primary: normalizeUsageWindow(limit.primary),
     secondary: normalizeUsageWindow(limit.secondary),
+    ...(modelWindows === undefined ? {} : { modelWindows }),
+    ...(limit.modelWindowsPartial ? { modelWindowsPartial: true } : {}),
     ...(limit.credits === undefined ? {} : { creditsAvailable: limit.credits?.available ?? false }),
   };
 }
@@ -141,6 +153,11 @@ export function quotaWindows(
       windows: usageWindows(group),
       shared: group.models.length === 0,
     }));
+    const own = (limit.modelWindows ?? []).filter(({ name, window }) =>
+      usageModelWindow({ modelWindows: [{ name, window }] }, model),
+    );
+    for (const { name, window } of own)
+      buckets.push({ id: ["group", limit.id, name.toLowerCase()], windows: [null, window], shared: false });
     if (provider !== "antigravity" || !limit.groups?.length)
       buckets.push({ id: ["limit", limit.id], windows: usageWindows(limit), shared: limit.id === provider });
     for (const bucket of buckets) {

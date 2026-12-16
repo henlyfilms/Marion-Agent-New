@@ -3,6 +3,7 @@ import {
   type AccountUsageLimit,
   type AvatarColor,
   type AvatarImageInput,
+  keepModelWindows,
   keepUsageCredits,
   LOCAL_OWNER_ID,
   type OwnerProfile,
@@ -105,7 +106,7 @@ const Auth = createSimpleContext({
         const byId = new Map((state.data?.limits ?? []).map((limit) => [usageLimitKey(limit), limit]));
         for (const limit of usage.limits) {
           const key = usageLimitKey(limit);
-          byId.set(key, keepUsageCredits(byId.get(key), limit));
+          byId.set(key, keepModelWindows(byId.get(key), keepUsageCredits(byId.get(key), limit), Date.now()));
         }
         state.data = { limits: [...byId.values()] };
       });
@@ -119,9 +120,15 @@ const Auth = createSimpleContext({
       const usage = await accountPort().agent.getUsage();
       if (generation === accountUsageRequestGeneration && accountUsageTarget === targetKey) {
         setAccountUsageState((state) => {
-          const byId = new Map(usage.limits.map((limit) => [usageLimitKey(limit), limit]));
-          for (const limit of state.data?.limits ?? []) {
-            const key = usageLimitKey(limit);
+          const shown = new Map((state.data?.limits ?? []).map((limit) => [usageLimitKey(limit), limit]));
+          const now = Date.now();
+          const byId = new Map(
+            usage.limits.map((limit) => {
+              const key = usageLimitKey(limit);
+              return [key, keepModelWindows(shown.get(key), limit, now)];
+            }),
+          );
+          for (const [key, limit] of shown) {
             if (accountUsageEventIds.has(key)) byId.set(key, withReadCredits(byId.get(key), limit));
           }
           state.data = { limits: [...byId.values()] };

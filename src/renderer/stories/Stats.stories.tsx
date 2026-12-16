@@ -54,13 +54,7 @@ function StatsStory(props: { range: MarionStatsRange; empty?: boolean; narrow?: 
         when={props.agent ? first() : null}
         fallback={
           <div class="stats-page-body">
-            <StatsDashboard
-              summary={summary()}
-              agents={STORY_AGENTS}
-              refreshing={false}
-              onOpenAgent={fn()}
-              onImport={fn()}
-            />
+            <StatsDashboard summary={summary()} agents={STORY_AGENTS} onOpenAgent={fn()} onImport={fn()} />
           </div>
         }
       >

@@ -1,6 +1,6 @@
 import type { AgentModelId } from "./ipc-agent-identity";
 import type { AgentInstructionFileName } from "./ipc-agent-instructions";
-import type { AccountUsageLimit, AgentAuthState } from "./ipc-agent-status";
+import type { AccountUsageGroup, AccountUsageLimit, AccountUsageWindow, AgentAuthState } from "./ipc-agent-status";
 import type { ExternalDestination } from "./ipc-app-auth";
 import { isOneOf, isString } from "./runtime-values";
 
@@ -680,9 +680,41 @@ export function usageQuotaForModel(
   limit: AccountUsageLimit,
   model: string | null | undefined,
 ): Pick<AccountUsageLimit, "primary" | "secondary"> | undefined {
-  return model && limit.groups?.some((group) => group.models.length > 0)
-    ? usageGroupForModel(limit.groups, model)
-    : limit;
+  if (model && limit.groups?.some((group) => group.models.length > 0)) return usageGroupForModel(limit.groups, model);
+  const own = usageModelWindow(limit, model);
+  if (!own) return limit;
+  return { primary: limit.primary, secondary: limit.secondary ? bindingUsageWindow(limit.secondary, own) : own };
+}
+
+export function usageModelWindow(
+  limit: Pick<AccountUsageLimit, "modelWindows">,
+  model: string | null | undefined,
+): AccountUsageWindow | undefined {
+  if (!model || !limit.modelWindows) return undefined;
+  return usageGroupForModel(
+    limit.modelWindows.map(({ name, window }) => ({ models: [name], window })),
+    model,
+  )?.window;
+}
+
+export function bindingUsageWindow<T extends { usedPercent: number; resetsAt?: number | null | undefined }>(
+  weekly: T,
+  monthly: T,
+): T {
+  if (weekly.usedPercent >= 100 && monthly.usedPercent >= 100) {
+    return (monthly.resetsAt ?? Number.POSITIVE_INFINITY) >= (weekly.resetsAt ?? Number.POSITIVE_INFINITY)
+      ? monthly
+      : weekly;
+  }
+  return monthly.usedPercent > weekly.usedPercent ? monthly : weekly;
+}
+
+export function shownUsageGroups(limit: Pick<AccountUsageLimit, "id" | "groups">): readonly AccountUsageGroup[] {
+  const groups = limit.groups ?? [];
+  if (limit.id !== "antigravity") return groups;
+  return groups.filter(
+    ({ models }) => models.length === 0 || models.some((model) => accountUsageCoversModel("antigravity", model)),
+  );
 }
 
 function usageGroupForModel<Group extends { models: readonly string[] }>(

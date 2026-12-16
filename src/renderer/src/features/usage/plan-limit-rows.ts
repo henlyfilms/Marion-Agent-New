@@ -20,7 +20,10 @@ export function usePlanLimitRows() {
       const account = limit.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
       const spent = spentUsageWindow(usage?.limits, limit.provider, account, limit.model, now);
       const ownWindow = usage?.limits.some(
-        (reading) => reading.primary === spent?.window || reading.secondary === spent?.window,
+        (reading) =>
+          reading.primary === spent?.window ||
+          reading.secondary === spent?.window ||
+          reading.modelWindows?.some(({ window }) => window === spent?.window),
       );
       return !(spent?.covers && !spent.onCredits && ownWindow);
     });

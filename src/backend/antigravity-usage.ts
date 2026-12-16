@@ -1,7 +1,12 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type AccountUsageGroup, type AccountUsageWindow, usageQuotaForModel } from "@marion/contracts/ipc";
+import {
+  type AccountUsageGroup,
+  type AccountUsageWindow,
+  bindingUsageWindow,
+  usageQuotaForModel,
+} from "@marion/contracts/ipc";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Option, Result, Schema } from "effect";
@@ -10,7 +15,7 @@ import { ANTIGRAVITY_TOKEN_FILE } from "./antigravity-token-import";
 import { browserSuppressionEnv } from "./browser-launch-guard";
 import type { AgentCliInfo } from "./cli";
 import { isMissingFileError } from "./file-errors";
-import { type AccountRateLimitsReadResult, bindingWindow } from "./protocol";
+import type { AccountRateLimitsReadResult } from "./protocol";
 
 const logger = createMarionLogger("antigravity-usage");
 
@@ -185,7 +190,7 @@ function usageGroup(value: unknown): AccountUsageGroup | null {
   const [primary, ...longer] = windows;
   if (!primary) return null;
   const secondary = longer.reduce<AccountUsageWindow | null>(
-    (binding, window) => (binding ? bindingWindow(binding, window) : window),
+    (binding, window) => (binding ? bindingUsageWindow(binding, window) : window),
     null,
   );
   return { name, models, primary, secondary };
