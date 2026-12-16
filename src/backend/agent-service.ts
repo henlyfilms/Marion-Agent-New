@@ -114,7 +114,6 @@ import type {
   SaveAgentProfileResult,
   SaveMcpServerInput,
   SaveMcpSignInAppInput,
-  SaveSkillSuggestionInput,
   SendMessageInput,
   SentMessageStats,
   SessionList,
@@ -3617,16 +3616,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       }),
     ),
   ).bind(this);
-
-  readonly saveSkillSuggestion = Effect.fn("AgentService.saveSkillSuggestion")(function* (
-    this: AgentService,
-    input: SaveSkillSuggestionInput,
-  ) {
-    const agent = this.listAgents().find((candidate) => candidate.id === input.agentId);
-    if (!agent || this.#stopping) return { saved: false };
-    const saved = yield* this.#memoryReview.saveSuggestion(agent.id, null, input.messageId);
-    return { saved };
-  }).bind(this);
 
   readonly #workflowModel = Effect.fn("AgentService.workflowModel")(function* (
     this: AgentService,

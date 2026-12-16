@@ -3,6 +3,7 @@
 - Learning asks you nothing anymore. Agents save what they learn from your chats by themselves, after each reply. The "Waiting for you" list, the approve, edit and reject buttons and the Learning row in the sidebar are gone.
 - Settings > Learning > History also shows what an agent did not save, with the reason. Learning never saves text about security, permissions, passwords or payments, and it does not change items that you wrote.
 - "Learn after every response" and "Weekly cleanup" are now on. Marion Agent turns them on one time; your later choice stays.
+- Server settings > Memory > Skill learning is now Automatic or Off. The "Ask first" choice and its question card in the chat are gone; a server that had "Ask first" now uses Automatic. Old questions stay in the chat as plain history.
 
 ### Added
 

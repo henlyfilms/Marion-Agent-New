@@ -12,7 +12,6 @@ import {
   parseResetAgentSessionSetting,
   parseRespondToMediaApprovalInput,
   parseSaveAgentProfile,
-  parseSaveSkillSuggestion,
   parseSetAgentHiddenInput,
   parseSetAgentNotificationLevelInput,
   parseSetAgentSessionSetting,
@@ -208,9 +207,6 @@ export function agentIpcHandlers({
         runCauseEffect(service.generateProfile(input, sidebarLayout.getSnapshot().sections)),
       ),
       askSideQuestion: scopedHandler(parseAskSideQuestion, (input) => runCauseEffect(service.askSideQuestion(input))),
-      saveSkillSuggestion: scopedHandler(parseSaveSkillSuggestion, (input) =>
-        runCauseEffect(service.saveSkillSuggestion(input)),
-      ),
       saveProfile: scopedHandler(parseSaveAgentProfile, (input) =>
         runCauseEffect(service.saveProfile(input, sidebarLayout, person.conversationSender())),
       ),

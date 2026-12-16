@@ -130,8 +130,7 @@ export function isSkillNote(value: unknown): value is string {
   return isString(value) && value.length > 0 && value.length <= SKILL_DESCRIPTION_MAX_LENGTH;
 }
 
-import { isIdentifier } from "./ipc-bounded-values";
-import { isBoolean, isDynamicRecord, isOneOf, isString } from "./runtime-values";
+import { isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
 export interface CreateLocalSkillInput {
   agentId: string;
@@ -147,7 +146,8 @@ export interface LocalSkillRevisionInput {
 }
 export type InstallLocalSkillInput = LocalSkillRevisionInput & { agentId: string; revision: number };
 
-const SKILL_LEARNING_MODES = ["automatic", "ask", "off"] as const;
+const SKILL_LEARNING_MODES = ["automatic", "off"] as const;
+const RETIRED_ASK_MODE = "ask";
 export type SkillLearningMode = (typeof SKILL_LEARNING_MODES)[number];
 export const DEFAULT_SKILL_LEARNING_MODE: SkillLearningMode = "automatic";
 
@@ -155,8 +155,19 @@ export function isSkillLearningMode(value: unknown): value is SkillLearningMode 
   return isOneOf(SKILL_LEARNING_MODES, value);
 }
 
+export function readSkillLearningMode(value: unknown): SkillLearningMode | null {
+  if (value === RETIRED_ASK_MODE) return DEFAULT_SKILL_LEARNING_MODE;
+  return isSkillLearningMode(value) ? value : null;
+}
+
 export interface SkillLearningPreference {
   mode: SkillLearningMode;
+}
+
+export function parseSkillLearningPreference(value: unknown): SkillLearningPreference {
+  const mode = isDynamicRecord(value) ? readSkillLearningMode(value.mode) : null;
+  if (!mode) throw new Error("Skill learning mode is required.");
+  return { mode };
 }
 
 export interface HostSkillLearning {
@@ -176,25 +187,8 @@ export function decodeHostSkillLearning(value: unknown): HostSkillLearning {
     !value.choices.every(isString)
   )
     throw new Error("Invalid skill learning setting.");
-  return { mode: value.mode, choices: [...value.choices] };
-}
-
-export interface SaveSkillSuggestionInput {
-  agentId: string;
-  messageId: string;
-}
-
-export interface SaveSkillSuggestionResult {
-  saved: boolean;
-}
-
-export function parseSaveSkillSuggestion(value: unknown): SaveSkillSuggestionInput {
-  if (!isDynamicRecord(value) || !isIdentifier(value.agentId) || !isIdentifier(value.messageId))
-    throw new Error("Invalid skill suggestion.");
-  return { agentId: value.agentId, messageId: value.messageId };
-}
-
-export function decodeSaveSkillSuggestionResult(value: unknown): SaveSkillSuggestionResult {
-  if (!isDynamicRecord(value) || !isBoolean(value.saved)) throw new Error("Invalid skill suggestion result.");
-  return { saved: value.saved };
+  return {
+    mode: readSkillLearningMode(value.mode) ?? value.mode,
+    choices: value.choices.filter((choice) => choice !== RETIRED_ASK_MODE),
+  };
 }

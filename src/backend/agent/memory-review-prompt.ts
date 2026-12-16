@@ -10,7 +10,7 @@ import { Schema } from "effect";
 import type { UserBrowsingStep } from "../user-browsing-log";
 import type { MemoryReviewBase } from "./agent-memories";
 import { chatTranscript, promptJson } from "./side-question";
-import { workSteps } from "./skill-suggestion";
+import { workSteps } from "./work-steps";
 
 const REVIEW_OPERATION_LIMIT = 20;
 const MEMORY_REVIEW_SEARCHABLE_CHARACTERS = 12_000;
@@ -60,7 +60,7 @@ export function learningReviewRules(limit: number): string {
 
 const SKILL_SUGGESTION_CHARACTERS = 600;
 const SKILL_NAME_CHARACTERS = 80;
-const EARLIER_SUGGESTION_LIMIT = 5;
+const EARLIER_SKILL_LINE_LIMIT = 5;
 
 export const SkillReviewResult = Schema.Struct({
   skill: Schema.optional(
@@ -103,8 +103,7 @@ export function acceptedSuggestion(
 
 export interface SkillReviewInput {
   skills: readonly ReviewSkill[];
-  earlierSuggestions: readonly string[];
-  automatic: boolean;
+  earlierSkillLines: readonly string[];
   canCreate: boolean;
 }
 
@@ -119,14 +118,14 @@ export function memoryReviewPrompt(
   const steps = skillInput ? workSteps(messages) : [];
   return [
     "You keep the long-term memory of the agent in this profile. Read the chat below and decide which memories to add, update or forget, so that the agent knows them in later chats. You cannot use tools here.",
-    ...(skillInput ? skillRules(skillInput.automatic, skillInput.canCreate) : []),
+    ...(skillInput ? skillRules(skillInput.canCreate) : []),
     skillInput ? "Then decide the memories. Memory rules:" : "Rules:",
     "- Keep only what stays true across chats: the user's preferences, stable facts about the user, their projects and their environment, and plans that the user can ask about later, such as an offer or a deadline. A fact from a task or side thread counts too. Write the date of a plan that ends.",
     "- A lasting rule that the user gives the agent (always, never) is not a memory: the agent keeps it in its Instructions.",
     "- Never keep task progress, logs of completed work (such as a skill that was saved, or its id), the steps of a task, or temporary to-do items.",
     ...(skillInput
       ? [
-          `- How to do one class of task (its steps, commands, format, tone or a technique that worked) is not a memory, also when the user corrected it: the skill rules above decide whether to ${skillInput.automatic ? "save" : "ask to save"} it as a skill.`,
+          `- How to do one class of task (its steps, commands, format, tone or a technique that worked) is not a memory, also when the user corrected it: the skill rules above decide whether to save it as a skill.`,
         ]
       : []),
     '- How one website works, as the agent found it in its browser in this chat, is a site memory: add it with "site" set to the host, such as "x.com". Examples: where a page or a control is, a step that works there, or a step that fails there and the step that worked instead. The browser shows it with the pages of that site, so write only what is true of that site. A skill holds how to do a class of task; a site memory holds how one site works.',
@@ -185,9 +184,9 @@ export function memoryReviewPrompt(
             })),
           ),
           "</skills>",
-          "<earlier_skill_questions>",
-          promptJson(skillInput.earlierSuggestions.slice(-EARLIER_SUGGESTION_LIMIT)),
-          "</earlier_skill_questions>",
+          "<earlier_skill_lines>",
+          promptJson(skillInput.earlierSkillLines.slice(-EARLIER_SKILL_LINE_LIMIT)),
+          "</earlier_skill_lines>",
           "<work_steps>",
           promptJson(steps),
           "</work_steps>",
@@ -201,11 +200,11 @@ export function memoryReviewPrompt(
 }
 
 const SKILL_LANGUAGE_RULE =
-  '- First set "language" to the language of the messages that the user typed in the chat. The agent profile, the memories, the skills, the earlier skill questions, the work steps, these rules and where the user lives do not set it. Then write the name and the message in that language.';
+  '- First set "language" to the language of the messages that the user typed in the chat. The agent profile, the memories, the skills, the earlier skill lines, the work steps, these rules and where the user lives do not set it. Then write the name and the message in that language.';
 
-function skillRules(automatic: boolean, canCreate: boolean): string[] {
+function skillRules(canCreate: boolean): string[] {
   return [
-    `First decide whether ${automatic ? "to save a skill" : "to ask the user to save a skill"}. A skill is the instructions for one class of task, done the most efficient and correct way for this user: the procedure, the tools and commands that work, their order, how the user wants the result, and the pitfalls that cost time. A later chat follows it and gets the result right the first time.`,
+    `First decide whether to save a skill. A skill is the instructions for one class of task, done the most efficient and correct way for this user: the procedure, the tools and commands that work, their order, how the user wants the result, and the pitfalls that cost time. A later chat follows it and gets the result right the first time.`,
     "Skill rules:",
     '- Suggest a skill only when one of these signals is in the chat, and name it in "signal": "correction" when the user corrected how the agent does a class of task (its approach, the order of its steps, or the format, tone or length of that kind of result); "technique" when a technique, fix, workaround or debugging path that is not obvious worked and a later chat will need it; "workflow" when the agent did a multi-step workflow or applied a design or quality standard that will clearly recur for this user, whose steps or rules took effort to find, and that no listed skill covers, also when nobody asked to save it; "outdated_skill" when a listed skill was used and turned out wrong, out of date or missing a step.',
     "- The work steps list the agent's tool calls in these turns, with the error of each failed one. Failed steps and the step that then worked show a lesson.",
@@ -216,12 +215,10 @@ function skillRules(automatic: boolean, canCreate: boolean): string[] {
       : '- The agent has the most skills that it can have, so it cannot get a new skill. Never use "create". Use "update" of a listed skill whose canUpdate is true and that covers the class of task, also when someone else wrote it. When no such skill covers it, answer null.',
     '- Give a new skill a class-level name of two to five words, such as "Cloudflare Worker deploys". Never a PR or issue number, an error message, a code name, a date, a library name alone, or a name that fits only today\'s task.',
     '- Do not suggest: failures that depend on the environment and the user can fix, such as a missing program, package, sign-in or setting; claims that a tool or feature does not work; errors that went away in the chat (a retry that worked is the lesson, not the error); a task done once, such as "summarize this page"; and attempts that never worked. Never present failed attempts as a method.',
-    `- Do not ${automatic ? "save" : "ask"} again ${automatic ? "a lesson that an earlier skill line holds" : "about a lesson that an earlier skill question asked about"}, also with another skill name or a new example of the same lesson. ${automatic ? "Save" : "Ask"} only a different lesson. Do not suggest what a listed skill already says.`,
+    "- Do not save again a lesson that an earlier skill line holds, also with another skill name or a new example of the same lesson. Save only a different lesson. Do not suggest what a listed skill already says.",
     "- Suggest at most one skill. Most reviews have no signal and suggest none: then answer null. Never send a skill whose message says that it does not apply, that there is nothing to add, or to skip it.",
     SKILL_LANGUAGE_RULE,
-    automatic
-      ? "- The message is the lesson, in one to three concrete sentences: what to do in this class of task, and why. Another step writes the skill from it and the chat. Use no headings and no lists."
-      : "- Write the message to the user as the agent, in one to three sentences: the lesson in one concrete sentence, then the question whether to save it as the new skill or to add it to the named skill. Speak to the user as 'you' and of the agent as 'I'; never write 'the user'. Use no headings and no lists.",
+    "- The message is the lesson, in one to three concrete sentences: what to do in this class of task, and why. Another step writes the skill from it and the chat. Use no headings and no lists.",
   ];
 }
 

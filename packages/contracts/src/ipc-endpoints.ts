@@ -505,8 +505,6 @@ import type {
   LocalSkillRevisionInput,
   MarketplaceSkillDetail,
   ReviseLocalSkillInput,
-  SaveSkillSuggestionInput,
-  SaveSkillSuggestionResult,
   SetEnabledSkillInput,
   UninstallSkillInput,
 } from "./ipc-skills";
@@ -1288,9 +1286,6 @@ export const IPC_ENDPOINTS = {
     generateProfile: scopedRequest<GenerateAgentProfileInput, AgentProfileDraft>()("agent:generate-profile"),
     saveProfile: scopedRequest<SaveAgentProfileInput, SaveAgentProfileResult>()("agent:save-profile"),
     askSideQuestion: scopedRequest<AskSideQuestionInput, string>()("agent:ask-side-question"),
-    saveSkillSuggestion: scopedRequest<SaveSkillSuggestionInput, SaveSkillSuggestionResult>()(
-      "agent:save-skill-suggestion",
-    ),
     createAgent: scopedRequest<CreateAgentInput, ClientAgentSummary>()("agent:create"),
     duplicateAgent: scopedRequest<string, DuplicateAgentResult>()("agent:duplicate"),
     updateAgent: scopedRequest<UpdateAgentInput, ClientAgentSummary>()("agent:update"),

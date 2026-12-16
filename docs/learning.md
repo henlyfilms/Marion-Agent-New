@@ -51,8 +51,7 @@ Learning created it for that bot and its text is still exactly what Learning las
 that the owner wrote or edited, and a managed or Marketplace skill, is an `owner_item`. The text of
 the written skill passes the locked guards again before it is saved.
 
-The server setting "Skill learning" can turn skills off. Its "Ask first" choice is for an owner who
-wants a question in the chat for each skill. It is not the default.
+The server setting "Skill learning" is Automatic or Off. Off stops skills; nothing asks the owner.
 
 ## Locked guards
 

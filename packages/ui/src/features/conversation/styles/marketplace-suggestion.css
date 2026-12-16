@@ -46,14 +46,6 @@
   display: contents;
 }
 
-.marketplace-suggestion-question {
-  margin: 0;
-  color: var(--marion-text-secondary);
-  font-size: var(--marion-text-sm);
-  line-height: var(--marion-leading-sm);
-  overflow-wrap: anywhere;
-}
-
 .marketplace-suggestion-action {
   display: inline-flex;
   flex: 0 0 auto;

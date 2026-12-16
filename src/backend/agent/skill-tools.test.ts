@@ -158,10 +158,10 @@ describe("autonomous skill creation", () => {
     expect(text).toMatch(/marion\.restore_skill_revision/u);
   });
 
-  it("only suggests a skill when skill learning asks the user first", () => {
+  it("changes a skill only on request, and offers none, when skill learning is off", () => {
     const text = skillInstructions(false);
-    expect(text).toMatch(/suggest in one sentence/u);
-    expect(text).toMatch(/only after the user agrees/u);
+    expect(text).toMatch(/only when the user asks for it/u);
+    expect(text).toMatch(/do not offer to save one/u);
     expect(text).not.toMatch(/on your own/u);
   });
 
@@ -174,7 +174,7 @@ describe("autonomous skill creation", () => {
       { name: "Reporter", title: "", description: "" },
       { epoch: 0, limit: 10, essentialBytes: 0, memories: [] },
       [],
-      { skills: [], earlierSuggestions: [], automatic: true, canCreate: true },
+      { skills: [], earlierSkillLines: [], canCreate: true },
     );
     expect(prompt).toMatch(/"workflow" when the agent did a multi-step workflow/u);
     expect(prompt).toMatch(/also when nobody asked to save it/u);

@@ -655,8 +655,7 @@ export function developerInstructions(
 export function skillInstructions(autonomous: boolean): string {
   const base =
     "Keep reusable procedures in skills, with generic steps and no personal data; confirm before you uninstall a shared skill.";
-  if (!autonomous)
-    return `${base} When you see a recurring, high-value workflow or design standard that no skill covers, suggest in one sentence to save it as a skill; create or change a skill only after the user agrees.`;
+  if (!autonomous) return `${base} Create or change a skill only when the user asks for it; do not offer to save one.`;
   return [
     base,
     "When a task shows a recurring, high-value workflow or design standard that no skill covers (it will repeat for this user, and its steps or rules took effort to find), create a local skill on your own with marion.create_skill and follow marion-skill-creator; when a local skill covers it, refine that skill instead. Not for a task done once.",

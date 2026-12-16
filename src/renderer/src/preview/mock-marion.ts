@@ -138,7 +138,6 @@ import {
   isGeminiReservePercent,
   isMemoryReviewInterval,
   isPromptCacheTtl,
-  isSkillLearningMode,
   LINUX_COMPUTER_IMAGE,
   type LinuxComputerAgentView,
   type LinuxComputerOverview,
@@ -175,6 +174,7 @@ import {
   parseBrowserProxyAddress,
   parseProviderModelVisibilityChange,
   parseSetMcpAccessInput,
+  parseSkillLearningPreference,
   providerEnvironmentProblem,
   type QueueDelivery,
   type QueuedMessageReceipt,
@@ -2691,7 +2691,6 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         sectionId: input.draft?.sectionId ?? null,
       }),
       askSideQuestion: async (input) => `You asked: ${input.question}`,
-      saveSkillSuggestion: async () => ({ saved: false }),
       saveProfile: async (input) => {
         const agent = input.agentId
           ? await api.agent.updateAgent({ agentId: input.agentId, ...input.draft })
@@ -3771,8 +3770,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
       },
       getSkillLearning: async () => hostSkillLearning(skillLearning),
       setSkillLearning: async (mode) => {
-        if (!isSkillLearningMode(mode)) throw new Error("Skill learning mode is required.");
-        skillLearning = { mode };
+        skillLearning = parseSkillLearningPreference({ mode });
         return hostSkillLearning(skillLearning);
       },
       getBrowsingMemory: async () => hostBrowsingMemory(browsingMemory),

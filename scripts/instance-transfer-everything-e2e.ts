@@ -668,7 +668,7 @@ try {
     agentDefaults: { ...DEFAULT_AGENT_DEFAULTS, commitCoAuthor: !DEFAULT_AGENT_DEFAULTS.commitCoAuthor },
     memoryLimit: { limit: 256 },
     memoryReview: { interval: 20 },
-    skillLearning: { mode: "ask" },
+    skillLearning: { mode: "off" },
     promptCacheTtl: "1h",
     ownerNotificationLevel: "needs-me",
     browsingMemory: { enabled: false },
