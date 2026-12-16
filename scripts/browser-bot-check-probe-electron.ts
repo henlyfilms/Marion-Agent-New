@@ -6,7 +6,10 @@ import { app, BrowserWindow, type WebContents } from "electron";
 import { z } from "zod";
 import { BrowserHost } from "../src/backend/browser-host";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
+import { keepInBackground } from "../src/main/background-windows";
 import { parseBrowserToolText } from "./browser-snapshot-text";
+
+keepInBackground();
 
 const argument = (name: string) => {
   const value = process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -76,7 +79,6 @@ void main().catch((error) => {
 async function main(): Promise<void> {
   app.setPath("userData", join(fixtureRoot, "profile"));
   app.setPath("sessionData", join(fixtureRoot, "session"));
-  if (process.platform === "darwin") app.setActivationPolicy("accessory");
   const sites = z.array(siteSchema).parse(JSON.parse(await readFile(argument("sites"), "utf8")));
   await mkdir(join(dirname(reportPath), "images"), { recursive: true });
   app.on("web-contents-created", (_event, contents) => {

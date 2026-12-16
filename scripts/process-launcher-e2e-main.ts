@@ -3,7 +3,10 @@ import { writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { app } from "electron";
 import type { LaunchedProcess, ProcessLaunchOptions } from "../src/backend/process-launch";
+import { keepInBackground } from "../src/main/background-windows";
 import { forkProcessLauncherHost, ProcessLauncher, type ProcessLauncherHost } from "../src/main/process-launcher";
+
+keepInBackground();
 
 const reportPath = process.env.PROCESS_LAUNCHER_E2E_REPORT ?? "";
 const hostPath = process.env.PROCESS_LAUNCHER_E2E_HOST ?? "";

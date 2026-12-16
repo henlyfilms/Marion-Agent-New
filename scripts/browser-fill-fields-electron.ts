@@ -13,7 +13,10 @@ import { BrowserHost } from "../src/backend/browser-host";
 import { BROWSER_DYNAMIC_TOOLS } from "../src/backend/browser-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
+import { keepInBackground } from "../src/main/background-windows";
 import { parseBrowserToolText } from "./browser-snapshot-text";
+
+keepInBackground();
 
 const argument = (name: string) => {
   const value = process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -92,7 +95,6 @@ void main().catch((error) => {
 async function main(): Promise<void> {
   app.setPath("userData", join(fixtureRoot, "profile"));
   app.setPath("sessionData", join(fixtureRoot, "session"));
-  if (process.platform === "darwin") app.setActivationPolicy("accessory");
   phase("entry-start");
   try {
     await new Promise<void>((resolve, reject) => {

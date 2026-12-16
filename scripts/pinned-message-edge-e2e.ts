@@ -88,7 +88,6 @@ async function openAgent(): Promise<void> {
 
 let branchId: string | null = null;
 try {
-  await page.bringToFront();
   const whatsNew = page.getByRole("dialog", { name: english("update.whatsNew.title") });
   if (await whatsNew.isVisible()) {
     await whatsNew.getByRole("button", { name: english("update.whatsNew.done") }).click();

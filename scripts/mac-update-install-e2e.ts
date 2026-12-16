@@ -11,6 +11,9 @@ import { createMarionLogger } from "@marion/logging";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { stringify } from "yaml";
 import { z } from "zod";
+import { requireFreeMac } from "./require-free-mac";
+
+requireFreeMac("The macOS update install test");
 
 declare global {
   interface Window {

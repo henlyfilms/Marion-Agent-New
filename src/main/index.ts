@@ -47,6 +47,7 @@ import {
   createApplicationServices,
 } from "./application-services";
 import { type BackgroundTray, createBackgroundTray } from "./background-tray";
+import { windowsStayInBackground } from "./background-windows";
 import { removeClaudeCodeSessionEnvironment } from "./claude-session-environment";
 import { guardConsoleOutput } from "./console-output";
 import { APP_URL_SCHEME, type DeepLink, findDeepLink, parseDeepLink } from "./deep-link-router";
@@ -256,7 +257,8 @@ removeOrcaPaneEnvironment(process.env);
 const forcedStartFailure = takeForcedStartFailure(process.env, app.isPackaged);
 const forcedRendererStop = takeForcedRendererStop(process.env, app.isPackaged);
 const serverStartGuard = takeServerStartGuardTest(process.env, app.isPackaged);
-if (!app.isPackaged && process.env.MARION_DEV_WINDOW_FOCUS === "background") openWindowsInBackground();
+if (windowsStayInBackground() || (!app.isPackaged && process.env.MARION_DEV_WINDOW_FOCUS === "background"))
+  openWindowsInBackground();
 const developmentRemoteDebuggingPort = !app.isPackaged
   ? readDevelopmentRemoteDebuggingPort(process.env.MARION_DEV_REMOTE_DEBUGGING_PORT)
   : null;

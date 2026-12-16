@@ -151,6 +151,7 @@ import { AppearanceService } from "./appearance-service";
 import { ApprovalAutomation, readApprovalAutomation } from "./approval-automation-store";
 import { AttachmentPreviews } from "./attachment-previews";
 import { AutomationServer } from "./automation-server";
+import { windowsStayInBackground } from "./background-windows";
 import { managedBitwardenCli } from "./bitwarden-cli-installer";
 import { BitwardenConnectorService } from "./bitwarden-connector-service";
 import { BitwardenConnectorStore } from "./bitwarden-connector-store";
@@ -770,7 +771,8 @@ export async function createApplicationServices({
         fallback,
       ),
   });
-  const openLink = (url: string) => runCauseEffect(externalLinks.open(url));
+  const openLink = (url: string) =>
+    windowsStayInBackground() ? shell.openExternal(url) : runCauseEffect(externalLinks.open(url));
   let criticalActionTargets: { agents: AgentService; person: LocalPerson } | null = null;
   const windowKind = aboveAppsWindowKind(false);
   const language = new LanguageService({

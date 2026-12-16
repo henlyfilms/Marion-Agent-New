@@ -64,7 +64,7 @@
   },
   "scripts": {
     "prepare": "bun scripts/install-git-hooks.ts",
-    "postinstall": "bun scripts/electron-dist-cache.ts restore && bun scripts/install-electron.ts && bun scripts/electron-dist-cache.ts save && bun scripts/stamp-install.ts",
+    "postinstall": "bun scripts/electron-dist-cache.ts restore && bun scripts/install-electron.ts && bun scripts/electron-dist-cache.ts save && bun scripts/electron-without-dock-icon.ts && bun scripts/stamp-install.ts",
     "dev:prepare": "bun scripts/prepare-dev-environment.ts",
     "dev:bootstrap": "bun scripts/prepare-dev-environment.ts",
     "dev:seed": "tsx scripts/seed-dev-state.ts",

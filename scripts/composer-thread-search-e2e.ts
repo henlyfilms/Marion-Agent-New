@@ -101,7 +101,6 @@ try {
   await startThread("E2E search alpha");
   await startThread(`E2E search ${word}`);
 
-  await page.bringToFront();
   await page
     .getByRole("navigation", { name: english("sidebar.nav.label") })
     .getByRole("button", { name: new RegExp(`^${literal(agent.name)}[,.]`) })

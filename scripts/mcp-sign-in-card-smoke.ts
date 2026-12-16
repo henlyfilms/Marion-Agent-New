@@ -79,7 +79,6 @@ try {
     if (!found) throw new Error(`Unknown agent: ${id}`);
     return { name: found.name };
   }, agentId);
-  await page.bringToFront();
   await page
     .getByRole("navigation", { name: english("sidebar.nav.label") })
     .getByRole("button", { name: new RegExp(`^${literal(agent.name)}[,.]`) })

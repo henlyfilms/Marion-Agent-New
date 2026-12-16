@@ -2,8 +2,11 @@ import { open, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { app } from "electron";
+import { keepInBackground } from "../src/main/background-windows";
 import { stopStuckExitAfterLimit } from "../src/main/exit-watchdog";
 import { startMainLog } from "../src/main/provider-log";
+
+keepInBackground();
 
 const LIBUV_THREADS = 4;
 

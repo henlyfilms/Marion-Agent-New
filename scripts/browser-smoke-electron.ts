@@ -13,7 +13,6 @@ import {
   clipboard,
   type DownloadItem,
   type Event as ElectronEvent,
-  powerMonitor,
   type WebContents,
   type WebContentsConsoleMessageEventParams,
   webContents,
@@ -24,9 +23,12 @@ import { CONSENT_WORLD } from "../src/backend/browser-consent";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type DynamicToolResult, getString } from "../src/backend/protocol";
+import { keepInBackground, windowsStayInBackground } from "../src/main/background-windows";
 import { runSecretHandoffScenario } from "./browser-secret-smoke";
 import { waitForPresentedFrame } from "./browser-smoke-frames";
 import { parseBrowserToolText } from "./browser-snapshot-text";
+
+keepInBackground();
 
 let cachedPageVersion = 1;
 let slowDocumentVersion = 0;
@@ -558,7 +560,7 @@ async function main(): Promise<void> {
     process.stdout.write("BrowserHost: Electron ready.\n");
     const window = new BrowserWindow({ show: false, opacity: 0 });
     window.show();
-    await focusWindow(window, !scenario || scenario === "focus" || scenario === "controls");
+    await focusWindow(window);
     const downloadsRoot = join(temporaryRoot, "downloads");
     const statePath = join(temporaryRoot, "browser-tabs.json");
     const browser = new BrowserHost(window, downloadsRoot, statePath, {
@@ -646,7 +648,7 @@ async function main(): Promise<void> {
       } else if (controlPhases.length > 0) controlPhases.push("ended");
     });
 
-    await focusWindow(window, true);
+    await focusWindow(window);
     const openingTab = runCauseEffect(browser.open(origin, "smoke-thread", "smoke-bot", true));
     window.webContents.focus();
     const tab = await openingTab;
@@ -4730,20 +4732,14 @@ async function expectDownloadedFile(download: FinishedDownload, expectedPath: st
   }
 }
 
-async function focusWindow(window: BrowserWindow, needsFocus: boolean): Promise<void> {
-  const required = needsFocus && process.platform === "darwin";
-  const deadline = Date.now() + (required ? 5_000 : 0);
-  do {
+async function focusWindow(window: BrowserWindow): Promise<void> {
+  if (process.platform === "darwin" && !windowsStayInBackground()) {
     app.focus({ steal: true });
     window.focus();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  } while (!window.isFocused() && Date.now() < deadline);
-  if (!required || window.isFocused()) return;
-  throw new Error(
-    powerMonitor.getSystemIdleState(1) === "locked"
-      ? "The screen of this computer is locked, so no window can have focus. Unlock it, then run this test again."
-      : "The test window did not get focus. Another app kept it. Do not use the computer during this test.",
-  );
+    await waitFor(async () => window.isFocused(), "the test window to get focus");
+    return;
+  }
+  window.focus();
 }
 
 async function waitFor(check: () => Promise<boolean>, waitedFor: string): Promise<void> {

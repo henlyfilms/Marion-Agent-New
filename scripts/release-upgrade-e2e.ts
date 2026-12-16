@@ -26,6 +26,9 @@ import { type Browser, chromium, type Page } from "playwright-core";
 import { z } from "zod";
 import { migrateMarionDatabase } from "../src/backend/marion-database-schema";
 import { RUN_MARKER_FILE } from "../src/main/run-marker";
+import { requireFreeMac } from "./require-free-mac";
+
+requireFreeMac("The release upgrade test");
 
 declare global {
   interface Window {

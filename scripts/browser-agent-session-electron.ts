@@ -10,6 +10,9 @@ import { z } from "zod";
 import { BrowserHost } from "../src/backend/browser-host";
 import { agentBrowserSessionKey } from "../src/backend/browser-state";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { keepInBackground } from "../src/main/background-windows";
+
+keepInBackground();
 
 const argument = (name: string) => {
   const value = process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -75,7 +78,6 @@ void main().catch((error) => {
 async function main(): Promise<void> {
   app.setPath("userData", join(fixtureRoot, "profile"));
   app.setPath("sessionData", join(fixtureRoot, "session"));
-  if (process.platform === "darwin") app.setActivationPolicy("accessory");
   phase("entry-start");
   try {
     await new Promise<void>((resolve, reject) => {

@@ -3,10 +3,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Effect } from "effect";
 import { app } from "electron";
+import { keepInBackground } from "../src/main/background-windows";
 import { MainLoopProfiler, summarizeCpuProfile } from "../src/main/main-loop-profile";
 import { type MainLoopStallProfile, ResourceMonitor } from "../src/main/resource-monitor";
 import { StatementTimings } from "../src/main/resource-summary";
 import { TraceFile } from "../src/main/trace-file";
+
+keepInBackground();
 
 function argument(name: string): string {
   const value = process.argv.find((item) => item.startsWith(`--${name}=`));

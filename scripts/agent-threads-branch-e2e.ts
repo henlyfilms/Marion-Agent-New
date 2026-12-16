@@ -149,7 +149,6 @@ assert.ok(
 const sourceTitle = `E2E branch ${crypto.randomUUID().slice(0, 4)}`;
 
 try {
-  await page.bringToFront();
   await page.evaluate(() => window.localStorage.setItem("marion:compact-message-actions", "false"));
   await page.reload();
   await page.getByRole("navigation", { name: english("app.rail.label") }).waitFor({ timeout: UI_WAIT_MS });

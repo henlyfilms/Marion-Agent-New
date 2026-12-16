@@ -70,8 +70,6 @@ const agent = await page.evaluate(async (id) => {
 }, agentId);
 
 try {
-  await page.bringToFront();
-
   const task = await page.evaluate(
     (input) => window.marion.agent.startTask({ ...input, clientMessageId: crypto.randomUUID() }),
     { agentId, text: `Reply with the single word ready. Do not use tools. Reference ${word}.` },
