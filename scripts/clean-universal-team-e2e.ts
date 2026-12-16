@@ -95,7 +95,9 @@ try {
     .query<{ agent_id: string }, []>("SELECT agent_id FROM projection_agents ORDER BY agent_id LIMIT 2")
     .all()
     .map((row) => row.agent_id);
+  database.run("PRAGMA wal_checkpoint(TRUNCATE)");
   database.close();
+  for (const suffix of ["-wal", "-shm"]) await rm(join(userData, `marion.db${suffix}`), { force: true });
   assert.equal(agentIds.length, 2, "The backup has at least two bots.");
   for (const agentId of agentIds) {
     const workspace = join(workspaces, agentId);

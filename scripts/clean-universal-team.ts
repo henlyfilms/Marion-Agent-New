@@ -133,7 +133,8 @@ async function pathExists(path: string): Promise<boolean> {
 function readAgents(userData: string): Agent[] {
   const path = join(userData, DATABASE_FILE);
   if (!existsSync(path)) return [];
-  const database = new Database(path, { readonly: true });
+  const database = new Database(path, { readwrite: true, create: false });
+  database.run("PRAGMA query_only = ON");
   try {
     const rows = database
       .query<{ agent_id: string; agent_json: string }, []>("SELECT agent_id, agent_json FROM projection_agents")
