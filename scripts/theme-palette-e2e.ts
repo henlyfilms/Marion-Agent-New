@@ -92,7 +92,7 @@ async function openSettings(page: Page) {
   if (!(await settingsTitle(page).isVisible()))
     await page
       .getByRole("navigation", { name: en["app.rail.label"] })
-      .getByRole("button", { name: en["app.rail.settings"], exact: true })
+      .getByRole("button", { name: new RegExp(`^${en["app.rail.settings"]}(\\.|$)`) })
       .click();
   await settingsTitle(page).waitFor();
   const appearance = page.getByRole("tab", { name: en["settings.appearance.title"], exact: true });

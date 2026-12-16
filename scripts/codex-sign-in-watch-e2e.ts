@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -198,7 +198,7 @@ try {
   report.signInFileBack = {
     states: codexStates.slice(from),
     email: codexRow()?.email ?? null,
-    onNewCopy: starts().at(-1) === updatedExecutable,
+    onNewCopy: starts().at(-1) === realpathSync(updatedExecutable),
   };
 
   report.passed =

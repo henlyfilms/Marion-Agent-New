@@ -95,7 +95,10 @@ async function showPage(page: Page): Promise<CDPSession> {
 
 async function openWorkflows(page: Page): Promise<void> {
   const serverMenu = page.getByRole("button", { name: /^Open server menu for / });
-  if ((await serverMenu.getAttribute("aria-label")) !== `Open server menu for ${HOST_NAME}`) {
+  if (
+    (await serverMenu.count()) > 0 &&
+    (await serverMenu.getAttribute("aria-label")) !== `Open server menu for ${HOST_NAME}`
+  ) {
     await serverMenu.click();
     await page.getByRole("menuitem", { name: HOST_NAME, exact: true }).click();
     await page.getByRole("button", { name: `Open server menu for ${HOST_NAME}`, exact: true }).waitFor();

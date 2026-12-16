@@ -354,12 +354,16 @@ function runChild<T>(args: readonly string[], database: string, parse: (value: u
         reject(new Error(`${args.join(" ")} exited with ${code}`));
         return;
       }
-      resolvePromise({
-        result: parse(JSON.parse(output)),
-        peakExtraDiskBytes,
-        peakWalBytes,
-        fileBytesAfter: fileBytes(database),
-      });
+      try {
+        resolvePromise({
+          result: parse(JSON.parse(output.trimEnd().split("\n").pop() ?? "")),
+          peakExtraDiskBytes,
+          peakWalBytes,
+          fileBytesAfter: fileBytes(database),
+        });
+      } catch (error) {
+        reject(new Error(`${args.join(" ")} printed no result: ${output.slice(0, 2_000)}`, { cause: error }));
+      }
     });
   });
 }

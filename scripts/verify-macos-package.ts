@@ -1,6 +1,6 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { access, lstat, mkdtemp, readFile, rm } from "node:fs/promises";
+import { access, lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -265,9 +265,11 @@ function run(command: string, args: string[], includeStderr = false): string {
 
 async function verifyLaunch(executable: string): Promise<void> {
   const userDataPath = await mkdtemp(join(tmpdir(), "marion-package-smoke-"));
+  await mkdir(join(userDataPath, "home"));
   const child = spawn(executable, [`--user-data-dir=${userDataPath}`, "--use-mock-keychain"], {
     env: {
       ...process.env,
+      HOME: join(userDataPath, "home"),
       CODEX_HOME: join(userDataPath, "codex-home"),
       CLAUDE_CONFIG_DIR: join(userDataPath, "claude-home"),
       MARION_CODEX_PATH: join(userDataPath, "missing-codex"),
@@ -374,6 +376,7 @@ async function verifySecondInstanceExits(
   const second = spawn(executable, [`--user-data-dir=${userDataPath}`, "--use-mock-keychain"], {
     env: {
       ...process.env,
+      HOME: join(userDataPath, "home"),
       CODEX_HOME: join(userDataPath, "codex-home"),
       CLAUDE_CONFIG_DIR: join(userDataPath, "claude-home"),
       MARION_CODEX_PATH: join(userDataPath, "missing-codex"),

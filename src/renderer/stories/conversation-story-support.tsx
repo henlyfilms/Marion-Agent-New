@@ -223,7 +223,9 @@ export function StoryConversation(props: Partial<Parameters<typeof ConversationV
     <div class="conversation-story-frame">
       <StoryAppProviders>
         <ConversationControllerProvider controller={controller}>
-          <ConversationView {...CONVERSATION_STORY_ARGS} {...props} />
+          <StoryScopedProviders>
+            <ConversationView {...CONVERSATION_STORY_ARGS} {...props} />
+          </StoryScopedProviders>
         </ConversationControllerProvider>
       </StoryAppProviders>
     </div>

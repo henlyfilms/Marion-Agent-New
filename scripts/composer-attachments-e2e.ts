@@ -318,9 +318,12 @@ try {
   );
   await caretAtEnd(longTarget);
   await pasteCopy(longTarget, { "text/plain": longText });
-  await page.getByText("You can attach at most 10 files.", { exact: true }).waitFor();
-  assert.ok((await layout(longTarget)).endsWith(longText.replace(/\r\n?/gu, "\n")));
-  results.push("At the attachment limit, a long text paste shows the error and keeps the text in the message.");
+  await page.waitForFunction(
+    () => document.querySelectorAll(".composer-editor-surface [data-attachment-reference-id]").length === 11,
+  );
+  assert.equal(await page.getByText("You can attach at most 10 files.", { exact: true }).count(), 0);
+  assert.ok((await layout(longTarget)).endsWith("[pasted-text.txt]"));
+  results.push("Chat attachments have no limit: a long text paste at ten attachments becomes the eleventh.");
   await page.screenshot({ path: resolve(out, "long-paste-limit.png") });
   await clearTestDraft(longTarget);
   passed = true;

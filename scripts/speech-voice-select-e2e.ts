@@ -58,7 +58,7 @@ async function openVoiceSelect(page: Page) {
   if (!(await title.isVisible()))
     await page
       .getByRole("navigation", { name: t("app.rail.label") })
-      .getByRole("button", { name: t("app.rail.settings"), exact: true })
+      .getByRole("button", { name: new RegExp(`^${t("app.rail.settings")}(\\.|$)`) })
       .click();
   await title.waitFor();
   await page.getByRole("tab", { name: t("settings.tab.voice.title"), exact: true }).click();

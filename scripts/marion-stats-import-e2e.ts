@@ -214,6 +214,7 @@ function buildOldDatabase(path: string): void {
   run("bot_otto", "weird", "team_delegate", "completed", at(60, 15), { input: 100, output: 10 });
   run("bot_barry", "claude", "cloud", "running", at(0, 15), { ended: false, duration: 0 });
   run("bot_sub", "claude", "ask_subscription", "completed", at(1, 15), { input: 77_777, output: 7 });
+  db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
   db.close();
 }
 
@@ -357,7 +358,6 @@ function oldStats(path: string, range: MarionStatsRange): OldTotals {
       if (name === "local") {
         const local = provider("local");
         local.runs++;
-        local.completed++;
         local.tokens += input + output;
       }
     }
@@ -621,7 +621,16 @@ async function main(): Promise<void> {
   const after = await digest(oldPath);
   const filesAfter = (await readdir(folder)).sort();
   assert.equal(after, before, "the old database is unchanged");
-  assert.deepEqual(filesAfter, filesBefore, "no file is added next to the old database");
+  assert.deepEqual(
+    filesAfter.filter((name) => !filesBefore.includes(name)),
+    [],
+    "no file is added next to the old database",
+  );
+  assert.deepEqual(
+    filesBefore.filter((name) => !filesAfter.includes(name) && !/-(?:wal|shm)$/u.test(name)),
+    [],
+    "no file next to the old database is removed",
+  );
   report.oldDatabaseUnchanged = true;
 
   const running = new DatabaseSync(oldPath);

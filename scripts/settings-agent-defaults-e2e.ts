@@ -86,7 +86,7 @@ async function openAgentsTab(): Promise<void> {
   if (!(await settingsTitle().isVisible()))
     await page
       .getByRole("navigation", { name: t("app.rail.label"), exact: true })
-      .getByRole("button", { name: t("app.rail.settings"), exact: true })
+      .getByRole("button", { name: new RegExp(`^${t("app.rail.settings")}(\\.|$)`) })
       .click();
   await settingsTitle().waitFor();
   await page.locator(".settings-page-switch").click();

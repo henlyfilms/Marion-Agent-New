@@ -1167,7 +1167,7 @@ if (!hasSingleInstanceLock) {
         windows,
         appIconPath,
         appVariant,
-        filesHome: usesDevelopmentProfile ? developmentFilesHome(app.getPath("userData")) : homedir(),
+        filesHome: app.isPackaged ? homedir() : developmentFilesHome(app.getPath("userData")),
         systemTimezone,
         macHapticFeedback,
         teardown,

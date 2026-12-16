@@ -155,3 +155,5 @@
   smaller first when there is space to free.
 - A newer question from a routine replaces the older question of a routine in the same chat.
 - A program in your own tool folders, such as Volta, is found before one in the fixed folders.
+- A link to a missing file outside the shared folder now says that the file must be inside the shared folder.
+- A test copy of the app never writes into your real Marion folder.
