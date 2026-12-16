@@ -8,6 +8,7 @@ import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
   isAgentProvider,
   type ProviderAccountStatus,
+  shownUsageGroups,
 } from "@marion/contracts/ipc";
 import {
   type PlanLimitTone,
@@ -115,13 +116,20 @@ function usageRow(
   };
   const reported = limit ? reportedUsageWindows(limit) : [];
   const ownWindows = reported.map((window) => windowRow(window, usageWindowLabel(window.windowDurationMins, text)));
-  const groups = limit?.groups ?? [];
-  const windows =
+  const groups = limit ? shownUsageGroups(limit) : [];
+  const modelWindows = (limit?.modelWindows ?? []).map(({ name, window }) =>
+    windowRow(
+      window,
+      text.t("account.usage.window.model", { window: usageWindowLabel(window.windowDurationMins, text), model: name }),
+    ),
+  );
+  const planWindows =
     groups.length > 0
       ? groups.flatMap((group) => {
           const groupWindows = reportedUsageWindows(group);
           return groupWindows.map((window) => {
             const windowName = usageWindowLabel(window.windowDurationMins, text);
+            if (groups.length === 1) return windowRow(window, windowName);
             const label =
               groupWindows.length > 1
                 ? text.t("account.usage.window.group", { group: group.name, window: windowName })
@@ -130,6 +138,7 @@ function usageRow(
           });
         })
       : ownWindows;
+  const windows = [...planWindows, ...modelWindows];
   const ringWindows = ownWindows.filter((_, index) => reported[index] !== limit?.tertiary);
   const binding = ringWindows.reduce<AccountUsageWindowRow | null>(
     (lowest, window) => (lowest === null || window.remainingPercent < lowest.remainingPercent ? window : lowest),

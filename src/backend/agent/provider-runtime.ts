@@ -38,6 +38,7 @@ import {
   isAgentProvider,
   isCustomProviderHarness,
   isKeyOnlyProvider,
+  keepModelWindows,
   usageQuotaForModel,
 } from "@marion/contracts/ipc";
 import { matchingSourceKeys, sourceText } from "@marion/i18n/source";
@@ -266,7 +267,7 @@ function pushedUsageLimit(provider: AgentProvider, params: unknown): AccountUsag
     rateLimits: credits ? rateLimits : windows,
     rateLimitsByLimitId: null,
   }).limits[0];
-  return limit && (limit.primary || limit.secondary) ? limit : null;
+  return limit && (limit.primary || limit.secondary || limit.modelWindows?.length) ? limit : null;
 }
 
 export type AgentClientFactory = (
@@ -1091,8 +1092,7 @@ export class ProviderRuntime implements ProviderPort {
             this.#usageReadFailed.delete(provider);
             return null;
           }
-          this.#keepUsage(provider, usage);
-          return { ...limit, id: provider };
+          return this.#keepUsage(provider, usage) ?? { ...limit, id: provider };
         });
       const readDefault = (provider: AgentProvider) =>
         Effect.gen({ self: this }, function* () {
@@ -1394,12 +1394,14 @@ export class ProviderRuntime implements ProviderPort {
     return kept();
   });
 
-  #keepUsage(provider: AgentProvider, usage: AccountUsage): void {
+  #keepUsage(provider: AgentProvider, usage: AccountUsage): AccountUsageLimit | null {
     const limit = usage.limits[0];
-    if (!limit || (!limit.primary && !limit.secondary)) return;
+    if (!limit || (!limit.primary && !limit.secondary)) return null;
+    const kept = keepModelWindows(this.#lastUsage.get(provider), { ...limit, id: provider }, Date.now());
     this.#usageUnreported.delete(provider);
     this.#usageReadFailed.delete(provider);
-    this.#lastUsage.set(provider, { ...limit, id: provider });
+    this.#lastUsage.set(provider, kept);
+    return kept;
   }
 
   #noteUsageReadFailure(provider: AgentProvider, error: { readonly cause: unknown }, forgets: number): void {
@@ -2966,13 +2968,19 @@ export class ProviderRuntime implements ProviderPort {
     const pushed = pushedUsageLimit(provider, params);
     if (!pushed) return;
     const kept = this.#lastUsage.get(provider);
-    const limit = {
-      ...kept,
-      id: provider,
-      primary: pushed.primary ?? kept?.primary ?? null,
-      secondary: pushed.secondary ?? kept?.secondary ?? null,
-      ...(pushed.creditsAvailable === undefined ? {} : { creditsAvailable: pushed.creditsAvailable }),
-    };
+    const { modelWindows: _, ...shared } = kept ?? {};
+    const limit = keepModelWindows(
+      kept,
+      {
+        ...shared,
+        id: provider,
+        primary: pushed.primary ?? kept?.primary ?? null,
+        secondary: pushed.secondary ?? kept?.secondary ?? null,
+        ...(pushed.modelWindows === undefined ? {} : { modelWindows: pushed.modelWindows, modelWindowsPartial: true }),
+        ...(pushed.creditsAvailable === undefined ? {} : { creditsAvailable: pushed.creditsAvailable }),
+      },
+      Date.now(),
+    );
     this.#usageUnreported.delete(provider);
     this.#usageReadFailed.delete(provider);
     this.#lastUsage.set(provider, limit);
