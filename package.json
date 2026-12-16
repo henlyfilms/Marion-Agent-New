@@ -122,6 +122,7 @@
     "test:update-host-takeover": "bun scripts/update-host-takeover-e2e.ts",
     "test:browser-steps": "bun scripts/browser-steps-e2e.ts",
     "test:builder-activity": "bun scripts/builder-activity-e2e.ts",
+    "docker:build": "docker build --pull --no-cache --tag marion-agent-desktop:1 desktop",
     "test:linux-computer": "bun scripts/linux-computer-e2e.ts",
     "test:marion-import": "bun scripts/marion-import-e2e.ts",
     "test:marion-stats-import": "bun scripts/marion-stats-import-e2e.ts",

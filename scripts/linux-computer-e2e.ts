@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { LINUX_COMPUTER_IMAGE } from "@marion/contracts/ipc";
 import { Effect } from "effect";
@@ -63,7 +63,8 @@ function imageOf(result: DynamicToolResult): Buffer {
 
 const cli = spawnDockerCli();
 const agentId = `e2e-${randomBytes(4).toString("hex")}`;
-const root = await mkdtemp(join(tmpdir(), "marion-linux-computer-"));
+const sharedWithDocker = process.platform === "darwin" ? join(homedir(), "Library", "Caches") : tmpdir();
+const root = await mkdtemp(join(sharedWithDocker, "marion-linux-computer-e2e-"));
 const owner = linuxComputerOwner(root);
 const runtime = makeDockerRuntime({
   cli,
@@ -93,7 +94,7 @@ if (!(await Effect.runPromise(dockerImageReady(cli, LINUX_COMPUTER_IMAGE)))) {
   if (!build) skip(`The image ${LINUX_COMPUTER_IMAGE} is missing. Run again with --build to build it from desktop/.`);
   await step("build image", async () => {
     const result = await Effect.runPromise(
-      cli.run(["build", "--progress=plain", "--tag", LINUX_COMPUTER_IMAGE, IMAGE_SOURCE], {
+      cli.run(["build", "--tag", LINUX_COMPUTER_IMAGE, IMAGE_SOURCE], {
         timeoutMs: BUILD_TIMEOUT_MS,
         onOutput: (text) => process.stdout.write(text),
       }),

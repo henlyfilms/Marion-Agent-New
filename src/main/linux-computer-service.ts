@@ -258,7 +258,7 @@ export class LinuxComputerService {
   #build() {
     let lastAnnounce = 0;
     return this.#options.cli
-      .run(["build", "--pull", "--progress=plain", "--tag", this.#options.image, this.#options.imageSource], {
+      .run(["build", "--pull", "--tag", this.#options.image, this.#options.imageSource], {
         timeoutMs: BUILD_TIMEOUT_MS,
         onOutput: (text) => {
           const line = text

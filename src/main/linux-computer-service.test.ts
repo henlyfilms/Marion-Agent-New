@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Result } from "effect";
@@ -181,6 +181,27 @@ describe("LinuxComputerService", () => {
     expect(overview.leftovers).toEqual([]);
     expect(await failed(computers.removeLeftover("agent-of-live-copy"))).toBe(true);
     expect(runtime.calls.filter((entry) => entry.operation === "remove")).toEqual([]);
+  });
+
+  it("builds the image with a Docker CLI that has no BuildKit component", async () => {
+    await writeFile(join(folder, "Dockerfile"), "FROM scratch\n");
+    const classicOptions = ["--pull", "--no-cache", "--tag"];
+    const builds: (readonly string[])[] = [];
+    const computers = await service({
+      run: (args) =>
+        Effect.sync(() => {
+          if (args[0] !== "build") return encoded("");
+          builds.push(args);
+          const unknown = args.find((arg) => arg.startsWith("--") && !classicOptions.includes(arg));
+          return unknown ? { ...encoded(""), exitCode: 125, stderr: `unknown flag: ${unknown}` } : encoded("");
+        }),
+    });
+    await Effect.runPromise(computers.buildImage());
+    await expect.poll(async () => (await Effect.runPromise(computers.overview())).image).not.toBe("building");
+    const overview = await Effect.runPromise(computers.overview());
+    expect(overview.error).toBeNull();
+    expect(overview.image).toBe("ready");
+    expect(builds).toEqual([["build", "--pull", "--tag", "marion-agent-desktop:1", folder]]);
   });
 
   it("stops every running computer on quit", async () => {
