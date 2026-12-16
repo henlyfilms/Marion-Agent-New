@@ -199,7 +199,7 @@ export interface AccountUsageGroup {
   secondary: AccountUsageWindow | null;
 }
 
-export interface AccountUsageModelWindow {
+interface AccountUsageModelWindow {
   name: string;
   window: AccountUsageWindow;
 }

@@ -1,7 +1,7 @@
 import { errorReference } from "@marion/user-errors";
 import { createStore } from "solid-js";
 
-export interface LatestLoadState<Value> {
+interface LatestLoadState<Value> {
   value: Value | null;
   phase: "loading" | "ready" | "error";
   errorReference: string | null;
