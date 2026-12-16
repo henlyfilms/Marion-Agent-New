@@ -23,7 +23,8 @@ describe("Simple mode stylesheet", () => {
 
   it("matches the Advanced sidebar scale and glides its width on collapse", () => {
     const sidebar = rule(".simple-sidebar");
-    expect(sidebar).toContain("width: clamp(280px, 26vw, 340px)");
+    expect(sidebar).toContain("--simple-open-width: round(down, clamp(280px, 26vw, 340px), 1px)");
+    expect(sidebar).toContain("width: var(--simple-open-width)");
     expect(sidebar).toContain("transition: width var(--marion-duration-panel) var(--marion-ease-ios)");
     expect(tokensCss).toContain("--marion-duration-panel: 480ms");
     expect(tokensCss).toContain("--marion-ease-ios: cubic-bezier(0.32, 0.72, 0, 1)");

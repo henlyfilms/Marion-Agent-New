@@ -492,7 +492,7 @@ function FileVisual(props: { file: StoredFileRow; pictureUrl: ((file: StoredFile
       when={props.file.previewKind === "image" && props.file.previewUrl && props.file.status === "available"}
       fallback={
         <span
-          class="files-file-visual"
+          class="files-file-visual cap-centered"
           data-file-tone={attachmentReferenceTone(props.file.name)}
           data-status={props.file.status}
           aria-hidden="true"

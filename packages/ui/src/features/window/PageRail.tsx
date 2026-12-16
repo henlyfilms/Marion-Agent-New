@@ -428,7 +428,7 @@ function MediaCreditsButton(props: { row: MediaCreditsRailRow; onOpen: (button: 
       </span>
       <Show when={props.row.number}>
         {(number) => (
-          <span class="window-rail-credits-badge" aria-hidden="true">
+          <span class="window-rail-credits-badge cap-centered" aria-hidden="true">
             {number()}
           </span>
         )}
@@ -807,7 +807,7 @@ export function PageRail(props: PageRailProps) {
                 <Dynamic component={page().icon} aria-hidden="true" />
                 <Show when={page().badge}>
                   {(badge) => (
-                    <span class="window-rail-badge" aria-hidden="true">
+                    <span class="window-rail-badge cap-centered" aria-hidden="true">
                       {badge()}
                     </span>
                   )}

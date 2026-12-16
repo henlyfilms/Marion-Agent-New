@@ -30,7 +30,7 @@ export function SidebarWaitingGroup() {
             >
               <Sparkles class="size-4" aria-hidden="true" />
               <span class="sidebar-learning-name">{t("sidebar.learning.title")}</span>
-              <span class="sidebar-waiting-group-count" aria-hidden="true">
+              <span class="sidebar-waiting-group-count cap-centered" aria-hidden="true">
                 {learning().count}
               </span>
             </Button>
@@ -91,7 +91,7 @@ function SidebarChatGroup(props: {
     <h2 class="sidebar-waiting-group-name">
       {props.title}
       <Show when={props.count > 0}>
-        <span class="sidebar-waiting-group-count" aria-hidden="true">
+        <span class="sidebar-waiting-group-count cap-centered" aria-hidden="true">
           {props.count}
         </span>
       </Show>

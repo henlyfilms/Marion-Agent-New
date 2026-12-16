@@ -681,7 +681,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                   <span class="simple-bot-spinner" aria-hidden="true" />
                 </Show>
                 <Show when={!status.waiting() && !status.working() && status.unread() > 0}>
-                  <span class="simple-bot-unread">{formatWaitingBadgeCount(status.unread())}</span>
+                  <span class="simple-bot-unread cap-centered">{formatWaitingBadgeCount(status.unread())}</span>
                 </Show>
               </span>
             </Show>
@@ -1032,7 +1032,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               <ListChecks aria-hidden="true" />
               <span class="simple-nav-pill-label">{t("app.simple.tasks")}</span>
               <Show when={formatWaitingBadgeCount(tasksWaitingCount())}>
-                {(badge) => <span class="simple-footer-badge">{badge()}</span>}
+                {(badge) => <span class="simple-footer-badge cap-centered">{badge()}</span>}
               </Show>
             </LabelTooltipTrigger>
           </LabelTooltip>
@@ -1096,7 +1096,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               props.onOpenPage();
             }}
           >
-            <span class="simple-account-initials">{accountInitials(props.account())}</span>
+            <span class="simple-account-initials cap-centered">{accountInitials(props.account())}</span>
             <span class="simple-account-name">{props.account().name || t("app.simple.brand")}</span>
           </LabelTooltipTrigger>
         </LabelTooltip>

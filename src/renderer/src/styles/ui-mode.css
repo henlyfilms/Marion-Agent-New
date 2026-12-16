@@ -905,8 +905,8 @@
 
 .simple-nav-pill-btn svg {
   display: block;
-  width: 15px;
-  height: 15px;
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
   flex: 0 0 auto;
 }
 
@@ -987,7 +987,7 @@
   background: var(--marion-bg-control-active);
   border: 1px solid var(--marion-border-strong);
   color: var(--marion-text-primary);
-  font-size: var(--marion-text-sm);
+  font-size: var(--marion-text-md);
   font-weight: var(--marion-weight-semibold);
 }
 
