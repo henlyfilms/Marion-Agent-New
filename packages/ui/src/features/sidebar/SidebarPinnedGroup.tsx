@@ -3,7 +3,7 @@ import { resolveAgentRoleMode } from "@marion/contracts/ipc";
 import { Badge, buttonVariants, ContextMenu } from "@marion/ui";
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
-import { AGENT_ROLE_LABEL } from "../agents/AgentRoleBadge";
+import { AGENT_ROLE_LABEL, AgentRoleBadge } from "../agents/AgentRoleBadge";
 import { PrivateChatBadge } from "../agents/PrivateChatBadge";
 import { ChannelAvatar } from "../channels/ChannelAvatar";
 import { SidebarAgentContextMenu } from "./SidebarAgentContextMenu";
@@ -159,6 +159,7 @@ export function SidebarPinnedGroup() {
                                     <strong class="sidebar-pinned-name" title={name()}>
                                       {name()}
                                     </strong>
+                                    <AgentRoleBadge mode={resolveAgentRoleMode(agent())} decorative />
                                     <Show when={agent().privateChat}>
                                       <PrivateChatBadge class="sidebar-pinned-private" />
                                     </Show>

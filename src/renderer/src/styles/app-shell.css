@@ -1815,10 +1815,10 @@ textarea {
   min-height: 18px;
   flex: 0 0 auto;
   margin-inline: calc(var(--marion-space-0-5) * -1);
-  border-color: var(--marion-border);
-  border-radius: var(--marion-radius-xs);
+  border: 0;
+  border-radius: var(--marion-radius-sm);
   background: var(--marion-hover);
-  padding: 0 var(--marion-space-1);
+  padding: 1px 6px;
   color: var(--marion-text-readable);
   font-weight: 400;
 }
@@ -2325,10 +2325,11 @@ textarea {
   overflow: hidden;
   flex: 0 1 auto;
   justify-self: start;
-  border: 0.5px solid var(--marion-border);
-  border-radius: var(--marion-radius-xs);
+  gap: 5px;
+  border: 0;
+  border-radius: var(--marion-radius-sm);
   background: var(--marion-hover);
-  padding: 2px 4px;
+  padding: 1px 6px;
   color: var(--marion-text-readable);
   font-size: var(--marion-text-sm);
   font-weight: 400;

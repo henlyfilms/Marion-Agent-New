@@ -15,6 +15,7 @@
         "type": "changed",
         "items": [
           "Learning asks you nothing anymore. Agents save what they learn by themselves after each reply, and you can undo each change in Settings > Learning.",
+          "The Builder and Reporter icons are next to the title of each agent, not on its picture.",
           "In Marion Code, thread details open on top of the chat. The chat, the header and the message box no longer move.",
           "Threads, Settings, Usage and menus in Marion Code open and close with a calm motion, and the highlight slides to your choice.",
           "Antigravity shows only its Gemini limits. The \"Claude and GPT models\" rows are gone.",

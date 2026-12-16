@@ -32,6 +32,7 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
   const lockLabel = () => agentAccessLockLabel(rowProps.agent, t);
   const privateLabel = () => (rowProps.agent.privateChat ? `. ${t("agent.privateChat.badge")}` : "");
   const roleMode = () => resolveAgentRoleMode(rowProps.agent);
+  const roleText = () => [title(), t(AGENT_ROLE_LABEL[roleMode()])].filter(Boolean).join(" · ");
   const roleLabel = () => `. ${t(AGENT_ROLE_LABEL[roleMode()])}`;
   const accessLabel = () => `${roleLabel()}${privateLabel()}${lockLabel() ? `. ${lockLabel()}` : ""}`;
   const inWindow = () => props.windowAgentIds?.has(rowProps.agent.id) ?? false;
@@ -95,7 +96,6 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
       >
         <span class="agent-row-avatar">
           <AgentAvatar agent={rowProps.agent} motion="idle" mood={mood()} workingFaces />
-          <AgentRoleBadge mode={roleMode()} decorative />
           <SidebarAgentIndicator state={state} />
         </span>
         <span class="agent-row-copy">
@@ -122,13 +122,10 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
                   {t("sidebar.agentRow.executive")}
                 </Badge>
               </Show>
-              <Show when={title()}>
-                {(label) => (
-                  <Badge class="agent-role-badge" title={label()}>
-                    <span dir="auto">{label()}</span>
-                  </Badge>
-                )}
-              </Show>
+              <Badge class="agent-role-badge" title={roleText()}>
+                <AgentRoleBadge mode={roleMode()} decorative />
+                <span dir="auto">{title() || t(AGENT_ROLE_LABEL[roleMode()])}</span>
+              </Badge>
             </span>
             <Show
               when={wait()}

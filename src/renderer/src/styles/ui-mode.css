@@ -352,10 +352,9 @@
 
 .simple-role-pill {
   min-width: 0;
-  padding: 0 var(--marion-space-1);
+  padding: 1px 6px;
   overflow: hidden;
-  border: 1px solid var(--marion-border);
-  border-radius: var(--marion-radius-xs);
+  border-radius: var(--marion-radius-sm);
   background: var(--marion-hover);
   color: var(--marion-text-readable);
   font-size: var(--marion-text-sm);

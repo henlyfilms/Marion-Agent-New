@@ -1,42 +1,21 @@
 .agent-role-mark {
   display: inline-flex;
-  box-sizing: border-box;
-  min-width: 18px;
-  height: 18px;
   flex: none;
   align-items: center;
-  justify-content: center;
-  gap: 1px;
-  border: 1px solid var(--marion-border-strong);
-  border-radius: var(--marion-radius-pill);
-  background-color: var(--marion-bg-surface-raised);
-  padding-inline: 2px;
-  color: var(--marion-text-secondary);
-}
-
-.agent-role-mark[data-role="builder"],
-.agent-role-mark[data-role="builder_reporter"] {
-  border-color: var(--marion-accent-strong);
+  gap: 3px;
   color: var(--marion-accent-text);
 }
 
-.agent-role-mark[data-role="builder"] {
-  background-image: linear-gradient(var(--marion-accent-soft), var(--marion-accent-soft));
-}
-
-.agent-role-mark[data-role="builder_reporter"] {
-  padding-inline: 3px;
+.agent-role-mark[data-role="reporter"],
+.agent-role-mark[data-role="builder_reporter"] > .agent-role-glyph + .agent-role-glyph {
+  color: var(--marion-text-readable);
 }
 
 .agent-role-glyph {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   flex: none;
-  stroke-width: 2.2;
-}
-
-:where(.agent-role-mark[data-role="builder_reporter"]) .agent-role-glyph + .agent-role-glyph {
-  color: var(--marion-text-secondary);
+  stroke-width: 2;
 }
 
 .agent-role-option-glyphs > .agent-role-glyph {
@@ -45,19 +24,25 @@
   stroke-width: var(--marion-icon-stroke);
 }
 
-:is(.agent-row-avatar, .simple-bot-avatar) > .agent-role-mark {
-  position: absolute;
-  z-index: 1;
-  inset-inline-start: -4px;
-  bottom: -3px;
-  min-width: 16px;
-  height: 16px;
+.simple-role-pill > .agent-role-mark {
+  margin-inline-end: 5px;
+  vertical-align: -1.5px;
 }
 
-:is(.agent-row-avatar, .simple-bot-avatar) > .agent-role-mark > .agent-role-glyph {
-  width: 10px;
-  height: 10px;
-  stroke-width: 2.4;
+:is(.agent-role-badge, .simple-role-pill, .sidebar-pinned-name-line, .simple-pinned-name-line) .agent-role-glyph {
+  width: 12px;
+  height: 12px;
+}
+
+.simple-pinned-name-line,
+.sidebar-pinned-name-line:has(.agent-role-mark) {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1px 5px;
 }
 
 .agent-role-control {

@@ -523,7 +523,6 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
   const agentAvatar = (agent: AgentProfile, status: ReturnType<typeof agentStatus>, extraClass?: string) => (
     <span class={["simple-bot-avatar", extraClass, { "is-working": status.working() }]}>
       <AgentAvatar agent={agent} mood={agentMoods()[agent.id]} />
-      <AgentRoleBadge mode={resolveAgentRoleMode(agent)} decorative />
       <Show when={status.waiting()}>
         <span class="simple-status-dot is-attention" aria-hidden="true" />
       </Show>
@@ -649,9 +648,10 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               <span class="simple-bot-title">
                 <span class="simple-bot-heading">
                   <span class="simple-bot-name">{agent.name}</span>
-                  <Show when={agent.title.trim()}>
-                    {(role) => <span class="simple-role-pill simple-bot-role">{role()}</span>}
-                  </Show>
+                  <span class="simple-role-pill simple-bot-role">
+                    <AgentRoleBadge mode={resolveAgentRoleMode(agent)} decorative />
+                    {agent.title.trim() || t(AGENT_ROLE_LABEL[resolveAgentRoleMode(agent)])}
+                  </span>
                   <Show when={agent.privateChat}>
                     <PrivateChatBadge />
                   </Show>
@@ -957,7 +957,10 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                         >
                           {agentAvatar(agent, status, "simple-pinned-avatar")}
                           <span class="simple-pinned-copy simple-collapse-fade">
-                            <span class="simple-pinned-name">{agent.name}</span>
+                            <span class="simple-pinned-name-line">
+                              <span class="simple-pinned-name">{agent.name}</span>
+                              <AgentRoleBadge mode={resolveAgentRoleMode(agent)} decorative />
+                            </span>
                             <Show when={agent.title.trim()}>
                               {(role) => <span class="simple-role-pill simple-pinned-role">{role()}</span>}
                             </Show>

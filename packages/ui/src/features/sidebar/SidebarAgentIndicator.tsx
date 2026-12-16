@@ -1,4 +1,3 @@
-import { resolveAgentRoleMode } from "@marion/contracts/ipc";
 import { Clock3, MessageCircleQuestionMark, MousePointer2, ShieldCheck, X } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
@@ -9,7 +8,6 @@ import { observeOnScreen } from "../../on-screen";
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "../agents/AgentAvatar";
-import { AgentRoleBadge } from "../agents/AgentRoleBadge";
 import { SidebarRowTooltip } from "./SidebarRowTooltip";
 import { SIDEBAR_WAIT_ACTION, SIDEBAR_WAIT_HINT, SIDEBAR_WAIT_TITLE } from "./sidebar-filtering";
 import type { SidebarAgentState, SidebarChannelWait, SidebarRoutinePhase, SidebarWaitReason } from "./sidebar-types";
@@ -337,14 +335,13 @@ export function SidebarWaitTooltip(props: {
 }
 
 export function SidebarPinnedAvatar(props: {
-  agent: Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl" | "roleMode">;
+  agent: Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl">;
   mood: AvatarMood;
   agentState: () => SidebarAgentState | undefined;
 }) {
   return (
     <span class="agent-row-avatar sidebar-pinned-avatar">
       <AgentAvatar agent={props.agent} motion="idle" mood={props.mood} workingFaces />
-      <AgentRoleBadge mode={resolveAgentRoleMode(props.agent)} decorative />
       <SidebarAgentIndicator state={props.agentState} />
     </span>
   );
