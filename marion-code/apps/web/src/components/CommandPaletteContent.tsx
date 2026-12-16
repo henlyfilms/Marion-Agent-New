@@ -38,6 +38,7 @@ function restorePendingSelection(
 
 type CommandPaletteContentProps = Omit<ComponentProps<typeof Command>, "children"> & {
   readonly children: ReactNode;
+  readonly entering?: boolean;
   readonly escapeLabel?: ReactNode;
   readonly footerActionLabel?: ReactNode;
   readonly footerTrailing?: ReactNode;
@@ -51,6 +52,7 @@ type CommandPaletteContentProps = Omit<ComponentProps<typeof Command>, "children
 
 export function CommandPaletteContent({
   children,
+  entering = false,
   escapeLabel,
   footerActionLabel,
   footerTrailing,
@@ -78,6 +80,7 @@ export function CommandPaletteContent({
           {inputAccessory}
         </div>
         <CommandPanel
+          data-entering={entering || undefined}
           className={
             panelSize === "fill"
               ? "flex min-h-0 flex-1 flex-col"
