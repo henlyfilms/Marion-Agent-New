@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   applyModelDefaultsChange,
   DEFAULT_MODEL_DEFAULTS,
@@ -34,8 +35,14 @@ export class ModelDefaultsPreferenceStore implements ModelDefaultsSource {
     this: ModelDefaultsPreferenceStore,
     change: ModelDefaultsChange,
   ) {
-    yield* this.#store.update((current) => applyModelDefaultsChange(current, change));
+    let changed = false;
+    yield* this.#store.update((current) => {
+      const next = applyModelDefaultsChange(current, change);
+      changed = !isDeepStrictEqual(next, current);
+      return changed ? next : current;
+    });
     const defaults = this.get();
+    if (!changed) return defaults;
     for (const listener of this.#listeners) listener(defaults);
     return defaults;
   });

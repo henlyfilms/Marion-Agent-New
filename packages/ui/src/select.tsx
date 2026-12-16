@@ -19,13 +19,19 @@ export type SelectProps<Option, OptGroup = never, T extends ValidComponent = "di
 > &
   Pick<ComponentProps<T>, "class" | "children">;
 
+function sameOptions(previous: readonly unknown[], next: readonly unknown[]): boolean {
+  return previous.length === next.length && previous.every((option, index) => Object.is(option, next[index]));
+}
+
 export function Select<Option, OptGroup = never, T extends ValidComponent = "div">(
   props: SelectProps<Option, OptGroup, T>,
 ): JSX.Element {
-  const others = omit(props, "class");
+  const others = omit(props, "class", "options");
+  const options = createMemo(() => props.options, { equals: sameOptions });
   return (
     <SelectPrimitive.Root<Option, OptGroup, T>
       {...others}
+      options={options()}
       class={cx("ui-select", props.class)}
       gutter={props.gutter ?? 4}
       placement={props.placement ?? "bottom"}
