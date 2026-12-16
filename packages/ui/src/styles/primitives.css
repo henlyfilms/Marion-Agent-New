@@ -2412,6 +2412,10 @@ html.ui-textarea-resizing {
   unicode-bidi: isolate;
 }
 
+[data-label-open] iframe {
+  pointer-events: none;
+}
+
 .ui-tooltip {
   position: relative;
   z-index: var(--marion-layer-tooltip);

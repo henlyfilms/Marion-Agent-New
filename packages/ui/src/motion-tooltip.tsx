@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal } from "solid-js";
 import { Tooltip } from "./complex";
 import { type MotionPlace, panelShownInGroup, useMenuMotion } from "./menu-motion";
-import { hidesAfterPress } from "./tooltip-press";
+import { hidesAfterPress, keepPointerInHost } from "./tooltip-pointer";
 
 const LABEL_OPEN_DELAY = 150;
 const LABEL_CLOSE_DELAY = 0;
@@ -44,6 +44,7 @@ export function MotionTooltip(props: MotionTooltipProps) {
   );
   let trigger: HTMLElement | undefined;
   let pressed = () => false;
+  keepPointerInHost(() => open() && !props.suppressed);
   const place = (): MotionPlace | undefined => {
     const group = trigger?.parentElement;
     return trigger && group ? { trigger, group } : undefined;

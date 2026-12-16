@@ -6,6 +6,7 @@ import { createStore, onCleanup } from "solid-js";
 import { ensureMicrophoneExplained } from "../../permissions/permission-gate";
 import { SPEECH_LEVEL_COUNT } from "../../speech/speech-playback";
 import { voiceCaptureError } from "../voice-status";
+import { createMeterAudio } from "./voice-meter-audio";
 
 const LEVEL_INTERVAL_MS = 80;
 const LEVEL_FLOOR_DB = -60;
@@ -193,7 +194,7 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
     }
     for (const track of microphone.getAudioTracks()) track.enabled = !muted;
     try {
-      context = new AudioContext();
+      context = createMeterAudio();
       microphoneMeter = meter(microphone);
       peer = new RTCPeerConnection();
       for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);

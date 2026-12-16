@@ -76,4 +76,20 @@ describe("label tooltip", () => {
       flush();
     }
   });
+
+  it("keeps the pointer out of embedded pages while a label shows, because they hide the leave from the label", () => {
+    render(() => (
+      <MotionTooltip content="Switch to the agents">
+        <button type="button">Rail</button>
+      </MotionTooltip>
+    ));
+    const rail = screen.getByRole("button", { name: "Rail" });
+    hover(rail);
+    expect(screen.queryByRole("tooltip")).not.toBeNull();
+    expect(document.documentElement.hasAttribute("data-label-open")).toBe(true);
+    fireEvent(rail, new TestPointerEvent("pointerleave", { bubbles: true }));
+    vi.advanceTimersByTime(600);
+    flush();
+    expect(document.documentElement.hasAttribute("data-label-open")).toBe(false);
+  });
 });

@@ -137,7 +137,9 @@
   width: 200px;
   max-width: 100%;
   min-height: var(--marion-space-6);
+  justify-content: center;
   color: var(--marion-accent);
+  mask-image: none;
 }
 
 .hands-off-hint {

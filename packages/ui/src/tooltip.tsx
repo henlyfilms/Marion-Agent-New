@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { createContext, createSignal, useContext } from "solid-js";
 import { Tooltip } from "./complex";
 import { useMenuMotion, whenPlaced } from "./menu-motion";
-import { hidesAfterPress } from "./tooltip-press";
+import { hidesAfterPress, keepPointerInHost } from "./tooltip-pointer";
 import { cx } from "./utils";
 
 type Side = "top" | "right" | "bottom" | "left";
@@ -34,6 +34,7 @@ export function LabelTooltip(props: LabelTooltipProps): JSX.Element {
   const [side, setSide] = createSignal<Side>("top");
   let trigger: HTMLElement | undefined;
   let pressed = () => false;
+  keepPointerInHost(() => open());
   return (
     <TriggerContext
       value={(element) => {
