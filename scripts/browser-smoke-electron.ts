@@ -13,6 +13,7 @@ import {
   clipboard,
   type DownloadItem,
   type Event as ElectronEvent,
+  powerMonitor,
   type WebContents,
   type WebContentsConsoleMessageEventParams,
   webContents,
@@ -557,9 +558,7 @@ async function main(): Promise<void> {
     process.stdout.write("BrowserHost: Electron ready.\n");
     const window = new BrowserWindow({ show: false, opacity: 0 });
     window.show();
-    app.focus({ steal: true });
-    window.focus();
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await focusWindow(window, !scenario || scenario === "focus" || scenario === "controls");
     const downloadsRoot = join(temporaryRoot, "downloads");
     const statePath = join(temporaryRoot, "browser-tabs.json");
     const browser = new BrowserHost(window, downloadsRoot, statePath, {
@@ -647,6 +646,7 @@ async function main(): Promise<void> {
       } else if (controlPhases.length > 0) controlPhases.push("ended");
     });
 
+    await focusWindow(window, true);
     const openingTab = runCauseEffect(browser.open(origin, "smoke-thread", "smoke-bot", true));
     window.webContents.focus();
     const tab = await openingTab;
@@ -3327,7 +3327,8 @@ async function runDoubleClickScenario(browser: BrowserHost, origin: string): Pro
       "document.getElementById('double-click-item').dataset.activated === 'true'",
       true,
     );
-    if (!doubleClicked.success || !activated) throw new Error("V2 double-click did not select before activation.");
+    if (!doubleClicked.success) throw new Error(`V2 double-click failed: ${toolError(doubleClicked)}`);
+    if (!activated) throw new Error("V2 double-click did not select before activation.");
     await doubleContents.executeJavaScript("document.getElementById('double-click-item').remove()", true);
   } finally {
     await runCauseEffect(browser.close(doubleTab.id));
@@ -4727,6 +4728,22 @@ async function expectDownloadedFile(download: FinishedDownload, expectedPath: st
   if ((await readFile(expectedPath, "utf8")) !== "local download") {
     throw new Error(`The ${step} browser download saved the wrong content.`);
   }
+}
+
+async function focusWindow(window: BrowserWindow, needsFocus: boolean): Promise<void> {
+  const required = needsFocus && process.platform === "darwin";
+  const deadline = Date.now() + (required ? 5_000 : 0);
+  do {
+    app.focus({ steal: true });
+    window.focus();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  } while (!window.isFocused() && Date.now() < deadline);
+  if (!required || window.isFocused()) return;
+  throw new Error(
+    powerMonitor.getSystemIdleState(1) === "locked"
+      ? "The screen of this computer is locked, so no window can have focus. Unlock it, then run this test again."
+      : "The test window did not get focus. Another app kept it. Do not use the computer during this test.",
+  );
 }
 
 async function waitFor(check: () => Promise<boolean>, waitedFor: string): Promise<void> {
