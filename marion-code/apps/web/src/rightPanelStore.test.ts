@@ -24,7 +24,7 @@ beforeEach(() => {
   useClosedViewStore.setState({ entries: [] });
   useRightPanelStore.setState({
     byThreadKey: {},
-    threadPanelVisibilityByThreadKey: {},
+    threadPanelOpenByThreadKey: {},
     terminalObservationsByThreadKey: {},
     userActionRevisionByThreadKey: {},
     closeRevisionByThreadKey: {},
@@ -330,13 +330,9 @@ describe("rightPanelStore", () => {
   it("closes an open thread details popover when opening a thread tab while the panel is open", () => {
     const store = useRightPanelStore.getState();
     const popoverOpen = () =>
-      selectThreadPanelOpen(
-        useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
-        refA,
-        "popover",
-      );
+      selectThreadPanelOpen(useRightPanelStore.getState().threadPanelOpenByThreadKey, refA);
     store.open(refA, "subagents");
-    store.setThreadPanelOpen(refA, "popover", true);
+    store.setThreadPanelOpen(refA, true);
     expect(popoverOpen()).toBe(true);
     store.openThread(refA, ThreadId.make("child-1"));
     expect(popoverOpen()).toBe(false);

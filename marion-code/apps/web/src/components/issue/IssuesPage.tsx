@@ -754,9 +754,7 @@ export function IssuesPage() {
                 terminalOpen={false}
                 terminalShortcutLabel={null}
                 threadPanelOpen={false}
-                threadPanelPresentation="inline"
                 threadPanelShortcutLabel={null}
-                onToggleThreadPanel={() => undefined}
                 rightPanelAvailable={panelSurface !== null}
                 rightPanelOpen={rightPanelState.isOpen}
                 rightPanelShortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggle")}
@@ -827,14 +825,12 @@ export function IssuesPage() {
                     })
                   }
                 />
-                {hostOptions.length > 1 ? (
-                  <FilterMenu
-                    label={gt`Filter by issue app`}
-                    value={search.host ?? ""}
-                    options={hostOptions}
-                    onChange={(host) => updateSearch({ host: host || undefined })}
-                  />
-                ) : null}
+                <FilterMenu
+                  label={gt`Filter by issue app`}
+                  value={search.host ?? ""}
+                  options={hostOptions}
+                  onChange={(host) => updateSearch({ host: host || undefined })}
+                />
                 <Button
                   size="icon"
                   variant="outline"

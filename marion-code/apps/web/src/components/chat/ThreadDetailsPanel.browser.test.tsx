@@ -183,7 +183,6 @@ const threadRef: ScopedThreadRef = {
   threadId: ThreadId.make("thread"),
 };
 const container = { width: 1200, height: 800 };
-const placement = { x: 908, y: 0, right: 12, width: 280, height: 400 } as const;
 
 function setup(input: {
   workspaceRoot: string;
@@ -233,8 +232,8 @@ function setup(input: {
         }),
       )
     : null;
-  useRightPanelStore.setState({ threadPanelVisibilityByThreadKey: {} });
-  useRightPanelStore.getState().setThreadPanelOpen(threadRef, "inline", true);
+  useRightPanelStore.setState({ threadPanelOpenByThreadKey: {} });
+  useRightPanelStore.getState().setThreadPanelOpen(threadRef, true);
   const anchor = document.createElement("div");
   document.body.append(anchor);
   return {
@@ -283,13 +282,9 @@ function Panel({
     <ChatCanvasContext
       value={{
         container,
-        lane: { padding: 48, minChatWidth: 640 },
         layout: resolveChatCanvasLayout({ container, preview: null }),
         previewKey: null,
-        measureDetailsCard: noop,
         detailsCardTopInset: 0,
-        preferredDetailsCard: placement,
-        detailsCardPlacement: placement,
       }}
     >
       <ThreadDetailsPanel
