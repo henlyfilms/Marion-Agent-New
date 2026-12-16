@@ -27,3 +27,5 @@
 - A label, for example "Switch to Marion Agent", no longer stays on top of Marion Code after the pointer moves there, and
   it no longer comes up after you press its button.
 - Hands-off mode opens without a short stop, and the sound wave is in the center.
+- When earlier messages load while you scroll up, the messages stay in their place.
+- "Show the original message" always brings the message to the middle of the chat.

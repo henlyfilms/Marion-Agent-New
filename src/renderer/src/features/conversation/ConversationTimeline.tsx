@@ -907,8 +907,11 @@ export function ConversationTimeline() {
         </Show>
         <Show when={props.loaded}>
           <Show when={props.loadingOlder || props.olderError}>
-            <div class="conversation-history-status" role={props.olderError ? "alert" : "status"}>
-              <Show when={props.olderError} fallback={t("chat.history.loadingOlder")}>
+            <div
+              class={["conversation-history-status", { "conversation-history-loading": !props.olderError }]}
+              role={props.olderError ? "alert" : "status"}
+            >
+              <Show when={props.olderError} fallback={<span>{t("chat.history.loadingOlder")}</span>}>
                 <span>{props.olderError}</span>
                 <Button type="button" variant="ghost" size="xs" onClick={() => props.onLoadOlder?.()}>
                   {t("common.retry")}

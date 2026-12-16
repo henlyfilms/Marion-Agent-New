@@ -7,11 +7,11 @@ import type { ConversationProps } from "../conversation-types";
 const ROW_WAIT_FRAMES = 30;
 const ROW_SEEN_INSET_PX = 40;
 const SCROLL_IDLE_FRAMES = 6;
-const SCROLL_ATTEMPTS = 2;
+const SCROLL_ATTEMPTS = 6;
 const FLASH_ANIMATION = "reply-flash";
 
 export interface ReplyJumpStoreDeps {
-  props: ConversationProps;
+  props: Pick<ConversationProps, "agent" | "missingMessageReferences" | "onOpenSearchMessage">;
   scrollElement: () => HTMLDivElement | undefined;
   timelineIndexById: () => ReadonlyMap<VirtualItem["key"], number>;
   scrollToIndex: (index: number) => void;
@@ -62,13 +62,17 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
     return undefined;
   }
 
-  function scrollToCentre(element: HTMLElement, row: HTMLElement): Promise<"goal" | "input" | "stopped"> {
+  function centreOf(element: HTMLElement, row: HTMLElement): number {
     const top =
       row.getBoundingClientRect().top -
       element.getBoundingClientRect().top +
       element.scrollTop -
       (element.clientHeight - row.offsetHeight) / 2;
-    const goal = Math.round(Math.min(Math.max(0, top), element.scrollHeight - element.clientHeight));
+    return Math.round(Math.min(Math.max(0, top), element.scrollHeight - element.clientHeight));
+  }
+
+  function scrollToCentre(element: HTMLElement, row: HTMLElement): Promise<"goal" | "input" | "stopped"> {
+    const goal = centreOf(element, row);
     const behavior = preferredMessageScrollBehavior();
     if (behavior !== "smooth" || Math.abs(element.scrollTop - goal) <= 1) {
       element.scrollTo({ top: goal });
@@ -125,9 +129,11 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
     if (!row || !element || !isOpen(agentId)) return undefined;
     for (let attempt = 0; attempt < SCROLL_ATTEMPTS; attempt += 1) {
       deps.setStickToLatest(false);
-      if ((await scrollToCentre(element, row)) !== "stopped") break;
+      if ((await scrollToCentre(element, row)) === "input") break;
+      await nextFrame();
       row = await findRow(id);
-      if (!row) return undefined;
+      if (!row || !isOpen(agentId)) return undefined;
+      if (Math.abs(element.scrollTop - centreOf(element, row)) <= 1) break;
     }
     return row;
   }

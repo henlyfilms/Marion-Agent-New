@@ -86,6 +86,26 @@
   font-size: var(--marion-text-sm);
 }
 
+.conversation-history-loading {
+  position: relative;
+  z-index: 2;
+  margin-block-end: -32px;
+  pointer-events: none;
+}
+
+.conversation-history-loading > span {
+  padding: 2px var(--marion-space-3);
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-bg-control);
+  animation: conversation-history-loading-in var(--marion-duration-fast) var(--marion-ease-out) 240ms backwards;
+}
+
+@keyframes conversation-history-loading-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .scroll-to-latest {
   position: sticky;
   z-index: 3;
