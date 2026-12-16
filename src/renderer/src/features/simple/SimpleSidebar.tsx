@@ -83,6 +83,7 @@ import { ThemeToggleButton } from "../window/ThemeToggleButton";
 import { useWindowPage } from "../window/window-page-context";
 import { SimpleCreateMenu } from "./SimpleCreateMenu";
 import { type SimpleFolderController, SimpleFolderDraft, SimpleFolderSection } from "./SimpleSidebarFolders";
+import { createDockCrossfade } from "./simple-motion";
 import { createSimpleInsertMotion } from "./simple-sidebar-insert";
 import {
   applySimpleSidebarMove,
@@ -388,6 +389,10 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     change();
   };
 
+  let navElement: HTMLElement | undefined;
+  let footerElement: HTMLElement | undefined;
+  createDockCrossfade({ layout: props.collapsed, nav: () => navElement, footer: () => footerElement });
+
   const selectionKey = () => {
     if (windowPage.page() !== "agents") return "";
     const channelId = channels.state.selectedId;
@@ -651,34 +656,36 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
           onClick={() => openAgent(agent.id)}
         >
           {agentAvatar(agent, status)}
-          <span class="simple-bot-text simple-collapse-fade">
-            <span class="simple-bot-title">
-              <span class="simple-bot-heading">
-                <span class="simple-bot-name">{agent.name}</span>
-                <Show when={agent.title.trim()}>
-                  {(role) => <span class="simple-role-pill simple-bot-role">{role()}</span>}
+          <span class="simple-bot-body simple-collapse-fade">
+            <span class="simple-bot-text">
+              <span class="simple-bot-title">
+                <span class="simple-bot-heading">
+                  <span class="simple-bot-name">{agent.name}</span>
+                  <Show when={agent.title.trim()}>
+                    {(role) => <span class="simple-role-pill simple-bot-role">{role()}</span>}
+                  </Show>
+                  <Show when={agent.privateChat}>
+                    <PrivateChatBadge />
+                  </Show>
+                </span>
+                <Show when={activityTime(agent)}>{(time) => <span class="simple-bot-time">{time()}</span>}</Show>
+              </span>
+              <span class="simple-bot-preview">{previewText(agent, status.state())}</span>
+            </span>
+            <Show when={status.waiting() || status.working() || status.unread() > 0}>
+              <span class="simple-bot-meta">
+                <Show when={status.waiting()}>
+                  <span class="simple-bot-badge is-attention">{t("app.simple.waiting")}</span>
                 </Show>
-                <Show when={agent.privateChat}>
-                  <PrivateChatBadge />
+                <Show when={!status.waiting() && status.working()}>
+                  <span class="simple-bot-spinner" aria-hidden="true" />
+                </Show>
+                <Show when={!status.waiting() && !status.working() && status.unread() > 0}>
+                  <span class="simple-bot-unread">{formatWaitingBadgeCount(status.unread())}</span>
                 </Show>
               </span>
-              <Show when={activityTime(agent)}>{(time) => <span class="simple-bot-time">{time()}</span>}</Show>
-            </span>
-            <span class="simple-bot-preview">{previewText(agent, status.state())}</span>
+            </Show>
           </span>
-          <Show when={status.waiting() || status.working() || status.unread() > 0}>
-            <span class="simple-bot-meta simple-collapse-fade">
-              <Show when={status.waiting()}>
-                <span class="simple-bot-badge is-attention">{t("app.simple.waiting")}</span>
-              </Show>
-              <Show when={!status.waiting() && status.working()}>
-                <span class="simple-bot-spinner" aria-hidden="true" />
-              </Show>
-              <Show when={!status.waiting() && !status.working() && status.unread() > 0}>
-                <span class="simple-bot-unread">{formatWaitingBadgeCount(status.unread())}</span>
-              </Show>
-            </span>
-          </Show>
         </ContextMenu.Trigger>
         {agentMenu(agent)}
       </ContextMenu.Root>,
@@ -713,7 +720,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                 imageUrl={channel.imageUrl}
               />
             </span>
-            <span class="simple-bot-text simple-collapse-fade">
+            <span class="simple-bot-body simple-bot-text simple-collapse-fade">
               <span class="simple-bot-name">{channel.name}</span>
               <span class="simple-bot-preview">
                 {channel.lastMessage ? stripMarkdownPreview(channel.lastMessage.text) : t("app.simple.noMessages")}
@@ -998,7 +1005,10 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
         </div>
 
         <nav
-          class="simple-sidebar-nav-row"
+          ref={(element) => {
+            navElement = element;
+          }}
+          class={["simple-sidebar-nav-row", { "is-rail": props.collapsed() }]}
           aria-label={t("app.simple.viewSwitch")}
           data-active={navActive() ?? "none"}
           style={{ "--simple-nav-count": String(marionCode.available ? 3 : 2) }}
@@ -1020,7 +1030,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               }}
             >
               <ListChecks aria-hidden="true" />
-              <span class="simple-nav-pill-label simple-collapse-fade">{t("app.simple.tasks")}</span>
+              <span class="simple-nav-pill-label">{t("app.simple.tasks")}</span>
               <Show when={formatWaitingBadgeCount(tasksWaitingCount())}>
                 {(badge) => <span class="simple-footer-badge">{badge()}</span>}
               </Show>
@@ -1043,7 +1053,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               }}
             >
               <Layers aria-hidden="true" />
-              <span class="simple-nav-pill-label simple-collapse-fade">{t("app.rail.sessions")}</span>
+              <span class="simple-nav-pill-label">{t("app.rail.sessions")}</span>
             </LabelTooltipTrigger>
           </LabelTooltip>
 
@@ -1060,14 +1070,19 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                 onClick={() => marionCode.toggleMarionCode()}
               >
                 <SquareTerminal aria-hidden="true" />
-                <span class="simple-nav-pill-label simple-collapse-fade">{t("app.simple.code")}</span>
+                <span class="simple-nav-pill-label">{t("app.simple.code")}</span>
               </LabelTooltipTrigger>
             </LabelTooltip>
           </Show>
         </nav>
       </div>
 
-      <div class="simple-sidebar-footer">
+      <div
+        ref={(element) => {
+          footerElement = element;
+        }}
+        class={["simple-sidebar-footer", { "is-rail": props.collapsed() }]}
+      >
         <LabelTooltip content={t("app.rail.settings")} placement={props.collapsed() ? "right" : "top"}>
           <LabelTooltipTrigger
             as={Button}
@@ -1082,9 +1097,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             }}
           >
             <span class="simple-account-initials">{accountInitials(props.account())}</span>
-            <span class="simple-account-name simple-collapse-fade">
-              {props.account().name || t("app.simple.brand")}
-            </span>
+            <span class="simple-account-name">{props.account().name || t("app.simple.brand")}</span>
           </LabelTooltipTrigger>
         </LabelTooltip>
 

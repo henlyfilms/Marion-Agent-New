@@ -81,3 +81,65 @@ export function createExitGhost(options: ExitGhostOptions): void {
 
   onCleanup(clear);
 }
+
+const DOCK_IN_MS = 240;
+const DOCK_OUT_MS = 110;
+const DOCK_IN_DELAY_MS = 70;
+const DOCK_IN_EASING = "cubic-bezier(0.2, 0, 0, 1)";
+
+export interface DockCrossfadeOptions {
+  layout: () => boolean;
+  nav: () => HTMLElement | undefined;
+  footer: () => HTMLElement | undefined;
+}
+
+export function createDockCrossfade(options: DockCrossfadeOptions): void {
+  let running: Animation[] = [];
+  let ghost: HTMLElement | undefined;
+
+  const clear = () => {
+    for (const animation of running) animation.cancel();
+    running = [];
+    ghost?.remove();
+    ghost = undefined;
+  };
+
+  createEffect(
+    () => {
+      const layout = options.layout();
+      const parts = untrack(() => [options.nav(), options.footer()]).flatMap((element) => (element ? [element] : []));
+      return { layout, parts, copies: parts.map((element) => element.cloneNode(true)) };
+    },
+    ({ layout, parts, copies }, previous) => {
+      clear();
+      const host = parts.at(-1)?.parentElement;
+      if (!previous || previous.layout === layout || !host || prefersReducedMotion()) return;
+      const layer = document.createElement("div");
+      layer.className = "simple-dock-ghost";
+      layer.setAttribute("aria-hidden", "true");
+      layer.inert = true;
+      layer.append(...copies);
+      host.append(layer);
+      ghost = layer;
+      const leave = layer.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: DOCK_OUT_MS,
+        easing: DOCK_IN_EASING,
+        fill: "forwards",
+      });
+      leave.addEventListener("finish", () => layer.remove(), { once: true });
+      running = [
+        leave,
+        ...parts.map((element) =>
+          element.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: DOCK_IN_MS,
+            delay: DOCK_IN_DELAY_MS,
+            easing: DOCK_IN_EASING,
+            fill: "backwards",
+          }),
+        ),
+      ];
+    },
+  );
+
+  onCleanup(clear);
+}
