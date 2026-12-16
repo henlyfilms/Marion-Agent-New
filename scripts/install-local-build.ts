@@ -147,6 +147,6 @@ if (existsSync(INSTALLED_APP)) {
   logger.info(`Moved the old app to the Trash: ${trashed}`);
 }
 run("ditto", [BUILT_APP, INSTALLED_APP]);
-run("open", [INSTALLED_APP]);
+run("open", ["-g", INSTALLED_APP]);
 logger.info(`Installed Marion Agent ${version} in /Applications and opened it.`);
 if (!skipBuild) logger.info("Commit package.json, CHANGELOG.md, changelog.d and the What's New file.");
