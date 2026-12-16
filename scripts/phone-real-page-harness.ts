@@ -19,7 +19,7 @@ const IPHONE_USER_AGENT =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1";
 
 const INSTANCE_ID = "phone-real-page";
-const FAKE_DNS_NAME = "marion-harness.example.ts.net";
+export const FAKE_DNS_NAME = "marion-harness.example.ts.net";
 const READY_TIMEOUT_MS = 90_000;
 const POLL_MS = 250;
 
@@ -148,7 +148,7 @@ function decodeState(parsed: unknown): FakeTailscaleState {
   };
 }
 
-async function writeFakeTailscale(directory: string): Promise<FakeTailscale> {
+export async function writeFakeTailscale(directory: string): Promise<FakeTailscale> {
   await mkdir(directory, { recursive: true });
   const cli = join(directory, "tailscale");
   const hidden = join(directory, "tailscale.hidden");
