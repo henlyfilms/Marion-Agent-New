@@ -105,7 +105,8 @@ try {
   report.taskId = task.id;
   const idle = await waitFor(page, "the side thread's turn ends", readTask, (current) => current?.state === "idle");
   assert.ok(idle);
-  await button(english("conversation.threads.all")).click();
+  const threadList = button(english("conversation.threads.all")).or(button(english("conversation.threads.allUnread")));
+  await threadList.click();
   await page
     .getByRole("menuitem", { name: new RegExp(literal(idle.title)) })
     .first()
@@ -125,7 +126,7 @@ try {
     else await tabs.waitFor({ state: "detached", timeout: UI_WAIT_MS });
     if (size.mode === "compact") await switcher.waitFor({ timeout: UI_WAIT_MS });
     else await switcher.waitFor({ state: "detached", timeout: UI_WAIT_MS });
-    const list = size.mode === "compact" ? switcher : button(english("conversation.threads.all"));
+    const list = size.mode === "compact" ? switcher : threadList;
     const takesClick = (target: typeof list) =>
       target
         .first()
