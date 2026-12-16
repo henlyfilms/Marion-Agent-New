@@ -13,7 +13,24 @@ import { isPathInside } from "../backend/path-containment";
 
 export const SKILL_CREATOR_SKILL_SLUG = "marion-skill-creator";
 export const DATA_SKILL_SLUG = "marion-data";
-export const MANAGED_SKILL_SLUGS: ReadonlySet<string> = new Set([SKILL_CREATOR_SKILL_SLUG, DATA_SKILL_SLUG]);
+const DO_NOT_SABOTAGE_SKILL_SLUG = "do-not-sabotage";
+const AGENT_GUIDE_SKILL_SLUG = "marion-agent-guide";
+export const CORE_MANAGED_SKILL_SLUGS = [DO_NOT_SABOTAGE_SKILL_SLUG, AGENT_GUIDE_SKILL_SLUG] as const;
+export const MANAGED_SKILL_SLUGS: ReadonlySet<string> = new Set([
+  SKILL_CREATOR_SKILL_SLUG,
+  DATA_SKILL_SLUG,
+  ...CORE_MANAGED_SKILL_SLUGS,
+]);
+
+function managedSkillSource(resourcesRoot: string, slug: string): string {
+  return join(resourcesRoot, "managed-skills", slug, "SKILL.md");
+}
+
+export function coreManagedSkills(resourcesRoot: string): ManagedSkillService[] {
+  return CORE_MANAGED_SKILL_SLUGS.map(
+    (slug) => new ManagedSkillService(managedSkillSource(resourcesRoot, slug), undefined, undefined, slug),
+  );
+}
 export const OWNERSHIP_MARKER = SKILL_OWNERSHIP_MARKER;
 
 const logger = createMarionLogger("managed-skill-service");

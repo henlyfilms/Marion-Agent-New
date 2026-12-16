@@ -375,6 +375,7 @@ import {
   PanelLayoutControls,
   type PanelLayoutControlsProps,
   RightPanelMaximizeControl,
+  RightPanelSheetCloseControl,
   ThreadPanelHeaderControl,
   WorkspaceTitlebarControls,
 } from "./chat/PanelLayoutControls";
@@ -4673,7 +4674,9 @@ export default function ChatView(props: ChatViewProps) {
           getShortcutContext={getShortcutContextStable}
           maximized={rightPanelMaximized}
           layoutControls={
-            rightPanelOpen ? (
+            rightPanelOpen && shouldUsePlanSidebarSheet ? (
+              <RightPanelSheetCloseControl onClose={closePreviewPanelStable} />
+            ) : rightPanelOpen ? (
               <div className="mr-px flex items-center gap-1">
                 <RightPanelMaximizeControl
                   maximized={rightPanelMaximized}

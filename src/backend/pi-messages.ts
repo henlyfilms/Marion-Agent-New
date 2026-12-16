@@ -1,11 +1,11 @@
-import { readFile } from "node:fs/promises";
-import { attachmentMimeTypeForName } from "@marion/contracts/attachment-files";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import { isString } from "@marion/contracts/runtime-values";
 import { Effect } from "effect";
 import { withoutTurnContext } from "./agent/developer-instructions";
+import { prepareImageFile } from "./agent/image-fit";
+import type { ImageFitter } from "./agent/image-reader";
 import { getArray, getString, isRecord, type ThreadItem } from "./protocol";
-import { providerCall, providerFailure } from "./provider-client-effects";
+import { providerFailure } from "./provider-client-effects";
 
 export function piText(content: unknown): string {
   if (isString(content)) return content;
@@ -79,9 +79,10 @@ export function piMessageItems(message: unknown, id: string): ThreadItem[] {
   return items;
 }
 
-export const piPrompt = Effect.fn("Pi.prompt")(function* (params: unknown) {
+export const piPrompt = Effect.fn("Pi.prompt")(function* (params: unknown, fitImage: ImageFitter | null | undefined) {
   const texts: string[] = [];
   const images: Array<{ type: "image"; data: string; mimeType: string }> = [];
+  const problems: string[] = [];
   for (const input of getArray(params, "input")) {
     if (!isRecord(input)) continue;
     if (input.type === "text" && isString(input.text)) texts.push(input.text);
@@ -93,10 +94,14 @@ export const piPrompt = Effect.fn("Pi.prompt")(function* (params: unknown) {
     } else if (input.type === "localImage") {
       const path = getString(input, "path");
       if (!path) return yield* providerFailure(new Error("Pi image has no path."));
-      const bytes = yield* providerCall(() => readFile(path));
-      const mimeType = attachmentMimeTypeForName(path);
-      images.push({ type: "image", mimeType, data: bytes.toString("base64") });
+      const prepared = yield* prepareImageFile(path, "pi", fitImage);
+      if (prepared.kind === "image")
+        images.push({ type: "image", mimeType: prepared.image.mimeType, data: prepared.image.base64 });
+      else {
+        problems.push(prepared.message);
+        texts.push(prepared.message);
+      }
     }
   }
-  return { message: texts.join("\n"), ...(images.length ? { images } : {}) };
+  return { prompt: { message: texts.join("\n"), ...(images.length ? { images } : {}) }, problems };
 });

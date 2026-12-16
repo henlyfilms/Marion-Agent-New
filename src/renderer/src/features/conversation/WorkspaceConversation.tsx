@@ -481,6 +481,7 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
         activityDetail={activeAgent() ? turnProgress()[activeAgent()?.id ?? ""]?.detail : undefined}
         activityRunning={activeAgent() ? turnProgress()[activeAgent()?.id ?? ""]?.running : undefined}
         activityKind={activeAgent() ? turnProgress()[activeAgent()?.id ?? ""]?.activity : undefined}
+        activityTool={activeAgent() ? turnProgress()[activeAgent()?.id ?? ""]?.tool : undefined}
         modelLoadingTurnId={activeAgent() ? modelLoadingTurns()[activeAgent()?.id ?? ""] : undefined}
         backgroundWorkSince={(taskId) => {
           const agentId = activeAgent()?.id;

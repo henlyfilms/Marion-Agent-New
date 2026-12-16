@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFile, rm, stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import {
   type ClientSideConnection,
   type ContentBlock,
@@ -57,7 +57,9 @@ import {
   SESSION_RELOAD_NOTE,
   withoutTurnContext,
 } from "./agent/developer-instructions";
+import { imageProblemWarning, prepareImageFile } from "./agent/image-fit";
 import type { GeneratedMediaKind } from "./agent/image-generation";
+import { acpImageTarget, type ImageTarget } from "./agent/image-limits";
 import type { ImageFitter } from "./agent/image-reader";
 import { acpPlanSteps, PLAN_UPDATED_METHOD } from "./agent/plan-updates";
 import { elicitationFieldQuestions, elicitationValue } from "./agent/prompts";
@@ -66,6 +68,7 @@ import {
   MCP_PROVIDER_FAILURE_TEXT,
   mcpProviderFailureKind,
 } from "./agent/provider-diagnostics";
+import { REPORTER_BUILD_GUARD_REASON, reporterEditRefusal } from "./agent/reporter-build-guard";
 import { ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
 import {
   endSubagentTurn,
@@ -81,6 +84,7 @@ import {
   type AgentProvider,
   type DiagnosticOrigin,
   ProviderSessionBusyError,
+  ProviderStoppedError,
   ProviderTurnActiveError,
 } from "./agent-client";
 import { type AgentCliInfo, cliPathEnvironment, compareReleases, isVersion, olderVersion } from "./cli";
@@ -156,8 +160,6 @@ const ACP_HISTORY_REPLAY_QUEUE_LIMIT = 256;
 const ACP_PROMPT_AUDIO_BASE64_BYTES = 19 * 1024 * 1024;
 
 const ACP_PROMPT_MEDIA_BASE64_BYTES = 24 * 1024 * 1024;
-
-const ACP_PROMPT_IMAGE_FIT_BYTES = 1024 * 1024;
 
 const ACP_TURN_STALL_MS = 5 * 60_000;
 const ACP_SYSTEM_SLEEP_CREDIT_MS = 60_000;
@@ -271,6 +273,7 @@ interface AcpTurn {
   approvedEdits: { id: string; paths: readonly string[] }[];
   approvedEditRuns: Map<string, string>;
   approvedEditsRan: Set<string>;
+  reporterRefusal: "none" | "pending" | "told";
   repeatedFailure: { key: string; count: number } | null;
   quietNoUpdate: boolean;
   stopped: boolean;
@@ -336,6 +339,7 @@ interface AcpThread {
   abandonedTurn: boolean;
   openPrompts: number;
   transport: AcpConnection | null;
+  sessionArgv: readonly string[];
   dynamicTools: DynamicToolNamespace[];
   workspaceRoots: string[];
   computerUse: boolean;
@@ -485,6 +489,8 @@ export interface AcpProviderOptions {
   profileGeneration?: boolean;
   mediaGeneration?: boolean;
   argv: readonly string[];
+  sessionArgv?: (agentId: string | null) => readonly string[];
+  launchGuard?: AcpLaunchGuard;
   env: Record<string, string>;
   extraEnv?: () => Record<string, string>;
   confine?(target: SpawnTarget): SpawnTarget;
@@ -520,6 +526,11 @@ export interface AcpProviderOptions {
     message: { sessionId: string; messageId: string | null; blocks: ContentBlock[] },
   ): Effect.Effect<void, ProviderClientOperationError>;
   steers?(initialization: InitializeResponse): boolean;
+}
+
+export interface AcpLaunchGuard {
+  state(): string;
+  safe(launched: string, wanted: string): boolean;
 }
 
 export type AcpCliRunner = (
@@ -558,6 +569,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #cli: AgentCliInfo;
   #probing = false;
   #promptAnswered = false;
+  #launchedState: string | null = null;
   readonly #bridge = new LocalMcpBridge();
   readonly #sharedRelays = new Map<string, SharedStdioRelay>();
   #unclaimedMcpFailures: Array<AcpMcpServerFailure & { at: number }> = [];
@@ -668,11 +680,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
-  #newTransport(exit: (error: Error) => void): AcpConnection {
+  #newTransport(exit: (error: Error) => void, sessionArgv: readonly string[] = []): AcpConnection {
     return new AcpConnection({
       provider: this.options.provider,
       cli: this.#cli,
-      argv: this.options.argv,
+      argv: [...this.options.argv, ...sessionArgv],
       env: this.options.env,
       extraEnv: this.options.extraEnv,
       confine: this.options.confine,
@@ -849,8 +861,34 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (this.running) return;
     this.#scope = Scope.makeUnsafe();
     this.#promptAnswered = false;
+    this.#launchedState = this.options.launchGuard?.state() ?? null;
     this.#transport.start();
   }
+
+  readonly #requireSafeLaunch = Effect.fn("AcpAgentClient.requireSafeLaunch")(function* (
+    this: AcpAgentClient,
+    threadId: string,
+  ): Effect.fn.Return<void, ProviderClientOperationError> {
+    const guard = this.options.launchGuard;
+    const launched = this.#launchedState;
+    if (!guard || launched === null) return;
+    const wanted = guard.state();
+    if (guard.safe(launched, wanted)) return;
+    const waitsForOtherTurns =
+      this.#startingThreads.size > 0 ||
+      [...this.#openingTurns.keys()].some((id) => id !== threadId) ||
+      [...this.#threads.ids()].some((id) => id !== threadId && this.#threads.get(id)?.activeTurn);
+    logger.warn("An ACP agent runs with looser permissions than the settings allow. Its process starts again.", {
+      provider: this.provider,
+      launched,
+      wanted,
+      waitsForOtherTurns,
+    });
+    if (waitsForOtherTurns) return yield* providerFailure(new ProviderSessionBusyError(this.#label));
+    const message = sourceText("error.provider.acpAccessTightened", { provider: this.#label });
+    yield* this.#endAgentProcess(message);
+    return yield* providerFailure(new ProviderStoppedError(this.#label, message));
+  });
 
   markTurnsStoppedForShutdown(): void {
     for (const id of this.#threads.ids()) {
@@ -1354,10 +1392,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         const byPrompt = this.#steersByPrompt;
         if (!steer && !byPrompt) return yield* providerFailure(new Error(sourceText("error.backend.steerUnsupported")));
         const threadId = yield* providerSync(() => requiredString(params, "threadId"));
-        const blocks = yield* promptBlocksEffect(params, this.#promptMedia);
+        const { blocks, problems } = yield* promptBlocksEffect(params, this.#promptMedia);
         const thread = this.#threads.get(threadId);
         const turn = thread?.activeTurn;
         if (!thread || !turn) return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
+        for (const problem of problems) this.emit("notification", imageProblemWarning(threadId, turn.id, problem));
         const turnChanged = () =>
           thread.activeTurn !== turn ||
           turn.id !== getString(params, "expectedTurnId") ||
@@ -1558,11 +1597,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #startSessionProcess = Effect.fn("AcpAgentClient.startSessionProcess")(function* (
     this: AcpAgentClient,
     owner: () => AcpThread | null,
+    sessionArgv: readonly string[],
   ): Effect.fn.Return<AcpConnection, ProviderClientOperationError> {
     const transport: AcpConnection = this.#newTransport(() => {
       const thread = owner();
       if (thread?.transport === transport) thread.needsResume = true;
-    });
+    }, sessionArgv);
     this.#openingSessionProcesses.add(transport);
     const startTimeout = this.#startTimeout(
       Math.max(this.#startTimeoutMs ?? this.#requestTimeoutMs, ACP_SESSION_PROCESS_START_TIMEOUT_MS),
@@ -1660,6 +1700,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return {
       acceptsAudio: this.#acceptsAudio,
       fitImage: this.options.fitImage,
+      imageTarget: acpImageTarget(this.provider),
       base64Bytes: this.#flavor.promptMediaBase64Bytes ?? ACP_PROMPT_MEDIA_BASE64_BYTES,
     };
   }
@@ -1705,6 +1746,18 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     )
       return true;
     return mcp.listedWithin(sentAt, Math.max(limit.ms + ACP_MCP_LIST_MARGIN_MS, waitedMs));
+  }
+
+  #sessionArgv(agentId: string | null): readonly string[] {
+    return this.options.sessionArgv?.(agentId) ?? [];
+  }
+
+  #sessionArgvChanged(thread: AcpThread): boolean {
+    if (!thread.transport) return false;
+    const wanted = this.#sessionArgv(thread.agentId);
+    return (
+      wanted.length !== thread.sessionArgv.length || wanted.some((arg, index) => arg !== thread.sessionArgv[index])
+    );
   }
 
   get #sessionProcesses(): boolean {
@@ -1880,6 +1933,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const dynamicTools = this.#flavor.catalogAsMcpTools ? withCatalogTools(given, this.provider) : given;
     const computerUse = computerUseParam(params);
     const agentId = mcpAgentParam(params);
+    const sessionArgv = this.#sessionArgv(agentId);
     let threadRef: AcpThread | null = null;
     let transport: AcpConnection | null = null;
     let closeRelays: Effect.Effect<void> | null = null;
@@ -1902,7 +1956,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         Effect.gen({ self: this }, function* () {
           try {
             if (this.#sessionProcesses)
-              transport = providerResult(yield* Effect.result(this.#startSessionProcess(() => threadRef)));
+              transport = providerResult(yield* Effect.result(this.#startSessionProcess(() => threadRef, sessionArgv)));
             const sessionTransport = transport;
             const connection = () =>
               sessionTransport ? sessionTransport.requireConnection() : this.#requireConnection();
@@ -2037,6 +2091,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               abandonedTurn: false,
               openPrompts: 0,
               transport: sessionTransport,
+              sessionArgv,
               dynamicTools,
               workspaceRoots: additionalDirectories,
               computerUse,
@@ -2530,6 +2585,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     threadId: string,
     params: unknown,
   ): Effect.fn.Return<{ turn: { id: string; status: string }; turnId?: string }, ProviderClientOperationError> {
+    yield* this.#requireSafeLaunch(threadId);
     yield* this.#threads.wake(threadId).pipe(toProviderClientOperationError);
     for (;;) {
       const reading = this.#historyReplays.get(threadId);
@@ -2541,6 +2597,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     let thread = yield* providerSync(() => this.#requireThread(threadId));
     if (thread.backgroundReplay) yield* Deferred.await(thread.backgroundReplay);
+    if (!thread.activeTurn && !thread.needsResume && this.#sessionArgvChanged(thread)) {
+      logger.info("An ACP session opens again with changed launch arguments.", { provider: this.provider });
+      thread.needsResume = true;
+    }
     if (thread.needsResume && !thread.activeTurn) {
       yield* this.#reopenThread(thread);
       thread = yield* providerSync(() => this.#requireThread(threadId));
@@ -2549,7 +2609,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     yield* this.#applyTurnSettings(thread, params, true);
     this.#publishSessionSettings(thread);
     const turnId = getString(params, "clientTurnId") ?? getString(params, "clientUserMessageId") ?? randomUUID();
-    const blocks = yield* promptBlocksEffect(params, this.#promptMedia);
+    const { blocks, problems } = yield* promptBlocksEffect(params, this.#promptMedia);
     yield* providerSync(() => this.#requireServedModel(thread));
     thread.promptsSinceInstructions += 1;
     const first = blocks[0];
@@ -2575,6 +2635,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       unprompted: false,
       answerOptional: isRecord(params) && params.answerOptional === true,
     });
+    for (const problem of problems) this.emit("notification", imageProblemWarning(thread.id, turn.id, problem));
     turn.task = yield* Effect.forkIn(this.#consumePrompt(thread, turn, blocks, params), this.#scope, {
       startImmediately: true,
     });
@@ -2668,6 +2729,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       approvedEdits: [],
       approvedEditRuns: new Map(),
       approvedEditsRan: new Set(),
+      reporterRefusal: "none",
       repeatedFailure: null,
       quietNoUpdate: false,
       stopped: false,
@@ -2822,6 +2884,16 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         if (thread.activeTurn !== turn || turn.completing) return;
         turn.lastActivityAt = Date.now();
         staleWake = this.#backgroundCommands(turn) === running;
+        promptedAgain = true;
+      }
+      if (turn.reporterRefusal === "pending" && !turn.stopped && response.stopReason !== "cancelled") {
+        turn.reporterRefusal = "told";
+        this.#reportPromptUsage(thread, turn, response);
+        response = providerResult(
+          yield* this.#sendPrompt(thread, turn, [{ type: "text", text: REPORTER_BUILD_GUARD_REASON }], params),
+        );
+        if (thread.activeTurn !== turn || turn.completing) return;
+        turn.lastActivityAt = Date.now();
         promptedAgain = true;
       }
       this.#reportPromptUsage(thread, turn, response);
@@ -3280,9 +3352,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#reportFailedMcpServer(thread.cwd, server.name, detail);
     const stale = thread.transport;
     if (started && stale) {
-      const transport = yield* this.#startSessionProcess(() => thread);
+      const sessionArgv = this.#sessionArgv(thread.agentId);
+      const transport = yield* this.#startSessionProcess(() => thread, sessionArgv);
       this.#openingSessionProcesses.delete(transport);
       thread.transport = transport;
+      thread.sessionArgv = sessionArgv;
       yield* stale.stop(Effect.void).pipe(Effect.ignore);
     }
     const restore = { ...thread.restore, mcpServers: thread.restore.mcpServers.filter((entry) => entry !== server) };
@@ -4707,6 +4781,24 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     const requestedPermissions = kind === "permissions" ? { [params.toolCall.kind ?? "file-system"]: true } : null;
     const filePaths = kind === "file-change" ? permissionFilePaths(toolCall, thread?.cwd) : [];
+    const repository =
+      thread && kind === "file-change"
+        ? reporterEditRefusal({ agentId: thread.agentId, cwd: thread.cwd }, thread.cwd, [
+            ...filePaths,
+            ...editInputPaths(toolCall.rawInput),
+          ])
+        : null;
+    if (repository !== null) {
+      logger.info("Marion Agent declined a Reporter's change of a project repository.", {
+        provider: this.provider,
+        repository,
+      });
+      if (turn) turn.reporterRefusal = "pending";
+      const refused = bestPermissionOption(params.options, false);
+      return refused
+        ? { outcome: { outcome: "selected", optionId: refused.optionId } }
+        : { outcome: { outcome: "cancelled" } };
+    }
     const result = yield* this.#waitForUser(
       turn,
       this.#serverRequests.call(
@@ -4920,11 +5012,13 @@ export function isDynamicToolNamespace(value: unknown): value is DynamicToolName
 interface PromptMedia {
   acceptsAudio: boolean;
   fitImage: ImageFitter | null | undefined;
+  imageTarget: ImageTarget;
   base64Bytes: number;
 }
 
 const promptBlocksEffect = Effect.fn("AcpAgentClient.promptBlocks")(function* (params: unknown, media: PromptMedia) {
   const blocks: ContentBlock[] = [];
+  const problems: string[] = [];
   let audioBase64Bytes = 0;
   let mediaBase64Bytes = 0;
   let imagesFull = false;
@@ -4947,29 +5041,31 @@ const promptBlocksEffect = Effect.fn("AcpAgentClient.promptBlocks")(function* (p
     }
     if (item.type === "localImage" && isString(item.path)) {
       const path = item.path;
-      const image = imagesFull ? null : promptImage(yield* providerCall(() => readFile(path)), path, media.fitImage);
-      if (!image || mediaBase64Bytes + image.data.length > media.base64Bytes) {
+      const leaveAsFile = () => {
         imagesFull = true;
+        problems.push(sourceText("error.attachment.imageAsFile", { name: basename(path) }));
         blocks.push({ type: "text", text: `Attached local file: ${path}` });
+      };
+      if (imagesFull) {
+        leaveAsFile();
         continue;
       }
-      mediaBase64Bytes += image.data.length;
-      blocks.push({ type: "image", data: image.data, mimeType: image.mimeType, uri: path });
+      const prepared = yield* prepareImageFile(path, media.imageTarget, media.fitImage);
+      if (prepared.kind === "problem") {
+        problems.push(prepared.message);
+        blocks.push({ type: "text", text: prepared.message });
+        continue;
+      }
+      if (mediaBase64Bytes + prepared.image.base64.length > media.base64Bytes) {
+        leaveAsFile();
+        continue;
+      }
+      mediaBase64Bytes += prepared.image.base64.length;
+      blocks.push({ type: "image", data: prepared.image.base64, mimeType: prepared.image.mimeType, uri: path });
     }
   }
-  return blocks;
+  return { blocks, problems };
 });
-
-function promptImage(
-  bytes: Buffer,
-  path: string,
-  fitImage: ImageFitter | null | undefined,
-): { data: string; mimeType: string } {
-  const fitted = fitImage && bytes.length > ACP_PROMPT_IMAGE_FIT_BYTES ? fitImage(bytes) : null;
-  const dataUrl = fitted && typeof fitted === "object" ? /^data:([^;,]+);base64,(.*)$/su.exec(fitted.dataUrl) : null;
-  if (dataUrl?.[1] && dataUrl[2]) return { mimeType: dataUrl[1], data: dataUrl[2] };
-  return { data: bytes.toString("base64"), mimeType: attachmentMimeTypeForName(path) };
-}
 
 function permissionFilePaths(toolCall: RequestPermissionRequest["toolCall"], cwd: string | undefined): string[] {
   const paths = [
@@ -4977,6 +5073,14 @@ function permissionFilePaths(toolCall: RequestPermissionRequest["toolCall"], cwd
     ...(toolCall.content ?? []).flatMap((item) => (item.type === "diff" ? [item.path] : [])),
   ];
   return [...new Set(paths.map((path) => (cwd ? resolve(cwd, path) : path)))];
+}
+
+function editInputPaths(input: unknown): string[] {
+  if (!isRecord(input)) return [];
+  return ["TargetFile", "AbsolutePath", "file_path", "filePath", "path"].flatMap((key) => {
+    const value = input[key];
+    return isString(value) && value.trim() !== "" ? [value] : [];
+  });
 }
 
 function printableInput(value: unknown): string | null {

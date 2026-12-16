@@ -1,7 +1,16 @@
+import type { AgentProviderId } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import { createMemo, createSignal } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
 import type { ServerSettingsSection } from "./ServerSettingsModal";
 import { useServers } from "./servers-context";
+
+export interface ServerSettingFocus {
+  section: ServerSettingsSection;
+  anchor: AppTextKey | null;
+  provider: AgentProviderId | null;
+  nonce: number;
+}
 
 const ServerSettings = createSimpleContext({
   name: "Server settings",
@@ -14,6 +23,8 @@ const ServerSettings = createSimpleContext({
     );
     const [serverSettingsOpen, setServerSettingsOpen] = createSignal(false);
     const [serverSettingsOpenRequest, setServerSettingsOpenRequest] = createSignal(0);
+    const [serverSettingFocus, setServerSettingFocus] = createSignal<ServerSettingFocus | null>(null);
+    let serverSettingFocusNonce = 0;
     let serverSettingsRestoreTarget: HTMLElement | null = null;
 
     const serverSettingsTarget = createMemo(() => servers().find((server) => server.id === serverSettingsTargetId()));
@@ -30,6 +41,15 @@ const ServerSettings = createSimpleContext({
       setServerSettingsOpenRequest((count) => count + 1);
     }
 
+    function openServerSettingRow(
+      serverId: string,
+      trigger: HTMLElement | null,
+      focus: Omit<ServerSettingFocus, "nonce">,
+    ): void {
+      setServerSettingFocus({ ...focus, nonce: ++serverSettingFocusNonce });
+      openServerSettings(serverId, trigger, focus.section);
+    }
+
     return {
       serverSettingsTarget,
       serverSettingsSection,
@@ -40,6 +60,8 @@ const ServerSettings = createSimpleContext({
       serverSettingsOpenRequest,
       serverSettingsRestoreTarget: () => serverSettingsRestoreTarget,
       openServerSettings,
+      openServerSettingRow,
+      serverSettingFocus,
       serverSettingsTargetId,
     };
   },

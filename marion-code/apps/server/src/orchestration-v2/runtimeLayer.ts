@@ -56,6 +56,7 @@ import * as RunExecutionService from "./RunExecutionService.ts";
 import * as RunFinalizationService from "./RunFinalizationService.ts";
 import * as ResourceCleanupService from "./ResourceCleanupService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
+import * as ThreadHostLaunchOptions from "./ThreadHostLaunchOptions.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
@@ -298,8 +299,10 @@ const layerObservedAgentSessionsProvided = ObservedAgentSessions.layer.pipe(
       layerProjectService,
       layerOrchestratorProvided,
       layerEventSink,
+      ProjectionStore.layer,
       IdAllocator.layer,
       ThreadCommandExecutor.layer,
+      GitVcsDriver.layer,
     ),
   ),
 );
@@ -499,5 +502,6 @@ export const layerProduction = Layer.mergeAll(
   Layer.provide(ResourceCleanupService.layer.pipe(Layer.provide(layerScheduledTaskProvided))),
   Layer.provideMerge(layerProjectService),
   Layer.provide(Scheduler.layer),
+  Layer.provideMerge(ThreadHostLaunchOptions.layer),
   Layer.provideMerge(layerEventInfrastructure),
 );

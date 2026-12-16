@@ -38,6 +38,7 @@
 @import "@marion/ui/styles/provider-code-login.css";
 @import "@marion/ui/styles/scroll-edges.css";
 @import "@marion/ui/features/conversation/conversation.css";
+@import "@marion/ui/features/missions/missions.css";
 @import "@marion/ui/features/hands-off/hands-off.css";
 @import "./features/conversation/composer-extras.css";
 @import "@marion/ui/features/channels/channel-avatar.css";
@@ -64,6 +65,7 @@
 @import "@marion/ui/features/transfer/instance-transfer.css";
 @import "@marion/ui/features/settings/settings-modal.css";
 @import "./features/settings/settings-modal.css";
+@import "./features/settings/phone-access.css";
 @import "@marion/ui/features/window/page-header.css";
 @import "@marion/ui/features/window/page-rail.css";
 @import "./features/window/window.css";
@@ -132,8 +134,6 @@
   --text-swap-ease: ease-in-out;
   --modal-open-dur: 250ms;
   --modal-close-dur: 150ms;
-  --modal-scale: 0.96;
-  --modal-scale-close: 0.96;
   --modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --page-slide-dur: 250ms;
   --page-fade-dur: 250ms;

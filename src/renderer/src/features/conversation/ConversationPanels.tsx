@@ -78,6 +78,7 @@ import { useLayout } from "../../layout";
 import { BuilderModelsPane } from "../settings/BuilderModelsPane";
 import { agentRuntimeDefaultsView, createModelDefaults } from "../settings/model-defaults-view";
 import { agentFolderCalls, agentInstructionsCalls } from "./agent-folders-port";
+import { appDefaultModels } from "./app-default-models";
 import { conversationPort } from "./conversation-port";
 import { conversationOwnerId } from "./stores/composer-store";
 
@@ -270,7 +271,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     const defaults = modelDefaults();
     const agent = props.agent;
     if (!defaults || !agent) return undefined;
-    return agentRuntimeDefaultsView(agent, defaults, props.modelOptions, t);
+    const view = agentRuntimeDefaultsView(agent, defaults, props.modelOptions, t);
+    return view && { ...view, defaultModels: appDefaultModels(defaults) };
   };
   const sidePanelToggle = useSidePanelToggle();
   const chatAgentKey = () => {
@@ -712,6 +714,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               automationEditable={props.server !== undefined}
               busyMessageModeEditable={props.server !== undefined}
               busyMessageDefaultIsHost={false}
+              roleModeEditable={props.server !== undefined}
               newChatEditable={props.server !== undefined}
               quickAcknowledgementEditable={props.server !== undefined}
               builtinMemoryEditable={props.server !== undefined}

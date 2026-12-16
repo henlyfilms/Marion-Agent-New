@@ -277,7 +277,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: m(msg("Failed to un-settle thread")),
+          title: m(msg("Could not reopen the thread")),
           description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
         }),
       );
@@ -691,11 +691,11 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       icon={<CheckCircle2Icon />}
       label={
         settledAt
-          ? gt`Settled ${{ time: formatRelativeTimeLabel(settledAt, undefined, messages) }}`
-          : gt({ context: "thread status" })`Settled`
+          ? gt`Done ${{ time: formatRelativeTimeLabel(settledAt, undefined, messages) }}`
+          : gt({ context: "thread status" })`Done`
       }
       clockMinute={nowMinute}
-      actionLabel={isUnsettling ? gt`Un-settling...` : gt`Un-settle`}
+      actionLabel={isUnsettling ? gt`Reopening...` : gt`Reopen`}
       actionDisabled={!canTriageThread || isUnsettling}
       onAction={() => void handleUnsettleActiveThreadStable()}
     />
@@ -731,7 +731,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       }
       if (settleAndAdvance(activeThreadRef)) return;
       void settleThread(activeThreadRef).then(
-        toastThreadActionFailure(m(msg("Failed to settle thread"))),
+        toastThreadActionFailure(m(msg("Could not mark the thread as done"))),
       );
     },
     "thread.pin": ({ event }) => {

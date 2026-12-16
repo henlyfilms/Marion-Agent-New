@@ -30,6 +30,10 @@ export function parseUndoLearningInput(value: unknown): UndoLearningInput {
     onlyKeys(value, ["revisionId"], "The learning undo is invalid.");
     return { revisionId: requireString(value.revisionId, "revisionId") };
   }
+  if ("instructionSplitAgentId" in value) {
+    onlyKeys(value, ["instructionSplitAgentId"], "The learning undo is invalid.");
+    return { instructionSplitAgentId: requireString(value.instructionSplitAgentId, "instructionSplitAgentId") };
+  }
   onlyKeys(value, ["batchId"], "The learning undo is invalid.");
   return { batchId: requireString(value.batchId, "batchId") };
 }

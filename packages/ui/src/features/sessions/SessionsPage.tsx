@@ -28,6 +28,7 @@ import { createMemo, createSignal, createUniqueId, For, Match, Show, Switch } fr
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { formatChatTimestamp } from "../conversation/chat-timestamp";
 import { createClock } from "../conversation/Subagents";
 import { shortModelLabel } from "../conversation/short-model-label";
 import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
@@ -107,12 +108,15 @@ const LOGO_PROVIDERS = [
   "opencode",
   "antigravity",
   "cline",
+  "ollama",
 ] as const satisfies readonly ProviderLogoVariant[];
 
 const BUILDER_LABEL: Partial<Record<AgentProviderId, AppTextKey>> = {
   claude: "chat.workRun.provider.claude",
   codex: "chat.workRun.provider.codex",
-  antigravity: "chat.workRun.provider.gemini",
+  antigravity: "chat.workRun.provider.antigravity",
+  opencode: "chat.workRun.provider.opencode",
+  ollama: "chat.workRun.provider.ollama",
 };
 
 const MINUTE = 60_000;
@@ -317,7 +321,10 @@ function SessionRowItem(props: {
   const live = () => isLiveSession(props.row.status);
   const running = () => props.row.status === "running";
   const title = () =>
-    props.row.title ?? (props.row.kind === "reporter" && props.row.taskId === null ? t("app.sessions.mainChat") : "");
+    props.row.title ??
+    (props.row.kind === "reporter" && props.row.taskId === null
+      ? t("app.sessions.mainChatStarted", { time: formatChatTimestamp(new Date(props.row.startedAt), format, t) })
+      : "");
   const model = () => (props.row.model ? shortModelLabel(props.row.provider, props.row.model) : null);
   const meta = () =>
     [

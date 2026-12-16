@@ -86,7 +86,12 @@ async function skillLibrary() {
   await mkdir(join(workspace, "drafts", SLUG), { recursive: true });
   await writeFile(join(workspace, "drafts", SLUG, "SKILL.md"), V1);
   const agents = [agent("caller", workspace)];
-  const library = new LocalSkillLibrary(join(base, "library"), () => agents);
+  const revised: string[] = [];
+  const library = new LocalSkillLibrary(
+    join(base, "library"),
+    () => agents,
+    (skillId) => revised.push(skillId),
+  );
   const tools = localSkillTools(
     new SkillMarketplaceService(
       () => agents,
@@ -102,7 +107,7 @@ async function skillLibrary() {
   if (!skill) throw new Error("The library has no skill.");
   const { id } = skill;
   const installedText = () => readFile(join(workspace, ".agents", "skills", SLUG, "SKILL.md"), "utf8");
-  return { library, run, id, installedText };
+  return { library, run, id, installedText, revised };
 }
 
 const failure = (exit: Exit.Exit<unknown, unknown>) =>
@@ -110,7 +115,8 @@ const failure = (exit: Exit.Exit<unknown, unknown>) =>
 
 describe("patch_skill on the local skill library", () => {
   it("patches SKILL.md in place, bumps the revision and installs it for the caller", async () => {
-    const { library, run, id, installedText } = await skillLibrary();
+    const { library, run, id, installedText, revised } = await skillLibrary();
+    expect(revised).toEqual([]);
     const patched = await run("patch_skill", {
       skillId: id,
       expectedRevision: 1,
@@ -118,6 +124,7 @@ describe("patch_skill on the local skill library", () => {
       replace: "2. Write three bullets, no summary.",
     });
     expect(Exit.isSuccess(patched) && patched.value).toMatchObject({ version: 2, previousRevision: 1 });
+    expect(revised).toEqual([id]);
     expect((await Effect.runPromise(library.get(id))).instructions).toContain("2. Write three bullets, no summary.");
     expect((await Effect.runPromise(library.get(id, 1))).instructions).toContain("2. Write a long summary.");
     expect(await installedText()).toContain("2. Write three bullets, no summary.");

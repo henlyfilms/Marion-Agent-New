@@ -1,4 +1,4 @@
-import { type AnalyticsTotals, analyticsTokens, type HostAnalytics } from "@marion/contracts/ipc";
+import { type AnalyticsTotals, analyticsTokens, type HostAnalytics, modelLabelOrId } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import { Button, SlidingTabs } from "@marion/ui";
 import { createMemo, createStore, For, onSettled, Show } from "solid-js";
@@ -90,6 +90,7 @@ export function AgentUsageReport(props: {
   result: HostAnalytics;
   metric: UsageMetric;
   agentLabel: (agentId: string) => UsageAgentLabel;
+  modelName?: ((provider: string, model: string) => string) | undefined;
   onReady: () => void;
 }) {
   const text = useText();
@@ -126,12 +127,17 @@ export function AgentUsageReport(props: {
       ? t("usage.unavailable")
       : format.percent(total ? amount / total : 0, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   };
+  let breakdownHeader: HTMLDivElement | undefined;
   let dailyTable: HTMLTableElement | undefined;
-  function showDailyData() {
+  let modelTable: HTMLTableElement | undefined;
+  function showBreakdown(kind: "day" | "model") {
     setState((draft) => {
-      draft.breakdown = "day";
+      draft.breakdown = kind;
     });
-    queueMicrotask(() => dailyTable?.focus());
+    queueMicrotask(() => {
+      breakdownHeader?.scrollIntoView({ block: "start", behavior: "smooth" });
+      (kind === "day" ? dailyTable : modelTable)?.focus({ preventScroll: true });
+    });
   }
   return (
     <>
@@ -157,8 +163,8 @@ export function AgentUsageReport(props: {
             <div class="agent-usage-providers">
               <For each={providers()}>
                 {(provider) => (
-                  <div class="agent-usage-provider">
-                    <div class="agent-usage-provider-heading">
+                  <Button variant="ghost" class="agent-usage-provider" onClick={() => showBreakdown("model")}>
+                    <span class="agent-usage-provider-heading">
                       <span>
                         <span
                           class="agent-usage-series-dot"
@@ -171,8 +177,8 @@ export function AgentUsageReport(props: {
                       <strong>
                         <Amount value={cost() ? provider.cost : provider.tokens} cost={cost()} />
                       </strong>
-                    </div>
-                    <p>
+                    </span>
+                    <span class="agent-usage-provider-detail">
                       <Show when={!cost() || provider.cost !== null}>
                         {cost()
                           ? t("usage.provider.shareOfCost", { share: share(provider.cost) })
@@ -180,10 +186,10 @@ export function AgentUsageReport(props: {
                         ·{" "}
                       </Show>
                       {cost()
-                        ? t("usage.tokensAmount", { tokens: usageCompact(provider.tokens, text) })
+                        ? t("usage.tokensNoCache", { tokens: usageCompact(provider.tokens, text) })
                         : usageCost(provider.cost, text)}
-                    </p>
-                  </div>
+                    </span>
+                  </Button>
                 )}
               </For>
             </div>
@@ -191,7 +197,7 @@ export function AgentUsageReport(props: {
           <section class="agent-usage-trend" aria-label={t(TREND_TITLES[props.metric][bucket()])}>
             <div class="agent-usage-section-header">
               <h3>{t(TREND_TITLES[props.metric][bucket()])}</h3>
-              <Button variant="ghost" size="xs" onClick={showDailyData}>
+              <Button variant="ghost" size="xs" onClick={() => showBreakdown("day")}>
                 {t("usage.viewDailyData")}
               </Button>
             </div>
@@ -239,7 +245,7 @@ export function AgentUsageReport(props: {
             })
           }
         >
-          <div class="agent-usage-section-header">
+          <div ref={breakdownHeader} class="agent-usage-section-header agent-usage-breakdown-header">
             <h3>{t("usage.breakdown.title")}</h3>
             <SlidingTabs.List aria-label={t("usage.breakdown.label")}>
               <SlidingTabs.Trigger value="model">{t("usage.breakdown.model")}</SlidingTabs.Trigger>
@@ -253,7 +259,7 @@ export function AgentUsageReport(props: {
           <SlidingTabs.ContentSlot class="agent-usage-breakdown">
             <SlidingTabs.Content value="model">
               <ScrollEdges axis="x" viewClass="agent-usage-table" label={t("usage.breakdown.byModel")}>
-                <table>
+                <table ref={modelTable} tabindex={-1}>
                   <caption class="sr-only">{t("usage.breakdown.byModel")}</caption>
                   <thead>
                     <BreakdownColumns label={t("usage.breakdown.model")} />
@@ -265,8 +271,10 @@ export function AgentUsageReport(props: {
                           <th scope="row">
                             <span class="agent-usage-model-name">
                               <UsageProviderMark provider={model.provider} />
-                              <span>
-                                {model.model || t("usage.unknownModel")}
+                              <span title={model.model || undefined}>
+                                {model.model
+                                  ? (props.modelName?.(model.provider, model.model) ?? modelLabelOrId(model.model))
+                                  : t("usage.unknownModel")}
                                 <span class="sr-only">{usageProviderName(model.provider)}</span>
                               </span>
                             </span>

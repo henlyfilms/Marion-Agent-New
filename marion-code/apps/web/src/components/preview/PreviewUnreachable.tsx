@@ -101,12 +101,9 @@ export function PreviewUnreachable({ url, code, description, onReload, move }: P
                 <T>Checking the proxy and the firewall</T>
               </li>
             </ul>
+            <p className="mt-3 font-mono text-xs text-muted-foreground/70">{errorLabel}</p>
           </div>
         ) : null}
-
-        <div className="mt-8 text-xs uppercase tracking-wide text-muted-foreground/70">
-          {errorLabel}
-        </div>
 
         <div className="mt-auto flex items-center gap-2 pt-8">
           <Button

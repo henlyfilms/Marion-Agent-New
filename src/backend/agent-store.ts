@@ -35,6 +35,7 @@ import {
   type AgentPendingRuntime,
   type AgentProviderId,
   type AgentReasoningEffort,
+  type AgentRoleMode,
   type AgentSessionSettingOverrides,
   type AgentSummary,
   type AgentUsageLimitReturn,
@@ -47,6 +48,7 @@ import {
   type CreateAgentInput,
   DEFAULT_AGENT_ACCESS,
   DEFAULT_AGENT_DEFAULTS,
+  DEFAULT_AGENT_ROLE_MODE,
   DEFAULT_MODEL_DEFAULTS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   type DuplicateAgentResult,
@@ -56,9 +58,12 @@ import {
   isAgentAccess,
   isAgentAdditionalFolders,
   isAgentBackupModels,
+  isAgentCompaction,
+  isAgentFailoverPolicy,
   isAgentModel,
   isAgentModelChoice,
   isAgentPendingRuntime,
+  isAgentRoleMode,
   isAgentSessionSettingOverrides,
   isAgentSessionSettingResets,
   isAgentTaskLimit,
@@ -84,7 +89,9 @@ import { isGeneratedAgentId, isUuidV4, legacyAgentId } from "@marion/contracts/v
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect, Result, Semaphore, Stream } from "effect";
+import { newAgentFailoverPolicy } from "./agent/failover-policy";
 import { ProfileCreationRecovery } from "./agent/profile-creation-recovery";
+import { classifiedAgentRoleMode } from "./agent-role-mode-default";
 import { isEmptyStoredFile, isHeldTargetError, parseStoredJson, writeFileAtomically } from "./atomic-json-file";
 import { automationRoot } from "./automation-command";
 import type { AgentModelChange } from "./database/agent-roster";
@@ -93,12 +100,13 @@ import { isPathInside } from "./path-containment";
 import { isRecord } from "./protocol";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 
-type StoredAgent = AgentSummary & { access: AgentAccess; computerUse: boolean };
-type PersistedStoredAgent = Omit<StoredAgent, "avatarUrl" | "provider" | "access" | "computerUse"> & {
+type StoredAgent = AgentSummary & { access: AgentAccess; computerUse: boolean; roleMode: AgentRoleMode };
+type PersistedStoredAgent = Omit<StoredAgent, "avatarUrl" | "provider" | "access" | "computerUse" | "roleMode"> & {
   avatarUrl?: string | null;
   provider?: AgentProviderId;
   access?: AgentAccess;
   computerUse?: boolean;
+  roleMode?: AgentRoleMode;
   additionalFolders?: string[];
   excludedFolders?: string[];
   allowAutomation?: boolean;
@@ -367,12 +375,16 @@ export class AgentStore {
       if (!isAvatarSeed(input.avatarSeed)) throw new Error("Invalid avatar seed.");
       if (input.avatarHue !== null && !isAvatarHue(input.avatarHue)) throw new Error("Invalid avatar hue.");
       if (input.avatarColor != null && !isAvatarColor(input.avatarColor)) throw new Error("Invalid avatar color.");
+      if (input.roleMode !== undefined && !isAgentRoleMode(input.roleMode)) throw new Error("Invalid role mode.");
       const record = this.#createRecord(`agent-${randomUUID()}`, name, "", description);
       record.avatarSeed = input.avatarSeed;
       record.avatarShape = input.avatarShape ?? agentAvatarShapeForId(input.avatarSeed);
       record.avatarStemColor = DEFAULT_AGENT_AVATAR_STEM_COLOR;
       record.avatarHue = input.avatarHue;
       applyAvatarColor(record, input.avatarHue, input.avatarColor);
+      if (input.roleMode !== undefined) record.roleMode = input.roleMode;
+      const failoverPolicy = newAgentFailoverPolicy(input.roleMode);
+      if (failoverPolicy) record.failoverPolicy = failoverPolicy;
       if (profileOperationId) yield* this.#profileCreationRecovery.begin(record.id, profileOperationId);
       yield* storedIO(() => mkdir(record.workspacePath, { recursive: true, mode: 0o700 }));
       this.#state.agents.unshift(record);
@@ -438,6 +450,9 @@ export class AgentStore {
       if (source.memory === false) record.memory = false;
       if (source.busyMessageMode) record.busyMessageMode = source.busyMessageMode;
       if (source.builderLocation === "cloud") record.builderLocation = "cloud";
+      record.roleMode = source.roleMode;
+      if (source.compaction) record.compaction = structuredClone(source.compaction);
+      if (source.failoverPolicy) record.failoverPolicy = source.failoverPolicy;
       if (source.privateChat === true) record.privateChat = true;
       if (source.taskLimit !== undefined) record.taskLimit = source.taskLimit;
       if (source.backupModels) record.backupModels = structuredClone(source.backupModels);
@@ -845,6 +860,19 @@ export class AgentStore {
         if (input.builderLocation === "cloud") next.builderLocation = "cloud";
         else delete next.builderLocation;
       }
+      if (input.roleMode !== undefined) {
+        if (!isAgentRoleMode(input.roleMode)) throw new Error("Invalid role mode.");
+        next.roleMode = input.roleMode;
+      }
+      if (input.compaction === null) delete next.compaction;
+      else if (input.compaction !== undefined) {
+        if (!isAgentCompaction(input.compaction)) throw new Error("Invalid compaction setting.");
+        next.compaction = input.compaction;
+      }
+      if (input.failoverPolicy !== undefined) {
+        if (!isAgentFailoverPolicy(input.failoverPolicy)) throw new Error("Invalid failover policy.");
+        next.failoverPolicy = input.failoverPolicy;
+      }
       if (input.privateChat !== undefined) {
         if (!isBoolean(input.privateChat)) throw new Error("Invalid private chat value.");
         if (input.privateChat) next.privateChat = true;
@@ -921,7 +949,6 @@ export class AgentStore {
       ) {
         delete next.pinnedAccountId;
       }
-      next.updatedAt = new Date().toISOString();
       const previous = { ...agent };
       const modelChanged =
         next.provider !== agent.provider ||
@@ -941,6 +968,8 @@ export class AgentStore {
       if (next.builderLocation === undefined) delete agent.builderLocation;
       if (next.privateChat === undefined) delete agent.privateChat;
       if (next.taskLimit === undefined) delete agent.taskLimit;
+      if (next.compaction === undefined) delete agent.compaction;
+      if (next.failoverPolicy === undefined) delete agent.failoverPolicy;
       if (next.providerAccountId === undefined) delete agent.providerAccountId;
       if (next.backupModels === undefined) delete agent.backupModels;
       if (next.additionalFolders === undefined) delete agent.additionalFolders;
@@ -972,6 +1001,8 @@ export class AgentStore {
         if (previous.builderLocation === undefined) delete agent.builderLocation;
         if (previous.privateChat === undefined) delete agent.privateChat;
         if (previous.taskLimit === undefined) delete agent.taskLimit;
+        if (previous.compaction === undefined) delete agent.compaction;
+        if (previous.failoverPolicy === undefined) delete agent.failoverPolicy;
         if (previous.providerAccountId === undefined) delete agent.providerAccountId;
         if (previous.backupModels === undefined) delete agent.backupModels;
         if (previous.additionalFolders === undefined) delete agent.additionalFolders;
@@ -1025,7 +1056,6 @@ export class AgentStore {
   setMarketplaceSource(agentId: string, source: NonNullable<AgentSummary["marketplaceSource"]>): AgentSummary {
     const agent = this.#requireAgent(agentId);
     agent.marketplaceSource = structuredClone(source);
-    agent.updatedAt = new Date().toISOString();
     this.#persist("agent.marketplace-source-updated");
     return { ...agent, marketplaceSource: structuredClone(source) };
   }
@@ -1043,15 +1073,12 @@ export class AgentStore {
       const agent = this.#requireAgent(agentId);
       const previous = this.resolveAvatar(agentId);
       const previousAvatarUrl = agent.avatarUrl;
-      const previousUpdatedAt = agent.updatedAt;
       if (image === null) {
         agent.avatarUrl = null;
-        agent.updatedAt = new Date().toISOString();
         try {
           this.#persist("agent.avatar-removed");
         } catch (error) {
           agent.avatarUrl = previousAvatarUrl;
-          agent.updatedAt = previousUpdatedAt;
           throw error;
         }
         if (previous) yield* storedIO(() => rm(previous.path, { force: true }).catch(() => undefined));
@@ -1069,12 +1096,10 @@ export class AgentStore {
         Effect.mapError(({ cause }) => new StoredStateFailure({ cause })),
       );
       agent.avatarUrl = agentAvatarUrl(agent.id, version, image.mimeType);
-      agent.updatedAt = new Date().toISOString();
       try {
         this.#persist("agent.avatar-updated");
       } catch (error) {
         agent.avatarUrl = previousAvatarUrl;
-        agent.updatedAt = previousUpdatedAt;
         yield* storedIO(() => rm(target, { force: true }));
         throw error;
       }
@@ -1587,15 +1612,13 @@ export class AgentStore {
               if (!isRecord(parsed) || !isBoolean(parsed.examplesInitialized) || !Array.isArray(stored)) {
                 throw new Error(sourceText("error.agent.stateCorrupt"));
               }
-              if (stored.some((agent) => isRecord(agent) && "role" in agent)) {
-                throw new Error(sourceText("error.agent.oldRoleField"));
-              }
+              const profiles = stored.map((profile) => (isRecord(profile) ? withoutLegacyRoleKey(profile) : profile));
 
               let agents: StoredAgent[];
-              if (parsed.version === 1 && stored.every(isLegacyStoredAgent)) {
-                agents = stored.map(migrateLegacyAgent);
-              } else if (parsed.version === 2 && stored.every(isStoredAgent)) {
-                agents = stored.map(normalizeStoredAgent);
+              if (parsed.version === 1 && profiles.every(isLegacyStoredAgent)) {
+                agents = profiles.map(migrateLegacyAgent);
+              } else if (parsed.version === 2 && profiles.every(isStoredAgent)) {
+                agents = profiles.map(normalizeStoredAgent);
               } else {
                 throw new Error(sourceText("error.agent.stateCorrupt"));
               }
@@ -1702,6 +1725,7 @@ export class AgentStore {
       avatarShape: agentAvatarShapeForId(id),
       avatarGlow: true,
       avatarUrl: null,
+      roleMode: DEFAULT_AGENT_ROLE_MODE,
     };
   }
 
@@ -2003,6 +2027,9 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.ultrafast === undefined || isBoolean(record.ultrafast)) &&
     (record.busyMessageMode === undefined || isBusyMessageMode(record.busyMessageMode)) &&
     (record.builderLocation === undefined || record.builderLocation === "cloud") &&
+    (record.roleMode === undefined || isAgentRoleMode(record.roleMode)) &&
+    (record.compaction === undefined || isAgentCompaction(record.compaction)) &&
+    (record.failoverPolicy === undefined || isAgentFailoverPolicy(record.failoverPolicy)) &&
     (record.privateChat === undefined || record.privateChat === true) &&
     (record.taskLimit === undefined || isAgentTaskLimit(record.taskLimit)) &&
     (record.providerAccountId === undefined || isProviderAccountId(record.providerAccountId)) &&
@@ -2091,6 +2118,16 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     value.ultrafast === undefined || isBoolean(value.ultrafast) ? value.ultrafast : reset("ultrafast", undefined);
   const builderLocation = value.builderLocation === "cloud" ? ("cloud" as const) : undefined;
   if (value.builderLocation !== undefined && builderLocation === undefined) reset("builderLocation", undefined);
+  const roleMode =
+    value.roleMode === undefined || isAgentRoleMode(value.roleMode) ? value.roleMode : reset("roleMode", undefined);
+  const compaction =
+    value.compaction === undefined || isAgentCompaction(value.compaction)
+      ? value.compaction
+      : reset("compaction", undefined);
+  const failoverPolicy =
+    value.failoverPolicy === undefined || isAgentFailoverPolicy(value.failoverPolicy)
+      ? value.failoverPolicy
+      : reset("failoverPolicy", undefined);
   const privateChat = value.privateChat === true ? true : undefined;
   if (value.privateChat !== undefined && privateChat === undefined) reset("privateChat", undefined);
   const busyMessageMode =
@@ -2209,6 +2246,9 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     ...(ultrafast && fastMode ? { ultrafast } : {}),
     ...(busyMessageMode === undefined ? {} : { busyMessageMode }),
     ...(builderLocation === undefined ? {} : { builderLocation }),
+    ...(roleMode === undefined ? {} : { roleMode }),
+    ...(compaction === undefined ? {} : { compaction }),
+    ...(failoverPolicy === undefined ? {} : { failoverPolicy }),
     ...(privateChat === undefined ? {} : { privateChat }),
     ...(taskLimit === undefined ? {} : { taskLimit }),
     ...(providerAccountId === undefined ? {} : { providerAccountId }),
@@ -2243,6 +2283,11 @@ function isMarketplaceSource(value: unknown): boolean {
     Array.isArray(value.routineIds) &&
     value.routineIds.every(isString)
   );
+}
+
+function withoutLegacyRoleKey(stored: DynamicRecord): DynamicRecord {
+  const { role, ...profile } = stored;
+  return isString(role) && !isString(profile.title) ? { ...profile, title: role } : profile;
 }
 
 function isLegacyStoredAgent(value: unknown): value is LegacyStoredAgent {
@@ -2290,6 +2335,7 @@ function migrateLegacyAgent(agent: LegacyStoredAgent): StoredAgent {
     avatarSeed: agent.id,
     avatarHue: null,
     avatarUrl: null,
+    roleMode: classifiedAgentRoleMode(agent),
   };
 }
 
@@ -2313,6 +2359,7 @@ function normalizeStoredAgent(agent: PersistedStoredAgent): StoredAgent {
     provider: agent.provider ?? providerForLegacyModel(agent.model),
     access: agent.access ?? DEFAULT_AGENT_ACCESS,
     computerUse: agent.computerUse ?? true,
+    roleMode: agent.roleMode ?? classifiedAgentRoleMode(agent),
     avatarUrl: isString(agent.avatarUrl) && parseAgentAvatarUrl(agent.avatarUrl, agent.id) ? agent.avatarUrl : null,
     ...(agent.marketplaceSource === undefined
       ? {}

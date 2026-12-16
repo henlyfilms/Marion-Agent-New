@@ -9,20 +9,24 @@ import {
   type UniversalMemoryEdit,
 } from "@marion/contracts/ipc";
 import { type DynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
+import { createMarionLogger } from "@marion/logging";
 import { Effect } from "effect";
-import { isLessonText, type KnownItem, lessonText } from "./learning-rules";
+import { isLessonText, type KnownItem, lessonText, type MemoryPlacement } from "./learning-rules";
 import { LearningApplyFailed, type LearningEntityChange, type LearningTargets } from "./learning-service";
 import type { StoredProposal, StoredRevision } from "./learning-store";
 
-export interface LearningMemoryHost {
+const logger = createMarionLogger("learning");
+
+interface LearningMemoryHost {
   agentIds(): readonly string[];
   list(agentId: string): readonly AgentMemory[];
-  create(agentId: string, text: string): AgentMemory;
-  update(agentId: string, memoryId: string, text: string): AgentMemory;
+  inclusion(agentId: string, memoryId: string): MemoryPlacement["inclusion"];
+  create(agentId: string, text: string, placement: MemoryPlacement): AgentMemory;
+  update(agentId: string, memoryId: string, text: string, placement: MemoryPlacement): AgentMemory;
   delete(agentId: string, memoryId: string): void;
 }
 
-export interface LearningUniversalHost {
+interface LearningUniversalHost {
   memories(): UniversalMemory[];
   change(change: UniversalMemoryChange): Effect.Effect<UniversalMemoryEdit, unknown>;
 }
@@ -67,6 +71,30 @@ function refused(reason: LearningApplyFailed["reason"]): LearningApplyFailed {
   return new LearningApplyFailed({ reason });
 }
 
+function placementOf(proposal: Pick<StoredProposal, "inclusion" | "site">): MemoryPlacement {
+  return {
+    ...(proposal.inclusion === undefined ? {} : { inclusion: proposal.inclusion }),
+    ...(proposal.site === undefined ? {} : { site: proposal.site }),
+  };
+}
+
+function memoryRecord(memory: AgentMemory, agentId: string, inclusion: MemoryPlacement["inclusion"]): DynamicRecord {
+  return {
+    text: memory.text,
+    agentId,
+    ...(memory.site ? { site: memory.site } : {}),
+    ...(inclusion ? { inclusion } : {}),
+  };
+}
+
+function recordPlacement(record: DynamicRecord | null): MemoryPlacement {
+  const inclusion = record?.inclusion;
+  return {
+    site: record && isString(record.site) ? record.site : null,
+    ...(inclusion === "essential" || inclusion === "searchable" ? { inclusion } : {}),
+  };
+}
+
 function storedText(proposal: Pick<StoredProposal, "target" | "text">): string {
   return proposal.target === "lesson" ? lessonText(proposal.text) : proposal.text.trim();
 }
@@ -75,7 +103,7 @@ export function skillProposalText(name: string, lesson: string): string {
   return `${name.trim()}\n${lesson.trim()}`;
 }
 
-export function skillProposalParts(text: string): { name: string; lesson: string } {
+function skillProposalParts(text: string): { name: string; lesson: string } {
   const [first = "", ...rest] = text.split("\n");
   return { name: first.trim(), lesson: rest.join("\n").trim() || first.trim() };
 }
@@ -108,28 +136,40 @@ function textField(record: DynamicRecord | null): string | null {
 export function learningTargets(options: LearningTargetsOptions): LearningTargets {
   const { memories, universal, skills } = options;
 
-  const agentMemoryAdd = (agentId: string, text: string): LearningEntityChange => {
+  const agentMemoryAdd = (agentId: string, text: string, placement: MemoryPlacement): LearningEntityChange => {
     if (text.length > INPUT_LIMITS.agentMemoryText) throw refused("too-long");
-    const memory = memories.create(agentId, text);
-    return { entityKind: "agent-memory", entityId: memory.id, before: null, after: { text: memory.text, agentId } };
+    const memory = memories.create(agentId, text, placement);
+    return {
+      entityKind: "agent-memory",
+      entityId: memory.id,
+      before: null,
+      after: memoryRecord(memory, agentId, memories.inclusion(agentId, memory.id)),
+    };
   };
-  const agentMemoryUpdate = (agentId: string, memoryId: string, text: string): LearningEntityChange => {
+  const agentMemoryUpdate = (
+    agentId: string,
+    memoryId: string,
+    text: string,
+    placement: MemoryPlacement,
+  ): LearningEntityChange => {
     if (text.length > INPUT_LIMITS.agentMemoryText) throw refused("too-long");
     const current = memories.list(agentId).find((memory) => memory.id === memoryId);
     if (!current) throw refused("missing");
-    const memory = memories.update(agentId, memoryId, text);
+    const before = memoryRecord(current, agentId, memories.inclusion(agentId, memoryId));
+    const memory = memories.update(agentId, memoryId, text, placement);
     return {
       entityKind: "agent-memory",
       entityId: memoryId,
-      before: { text: current.text, agentId },
-      after: { text: memory.text, agentId },
+      before,
+      after: memoryRecord(memory, agentId, memories.inclusion(agentId, memoryId)),
     };
   };
   const agentMemoryDelete = (agentId: string, memoryId: string): LearningEntityChange => {
     const current = memories.list(agentId).find((memory) => memory.id === memoryId);
     if (!current) throw refused("missing");
+    const before = memoryRecord(current, agentId, memories.inclusion(agentId, memoryId));
     memories.delete(agentId, memoryId);
-    return { entityKind: "agent-memory", entityId: memoryId, before: { text: current.text, agentId }, after: null };
+    return { entityKind: "agent-memory", entityId: memoryId, before, after: null };
   };
 
   const universalEdit = Effect.fn("LearningTargets.universal")(function* (change: UniversalMemoryChange) {
@@ -183,7 +223,10 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
       if (agentId === null) {
         if (text.length > UNIVERSAL_MEMORY_TEXT_LIMIT) return yield* refused("too-long");
         changes.push(yield* universalEdit({ action: "add", text }));
-      } else changes.push(yield* Effect.try({ try: () => agentMemoryAdd(agentId, text), catch: asApplyFailure }));
+      } else
+        changes.push(
+          yield* Effect.try({ try: () => agentMemoryAdd(agentId, text, placementOf(proposal)), catch: asApplyFailure }),
+        );
       if (proposal.operation === "promote")
         for (const id of proposal.relatedIds) {
           const item = yield* Effect.try({ try: () => memoryOwner(known, id), catch: asApplyFailure });
@@ -203,7 +246,10 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
       if (agentId === null) changes.push(yield* universalEdit({ action: "update", id: targetId, text }));
       else
         changes.push(
-          yield* Effect.try({ try: () => agentMemoryUpdate(agentId, targetId, text), catch: asApplyFailure }),
+          yield* Effect.try({
+            try: () => agentMemoryUpdate(agentId, targetId, text, placementOf(proposal)),
+            catch: asApplyFailure,
+          }),
         );
       if (proposal.operation === "merge")
         for (const id of proposal.relatedIds) {
@@ -286,6 +332,18 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
       return universalEdit({ action: "add", text: item.text });
     },
     restore: (revision) => restore(revision),
+    skill: (skillId) =>
+      skills
+        ? skills.read(skillId).pipe(
+            Effect.map((snapshot) => ({ description: snapshot.description, instructions: snapshot.instructions })),
+            Effect.catchCause((cause) =>
+              Effect.sync(() => {
+                logger.warn("Could not read a skill for Learning.", { error: cause });
+                return null;
+              }),
+            ),
+          )
+        : Effect.succeed(null),
   };
 
   function restore(revision: StoredRevision): Effect.Effect<void, LearningApplyFailed> {
@@ -295,7 +353,9 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
     if (revision.entityKind === "universal-memory") {
       if (!universal) return Effect.fail(refused("missing"));
       const beforeText = textField(before);
-      const exists = universal.memories().some((memory) => memory.id === revision.entityId);
+      const current = universal.memories().find((memory) => memory.id === revision.entityId);
+      const exists = current !== undefined;
+      if (changedSince(textField(after), current?.text, beforeText)) return Effect.fail(refused("conflict"));
       if (beforeText === null)
         return exists ? universalEdit({ action: "delete", id: revision.entityId }).pipe(Effect.asVoid) : Effect.void;
       if (beforeText === textField(after) && exists) return Effect.void;
@@ -313,15 +373,23 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
         if (agentId === null) throw refused("missing");
         const beforeText = textField(before);
         const current = memories.list(agentId).find((memory) => memory.id === revision.entityId);
+        if (changedSince(textField(after), current?.text, beforeText)) throw refused("conflict");
         if (beforeText === null) {
           if (current) memories.delete(agentId, revision.entityId);
           return;
         }
+        const placement = recordPlacement(before);
         if (current) {
-          if (current.text !== beforeText) memories.update(agentId, revision.entityId, beforeText);
+          const inclusion = memories.inclusion(agentId, revision.entityId);
+          if (
+            current.text !== beforeText ||
+            (current.site ?? null) !== placement.site ||
+            (placement.inclusion !== undefined && placement.inclusion !== inclusion)
+          )
+            memories.update(agentId, revision.entityId, beforeText, placement);
           return;
         }
-        memories.create(agentId, beforeText);
+        memories.create(agentId, beforeText, placement);
       },
       catch: asApplyFailure,
     });
@@ -337,12 +405,28 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
         ? revision.before.agentId
         : null;
     if (agentId === null) return Effect.fail(refused("missing"));
-    if (before === null && after) return skills.remove(agentId, after.skillId).pipe(Effect.mapError(failed));
     if (before && after === null)
       return skills.reinstall(agentId, before.skillId, before.revision).pipe(Effect.mapError(failed));
-    if (before) return skills.revert(agentId, before).pipe(Effect.mapError(failed));
-    return Effect.void;
+    if (after === null) return Effect.void;
+    return Effect.gen(function* () {
+      const current = yield* skills.read(after.skillId).pipe(Effect.mapError(failed));
+      if (before && sameSkill(current, before)) return;
+      if (!sameSkill(current, after)) return yield* refused("conflict");
+      yield* (before ? skills.revert(agentId, before) : skills.remove(agentId, after.skillId)).pipe(
+        Effect.mapError(failed),
+      );
+    });
   }
+}
+
+function changedSince(after: string | null, current: string | undefined, before: string | null): boolean {
+  if (after === null) return current !== undefined;
+  if (current === undefined) return before !== null;
+  return current !== after && current !== before;
+}
+
+function sameSkill(left: LearnedSkillSnapshot, right: LearnedSkillSnapshot): boolean {
+  return left.description === right.description && left.instructions === right.instructions;
 }
 
 function asApplyFailure(cause: unknown): LearningApplyFailed {

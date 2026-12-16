@@ -69,6 +69,9 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 export const WorkspaceOnly: Story = { args: { agent: { ...STORY_AGENT, access: "workspace" } } };
+export const RoleBuilder: Story = { args: { agent: { ...STORY_AGENT, roleMode: "builder" } } };
+export const RoleReporter: Story = { args: { agent: { ...STORY_AGENT, roleMode: "reporter" } } };
+export const RoleBuilderReporter: Story = { args: { agent: { ...STORY_AGENT, roleMode: "builder_reporter" } } };
 export const RemoteControl: Story = {
   args: { remoteControl: { enabled: true, active: true, visible: false, onOpen: fn() } },
 };

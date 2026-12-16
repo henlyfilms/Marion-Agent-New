@@ -6,8 +6,12 @@ import { type DynamicRecord, isNumber, isString } from "@marion/contracts/runtim
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Fiber, Result, Schema } from "effect";
+import { CODEX_AGENT_PARAM, CodexReporterGuard, sandboxedTurnParams } from "./agent/codex-reporter-guard";
 import { isTurnContextBlock } from "./agent/developer-instructions";
+import { imageProblemWarning, prepareImageFile } from "./agent/image-fit";
+import type { ImageFitter } from "./agent/image-reader";
 import { LOG_TIMESTAMP_PREFIX } from "./agent/provider-diagnostics";
+import { REPORTER_BUILD_GUARD_REASON } from "./agent/reporter-build-guard";
 import { TurnContext } from "./agent/turn-context";
 import {
   AgentProcessExitError,
@@ -127,6 +131,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #stoppedParents = new Set<string>();
   readonly #turnClocks = new Map<string, TurnClock>();
   readonly #hostRequests = new Map<string, { threadId: string; turnKey: string }>();
+  readonly #reporterGuard = new CodexReporterGuard();
   #stallCheck: { timer: ReturnType<typeof setInterval>; at: number } | null = null;
   #threadWork = 0;
   readonly #sandboxWarnings = new Map<string, string>();
@@ -139,6 +144,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
   readonly #extraEnv: Readonly<Record<string, string>> | undefined;
   readonly #configOverrides: readonly string[];
+  readonly #fitImage: ImageFitter | null;
 
   constructor(
     executable: string,
@@ -147,8 +153,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     turnContext = new TurnContext(),
     configOverrides: readonly string[] = [],
     modelAddressVariable?: string,
+    fitImage: ImageFitter | null = null,
   ) {
     super();
+    this.#fitImage = fitImage;
     this.#turnContext = turnContext;
     this.#executable = executable;
     this.#requestTimeoutMs = requestTimeoutMs;
@@ -417,6 +425,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         return yield* Effect.fail(new ProviderClientOperationError({ cause: new ProviderSessionBusyError("Codex") }));
     }
     let counted = false;
+    const sent = method === "turn/start" || method === "turn/steer" ? yield* this.#fitInputImages(params) : params;
     return yield* Effect.callback<T, ProviderClientOperationError>((resume) => {
       if (THREAD_WORK_METHODS.has(method)) {
         this.#threadWork += 1;
@@ -426,6 +435,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         resolve: (value) => {
           answered = true;
           this.#trackTurnContext(method, params, value);
+          this.#reporterGuard.noteRequest(method, params, value);
           resume(
             Effect.try({
               try: () => decoder(value),
@@ -436,7 +446,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         reject: (cause) => resume(Effect.fail(new ProviderClientOperationError({ cause }))),
       });
       try {
-        this.#write({ method, id, params: this.#wireParams(method, params) });
+        this.#write({ method, id, params: this.#wireParams(method, sent) });
         if (method === "turn/interrupt" && isRecord(params) && isString(params.threadId) && isString(params.turnId)) {
           this.#interruptedTurns.add(JSON.stringify([params.threadId, params.turnId]));
           this.#cancelToolRequests(params.threadId, params.turnId);
@@ -468,6 +478,31 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     );
   });
 
+  readonly #fitInputImages = Effect.fn("CodexAppServer.fitInputImages")(function* (
+    this: CodexAppServerClient,
+    params: unknown,
+  ) {
+    if (!isRecord(params) || !Array.isArray(params.input)) return params;
+    if (!params.input.some((item) => isRecord(item) && item.type === "localImage")) return params;
+    const threadId = isString(params.threadId) ? params.threadId : null;
+    const turnId = isString(params.expectedTurnId) ? params.expectedTurnId : null;
+    const input: unknown[] = [];
+    for (const item of params.input) {
+      if (!isRecord(item) || item.type !== "localImage" || !isString(item.path)) {
+        input.push(item);
+        continue;
+      }
+      const prepared = yield* prepareImageFile(item.path, "codex", this.#fitImage);
+      if (prepared.kind === "image") {
+        input.push(prepared.image.changed ? { type: "image", url: prepared.image.dataUrl } : item);
+        continue;
+      }
+      input.push({ type: "text", text: prepared.message, text_elements: [] });
+      if (threadId) this.emit("notification", imageProblemWarning(threadId, turnId, prepared.message));
+    }
+    return { ...params, input };
+  });
+
   notify(method: string, params: unknown = {}): void {
     this.#write({ method, params });
   }
@@ -487,9 +522,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     if (method === "thread/resume") return { ...withoutTurnContextParams(params), excludeTurns: true };
     if (method !== "turn/start" || !isRecord(params) || !isString(params.threadId) || !Array.isArray(params.input))
       return params;
+    const turn = sandboxedTurnParams(params);
     const blocks = this.#turnContext.take(params.threadId);
-    if (blocks.length === 0) return params;
-    return { ...params, input: [...blocks.map((text) => ({ type: "text", text })), ...params.input] };
+    if (blocks.length === 0) return turn;
+    return { ...turn, input: [...blocks.map((text) => ({ type: "text", text })), ...params.input] };
   }
 
   #trackTurnContext(method: string, params: unknown, result: unknown): void {
@@ -609,6 +645,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
           this.#write({ id: message.id, error: { code: -32_000, message: "Marion Agent stopped this turn." } });
           return;
         }
+        if (this.#refuseReporterEdit(message.method, message.id, message.params)) return;
         const id = randomUUID();
         this.#serverRequestIds.set(id, message.id);
         if (requestTurn !== null && isRecord(message.params) && isString(message.params.threadId))
@@ -632,11 +669,17 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
             controller.abort();
           }
         }
+        const confinedWritePaths = this.#reporterGuard.reporterChangePaths(message.method, message.params, (threadId) =>
+          this.#subagentParents.get(threadId),
+        );
         this.emit("request", {
           ...(signal ? { signal } : {}),
           method: message.method,
           id,
-          params: message.params,
+          params:
+            confinedWritePaths.length > 0 && isRecord(message.params)
+              ? { ...message.params, confinedWritePaths }
+              : message.params,
         });
       } else {
         const turnKey = notificationTurnKey(message.params);
@@ -648,6 +691,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         this.#observeTurnClock(message.method, message.params, turnKey);
         if (turnKey !== null && message.method === "turn/completed") this.#endStopWatch(turnKey);
         this.#observeSubagents(message.method, message.params);
+        this.#reporterGuard.noteNotification(message.method, message.params);
         if (
           message.method === "turn/completed" &&
           isRecord(message.params) &&
@@ -678,6 +722,40 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     }
 
     pending.resolve(message.result);
+  }
+
+  #refuseReporterEdit(method: string, codexId: RequestId, params: unknown): boolean {
+    const refusal = this.#reporterGuard.refusal(method, params, (threadId) => this.#subagentParents.get(threadId));
+    if (refusal === null) return false;
+    logger.info("Marion Agent declined a Reporter's change of a project repository.", {
+      method,
+      threadId: refusal.threadId,
+      repository: refusal.repository,
+    });
+    this.#write({ id: codexId, result: refusal.result });
+    const { threadId, turnId } = refusal;
+    if (turnId === null) return true;
+    Effect.runFork(
+      this.request(
+        "turn/steer",
+        {
+          threadId,
+          expectedTurnId: turnId,
+          input: [{ type: "text", text: REPORTER_BUILD_GUARD_REASON, text_elements: [] }],
+        },
+        decodeRecordResponse,
+      ).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("Codex did not take the reason of a declined Reporter change.", {
+              threadId,
+              reason: failure.cause instanceof Error ? failure.cause.message : String(failure.cause),
+            }),
+          ),
+        ),
+      ),
+    );
+    return true;
   }
 
   #watchStop(threadId: string, turnId: string, requestId: RequestId, child: ChildProcessWithoutNullStreams | null) {
@@ -876,6 +954,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#liveTurns.clear();
     this.#abandonedTurns.clear();
     this.#subagentParents.clear();
+    this.#reporterGuard.clear();
     this.#stoppedParents.clear();
     this.#turnClocks.clear();
     this.#hostRequests.clear();
@@ -989,6 +1068,7 @@ function withoutTurnContextParams(params: unknown): DynamicRecord {
     sectionTeammates: _section,
     savedLogins: _logins,
     turnStyleReminder: _style,
+    [CODEX_AGENT_PARAM]: _agent,
     ...rest
   } = params;
   return rest;

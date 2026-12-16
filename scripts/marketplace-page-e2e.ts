@@ -26,7 +26,8 @@ const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
 try {
   const page = session.page;
   const rail = page.getByRole("navigation", { name: "Pages", exact: true });
-  const railButton = (name: string) => rail.getByRole("button", { name, exact: true });
+  const railButton = (name: string) =>
+    rail.getByRole("button", name === "Settings" ? { name: /^Settings(\.|$)/ } : { name, exact: true });
   const marketplace = page.getByRole("region", { name: "Marketplace", exact: true });
   const windowPage = () =>
     page.evaluate(() => document.querySelector("[data-window-page]")?.getAttribute("data-window-page"));
@@ -106,6 +107,9 @@ try {
   await railButton("Marketplace").click();
   await marketplace.waitFor();
   await railButton("Settings").click();
+  const modalSwitch = page.getByRole("button", { name: "Your settings", exact: true });
+  await modalSwitch.or(page.locator('[data-window-page="settings"]')).first().waitFor();
+  if (await modalSwitch.isVisible()) await modalSwitch.click();
   await waitForPage("settings");
   await marketplace.waitFor({ state: "detached" });
   await railButton("Marketplace").click();

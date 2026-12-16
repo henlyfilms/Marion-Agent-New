@@ -81,7 +81,7 @@
 @keyframes tasks-page-face-in {
   from {
     opacity: 0;
-    scale: 0.6;
+    translate: 0 4px;
     filter: blur(2px);
   }
 }
@@ -201,6 +201,7 @@
   overflow: hidden;
   color: var(--marion-text-muted);
   font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -210,7 +211,7 @@
 }
 
 .tasks-page-status[data-tone="attention"] {
-  color: var(--marion-accent);
+  color: var(--marion-accent-text);
 }
 
 .tasks-page-status[data-tone="danger"] {
@@ -381,7 +382,6 @@ html.panel-resizing .tasks-page-side {
   grid-template-rows: repeat(3, var(--tasks-page-empty-block));
   margin: var(--marion-space-2) 0 auto;
   padding-bottom: var(--marion-space-8);
-  opacity: 0.6;
   pointer-events: none;
   user-select: none;
   mask-image: radial-gradient(

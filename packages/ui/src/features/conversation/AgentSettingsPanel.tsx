@@ -11,13 +11,16 @@ import {
   type AgentAvatarShape,
   type AgentBackupModels,
   type AgentBrowserProfile,
+  type AgentCompaction,
   type AgentDefaults,
   type AgentEffortSource,
+  type AgentFailoverPolicy,
   type AgentModelChoice,
   type AgentModelId,
   type AgentPermissionLevel,
   type AgentProviderId,
   type AgentReasoningEffort,
+  type AgentRoleMode,
   type AgentStatus,
   type AvatarColor,
   type AvatarHue,
@@ -43,6 +46,8 @@ import {
   DEFAULT_BUSY_MESSAGE_MODE,
   modelLabelOrId,
   type ProviderRuntimeStatus,
+  resolveAgentFailoverPolicy,
+  resolveAgentRoleMode,
   type ServerNotificationLevel,
   type UpdateAgentAdminSettingsInput,
   type UpdateAgentInput,
@@ -103,6 +108,7 @@ import {
 } from "@marion/ui/components/SettingsPanel";
 import type { AgentProfile } from "@marion/ui/data";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import { AgentRoleControl } from "@marion/ui/features/agents/AgentRoleControl";
 import type { BerryAvatarAppearance } from "@marion/ui/features/agents/BerryAvatar";
 import { InstructionsLimit, instructionsTooLong } from "@marion/ui/features/agents/InstructionsLimit";
 import {
@@ -124,13 +130,15 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { useText } from "../../text";
+import { currentText, useText } from "../../text";
 import { avatarColorChoiceLabel } from "../agents/avatar-hue-label";
 import { BERRY_SHAPE_LABEL_KEYS } from "../agents/berry-shape-labels";
 import { SERVER_NOTIFICATION_LEVEL_LABELS } from "../servers/ServerActionItems";
 import { AgentChatColorRow } from "../settings/ChatColorSetting";
+import { AgentCompactionControl } from "./AgentCompactionControl";
 import { AgentDeleteDialog } from "./AgentDeleteDialog";
 import { AgentDeleteHistoryDialog } from "./AgentDeleteHistoryDialog";
+import { AgentFailoverControl } from "./AgentFailoverControl";
 import { type AgentFolderCalls, AgentFoldersPage, AgentFoldersRow, createAgentFolders } from "./AgentFolders";
 import { AgentNewChatDialog } from "./AgentNewChatDialog";
 import {
@@ -158,6 +166,7 @@ export interface AgentRuntimeDefaultsView {
   effortSource: AgentEffortSource;
   defaultModelName: string;
   defaultEffortName: string;
+  defaultModels?: Partial<Record<AgentProviderId, AgentModelId>> | undefined;
 }
 
 export interface AgentSettingsPanelProps {
@@ -182,6 +191,7 @@ export interface AgentSettingsPanelProps {
   notificationLevel?: AgentNotificationLevelOptions | undefined;
   busyMessageModeEditable?: boolean;
   busyMessageDefaultIsHost?: boolean;
+  roleModeEditable?: boolean;
   backupModelsEditable?: boolean;
   folders?: AgentFolderCalls | undefined;
   usageLimited?: ((choice: AgentModelChoice) => boolean) | undefined;
@@ -274,6 +284,9 @@ interface AgentSettingsDraft {
   browserProfile: BrowserProfileChoice;
   browserProfileMoved: boolean;
   busyMessage: BusyMessageChoice;
+  roleMode: AgentRoleMode;
+  compaction: AgentCompaction | null;
+  failoverPolicy: AgentFailoverPolicy;
   backupModels: AgentBackupModels | null;
   confirmingPermission: AgentPermissionLevel | null;
   runtime: AgentRuntimeSettings;
@@ -317,6 +330,9 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     browserProfile: "shared",
     browserProfileMoved: false,
     busyMessage: "default",
+    roleMode: untrack(() => resolveAgentRoleMode(props.agent)),
+    compaction: untrack(() => props.agent.compaction ?? null),
+    failoverPolicy: untrack(() => resolveAgentFailoverPolicy(props.agent)),
     backupModels: null,
     confirmingPermission: null,
     runtime: untrack(() => ({ ...props.runtimeSettings })),
@@ -475,6 +491,9 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           String(agentMemoryEnabled(agent)),
           browserProfile,
           agent.busyMessageMode ?? "default",
+          resolveAgentRoleMode(agent),
+          JSON.stringify(agent.compaction ?? null),
+          resolveAgentFailoverPolicy(agent),
           JSON.stringify(agent.backupModels ?? null),
           runtimeSettings.provider,
           runtimeSettings.model,
@@ -523,6 +542,9 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           state.browserProfile = browserProfile;
           if (agentChanged) state.browserProfileMoved = false;
           state.busyMessage = agent.busyMessageMode ?? "default";
+          state.roleMode = resolveAgentRoleMode(agent);
+          state.compaction = agent.compaction ?? null;
+          state.failoverPolicy = resolveAgentFailoverPolicy(agent);
           state.backupModels = agent.backupModels ?? null;
           if (agentChanged) state.confirmingPermission = null;
           state.runtime.provider = runtimeSettings.provider;
@@ -833,8 +855,21 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       state.runtime.model = settings.model;
       state.runtime.reasoningEffort = settings.reasoningEffort;
     });
+    const previousAccountId = agentNextProviderAccountId(props.agent) ?? null;
+    const followedDefault = props.runtimeDefaults?.followsDefaultModel === true;
     const updates = accountId === undefined ? settings : { ...settings, providerAccountId: accountId };
-    if (await saveRuntimeSettings(settings, updates, agentId)) return;
+    if (await saveRuntimeSettings(settings, updates, agentId)) {
+      if (previous.provider === settings.provider && previous.model === settings.model) return;
+      announceModelChange(modelLabelOrId(nextModel, option.name), () => {
+        if (props.agent.id !== agentId) return;
+        if (followedDefault) {
+          void useDefaults({ followsDefaultModel: true });
+          return;
+        }
+        void selectModel(previous.model, previous.provider, previousAccountId, previous.reasoningEffort);
+      });
+      return;
+    }
     if (props.agent.id !== agentId || !sameRuntimeSettings(draft.runtime, settings)) return;
     setDraft((state) => {
       state.runtime.provider = previous.provider;
@@ -913,6 +948,52 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     }
   }
 
+  async function saveRoleMode(next: AgentRoleMode): Promise<void> {
+    const agentId = props.agent.id;
+    const previous = draft.roleMode;
+    setDraft((state) => {
+      state.roleMode = next;
+    });
+    if (await saveAgentPatch({ roleMode: next }, agentId)) return;
+    if (!disposed && props.agent.id === agentId && draft.roleMode === next) {
+      setDraft((state) => {
+        state.roleMode = previous;
+      });
+    }
+  }
+
+  let compactionSave = 0;
+  async function saveCompaction(next: AgentCompaction | null): Promise<void> {
+    const agentId = props.agent.id;
+    const previous = draft.compaction;
+    const save = ++compactionSave;
+    setDraft((state) => {
+      state.compaction = next;
+    });
+    if (await saveAgentPatch({ compaction: next }, agentId)) return;
+    if (!disposed && props.agent.id === agentId && save === compactionSave) {
+      setDraft((state) => {
+        state.compaction = previous;
+      });
+    }
+  }
+
+  let failoverPolicySave = 0;
+  async function saveFailoverPolicy(next: AgentFailoverPolicy): Promise<void> {
+    const agentId = props.agent.id;
+    const previous = draft.failoverPolicy;
+    const save = ++failoverPolicySave;
+    setDraft((state) => {
+      state.failoverPolicy = next;
+    });
+    if (await saveAgentPatch({ failoverPolicy: next }, agentId)) return;
+    if (!disposed && props.agent.id === agentId && save === failoverPolicySave) {
+      setDraft((state) => {
+        state.failoverPolicy = previous;
+      });
+    }
+  }
+
   let backupModelsSave = 0;
   async function saveBackupModels(next: AgentBackupModels | null): Promise<void> {
     const agentId = props.agent.id;
@@ -944,12 +1025,13 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   };
 
   const backupModelsSummary = () => {
+    if (!draft.backupModels) return t("agentSettings.backupModels.valueNone");
     const mode = t(
-      draft.backupModels?.automatic
+      draft.backupModels.automatic
         ? "agentSettings.backupModels.valueAutomatic"
         : "agentSettings.backupModels.valueAsk",
     );
-    const count = draft.backupModels?.order.length ?? 0;
+    const count = draft.backupModels.order.length;
     return count > 0 ? t("agentSettings.backupModels.valueCount", { mode, count }) : mode;
   };
 
@@ -1373,6 +1455,40 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 />
                 <InstructionsLimit text={draft.fields.description} tooLong="agent.description.tooLong" />
               </SettingsField>
+              <Show when={props.roleModeEditable}>
+                <SettingsLinkGroup inset title={t("agentSettings.role.title")}>
+                  <AgentRoleControl
+                    value={draft.roleMode}
+                    label={t("agentSettings.role.label")}
+                    onChange={(next) => void saveRoleMode(next)}
+                  />
+                  <div class="settings-link-note agent-role-note">
+                    <Text as="p" variant="caption" tone="secondary">
+                      {t(ROLE_DESCRIPTION[draft.roleMode])}
+                    </Text>
+                    <Show when={props.working}>
+                      <Text as="p" variant="caption" role="status">
+                        {t("agentSettings.role.nextTurn")}
+                      </Text>
+                    </Show>
+                  </div>
+                </SettingsLinkGroup>
+                <SettingsLinkGroup inset title={t("agentSettings.compaction.title")}>
+                  <AgentCompactionControl
+                    value={draft.compaction ?? undefined}
+                    roleMode={draft.roleMode}
+                    provider={draft.runtime.provider}
+                    onChange={(next) => void saveCompaction(next)}
+                  />
+                </SettingsLinkGroup>
+              </Show>
+              <SettingsLinkGroup inset title={t("agentSettings.failover.title")}>
+                <AgentFailoverControl
+                  value={draft.failoverPolicy}
+                  backupModels={draft.backupModels}
+                  onChange={(next) => void saveFailoverPolicy(next)}
+                />
+              </SettingsLinkGroup>
               <SettingsLinkGroup inset class="agent-settings-runtime-rows" title={t("agentSettings.groups.brain")}>
                 <ProviderModelPicker
                   variant="field"
@@ -1403,6 +1519,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     void selectModel(nextModel, provider, accountId, effort)
                   }
                   reasoningEffort={draft.runtime.reasoningEffort}
+                  defaultModels={props.runtimeDefaults?.defaultModels}
                   onReasoningEffortChange={(effort) => {
                     if (effort !== draft.runtime.reasoningEffort) void selectReasoning(effort);
                   }}
@@ -1888,6 +2005,13 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   );
 }
 
+function announceModelChange(modelName: string, undo: () => void): void {
+  const { t } = currentText();
+  toast.success(t("agentSettings.runtime.modelChanged", { model: modelName }), {
+    action: { label: t("agentSettings.runtime.undoModelChange"), onClick: undo },
+  });
+}
+
 export function breakablePath(path: string) {
   return path.split("/").map((part, index) =>
     index === 0 ? (
@@ -1926,6 +2050,12 @@ const HOST_DEFAULT_BUSY_MESSAGE_LABEL = {
   queue: "agentSettings.busyMessage.hostDefaultQueue",
   steer: "agentSettings.busyMessage.hostDefaultSteer",
 } as const satisfies Record<BusyMessageMode, AppTextKey>;
+
+const ROLE_DESCRIPTION = {
+  builder: "agentSettings.role.builderDescription",
+  reporter: "agentSettings.role.reporterDescription",
+  builder_reporter: "agentSettings.role.builderReporterDescription",
+} as const satisfies Record<AgentRoleMode, AppTextKey>;
 
 const ACCESS_LABEL = {
   workspace: "agentSettings.access.workspace",

@@ -17,6 +17,7 @@ import { createSignal, For, untrack } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { defaultSidebarLayout } from "../src/features/sidebar/sidebar-sections";
+import { withPreviewRoleMode } from "../src/preview/mock-agent-roles";
 import { applySidebarLayoutAction } from "../src/preview/mock-sidebar-layout";
 import { requireFixture, STORY_AGENTS, STORY_DIRECT_THREADS, STORY_PRESENCE, STORY_SERVERS } from "./fixtures";
 import { SettledArgs } from "./settled-args";
@@ -33,7 +34,7 @@ const agentMoods: Record<string, AvatarMood> = {
   sales: "working",
 };
 
-const sidebarAgents = STORY_AGENTS.map((agent) => {
+const sidebarAgents = STORY_AGENTS.map(withPreviewRoleMode).map((agent) => {
   if (agent.id === "chief") return { ...agent, title: "CEO" };
   if (agent.id === "research") return { ...agent, title: "Analyst" };
   if (agent.id === "sales") return { ...agent, name: "Sales", title: "Growth" };

@@ -158,10 +158,10 @@ describe("Cursor provider removal migration", () => {
   it("moves Cursor agents to Codex GPT-6.2 Sol, drops Cursor choices and keeps the history", () => {
     const db = databaseAt(73);
     seed(db);
-    migrateMarionDatabase(db, { appliedAt: APPLIED_AT });
+    migrateMarionDatabase(db, { appliedAt: APPLIED_AT, throughVersion: 74 });
     expectMoved(db);
     const again = agents(db);
-    migrateMarionDatabase(db, { appliedAt: "2026-12-11T09:00:00.000Z" });
+    migrateMarionDatabase(db, { appliedAt: "2026-12-11T09:00:00.000Z", throughVersion: 74 });
     expect(agents(db)).toEqual(again);
   });
 
@@ -174,7 +174,7 @@ describe("Cursor provider removal migration", () => {
     expect(() => migrateMarionDatabase(db, { appliedAt: APPLIED_AT })).toThrow("migration to version 74 failed");
     expect({ agents: agents(db), sessions: sessions(db) }).toEqual(before);
     db.exec("DROP TRIGGER fail_marker");
-    migrateMarionDatabase(db, { appliedAt: APPLIED_AT });
+    migrateMarionDatabase(db, { appliedAt: APPLIED_AT, throughVersion: 74 });
     expectMoved(db);
   });
 
@@ -184,7 +184,7 @@ describe("Cursor provider removal migration", () => {
       `INSERT INTO projection_agents (agent_id, thread_id, model, updated_at, sort_order, agent_json, last_event_sequence)
        VALUES ('agent-odd', NULL, 'auto', NULL, 0, '["cursor"]', 1)`,
     ).run();
-    migrateMarionDatabase(db, { appliedAt: APPLIED_AT });
+    migrateMarionDatabase(db, { appliedAt: APPLIED_AT, throughVersion: 74 });
     expect(
       db
         .prepare("SELECT model, agent_json FROM projection_agents")

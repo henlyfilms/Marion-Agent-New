@@ -16,6 +16,7 @@ import {
   Plug,
   Power,
   Settings,
+  Smartphone,
   Sparkles,
   UserRound,
 } from "@marion/ui";
@@ -26,6 +27,7 @@ export type SettingsTab =
   | "models"
   | "team"
   | "connections"
+  | "phone"
   | "appearance"
   | "app-behavior"
   | "notifications"
@@ -69,6 +71,8 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.fullAccess.title", descriptionKey: "settings.fullAccess.description" },
       { titleKey: "settings.memoryPause.title", descriptionKey: "settings.memoryPause.description" },
       { titleKey: "settings.macAccess.title", descriptionKey: "settings.macAccess.description" },
+      { titleKey: "settings.macHealth.title", descriptionKey: "settings.macHealth.notChecked" },
+      { titleKey: "settings.localSigning.title", descriptionKey: "settings.localSigning.description" },
       { titleKey: "settings.sendShortcut.title", descriptionKey: "settings.sendShortcut.description" },
       { titleKey: "sidebar.order.title", descriptionKey: "settings.chatOrder.description" },
       { titleKey: "settings.showAgentSteps.title", descriptionKey: "settings.showAgentSteps.description" },
@@ -124,6 +128,18 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       {
         titleKey: "settings.connections.webhookRelay.title",
         descriptionKey: "settings.connections.webhookRelay.description",
+      },
+    ],
+  },
+  {
+    value: "phone",
+    titleKey: "settings.tab.phone.title",
+    descriptionKey: "settings.tab.phone.description",
+    icon: Smartphone,
+    rows: [
+      {
+        titleKey: "settings.connections.phoneAccess.title",
+        descriptionKey: "settings.connections.phoneAccess.description",
       },
     ],
   },
@@ -314,6 +330,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     icon: CircleArrowDown,
     group: "settings.sections.group.thisComputer",
     rows: [
+      { titleKey: "update.whatsNew.title", descriptionKey: "update.whatsNew.description" },
       { titleKey: "settings.updates.track.title", descriptionKey: "settings.updates.track.description" },
       { titleKey: "settings.updates.idleRestart.title" },
       { titleKey: "settings.updates.autoDownload.title", descriptionKey: "settings.updates.autoDownload.description" },

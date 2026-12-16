@@ -268,7 +268,7 @@
 }
 
 .voice-pill .voice-pill-button:active:not(:disabled) {
-  scale: 0.96;
+  opacity: var(--marion-press-opacity);
 }
 
 .voice-pill-button svg {

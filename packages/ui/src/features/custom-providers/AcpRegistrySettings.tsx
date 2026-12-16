@@ -158,7 +158,10 @@ export function AcpRegistrySettings(props: { api: AcpRegistrySettingsApi }) {
     }
   }
   return (
-    <SettingsSection title={t("customProvider.registry.title")} description={t("customProvider.registry.description")}>
+    <SettingsSection
+      title={<span title={t("customProvider.registry.term")}>{t("customProvider.registry.title")}</span>}
+      description={t("customProvider.registry.description")}
+    >
       <form
         class="acp-registry-form"
         onSubmit={(event) => {

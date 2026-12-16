@@ -75,6 +75,7 @@ export const messages = defineMessages("agentSettings", {
   },
   "agentSettings.advanced.title": "Advanced",
   "agentSettings.backupModels.title": "Backup models",
+  "agentSettings.backupModels.valueNone": "None",
   "agentSettings.backupModels.valueAsk": "Ask first",
   "agentSettings.backupModels.valueAutomatic": "Automatic",
   "agentSettings.backupModels.valueCount": { one: "{mode} · {count}", other: "{mode} · {count}" },
@@ -117,6 +118,9 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.instructionsChangedWhileEditing":
     "The agent changed its instructions while you edited them. Save again to replace its version.",
   "agentSettings.instructionsPlaceholder": "Rules this agent always follows",
+  "agentSettings.instructionsEmptyTitle": "No instructions yet",
+  "agentSettings.instructionsEmptyBody":
+    "Click Edit to write the rules this agent always follows, for example your tone or what to check first.",
 
   "agentSettings.avatar.edit": "Edit agent avatar",
   "agentSettings.avatar.editor": "Avatar editor",
@@ -164,10 +168,12 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.avatar.processFailed": "Could not process the agent avatar.",
 
   "agentSettings.runtime.model": "Agent model",
-  "agentSettings.runtime.followsDefaultModel": "Follows the default model: {model}.",
-  "agentSettings.runtime.useDefaultModel": "Use the default model",
-  "agentSettings.runtime.effortFromDefault": "Effort: {effort}, the default of this provider.",
-  "agentSettings.runtime.useDefaultEffort": "Use the default effort",
+  "agentSettings.runtime.followsDefaultModel": "Uses the app's default model ({model}).",
+  "agentSettings.runtime.useDefaultModel": "Use the app's default model",
+  "agentSettings.runtime.effortFromDefault": "Uses the app's default effort for this provider ({effort}).",
+  "agentSettings.runtime.useDefaultEffort": "Use the app's default effort",
+  "agentSettings.runtime.modelChanged": "Model changed to {model}",
+  "agentSettings.runtime.undoModelChange": "Undo",
   "agentSettings.runtime.modelUnavailable": "Models are available after an agent CLI connects.",
   "agentSettings.runtime.access": "Access",
   "agentSettings.runtime.accessLabel": "Agent access",
@@ -192,6 +198,47 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.busyMessage.steer": "Steer",
   "agentSettings.busyMessage.steerUnsupported":
     "{provider} cannot steer a running turn. Messages sent while it works wait in the queue.",
+  "agentSettings.role.title": "Role",
+  "agentSettings.role.label": "Agent role",
+  "agentSettings.role.builderDescription": "Edits project files and runs code itself. Does not start other Builders.",
+  "agentSettings.role.reporterDescription":
+    "Plans, checks and reports. Never edits project files. Starts Builders for code work.",
+  "agentSettings.role.builderReporterDescription":
+    "Edits project files itself and can also start Builders for parallel work.",
+  "agentSettings.role.nextTurn": "The agent is working. A role change applies at its next turn.",
+  "agentSettings.compaction.title": "Auto-compaction",
+  "agentSettings.compaction.label": "When to compact this chat",
+  "agentSettings.compaction.roleDefault": "Role default",
+  "agentSettings.compaction.reporter": "Reporter",
+  "agentSettings.compaction.builder": "Builder",
+  "agentSettings.compaction.custom": "Custom",
+  "agentSettings.compaction.roleDescription":
+    "{preset} preset: compacts at {tokens} tokens or {percent} of a smaller window.",
+  "agentSettings.compaction.presetDescription": "Compacts at {tokens} tokens or {percent} of a smaller window.",
+  "agentSettings.compaction.summary": "It shortens old messages so the chat can go on.",
+  "agentSettings.compaction.learnMore": "Learn more",
+  "agentSettings.compaction.showLess": "Show less",
+  "agentSettings.compaction.customLabel": "Compact at",
+  "agentSettings.compaction.tokens": "{tokens} tokens",
+  "agentSettings.compaction.customDescription": "Compacts at this size or {percent} of a smaller window.",
+  "agentSettings.compaction.claudeNote":
+    "Claude: when you set a compaction size for Claude in the provider settings, that size caps the presets. A custom value here wins over it.",
+  "agentSettings.compaction.repeats":
+    "Compaction repeats as often as the chat needs. Other providers move to a new session only after a checked summary is ready.",
+  "agentSettings.failover.title": "At the usage limit",
+  "agentSettings.failover.label": "What this agent does at a usage limit",
+  "agentSettings.failover.inherit": "App setting",
+  "agentSettings.failover.hold": "Wait for reset",
+  "agentSettings.failover.backup": "Use backup",
+  "agentSettings.failover.inheritDescription":
+    "Uses the backup models of this agent or the quota fallback in Settings. Routine turns wait for the reset.",
+  "agentSettings.failover.holdDescription":
+    "Never changes the provider or the model. The turn stops at the limit, shows the reset time and continues after the reset.",
+  "agentSettings.failover.backupDescription":
+    "Moves to the backup models of this agent, or to the quota fallback chain when it has none, also for routine turns.",
+  "agentSettings.failover.manualNote":
+    "Automatic backup is off for this agent, so it waits for the reset. To change this, turn on automatic backup.",
+  "agentSettings.failover.returns": "After the reset, the agent goes back to its own model.",
 
   "agentSettings.notificationLevel.title": "Notify me",
   "agentSettings.notificationLevel.server": "Server default ({level})",

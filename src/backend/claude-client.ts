@@ -3,7 +3,7 @@ import { randomUUID, type UUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { promisify } from "node:util";
 import {
@@ -23,7 +23,6 @@ import {
   type SpawnOptions,
   tool,
 } from "@anthropic-ai/claude-agent-sdk";
-import { attachmentMimeTypeForName } from "@marion/contracts/attachment-files";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import { type AgentContextCategoryUsage, agentProviderName, defaultProviderModel } from "@marion/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
@@ -31,16 +30,18 @@ import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, redactText } from "@marion/logging";
 import { classifyFailure } from "@marion/user-errors/failure-cause";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { Deferred, Effect, Exit, Fiber, Option, Scope } from "effect";
+import { Deferred, Effect, Exit, Fiber, Option, Result, Scope } from "effect";
 import { z } from "zod";
 import { advertisedZodShape } from "./agent/advertised-json-schema";
 import { isTurnContextBlock } from "./agent/developer-instructions";
-import type { ImageFitter } from "./agent/image-reader";
+import { imageProblemWarning, prepareImageFile } from "./agent/image-fit";
+import type { FittedImage, ImageFitter } from "./agent/image-reader";
 import {
   claudeToolOwnerApproval,
   OWNER_APPROVAL_REQUIRED_PARAM,
   withOwnerApprovalHook,
 } from "./agent/owner-approval-rules";
+import { ownerFullAccess } from "./agent/owner-full-access";
 import {
   PLAN_APPROVE,
   PLAN_MODE_OFF,
@@ -59,7 +60,7 @@ import {
   startClaudePlanTurn,
 } from "./agent/plan-updates";
 import { isBalanceDiagnostic, isPlanLimitDiagnostic, isSpentBalanceDiagnostic } from "./agent/provider-diagnostics";
-import { reporterBuildGuardHook } from "./agent/reporter-build-guard";
+import { reporterBuildGuardHook, reporterGuardApplies } from "./agent/reporter-build-guard";
 import { ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
 import {
   endSubagentTurn,
@@ -175,7 +176,6 @@ import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP } from "./provider-proces
 const execFileAsync = promisify(execFile);
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 const CLAUDE_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
-const CLAUDE_CHAT_IMAGE_BYTES = 3_500_000;
 type ClaudeEffort = (typeof CLAUDE_EFFORTS)[number];
 const CLAUDE_NATIVE_SCHEDULING = [
   "CronCreate",
@@ -186,8 +186,28 @@ const CLAUDE_NATIVE_SCHEDULING = [
   "Skill(schedule)",
   "Skill(loop)",
 ];
-function withReporterBuildGuard(hooks: NonNullable<Options["hooks"]>, cwd: string): NonNullable<Options["hooks"]> {
-  return { ...hooks, PreToolUse: [reporterBuildGuardHook(cwd), ...(hooks.PreToolUse ?? [])] };
+function withReporterBuildGuard(
+  hooks: NonNullable<Options["hooks"]>,
+  cwd: string,
+  agentId: string | null,
+): NonNullable<Options["hooks"]> {
+  const guard = reporterBuildGuardHook(cwd, () => reporterGuardApplies({ agentId, cwd }));
+  return { ...hooks, PreToolUse: [guard, ...(hooks.PreToolUse ?? [])] };
+}
+
+function withFullAccessSync(
+  hooks: NonNullable<Options["hooks"]>,
+  sync: () => Promise<void>,
+): NonNullable<Options["hooks"]> {
+  const syncHook: NonNullable<NonNullable<Options["hooks"]>["PreToolUse"]>[number] = {
+    hooks: [
+      async (input) => {
+        if (input.hook_event_name === "PreToolUse") await sync();
+        return {};
+      },
+    ],
+  };
+  return { ...hooks, PreToolUse: [syncHook, ...(hooks.PreToolUse ?? [])] };
 }
 
 const CLAUDE_DUPLICATE_TOOLS = ["ListAgents", "Workflow", "Skill(workflow-authoring)"];
@@ -377,6 +397,7 @@ interface ThreadConfig {
   writeAreas: string[];
   excludedInstructionFiles: string[];
   agentId: string | null;
+  compactionWindowTokens: number | null;
 }
 
 interface ActiveTurn {
@@ -431,6 +452,7 @@ interface ThreadRuntime {
   config: ThreadConfig;
   appliedEffort: string | undefined;
   appliedFastMode: boolean | undefined;
+  appliedBypass: boolean;
   fastModeDisabledReason: string | null;
   input: AsyncMessageQueue;
   query: ClaudeQuery;
@@ -624,6 +646,8 @@ type SessionHistoryReader = (sessionId: string, options?: { dir?: string }) => P
 type ClaudeEffortCapability = { supported: ClaudeEffort[]; defaultEffort: ClaudeEffort } | null;
 
 const queryLogger = createMarionLogger("claude-query");
+const CLAUDE_CONTEXT_USAGE_TIMEOUT = "15 seconds";
+const CLAUDE_COMPACT_WINDOW_VARIABLE = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
 const lastAuthStatuses = new Map<string, DynamicRecord>();
 
 function claudeSettingSources(
@@ -1766,19 +1790,24 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               ? { settings: flagSettings }
               : {}),
           ...(sandbox && !settingsFile ? { sandbox } : {}),
-          hooks: withReporterBuildGuard(
-            withOwnerApprovalHook(
-              config.workspaceOnly
-                ? claudeWorkspaceHooks(
-                    config.cwd,
-                    config.additionalDirectories,
-                    config.excludedFolders,
-                    () => config.writeAreas,
-                  )
-                : undefined,
-              ownerApprovalContext,
+          hooks: withFullAccessSync(
+            withReporterBuildGuard(
+              withOwnerApprovalHook(
+                config.workspaceOnly
+                  ? claudeWorkspaceHooks(
+                      config.cwd,
+                      config.additionalDirectories,
+                      config.excludedFolders,
+                      () => config.writeAreas,
+                    )
+                  : undefined,
+                ownerApprovalContext,
+                ownerFullAccess,
+              ),
+              config.cwd,
+              config.agentId,
             ),
-            config.cwd,
+            () => runCauseEffect(this.#applyFullAccess(threadId)),
           ),
           ...(config.workspaceOnly ? { managedSettings: CLAUDE_WORKSPACE_MANAGED_SETTINGS } : {}),
           ...(plugins.length ? { plugins } : {}),
@@ -1789,6 +1818,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             ...(resume && cliEnvironment.MCP_CONNECTION_NONBLOCKING === undefined
               ? { MCP_CONNECTION_NONBLOCKING: "0" }
               : {}),
+            ...(config.compactionWindowTokens === null
+              ? {}
+              : { [CLAUDE_COMPACT_WINDOW_VARIABLE]: String(config.compactionWindowTokens) }),
             CLAUDE_CODE_ENABLE_TODO_TOOLS: "1",
             CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
             ...(handoff ? { CLAUDE_CODE_TERMINAL_MCP_TOOLS: claudeTerminalTools(config.channelTools).join(",") } : {}),
@@ -1809,6 +1841,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       config,
       appliedEffort,
       appliedFastMode: undefined,
+      appliedBypass: config.bypassPermissions,
       fastModeDisabledReason: null,
       input,
       query: claudeQuery,
@@ -1869,6 +1902,29 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.appliedFastMode = fastMode;
   });
 
+  readonly #applyFullAccess = Effect.fn("ClaudeAgentClient.applyFullAccess")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+  ) {
+    const runtime = this.#threads.get(threadId);
+    if (!runtime) return;
+    const fullAccess = ownerFullAccess();
+    if (runtime.appliedBypass === fullAccess) return;
+    if (fullAccess && !runtime.config.bypassPermissions) return;
+    const applied = yield* Effect.result(
+      providerCall(() => runtime.query.setPermissionMode(claudePermissionMode(fullAccess))),
+    );
+    if (Result.isFailure(applied)) {
+      queryLogger.warn("Claude did not take the changed Full access setting. The next tool call tries again.", {
+        fullAccess,
+        error: applied.failure.cause,
+      });
+      return;
+    }
+    runtime.appliedBypass = fullAccess;
+    queryLogger.info("Claude took the changed Full access setting in a running query.", { fullAccess });
+  });
+
   readonly #openTurn = Effect.fn("ClaudeAgentClient.openTurn")(function* (
     this: ClaudeAgentClient,
     threadId: string,
@@ -1876,6 +1932,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<TurnResponse, ProviderClientOperationError> {
     this.#lostWork.delete(threadId);
     yield* this.#threads.wake(threadId).pipe(toProviderClientOperationError);
+    yield* this.#applyFullAccess(threadId);
     const runtime = yield* providerSync(() => this.#requireThread(threadId));
     if (runtime.activeTurn) return yield* providerFailure(this.#turnActiveError(runtime.activeTurn));
     runtime.contextRequest += 1;
@@ -1911,11 +1968,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const requestedTurnId = getString(params, "clientTurnId") ?? clientId;
     const turnId = promptUuid(runtime, requestedTurnId);
     const text = readInputText(params);
-    const images = runtime.config.profileGeneration
-      ? yield* readInputImages(params)
+    const { images, problems } = runtime.config.profileGeneration
+      ? { images: yield* readInputImages(params, this.#fitImage), problems: [] }
       : yield* readChatImages(params, this.#fitImage);
     if (runtime.activeTurn) return yield* providerFailure(this.#turnActiveError(runtime.activeTurn));
     const turn = this.#beginTurn(runtime, turnId, false);
+    for (const problem of problems) this.emit("notification", imageProblemWarning(threadId, turnId, problem));
     const context = this.#turnContext.take(threadId, text.startsWith("/"));
     takePrompt(runtime, turnId);
     const message: SDKUserMessage = {
@@ -1923,8 +1981,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       message: {
         role: "user",
         content:
-          context.length > 0 || images.length > 0
-            ? [...context.map((block) => ({ type: "text" as const, text: block })), { type: "text", text }, ...images]
+          context.length > 0 || images.length > 0 || problems.length > 0
+            ? [
+                ...context.map((block) => ({ type: "text" as const, text: block })),
+                { type: "text", text },
+                ...problems.map((problem) => ({ type: "text" as const, text: problem })),
+                ...images,
+              ]
             : text,
       },
       parent_tool_use_id: null,
@@ -2013,7 +2076,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.awaitsResultTurn = false;
     if (unprompted && runtime.dropResultTurn) {
       turn.stopRequested = true;
-      void runtime.query.interrupt().catch(() => undefined);
+      void runtime.query.interrupt().catch((error: unknown) => {
+        queryLogger.warn("Claude did not stop a turn that no one asked for.", { threadId: runtime.id, error });
+      });
     }
     runtime.dropResultTurn = false;
     runtime.unreportedTasks = [];
@@ -2069,7 +2134,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<{ turnId: string }, ProviderClientOperationError> {
     const threadId = yield* providerSync(() => requiredString(params, "threadId"));
     const expectedTurnId = yield* providerSync(() => requiredString(params, "expectedTurnId"));
-    const images = yield* readChatImages(params, this.#fitImage);
+    const { images, problems } = yield* readChatImages(params, this.#fitImage);
     const runtime = this.#threads.get(threadId);
     if (!runtime?.activeTurn || runtime.activeTurn.id !== expectedTurnId) {
       return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
@@ -2086,7 +2151,17 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const text = readInputText(params);
     runtime.input.push({
       type: "user",
-      message: { role: "user", content: images.length > 0 ? [{ type: "text", text }, ...images] : text },
+      message: {
+        role: "user",
+        content:
+          images.length > 0 || problems.length > 0
+            ? [
+                { type: "text", text },
+                ...problems.map((problem) => ({ type: "text" as const, text: problem })),
+                ...images,
+              ]
+            : text,
+      },
       parent_tool_use_id: null,
       uuid: messageId,
       session_id: threadId,
@@ -2122,7 +2197,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
     try {
       runtime.input.push(prompt.message);
-    } catch {}
+    } catch (error) {
+      queryLogger.error("Claude did not get the message again.", { threadId: runtime.id, error });
+      yield* this.#completeTurn(runtime, "failed", sourceText("error.provider.acpNoAnswer", { provider: "Claude" }));
+    }
   });
 
   readonly #consume = Effect.fn("ClaudeAgentClient.consume")(function* (
@@ -2637,7 +2715,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (runtime.query.getContextUsage)
       yield* Effect.forkIn(
         providerCall(() => runtime.query.getContextUsage?.({ detail: "summary" })).pipe(
-          Effect.timeout("2 seconds"),
+          Effect.timeout(CLAUDE_CONTEXT_USAGE_TIMEOUT),
           Effect.tap((usage) =>
             Effect.sync(() => {
               if (
@@ -2650,7 +2728,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               this.#emitContextUsage(runtime, usage.totalTokens, usage.rawMaxTokens, claudeContextCategories(usage));
             }),
           ),
-          Effect.ignore,
+          Effect.catch((failure) =>
+            Effect.sync(() =>
+              queryLogger.warn("Claude did not report the context usage after a turn. The next turn reads it again.", {
+                timeout: CLAUDE_CONTEXT_USAGE_TIMEOUT,
+                error: failure,
+              }),
+            ),
+          ),
         ),
         this.#scope,
       );
@@ -3215,9 +3300,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (answer === PLAN_APPROVE) return { behavior: "allow", updatedInput: input };
     if (answer && answer !== PLAN_STOP)
       return { behavior: "deny", message: `The user wants changes to the plan: ${answer}` };
-    yield* providerCall(() =>
-      runtime.query.setPermissionMode(claudePermissionMode(runtime.config.bypassPermissions)),
-    ).pipe(
+    yield* providerCall(() => runtime.query.setPermissionMode(claudePermissionMode(runtime.appliedBypass))).pipe(
       Effect.catch((error) =>
         Effect.sync(() =>
           queryLogger.warn("Claude stays in plan mode after the plan approval.", { error: error.cause }),
@@ -3336,7 +3419,7 @@ function waitsForBrowserPerson(namespace: string, name: string, args: unknown): 
   return BROWSER_PERSON_TOOLS.has(claudeBridgedToolName(`mcp__${namespace}__${name}`, args));
 }
 
-export const writeClaudeMcpConfig = Effect.fn("ClaudeAgentClient.writeMcpConfig")(function* (
+const writeClaudeMcpConfig = Effect.fn("ClaudeAgentClient.writeMcpConfig")(function* (
   stateDirectory: string,
   threadId: string,
   servers: Record<string, ClaudeMcpServer>,
@@ -3698,7 +3781,13 @@ function readThreadConfig(params: unknown): ThreadConfig {
         ? params.excludedInstructionFiles.filter((value): value is string => isString(value))
         : [],
     agentId: mcpAgentParam(params),
+    compactionWindowTokens: compactionWindowParam(params),
   };
+}
+
+function compactionWindowParam(params: unknown): number | null {
+  const tokens = isRecord(params) ? params.compactionWindowTokens : undefined;
+  return typeof tokens === "number" && Number.isSafeInteger(tokens) && tokens > 0 ? tokens : null;
 }
 
 function readWriteAreas(params: unknown): string[] | null {
@@ -3740,51 +3829,46 @@ function readInputText(params: unknown): string {
     .join("\n");
 }
 
-const readInputImages = Effect.fnUntraced(function* (params: unknown) {
-  const paths = getArray(params, "input").flatMap((item) =>
+function localImagePaths(params: unknown): string[] {
+  return getArray(params, "input").flatMap((item) =>
     isRecord(item) && item.type === "localImage" && isString(item.path) ? [item.path] : [],
   );
-  return yield* Effect.forEach(paths, (path) =>
+}
+
+function claudeImage(image: FittedImage) {
+  return isOneOf(CLAUDE_IMAGE_TYPES, image.mimeType)
+    ? ({ type: "image", source: { type: "base64", media_type: image.mimeType, data: image.base64 } } as const)
+    : null;
+}
+
+const readInputImages = Effect.fnUntraced(function* (params: unknown, fitImage: ImageFitter | null) {
+  return yield* Effect.forEach(localImagePaths(params), (path) =>
     Effect.gen(function* () {
-      const mediaType = attachmentMimeTypeForName(path);
-      if (!isOneOf(CLAUDE_IMAGE_TYPES, mediaType))
-        return yield* providerFailure(new Error(sourceText("error.workflow.modelImageType")));
-      const data = yield* providerCall(() => readFile(path));
-      return {
-        type: "image",
-        source: { type: "base64", media_type: mediaType, data: data.toString("base64") },
-      } as const;
+      const prepared = yield* prepareImageFile(path, "claude", fitImage);
+      if (prepared.kind === "problem") return yield* providerFailure(new Error(prepared.message));
+      const image = claudeImage(prepared.image);
+      if (!image) return yield* providerFailure(new Error(sourceText("error.workflow.modelImageType")));
+      return image;
     }),
   );
 });
 
 const readChatImages = Effect.fnUntraced(function* (params: unknown, fitImage: ImageFitter | null) {
-  const paths = getArray(params, "input").flatMap((item) =>
-    isRecord(item) && item.type === "localImage" && isString(item.path) ? [item.path] : [],
-  );
-  const images = yield* Effect.forEach(paths, (path) =>
-    providerCall(() => readFile(path)).pipe(
-      Effect.map((bytes) => chatImage(bytes, attachmentMimeTypeForName(path), fitImage)),
-      Effect.catch(() => Effect.succeed(null)),
-    ),
-  );
-  return images.filter((image) => image !== null);
+  const images: Array<NonNullable<ReturnType<typeof claudeImage>>> = [];
+  const problems: string[] = [];
+  for (const path of localImagePaths(params)) {
+    const prepared = yield* prepareImageFile(path, "claude", fitImage);
+    const image = prepared.kind === "image" ? claudeImage(prepared.image) : null;
+    if (image) images.push(image);
+    else
+      problems.push(
+        prepared.kind === "problem"
+          ? prepared.message
+          : sourceText("error.attachment.imageConvertFailed", { name: basename(path) }),
+      );
+  }
+  return { images, problems };
 });
-
-function chatImage(bytes: Buffer, mediaType: string, fitImage: ImageFitter | null) {
-  if (!isOneOf(CLAUDE_IMAGE_TYPES, mediaType)) return null;
-  if (bytes.length <= CLAUDE_CHAT_IMAGE_BYTES)
-    return {
-      type: "image",
-      source: { type: "base64", media_type: mediaType, data: bytes.toString("base64") },
-    } as const;
-  const fitted = fitImage?.(bytes);
-  if (!fitted || typeof fitted === "string") return null;
-  const [, fittedType, data] = fitted.dataUrl.match(/^data:([^;]+);base64,(.+)$/s) ?? [];
-  if (fittedType === undefined || data === undefined || !isOneOf(CLAUDE_IMAGE_TYPES, fittedType)) return null;
-  if (Buffer.byteLength(data, "base64") > CLAUDE_CHAT_IMAGE_BYTES) return null;
-  return { type: "image", source: { type: "base64", media_type: fittedType, data } } as const;
-}
 
 function messageText(message: unknown): string {
   if (!isRecord(message)) return "";

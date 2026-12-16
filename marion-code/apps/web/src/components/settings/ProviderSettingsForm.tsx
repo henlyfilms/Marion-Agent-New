@@ -209,6 +209,16 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
     msg("Path to the Muse Code binary on this environment. Sign in with muse login on that host."),
   ],
   ["Path to the OpenCode binary.", msg("Path to the OpenCode binary.")],
+  ["Ollama address", msg("Ollama address")],
+  [
+    "Leave blank to use Ollama on this computer.",
+    msg("Leave blank to use Ollama on this computer."),
+  ],
+  ["Agent binary path", msg("Agent binary path")],
+  [
+    "Path to the OpenCode binary that runs the agent for Ollama models.",
+    msg("Path to the OpenCode binary that runs the agent for Ollama models."),
+  ],
   [
     "Leave blank to let Marion Code spawn the server when needed.",
     msg("Leave blank to let Marion Code spawn the server when needed."),

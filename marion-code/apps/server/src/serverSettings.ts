@@ -16,6 +16,7 @@ import {
   ProviderInstanceId,
   resolveProviderInstanceEnabled,
   ResponseStreamingMode,
+  type RuntimeMode,
   ServerSettings,
   ServerSettingsError,
   type ServerSettingsPatch,
@@ -60,6 +61,7 @@ import {
   isModelSelectionProviderEnabled,
 } from "@marion-code/shared/serverSettings";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
+import * as HostDriverSwitches from "./policy/hostDriverSwitches.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 import { secretProviderDefinitions } from "./secrets/secretProviderDefinitions.ts";
 import { watchDirectoryReplacements } from "./watchDirectoryReplacements.ts";
@@ -366,6 +368,17 @@ export class ServerSettingsService extends Context.Service<
     readonly managedPolicy?: ManagedPolicySummary | undefined;
 
     readonly getSettings: Effect.Effect<ServerSettings, ServerSettingsError>;
+
+    readonly setHostDefaultRuntimeMode?: (
+      runtimeMode: RuntimeMode | null,
+    ) => Effect.Effect<RuntimeMode, ServerSettingsError>;
+
+    readonly setHostProviderDriverEnabled?: (
+      driver: ProviderDriverKind,
+      enabled: boolean,
+    ) => Effect.Effect<ReadonlyArray<ProviderDriverKind>, ServerSettingsError>;
+
+    readonly hostDisabledDrivers?: Effect.Effect<ReadonlyArray<ProviderDriverKind>>;
 
     readonly updateSettings: (
       patch: ServerSettingsPatch,
@@ -945,16 +958,19 @@ const make = Effect.gen(function* () {
   const pathService = yield* Path.Path;
   const secretStore = yield* ServerSecretStore.ServerSecretStore;
   const sql = yield* SqlClient.SqlClient;
-  const {
-    settings: managed,
-    providers: managedProviders,
-    summary: managedPolicy,
-  } = yield* ManagedPolicy.ManagedPolicy;
+  const policyService = yield* ManagedPolicy.ManagedPolicy;
+  const { providers: managedProviders, summary: managedPolicy } = policyService;
+  let managed = policyService.settings;
+  let hostSwitchedOffDrivers: ReadonlySet<string> = new Set();
+  let hostDisabledDrivers: ReadonlySet<ProviderDriverKind> = new Set();
   // Locks are laid over every settings value that leaves this service, never persisted.
   const toEffective = (settings: ServerSettings) =>
     resolveTextGenerationProvider(
-      managedProviders.applyLimits(managed.applyLocks(settings)),
-      managedProviders.isDriverAllowed,
+      HostDriverSwitches.applyHostDriverSwitches(
+        managedProviders.applyLimits(managed.applyLocks(settings)),
+        hostDisabledDrivers,
+      ),
+      (driver) => managedProviders.isDriverAllowed(driver) && !hostDisabledDrivers.has(driver),
     );
   const writeSemaphore = yield* Semaphore.make(1);
   const cacheKey = "settings" as const;
@@ -1557,7 +1573,14 @@ const make = Effect.gen(function* () {
         // After vetting, which can keep stored variables a policy hides from clients.
         const persisted = yield* persistSettingsSecrets(
           current,
-          withoutRemovedSecretProviderReferences(current, vettedProviders.settings),
+          withoutRemovedSecretProviderReferences(
+            current,
+            HostDriverSwitches.keepStoredHostDriverSwitches(
+              current,
+              vettedProviders.settings,
+              hostDisabledDrivers,
+            ),
+          ),
         );
         const next = yield* normalizeServerSettings(persisted.settings);
         const resolved = yield* Effect.uninterruptibleMask(() =>
@@ -1606,6 +1629,60 @@ const make = Effect.gen(function* () {
       );
       yield* emitChange(value);
     }),
+  );
+
+  const reapplyHostOverrides = Effect.sync(() => {
+    materialized = null;
+  }).pipe(Effect.andThen(revalidateAndEmit));
+
+  const setHostDefaultRuntimeMode = Effect.fn("ServerSettings.setHostDefaultRuntimeMode")(
+    function* (runtimeMode: RuntimeMode | null) {
+      const next =
+        runtimeMode === null
+          ? policyService.settings
+          : (yield* ManagedPolicy.fromDocument(
+              policyService.path,
+              policyService.document,
+              runtimeMode,
+            ).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ServerSettingsError({ settingsPath, operation: "apply-host-default", cause }),
+              ),
+            )).settings;
+      yield* writeSemaphore.withPermits(1)(
+        Effect.sync(() => {
+          managed = next;
+        }),
+      );
+      yield* reapplyHostOverrides;
+      yield* Effect.logInfo("The host changed the default runtime mode.", {
+        requested: runtimeMode,
+        effective: managed.defaults.defaultRuntimeMode,
+      });
+      return managed.defaults.defaultRuntimeMode;
+    },
+  );
+
+  const setHostProviderDriverEnabled = Effect.fn("ServerSettings.setHostProviderDriverEnabled")(
+    function* (driver: ProviderDriverKind, enabled: boolean) {
+      yield* writeSemaphore.withPermits(1)(
+        Effect.sync(() => {
+          const switchedOff = new Set(hostSwitchedOffDrivers);
+          if (enabled) switchedOff.delete(driver);
+          else switchedOff.add(driver);
+          hostSwitchedOffDrivers = switchedOff;
+          hostDisabledDrivers = HostDriverSwitches.effectiveHostDisabledDrivers(switchedOff);
+        }),
+      );
+      yield* reapplyHostOverrides;
+      yield* Effect.logInfo("The host switched a provider driver.", {
+        driver,
+        enabled,
+        disabledDrivers: [...hostDisabledDrivers],
+      });
+      return [...hostDisabledDrivers].toSorted();
+    },
   );
 
   // `ready` completes once the watch is registered, or once it fails to be.
@@ -1744,6 +1821,9 @@ const make = Effect.gen(function* () {
     start,
     ready: Deferred.await(startedDeferred),
     getSettings: getMaterializedSettings,
+    setHostDefaultRuntimeMode,
+    setHostProviderDriverEnabled,
+    hostDisabledDrivers: Effect.sync(() => [...hostDisabledDrivers].toSorted()),
     updateSettings: (patch) =>
       updateAndPersistSettings(patch, (current) =>
         ensureSecretProviderWritesAllowed(patch, settingsPath).pipe(

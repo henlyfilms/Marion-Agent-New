@@ -1,8 +1,9 @@
+import { AGENT_ROLE_MODES } from "@marion/contracts/ipc";
 import { AgentActivityIndicator } from "@marion/ui/features/conversation/AgentActivity";
 import { type AgentStep, AgentStepsDisclosure } from "@marion/ui/features/conversation/AgentSteps";
-import { createSignal, onSettled } from "solid-js";
+import { createSignal, For, onSettled } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import { STORY_AGENTS } from "./fixtures";
+import { STORY_AGENT, STORY_AGENTS } from "./fixtures";
 
 const STEPS: AgentStep[] = [
   {
@@ -202,13 +203,34 @@ export const ReporterFinished: Story = {
       <AgentStepsDisclosure
         steps={STEPS}
         defaultOpen={false}
-        reporter={STORY_AGENTS[0]}
+        owner={STORY_AGENTS[0]}
         facts={{
           durationMs: 74_000,
           failed: 0,
           runtime: { provider: "claude", model: "claude-opus-5-5", effort: "medium" },
         }}
       />
+    </div>
+  ),
+};
+
+export const OwnerRoles: Story = {
+  render: () => (
+    <div style={{ width: "640px", display: "grid", gap: "var(--marion-space-3)" }}>
+      <For each={AGENT_ROLE_MODES}>
+        {(roleMode) => (
+          <AgentStepsDisclosure
+            steps={STEPS}
+            defaultOpen={false}
+            owner={{ ...STORY_AGENT, roleMode }}
+            facts={{
+              durationMs: 74_000,
+              failed: 0,
+              runtime: { provider: "claude", model: "claude-opus-5-5", effort: "medium" },
+            }}
+          />
+        )}
+      </For>
     </div>
   ),
 };

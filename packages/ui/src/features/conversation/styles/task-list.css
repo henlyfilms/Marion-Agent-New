@@ -166,7 +166,7 @@
   padding: var(--marion-space-0-5) 0;
   filter: blur(var(--task-list-blur));
   opacity: 0;
-  transform: translateY(calc(-1 * var(--marion-space-1))) scale(0.98);
+  transform: translateY(calc(-1 * var(--marion-space-1)));
   transform-origin: left top;
   transition:
     opacity var(--task-list-close) var(--task-list-close-ease),
@@ -318,7 +318,7 @@
 .task-list-mark-fill {
   fill: var(--marion-text-dim);
   opacity: 0;
-  transform: scale(0.4);
+  transform: translateY(2px);
 }
 
 .task-list-mark-check {
@@ -353,7 +353,7 @@
 
 .task-list-mark[data-state="done"] .task-list-mark-fill,
 .task-list-mark[data-state="failed"] .task-list-mark-fill {
-  transform: scale(1);
+  transform: none;
 }
 
 .task-list-mark[data-state="failed"] .task-list-mark-fill {

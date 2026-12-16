@@ -64,6 +64,15 @@ import { recordRestartActivity } from "./restart-activity";
 const logger = createMarionLogger("mailbox-store");
 const FAILED_REQUEST_REASON_LIMIT = 2_000;
 const FAILED_REQUEST_KEY_PREFIX = "failed-request:";
+export type BuilderHoldFailure = "builder-failed" | "builder-stopped" | "builder-lost" | "report-failed";
+const HELD_REQUEST_NOTE_ROOM = 1_000;
+const BUILDER_HOLD_FAILURE_TEXT: Readonly<Record<BuilderHoldFailure, string>> = {
+  "builder-failed": "the Builder that the teammate started for this request failed before it finished.",
+  "builder-stopped": "the Builder that the teammate started for this request was stopped before it finished.",
+  "builder-lost":
+    "the Builder that the teammate started for this request stopped when Marion Agent restarted. Part of the work can be done.",
+  "report-failed": "the teammate's turn that read the Builder report ended before the teammate answered.",
+};
 export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
 const RESTARTED_RESULT_KEY_PREFIX = "restarted-result:";
 const RESTARTED_TURN_KEY_PREFIX = "restarted-turn:";
@@ -2710,20 +2719,21 @@ export class MailboxStore {
   ): Effect.fn.Return<string | null, StoredStateFailure> {
     const delivery = this.#deliveryById(deliveryId);
     const request = delivery && this.#messageById(delivery.messageId);
-    const steered = delivery?.status === "interrupted" && this.steeredIntoOtherWork(deliveryId);
+    const steered =
+      (delivery?.status === "interrupted" || delivery?.status === "completed") && this.steeredIntoOtherWork(deliveryId);
     const outcome =
       delivery?.status === "failed" || (delivery?.status === "interrupted" && (steered || recovered))
         ? delivery.status
-        : null;
+        : delivery?.status === "completed" && steered
+          ? "interrupted"
+          : null;
     if (!delivery || !outcome || request?.sender.kind !== "agent" || request.channelId) return null;
     const teammateId = delivery.recipientAgentId;
     const requesterId = request.sender.agentId;
-    const originAgentId = this.chainOriginAgentId(request.id);
     if (
       requesterId === teammateId ||
       !agentExists(requesterId) ||
-      !originAgentId ||
-      originAgentId === teammateId ||
+      !this.chainOriginAgentId(request.id) ||
       request.expectsReply === false ||
       this.hasReplyFrom(teammateId, request.id)
     )
@@ -2754,6 +2764,44 @@ export class MailboxStore {
       ...(taskId ? { taskId } : {}),
       expectsReply: false,
       idempotencyKey: `${FAILED_REQUEST_KEY_PREFIX}${deliveryId}`,
+    });
+    return requesterId;
+  }, Effect.uninterruptible).bind(this);
+
+  answerHeldRequest = Effect.fn("MailboxStore.answerHeldRequest")(function* (
+    this: MailboxStore,
+    teammateId: string,
+    requestId: string,
+    reason: BuilderHoldFailure,
+    taskOpen: (taskId: string) => boolean,
+    agentExists: (agentId: string) => boolean,
+    teammateText = "",
+  ): Effect.fn.Return<string | null, StoredStateFailure> {
+    const request = this.#messageById(requestId);
+    if (request?.sender.kind !== "agent" || request.channelId || request.expectsReply === false) return null;
+    const requesterId = request.sender.agentId;
+    if (requesterId === teammateId || !agentExists(requesterId) || this.hasReplyFrom(teammateId, request.id))
+      return null;
+    const answerTaskId = this.answerTaskId(teammateId, request.id, [requesterId]);
+    const taskId = answerTaskId && taskOpen(answerTaskId) ? answerTaskId : undefined;
+    const written = teammateText.trim().slice(0, INPUT_LIMITS.messageText - HELD_REQUEST_NOTE_ROOM);
+    yield* this.enqueue({
+      sender: { kind: "agent", agentId: teammateId },
+      ...(request.requesterIds ? { requesterIds: request.requesterIds } : {}),
+      recipientAgentIds: [requesterId],
+      text: [
+        "Status: blocked",
+        `Result: Marion Agent note, not written by this teammate: ${BUILDER_HOLD_FAILURE_TEXT[reason]}`,
+        "Evidence: none",
+        reason === "report-failed"
+          ? "Unblock: Send the request again if you still need the result."
+          : "Unblock: Check what the Builder already changed, then send the request again if you still need the result.",
+        ...(written ? ["", "The teammate wrote in the same turn:", written] : []),
+      ].join("\n"),
+      replyToMessageId: request.id,
+      ...(taskId ? { taskId } : {}),
+      expectsReply: false,
+      idempotencyKey: `${FAILED_REQUEST_KEY_PREFIX}builder:${teammateId}:${request.id}`,
     });
     return requesterId;
   }, Effect.uninterruptible).bind(this);
@@ -3454,6 +3502,12 @@ export class MailboxStore {
     yield* this.requeueRefused(deliveryId);
     return true;
   }, Effect.uninterruptible).bind(this);
+
+  restartRetries(deliveryId: string): number {
+    return [RESTARTED_RESULT_KEY_PREFIX, RESTARTED_AGAIN_KEY_PREFIX].filter(
+      (prefix) => this.#state.idempotency[`${prefix}${deliveryId}`] !== undefined,
+    ).length;
+  }
 
   restartResumes(deliveryId: string): number {
     const restarts = [RESTARTED_RESULT_KEY_PREFIX, RESTARTED_AGAIN_KEY_PREFIX].filter(

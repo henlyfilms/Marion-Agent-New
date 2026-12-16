@@ -1,19 +1,26 @@
+import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
+import { PHONE_BUILD_HEADER, PHONE_BUILD_META, PHONE_UNPAIR_PATH } from "@marion/contracts/ipc";
 import {
-  decodePhoneCall,
+  decodePhoneClientMessage,
   encodePhoneEvent,
+  encodePhoneMessage,
   encodePhoneResult,
   PHONE_RESOURCE_PREFIX,
   PHONE_SOCKET_PATH,
+  type PhoneResumeMessage,
   phoneResourceUrl,
 } from "@marion/contracts/phone-wire";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { type WebSocket, WebSocketServer } from "ws";
 import type { PhoneReply } from "../trusted-ipc";
-import { phonePairingPage } from "./phone-pages";
+import { PHONE_BACKGROUND_COLOR, type PhoneImageRequest, phoneImageRequest, splashLinks } from "./phone-images";
+import { PHONE_PAIRING_SCRIPT_HASH, phonePairingPage } from "./phone-pages";
+import { PHONE_SERVICE_WORKER_PATH, phoneServiceWorkerSource } from "./service-worker-source";
 
 const logger = createMarionLogger("phone-server");
 
@@ -25,6 +32,8 @@ const SOCKET_MAX_PAYLOAD = 512 * 1024 * 1024;
 const PING_INTERVAL_MS = 30_000;
 const PAIRING_FAILURE_LIMIT = 20;
 const PAIRING_FAILURE_WINDOW_MS = 10 * 60_000;
+const EVENT_HISTORY_LIMIT = 4_000;
+const EVENT_HISTORY_BYTES = 24 * 1024 * 1024;
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",
@@ -80,6 +89,11 @@ const FORWARDED_RESOURCE_HEADERS = [
   "etag",
 ];
 
+export interface PhoneResyncEvent {
+  channel: string;
+  args: readonly unknown[];
+}
+
 export interface PhoneServerOptions {
   rendererDirectory: string;
   sessionMatches: (cookieValue: string) => boolean;
@@ -87,6 +101,32 @@ export interface PhoneServerOptions {
   invoke: (channel: string, payload: unknown, reply: PhoneReply) => void;
   fetchResource: (url: string, range: string | null) => Promise<Response>;
   clientsChanged: (count: number) => void;
+  resync: (agentIds: readonly string[]) => Promise<readonly PhoneResyncEvent[]>;
+  image: (request: PhoneImageRequest) => Promise<Buffer | null>;
+}
+
+interface SentEvent {
+  seq: number;
+  message: string;
+}
+
+interface ClientState {
+  acceptedAt: number;
+  held: string[] | null;
+  reports: number[];
+}
+
+const PAGE_REPORT_LIMIT = 30;
+const PAGE_REPORT_WINDOW_MS = 60_000;
+
+class PhoneRequestRejected extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "PhoneRequestRejected";
+    this.status = status;
+  }
 }
 
 function cookieValue(request: IncomingMessage, name: string): string | null {
@@ -121,7 +161,7 @@ function readBody(request: IncomingMessage, limit: number): Promise<string> {
     request.on("data", (chunk: Buffer) => {
       size += chunk.length;
       if (size > limit) {
-        reject(new Error("The request body is too large."));
+        reject(new PhoneRequestRejected(413, "The request body is too large."));
         request.destroy();
         return;
       }
@@ -139,48 +179,77 @@ function sessionCookie(value: string, secure: boolean): string {
   return attributes.join("; ");
 }
 
+function clearedSessionCookie(secure: boolean): string {
+  const attributes = [`${PHONE_SESSION_COOKIE}=`, "Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0"];
+  if (secure) attributes.push("Secure");
+  return attributes.join("; ");
+}
+
 function isSecureRequest(request: IncomingMessage): boolean {
   return request.headers["x-forwarded-proto"] === "https" || request.headers["tailscale-user-login"] !== undefined;
 }
 
-function injectPhoneShell(indexHtml: string): string {
+function phoneBuildId(indexHtml: Buffer): string {
+  return createHash("sha256").update(indexHtml).digest("base64url").slice(0, 16);
+}
+
+function injectPhoneShell(indexHtml: string, build: string): string {
   const head = [
+    `<meta name="${PHONE_BUILD_META}" content="${build}" />`,
     '<meta name="apple-mobile-web-app-capable" content="yes" />',
     '<meta name="mobile-web-app-capable" content="yes" />',
     '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />',
     '<meta name="apple-mobile-web-app-title" content="Marion Agent" />',
+    `<meta name="theme-color" content="${PHONE_BACKGROUND_COLOR}" />`,
     '<link rel="manifest" href="/__marion/manifest.webmanifest" />',
-    '<link rel="apple-touch-icon" href="/__marion/icon.png" />',
+    '<link rel="apple-touch-icon" sizes="180x180" href="/__marion/icon-180.png" />',
+    ...splashLinks(),
     `<script type="module" src="/${PHONE_BRIDGE_FILE}"></script>`,
   ].join("\n    ");
   const withViewport = indexHtml.replace(
     /<meta name="viewport" content="[^"]*"\s*\/?>/u,
-    '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />',
+    '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />',
   );
   return withViewport.replace(/<script\b/u, `${head}\n    <script`);
 }
 
 const MANIFEST = JSON.stringify({
+  id: "/",
   name: "Marion Agent",
   short_name: "Marion",
   start_url: "/",
   scope: "/",
   display: "standalone",
-  background_color: "#111111",
-  theme_color: "#111111",
-  icons: [{ src: "/__marion/icon.png", sizes: "512x512", type: "image/png" }],
+  orientation: "any",
+  background_color: PHONE_BACKGROUND_COLOR,
+  theme_color: PHONE_BACKGROUND_COLOR,
+  icons: [
+    { src: "/__marion/icon-180.png", sizes: "180x180", type: "image/png", purpose: "any" },
+    { src: "/__marion/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+    { src: "/__marion/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+    { src: "/__marion/icon-maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
+    { src: "/__marion/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+  ],
 });
+
+function safePath(request: IncomingMessage): string {
+  return requestUrl(request).pathname.slice(0, 120);
+}
 
 export class PhoneServer {
   readonly #options: PhoneServerOptions;
-  readonly #sockets = new Set<WebSocket>();
+  readonly #sockets = new Map<WebSocket, ClientState>();
   readonly #alive = new WeakSet<WebSocket>();
+  readonly #epoch = randomBytes(9).toString("base64url");
+  #history: SentEvent[] = [];
+  #historyBytes = 0;
+  #seq = 0;
+  #workerVersion: string | null = null;
   #server: Server | null = null;
   #socketServer: WebSocketServer | null = null;
   #ping: ReturnType<typeof setInterval> | null = null;
   #pairingFailures: number[] = [];
   #port: number | null = null;
-  #iconFile: string | null = null;
 
   constructor(options: PhoneServerOptions) {
     this.#options = options;
@@ -194,8 +263,12 @@ export class PhoneServer {
     return this.#sockets.size;
   }
 
-  setIconFile(path: string | null): void {
-    this.#iconFile = path;
+  get epoch(): string {
+    return this.#epoch;
+  }
+
+  get sequence(): number {
+    return this.#seq;
   }
 
   async start(port: number): Promise<number> {
@@ -205,19 +278,30 @@ export class PhoneServer {
       logger.warn("The phone connection server reported an error.", toLogValue(error)),
     );
     const server = createServer((request, response) => {
-      void this.#route(request, response).catch(() => {
-        if (!response.headersSent) response.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
-        response.end();
-      });
+      void this.#route(request, response).catch((error: unknown) => this.#failed(request, response, error));
+    });
+    server.on("clientError", (error, socket) => {
+      logger.warn("A phone sent a request that could not be read.", toLogValue(error));
+      if (socket.writable) socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     });
     server.on("upgrade", (request, socket, head) => {
-      if (requestUrl(request).pathname !== PHONE_SOCKET_PATH || !this.#authorized(request) || !sameOrigin(request)) {
+      const reason =
+        requestUrl(request).pathname !== PHONE_SOCKET_PATH
+          ? "path"
+          : !this.#authorized(request)
+            ? "session"
+            : !sameOrigin(request)
+              ? "origin"
+              : null;
+      if (reason !== null) {
+        logger.warn("A phone connection was refused.", { reason, path: safePath(request) });
         socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
         socket.destroy();
         return;
       }
       socketServer.handleUpgrade(request, socket, head, (client) => this.#accept(client));
     });
+    server.on("error", (error) => logger.error("The phone server reported an error.", toLogValue(error)));
     await new Promise<void>((resolveListen, reject) => {
       server.once("error", reject);
       server.listen(port, "127.0.0.1", () => {
@@ -237,7 +321,7 @@ export class PhoneServer {
   async stop(): Promise<void> {
     if (this.#ping) clearInterval(this.#ping);
     this.#ping = null;
-    for (const socket of this.#sockets) socket.terminate();
+    for (const socket of this.#sockets.keys()) socket.terminate();
     this.#sockets.clear();
     this.#options.clientsChanged(0);
     this.#socketServer?.close();
@@ -251,19 +335,91 @@ export class PhoneServer {
   }
 
   disconnectAll(): void {
-    for (const socket of this.#sockets) socket.close(4001, "pairing-reset");
+    for (const socket of this.#sockets.keys()) socket.close(4001, "pairing-reset");
   }
 
   broadcast(channel: string, args: readonly unknown[]): void {
-    if (this.#sockets.size === 0) return;
-    const message = encodePhoneEvent(channel, args);
-    for (const socket of this.#sockets) {
-      if (socket.readyState === socket.OPEN) {
-        socket.send(message, (error) => {
-          if (error) socket.terminate();
-        });
-      }
+    this.#seq += 1;
+    const message = encodePhoneEvent(this.#seq, channel, args);
+    this.#remember({ seq: this.#seq, message });
+    for (const [socket, state] of this.#sockets) {
+      if (state.held) state.held.push(message);
+      else this.#send(socket, message);
     }
+  }
+
+  #remember(event: SentEvent): void {
+    this.#history.push(event);
+    this.#historyBytes += event.message.length;
+    while (
+      this.#history.length > EVENT_HISTORY_LIMIT ||
+      (this.#historyBytes > EVENT_HISTORY_BYTES && this.#history.length > 1)
+    ) {
+      const dropped = this.#history.shift();
+      if (dropped) this.#historyBytes -= dropped.message.length;
+    }
+  }
+
+  #send(socket: WebSocket, message: string): void {
+    if (socket.readyState !== socket.OPEN) return;
+    socket.send(message, (error) => {
+      if (!error) return;
+      logger.warn("A phone message could not be sent. The connection was closed.", toLogValue(error));
+      socket.terminate();
+    });
+  }
+
+  #pageReport(socket: WebSocket, text: string): void {
+    const state = this.#sockets.get(socket);
+    if (!state) return;
+    const now = Date.now();
+    state.reports = state.reports.filter((time) => now - time < PAGE_REPORT_WINDOW_MS);
+    if (state.reports.length >= PAGE_REPORT_LIMIT) return;
+    state.reports.push(now);
+    logger.warn("The phone page reported a problem.", { text });
+  }
+
+  #canReplay(resume: PhoneResumeMessage, acceptedAt: number): boolean {
+    if (resume.epoch !== this.#epoch || resume.seq > acceptedAt) return false;
+    if (resume.seq === acceptedAt) return true;
+    const oldest = this.#history[0];
+    return oldest !== undefined && oldest.seq <= resume.seq + 1;
+  }
+
+  #resume(socket: WebSocket, resume: PhoneResumeMessage): void {
+    const state = this.#sockets.get(socket);
+    if (!state) return;
+    if (resume.epoch === null) {
+      this.#send(socket, encodePhoneMessage({ t: "resumed", epoch: this.#epoch, seq: state.acceptedAt, full: false }));
+      return;
+    }
+    if (this.#canReplay(resume, state.acceptedAt)) {
+      const missed = this.#history.filter((event) => event.seq > resume.seq && event.seq <= state.acceptedAt);
+      for (const event of missed) this.#send(socket, event.message);
+      this.#send(socket, encodePhoneMessage({ t: "resumed", epoch: this.#epoch, seq: state.acceptedAt, full: false }));
+      logger.info("A phone caught up after a reconnect.", { missed: missed.length });
+      return;
+    }
+    state.held = [];
+    this.#send(socket, encodePhoneMessage({ t: "resumed", epoch: this.#epoch, seq: state.acceptedAt, full: true }));
+    logger.info("A phone needs a full refresh after a reconnect.", {
+      sameServer: resume.epoch === this.#epoch,
+      agents: resume.agents.length,
+    });
+    void this.#options
+      .resync(resume.agents)
+      .then(
+        (events) => {
+          for (const event of events) this.#send(socket, encodePhoneEvent(0, event.channel, event.args));
+        },
+        (error: unknown) => logger.error("The phone refresh could not be read.", toLogValue(error)),
+      )
+      .finally(() => {
+        this.#send(socket, encodePhoneMessage({ t: "synced" }));
+        const held = state.held ?? [];
+        state.held = null;
+        for (const message of held) this.#send(socket, message);
+      });
   }
 
   #authorized(request: IncomingMessage): boolean {
@@ -272,10 +428,11 @@ export class PhoneServer {
   }
 
   #accept(socket: WebSocket): void {
-    this.#sockets.add(socket);
+    this.#sockets.set(socket, { acceptedAt: this.#seq, held: null, reports: [] });
     this.#alive.add(socket);
     this.#options.clientsChanged(this.#sockets.size);
-    socket.on("error", () => {
+    socket.on("error", (error) => {
+      logger.warn("A phone connection failed.", toLogValue(error));
       socket.terminate();
     });
     socket.on("pong", () => this.#alive.add(socket));
@@ -287,7 +444,7 @@ export class PhoneServer {
   }
 
   #checkAlive(): void {
-    for (const socket of this.#sockets) {
+    for (const socket of this.#sockets.keys()) {
       if (!this.#alive.has(socket)) {
         socket.terminate();
         continue;
@@ -298,43 +455,71 @@ export class PhoneServer {
   }
 
   #receive(socket: WebSocket, text: string): void {
-    const message = decodePhoneCall(text);
+    const message = decodePhoneClientMessage(text);
     if (message === null) {
+      logger.warn("A phone sent a message that could not be read. The connection was closed.");
       socket.close(1003, "invalid-message");
       return;
     }
-    const send = (encoded: string) => {
-      if (socket.readyState === socket.OPEN) {
-        socket.send(encoded, (error) => {
-          if (error) socket.terminate();
-        });
-      }
-    };
+    if (message.t === "resume") {
+      this.#resume(socket, message);
+      return;
+    }
+    if (message.t === "log") {
+      this.#pageReport(socket, message.text);
+      return;
+    }
     this.#options.invoke(message.channel, message.payload, {
-      done: (value) => send(encodePhoneResult(message.id, { value })),
-      failed: (error) => send(encodePhoneResult(message.id, { error })),
+      done: (value) => this.#send(socket, encodePhoneResult(message.id, { value })),
+      failed: (error) => {
+        logger.warn("A phone request failed.", { channel: message.channel, error: toLogValue(error) });
+        this.#send(socket, encodePhoneResult(message.id, { error }));
+      },
     });
   }
 
   async #route(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = requestUrl(request);
     if (url.pathname === "/pair") return this.#pairRoute(request, response, url);
+    if (url.pathname === PHONE_UNPAIR_PATH) return this.#unpairRoute(request, response);
     if (url.pathname === "/__marion/manifest.webmanifest") {
       response.writeHead(200, { "Content-Type": CONTENT_TYPES[".webmanifest"], "Cache-Control": "no-cache" });
       response.end(MANIFEST);
       return;
     }
-    if (url.pathname === "/__marion/icon.png") return this.#iconRoute(response);
+    if (url.pathname === PHONE_SERVICE_WORKER_PATH) return this.#workerRoute(response);
+    const image = phoneImageRequest(url.pathname);
+    if (image) return this.#imageRoute(response, image);
     if (!this.#authorized(request)) {
+      if (url.pathname !== "/" && url.pathname !== "/index.html")
+        logger.info("A phone without pairing asked for a page.", { path: safePath(request) });
       this.#page(response, 401, phonePairingPage("unpaired"));
       return;
     }
     if (request.method !== "GET" && request.method !== "HEAD") {
+      logger.warn("A phone used a method that is not allowed.", {
+        method: request.method ?? "",
+        path: safePath(request),
+      });
       response.writeHead(405).end();
       return;
     }
     if (url.pathname.startsWith(PHONE_RESOURCE_PREFIX)) return this.#resourceRoute(request, response, url);
     return this.#staticRoute(response, url.pathname);
+  }
+
+  #unpairRoute(request: IncomingMessage, response: ServerResponse): void {
+    if (request.method !== "POST" || !sameOrigin(request)) {
+      logger.warn("A phone sent an unpair request that is not allowed.", { method: request.method ?? "" });
+      response.writeHead(403).end();
+      return;
+    }
+    logger.info("A phone removed its pairing.");
+    response.writeHead(204, {
+      "Set-Cookie": clearedSessionCookie(isSecureRequest(request)),
+      "Cache-Control": "no-store",
+    });
+    response.end();
   }
 
   async #pairRoute(request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
@@ -350,15 +535,18 @@ export class PhoneServer {
     const now = Date.now();
     this.#pairingFailures = this.#pairingFailures.filter((time) => now - time < PAIRING_FAILURE_WINDOW_MS);
     if (this.#pairingFailures.length >= PAIRING_FAILURE_LIMIT) {
+      logger.warn("Phone pairing is locked after too many wrong codes.");
       this.#page(response, 429, phonePairingPage("locked"));
       return;
     }
     const session = this.#options.pair(extractPairingCode(code));
     if (session === null) {
       this.#pairingFailures.push(now);
+      logger.warn("A phone sent a wrong pairing code.", { failures: this.#pairingFailures.length });
       this.#page(response, 403, phonePairingPage("refused"));
       return;
     }
+    logger.info("A phone was paired.");
     response.writeHead(303, {
       Location: "/",
       "Set-Cookie": sessionCookie(session, isSecureRequest(request)),
@@ -372,21 +560,53 @@ export class PhoneServer {
     response.writeHead(status, {
       "Content-Type": CONTENT_TYPES[".html"],
       "Cache-Control": "no-store",
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'",
+      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; script-src '${PHONE_PAIRING_SCRIPT_HASH}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
     });
     response.end(html);
   }
 
-  async #iconRoute(response: ServerResponse): Promise<void> {
-    if (!this.#iconFile) {
+  async #imageRoute(response: ServerResponse, request: PhoneImageRequest): Promise<void> {
+    const bytes = await this.#options.image(request);
+    if (!bytes) {
+      logger.warn("A phone app image is missing.", { kind: request.kind });
       response.writeHead(404).end();
       return;
     }
-    const bytes = await readFile(this.#iconFile);
     response.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "max-age=86400" });
     response.end(bytes);
+  }
+
+  async #workerRoute(response: ServerResponse): Promise<void> {
+    if (this.#workerVersion === null) {
+      const index = await readFile(resolve(this.#options.rendererDirectory, "index.html"));
+      this.#workerVersion = phoneBuildId(index);
+    }
+    response.writeHead(200, {
+      "Content-Type": CONTENT_TYPES[".js"],
+      "Cache-Control": "no-cache",
+      "Service-Worker-Allowed": "/",
+      "X-Content-Type-Options": "nosniff",
+    });
+    response.end(phoneServiceWorkerSource(this.#workerVersion, sourceText("error.connector.phonePageTitle")));
+  }
+
+  #failed(request: IncomingMessage, response: ServerResponse, error: unknown): void {
+    const status = error instanceof PhoneRequestRejected ? error.status : 500;
+    const details = { method: request.method ?? "", path: safePath(request), status, error: toLogValue(error) };
+    if (status >= 500) logger.error("A phone request failed.", details);
+    else logger.warn("A phone request was refused.", details);
+    if (response.headersSent) {
+      response.destroy();
+      return;
+    }
+    response.writeHead(status, {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    response.end(sourceText("error.connector.phoneRequestFailed"));
   }
 
   async #resourceRoute(request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
@@ -396,7 +616,17 @@ export class PhoneServer {
       return;
     }
     const range = typeof request.headers.range === "string" ? request.headers.range : null;
-    const upstream = await this.#options.fetchResource(target, range);
+    let upstream: Response;
+    try {
+      upstream = await this.#options.fetchResource(target, range);
+    } catch (error) {
+      throw new PhoneRequestRejected(
+        502,
+        `The file could not be read: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    if (upstream.status >= 400)
+      logger.warn("A phone file request failed.", { status: upstream.status, scheme: target.split(":")[0] ?? "" });
     const headers: Record<string, string> = {
       "Content-Security-Policy": RESOURCE_CONTENT_SECURITY_POLICY,
       "X-Content-Type-Options": "nosniff",
@@ -413,7 +643,13 @@ export class PhoneServer {
       return;
     }
     const reader = upstream.body.getReader();
-    response.on("close", () => void reader.cancel().catch(() => undefined));
+    response.on(
+      "close",
+      () =>
+        void reader
+          .cancel()
+          .catch((error: unknown) => logger.debug("A phone file stream did not close cleanly.", toLogValue(error))),
+    );
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -424,7 +660,14 @@ export class PhoneServer {
 
   async #staticRoute(response: ServerResponse, pathname: string): Promise<void> {
     const root = resolve(this.#options.rendererDirectory);
-    const relative = pathname === "/" ? "index.html" : decodeURIComponent(pathname).replace(/^\/+/u, "");
+    let relative = "index.html";
+    if (pathname !== "/") {
+      try {
+        relative = decodeURIComponent(pathname).replace(/^\/+/u, "");
+      } catch (error) {
+        throw new PhoneRequestRejected(400, `The path could not be read: ${String(error)}`);
+      }
+    }
     const file = resolve(root, relative);
     if (file !== root && !file.startsWith(`${root}${sep}`)) {
       response.writeHead(404).end();
@@ -434,8 +677,12 @@ export class PhoneServer {
     let bytes: Buffer;
     try {
       bytes = await readFile(file);
-    } catch {
+    } catch (error) {
       if (extname(relative) !== "") {
+        logger.info("A phone asked for a file that does not exist.", {
+          path: pathname.slice(0, 120),
+          error: toLogValue(error),
+        });
         response.writeHead(404).end();
         return;
       }
@@ -450,15 +697,18 @@ export class PhoneServer {
       headers["Content-Security-Policy"] = APP_CONTENT_SECURITY_POLICY;
       headers["Referrer-Policy"] = "no-referrer";
     }
+    const build = isIndex ? phoneBuildId(bytes) : null;
+    if (build !== null) headers[PHONE_BUILD_HEADER] = build;
     response.writeHead(200, headers);
-    response.end(isIndex ? injectPhoneShell(bytes.toString("utf8")) : bytes);
+    response.end(build !== null ? injectPhoneShell(bytes.toString("utf8"), build) : bytes);
   }
 }
 
 function extractPairingCode(input: string): string {
   const trimmed = input.trim();
   try {
-    const code = new URL(trimmed).searchParams.get("code");
+    const url = new URL(trimmed);
+    const code = url.searchParams.get("code") ?? new URLSearchParams(url.hash.slice(1)).get("code");
     if (code) return code;
   } catch {
     return trimmed;

@@ -4,6 +4,7 @@ import { useText } from "@marion/ui/text";
 import { useLayout } from "../../layout";
 import { WorkflowsPage } from "../../lazy-views";
 import { usePlatform } from "../../platform";
+import { useProviders } from "../../providers";
 import { useTurns } from "../../turns";
 import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
@@ -67,6 +68,16 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     if (!layout.leftPanelCompact() || !isUpdateActivePhase(phase)) return undefined;
     return text.t(phase === "ready" || phase === "installing" ? "account.update.ready" : "account.update.available");
   };
+  const providers = useProviders();
+  const providerUpdateNotice = () => {
+    if (!activeServer()) return undefined;
+    const waiting = providers.waitingProviderUpdates();
+    const [first] = waiting;
+    if (!first) return undefined;
+    if (waiting.length === 1) return text.t("update.provider.available", { name: first.name });
+    return text.t("update.provider.availableCount", { count: waiting.length });
+  };
+  const settingsNotice = () => updateNotice() ?? providerUpdateNotice();
   const leaveMarionCode = <T extends unknown[]>(action: (...args: T) => void) => {
     return (...args: T) => {
       marionCode.closeMarionCode();
@@ -150,10 +161,13 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       }
       uiMode={layout.uiMode()}
       onToggleUiMode={layout.toggleUiMode}
-      onSettings={leaveMarionCode((button) =>
-        updateNotice() ? openAppSettings(button, "updates") : windowPage.openSettings(button),
-      )}
-      settingsNotice={updateNotice()}
+      onSettings={leaveMarionCode((button) => {
+        const server = activeServer();
+        if (updateNotice()) openAppSettings(button, "updates");
+        else if (server && providerUpdateNotice()) openServerSettings(server.id, button, "providers");
+        else windowPage.openSettings(button);
+      })}
+      settingsNotice={settingsNotice()}
       logo={logo()}
       help={<RailChangelogButton onOpenChangelog={whatsNew.reopen} />}
       theme={<ThemeToggleButton class="window-rail-button" tooltipPlacement="right" />}

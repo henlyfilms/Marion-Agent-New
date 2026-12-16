@@ -38,8 +38,8 @@ import {
 } from "solid-js";
 import { createScrollFades } from "./createScrollFades";
 import { GlobalSearchPlush } from "./GlobalSearchPlush";
-import { playDialogExit, trackResultHighlight, trackResultsHeight } from "./global-search-motion";
-import { matchParts, normalizedSearchText, snippetAround } from "./global-search-text";
+import { trackResultHighlight, trackResultsHeight } from "./global-search-motion";
+import { matchParts, normalizedSearchText, plainSearchText, snippetAround } from "./global-search-text";
 import { VirtualListbox, type VirtualRowProps } from "./VirtualListbox";
 
 const SEARCH_TABS = ["all", "agents", "channels", "messages", "files", "routines"] as const;
@@ -150,13 +150,13 @@ function isSearchTab(value: string): value is SearchTab {
 }
 
 function messagePreview(message: AgentMessage): string {
-  return expandAttachmentReferences(
-    expandChatTagReferences(message.body, (reference) =>
-      reference.kind === "quote" ? `“${reference.name}”` : undefined,
+  return plainSearchText(
+    expandAttachmentReferences(
+      expandChatTagReferences(message.body, (reference) =>
+        reference.kind === "quote" ? `“${reference.name}”` : undefined,
+      ),
     ),
-  )
-    .trim()
-    .replace(/\s+/g, " ");
+  );
 }
 
 function resultKey(result: ResultData): string {
@@ -423,14 +423,6 @@ function ResultsBody(props: { children: JSX.Element; onResize: () => void }) {
   );
 }
 
-function DialogExitMotion(props: { dialog: () => HTMLElement | undefined }) {
-  onCleanup(() => {
-    const dialog = props.dialog();
-    if (dialog) playDialogExit(dialog);
-  });
-  return undefined;
-}
-
 function FilterPill() {
   let element: HTMLDivElement | undefined;
   let frame: number | undefined;
@@ -451,7 +443,12 @@ function SectionRow(props: { section: GlobalSearchSection; spaced: boolean; row:
       <span class="global-search-section-count">
         {props.section.more
           ? t("conversation.globalSearch.countMore", { shown: props.section.total })
-          : props.section.total}
+          : props.section.items.length < props.section.total
+            ? t("conversation.globalSearch.countShown", {
+                shown: props.section.items.length,
+                total: props.section.total,
+              })
+            : props.section.total}
       </span>
     </Combobox.Section>
   );
@@ -802,7 +799,6 @@ export function GlobalSearch(props: GlobalSearchProps) {
             if (event.key === "Escape" && !event.isComposing) props.onOpenChange(false);
           }}
         >
-          <DialogExitMotion dialog={() => dialog} />
           <Dialog.Title class="sr-only">{t("conversation.globalSearch.title")}</Dialog.Title>
           <Combobox.Root<GlobalSearchResult, GlobalSearchSection>
             options={sections()}

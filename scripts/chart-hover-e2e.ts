@@ -200,7 +200,7 @@ async function statsChecks(page: Page, checks: CheckResult[], hint: string): Pro
   const plot = page.locator(".stats-bars-plot").first();
   await plot.waitFor({ state: "visible", timeout: 30_000 });
   await plot.scrollIntoViewIfNeeded();
-  const caption = ".stats-bars .stats-caption-text";
+  const caption = ".stats-chart .stats-caption-text";
   await page.waitForFunction(() => document.querySelector(".stats-page-body")?.getAttribute("aria-busy") !== "true");
   await finishAnimations(page);
   const barLocator = page.locator(".stats-bars-plot .stats-bar");

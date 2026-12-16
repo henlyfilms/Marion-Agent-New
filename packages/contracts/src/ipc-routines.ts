@@ -132,6 +132,35 @@ export type RoutineLimitPolicy = (typeof ROUTINE_LIMIT_POLICIES)[number];
 export const ROUTINE_MISSED_POLICIES = ["skip", "run-once"] as const;
 export type RoutineMissedPolicy = (typeof ROUTINE_MISSED_POLICIES)[number];
 
+const NIGHT_STARTS_AT_MINUTE = 22 * 60;
+const NIGHT_ENDS_AT_MINUTE = 7 * 60;
+
+function nightTime(time: string): boolean {
+  const match = /^(\d{2}):(\d{2})$/u.exec(time);
+  if (!match) return false;
+  const minute = Number(match[1]) * 60 + Number(match[2]);
+  return minute >= NIGHT_STARTS_AT_MINUTE || minute < NIGHT_ENDS_AT_MINUTE;
+}
+
+function isNightTimeRoutineSchedule(schedule: RoutineSchedule): boolean {
+  switch (schedule.kind) {
+    case "daily":
+    case "weekdays":
+    case "weekly":
+    case "monthly":
+    case "once":
+      return nightTime(schedule.time);
+    case "advanced":
+      return schedule.time.kind === "at-time" && nightTime(schedule.time.time);
+    default:
+      return false;
+  }
+}
+
+export function defaultRoutineMissedPolicy(schedule: RoutineSchedule): RoutineMissedPolicy {
+  return schedule.kind === "once" || isNightTimeRoutineSchedule(schedule) ? "run-once" : "skip";
+}
+
 export const ROUTINE_RUN_PLACES = ["chat", "thread"] as const;
 export type RoutineRunPlace = (typeof ROUTINE_RUN_PLACES)[number];
 
@@ -153,6 +182,8 @@ export interface RoutineFields {
   limitPolicy?: RoutineLimitPolicy;
   missedPolicy?: RoutineMissedPolicy;
   runIn?: RoutineRunPlace;
+  lowPriority?: boolean;
+  waitsForQuota?: boolean;
   pausedByRun?: RoutinePausedByRun;
   createdAt: string;
   updatedAt: string;
@@ -174,6 +205,8 @@ export function isRoutineFields(value: unknown): value is RoutineFields {
     (value.limitPolicy === undefined || isOneOf(ROUTINE_LIMIT_POLICIES, value.limitPolicy)) &&
     (value.missedPolicy === undefined || isOneOf(ROUTINE_MISSED_POLICIES, value.missedPolicy)) &&
     (value.runIn === undefined || isOneOf(ROUTINE_RUN_PLACES, value.runIn)) &&
+    (value.lowPriority === undefined || isBoolean(value.lowPriority)) &&
+    (value.waitsForQuota === undefined || isBoolean(value.waitsForQuota)) &&
     (value.pausedByRun === undefined || isRoutinePausedByRun(value.pausedByRun)) &&
     isString(value.createdAt) &&
     isString(value.updatedAt)
@@ -274,6 +307,7 @@ export interface CreateRoutineInput {
   limitPolicy?: RoutineLimitPolicy;
   missedPolicy?: RoutineMissedPolicy;
   runIn?: RoutineRunPlace;
+  lowPriority?: boolean;
 }
 
 export interface UpdateRoutineInput {
@@ -286,6 +320,7 @@ export interface UpdateRoutineInput {
   limitPolicy?: RoutineLimitPolicy;
   missedPolicy?: RoutineMissedPolicy;
   runIn?: RoutineRunPlace;
+  lowPriority?: boolean;
 }
 
 export interface DeleteRoutineInput {

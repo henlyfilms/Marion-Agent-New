@@ -1,7 +1,6 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { HEADLESS_SUBAGENT_RULE } from "./coder-subagent-guard";
 
 export const BUILDER_SKILLS_FOLDER = "Builder Skills";
 
@@ -10,6 +9,7 @@ export const BUILDER_BASE_RULE = [
   "Spend tokens on the work, not on reading: search first, read only the line ranges you need, and do not read a file again unless it changed.",
   "Do not repeat work that the task says is done. Reuse what you already found in this session.",
   "Run the narrowest checks that prove the change: the tests for the files you changed, then a wider run once at the end if the task asks for it.",
+  "Run subagents in the foreground and wait for each one to finish. Before your final answer, make sure that no subagent or background task that you started still runs. If a subagent could not finish, name it and say what it did not do.",
   "Quote only the failing lines of a log, never a whole log.",
   "When a step fails, find the cause and try another way. Stop only when the owner must act, and then say exactly what the owner must do.",
   "End with a short report: done or not, the files you changed, each check you ran with its result, and what you did not verify.",
@@ -79,7 +79,6 @@ export const readBuilderSkills = (directory: string): Effect.Effect<BuilderSkill
   );
 
 export function builderInstructions(skills: readonly BuilderSkill[] = []): string {
-  const rules = `${HEADLESS_SUBAGENT_RULE} ${BUILDER_BASE_RULE}`;
   const sections: string[] = [];
   let size = 0;
   for (const skill of skills) {
@@ -89,9 +88,9 @@ export function builderInstructions(skills: readonly BuilderSkill[] = []): strin
     sections.push(section);
     size += section.length;
   }
-  if (sections.length === 0) return rules;
+  if (sections.length === 0) return BUILDER_BASE_RULE;
   return [
-    rules,
+    BUILDER_BASE_RULE,
     "",
     "Builder skills from the owner. Follow each skill whose title matches the task:",
     "",

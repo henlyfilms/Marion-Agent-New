@@ -7,7 +7,14 @@ import {
   type IssueListState,
   type ProjectId,
 } from "@marion-code/contracts";
-import { FolderGit2Icon, LayersIcon, ListFilterIcon, TagIcon, UserIcon } from "lucide-react";
+import {
+  FolderGit2Icon,
+  LayersIcon,
+  ListFilterIcon,
+  TagIcon,
+  UserIcon,
+  UsersRoundIcon,
+} from "lucide-react";
 import { T, useGT, plural, part } from "gt-react";
 import { useState, type ReactNode } from "react";
 
@@ -93,6 +100,7 @@ export function IssueFiltersMenu(props: {
         />
         <PullRequestFilterRadioSubmenu
           label={gt`Involvement`}
+          Icon={UsersRoundIcon}
           value={props.involvement}
           options={props.involvementOptions}
           onChange={props.onInvolvement}

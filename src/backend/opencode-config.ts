@@ -145,8 +145,16 @@ const OPENCODE_AGENT_CONFIG: OpenCodeConfigBase = {
 
 const OPENCODE_MEDIA_TOOLS_OFF = { image_generate: false, video_generate: false } as const;
 
-export function openCodeAgentConfig(mediaSignIn: boolean): OpenCodeConfigBase {
-  return mediaSignIn ? OPENCODE_AGENT_CONFIG : { ...OPENCODE_AGENT_CONFIG, experimental: OPENCODE_MEDIA_TOOLS_OFF };
+const OPENCODE_REPORTER_GUARD: OpenCodePermissionLayer = { edit: "ask" };
+
+export function openCodeAgentConfig(mediaSignIn: boolean, reporterGuard = false): OpenCodeConfigBase {
+  const permission = reporterGuard
+    ? { ...OPENCODE_AGENT_CONFIG.permission, ...OPENCODE_REPORTER_GUARD }
+    : OPENCODE_AGENT_CONFIG.permission;
+  return {
+    ...(permission ? { permission } : {}),
+    ...(mediaSignIn ? {} : { experimental: OPENCODE_MEDIA_TOOLS_OFF }),
+  };
 }
 
 const OPENCODE_CONFIG_ENV = "OPENCODE_CONFIG_CONTENT";

@@ -9,6 +9,7 @@ import {
 } from "@marion/contracts/chat-math";
 import { chatPreviewKind } from "@marion/contracts/chat-preview";
 import { markdownImageName } from "@marion/contracts/markdown-preview-text";
+import type { AppTextKey } from "@marion/i18n";
 import { Button, Checkbox, Image as ImageIcon } from "@marion/ui";
 import { Dynamic } from "@solidjs/web";
 import { Marked, type Token, type Tokens, type TokensList } from "marked";
@@ -20,6 +21,7 @@ import { useText } from "../../text";
 import { AttachmentReferenceVisual, attachmentReferenceTone } from "./AttachmentReference";
 import { CodeBlock } from "./CodeBlock";
 import { CodePreview } from "./CodePreview";
+import { type CodeExcerptKind, codeExcerpt } from "./code-excerpt";
 import type { MessageCodeBlock } from "./DataTable";
 import { MathFormula } from "./MathFormula";
 import { linkTitle, MessageLink, RichMessageText, type RichMessageTextProps, safeBrowserUrl } from "./RichMessageText";
@@ -474,12 +476,7 @@ function MarkdownBlock(props: {
     }
     case "code": {
       if (!tokenIs(token, "code")) return token.raw;
-      if (props.content.excerpt)
-        return (
-          <pre class="message-markdown-excerpt-code" dir="ltr">
-            <code>{token.text}</code>
-          </pre>
-        );
+      if (props.content.excerpt) return <CodeExcerpt language={token.lang} code={token.text} />;
       const language = token.lang?.trim().split(/\s+/u)[0] ?? "";
       if (language.toLowerCase() === "math") return <MathFormula tex={token.text} raw={token.raw} display block />;
       const block: MessageCodeBlock = { type: "code", code: token.text, language };
@@ -1461,4 +1458,21 @@ function linkFileTarget(href: string): FileDirectoryContext | null {
   const { shared, workspace } = linkFileTargets(href);
   if (shared) return { path: shared, kind: "shared" };
   return workspace ? { path: workspace, kind: "workspace" } : null;
+}
+
+const CODE_EXCERPT_LABEL = {
+  mermaid: "chat.excerpt.diagram",
+  html: "chat.excerpt.webCard",
+  code: "chat.excerpt.code",
+} as const satisfies Record<CodeExcerptKind, AppTextKey>;
+
+function CodeExcerpt(props: { language: string | undefined; code: string }) {
+  const { t } = useText();
+  const excerpt = createMemo(() => codeExcerpt(props.language, props.code));
+  return (
+    <p class="message-markdown-excerpt-code">
+      <span class="message-markdown-excerpt-kind">{t(CODE_EXCERPT_LABEL[excerpt().kind])}</span>
+      <Show when={excerpt().words}>{(words) => <span>{words()}</span>}</Show>
+    </p>
+  );
 }

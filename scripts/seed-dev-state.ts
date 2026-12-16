@@ -36,7 +36,11 @@ import { isMissingFileError } from "../src/backend/file-errors";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { MarionDatabase } from "../src/backend/marion-database";
 import { TeamChatStore } from "../src/backend/team-chat-store";
-import { developmentUserDataName, readDevelopmentInstanceId } from "../src/main/development-profile";
+import {
+  developmentFilesHome,
+  developmentUserDataName,
+  readDevelopmentInstanceId,
+} from "../src/main/development-profile";
 import { ProviderRuntimeManager, providerRuntimeRoot } from "../src/main/provider-runtime-manager";
 import { writeSetupState } from "../src/main/setup-store";
 import { TeamStore } from "../src/main/team-store";
@@ -247,6 +251,8 @@ export async function seedDevelopmentState(options: DevelopmentSeedOptions = {})
   const targetProfile = resolve(appDataRoot, developmentUserDataName(options.instanceId ?? null));
   if (dirname(targetProfile) !== appDataRoot) throw new Error(`Unsafe Marion Agent dev profile path: ${targetProfile}`);
 
+  const filesHome = developmentFilesHome(targetProfile);
+
   const profileActive = await isDevelopmentProfileActive(targetProfile);
   const agentModel = options.agentModel ?? (await seededAgentModel(appDataRoot));
   const scale = options.scale ?? NO_SCALE;
@@ -272,17 +278,17 @@ export async function seedDevelopmentState(options: DevelopmentSeedOptions = {})
   const stagingProfile = await mkdtemp(join(appDataRoot, ".marion-dev-seed-"));
   const newTransferDirectories: string[] = [];
   try {
-    await buildSeedProfile(stagingProfile, homeDirectory, newTransferDirectories, agentModel, scale);
+    await buildSeedProfile(stagingProfile, filesHome, newTransferDirectories, agentModel, scale);
     if (await isDevelopmentProfileActive(targetProfile)) {
       throw new Error("Quit the Marion Agent dev app before you seed its local state.");
     }
     if (options.ifMissing && (await pathExists(targetProfile))) {
-      await cleanupStagedSeed(stagingProfile, homeDirectory, newTransferDirectories);
+      await cleanupStagedSeed(stagingProfile, filesHome, newTransferDirectories);
       return summary;
     }
-    await replaceDevelopmentProfile(targetProfile, stagingProfile, homeDirectory);
+    await replaceDevelopmentProfile(targetProfile, stagingProfile, [filesHome, homeDirectory]);
   } catch (error) {
-    await cleanupStagedSeed(stagingProfile, homeDirectory, newTransferDirectories);
+    await cleanupStagedSeed(stagingProfile, filesHome, newTransferDirectories);
     throw error;
   }
 
@@ -326,9 +332,14 @@ export async function isDevelopmentProfileActive(
   }
 }
 
-export async function cleanupSeedOwnedTransfers(profilePath: string, homeDirectory = homedir()): Promise<string[]> {
+export async function cleanupSeedOwnedTransfers(
+  profilePath: string,
+  homes: readonly string[] = [developmentFilesHome(profilePath), homedir()],
+): Promise<string[]> {
   const directories = await readSeedTransferDirectories(profilePath);
-  return removeTransferDirectories(homeDirectory, directories);
+  const removed: string[] = [];
+  for (const home of homes) removed.push(...(await removeTransferDirectories(home, directories)));
+  return removed;
 }
 
 async function buildSeedProfile(
@@ -1552,7 +1563,7 @@ async function seedTeam(profilePath: string, agentStore: AgentStore, clock: Seed
   });
 }
 
-async function replaceDevelopmentProfile(target: string, staging: string, homeDirectory: string): Promise<void> {
+async function replaceDevelopmentProfile(target: string, staging: string, homes: readonly string[]): Promise<void> {
   const backup = resolve(dirname(target), `.marion-dev-backup-${randomUUID()}`);
   const targetExists = await pathExists(target);
   if (targetExists) await rename(target, backup);
@@ -1564,7 +1575,7 @@ async function replaceDevelopmentProfile(target: string, staging: string, homeDi
   }
   if (!targetExists) return;
   try {
-    await cleanupSeedOwnedTransfers(backup, homeDirectory);
+    await cleanupSeedOwnedTransfers(backup, homes);
   } catch (error) {
     logger.warn(`The new seed is ready, but old seed files could not be removed: ${errorMessage(error)}`);
   } finally {

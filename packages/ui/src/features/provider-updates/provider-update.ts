@@ -22,6 +22,13 @@ export interface ProviderUpdatePresentation {
   progress: number | null;
 }
 
+export const PROVIDER_UPDATE_OFFER_MS = 10_000;
+
+export function providerUpdateNoticeDuration(presentation: ProviderUpdatePresentation): number {
+  if (presentation.updatable && !presentation.busy && !presentation.failed) return PROVIDER_UPDATE_OFFER_MS;
+  return Number.POSITIVE_INFINITY;
+}
+
 export function providerUpdateAvailable(runtime: ProviderRuntimeStatus, availableVersion: string | null): boolean {
   return (
     (runtime.phase === "ready" || (runtime.phase === "not-downloaded" && runtime.version !== null)) &&
@@ -117,4 +124,8 @@ export function providerUpdatesToAnnounce(previous: ProviderUpdate[], next: Prov
       providerUpdateAvailable(update.runtime, update.availableVersion) &&
       announced.get(update.provider) !== update.availableVersion,
   );
+}
+
+export function providerUpdatesWaiting(updates: ProviderUpdate[]): ProviderUpdate[] {
+  return updates.filter((update) => providerUpdateAvailable(update.runtime, update.availableVersion));
 }

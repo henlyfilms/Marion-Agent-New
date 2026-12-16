@@ -85,11 +85,11 @@ request always shows.
 A teammate's request that does not reply to a message of the agent ends quiet in the same way after
 the agent sent its result to that teammate with `send_message` (`quietTeammateTurnDelivery`, #7465).
 The turn does not need `routine_no_update`, and the prompt does not name it: Claude often does not
-load the tool, which waits behind its tool search. When only answered requests started the turn and
-its answers are text alone, that text repeats the reply, so it becomes quiet answers as after the tool
-call. A file, an image or a question keeps the whole turn in the chat. So the request prompt tells the
-agent that the user does not see its written answer, and to ask the user with `ask_user`, whose
-question card keeps the turn shown (#11012). The tool still accepts a
+load the tool, which waits behind its tool search. When only answered requests started the turn, the
+turn ends quiet only if it wrote no answer text with content (`writesNoAnswer`). Answer text stays in
+the chat, so the user does not lose the reply (#14333). A file, an image or a question also keeps the
+turn in the chat. The request prompt tells the agent to ask the user with `ask_user`, whose question
+card keeps the turn shown (#11012). The tool still accepts a
 request: before the reply it answers that the agent must send the result first, but only when the
 missing reply is all that keeps the turn from a quiet end. When the agent sends no reply, Marion Agent
 sends the turn's answer to the teammate as its result when the turn ends (`#relayAgentResult`). The
@@ -818,6 +818,23 @@ idle work (`error.agent.waitForTasksBeforeProviderChange` / `error.agent.waitBef
 The channel threads of the agent (`ChannelStore.contextThreadsForAgent`) are retired too, and their
 work steps are saved. A channel turn also carries its own self-contained context packet. The
 instance transfer file keeps `taskLimit`, and its server preferences keep the host turn limits.
+
+## Builder bot turns
+
+A Builder or Builder-Reporter bot can change a project in its own turn, without a Builder run.
+`SelfBuildRuns` (`src/backend/agent/self-build-runs.ts`) watches the items of that turn. The turn
+becomes a Work Card and a writable Marion Code thread when it edits a project file, or when a
+finished shell command changes a project repository. For a shell command, the host reads the git
+HEAD, the status and the file times of the changed paths (`src/backend/agent/repository-state.ts`,
+3 s limit). It reads them at the start of the turn for the folders of the bot, and at the start of
+the command for other repositories. After the command, a different state, a new HEAD log entry or a
+changed path with a file time after the start of the turn starts the card. A Reporter bot never
+gets a card. `SelfBuildSessions` (`src/main/marion-code/self-build-sessions.ts`) sends the turn to
+Marion Code. A Claude or Codex session keeps one thread for all its turns. Other providers get one
+thread for each turn. When the owner continued the thread in Marion Code, Marion Code answers
+`continued` for a later turn of the bot and does not write it there. The host then sends that turn
+as a new thread with only its own messages, and links the Work Card to the new thread. This also
+occurs for a turn that waited in the queue file while the app restarted.
 
 ## Deleted chat messages
 

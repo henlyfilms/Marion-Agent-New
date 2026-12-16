@@ -264,8 +264,24 @@
 }
 
 .agent-instructions-empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--marion-space-2);
   margin: 0;
   color: var(--marion-text-muted);
+}
+
+.agent-instructions-empty strong {
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-md);
+  font-weight: var(--marion-weight-medium);
+}
+
+.agent-instructions-empty p {
+  max-width: 60ch;
+  margin: 0;
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-md);
 }
 
 .agent-memories-field.agent-instructions-field {
@@ -307,6 +323,7 @@
 
 .settings-link {
   width: 100%;
+  height: auto;
   min-height: 42px;
   display: grid;
   grid-template-columns: minmax(0, auto) minmax(0, max-content);
@@ -316,8 +333,9 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  padding: 0 var(--marion-space-1);
+  padding: var(--marion-space-1-5) var(--marion-space-1);
   text-align: start;
+  white-space: normal;
   transition: none;
 }
 
@@ -362,6 +380,12 @@
 
 .settings-link-text {
   line-height: var(--marion-leading-md);
+}
+
+.settings-link-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .settings-link-value svg {
@@ -421,9 +445,10 @@
 .settings-link-group-inset .settings-link {
   min-height: 40px;
   gap: var(--marion-space-2);
-  padding: 0 var(--marion-space-3);
+  padding-inline: var(--marion-space-3);
 }
 
-.settings-link-group-inset > .settings-link-note {
+.settings-link-group-inset > .settings-link-note,
+.settings-link-group-inset > .agent-compaction-slider {
   padding: var(--marion-space-2) var(--marion-space-3);
 }

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Result } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { IDLE_HIBERNATE_MS } from "../backend/linux-computer/computer-rules";
+import { computerName, IDLE_HIBERNATE_MS } from "../backend/linux-computer/computer-rules";
 import { type DockerCli, DockerCliMissing } from "../backend/linux-computer/docker-cli";
 import { type FakeComputerRuntime, makeFakeComputerRuntime } from "../backend/linux-computer/fake-computer-runtime";
 import {
@@ -22,15 +22,48 @@ let now: number;
 let runtime: FakeComputerRuntime;
 let agents: { id: string; workspacePath: string }[];
 
+const OWNER = "0123456789abcdef";
+const OTHER_OWNER = "fedcba9876543210";
+const CREATED = "2026-12-01T10:00:00Z";
+
 const noCli: DockerCli = { run: () => Effect.fail(new DockerCliMissing()) };
 
-async function service() {
+const encoded = (text: string) => ({
+  exitCode: 0,
+  stdout: new TextEncoder().encode(text),
+  stderr: "",
+  timedOut: false,
+});
+
+function volumeCli(foreign: readonly string[] = []): DockerCli {
+  return {
+    run: (args) =>
+      Effect.sync(() => {
+        if (args[0] === "volume" && args[1] === "ls") {
+          const own = [...runtime.volumes].map((agentId) => `${computerName(agentId)}\t${agentId}\t${OWNER}`);
+          const other = foreign.map((agentId) => `${computerName(agentId)}\t${agentId}\t${OTHER_OWNER}`);
+          return encoded([...own, ...other].join("\n"));
+        }
+        if (args[0] === "volume" && args[1] === "inspect")
+          return encoded(
+            args
+              .slice(4)
+              .map((name) => `${name}\t${CREATED}`)
+              .join("\n"),
+          );
+        return encoded("");
+      }),
+  };
+}
+
+async function service(cli: DockerCli = noCli) {
   const settings = linuxComputersStore(join(folder, "computers.json"));
   await Effect.runPromise(settings.load());
   return new LinuxComputerService({
     settings,
+    owner: OWNER,
     runtime,
-    cli: noCli,
+    cli,
     image: "marion-agent-desktop:1",
     imageSource: folder,
     agents: () => agents,
@@ -119,16 +152,35 @@ describe("LinuxComputerService", () => {
   });
 
   it("removes a deleted agent's container but keeps its disk until the owner deletes it", async () => {
-    const computers = await service();
+    const computers = await service(volumeCli());
     await Effect.runPromise(computers.setSettings({ agentId: AGENT, enabled: true }));
     await Effect.runPromise(computers.wake(AGENT));
     expect(await failed(computers.removeLeftover(AGENT))).toBe(true);
-    await Effect.runPromise(computers.agentDeleted(AGENT));
+    now = Date.parse("2026-12-10T09:00:00Z");
+    agents = [];
+    await Effect.runPromise(computers.agentDeleted(AGENT, "Chief"));
     expect(runtime.calls.at(-1)).toEqual({ agentId: AGENT, operation: "remove", detail: "keep-volume" });
     expect(runtime.volumes.has(AGENT)).toBe(true);
-    agents = [];
+    expect((await Effect.runPromise(computers.overview())).leftovers).toEqual([
+      {
+        agentId: AGENT,
+        volume: computerName(AGENT),
+        agentName: "Chief",
+        deletedAt: now,
+        createdAt: Date.parse(CREATED),
+      },
+    ]);
     await Effect.runPromise(computers.removeLeftover(AGENT));
     expect(runtime.volumes.has(AGENT)).toBe(false);
+    expect((await service(volumeCli())).settings(AGENT)).toEqual({ enabled: false, alwaysOn: false });
+  });
+
+  it("never calls the disk of an agent of another Marion Agent copy deleted", async () => {
+    const computers = await service(volumeCli(["agent-of-live-copy"]));
+    const overview = await Effect.runPromise(computers.overview());
+    expect(overview.leftovers).toEqual([]);
+    expect(await failed(computers.removeLeftover("agent-of-live-copy"))).toBe(true);
+    expect(runtime.calls.filter((entry) => entry.operation === "remove")).toEqual([]);
   });
 
   it("stops every running computer on quit", async () => {
@@ -151,7 +203,14 @@ describe("LinuxComputerService", () => {
         version: 1,
         agents: { "agent-1": { enabled: true, alwaysOn: "yes" }, "../x": { enabled: true } },
       }),
-    ).toEqual({ agents: { "agent-1": { enabled: true, alwaysOn: false } } });
+    ).toEqual({ agents: { "agent-1": { enabled: true, alwaysOn: false } }, deleted: {} });
+    expect(
+      decodeLinuxComputersFile({
+        version: 1,
+        agents: {},
+        deleted: { "agent-2": { name: "Chief", deletedAt: 5 }, "agent-3": { name: 7, deletedAt: 5 } },
+      }),
+    ).toEqual({ agents: {}, deleted: { "agent-2": { name: "Chief", deletedAt: 5 } } });
     expect(decodeLinuxComputersFile({ version: 2, agents: {} })).toBeNull();
   });
 });

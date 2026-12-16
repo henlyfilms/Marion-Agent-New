@@ -13,6 +13,7 @@ import {
   SettingsSection,
 } from "@marion/ui";
 import { createStore, onSettled, Show } from "solid-js";
+import { appPort } from "../../app-port";
 import { useI18n } from "../../i18n-context";
 import { settingsPort } from "./settings-port";
 
@@ -109,8 +110,12 @@ export function WebhookRelaySection(props: { onError: (message: string | null) =
           <ItemContent>
             <ItemTitle>{i18n.t("settings.connections.webhookRelay.title")}</ItemTitle>
             <ItemDescription>{i18n.t("settings.connections.webhookRelay.description")}</ItemDescription>
-            <ItemDescription>{i18n.t("settings.connections.webhookRelay.help")}</ItemDescription>
           </ItemContent>
+          <ItemActions>
+            <Button size="sm" variant="outline" onClick={() => void appPort().openExternal("webhook-relay-guide")}>
+              {i18n.t("settings.connections.webhookRelay.help")}
+            </Button>
+          </ItemActions>
         </Item>
         <Item class="settings-modal-row">
           <ItemContent>

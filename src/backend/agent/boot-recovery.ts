@@ -44,6 +44,7 @@ export interface BootRecoveryHooks {
   taskThreads?(): Array<{ id: string; threadId: string }>;
   deliveryThreadId?(deliveryId: string): string | null;
   deliverySettled?(deliveryId: string, terminal: "completed" | "failed" | "interrupted"): void;
+  keepsOwnerDecision?(agentId: string, messageId: string): boolean;
   taskOpen(taskId: string): boolean;
   quietRoutineDelivery(deliveryId: string): boolean;
   quietRunDelivery(deliveryId: string): boolean;
@@ -449,7 +450,7 @@ export class BootRecovery {
         .readConversationRecoveryMessages(agent.id, agent.threadId, turnId)
         .flatMap((message) => {
           const changed = structuredClone(message);
-          if (changed.questionPrompt?.resolution === null) {
+          if (changed.questionPrompt?.resolution === null && !this.#hooks.keepsOwnerDecision?.(agent.id, changed.id)) {
             changed.questionPrompt.resolution = { status: "expired" };
             if (changed.uiBlock?.state.status === "pending") changed.uiBlock.state = { status: "expired" };
           }

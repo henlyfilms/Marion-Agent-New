@@ -78,7 +78,15 @@ async function run() {
     }
 
     const uploads = [
-      { name: "IMG_0001.HEIC", mimeType: "image/heic", bytes: png, kind: "file", stored: "application/octet-stream" },
+      { name: "IMG_0001.HEIC", mimeType: "image/heic", bytes: png, kind: "image", stored: "image/png" },
+      { name: "IMG_0003.HEIC", mimeType: "image/heic", bytes: heif, kind: "image", stored: "image/heic" },
+      {
+        name: "not-a-photo.jpg",
+        mimeType: "image/jpeg",
+        bytes: profile,
+        kind: "file",
+        stored: "application/octet-stream",
+      },
       {
         name: "office.ovpn",
         mimeType: "application/x-openvpn-profile",
@@ -88,7 +96,7 @@ async function run() {
       },
       { name: "song.ogg", mimeType: "audio/ogg", bytes: binary, kind: "file", stored: "audio/ogg" },
       { name: "screenshot.png", mimeType: "image/png", bytes: png, kind: "image", stored: "image/png" },
-      { name: "IMG_0002.jpeg", mimeType: "image/jpeg", bytes: heif, kind: "file", stored: "application/octet-stream" },
+      { name: "IMG_0002.jpeg", mimeType: "image/jpeg", bytes: heif, kind: "image", stored: "image/heic" },
       { name: "photo.avif", mimeType: "image/avif", bytes: avif, kind: "image", stored: "image/avif" },
       {
         name: "late-brand.avif",

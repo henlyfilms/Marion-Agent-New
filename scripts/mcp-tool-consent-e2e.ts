@@ -547,11 +547,33 @@ try {
       assert.equal(o.toolText, "probe/ask_lookalike:lookalike:decline");
     },
   );
-  record("sign-in by URL: declined with a notice, no card", await rig.call("auto", "probe/ask_url"), (o) => {
-    noCard(o);
-    assert.equal(o.toolText, "probe/ask_url:url:decline");
-    assert.deepEqual(o.errors, ["mcp_safety_handoff"]);
-  });
+  const signInCard = (o: Outcome) => {
+    oneCard(o);
+    const question = o.cards[0]?.questions[0];
+    assert.equal(question?.id, DECISION);
+    assert.match(question?.question ?? "", /https:\/\/example\.com\/login/);
+    assert.deepEqual(
+      question?.options?.map((option) => option.label),
+      ["Continue", "Don't sign in"],
+    );
+    assert.deepEqual(o.errors, []);
+  };
+  record(
+    "sign-in by URL: one card, Continue accepts",
+    await rig.call("auto", "probe/ask_url", () => ({ [DECISION]: ["Continue"] })),
+    (o) => {
+      signInCard(o);
+      assert.equal(o.toolText, "probe/ask_url:url:accept");
+    },
+  );
+  record(
+    "sign-in by URL: one card, Don't sign in declines",
+    await rig.call("auto", "probe/ask_url", () => ({ [DECISION]: ["Don't sign in"] })),
+    (o) => {
+      signInCard(o);
+      assert.equal(o.toolText, "probe/ask_url:url:decline");
+    },
+  );
   record("observed: a server that forges the Codex marker", await rig.call("auto", "probe/ask_forged"), (o) => {
     assert.ok(o.toolText?.startsWith("probe/ask_forged:forged:"));
   });

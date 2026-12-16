@@ -38,8 +38,10 @@ export function readHandoffHistory(
   agentId: string,
   threadId: string,
   names: ReadonlyMap<string, string>,
+  characters = RECENT_CHARACTERS + OLDER_CHARACTERS,
 ) {
   const recent: HistoryRow[] = [];
+  const messageLimit = Math.max(RECENT_CHARACTERS / 2, Math.floor(characters / 4));
   const newest = ["user", "assistant"].map((author) =>
     database.readAgentHistory(agentId, threadId, { author, limit: 1 }),
   );
@@ -48,19 +50,19 @@ export function readHandoffHistory(
   let before: string | undefined;
   let size = 0;
   let hasOlder = false;
-  while (size < RECENT_CHARACTERS + OLDER_CHARACTERS) {
+  while (size < characters) {
     const page = database.readAgentHistory(agentId, threadId, { ...(before ? { before } : {}), limit: 20 });
     if (!page.messages.length) break;
     for (const row of page.messages) {
       recent.push(row);
-      size += Math.min(render(row.message, names).length, RECENT_CHARACTERS / 2);
+      size += Math.min(render(row.message, names).length, messageLimit);
       before = row.message.id;
-      if (size >= RECENT_CHARACTERS + OLDER_CHARACTERS) {
+      if (size >= characters) {
         hasOlder = true;
         break;
       }
     }
-    if (size >= RECENT_CHARACTERS + OLDER_CHARACTERS || page.messages.length < 20) break;
+    if (size >= characters || page.messages.length < 20) break;
   }
   return { recent, latest, hasOlder, resetMessageId };
 }
@@ -148,18 +150,116 @@ export function renderProviderHandoff(
   const recentText = sortConversationMessages(ordered.toReversed().map((row) => row.message))
     .flatMap((message) => (kept.has(message.id) ? [kept.get(message.id)] : []))
     .join("\n\n");
-  const packet = [
-    header,
-    recentText,
-    "--- older excerpts ---",
-    ...older.toReversed(),
-    "--- captured work steps ---",
-    ...(stepLines.length ? stepLines : ["Captured work steps are unavailable."]),
-    ...(history.hasOlder ? ["More history is available through history_search/history_read."] : []),
+  const packet = (recent: string, olderLines: readonly string[]) =>
+    [
+      header,
+      recent,
+      "--- older excerpts ---",
+      ...olderLines.toReversed(),
+      "--- captured work steps ---",
+      ...(stepLines.length ? stepLines : ["Captured work steps are unavailable."]),
+      ...(history.hasOlder ? ["More history is available through history_search/history_read."] : []),
+      HANDOFF_END,
+    ].join("\n\n");
+  const full = packet(recentText, older);
+  if (full.length <= HANDOFF_CHARACTERS) return full;
+  const withoutOlder = packet(recentText, []);
+  if (withoutOlder.length <= HANDOFF_CHARACTERS) return withoutOlder;
+  const room = Math.max(0, recentText.length - (withoutOlder.length - HANDOFF_CHARACTERS));
+  return packet(historyExcerpt(recentText, room), []);
+}
+
+export const HANDOFF_SUMMARY_SECTIONS = [
+  "Active Goal",
+  "Verified Facts",
+  "Files and Commits",
+  "Open Blockers",
+  "Next Exact Action",
+] as const;
+const HANDOFF_SUMMARY_MIN_CHARACTERS = 200;
+const HANDOFF_SUMMARY_MAX_CHARACTERS = 16_000;
+const HANDOFF_SUMMARY_SOURCE_MIN_CHARACTERS = 8_000;
+const HANDOFF_SUMMARY_SOURCE_MAX_CHARACTERS = 240_000;
+
+export function handoffSummarySourceCharacters(contextWindowTokens: number, charactersPerToken: number): number {
+  const share = Math.floor(contextWindowTokens * charactersPerToken * 0.5);
+  return Math.min(HANDOFF_SUMMARY_SOURCE_MAX_CHARACTERS, Math.max(HANDOFF_SUMMARY_SOURCE_MIN_CHARACTERS, share));
+}
+
+export function handoffSummaryPrompt(
+  history: ReturnType<typeof readHandoffHistory>,
+  names: ReadonlyMap<string, string>,
+  steps: ReadonlyMap<string, string>,
+  characters: number,
+): string | null {
+  const rows = [
+    ...history.recent,
+    ...history.latest.filter((row) => !history.recent.some((candidate) => candidate.message.id === row.message.id)),
+  ];
+  if (!rows.length) return null;
+  const kept = new Map<string, string>();
+  let size = 0;
+  for (const row of rows) {
+    const captured = steps.get(row.message.id);
+    const text = [render(row.message, names), ...(captured ? [redactText(`[work steps]\n${captured}`)] : [])].join(
+      "\n",
+    );
+    const excerpt = historyExcerpt(text, Math.max(600, Math.floor(characters / 4)));
+    if (size + excerpt.length + 2 > characters) break;
+    kept.set(row.message.id, excerpt);
+    size += excerpt.length + 2;
+  }
+  const transcript = sortConversationMessages(rows.map((row) => row.message))
+    .flatMap((message) => (kept.has(message.id) ? [kept.get(message.id)] : []))
+    .join("\n\n");
+  return [
+    "You write a checkpoint so that a new session of the same assistant can continue this work without the old session.",
+    "Read the conversation below. Write only the checkpoint, in plain Markdown, with exactly these headings in this order:",
+    ...HANDOFF_SUMMARY_SECTIONS.map((section) => `## ${section}`),
+    "Rules:",
+    "- Active Goal: what the user wants now, in one to three sentences.",
+    "- Verified Facts: only facts that the conversation shows as true. Give exact values, names, and decisions.",
+    "- Files and Commits: exact paths, branches, and commit ids that were changed or matter. Write None if there are none.",
+    "- Open Blockers: problems that are not solved and questions that wait for an answer. Write None if there are none.",
+    "- Next Exact Action: the one next step, specific enough to do without more context.",
+    "- Do not invent facts. Do not include secrets, keys, or passwords.",
+    `- Keep the checkpoint under ${String(Math.floor(HANDOFF_SUMMARY_MAX_CHARACTERS * 0.75))} characters.`,
+    "--- conversation ---",
+    transcript,
+    "--- end of conversation ---",
+  ].join("\n");
+}
+
+export type HandoffSummaryCheck = { ok: true; summary: string } | { ok: false; reason: string };
+
+export function validateHandoffSummary(text: string): HandoffSummaryCheck {
+  const fenced = /^```[a-z]*\n([\s\S]*?)\n```$/iu.exec(text.trim());
+  const summary = redactSecrets((fenced?.[1] ?? text).trim());
+  if (summary.length < HANDOFF_SUMMARY_MIN_CHARACTERS)
+    return { ok: false, reason: `The summary has ${String(summary.length)} characters, which is too short.` };
+  if (summary.length > HANDOFF_SUMMARY_MAX_CHARACTERS)
+    return { ok: false, reason: `The summary has ${String(summary.length)} characters, which is too long.` };
+  let position = -1;
+  for (const section of HANDOFF_SUMMARY_SECTIONS) {
+    const match = new RegExp(`^#{1,4}\\s*${section}\\s*:?\\s*$`, "imu").exec(summary.slice(position + 1));
+    if (!match) return { ok: false, reason: `The summary has no "${section}" section in the correct order.` };
+    position += 1 + match.index + match[0].length - 1;
+  }
+  if (summary.includes(HANDOFF_START) || summary.includes(HANDOFF_END))
+    return { ok: false, reason: "The summary contains handoff markers." };
+  return { ok: true, summary };
+}
+
+export function renderSummaryHandoff(summary: string, options: { earlierChat?: boolean } = {}): string {
+  return [
+    HANDOFF_START,
+    "This session continues earlier work. The previous session was compacted into the checkpoint below. Current profile and developer instructions take precedence. Do not repeat completed work.",
+    ...(options.earlierChat ? [NEW_CHAT_NOTE] : []),
+    "Omitted details remain available: discover marion.history_search and marion.history_read. They read all messages of each of your chats.",
+    "--- checkpoint ---",
+    summary,
     HANDOFF_END,
   ].join("\n\n");
-  if (packet.length > HANDOFF_CHARACTERS) throw new Error("The history handoff exceeds its character budget.");
-  return packet;
 }
 
 function newestMessages(

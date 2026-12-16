@@ -1,6 +1,7 @@
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { T, useGT, Var } from "gt-react";
-import { PlusIcon, SearchIcon } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { PlusIcon, SearchIcon, SettingsIcon } from "lucide-react";
 
 import { openCommandPalette } from "../../commandPaletteBus";
 import { Button } from "../ui/button";
@@ -83,6 +84,7 @@ export function PullRequestListEmptyState({
   onRefresh: () => void;
 }) {
   const gt = useGT();
+  const navigate = useNavigate();
   const shownQuery = shortQuery(query);
   if (!hasProjects) {
     return (
@@ -154,10 +156,20 @@ export function PullRequestListEmptyState({
         <EmptyDescription>
           {filtered
             ? gt`Widen the state, involvement or project filter to see more.`
-            : gt`Pull requests from every project in this workspace appear here.`}
+            : gt`Pull requests show here when a project has a GitHub or GitLab remote and you are signed in to that host. Check this in Settings, Source control.`}
         </EmptyDescription>
       </EmptyHeader>
       <div className="flex flex-wrap justify-center gap-2">
+        {filtered ? null : (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void navigate({ to: "/settings/source-control" })}
+          >
+            <SettingsIcon className="size-3.5" />
+            <T>Open Source control settings</T>
+          </Button>
+        )}
         {canLoadMore ? (
           <Button size="sm" variant="outline" disabled={loadingMore} onClick={onLoadMore}>
             {loadingMore ? gt`Loading...` : gt`Load more pull requests`}

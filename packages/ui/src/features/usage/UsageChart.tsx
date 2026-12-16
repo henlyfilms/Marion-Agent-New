@@ -1,4 +1,4 @@
-import type { HostAnalytics } from "@marion/contracts/ipc";
+import { analyticsDate, type HostAnalytics } from "@marion/contracts/ipc";
 import type { UsageSeriesRow } from "@marion/team-client/usage-series";
 import {
   Bar,
@@ -35,6 +35,14 @@ function rowTotal(row: UsageSeriesRow, series: readonly string[]): number {
   return series.reduce((sum, key) => sum + (Number(row[key]) > 0 ? Number(row[key]) : 0), 0);
 }
 
+function collectedDays(result: HostAnalytics): HostAnalytics["daily"] {
+  const started = new Date(result.collectionStartedAt);
+  if (Number.isNaN(started.getTime())) return result.daily;
+  const since = analyticsDate(started, result.timeZone);
+  const collected = result.daily.filter((day) => day.date >= since);
+  return collected.length > 0 ? collected : result.daily;
+}
+
 function chartDay(value: string): Date | null {
   const day = new Date(`${value}T12:00:00Z`);
   return Number.isNaN(day.getTime()) ? null : day;
@@ -54,18 +62,20 @@ export function UsageChart(props: {
     const metric = props.metric;
     const bucket = props.bucket;
     const seriesColor = props.seriesColor;
-    const daily = usageSeries(props.result.providerDaily, props.result.daily, metric);
+    const daily = usageSeries(props.result.providerDaily, collectedDays(props.result), metric);
     const named = daily.series[0] !== usageTotalSeries;
+    const rows = usageBucketRows(daily.rows, daily.series, bucket);
+    const top = Math.max(0, ...rows.map((row) => rowTotal(row, daily.series)));
     return {
       empty: daily.rows.every((row) => daily.series.every((key) => !(Number(row[key]) > 0))),
       series: daily.series,
-      rows: usageBucketRows(daily.rows, daily.series, bucket),
+      rows,
       named,
       fill: (provider: string) => (named ? seriesColor(provider) : "var(--marion-accent)"),
       formatValue: (value: number) =>
         metric === "cost" ? usageCost(value, text) : t("usage.tokensAmount", { tokens: usageNumber(value, text) }),
       formatAxis: (value: unknown) =>
-        metric === "cost" ? usageAxisCost(Number(value), text) : usageCompact(Number(value), text),
+        metric === "cost" ? usageAxisCost(Number(value), top, text) : usageCompact(Number(value), text),
       formatTick: (value: unknown) => {
         const day = chartDay(String(value));
         if (!day) return String(value);

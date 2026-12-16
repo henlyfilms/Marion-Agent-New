@@ -5,7 +5,11 @@ import { fileURLToPath } from "node:url";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { type Browser, chromium, type Page } from "playwright-core";
-import { developmentInstanceIdForWorktree, developmentUserDataName } from "../../src/main/development-profile";
+import {
+  developmentFilesHome,
+  developmentInstanceIdForWorktree,
+  developmentUserDataName,
+} from "../../src/main/development-profile";
 import { resolveDevelopmentAppDataRoot } from "../development-state-paths";
 import { readScriptArguments } from "../script-arguments";
 import { cleanupSeedOwnedTransfers, seedDevelopmentState } from "../seed-dev-state";
@@ -83,6 +87,7 @@ async function replaceProfile(plan: SeedPlan): Promise<void> {
     return;
   }
   await cleanupSeedOwnedTransfers(profile);
+  await rm(developmentFilesHome(profile), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   await rm(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
 }
 

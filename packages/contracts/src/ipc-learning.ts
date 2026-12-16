@@ -73,6 +73,23 @@ export interface LearningRevision {
   rolledBackAt: string | null;
 }
 
+export interface LearningRegression {
+  proposalId: string;
+  scope: LearningScope;
+  target: LearningTarget;
+  operation: LearningOperation;
+  beforeText: string | null;
+  afterText: string | null;
+  beforeTurns: number;
+  beforeFailures: number;
+  afterTurns: number;
+  afterFailures: number;
+  reverted: boolean;
+  checkedAt: string;
+}
+
+export const LEARNING_REGRESSION_LIMIT = 50;
+
 export interface LearningSettings {
   enabled: boolean;
   consolidation: boolean;
@@ -81,10 +98,26 @@ export interface LearningSettings {
   agentsOff: string[];
 }
 
+export const LEARNING_LIVING_FILES = ["SOUL.md", "MEMORY.md", "USER.md"] as const;
+export type LearningLivingFile = (typeof LEARNING_LIVING_FILES)[number];
+
+export const LEARNING_INSTRUCTION_SPLIT_LIMIT = 500;
+
+export interface LearningInstructionSplit {
+  agentId: string;
+  splitAt: string;
+  files: LearningLivingFile[];
+  restoredAt: string | null;
+  keptEdited: LearningLivingFile[];
+  editedCopy: string | null;
+}
+
 export interface LearningOverview {
   settings: LearningSettings;
   pending: LearningProposal[];
   history: LearningRevision[];
+  instructionSplits: LearningInstructionSplit[];
+  regressions: LearningRegression[];
   pendingCount: number;
 }
 
@@ -92,7 +125,7 @@ export interface LearningChange {
   pendingCount: number;
 }
 
-export type LearningDecision = "approve" | "reject";
+type LearningDecision = "approve" | "reject";
 
 export interface DecideLearningInput {
   proposalId: string;
@@ -100,7 +133,7 @@ export interface DecideLearningInput {
   text?: string;
 }
 
-export type UndoLearningInput = { revisionId: string } | { batchId: string };
+export type UndoLearningInput = { revisionId: string } | { batchId: string } | { instructionSplitAgentId: string };
 
 export interface LearnFromChatInput {
   agentId: string;

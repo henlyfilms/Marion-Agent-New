@@ -15,6 +15,7 @@ import {
   SettingsSection,
   TriangleAlert,
 } from "@marion/ui";
+import { useText } from "@marion/ui/text";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { settingsPort } from "./settings-port";
@@ -35,6 +36,18 @@ const IMAGE_KEYS = {
 
 export function SettingsLinuxComputerTab() {
   const i18n = useI18n();
+  const { format } = useText();
+  const leftoverName = (leftover: LinuxComputerLeftover) =>
+    leftover.agentName ?? i18n.t("settings.linuxComputer.leftovers.unknownAgent");
+  const leftoverNameOf = (leftover: LinuxComputerLeftover | null) => (leftover ? leftoverName(leftover) : "");
+  const leftoverDetail = (leftover: LinuxComputerLeftover) => {
+    const day = (time: number) => format.date(time, { dateStyle: "medium" });
+    if (leftover.deletedAt !== null)
+      return i18n.t("settings.linuxComputer.leftovers.deletedOn", { date: day(leftover.deletedAt) });
+    if (leftover.createdAt !== null)
+      return i18n.t("settings.linuxComputer.leftovers.madeOn", { date: day(leftover.createdAt) });
+    return i18n.t("settings.linuxComputer.leftovers.description");
+  };
   const [overview, setOverview] = createSignal<LinuxComputerOverview | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
@@ -131,10 +144,10 @@ export function SettingsLinuxComputerTab() {
               <ItemGroup class="settings-modal-card">
                 <For each={current().leftovers}>
                   {(leftover) => (
-                    <Item class="settings-modal-row">
+                    <Item class="settings-modal-row" title={leftover.volume}>
                       <ItemContent>
-                        <ItemTitle>{leftover.volume}</ItemTitle>
-                        <ItemDescription>{i18n.t("settings.linuxComputer.leftovers.description")}</ItemDescription>
+                        <ItemTitle>{leftoverName(leftover)}</ItemTitle>
+                        <ItemDescription>{leftoverDetail(leftover)}</ItemDescription>
                       </ItemContent>
                       <ItemActions>
                         <Button
@@ -158,7 +171,7 @@ export function SettingsLinuxComputerTab() {
             onCancel={() => setRemoving(null)}
             title={i18n.t("settings.linuxComputer.leftovers.confirmTitle")}
             description={i18n.t("settings.linuxComputer.leftovers.confirmDescription", {
-              volume: removing()?.volume ?? "",
+              name: leftoverNameOf(removing()),
             })}
             confirmLabel={i18n.t("settings.linuxComputer.leftovers.delete")}
             onConfirm={async () => {

@@ -18,7 +18,14 @@ import { createMarionLogger } from "@marion/logging";
 import { Effect, Result, Schema } from "effect";
 import type { DeletingAgentSnapshot } from "../backend/agent-service";
 import { type MarionLifeClient, redactMarionLifeKey } from "./marion-life-client";
-import { drainOutbox, enqueueRow, type MarionLifeOutboxStore, OUTBOX_LIMITS, outboxStatus } from "./marion-life-outbox";
+import {
+  drainOutbox,
+  enqueueRow,
+  type MarionLifeOutboxStore,
+  OUTBOX_LIMITS,
+  OutboxBreaker,
+  outboxStatus,
+} from "./marion-life-outbox";
 import {
   type DeletedBy,
   deletedArchiveParts,
@@ -107,6 +114,7 @@ export class MarionLifeService {
   #drainTimer: NodeJS.Timeout | null = null;
   #heartbeatTimer: NodeJS.Timeout | null = null;
   #draining = false;
+  readonly #breaker = new OutboxBreaker();
 
   constructor(options: MarionLifeServiceOptions) {
     this.#options = options;
@@ -290,7 +298,7 @@ export class MarionLifeService {
           timezone: routine.timezone,
         })),
         messages: snapshot.messages.flatMap((message) =>
-          message.status === "completed" && message.author !== "system" && message.text
+          message.status === "completed" && message.author !== "system" && !message.mission && message.text
             ? [
                 {
                   role: message.author === "user" ? ("user" as const) : ("assistant" as const),
@@ -331,20 +339,37 @@ export class MarionLifeService {
     this.#draining = true;
     try {
       const client = this.#options.client;
+      const before = this.#options.outbox.get();
       const drained = yield* drainOutbox(
-        this.#options.outbox.get(),
+        before,
         (tool, args) => client.callTool(key, tool, args),
         this.#now(),
         manual,
+        this.#breaker,
+      );
+      for (const { tool, count, reason } of drained.dropped)
+        logger.warn("Marion Life refused data for good. Marion Agent dropped it and does not send it again.", {
+          tool,
+          count,
+          reason,
+        });
+      if (!drained.changed) return;
+      const dropped = new Set(
+        before.rows.filter((row) => !drained.state.rows.some((done) => done.id === row.id)).map((row) => row.id),
       );
       yield* this.#options.outbox
         .update((current) => ({
-          rows: current.rows.map(
-            (row) =>
-              drained.state.rows.find(
-                (done) => done.id === row.id && done.createdAt === row.createdAt && done.updatedAt >= row.updatedAt,
-              ) ?? row,
-          ),
+          rows: current.rows.flatMap((row) => {
+            const done = drained.state.rows.find(
+              (candidate) =>
+                candidate.id === row.id &&
+                candidate.createdAt === row.createdAt &&
+                candidate.updatedAt >= row.updatedAt,
+            );
+            if (done) return [done];
+            const original = before.rows.find((candidate) => candidate.id === row.id);
+            return dropped.has(row.id) && original?.updatedAt === row.updatedAt ? [] : [row];
+          }),
           lastSentAt: drained.state.lastSentAt,
         }))
         .pipe(

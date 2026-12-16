@@ -14,7 +14,12 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative } from "node:path";
-import { attachmentMimeTypeForName, isSupportedAttachmentName } from "@marion/contracts/attachment-files";
+import {
+  attachmentMimeTypeForName,
+  IMAGE_SNIFF_BYTES,
+  isSupportedAttachmentName,
+  sniffImageMimeType,
+} from "@marion/contracts/attachment-files";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   AttachmentDataInput,
@@ -243,7 +248,7 @@ export class AttachmentFiles {
               copied.size,
               targetPath,
               yield* sha256File(targetPath).pipe(Effect.mapError((error) => attachmentFailure(error.cause))),
-              yield* heifSafeFileMimeType(name, targetPath),
+              yield* sniffedFileMimeType(name, targetPath),
             ),
             createdAt: new Date().toISOString(),
           });
@@ -260,7 +265,7 @@ export class AttachmentFiles {
           const id = randomUUID();
           const targetDirectory = join(this.#draftsRoot, id);
           preparedRoots.push(targetDirectory);
-          const mimeType = heifSafeMimeType(
+          const mimeType = sniffedImageMimeType(
             name,
             bytes,
             options.voiceRecording || isSupportedAttachmentName(name) ? item.mimeType : undefined,
@@ -350,7 +355,7 @@ export class AttachmentFiles {
               copied.size,
               join(finalRoot, name),
               yield* sha256File(targetPath).pipe(Effect.mapError((error) => attachmentFailure(error.cause))),
-              yield* heifSafeFileMimeType(name, targetPath),
+              yield* sniffedFileMimeType(name, targetPath),
             ),
           );
         }
@@ -720,29 +725,12 @@ function attachmentMetadata(
   return { kind: previewKind === "image" && !svg ? "image" : "file", mimeType, previewKind };
 }
 
-const HEIF_BRANDS = new Set(["heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "mif2", "msf1"]);
-const HEIF_HEADER_BYTES = 64;
-
-function isHeifImage(header: Uint8Array): boolean {
-  const bytes = Buffer.from(header.subarray(0, HEIF_HEADER_BYTES));
-  if (bytes.length < 12 || bytes.toString("latin1", 4, 8) !== "ftyp") return false;
-  const end = Math.min(bytes.readUInt32BE(0), bytes.length);
-  const brands: string[] = [];
-  for (let offset = 8; offset + 4 <= end; offset += offset === 8 ? 8 : 4) {
-    brands.push(bytes.toString("latin1", offset, offset + 4));
-  }
-  return (
-    !brands.some((brand) => brand === "avif" || brand === "avis") && brands.some((brand) => HEIF_BRANDS.has(brand))
-  );
+function sniffedImageMimeType(name: string, header: Uint8Array, mimeType?: string): string | undefined {
+  if (attachmentMetadata(name, mimeType).kind !== "image") return mimeType;
+  return sniffImageMimeType(header) ?? "application/octet-stream";
 }
 
-function heifSafeMimeType(name: string, header: Uint8Array, mimeType?: string): string | undefined {
-  return attachmentMetadata(name, mimeType).kind === "image" && isHeifImage(header)
-    ? "application/octet-stream"
-    : mimeType;
-}
-
-const heifSafeFileMimeType = Effect.fn("Attachments.heifSafeFileMimeType")(function* (
+const sniffedFileMimeType = Effect.fn("Attachments.sniffedFileMimeType")(function* (
   name: string,
   path: string,
 ): Effect.fn.Return<string | undefined, AttachmentOperationError> {
@@ -750,14 +738,14 @@ const heifSafeFileMimeType = Effect.fn("Attachments.heifSafeFileMimeType")(funct
   const header = yield* attachmentCall(async () => {
     const file = await open(path, "r");
     try {
-      const buffer = Buffer.alloc(HEIF_HEADER_BYTES);
+      const buffer = Buffer.alloc(IMAGE_SNIFF_BYTES);
       const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
       return buffer.subarray(0, bytesRead);
     } finally {
       await file.close();
     }
   });
-  return heifSafeMimeType(name, header);
+  return sniffedImageMimeType(name, header);
 });
 
 function attachmentPreviewUrl(id: string): string {

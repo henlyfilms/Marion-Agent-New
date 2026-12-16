@@ -36,6 +36,8 @@ import {
   decodeChannelSummaries,
   decodeClaudeCompactWindowSetting,
   decodeClaudeUserSetupSetting,
+  decodeGeminiBatchKeyStatus,
+  decodeGeminiReserveSetting,
   decodeHermesImportPreview,
   decodeHermesImportResult,
   decodeHostAgentMemoryLimit,
@@ -293,7 +295,15 @@ import {
   decodeLinuxComputerOverview,
 } from "./linux-computer-decoding";
 import { decodeLocalMemorySnapshot, decodeWorkloadSettings } from "./local-memory-decoding";
-import { decodeMacAccessResult, decodeMacAccessState, decodeMacAutomationResults } from "./mac-automation-decoding";
+import {
+  decodeLocalSigningSetupResult,
+  decodeLocalSigningStatus,
+  decodeLocalSigningStep,
+  decodeMacAccessResult,
+  decodeMacAccessState,
+  decodeMacAutomationResults,
+  decodeMacPermissionHealth,
+} from "./mac-automation-decoding";
 import { decodeMarionCodeStatus, decodeOptionalFolderPath } from "./marion-code-decoding";
 import { decodeMarionImportPreview, decodeMarionImportResult } from "./marion-import-decoding";
 import { decodeConnectivityNotice, decodeMarionLifeState, decodeMarionLifeTestResult } from "./marion-life-decoding";
@@ -303,12 +313,18 @@ import {
   decodeMarionStatsSummary,
   decodeMarionStatsWrapped,
 } from "./marion-stats-decoding";
+import { decodeMission, decodeMissionList } from "./mission-decoding";
 import {
   decodePasswordManagerChange,
   decodePasswordManagerResponse,
   decodePasswordManagerResponses,
 } from "./password-manager-decoding";
-import { decodePhoneAccessStatus } from "./phone-access-decoding";
+import {
+  decodePhoneAccessStatus,
+  decodePhoneAlertSettings,
+  decodePhonePushKey,
+  decodeUrgentAlertReport,
+} from "./phone-access-decoding";
 import { decodeProviderRuntimeSnapshot } from "./provider-runtime";
 import { decodeRecentScreenshotList } from "./screenshot-decoding";
 import {
@@ -782,6 +798,11 @@ const marionApi: MarionDesktopApi = {
     request: decodeMacAutomationResults,
     requestItem: decodeMacAccessResult,
     accessState: decodeMacAccessState,
+    health: decodeMacPermissionHealth,
+    askHealth: decodeMacPermissionHealth,
+    signingStatus: decodeLocalSigningStatus,
+    setUpSigning: decodeLocalSigningSetupResult,
+    signingProgress: decodeLocalSigningStep,
   }),
   marionLife: bridgeGroup(IPC_ENDPOINTS.marionLife, {
     get: decodeMarionLifeState,
@@ -799,6 +820,20 @@ const marionApi: MarionDesktopApi = {
     linkTailscale: decodePhoneAccessStatus,
     resetPairing: decodePhoneAccessStatus,
     changed: decodePhoneAccessStatus,
+    getAlertSettings: decodePhoneAlertSettings,
+    setAlertSettings: decodePhoneAlertSettings,
+    sendTestAlert: decodeUrgentAlertReport,
+    pushKey: decodePhonePushKey,
+    pushSubscribe: decodePhoneAccessStatus,
+    pushUnsubscribe: decodePhoneAccessStatus,
+  }),
+  missions: bridgeGroup(IPC_ENDPOINTS.missions, {
+    list: decodeMissionList,
+    create: decodeMission,
+    update: decodeMission,
+    act: decodeMission,
+    answer: decodeMission,
+    remove: decodeVoid,
   }),
   marionCode: bridgeGroup(IPC_ENDPOINTS.marionCode, {
     getStatus: decodeMarionCodeStatus,
@@ -1134,6 +1169,10 @@ const marionApi: MarionDesktopApi = {
     setClaudeUserSetup: decodeClaudeUserSetupSetting,
     getClaudeCompactWindow: decodeClaudeCompactWindowSetting,
     setClaudeCompactWindow: decodeClaudeCompactWindowSetting,
+    getGeminiReserve: decodeGeminiReserveSetting,
+    setGeminiReserve: decodeGeminiReserveSetting,
+    getGeminiBatchKey: decodeGeminiBatchKeyStatus,
+    setGeminiBatchKey: decodeGeminiBatchKeyStatus,
     getProviderEnvironment: decodeProviderEnvironment,
     setProviderEnvironment: decodeProviderEnvironment,
     getModelVisibility: decodeProviderModelVisibility,

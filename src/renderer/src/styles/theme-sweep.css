@@ -22,6 +22,12 @@
   block-size: 0;
 }
 
+html:active-view-transition-type(theme-sweep, theme-crossfade) *,
+html:active-view-transition-type(theme-sweep, theme-crossfade) *::before,
+html:active-view-transition-type(theme-sweep, theme-crossfade) *::after {
+  transition: none !important;
+}
+
 html:active-view-transition-type(theme-sweep)::view-transition-group(*),
 html:active-view-transition-type(theme-sweep)::view-transition-old(*),
 html:active-view-transition-type(theme-sweep)::view-transition-new(*) {

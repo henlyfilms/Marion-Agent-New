@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent } from "@marion/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentEvent, type AgentFailoverPolicy } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { CoderRecoveryEntry } from "../src/main/coder-recovery";
@@ -33,7 +33,7 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { MarionDatabase } = await import("../src/backend/marion-database");
 const { startWorkRun, endWorkRun } = await import("../src/backend/agent/work-run-cards");
 const { ToolOperationFailed } = await import("../src/backend/agent/tool-operation");
-const { CoderRelay } = await import("../src/main/coder-relay");
+const { startBuilderThreadHarness } = await import("./builder-thread-fakes/harness");
 
 const FAKE_AGY = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -44,7 +44,7 @@ if (process.argv[2] === "--version") {
 }
 const log = (entry) => fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify(entry) + NL);
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
-const MODELS = ["gemini-quota-a", "gemini-quota-b", "gemini-quota-c", "gemini-quota-d", "gemini-quota-e", "gemini-spent", "gemini-rate", "gemini-rate-b", "gemini-net", "gemini-gone", "gemini-gone-b", "gemini-gone-c", "gemini-gone-d", "gemini-license", "gemini-credits-a", "gemini-credits-b", "gemini-lost", "gemini-reset", "gemini-reset-b", "gemini-reset-c", "gemini-reset-d", "gemini-flash"];
+const MODELS = ["gemini-quota-a", "gemini-quota-b", "gemini-quota-c", "gemini-quota-d", "gemini-quota-e", "gemini-quota-f", "gemini-quota-g", "gemini-spent", "gemini-rate", "gemini-rate-b", "gemini-net", "gemini-gone", "gemini-gone-b", "gemini-gone-c", "gemini-gone-d", "gemini-license", "gemini-credits-a", "gemini-credits-b", "gemini-lost", "gemini-reset", "gemini-reset-b", "gemini-reset-c", "gemini-reset-d", "gemini-reset-e", "gemini-reset-f", "gemini-flash"];
 const models = { availableModels: MODELS.map((modelId) => ({ modelId, name: modelId })) };
 const current = new Map();
 const setup = (sessionId) => ({ sessionId, models: { ...models, currentModelId: current.get(sessionId) ?? MODELS[0] } });
@@ -155,6 +155,7 @@ interface CaseReport {
   passed: boolean;
 }
 
+let builderServer: Awaited<ReturnType<typeof startBuilderThreadHarness>> | undefined;
 const report: { cases: CaseReport[]; passed: boolean; error?: string } = { cases: [], passed: false };
 
 const unused = () => Effect.die(new Error("Not used by this check."));
@@ -226,13 +227,14 @@ const idle = (agentId: string) =>
     .listQueue(agentId)
     .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status));
 
-async function runCase(
+async function startCase(
   name: string,
   model: string,
   automatic: boolean,
   text: string,
-  order: readonly string[] = [BACKUP],
-): Promise<CaseReport> {
+  order: readonly string[],
+  failoverPolicy: AgentFailoverPolicy,
+) {
   const agent = await runCauseEffect(
     agents.createAgent({
       name,
@@ -245,9 +247,11 @@ async function runCase(
     }),
   );
   await waitFor(`${name}: the first turn`, () => idle(agent.id));
+  assert.equal(agent.failoverPolicy, "hold", `${name}: a new bot waits for the reset by default`);
   await runCauseEffect(
     agents.updateAgent({
       agentId: agent.id,
+      failoverPolicy,
       backupModels: { automatic, order: order.map((backup) => ({ provider: "antigravity", model: backup })) },
     }),
   );
@@ -256,14 +260,14 @@ async function runCase(
   const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
   const deliveryId = receipt.deliveries[0]?.id;
   assert.ok(deliveryId, `${name}: the message has a delivery`);
-  const status = await waitFor(`${name}: the message to end`, () => {
-    const value = mailbox.getDelivery(deliveryId)?.delivery.status;
-    return value === "completed" || value === "failed" || value === "interrupted" ? value : null;
-  });
-  const result: CaseReport = {
+  return { agent, since, before, deliveryId };
+}
+
+function caseReport(name: string, agentId: string, status: string, since: number, before: number): CaseReport {
+  return {
     name,
     status,
-    model: store.list().find((candidate) => candidate.id === agent.id)?.model,
+    model: store.list().find((candidate) => candidate.id === agentId)?.model,
     prompts: prompts()
       .slice(before)
       .map((prompt) => ({
@@ -273,9 +277,60 @@ async function runCase(
         continuation: prompt.text.includes(CONTINUATION),
         workSteps: prompt.text.includes("Read notes.txt"),
       })),
-    errors: events.slice(since).filter((event) => event.type === "error" && event.agentId === agent.id).length,
+    errors: events.slice(since).filter((event) => event.type === "error" && event.agentId === agentId).length,
     passed: false,
   };
+}
+
+async function holdCase(
+  name: string,
+  model: string,
+  automatic: boolean,
+  text: string,
+  failoverPolicy: AgentFailoverPolicy,
+): Promise<CaseReport> {
+  const { agent, since, before, deliveryId } = await startCase(name, model, automatic, text, [BACKUP], failoverPolicy);
+  const status = await waitFor(`${name}: the message to wait for the reset`, () => {
+    const delivery = mailbox.getDelivery(deliveryId);
+    return delivery?.delivery.status === "queued" &&
+      delivery.resumeAfterUsageLimit &&
+      agents.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === agent.id && limit.resetsAt !== null)
+      ? "queued"
+      : null;
+  });
+  const result = caseReport(name, agent.id, status, since, before);
+  report.cases.push(result);
+  assert.deepEqual(
+    result.prompts.map((prompt) => prompt.model),
+    [model],
+    `${name}: only the own model runs`,
+  );
+  assert.equal(result.model, model, `${name}: the agent stays on its own model`);
+  assert.equal(result.errors, 0, `${name}: no error shows`);
+  assert.equal(
+    store.list().find((candidate) => candidate.id === agent.id)?.usageLimitReturn,
+    undefined,
+    `${name}: the agent did not move`,
+  );
+  await runCauseEffect(agents.cancelQueuedMessage(agent.id, deliveryId));
+  result.passed = true;
+  return result;
+}
+
+async function runCase(
+  name: string,
+  model: string,
+  automatic: boolean,
+  text: string,
+  order: readonly string[] = [BACKUP],
+  failoverPolicy: AgentFailoverPolicy = "inherit",
+): Promise<CaseReport> {
+  const { agent, since, before, deliveryId } = await startCase(name, model, automatic, text, order, failoverPolicy);
+  const status = await waitFor(`${name}: the message to end`, () => {
+    const value = mailbox.getDelivery(deliveryId)?.delivery.status;
+    return value === "completed" || value === "failed" || value === "interrupted" ? value : null;
+  });
+  const result = caseReport(name, agent.id, status, since, before);
   report.cases.push(result);
   assert.equal(status, "completed", `${name}: ${mailbox.getDelivery(deliveryId)?.delivery.error ?? status}`);
   assert.equal(result.model, BACKUP, `${name}: the agent is on the backup model`);
@@ -297,33 +352,68 @@ try {
   );
   before.passed = true;
 
-  for (const [name, model, automatic] of [
-    ["quota after work, switch without asking", "gemini-quota-b", true],
-    ["quota after work, ask before switching", "gemini-quota-c", false],
-  ] as const) {
-    const after = await runCase(name, model, automatic, "ACT-FIRST QUOTA-NOW");
-    assert.deepEqual(
-      after.prompts.map((prompt) => [prompt.model, prompt.continuation]),
-      [
-        [model, false],
-        [BACKUP, true],
-      ],
-      `${name}: the backup continues the started work.`,
-    );
-    after.passed = true;
-  }
+  const after = await runCase("quota after work, switch without asking", "gemini-quota-b", true, "ACT-FIRST QUOTA-NOW");
+  assert.deepEqual(
+    after.prompts.map((prompt) => [prompt.model, prompt.continuation]),
+    [
+      ["gemini-quota-b", false],
+      [BACKUP, true],
+    ],
+    "The backup continues the started work.",
+  );
+  after.passed = true;
+
+  const backupPolicy = await runCase(
+    "quota after work, backup policy",
+    "gemini-quota-f",
+    true,
+    "ACT-FIRST QUOTA-NOW",
+    [BACKUP],
+    "backup",
+  );
+  assert.deepEqual(
+    backupPolicy.prompts.map((prompt) => [prompt.model, prompt.continuation]),
+    [
+      ["gemini-quota-f", false],
+      [BACKUP, true],
+    ],
+    "A bot set to use its backup moves the started work to the backup.",
+  );
+  backupPolicy.passed = true;
+
+  await holdCase(
+    "quota after work, ask before switching, waits for the reset",
+    "gemini-quota-c",
+    false,
+    "ACT-FIRST QUOTA-NOW",
+    "inherit",
+  );
+  await holdCase(
+    "quota after work, hold policy with automatic backups, waits for the reset",
+    "gemini-quota-d",
+    true,
+    "ACT-FIRST QUOTA-NOW",
+    "hold",
+  );
+  await holdCase(
+    "429 after work, hold policy, waits for the reset",
+    "gemini-reset-e",
+    true,
+    "ACT-FIRST RESET-NOW",
+    "hold",
+  );
 
   const chained = await runCase(
-    "quota after work, first backup spent too, ask before switching",
-    "gemini-quota-d",
-    false,
+    "quota after work, first backup spent too",
+    "gemini-quota-g",
+    true,
     "ACT-FIRST QUOTA-NOW",
     ["gemini-spent", BACKUP],
   );
   assert.deepEqual(
     chained.prompts.map((prompt) => [prompt.model, prompt.continuation, prompt.workSteps]),
     [
-      ["gemini-quota-d", false, false],
+      ["gemini-quota-g", false, false],
       ["gemini-spent", true, true],
       [BACKUP, true, true],
     ],
@@ -382,6 +472,7 @@ try {
       }),
     );
     await waitFor(`${name}: the first turn`, () => idle(agent.id));
+    await runCauseEffect(agents.updateAgent({ agentId: agent.id, failoverPolicy: "inherit" }));
     return agent;
   }
 
@@ -480,10 +571,70 @@ try {
     passed: true,
   });
 
+  const heldRoutineReporter = await createReporter("Held Routine Reporter", "gemini-reset-f");
+  await runCauseEffect(
+    agents.updateAgent({
+      agentId: heldRoutineReporter.id,
+      backupModels: { automatic: true, order: [{ provider: "antigravity", model: BACKUP }] },
+    }),
+  );
+  const heldRoutine = agents.createRoutine({
+    agentId: heldRoutineReporter.id,
+    name: "Held quota routine",
+    instruction: "ACT-FIRST RESET-NOW. Finish this routine after the reset.",
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+    runIn: "thread",
+    limitPolicy: "wait",
+  });
+  const heldRoutineEvents = events.length;
+  const heldRun = await runCauseEffect(
+    agents.testRoutine({ agentId: heldRoutineReporter.id, routineId: heldRoutine.id }),
+  );
+  const heldRoutineDelivery = heldRun.deliveryId;
+  assert.ok(heldRoutineDelivery);
+  await waitFor("the routine of a bot that inherits the app setting to wait for the reset", () => {
+    const delivery = mailbox.getDelivery(heldRoutineDelivery);
+    return (
+      delivery?.delivery.status === "queued" &&
+      delivery.resumeAfterUsageLimit &&
+      agents.getRuntimeSnapshot().usageLimits?.some(({ agentId }) => agentId === heldRoutineReporter.id)
+    );
+  });
+  const heldRoutineAttempts = prompts().filter(({ text }) => text.includes(heldRoutine.instruction));
+  assert.deepEqual(
+    heldRoutineAttempts.map(({ model }) => model),
+    ["gemini-reset-f"],
+    "A routine turn of a bot that inherits the app setting never moves to the backup.",
+  );
+  assert.equal(store.list().find(({ id }) => id === heldRoutineReporter.id)?.model, "gemini-reset-f");
+  assert.ok(
+    !events
+      .slice(heldRoutineEvents)
+      .some((event) => event.type === "error" && event.agentId === heldRoutineReporter.id),
+  );
+  await runCauseEffect(agents.cancelQueuedMessage(heldRoutineReporter.id, heldRoutineDelivery));
+  report.cases.push({
+    name: "routine quota of a bot that inherits the app setting waits for the reset",
+    status: "queued",
+    model: "gemini-reset-f",
+    prompts: heldRoutineAttempts.map(({ model, quota, rate, text }) => ({
+      model,
+      quota,
+      rate,
+      continuation: text.includes(CONTINUATION),
+      workSteps: text.includes("Read notes.txt"),
+    })),
+    errors: 0,
+    passed: true,
+  });
+
   const routineReporter = await createReporter("Routine Reporter", "gemini-reset-c");
   await runCauseEffect(
     agents.updateAgent({
       agentId: routineReporter.id,
+      failoverPolicy: "backup",
       backupModels: { automatic: true, order: [{ provider: "antigravity", model: BACKUP }] },
     }),
   );
@@ -559,9 +710,9 @@ try {
   for (const [name, model, automatic, text, continuation] of [
     ["spent credits balance before work", "gemini-credits-a", true, "CREDITS-NOW", false],
     [
-      "spent credits balance after work, ask before switching",
+      "spent credits balance after work, switch without asking",
       "gemini-credits-b",
-      false,
+      true,
       "ACT-FIRST CREDITS-NOW",
       true,
     ],
@@ -602,6 +753,7 @@ try {
   await runCauseEffect(
     agents.updateAgent({
       agentId: member.id,
+      failoverPolicy: "inherit",
       backupModels: { automatic: true, order: [{ provider: "antigravity", model: BACKUP }] },
     }),
   );
@@ -729,6 +881,9 @@ try {
     errors: 0,
     passed: true,
   });
+  const builders = await startBuilderThreadHarness("marion-antigravity-failover-builders");
+  builderServer = builders;
+  const builderFolder = builders.repository("builder-recovery");
   for (const scenario of ["after mailbox write", "after shutdown"] as const) {
     const reporter = await createReporter(`Builder recovery ${scenario}`, BACKUP);
     const { threadId } = await runCauseEffect(agents.readConversation(reporter.id));
@@ -739,31 +894,27 @@ try {
     const card = startWorkRun({
       id: runId,
       kind: "coder",
-      provider: "gemini",
+      provider: "antigravity",
       model: BACKUP,
       effort: "medium",
       title: "Prepare files",
-      folder: home,
-      step: { kind: "start", detail: home },
+      folder: builderFolder,
+      step: { kind: "start", detail: builderFolder },
     });
     const recovery = { threadId, turnId: runId, card, handoff: "Prepare files" };
     const completion = { card: endWorkRun(card, { status: "completed", error: null }), text };
-    const options = {
-      path: join(userData, "builder-approvals.json"),
-      stateDirectory: userData,
-      runner: { run: () => Effect.succeed({ exitCode: 0, stdout: '{"response":"Done"}', stderr: "" }) },
-    };
+    const options = { path: join(userData, "builder-approvals.json") };
     let observed: string | undefined;
-    const relay = new CoderRelay(options);
+    const relay = builders.relay(options);
     await runCauseEffect(
       relay.start(
         {
           runId,
           agentId: reporter.id,
-          provider: "gemini",
-          model: BACKUP,
+          provider: "antigravity",
+          model: "gemini-4-neon",
           effort: "medium",
-          folder: home,
+          folder: builderFolder,
           prompt: recovery.handoff,
           newSession: true,
           label: "Builder",
@@ -809,7 +960,7 @@ try {
     ({ database, store, mailbox, agents } = newBackend());
     await runCauseEffect(agents.initialize());
 
-    const restarted = new CoderRelay(options);
+    const restarted = builders.relay(options);
     await runCauseEffect(restarted.load());
     const restore = ({ agentId, recovery }: CoderRecoveryEntry) => agents.recoverCoderRun(agentId, recovery);
     await runCauseEffect(restarted.recoverInterrupted(restore));
@@ -838,6 +989,7 @@ try {
   process.exitCode = 1;
 } finally {
   await runCauseEffect(agents.stop()).catch(() => {});
+  await builderServer?.dispose();
   database.close();
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

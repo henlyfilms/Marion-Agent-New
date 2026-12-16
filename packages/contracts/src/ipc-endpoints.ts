@@ -150,11 +150,16 @@ import type {
   ExportResult,
   ExternalDestination,
   IdleRestartTarget,
+  LocalSigningSetupResult,
+  LocalSigningStatus,
+  LocalSigningStep,
   MacAccessItem,
   MacAccessResult,
   MacAccessState,
   MacAutomationResult,
   MacAutomationTarget,
+  MacHealthTarget,
+  MacPermissionHealth,
   MacPermissionId,
   OwnerProfile,
   ProviderRuntimeSnapshot,
@@ -419,6 +424,13 @@ import type {
 } from "./ipc-mcp-servers";
 import type { MediaApprovalRead, ReadMediaApprovalInput, RespondToMediaApprovalInput } from "./ipc-media-approval";
 import type { PinnedMessagesSnapshot, SetMessagePinnedInput } from "./ipc-message-pins";
+import type {
+  AnswerMissionInput,
+  CreateMissionInput,
+  Mission,
+  MissionActionInput,
+  UpdateMissionInput,
+} from "./ipc-missions";
 import type { ProviderModelVisibility, ProviderModelVisibilityChange } from "./ipc-model-visibility";
 import type {
   NotificationOpenedEvent,
@@ -431,7 +443,17 @@ import type {
   OnePasswordHostConnectInput,
 } from "./ipc-onepassword-connector";
 import type { PasswordManagerConnectInput, PasswordManagerId, PasswordManagerStatus } from "./ipc-password-managers";
-import type { PhoneAccessStatus, SetPhoneAccessInput } from "./ipc-phone-access";
+import type {
+  PhoneAccessStatus,
+  PhoneAlertSettings,
+  PhonePushKey,
+  PhonePushSubscriptionInput,
+  PhonePushUnsubscribeInput,
+  SendTestAlertInput,
+  SetPhoneAccessInput,
+  SetPhoneAlertSettingsInput,
+  UrgentAlertReport,
+} from "./ipc-phone-access";
 import type { PromptCacheTtl, PromptCacheTtlSetting } from "./ipc-prompt-cache";
 import type {
   DetectedModelServer,
@@ -457,6 +479,7 @@ import type {
   StopBuilderRunsInput,
   UpdateQueuedMessageInput,
 } from "./ipc-queue";
+import type { GeminiBatchKeyStatus, GeminiReserveSetting } from "./ipc-quota-floor";
 import type { HostRemoteChatContent, RemoteChatContentChange } from "./ipc-remote-chat-content";
 import type {
   CreateRoutineInput,
@@ -858,6 +881,20 @@ export const IPC_ENDPOINTS = {
     linkTailscale: request<undefined, PhoneAccessStatus>()("phone-access:link-tailscale"),
     resetPairing: request<undefined, PhoneAccessStatus>()("phone-access:reset-pairing"),
     changed: event<PhoneAccessStatus>()("phone-access:changed"),
+    getAlertSettings: request<undefined, PhoneAlertSettings>()("phone-access:get-alert-settings"),
+    setAlertSettings: request<SetPhoneAlertSettingsInput, PhoneAlertSettings>()("phone-access:set-alert-settings"),
+    sendTestAlert: request<SendTestAlertInput, UrgentAlertReport>()("phone-access:send-test-alert"),
+    pushKey: request<undefined, PhonePushKey>()("phone-access:push-key"),
+    pushSubscribe: request<PhonePushSubscriptionInput, PhoneAccessStatus>()("phone-access:push-subscribe"),
+    pushUnsubscribe: request<PhonePushUnsubscribeInput, PhoneAccessStatus>()("phone-access:push-unsubscribe"),
+  },
+  missions: {
+    list: request<string, Mission[]>()("missions:list"),
+    create: request<CreateMissionInput, Mission>()("missions:create"),
+    update: request<UpdateMissionInput, Mission>()("missions:update"),
+    act: request<MissionActionInput, Mission>()("missions:act"),
+    answer: request<AnswerMissionInput, Mission>()("missions:answer"),
+    remove: request<string, void>()("missions:remove"),
   },
   marionCode: {
     getStatus: request<undefined, MarionCodeStatus>()("marion-code:get-status"),
@@ -919,6 +956,11 @@ export const IPC_ENDPOINTS = {
     request: request<readonly MacAutomationTarget[], MacAutomationResult[]>()("mac-automation:request"),
     requestItem: request<MacAccessItem, MacAccessResult>()("mac-automation:request-item"),
     accessState: request<MacAccessItem, MacAccessState>()("mac-automation:access-state"),
+    health: request<undefined, MacPermissionHealth>()("mac-automation:health"),
+    askHealth: request<MacHealthTarget, MacPermissionHealth>()("mac-automation:ask-health"),
+    signingStatus: request<undefined, LocalSigningStatus>()("mac-automation:signing-status"),
+    setUpSigning: request<undefined, LocalSigningSetupResult>()("mac-automation:set-up-signing"),
+    signingProgress: event<LocalSigningStep>()("mac-automation:signing-progress"),
   },
   backgroundProcesses: {
     list: scopedQuery<BackgroundProcess[] | null, "required">()("background-processes:list"),
@@ -1060,6 +1102,12 @@ export const IPC_ENDPOINTS = {
     ),
     setClaudeCompactWindow: scopedRequest<number | null, ClaudeCompactWindowSetting, "required">()(
       "host-admin:set-claude-compact-window",
+    ),
+    getGeminiReserve: scopedQuery<GeminiReserveSetting, "required">()("host-admin:get-gemini-reserve"),
+    setGeminiReserve: scopedRequest<number, GeminiReserveSetting, "required">()("host-admin:set-gemini-reserve"),
+    getGeminiBatchKey: scopedQuery<GeminiBatchKeyStatus, "required">()("host-admin:get-gemini-batch-key"),
+    setGeminiBatchKey: scopedRequest<string | null, GeminiBatchKeyStatus, "required">()(
+      "host-admin:set-gemini-batch-key",
     ),
     getProviderEnvironment: scopedRequest<ProviderEnvironmentProvider, ProviderEnvironment, "required">()(
       "host-admin:get-provider-environment",
@@ -1648,6 +1696,7 @@ export const IPC_GROUP_PATHS = {
   screenshots: "screenshots",
   marionLife: "marionLife",
   phoneAccess: "phoneAccess",
+  missions: "missions",
   marionCode: "marionCode",
   webhookRelay: "webhookRelay",
   linuxComputer: "linuxComputer",

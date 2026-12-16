@@ -198,14 +198,16 @@ describe("MarionCodeService", () => {
     await Effect.runPromise(service.ensureStarted());
     const env = fake.environments[0] ?? {};
     const commands = join(dir, "provider-bin");
-    expect(env.PATH).toBe(`/usr/bin:/bin:${commands}`);
+    expect(env.PATH).toBe(`${commands}:/usr/bin:/bin`);
+    expect(env.MARION_CODE_PROVIDER_COMMANDS_DIRECTORY).toBe(commands);
     expect(readlinkSync(join(commands, "agy"))).toBe(antigravity);
+    expect(readlinkSync(join(commands, "antigravity"))).toBe(antigravity);
     expect(existsSync(join(commands, "opencode"))).toBe(false);
     expect(env.MARION_CODE_ANTIGRAVITY_SIGN_IN_HOME).toBe("/home/owner/.gemini");
     await Effect.runPromise(service.dispose());
   });
 
-  it("removes an old runtime link and adds no folder to PATH when no runtime is installed", async () => {
+  it("removes an old runtime link and keeps the managed folder first on PATH for later runtimes", async () => {
     const commands = join(dir, "provider-bin");
     mkdirSync(commands);
     symlinkSync(join(dir, "gone"), join(commands, "opencode"));
@@ -218,7 +220,7 @@ describe("MarionCodeService", () => {
       providerExecutable: () => null,
     });
     await Effect.runPromise(service.ensureStarted());
-    expect(fake.environments[0]?.PATH).toBe("/usr/bin:/bin");
+    expect(fake.environments[0]?.PATH).toBe(`${commands}:/usr/bin:/bin`);
     expect(readdirSync(commands)).toEqual([]);
     await Effect.runPromise(service.dispose());
   });

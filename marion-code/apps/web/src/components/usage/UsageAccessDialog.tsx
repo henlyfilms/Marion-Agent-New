@@ -193,11 +193,17 @@ function UsageAccessRows({
 }
 
 function UsageAccessTitle() {
-  return <T>Show agent usage?</T>;
+  return <T>Let Marion Code read agent usage?</T>;
 }
 
 function UsageAccessIntro() {
-  return <T>Marion Code reads these from each agent, system-wide. Pick which agents to allow.</T>;
+  return (
+    <T>
+      To show cost, tokens and limits, Marion Code reads the files that each agent keeps on this
+      Mac. Turn off an agent to skip it. You answer once. To change it later, go to Settings,
+      Providers, Usage access.
+    </T>
+  );
 }
 
 function UsageAccessActions({ choices }: { readonly choices: UsageAccessChoices }) {

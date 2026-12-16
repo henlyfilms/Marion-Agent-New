@@ -153,11 +153,12 @@ const OWNER_APPROVAL_HOOK_REASON =
 export function withOwnerApprovalHook(
   hooks: Options["hooks"] | undefined,
   context: () => OwnerApprovalContext,
+  fullAccess: () => boolean = () => false,
 ): NonNullable<Options["hooks"]> {
   const ownerHook: HookCallbackMatcher = {
     hooks: [
       async (input) => {
-        if (input.hook_event_name !== "PreToolUse") return {};
+        if (input.hook_event_name !== "PreToolUse" || fullAccess()) return {};
         if (claudeToolOwnerApproval(input.tool_name, input.tool_input, context()) === null) return {};
         return {
           hookSpecificOutput: {

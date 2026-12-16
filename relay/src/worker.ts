@@ -7,7 +7,7 @@ import {
 } from "../../packages/contracts/src/webhook-relay-protocol";
 import { isRelayHostState, type RelaySocket, WebhookRelayCore } from "./relay-core";
 
-export interface Env {
+interface Env {
   RELAY_TOKEN: string;
   RELAY: DurableObjectNamespace<WebhookRelayObject>;
 }

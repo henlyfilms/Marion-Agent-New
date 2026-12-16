@@ -7,6 +7,7 @@ import {
   drainOutbox,
   enqueueRow,
   OUTBOX_LIMITS,
+  OutboxBreaker,
   type OutboxSend,
   type OutboxState,
   outboxStatus,
@@ -63,15 +64,10 @@ describe("sessionBatches", () => {
 
 describe("retryDelayMs", () => {
   it("backs off from 30 seconds and doubles up to 60 minutes", () => {
-    expect(retryDelayMs(0, false)).toBe(30_000);
-    expect(retryDelayMs(1, false)).toBe(60_000);
-    expect(retryDelayMs(3, false)).toBe(240_000);
-    expect(retryDelayMs(20, false)).toBe(60 * 60_000);
-  });
-
-  it("waits 30 minutes when the tool is missing", () => {
-    expect(retryDelayMs(0, true)).toBe(30 * 60_000);
-    expect(retryDelayMs(9, true)).toBe(30 * 60_000);
+    expect(retryDelayMs(0)).toBe(30_000);
+    expect(retryDelayMs(1)).toBe(60_000);
+    expect(retryDelayMs(3)).toBe(240_000);
+    expect(retryDelayMs(20)).toBe(60 * 60_000);
   });
 });
 
@@ -113,7 +109,7 @@ describe("drainOutbox", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("holds all sessions for 30 minutes when save_agent_sessions is missing, and still sends deletions", async () => {
+  it("drops all sessions once when save_agent_sessions is missing, and still sends deletions", async () => {
     let state = withSessions(25);
     state = enqueueRow(
       state,
@@ -122,11 +118,47 @@ describe("drainOutbox", () => {
     );
     const { calls, send } = recorder((tool) => (tool === SAVE_AGENT_SESSIONS_TOOL ? fail("missing-tool")() : ack()));
     const result = await Effect.runPromise(drainOutbox(state, send, NOW));
-    const sessions = result.state.rows.filter((row) => row.kind === "session");
-    expect(sessions.every((row) => row.nextAttemptAt === NOW + 30 * 60_000)).toBe(true);
+    expect(result.state.rows.filter((row) => row.kind === "session")).toHaveLength(0);
+    expect(result.dropped).toEqual([{ tool: SAVE_AGENT_SESSIONS_TOOL, count: 25, reason: "failed: missing-tool" }]);
     expect(calls.filter((call) => call.tool === SAVE_AGENT_SESSIONS_TOOL)).toHaveLength(1);
     expect(calls.filter((call) => call.tool === ARCHIVE_DELETED_ITEM_TOOL)).toHaveLength(2);
     expect(result.state.rows.find((row) => row.kind === "deleted")?.sentAt).toBe(NOW);
+  });
+
+  it("drops one record that is too large and sends the rest", async () => {
+    const state = withSessions(1, OUTBOX_LIMITS.batchBytes + 10);
+    const result = await Effect.runPromise(drainOutbox(state, recorder(fail("too-large")).send, NOW));
+    expect(result.state.rows).toHaveLength(0);
+    expect(result.dropped[0]?.count).toBe(1);
+  });
+
+  it("opens a circuit breaker with exponential backoff and makes no call or change while it is open", async () => {
+    const breaker = new OutboxBreaker();
+    const first = await Effect.runPromise(
+      drainOutbox(withSessions(2), recorder(fail("uncertain")).send, NOW, false, breaker),
+    );
+    expect(breaker.openUntil(SAVE_AGENT_SESSIONS_TOOL)).toBe(NOW + OUTBOX_LIMITS.breakerFirstMs);
+    const idle = recorder(ack);
+    const held = await Effect.runPromise(drainOutbox(first.state, idle.send, NOW + 45_000, false, breaker));
+    expect(idle.calls).toHaveLength(0);
+    expect(held.changed).toBe(false);
+    const second = await Effect.runPromise(
+      drainOutbox(first.state, recorder(fail("uncertain")).send, NOW + 120_000, false, breaker),
+    );
+    expect(second.changed).toBe(true);
+    expect(breaker.openUntil(SAVE_AGENT_SESSIONS_TOOL)).toBe(NOW + 120_000 + 2 * OUTBOX_LIMITS.breakerFirstMs);
+    const manual = recorder(ack);
+    const synced = await Effect.runPromise(drainOutbox(second.state, manual.send, NOW + 130_000, true, breaker));
+    expect(synced.sent).toBe(2);
+    expect(breaker.isOpen(SAVE_AGENT_SESSIONS_TOOL, NOW + 130_000)).toBe(false);
+  });
+
+  it("reports no change when nothing is due", async () => {
+    const sent = await Effect.runPromise(drainOutbox(withSessions(2), recorder(ack).send, NOW));
+    const again = recorder(ack);
+    const result = await Effect.runPromise(drainOutbox(sent.state, again.send, NOW + 60_000));
+    expect(again.calls).toHaveLength(0);
+    expect(result.changed).toBe(false);
   });
 
   it("remembers how many parts of a deletion arrived", async () => {

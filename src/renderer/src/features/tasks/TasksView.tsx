@@ -850,7 +850,9 @@ export function TasksView(props: TasksViewProps) {
               traceAbove={turnTrace.above}
               traceForTurn={turnTrace.forTurn}
               onOpenInMarionCode={
-                marionCode ? (folder) => marionCode.openMarionCode(folder ?? agent().workspacePath ?? null) : undefined
+                marionCode
+                  ? (folder, threadId) => marionCode.openMarionCode(folder ?? agent().workspacePath ?? null, threadId)
+                  : undefined
               }
               activeSteps={turnSteps.activeSteps()}
               sendShortcut={props.sendShortcut}

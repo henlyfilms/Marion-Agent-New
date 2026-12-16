@@ -242,7 +242,7 @@
 .account-update-island__icon.t-icon-swap {
   --icon-swap-dur: var(--marion-duration-overlay);
   --icon-swap-blur: var(--marion-space-0-5);
-  --icon-swap-start-scale: 0.25;
+  --icon-swap-start-shift: 4px;
   --icon-swap-ease: var(--marion-ease-in-out);
 
   position: relative;
@@ -279,20 +279,20 @@
 
 .account-update-island__icon.t-icon-swap[data-state="a"] .t-icon[data-icon="a"],
 .account-update-island__icon.t-icon-swap[data-state="b"] .t-icon[data-icon="b"] {
-  transform: scale(1);
+  transform: none;
   opacity: 1;
   filter: blur(0);
 }
 
 .account-update-island__icon.t-icon-swap[data-state="a"] .t-icon[data-icon="b"],
 .account-update-island__icon.t-icon-swap[data-state="b"] .t-icon[data-icon="a"] {
-  transform: scale(var(--icon-swap-start-scale));
+  transform: translateY(var(--icon-swap-start-shift));
   opacity: 0;
   filter: blur(var(--icon-swap-blur));
 }
 
 .account-update-island__action.ui-button:active:not(:disabled):not([data-disabled]) {
-  transform: scale(0.96);
+  opacity: var(--marion-press-opacity);
 }
 
 @media (hover: hover) and (pointer: fine) {

@@ -13,7 +13,3 @@ export function localCodeSignInProviders(platform: string | undefined): readonly
     return codeSignIn === "device" || (codeSignIn === "paste" && paste);
   });
 }
-
-export const PROVIDER_SEARCH_NAMES: readonly string[] = AGENT_PROVIDERS.filter((provider) => provider !== "acp").map(
-  (provider) => agentProviderDescriptor(provider).displayName,
-);

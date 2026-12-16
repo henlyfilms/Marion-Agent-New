@@ -23,6 +23,7 @@ import { Cause, Deferred, Effect, Exit, Fiber, Schema, type Scope } from "effect
 import { googleSignInByMarion, startAcpAuthentication } from "./../acp-sign-in";
 import type { AgentClient } from "./../agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./../cli";
+import { logFailure } from "../log-failures";
 import { stopProcessTree } from "../process-tree";
 import { type AccountReadResult, CLAUDE_CLI_API_KEY_ACCOUNT_TYPE } from "./../protocol";
 import { ProviderSignInError } from "../provider-client-effects";
@@ -338,8 +339,14 @@ export class ProviderAccounts {
               const message = this.#message(provider, Cause.squash(cause));
               logger.warn("A provider account did not sign in.", { provider, message });
               if (added) {
-                yield* this.#signOut(account).pipe(Effect.ignore);
-                yield* this.#store.remove(account).pipe(Effect.ignore);
+                yield* this.#signOut(account).pipe(
+                  logFailure(logger, "A provider account did not sign out.", { accountId: account.id }),
+                );
+                yield* this.#store
+                  .remove(account)
+                  .pipe(
+                    logFailure(logger, "A provider account was not removed from the store.", { accountId: account.id }),
+                  );
                 this.#forget(account.id);
                 this.#host.changed();
                 return;
@@ -450,8 +457,12 @@ export class ProviderAccounts {
     const account = stored;
     const previous = added ? null : this.#host.accountKey(provider, account.id);
     const discard = Effect.gen({ self: this }, function* () {
-      yield* this.#host.saveAccountKey(provider, account.id, null).pipe(Effect.ignore);
-      yield* this.#store.remove(account).pipe(Effect.ignore);
+      yield* this.#host
+        .saveAccountKey(provider, account.id, null)
+        .pipe(logFailure(logger, "A provider account key was not removed.", { provider, accountId: account.id }));
+      yield* this.#store
+        .remove(account)
+        .pipe(logFailure(logger, "A provider account was not removed from the store.", { accountId: account.id }));
       this.#forget(account.id);
       this.#host.changed();
     });
@@ -473,7 +484,10 @@ export class ProviderAccounts {
         if (added) return discard;
         return this.#host
           .saveAccountKey(provider, account.id, previous)
-          .pipe(Effect.ignore, Effect.andThen(this.#startCheck(account)));
+          .pipe(
+            logFailure(logger, "A provider account key was not restored.", { provider, accountId: account.id }),
+            Effect.andThen(this.#startCheck(account)),
+          );
       }),
       Effect.mapError((error) => accountFailure(this.#message(provider, signInCause(error) ?? error))),
     );
@@ -497,8 +511,12 @@ export class ProviderAccounts {
       this.#setState(accountId, { state: "signed-out", message: null });
       return;
     }
-    yield* this.#signOut(account).pipe(Effect.ignore);
-    yield* this.#store.remove(account).pipe(Effect.ignore);
+    yield* this.#signOut(account).pipe(
+      logFailure(logger, "A provider account did not sign out.", { accountId: account.id }),
+    );
+    yield* this.#store
+      .remove(account)
+      .pipe(logFailure(logger, "A provider account was not removed from the store.", { accountId: account.id }));
     this.#forget(accountId);
     this.#host.changed();
   }).bind(this);

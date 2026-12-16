@@ -21,6 +21,7 @@ import {
   AgentMemoryStore,
 } from "../agent-memory-store";
 import type { AgentStore } from "../agent-store";
+import type { MemoryPlacement } from "../learning/learning-rules";
 import { normalizeMemorySite, normalizeMemoryText } from "../memory-store";
 import { type DynamicToolCallParams, isRecord } from "../protocol";
 import type { ConversationRuntime } from "./conversation-runtime";
@@ -154,6 +155,51 @@ export class AgentMemories {
     const memory = this.#memories.updateManual(input.agentId, input.memoryId, input.text);
     this.stateChanged(input.agentId);
     return memory;
+  }
+
+  saveLearned(agentId: string, memoryId: string | null, text: string, placement: MemoryPlacement): AgentMemory {
+    this.#conversation.requireKnownAgent(agentId);
+    const site =
+      placement.site === undefined || placement.site === null
+        ? placement.site
+        : (normalizeMemorySite(placement.site) ?? undefined);
+    const memory = this.#memories.withMemoryTransaction(() => {
+      const current = memoryId === null ? null : this.#memories.get(agentId, memoryId);
+      if (memoryId !== null && !current) throw new Error(sourceText("error.backend.memoryGone"));
+      if (current?.origin === "manual") return this.#memories.updateManual(agentId, current.id, text);
+      const saved = this.#memories.saveAutomatic({
+        agentId,
+        ...(memoryId === null ? {} : { memoryId }),
+        text,
+        sourceTurnId: LEARNED_MEMORY_SOURCE,
+        ...(site === undefined ? {} : { site }),
+      });
+      if (!saved) throw new Error(sourceText("error.backend.memoryGone"));
+      if (placement.inclusion) this.#placeLearned(agentId, saved, placement.inclusion);
+      return saved;
+    });
+    this.stateChanged(agentId);
+    return memory;
+  }
+
+  inclusion(agentId: string, memoryId: string): MemoryPlacement["inclusion"] {
+    return this.#memories.getSelection(agentId, memoryId)?.inclusion;
+  }
+
+  #placeLearned(agentId: string, memory: AgentMemory, inclusion: "essential" | "searchable"): void {
+    const selection = this.#memories.getSelection(agentId, memory.id);
+    if (!selection || selection.userControlled || selection.inclusion === inclusion) return;
+    if (
+      inclusion === "essential" &&
+      essentialMemoryBytes([...this.essentialFor(agentId).filter((each) => each.id !== memory.id), memory]) >
+        AGENT_MEMORY_CONTEXT_BUDGET_BYTES
+    )
+      return;
+    this.#memories.setInclusions(
+      agentId,
+      [{ memoryId: memory.id, inclusion, expectedRevision: selection.revision }],
+      "agent",
+    );
   }
 
   delete(input: DeleteAgentMemoryInput): void {
@@ -807,6 +853,8 @@ function addChanges(
   if (added.length === 0) return;
   changes.set(agentId, [...(changes.get(agentId) ?? []), ...added]);
 }
+
+const LEARNED_MEMORY_SOURCE = "learning";
 
 function reviewSite(site: string | null | undefined): { site?: string } {
   const normalized = site ? normalizeMemorySite(site) : null;

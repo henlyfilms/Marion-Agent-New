@@ -446,6 +446,7 @@ function ToastBodyContent({
             <Toast.Action
               className={cn(buttonVariants({ size: "xs", variant: actionVariant }), "shrink-0")}
               data-slot="toast-action"
+              data-variant={actionVariant}
             >
               {actionProps?.children}
             </Toast.Action>

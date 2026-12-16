@@ -143,7 +143,8 @@
   .ui-button-variant-outline,
   .ui-button-variant-destructive
 ):where(:active:not(:disabled, [data-disabled])) {
-  transform: scale(var(--marion-press-scale));
+  opacity: var(--marion-press-opacity);
+  transition-duration: var(--marion-duration-press);
 }
 
 [data-enter-motion] {
@@ -172,15 +173,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where(
-    .ui-button-variant-default,
-    .ui-button-variant-secondary,
-    .ui-button-variant-outline,
-    .ui-button-variant-destructive
-  ):where(:active) {
-    transform: none;
-  }
-
   [data-enter-motion] {
     animation: none;
   }
@@ -390,23 +382,23 @@
   backdrop-filter: blur(8px) saturate(1.1);
   -webkit-backdrop-filter: blur(8px) saturate(1.1);
   opacity: 0;
-  scale: 0.9;
+  translate: 0 -2px;
   transition:
     opacity var(--marion-duration-hover) ease,
-    scale var(--marion-duration-hover) ease,
+    translate var(--marion-duration-hover) ease,
     background-color var(--marion-duration-hover) ease;
 }
 
 .ui-removable-image:hover > .ui-image-remove-button,
 .ui-removable-image:focus-within > .ui-image-remove-button {
   opacity: 1;
-  scale: 1;
+  translate: 0 0;
 }
 
 @media (hover: none) {
   .ui-image-remove-button {
     opacity: 1;
-    scale: 1;
+    translate: 0 0;
   }
 }
 
@@ -849,7 +841,11 @@ html.ui-textarea-resizing {
     0 0 0 1px var(--ui-menu-edge);
   color: var(--marion-text-primary);
   transform-origin: var(--kb-select-content-transform-origin);
-  animation: ui-select-content-in var(--marion-duration-dialog) var(--marion-ease-out) both;
+  animation: ui-menu-in var(--marion-duration-pop) var(--marion-ease-out) both;
+}
+
+.ui-select-content:not([data-expanded]) {
+  animation: ui-menu-out var(--marion-duration-pop-exit) var(--marion-ease-dismiss) both;
 }
 
 .ui-select-listbox {
@@ -988,31 +984,10 @@ html.ui-textarea-resizing {
   height: 100%;
 }
 
-@keyframes ui-select-content-in {
-  from {
-    opacity: 0;
-    transform: translateY(-8px) scale(0.95);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .ui-select-content {
-    animation-name: ui-select-content-fade-in;
-  }
-}
-
-@keyframes ui-select-content-fade-in {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
+  .ui-select-content,
+  .ui-select-content:not([data-expanded]) {
+    animation: none;
   }
 }
 
@@ -1163,12 +1138,10 @@ html.ui-textarea-resizing {
   background: var(--marion-text-primary);
   box-shadow: 0 1px 2px var(--marion-shadow-ring);
   transform: translate3d(
-      calc(var(--ui-switch-inset) + (var(--ui-switch-position, 0) * var(--ui-switch-travel))),
-      -50%,
-      0
-    )
-    scale(var(--ui-switch-scale-x, 1), var(--ui-switch-scale-y, 1));
-  transform-origin: center;
+    calc(var(--ui-switch-inset) + (var(--ui-switch-position, 0) * var(--ui-switch-travel))),
+    -50%,
+    0
+  );
   will-change: transform;
   transition: background-color var(--marion-duration-fast) var(--marion-ease-out);
 }
@@ -2079,12 +2052,12 @@ html.ui-textarea-resizing {
 }
 
 .ui-toaster [data-sonner-toast][data-styled="true"] [data-button]:active {
-  transform: scale(0.96);
+  opacity: var(--marion-press-opacity);
 }
 
 .ui-toaster [data-sonner-toast][data-styled="true"] [data-close-button]:active,
 .ui-toast-card-close:active {
-  transform: scale(0.96);
+  opacity: var(--marion-press-opacity);
 }
 
 .ui-toast-card-close > svg {
@@ -2117,7 +2090,7 @@ html.ui-textarea-resizing {
 }
 
 .ui-toast-card-actions .ui-button:active {
-  transform: scale(0.96);
+  opacity: var(--marion-press-opacity);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -2296,7 +2269,7 @@ html.ui-textarea-resizing {
 @keyframes ui-plush-pop-in {
   from {
     opacity: 0;
-    transform: scale(0.6);
+    transform: translateY(4px);
   }
 }
 
@@ -2458,18 +2431,12 @@ html.ui-textarea-resizing {
   font-size: var(--marion-text-sm);
   font-weight: var(--marion-weight-semibold);
   line-height: var(--marion-leading-sm);
-  opacity: 1;
   pointer-events: none;
-  transform: translateY(0) scale(1);
-  transform-origin: bottom center;
-  transition:
-    opacity var(--marion-duration-fast) ease,
-    transform var(--marion-duration-fast) var(--marion-ease-out);
+  animation: ui-menu-in var(--marion-duration-pop) var(--marion-ease-out) both;
+}
 
-  @starting-style {
-    opacity: 0;
-    transform: translateY(2px) scale(0.96);
-  }
+.ui-tooltip:not([data-expanded]) {
+  animation: ui-menu-out var(--marion-duration-pop-exit) var(--marion-ease-dismiss) both;
 }
 
 .ui-tooltip::after {
@@ -2487,10 +2454,6 @@ html.ui-textarea-resizing {
   transform: translateX(-50%) rotate(45deg);
 }
 
-.ui-tooltip[data-placement="bottom"] {
-  transform-origin: top center;
-}
-
 .ui-tooltip[data-placement="bottom"]::after {
   top: -4px;
   bottom: auto;
@@ -2503,20 +2466,12 @@ html.ui-textarea-resizing {
   bottom: auto;
 }
 
-.ui-tooltip[data-placement="left"] {
-  transform-origin: center right;
-}
-
 .ui-tooltip[data-placement="left"]::after {
   right: -4px;
   left: auto;
   box-shadow: 1px -1px 0 var(--ui-menu-edge);
   clip-path: polygon(-20% -20%, 120% -20%, 120% 120%);
   transform: translateY(-50%) rotate(45deg);
-}
-
-.ui-tooltip[data-placement="right"] {
-  transform-origin: center left;
 }
 
 .ui-tooltip[data-placement="right"]::after {
@@ -2529,9 +2484,13 @@ html.ui-textarea-resizing {
 @media (prefers-reduced-motion: reduce) {
   .ui-button,
   .ui-switch,
-  .ui-switch-thumb,
-  .ui-tooltip {
+  .ui-switch-thumb {
     transition-property: background-color, border-color, color, opacity;
+  }
+
+  .ui-tooltip,
+  .ui-tooltip:not([data-expanded]) {
+    animation: none;
   }
 
   .ui-spinner,
@@ -2568,6 +2527,40 @@ html.ui-textarea-resizing {
   animation: ui-dialog-overlay-in var(--marion-duration-overlay) var(--marion-ease-out);
 
   -webkit-app-region: no-drag;
+}
+
+.ui-dialog-overlay[data-closed] {
+  pointer-events: none;
+  animation: ui-dialog-overlay-out var(--marion-duration-pop-exit) var(--marion-ease-dismiss) forwards;
+}
+
+.ui-dialog-content[data-closed] {
+  animation: ui-dialog-content-out var(--marion-duration-pop-exit) var(--marion-ease-dismiss) forwards;
+}
+
+.ui-dialog-content.ui-confirm-dialog[data-closed] {
+  animation: ui-dialog-content-out var(--marion-duration-pop-exit) var(--marion-ease-dismiss) forwards;
+}
+
+@keyframes ui-dialog-overlay-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-dialog-content-out {
+  to {
+    opacity: 0;
+    translate: 0 var(--marion-pop-distance);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dialog-overlay[data-closed],
+  .ui-dialog-content[data-closed],
+  .ui-dialog-content.ui-confirm-dialog[data-closed] {
+    animation: none;
+  }
 }
 
 .ui-dialog-content {
@@ -2738,7 +2731,7 @@ html.ui-textarea-resizing {
 }
 
 .ui-confirm-dialog-actions .ui-button:active:not(:disabled):not([data-disabled]) {
-  transform: scale(0.97);
+  opacity: var(--marion-press-opacity);
 }
 
 @keyframes ui-dialog-overlay-in {
@@ -2750,7 +2743,7 @@ html.ui-textarea-resizing {
 @keyframes ui-confirm-dialog-in {
   from {
     opacity: 0;
-    transform: scale(0.97) translateY(4px);
+    transform: translateY(4px);
   }
 }
 
@@ -2807,7 +2800,7 @@ html.ui-textarea-resizing {
 @keyframes ui-permission-prompt-out {
   to {
     opacity: 0;
-    transform: scale(0.97) translateY(4px);
+    transform: translateY(4px);
   }
 }
 

@@ -335,7 +335,7 @@
   opacity: 0;
   transition:
     opacity var(--marion-duration-fast) var(--marion-ease-out),
-    scale var(--marion-duration-fast) var(--marion-ease-out),
+    translate var(--marion-duration-fast) var(--marion-ease-out),
     background-color var(--marion-duration-hover) var(--marion-ease-out);
 }
 
@@ -2110,8 +2110,8 @@ fieldset.wfn-picker-group {
   box-shadow: 0 0 0 1px var(--marion-danger-border);
   color: var(--marion-danger-text);
   opacity: 1;
-  scale: 1;
-  transition-property: opacity, scale, background-color;
+  translate: 0 0;
+  transition-property: opacity, translate, background-color;
   transition-duration: var(--marion-duration-fast);
   transition-timing-function: var(--marion-ease-out);
 }
@@ -2124,7 +2124,7 @@ fieldset.wfn-picker-group {
 @starting-style {
   .wfn-stage .wfn-edge-actions .wfn-edge-remove {
     opacity: 0;
-    scale: 0.6;
+    translate: 0 4px;
   }
 }
 
@@ -2176,7 +2176,7 @@ fieldset.wfn-picker-group {
 .wfn-stage
   .wfn-node:not(:hover, :focus-within, [data-selected])
   .wfn-port:not([data-connected], [data-armed], [data-target], [data-dim], [data-refused], [data-missing]) {
-  scale: 0.5;
+  translate: 0 3px;
 }
 
 .wfn-node[data-status="running"] .wfn-card {
@@ -2368,115 +2368,6 @@ fieldset.wfn-picker-group {
   }
 }
 
-.wfn-art-layer {
-  --wfn-art-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  transition-property: rotate, translate, scale, opacity;
-  transition-duration: var(--marion-duration-slow);
-  transition-timing-function: var(--wfn-art-spring);
-}
-
-.wfn-art-color {
-  fill: var(--wfn-art-color);
-}
-
-.wfn-art-face-light {
-  fill: var(--wfn-art-light);
-}
-
-.wfn-art-face-dark {
-  fill: var(--wfn-art-dark);
-}
-
-.wfn-art-gloss {
-  fill: color-mix(in srgb, var(--marion-paper) 55%, transparent);
-}
-
-.wfn-art-wood {
-  fill: var(--wfn-art-wood-color);
-}
-
-.wfn-art-wood-shade {
-  fill: color-mix(in srgb, var(--wfn-art-wood-color) 84%, var(--marion-paper-text));
-}
-
-.wfn-art-rubber {
-  fill: var(--marion-file-pink);
-}
-
-.wfn-art-rubber-shade {
-  fill: color-mix(in srgb, var(--marion-file-pink) 80%, var(--marion-paper-text));
-}
-
-.wfn-art-metal {
-  fill: var(--wfn-art-metal-color);
-}
-
-.wfn-art-metal-groove {
-  fill: color-mix(in srgb, var(--wfn-art-metal-color) 70%, var(--marion-paper-text));
-}
-
-.wfn-art-tint-back {
-  fill: color-mix(in srgb, var(--wfn-art-base) 36%, var(--wfn-card));
-}
-
-.wfn-art-tint-middle {
-  fill: color-mix(in srgb, var(--wfn-art-base) 62%, var(--wfn-card));
-}
-
-.wfn-art-curl {
-  fill: var(--wfn-art-light);
-}
-
-.wfn-art-stop-light {
-  stop-color: var(--wfn-art-light);
-}
-
-.wfn-art-stop-color {
-  stop-color: var(--wfn-art-base);
-}
-
-.wfn-art-stop-edge {
-  stop-color: color-mix(in srgb, var(--marion-paper) 70%, transparent);
-}
-
-.wfn-art-stop-clear {
-  stop-color: transparent;
-}
-
-.wfn-art-cut {
-  stroke: color-mix(in srgb, var(--marion-bg-surface-raised) 75%, var(--wfn-card));
-  stroke-width: 2;
-  stroke-linejoin: round;
-  paint-order: stroke;
-}
-
-.wfn-art-edge {
-  fill: none;
-  stroke-width: 0.8;
-  stroke-linejoin: round;
-}
-
-.wfn-tool-art [data-layer="eraser"],
-.wfn-tool-art[data-eraser] [data-layer="pen"] {
-  opacity: 0;
-  scale: 0.25;
-}
-
-.wfn-tool-art[data-eraser] [data-layer="eraser"] {
-  opacity: 1;
-  scale: 1;
-}
-
-.wfn-tool-art [data-layer="back"] {
-  rotate: -10deg;
-}
-
-.wfn-tool-art [data-layer="middle"] {
-  rotate: 6deg;
-}
-
 .wfn-menu :is([role="menuitem"], [role="menuitemcheckbox"]) .wfn-keys {
   margin-inline-start: auto;
   padding-inline-start: var(--marion-space-4);
@@ -2586,17 +2477,13 @@ fieldset.wfn-picker-group {
   transition-timing-function: var(--marion-ease-out);
 }
 
-.wfn-strip-item:hover {
-  scale: 1.06;
-}
-
 .wfn-strip-item[aria-pressed="true"] {
   --wfn-strip-size: 58px;
   --wfn-strip-ring: color-mix(in srgb, var(--wfn-kind) 75%, transparent);
 }
 
 .wfn-strip-item:active {
-  scale: 0.96;
+  opacity: var(--marion-press-opacity);
 }
 
 .wfn-strip-item:focus-visible {
@@ -3019,12 +2906,6 @@ fieldset.wfn-picker-group {
 @media (prefers-reduced-motion: reduce) {
   .wfn-hud-spin {
     animation: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .wfn-art-layer {
-    transition: none;
   }
 }
 
@@ -4010,7 +3891,7 @@ svg.wfn-shape-surface {
 @keyframes wfn-build-arrive {
   from {
     opacity: 0;
-    scale: 0.94;
+    translate: 0 4px;
   }
 }
 
@@ -4313,7 +4194,7 @@ svg.wfn-shape-surface {
 @keyframes wfn-composer-popover-in {
   from {
     opacity: 0;
-    scale: 0.97;
+    translate: 0 var(--marion-pop-distance);
   }
 }
 

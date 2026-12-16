@@ -1,6 +1,8 @@
-import { Badge, Button, CarFront, Clock3, Lock } from "@marion/ui";
+import { resolveAgentRoleMode } from "@marion/contracts/ipc";
+import { Badge, Button, CarFront, Clock3, LabelTooltip, LabelTooltipTrigger, Lock } from "@marion/ui";
 import type { AgentProfile } from "@marion/ui/data";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import { AgentRoleBadge } from "@marion/ui/features/agents/AgentRoleBadge";
 import { agentAccessLockLabel } from "@marion/ui/features/agents/agent-access";
 import { RemoteDesktopIcon } from "@marion/ui/features/conversation/ConversationIcons";
 import { PinnedMessages, type PinnedMessagesProps } from "@marion/ui/features/conversation/PinnedMessages";
@@ -113,6 +115,7 @@ export function ConversationHeader(props: ConversationHeaderProps) {
               <AgentAvatar agent={agent()} />
               <h1 class="conversation-agent-heading" dir="auto">
                 <span class="conversation-agent-name">{agent().name}</span>
+                <AgentRoleBadge mode={resolveAgentRoleMode(agent())} />
                 <Show when={agent().title.trim()}>{(title) => <AgentTitle title={title()} />}</Show>
               </h1>
             </Button>
@@ -162,17 +165,26 @@ export function ConversationHeader(props: ConversationHeaderProps) {
         <Show when={props.pinnedMessages}>{(pins) => <PinnedMessages {...pins()} />}</Show>
         <Show when={props.onHandsOff}>
           {(open) => (
-            <Button
-              variant="ghost"
-              type="button"
-              class="header-panel-toggle"
-              aria-label={t("conversation.handsOff.open")}
-              title={t("conversation.handsOff.open")}
-              onClick={() => open()()}
-              data-cuelume-tap="open"
+            <LabelTooltip
+              content={
+                props.agent
+                  ? t("conversation.handsOff.tooltip", { name: props.agent.name })
+                  : t("conversation.handsOff.open")
+              }
+              placement="bottom"
             >
-              <CarFront aria-hidden="true" />
-            </Button>
+              <LabelTooltipTrigger
+                as={Button}
+                variant="ghost"
+                type="button"
+                class="header-panel-toggle"
+                aria-label={t("conversation.handsOff.open")}
+                onClick={() => open()()}
+                data-cuelume-tap="open"
+              >
+                <CarFront aria-hidden="true" />
+              </LabelTooltipTrigger>
+            </LabelTooltip>
           )}
         </Show>
       </div>

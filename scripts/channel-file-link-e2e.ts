@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { workspaceAccessEnforced } from "@marion/contracts/ipc";
 import { translateFor } from "@marion/i18n";
@@ -38,7 +37,7 @@ const workspaceText = `Workspace spec ${id}`;
 const outsideName = `e2e-channel-outside-${id}.md`;
 const outsideText = `Outside spec ${id}`;
 const outsideFile = join(OUT, `outside-${id}`, outsideName);
-const sharedFile = join(homedir(), "Marion", "Shared", sharedName);
+let sharedFile: string | null = null;
 let workspaceFile: string | null = null;
 mkdirSync(OUT, { recursive: true });
 
@@ -65,7 +64,9 @@ async function shot(label: string): Promise<void> {
 try {
   const [agent] = await client.agents();
   assert.ok(agent, "This check needs one visible agent.");
-  mkdirSync(join(homedir(), "Marion", "Shared"), { recursive: true });
+  const sharedFolder = resolve(agent.workspacePath, "..", "..", "Shared");
+  mkdirSync(sharedFolder, { recursive: true });
+  sharedFile = join(sharedFolder, sharedName);
   writeFileSync(sharedFile, `# ${sharedText}\n\n[inner spec](${workspaceName})\n`);
   workspaceFile = join(agent.workspacePath, workspaceName);
   writeFileSync(workspaceFile, `# ${workspaceText}\n`);
@@ -197,7 +198,7 @@ try {
   throw error;
 } finally {
   await client.cleanup();
-  rmSync(sharedFile, { force: true });
+  if (sharedFile) rmSync(sharedFile, { force: true });
   if (workspaceFile) rmSync(workspaceFile, { force: true });
   rmSync(join(OUT, `outside-${id}`), { recursive: true, force: true });
   writeReport("channel-file-link-e2e", report);

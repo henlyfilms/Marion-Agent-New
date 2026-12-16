@@ -22,6 +22,7 @@ export class AutoCompactionLedger {
   readonly #path: string | null;
   #writePath: string | null;
   readonly #chats = new Map<string, AutoCompactionState>();
+  readonly #completedBefore = new Set<string>();
   readonly #writes = Semaphore.makeUnsafe(1);
 
   constructor(path: string | null) {
@@ -30,34 +31,48 @@ export class AutoCompactionLedger {
   }
 
   readonly load = Effect.fn("AutoCompactionLedger.load")(function* (this: AutoCompactionLedger) {
-    if (this.#path === null) return;
+    if (this.#path === null) return 0;
     const loaded = yield* readVersionedJsonFile(this.#path, format);
     this.#writePath = loaded.writePath;
-    for (const { chat, state } of loaded.value?.chats ?? []) this.#chats.set(chat, state);
+    let cleared = 0;
+    for (const { chat, state } of loaded.value?.chats ?? []) {
+      if (state === "reserved") cleared += 1;
+      else this.#chats.set(chat, state);
+    }
+    if (cleared > 0) {
+      logger.info("Cleared automatic compactions that a stopped app left unfinished.", { cleared });
+      this.#persist();
+    }
+    return cleared;
   }).bind(this);
 
-  used(chat: string): boolean {
-    return this.#chats.has(chat);
+  inProgress(chat: string): boolean {
+    return this.#chats.get(chat) === "reserved";
   }
 
   completed(chat: string): boolean {
-    return this.#chats.get(chat) === "completed";
+    return this.#chats.get(chat) === "completed" || this.#completedBefore.has(chat);
   }
 
   reserve(chat: string): boolean {
-    if (this.#chats.has(chat)) return false;
+    const state = this.#chats.get(chat);
+    if (state === "reserved") return false;
+    if (state === "completed") this.#completedBefore.add(chat);
+    this.#chats.delete(chat);
     this.#chats.set(chat, "reserved");
     this.#persist();
     return true;
   }
 
   complete(chat: string): void {
+    this.#completedBefore.delete(chat);
     this.#chats.delete(chat);
     this.#chats.set(chat, "completed");
     while (this.#chats.size > AUTO_COMPACTION_LEDGER_LIMIT) {
       const oldest = this.#chats.keys().next().value;
       if (oldest === undefined) break;
       this.#chats.delete(oldest);
+      this.#completedBefore.delete(oldest);
     }
     this.#persist();
   }
@@ -65,6 +80,7 @@ export class AutoCompactionLedger {
   release(chat: string): void {
     if (this.#chats.get(chat) !== "reserved") return;
     this.#chats.delete(chat);
+    if (this.#completedBefore.delete(chat)) this.#chats.set(chat, "completed");
     this.#persist();
   }
 

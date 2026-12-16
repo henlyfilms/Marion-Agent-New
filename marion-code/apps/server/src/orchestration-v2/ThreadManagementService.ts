@@ -9,6 +9,7 @@ import type {
   ProjectionRecords,
   ShellSnapshotOptions,
 } from "./ProjectionStore.ts";
+import { hostDisabledDriverMessage } from "../policy/hostDriverSwitches.ts";
 import {
   type ChatAttachment,
   CommandId,
@@ -36,6 +37,7 @@ import {
   type OrchestrationV2TurnItem,
   ProjectId,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  ProviderDriverKind,
   ProviderInstanceId,
   type ProviderSessionId,
   resolveProjectProviderInstanceEnabled,
@@ -374,10 +376,13 @@ export class ThreadManagementProviderInstanceDisabledError extends Schema.Tagged
   {
     projectId: ProjectId,
     instanceId: ProviderInstanceId,
+    hostDisabledDriver: Schema.optional(ProviderDriverKind),
   },
 ) {
   override get message(): string {
-    return `Provider instance "${this.instanceId}" is disabled for project ${this.projectId}.`;
+    return this.hostDisabledDriver === undefined
+      ? `Provider instance "${this.instanceId}" is disabled for project ${this.projectId}.`
+      : hostDisabledDriverMessage(this.hostDisabledDriver);
   }
 }
 
@@ -673,10 +678,20 @@ const make = Effect.gen(function* () {
                 Effect.flatMap((current) =>
                   resolveProjectProviderInstanceEnabled(current, input.projectId, input.instanceId)
                     ? Effect.void
-                    : new ThreadManagementProviderInstanceDisabledError({
-                        projectId: input.projectId,
-                        instanceId: input.instanceId,
-                      }),
+                    : (serverSettings.hostDisabledDrivers ?? Effect.succeed([])).pipe(
+                        Effect.flatMap((hostDisabled) => {
+                          const driver =
+                            current.providerInstances[input.instanceId]?.driver ??
+                            ProviderDriverKind.make(input.instanceId);
+                          return new ThreadManagementProviderInstanceDisabledError({
+                            projectId: input.projectId,
+                            instanceId: input.instanceId,
+                            ...(hostDisabled.includes(driver)
+                              ? { hostDisabledDriver: driver }
+                              : {}),
+                          });
+                        }),
+                      ),
                 ),
               ),
         ),

@@ -58,6 +58,15 @@ export function RoutineDateField(props: RoutineDateFieldProps) {
         <Popover.Content
           ref={anchor.setContent}
           class="ui-popover-menu-surface routine-popover routine-calendar-popover"
+          onOpenAutoFocus={(event: Event) => {
+            const day =
+              event.currentTarget instanceof HTMLElement
+                ? event.currentTarget.querySelector<HTMLElement>('.routine-calendar-day[tabindex="0"]')
+                : null;
+            if (!day) return;
+            event.preventDefault();
+            day.focus();
+          }}
         >
           <Popover.Title class="sr-only">{text.t("routine.date.choose")}</Popover.Title>
           <RoutineCalendar

@@ -122,8 +122,16 @@ const QUOTED_NOTICE = Buffer.from(
 );
 const reusable = (failure: OrchestrationV2ProviderFailure) =>
   ({ failure, threadDisposition: "reusable" }) as const;
-const failureOf = <A>(outcome: A | "completed") =>
-  outcome === "completed" ? assert.fail("expected no completed outcome") : outcome;
+const providerFacts: Array<{ readonly kind: unknown; readonly detail: unknown }> = [];
+const failureOf = <A>(outcome: A | "completed"): A => {
+  if (outcome === "completed") return assert.fail("expected no completed outcome");
+  if (typeof outcome !== "object" || outcome === null || !("failure" in outcome)) return outcome;
+  const failure = outcome.failure;
+  if (typeof failure !== "object" || failure === null) return outcome;
+  const { kind, detail, ...rest } = failure as OrchestrationV2ProviderFailure;
+  providerFacts.push({ kind, detail });
+  return { ...outcome, failure: rest };
+};
 
 describe("watchAntigravityPromptOutcome", () => {
   it.effect("fails only turns whose own steps end in an upstream error", () =>
@@ -160,6 +168,7 @@ describe("watchAntigravityPromptOutcome", () => {
       const input = Buffer.from("Run the fixture.");
       const reply = Buffer.from("FIXTURE_OK");
 
+      providerFacts.length = 0;
       // The first prompt creates the session log.
       assert.isUndefined(
         yield* turn([
@@ -180,6 +189,8 @@ describe("watchAntigravityPromptOutcome", () => {
           resetAt: "1970-01-01T01:00:00.000Z",
         }),
       );
+      assert.equal(providerFacts[0]?.kind, "usage_limit");
+      assert.include(String(providerFacts[0]?.detail), "Quota exhausted for test model.");
       assert.deepInclude(
         (yield* turn([
           [USER_INPUT, input],

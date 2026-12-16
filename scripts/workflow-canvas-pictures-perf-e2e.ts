@@ -157,7 +157,10 @@ async function seedWorkflow(host: Page, title: string) {
 
 async function openWorkflows(page: Page, serverName: string): Promise<void> {
   const serverMenu = page.getByRole("button", { name: /^Open server menu for / });
-  if ((await serverMenu.getAttribute("aria-label")) !== `Open server menu for ${serverName}`) {
+  if (
+    (await serverMenu.count()) > 0 &&
+    (await serverMenu.getAttribute("aria-label")) !== `Open server menu for ${serverName}`
+  ) {
     await serverMenu.click();
     await page.getByRole("menuitem", { name: serverName, exact: true }).click();
     await page.getByRole("button", { name: `Open server menu for ${serverName}`, exact: true }).waitFor();

@@ -46,6 +46,7 @@ import {
   ProviderDetectionSettings,
   type ProviderDetectionSettingsValue,
 } from "@marion/ui/features/custom-providers/ProviderDetectionSettings";
+import type { ProviderGeminiBatchKey, ProviderGeminiReserve } from "@marion/ui/features/settings/GeminiQuotaSections";
 import {
   isKeyDialogProvider,
   type KeyDialogProvider,
@@ -58,6 +59,7 @@ import {
   type ProviderDefaultChoice,
   type ProviderEnvironmentControl,
   type ProviderModelVisibilityControl,
+  type ProviderOpenRequest,
   type ProviderPromptCache,
   type ProviderSettingsDetail,
   ProviderSettingsPage,
@@ -75,6 +77,7 @@ import {
 } from "./provider-claude-compact-window";
 import { createProviderClaudeUserSetup, type ProviderClaudeUserSetupSource } from "./provider-claude-user-setup";
 import { createProviderEnvironment, type ProviderEnvironmentSource } from "./provider-environment";
+import { createProviderGeminiQuota, type ProviderGeminiQuotaSource } from "./provider-gemini-quota";
 import { createProviderModelVisibility, type ProviderModelVisibilitySource } from "./provider-model-visibility";
 import { createProviderPromptCache, type ProviderPromptCacheSource } from "./provider-prompt-cache";
 import { createSettingsGeneralStore, type SettingsGeneralStore } from "./stores/general-store";
@@ -119,8 +122,11 @@ interface ProviderSettingsSectionProps {
   promptCache?: ProviderPromptCache | undefined;
   claudeUserSetup?: ProviderClaudeUserSetup | undefined;
   claudeCompactWindow?: ProviderClaudeCompactWindow | undefined;
+  geminiReserve?: ProviderGeminiReserve | undefined;
+  geminiBatchKey?: ProviderGeminiBatchKey | undefined;
   environment?: ((provider: AgentProviderId) => ProviderEnvironmentControl | undefined) | undefined;
   modelVisibility?: ((provider: AgentProviderId) => ProviderModelVisibilityControl) | undefined;
+  openRequest?: ProviderOpenRequest | null | undefined;
 }
 
 function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
@@ -265,6 +271,7 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
             : undefined
         }
         disabled={Boolean(saving.pending)}
+        openRequest={props.openRequest}
         openCodeShown={{
           get value() {
             return showOpenCode();
@@ -300,6 +307,8 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
         promptCache={props.promptCache}
         claudeUserSetup={props.claudeUserSetup}
         claudeCompactWindow={props.claudeCompactWindow}
+        geminiReserve={props.geminiReserve}
+        geminiBatchKey={props.geminiBatchKey}
         environment={props.environment}
         modelVisibility={props.modelVisibility}
         footer={
@@ -542,8 +551,10 @@ export function HostProviderSettingsPanel(
     promptCache?: ProviderPromptCacheSource | undefined;
     claudeUserSetup?: ProviderClaudeUserSetupSource | undefined;
     claudeCompactWindow?: ProviderClaudeCompactWindowSource | undefined;
+    geminiQuota?: ProviderGeminiQuotaSource | undefined;
     providerEnvironment?: ProviderEnvironmentSource | undefined;
     modelVisibility?: ProviderModelVisibilitySource | undefined;
+    openRequest?: ProviderOpenRequest | null | undefined;
   },
 ) {
   const promptCache = createProviderPromptCache(
@@ -560,6 +571,10 @@ export function HostProviderSettingsPanel(
   );
   const claudeCompactWindow = createProviderClaudeCompactWindow(
     () => props.claudeCompactWindow,
+    () => props.agentStatus,
+  );
+  const geminiQuota = createProviderGeminiQuota(
+    () => props.geminiQuota,
     () => props.agentStatus,
   );
   const environment = createProviderEnvironment(
@@ -638,8 +653,11 @@ export function HostProviderSettingsPanel(
         promptCache={promptCache()}
         claudeUserSetup={claudeUserSetup()}
         claudeCompactWindow={claudeCompactWindow()}
+        geminiReserve={geminiQuota.reserve()}
+        geminiBatchKey={geminiQuota.batchKey()}
         environment={environment()}
         modelVisibility={modelVisibility()}
+        openRequest={props.openRequest}
         detectionSettings={
           <Show when={props.detectionSettings}>
             {(value) => (

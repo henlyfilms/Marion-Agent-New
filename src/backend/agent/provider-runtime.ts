@@ -2040,6 +2040,16 @@ export class ProviderRuntime implements ProviderPort {
     return this.#providerAccounts?.account(provider, accountId) != null;
   }
 
+  accountEnvironment(
+    provider: AgentProvider,
+    accountId: string,
+  ): { readonly accountId: string; readonly environment: Readonly<Record<string, string>> } | null {
+    const accounts = this.#providerAccounts;
+    const account = accounts?.account(provider, accountId) ?? null;
+    if (!accounts || !account || !accounts.supported(provider)) return null;
+    return { accountId: account.id, environment: accounts.environment(account) };
+  }
+
   #requireAccounts(provider: AgentProvider): Effect.Effect<ProviderAccounts, ProviderOperationFailed> {
     const accounts = this.#providerAccounts;
     if (accounts && provider !== "acp" && ProviderAccounts.support(provider)) return Effect.succeed(accounts);

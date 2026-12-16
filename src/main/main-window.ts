@@ -1140,7 +1140,16 @@ export function configureApplicationMenu(
         ],
       },
       process.platform === "darwin"
-        ? { role: "windowMenu" }
+        ? {
+            role: "windowMenu",
+            submenu: [
+              { role: "close" },
+              { role: "minimize" },
+              { role: "zoom" },
+              { type: "separator" },
+              { role: "front" },
+            ],
+          }
         : { role: "windowMenu", submenu: [{ role: "minimize" }, { role: "close", accelerator: "Alt+F4" }] },
     ]),
   );

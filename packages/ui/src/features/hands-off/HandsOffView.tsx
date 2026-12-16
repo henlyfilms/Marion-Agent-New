@@ -208,7 +208,7 @@ export function HandsOffView(props: HandsOffViewProps) {
               {t("conversation.handsOff.stopSpeaking")}
             </Button>
             <Button
-              variant="destructive"
+              variant="secondary"
               size="lg"
               type="button"
               class="hands-off-control"

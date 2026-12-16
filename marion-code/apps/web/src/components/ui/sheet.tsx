@@ -63,6 +63,7 @@ function SheetPopup({
   children,
   showCloseButton = true,
   keepMounted = false,
+  forceBackdrop = false,
   transitionDurationMs,
   side = "right",
   variant = "default",
@@ -71,6 +72,7 @@ function SheetPopup({
 }: SheetPrimitive.Popup.Props & {
   showCloseButton?: boolean;
   keepMounted?: boolean;
+  forceBackdrop?: boolean;
   transitionDurationMs?: number;
   side?: "right" | "left" | "top" | "bottom";
   variant?: "default" | "inset";
@@ -85,6 +87,7 @@ function SheetPopup({
   return (
     <SheetPortal keepMounted={keepMounted}>
       <SheetBackdrop
+        forceRender={forceBackdrop}
         className={
           instant
             ? "transition-none! data-ending-style:opacity-100! data-starting-style:opacity-100!"

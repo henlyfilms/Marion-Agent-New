@@ -330,10 +330,14 @@ restarts and is replaced. These checks stay for the owner's Mac:
       and browser sign-ins still work. `legacy-safe-storage.key` and `secret-storage.key` are in the
       app data folder with mode 600.
 - [ ] The next update asks for no Keychain password.
-- [ ] `codesign -dvv "/Applications/Marion Agent.app"` shows `Authority=Marion Agent Local Signing`.
+- [ ] `codesign -dvv "/Applications/Marion Agent.app"` shows `Authority=Marion Agent Local Signer`.
       After one more update, macOS keeps Microphone, Screen Recording, Accessibility and Automation.
 - [ ] Settings › General › Permissions › Allow all asks for each Mac access in turn. A blocked item
       shows "Open System Settings", which opens its pane.
+- [ ] Settings › General › Mac permissions and signing: each row shows a real state, Check again
+      shows no macOS dialog, and Settings opens the correct pane.
+- [ ] With an external drive connected, Removable Volumes names the drive and its state.
+- [ ] With DaVinci Resolve open, its row shows the version after you select Ask macOS.
 
 ## Privacy and copy
 

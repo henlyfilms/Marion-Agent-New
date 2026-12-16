@@ -184,7 +184,7 @@
   cursor: pointer;
   transition:
     color var(--marion-duration-normal) var(--marion-ease-out),
-    transform var(--marion-duration-normal) var(--marion-ease-out);
+    opacity var(--marion-duration-normal) var(--marion-ease-out);
 }
 
 .agent-dock-seat-button * {
@@ -193,11 +193,10 @@
 
 .agent-dock-seat-button:hover {
   color: var(--marion-text-primary);
-  transform: scale(1.06);
 }
 
 .agent-dock-seat-button:active {
-  transform: scale(0.92);
+  opacity: var(--marion-press-opacity);
 }
 
 .agent-dock-seat-button:focus-visible {
@@ -206,7 +205,7 @@
 }
 
 .agent-dock-seat-button[data-open] {
-  transform: scale(1.12);
+  color: var(--marion-text-primary);
 }
 
 .agent-dock-seat[data-dragging] {
@@ -228,7 +227,7 @@
 .agent-dock-seat[data-dragging] .agent-dock-seat-button {
   color: var(--marion-text-primary);
   cursor: grabbing;
-  transform: scale(1.12);
+  opacity: var(--marion-press-opacity);
 }
 
 .agent-dock-seat-button .agent-avatar {
@@ -783,7 +782,6 @@
 @keyframes agent-dock-shelf-drip {
   from {
     opacity: 0;
-    scale: 0.6;
     translate: calc(var(--agent-dock-shelf-toward) * 32px) 0;
   }
 }

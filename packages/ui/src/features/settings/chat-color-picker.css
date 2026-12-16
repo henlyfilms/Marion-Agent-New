@@ -40,7 +40,7 @@
 @keyframes chat-color-popover-in {
   from {
     opacity: 0;
-    transform: translateY(var(--chat-color-shift)) scale(0.96);
+    transform: translateY(var(--chat-color-shift));
   }
 }
 
@@ -141,11 +141,11 @@
   border-radius: inherit;
   background: var(--chat-color-value);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--marion-color-picker-dark) 12%, transparent);
-  transition: scale var(--chat-color-press-duration) var(--chat-color-press-ease);
+  transition: opacity var(--chat-color-press-duration) var(--chat-color-press-ease);
 }
 
 .chat-color-picker-dragging .chat-color-picker-thumb-dot {
-  scale: 0.78;
+  opacity: var(--marion-press-opacity);
 }
 
 .chat-color-picker-loupe {
@@ -175,8 +175,7 @@
 @keyframes chat-color-loupe-lift {
   from {
     opacity: 0;
-    translate: 0 16px;
-    scale: 0.3;
+    translate: 0 8px;
   }
 }
 
@@ -210,7 +209,7 @@
   transition:
     color var(--marion-duration-hover) var(--marion-ease-out),
     border-color var(--marion-duration-hover) var(--marion-ease-out),
-    scale var(--chat-color-press-duration) var(--chat-color-press-ease);
+    opacity var(--chat-color-press-duration) var(--chat-color-press-ease);
 }
 
 .chat-color-picker-icon-button {
@@ -230,7 +229,7 @@
 }
 
 .chat-color-picker-icon-button:active {
-  scale: 0.92;
+  opacity: var(--marion-press-opacity);
 }
 
 .chat-color-picker-icon-button:focus-visible,
@@ -359,11 +358,11 @@
   box-shadow: var(--chat-color-inset);
   padding: 0;
   cursor: pointer;
-  transition: scale var(--chat-color-press-duration) var(--chat-color-press-ease);
+  transition: opacity var(--chat-color-press-duration) var(--chat-color-press-ease);
 }
 
 .chat-color-picker-preset:active {
-  scale: 0.88;
+  opacity: var(--marion-press-opacity);
 }
 
 .chat-color-picker-preset:focus-visible {
@@ -409,7 +408,7 @@
   }
 
   .chat-color-popover {
-    animation-name: ui-select-content-fade-in;
+    animation: none;
   }
 
   .chat-color-picker .chat-color-picker-thumb,

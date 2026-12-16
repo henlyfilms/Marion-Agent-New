@@ -11,6 +11,7 @@ export const messages = defineMessages("usage", {
   "usage.noCostEstimate": "No cost estimate",
   "usage.exactCost": "{amount} USD",
   "usage.tokensAmount": "{tokens} tokens",
+  "usage.tokensNoCache": "{tokens} tokens, no cache reads",
   "usage.chart.costDescription": "Estimated cost in USD by provider. Exact values are available with View daily data.",
   "usage.chart.tokensDescription":
     "Tokens without cache reads by provider. Exact values are available with View daily data.",
@@ -85,5 +86,6 @@ export const messages = defineMessages("usage", {
   "usage.panel.unsupported": "This host does not support agent analytics. Update the host to use this view.",
   "usage.panel.loadFailed": "Could not load usage. Check the connection and date range.",
   "usage.machine.label": "Machine use. CPU: {cpu}, memory: {memory}",
+  "usage.machine.hint": "CPU {cpu} and memory {memory} in use on this machine. Click for details.",
   "usage.machine.openStorage": "Open Storage. Disk: {percent}, {detail}",
 });

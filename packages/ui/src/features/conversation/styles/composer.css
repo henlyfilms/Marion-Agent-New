@@ -242,6 +242,13 @@
   gap: 6px;
 }
 
+.composer-wrap:not(.agent-dock-composer-wrap, .tasks-page-composer)
+  > .composer
+  .composer-toolbar
+  > .composer-primary-actions:not(:has(> .context-meter-trigger)) {
+  padding-inline-start: calc(var(--marion-control-sm) + 6px);
+}
+
 .voice-model-progress {
   color: var(--marion-text-muted);
   font-size: var(--marion-text-sm);
@@ -475,7 +482,7 @@
 
 .voice-recording-cancel:active,
 .voice-recording-finish:active {
-  transform: scale(0.94);
+  opacity: var(--marion-press-opacity);
 }
 
 .voice-recording-cancel svg,
@@ -715,10 +722,13 @@
 .composer-editor-placeholder {
   position: absolute;
   top: 2px;
-  inset-inline-start: 4px;
+  inset-inline: 4px 0;
+  overflow: hidden;
   color: var(--marion-text-muted);
   font-size: var(--marion-text-lg);
   line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   pointer-events: none;
   user-select: none;
 }
@@ -819,6 +829,8 @@
 }
 
 .composer-wrap > .mention-picker {
+  right: anchor(--composer-stack right);
+  left: anchor(--composer-stack left);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -1079,7 +1091,7 @@
   align-items: center;
 }
 
-.composer-attachment[data-kind="image"] {
+.composer-attachment[data-pending] {
   width: 52px;
   height: 52px;
   flex: 0 0 auto;
@@ -1089,7 +1101,7 @@
   padding: 0;
 }
 
-.composer-attachment[data-kind="file"] {
+.composer-attachment:is([data-kind="file"], [data-kind="image"]:not([data-pending])) {
   width: 220px;
   max-width: 100%;
   height: 52px;
@@ -1143,7 +1155,7 @@
   line-height: 1;
 }
 
-.composer-attachment[data-kind="image"] .composer-attachment-preview {
+.composer-attachment[data-pending] .composer-attachment-preview {
   width: 100%;
   height: 100%;
   border-radius: var(--marion-radius-media-preview);

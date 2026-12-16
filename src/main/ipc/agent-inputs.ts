@@ -34,8 +34,11 @@ import {
   type InterruptTurnInput,
   isAgentAccess,
   isAgentBackupModels,
+  isAgentCompaction,
+  isAgentFailoverPolicy,
   isAgentModel,
   isAgentProvider,
+  isAgentRoleMode,
   isAgentTaskLimit,
   isArchivedAgentTasksCursor,
   isAvatarColor,
@@ -283,6 +286,10 @@ export function parseCreateAgent(value: unknown): CreateAgentInput {
     if (!isProviderAccountId(value.providerAccountId)) throw new Error("Invalid provider account.");
     result.providerAccountId = value.providerAccountId;
   }
+  if (value.roleMode !== undefined) {
+    if (!isAgentRoleMode(value.roleMode)) throw new Error("Invalid role mode.");
+    result.roleMode = value.roleMode;
+  }
   return result;
 }
 
@@ -324,6 +331,7 @@ export function parseCreateRoutine(value: unknown): CreateRoutineInput {
     ...optionalLimitPolicy(value.limitPolicy),
     ...optionalMissedPolicy(value.missedPolicy),
     ...optionalRunPlace(value.runIn),
+    ...optionalLowPriority(value.lowPriority),
   };
 }
 
@@ -347,6 +355,7 @@ export function parseUpdateRoutine(value: unknown): UpdateRoutineInput {
     optionalLimitPolicy(value.limitPolicy),
     optionalMissedPolicy(value.missedPolicy),
     optionalRunPlace(value.runIn),
+    optionalLowPriority(value.lowPriority),
   );
   if (Object.keys(parsed).length === 2) throw new Error("A routine update is required.");
   return parsed;
@@ -368,6 +377,12 @@ function optionalRunPlace(value: unknown): { runIn?: RoutineRunPlace } {
   if (value === undefined) return {};
   if (!isOneOf(ROUTINE_RUN_PLACES, value)) throw new Error("Invalid routine run place.");
   return { runIn: value };
+}
+
+function optionalLowPriority(value: unknown): { lowPriority?: boolean } {
+  if (value === undefined) return {};
+  if (!isBoolean(value)) throw new Error("lowPriority must be a boolean.");
+  return { lowPriority: value };
 }
 
 export function parseDeleteRoutine(value: unknown): DeleteRoutineInput {
@@ -841,6 +856,19 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
   if (value.builderLocation !== undefined) {
     if (!isBuilderLocation(value.builderLocation)) throw new Error("Invalid Builder location.");
     result.builderLocation = value.builderLocation;
+  }
+  if (value.roleMode !== undefined) {
+    if (!isAgentRoleMode(value.roleMode)) throw new Error("Invalid role mode.");
+    result.roleMode = value.roleMode;
+  }
+  if (value.compaction !== undefined) {
+    if (value.compaction !== null && !isAgentCompaction(value.compaction))
+      throw new Error("Invalid compaction setting.");
+    result.compaction = value.compaction;
+  }
+  if (value.failoverPolicy !== undefined) {
+    if (!isAgentFailoverPolicy(value.failoverPolicy)) throw new Error("Invalid failover policy.");
+    result.failoverPolicy = value.failoverPolicy;
   }
   if (value.privateChat !== undefined) {
     if (!isBoolean(value.privateChat)) throw new Error("Invalid private chat value.");

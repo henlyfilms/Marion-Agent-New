@@ -172,9 +172,14 @@ import {
   VcsCreateRefResult,
   VcsCreateWorktreeInput,
   VcsCreateWorktreeResult,
+  VcsDiscardWorktreeInput,
+  VcsDiscardWorktreeResult,
   VcsInitInput,
   VcsListRefsInput,
   VcsListRefsResult,
+  VcsMergeWorktreeInput,
+  VcsMergeWorktreeResult,
+  VcsWorktreeLifecycleError,
   GitManagerServiceError,
   GitPreparePullRequestThreadInput,
   GitPreparePullRequestThreadResult,
@@ -452,6 +457,13 @@ import {
   TextGeneratorError,
 } from "./settings.ts";
 import {
+  HostControlError,
+  HostSetDefaultRuntimeModeInput,
+  HostSetDefaultRuntimeModeResult,
+  HostSetProviderDriverEnabledInput,
+  HostSetProviderDriverEnabledResult,
+} from "./hostControl.ts";
+import {
   WorkflowAnswerInput,
   WorkflowRequestError,
   WorkflowDefinitionChangeResult,
@@ -580,6 +592,8 @@ export const WS_METHODS = {
   vcsListRefs: "vcs.listRefs",
   vcsCreateWorktree: "vcs.createWorktree",
   vcsRemoveWorktree: "vcs.removeWorktree",
+  vcsMergeWorktree: "vcs.mergeWorktree",
+  vcsDiscardWorktree: "vcs.discardWorktree",
   vcsCreateRef: "vcs.createRef",
   vcsSwitchRef: "vcs.switchRef",
   vcsInit: "vcs.init",
@@ -654,6 +668,8 @@ export const WS_METHODS = {
   peerLinksPairLink: "peerLinks.pairLink",
   serverGetSettings: "server.getSettings",
   serverUpdateSettings: "server.updateSettings",
+  serverSetHostDefaultRuntimeMode: "server.setHostDefaultRuntimeMode",
+  serverSetHostProviderDriverEnabled: "server.setHostProviderDriverEnabled",
   serverDiscoverSourceControl: "server.discoverSourceControl",
   serverCheckSecretSource: "server.checkSecretSource",
   serverSearchAcpRegistry: "server.searchAcpRegistry",
@@ -1156,6 +1172,21 @@ const WsServerGetSettingsRpc = Rpc.make(WS_METHODS.serverGetSettings, {
   success: ServerSettings,
   error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
 });
+
+const WsServerSetHostDefaultRuntimeModeRpc = Rpc.make(WS_METHODS.serverSetHostDefaultRuntimeMode, {
+  payload: HostSetDefaultRuntimeModeInput,
+  success: HostSetDefaultRuntimeModeResult,
+  error: Schema.Union([HostControlError, EnvironmentAuthorizationError]),
+});
+
+const WsServerSetHostProviderDriverEnabledRpc = Rpc.make(
+  WS_METHODS.serverSetHostProviderDriverEnabled,
+  {
+    payload: HostSetProviderDriverEnabledInput,
+    success: HostSetProviderDriverEnabledResult,
+    error: Schema.Union([HostControlError, EnvironmentAuthorizationError]),
+  },
+);
 
 const WsServerUpdateSettingsRpc = Rpc.make(WS_METHODS.serverUpdateSettings, {
   payload: Schema.Struct({
@@ -2094,6 +2125,18 @@ const WsVcsRemoveWorktreeRpc = Rpc.make(WS_METHODS.vcsRemoveWorktree, {
   error: Schema.Union([GitCommandError, EnvironmentAuthorizationError]),
 });
 
+const WsVcsMergeWorktreeRpc = Rpc.make(WS_METHODS.vcsMergeWorktree, {
+  payload: VcsMergeWorktreeInput,
+  success: VcsMergeWorktreeResult,
+  error: Schema.Union([GitCommandError, VcsWorktreeLifecycleError, EnvironmentAuthorizationError]),
+});
+
+const WsVcsDiscardWorktreeRpc = Rpc.make(WS_METHODS.vcsDiscardWorktree, {
+  payload: VcsDiscardWorktreeInput,
+  success: VcsDiscardWorktreeResult,
+  error: Schema.Union([GitCommandError, VcsWorktreeLifecycleError, EnvironmentAuthorizationError]),
+});
+
 const WsVcsCreateRefRpc = Rpc.make(WS_METHODS.vcsCreateRef, {
   payload: VcsCreateRefInput,
   success: VcsCreateRefResult,
@@ -2744,6 +2787,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetSettingsRpc,
   WsServerReclaimDatabaseSpaceRpc,
   WsServerUpdateSettingsRpc,
+  WsServerSetHostDefaultRuntimeModeRpc,
+  WsServerSetHostProviderDriverEnabledRpc,
   WsPeerLinksListRpc,
   WsPeerLinksNamesRpc,
   WsThreadHandoffOptionsRpc,
@@ -2906,6 +2951,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsVcsListRefsRpc,
   WsVcsCreateWorktreeRpc,
   WsVcsRemoveWorktreeRpc,
+  WsVcsMergeWorktreeRpc,
+  WsVcsDiscardWorktreeRpc,
   WsVcsCreateRefRpc,
   WsVcsSwitchRefRpc,
   WsVcsInitRpc,

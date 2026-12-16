@@ -16,7 +16,7 @@ export const NO_APPROVAL_AUTOMATION: ApprovalAutomationPolicy = {
   set: () => Effect.succeed({ defaultAutoApprove: false, autoApproveOverrides: {} }),
 };
 
-export function shouldAutoApprove(policy: ApprovalAutomationPolicy, approval: Pick<AgentApproval, "agentId">): boolean {
+function shouldAutoApprove(policy: ApprovalAutomationPolicy, approval: Pick<AgentApproval, "agentId">): boolean {
   return policy.autoApproves(approval.agentId);
 }
 

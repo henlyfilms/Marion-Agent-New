@@ -20,11 +20,13 @@ import {
 } from "@marion/contracts/ipc";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger } from "@marion/logging";
 import { Effect, Result, Schema, Semaphore } from "effect";
 import { parse as parseYaml } from "yaml";
 import type { AgentLifecycleFailed } from "../backend/agent-service";
 import { isHeldTargetError, writeFileAtomically } from "../backend/atomic-json-file";
 import { causeHelpers } from "../backend/effect-boundary";
+import { logFailure } from "../backend/log-failures";
 import type { GithubSkillSourceReader } from "./github-skill-source";
 import { type LocalSkillLibrary, quotedSkillMarkdown } from "./local-skill-library";
 import { listManagedSkillsForChat, MANAGED_SKILL_SLUGS } from "./managed-skill-service";
@@ -37,6 +39,8 @@ import {
   normalizedFiles,
   readSkillArchive,
 } from "./skill-package";
+
+const logger = createMarionLogger("skill-marketplace");
 
 const SKILL_FOLDER_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 
@@ -443,7 +447,9 @@ export class SkillMarketplaceService {
         );
         if (Result.isFailure(outcome)) {
           for (const move of moved.reverse())
-            yield* skillIO(() => rename(move.stash, move.source)).pipe(Effect.catch(() => Effect.void));
+            yield* skillIO(() => rename(move.stash, move.source)).pipe(
+              logFailure(logger, "A skill folder was not moved back after a failed change.", { source: move.source }),
+            );
           return yield* outcome.failure;
         }
         for (const folder of folders)
@@ -719,12 +725,17 @@ const replaceTargets = Effect.fn("SkillMarketplace.replaceTargets")(function* (
   if (Result.isFailure(outcome)) {
     for (const item of completed.reverse()) {
       if (item.previous) {
-        yield* overwriteSkillFolder(item.target, item.previous).pipe(Effect.ignore);
+        yield* overwriteSkillFolder(item.target, item.previous).pipe(
+          logFailure(logger, "A skill folder was not restored after a failed change.", { target: item.target }),
+        );
         continue;
       }
       yield* skillIO(() => rm(item.target, { recursive: true, force: true }));
       const backup = item.backup;
-      if (backup) yield* renameSkillFolder(backup, item.target).pipe(Effect.catch(() => Effect.void));
+      if (backup)
+        yield* renameSkillFolder(backup, item.target).pipe(
+          logFailure(logger, "A skill folder backup was not restored after a failed change.", { target: item.target }),
+        );
     }
     return yield* outcome.failure;
   }

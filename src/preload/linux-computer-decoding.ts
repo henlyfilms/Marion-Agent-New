@@ -12,6 +12,7 @@ import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "@marion
 
 const TEXT_LIMIT = 600;
 const ID_LIMIT = 120;
+const NAME_LIMIT = 200;
 const PATH_LIMIT = 4096;
 const LEFTOVER_LIMIT = 500;
 const FRAME_URL_LIMIT = 16 * 1024 * 1024;
@@ -38,9 +39,21 @@ function size(value: unknown): number {
   return value;
 }
 
+function nullableTime(value: unknown): number | null {
+  if (value === null) return null;
+  if (!isNumber(value) || !Number.isFinite(value) || value < 0) throw new Error("Invalid Linux computer time.");
+  return value;
+}
+
 function decodeLeftover(value: unknown): LinuxComputerLeftover {
   if (!isDynamicRecord(value)) throw new Error("Invalid Linux computer disk.");
-  return { agentId: text(value.agentId, ID_LIMIT), volume: text(value.volume, ID_LIMIT) };
+  return {
+    agentId: text(value.agentId, ID_LIMIT),
+    volume: text(value.volume, ID_LIMIT),
+    agentName: nullableText(value.agentName, NAME_LIMIT),
+    deletedAt: nullableTime(value.deletedAt),
+    createdAt: nullableTime(value.createdAt),
+  };
 }
 
 export function decodeLinuxComputerOverview(value: unknown): LinuxComputerOverview {

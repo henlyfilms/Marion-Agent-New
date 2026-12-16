@@ -65,7 +65,7 @@ import type { ThreadLifecycle } from "./thread-lifecycle";
 import type { DeliveryStart } from "./turn-lifecycle";
 import { TurnSlots } from "./turn-slots";
 import type { UsageLimitGate } from "./usage-limit-gate";
-import { checkAgentFolders, codexSandboxPolicy, workspaceWritableRoots } from "./workspace-sandbox";
+import { checkAgentFolders, codexSandboxPolicy, codexWritableRoots, workspaceWritableRoots } from "./workspace-sandbox";
 
 export const REMOVED_ENDPOINT_MESSAGE = sourceText("error.agent.endpointRemoved");
 
@@ -111,6 +111,8 @@ export interface DrainHooks {
   pendingRuntimeWaits(agentId: string): boolean;
   settleStaleTaskTurns(agentId: string): void;
   turnEnded(turnId: string): boolean;
+  turnEndSettled(turnId: string): Effect.Effect<void>;
+  earlyEndedDeliveries(agentId: string, turnId: string, deliveryIds: readonly string[]): Effect.Effect<void>;
   staleTurnSettlement(
     agentId: string,
     threadId: string,
@@ -448,6 +450,11 @@ export class DrainScheduler {
     if (!this.#usageLimits.mayDrain(agentId) && !this.#usageLimits.mayTry(agentId)) return "usage-limit";
     if (this.#hooks.pendingRuntimeWaits(agentId)) return "pending-runtime";
     return null;
+  }
+
+  #waitsToStart(deliveryId: string): boolean {
+    const context = this.#mailbox.getDelivery(deliveryId);
+    return context?.delivery.status === "queued" || context?.planContinuation?.queued === true;
   }
 
   #reportHold(lane: Lane, reason: string): void {
@@ -914,7 +921,7 @@ export class DrainScheduler {
       const current = this.#store.get(agent.id);
       if (
         this.#hooks.isStopping() ||
-        this.#mailbox.getDelivery(delivery.id)?.delivery.status !== "queued" ||
+        !this.#waitsToStart(delivery.id) ||
         !current ||
         current.provider !== scope.provider ||
         current.model !== scope.model ||
@@ -928,9 +935,10 @@ export class DrainScheduler {
         planNote !== undefined ||
         (delivery.sender.kind === "agent" &&
           this.#mailbox.deliveryHasKeyPrefix(delivery.messageId, ["coder-wake:", "coder-report:"]));
-      const admission = reading.reserve(recovery);
+      const admission = reading.reserve(recovery, this.#usageLimits.mayTry(agent.id));
       if (!("lease" in admission)) {
         if (admission.exhausted) {
+          this.#usageLimits.tryStarted(agent.id);
           yield* this.#usageLimits.reached(
             agent.id,
             admission.resetsAt === null ? null : admission.resetsAt / 1_000,
@@ -1211,7 +1219,10 @@ export class DrainScheduler {
                 ...this.#threads.writeAreasParam(agent, client),
                 input: inputForThread(providerThreadId),
                 cwd: agent.workspacePath,
-                runtimeWorkspaceRoots: workspaceWritableRoots(agent, this.#store.sharedRoot),
+                runtimeWorkspaceRoots:
+                  client.provider === "codex"
+                    ? codexWritableRoots(agent, this.#store.sharedRoot)
+                    : workspaceWritableRoots(agent, this.#store.sharedRoot),
                 approvalPolicy: this.#threads.approvalPolicy(agent),
                 approvalsReviewer: "user",
                 sandboxPolicy,
@@ -1259,13 +1270,17 @@ export class DrainScheduler {
       if (this.#channels)
         yield* this.#channels.accepted(delivery.id, threadId, response.turn.id).pipe(toDeliveryStartFailed);
       if (this.#hooks.turnEnded(response.turn.id)) {
+        yield* this.#hooks.turnEndSettled(response.turn.id);
+        const interrupted: string[] = [];
         for (const item of batch) {
           const current = this.#mailbox.getDelivery(item.delivery.id)?.delivery;
           if (current?.status !== "running" || current.turnId !== response.turn.id) continue;
           yield* this.#mailbox.markTerminal(item.delivery.id, "interrupted", null).pipe(toDeliveryStartFailed);
+          interrupted.push(item.delivery.id);
           if (channelDelivery && this.#channels)
             yield* this.#channels.deliveryFailed(item.delivery.id, CHANNEL_START_FAILED).pipe(toDeliveryStartFailed);
         }
+        if (interrupted.length > 0) yield* this.#hooks.earlyEndedDeliveries(agent.id, response.turn.id, interrupted);
         const live = this.#conversation.ensureSnapshot(agent.id, threadId);
         for (const held of new Set([snapshot, live])) {
           if (held.activeTurnId === response.turn.id) held.activeTurnId = null;
@@ -1547,7 +1562,7 @@ export class DrainScheduler {
     provider: AgentProvider,
   ) {
     if (this.#hooks.isStopping()) return;
-    if (this.#mailbox.getDelivery(deliveryId)?.delivery.status !== "queued") {
+    if (!this.#waitsToStart(deliveryId)) {
       this.#startRetry.forget(deliveryId);
       return;
     }

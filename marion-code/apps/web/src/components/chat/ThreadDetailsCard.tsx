@@ -18,6 +18,7 @@ import {
   resolveThreadDetailsCardDensity,
 } from "./threadDetailsCardLayout";
 import { observeResize } from "../../lib/observeResize";
+import { usePanelAnimationSettings, usePanelPresence } from "../../panelAnimations";
 import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
 
 export function ThreadDetailsCard({
@@ -74,6 +75,15 @@ export function ThreadDetailsCard({
   }, [mode, popoverOpen, threadRef]);
   const [contentElement, setContentElement] = useState<HTMLDivElement | null>(null);
   const { environmentId, threadId } = threadRef;
+  const panelAnimation = usePanelAnimationSettings();
+  const inlinePresence = usePanelPresence(
+    placement !== null && inlineOpen,
+    placement,
+    panelAnimation.active,
+    `${environmentId}:${threadId}`,
+    panelAnimation.durationMs,
+  );
+  const inlineClosing = placement !== null && !inlineOpen && inlinePresence.present;
   // Re-measures when the density or measurement key changes, so each density's
   // height is measured once it renders.
   // oxlint-disable-next-line marion-code/no-unreasoned-state-sync -- measures the card's DOM height via ResizeObserver and reports it to the canvas
@@ -120,9 +130,9 @@ export function ThreadDetailsCard({
   const card = (
     <div
       className={cn(
-        "dropdown-glass isolate contain-paint grid max-h-full grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl",
+        "dropdown-solid isolate contain-paint grid max-h-full grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl",
         mode === "popover" &&
-          "max-h-[min(calc(100dvh-6.5rem),calc(var(--available-height,100dvh)-1rem))]",
+          "max-h-[min(calc(100dvh-6.5rem),calc(var(--available-height,100dvh)-1rem))] shadow-[0_16px_40px_-18px_rgb(0_0_0/55%)] dark:shadow-[0_18px_44px_-18px_rgb(0_0_0/80%)]",
       )}
       style={placement ? { maxHeight: height } : undefined}
       onContextMenu={onContextMenu}
@@ -162,20 +172,23 @@ export function ThreadDetailsCard({
         useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", open);
       }}
     >
-      {placement && inlineOpen ? (
+      {placement && inlinePresence.present ? (
         <aside
           {...detailsArea}
           data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
           // Skip the return transition to avoid overlapping the rising preview.
           className={cn(
-            "absolute z-20",
-            topInset > 0 && "transition-[top] duration-150 ease-out motion-reduce:transition-none",
+            "absolute z-20 ease-out motion-reduce:transition-none starting:translate-y-1.5 starting:opacity-0",
+            topInset > 0 ? "transition-[top,opacity,translate]" : "transition-[opacity,translate]",
+            inlineClosing && "pointer-events-none translate-y-1 opacity-0",
           )}
+          inert={inlineClosing}
           style={{
             right: placement.right,
             top: placement.y,
             width: placement.width,
             maxHeight: height,
+            transitionDuration: `${panelAnimation.durationMs}ms`,
           }}
           data-density={density}
           data-thread-details-panel="inline"
@@ -202,6 +215,7 @@ export function ThreadDetailsCard({
         side="bottom"
         sideOffset={topInset}
         variant="panel"
+        data-thread-details-popup
         padding="none"
       >
         {mode === "popover" ? (

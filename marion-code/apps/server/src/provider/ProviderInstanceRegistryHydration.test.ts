@@ -17,6 +17,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { ServerSettingsService } from "../serverSettings.ts";
 import {
   deriveProviderInstanceConfigMap,
+  reconcileCurrentSettings,
   layerSettingsWatcher,
   seedEmbeddedProviderInstances,
 } from "./ProviderInstanceRegistryHydration.ts";
@@ -59,6 +60,35 @@ describe("deriveProviderInstanceConfigMap", () => {
 
     expect(merged[instanceId]).toBe(settings.providerInstances[instanceId]);
   });
+});
+
+describe("reconcileCurrentSettings", () => {
+  effectIt.effect("applies settings that were saved while it reconciled", () =>
+    Effect.gen(function* () {
+      const withCodex = (enabled: boolean) =>
+        settingsWith({
+          providerInstances: {
+            [instanceId]: { driver: ProviderDriverKind.make("codex"), enabled },
+          },
+        });
+      let current = withCodex(false);
+      const applied: Array<boolean | undefined> = [];
+      yield* reconcileCurrentSettings(
+        {
+          reconcile: (configMap) =>
+            Effect.sync(() => {
+              applied.push(configMap[instanceId]?.enabled);
+              current = withCodex(true);
+            }),
+          reloadSecrets: () => Effect.void,
+          rebuild: () => Effect.void,
+          applySecret: () => Effect.succeed([]),
+        },
+        Effect.sync(() => current),
+      );
+      expect(applied).toEqual([false, true]);
+    }),
+  );
 });
 
 describe("layerSettingsWatcher", () => {

@@ -24,7 +24,6 @@ import {
   X,
 } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { prefersReducedMotion } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
 import { ActivityShine } from "./ActivityShine";
@@ -260,98 +259,6 @@ export function SubagentGroup(props: SubagentGroupProps) {
         </ul>
       </Show>
     </section>
-  );
-}
-
-const DOCK_IN: KeyframeAnimationOptions = { duration: 340, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
-const DOCK_OUT: KeyframeAnimationOptions = { ...DOCK_IN, duration: 260 };
-
-function offset(from: DOMRect, to: DOMRect): string {
-  return `translate(${from.left - to.left}px, ${from.top - to.top}px)`;
-}
-
-export interface SubagentDockProps {
-  subagents: readonly ConversationSubagent[] | undefined;
-  cardHeader: () => DOMRect | undefined;
-  onReveal: () => void;
-}
-
-export function SubagentDock(props: SubagentDockProps) {
-  const { t } = useText();
-  const [shown, setShown] = createSignal<readonly ConversationSubagent[]>();
-  let bar: HTMLElement | undefined;
-  let leaving: Animation | undefined;
-  createEffect(
-    () => props.subagents,
-    (subagents) => {
-      if (subagents) {
-        leaving?.cancel();
-        leaving = undefined;
-        setShown(() => subagents);
-        return;
-      }
-      if (leaving) return;
-      const target = props.cardHeader();
-      if (!bar?.isConnected || !target || prefersReducedMotion()) {
-        setShown(undefined);
-        return;
-      }
-      const animation = bar.animate(
-        [
-          { transform: "none", opacity: 1 },
-          { transform: offset(target, bar.getBoundingClientRect()), opacity: 0 },
-        ],
-        DOCK_OUT,
-      );
-      leaving = animation;
-      const done = () => {
-        if (leaving !== animation) return;
-        leaving = undefined;
-        setShown(undefined);
-      };
-      animation.finished.then(done, done);
-    },
-  );
-  const morphIn = (element: HTMLElement) => {
-    bar = element;
-    requestAnimationFrame(() => {
-      const from = props.cardHeader();
-      if (!from || prefersReducedMotion() || !element.isConnected) return;
-      element.animate(
-        [
-          { transform: offset(from, element.getBoundingClientRect()), opacity: 0.2 },
-          { transform: "none", opacity: 1 },
-        ],
-        DOCK_IN,
-      );
-    });
-  };
-  return (
-    <div class="subagents-dock">
-      <Show when={shown()}>
-        {(subagents) => {
-          const progress = createGroupProgress(subagents);
-          const current = () => subagents().find((subagent) => subagent.status === "running");
-          return (
-            <Button
-              ref={morphIn}
-              type="button"
-              variant="ghost"
-              class="subagents-dock-bar no-drag"
-              onClick={() => props.onReveal()}
-            >
-              <span class="subagents-group-title">{t("chat.subagents.running", { count: progress.total() })}</span>
-              <RunningProgress finished={progress.finished()} total={progress.total()} />
-              <span class="subagents-dock-live">
-                <Show when={current()}>{(subagent) => <LiveLine subagent={subagent()} />}</Show>
-              </span>
-              <span class="subagents-elapsed">{progress.elapsed()}</span>
-              <ChevronRight class="subagents-dock-chevron" aria-hidden="true" />
-            </Button>
-          );
-        }}
-      </Show>
-    </div>
   );
 }
 

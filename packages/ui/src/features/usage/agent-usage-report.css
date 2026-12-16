@@ -24,7 +24,19 @@
 .agent-usage-providers {
   display: flex;
   flex-direction: column;
-  gap: var(--marion-space-6);
+  gap: var(--marion-space-2);
+  margin-inline: calc(-1 * var(--marion-space-3));
+}
+.ui-button.agent-usage-provider {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--marion-radius-md);
+  padding: var(--marion-space-2) var(--marion-space-3);
+  color: inherit;
+  font-weight: inherit;
+  text-align: start;
+  white-space: normal;
 }
 .agent-usage-provider-heading {
   display: flex;
@@ -49,7 +61,8 @@
   font-weight: 550;
   font-variant-numeric: tabular-nums;
 }
-.agent-usage-provider p {
+.agent-usage-provider-detail {
+  display: block;
   color: var(--marion-text-muted);
   font-size: var(--marion-text-sm);
   margin-top: var(--marion-space-2);
@@ -77,6 +90,9 @@
   .agent-usage-chart-swap {
     animation: none;
   }
+}
+.agent-usage-breakdown-header {
+  scroll-margin-top: var(--marion-space-4);
 }
 .agent-usage-section-header {
   display: flex;

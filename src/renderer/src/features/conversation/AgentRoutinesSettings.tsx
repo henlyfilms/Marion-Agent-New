@@ -6,6 +6,7 @@ import {
 } from "@marion/contracts/event-filter-value";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
+  defaultRoutineMissedPolicy,
   ROUTINE_LIMIT_POLICIES,
   ROUTINE_MISSED_POLICIES,
   type RoutineLimitPolicy,
@@ -95,6 +96,7 @@ interface RoutineDraft {
   limitPolicy: RoutineLimitPolicy;
   missedPolicy: RoutineMissedPolicy;
   runIn: RoutineRunPlace;
+  lowPriority: boolean;
   triggerKind: "schedule" | "webhook";
   eventType: string;
   eventFilters: EventFilterDraft[];
@@ -344,6 +346,8 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
             ? (routine.missedPolicy ?? "skip")
             : current.missedPolicy,
         runIn: current.runIn === (base.runIn ?? "chat") ? (routine.runIn ?? "chat") : current.runIn,
+        lowPriority:
+          current.lowPriority === (base.lowPriority ?? false) ? (routine.lowPriority ?? false) : current.lowPriority,
         ...(triggerEdited || scheduleEdited || webhookEdited ? {} : triggerDraftOf(routine)),
       };
     });
@@ -363,6 +367,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       limitPolicy: routine.limitPolicy ?? "wait",
       missedPolicy: routine.missedPolicy ?? "skip",
       runIn: routine.runIn ?? "chat",
+      lowPriority: routine.lowPriority ?? false,
       ...triggerDraftOf(routine),
     });
     resetWebhookState();
@@ -385,8 +390,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       schedule: routineScheduleFromDraft(NEW_ROUTINE_SCHEDULE),
       scheduleDraft: NEW_ROUTINE_SCHEDULE,
       limitPolicy: "wait",
-      missedPolicy: "skip",
+      missedPolicy: defaultRoutineMissedPolicy(routineScheduleFromDraft(NEW_ROUTINE_SCHEDULE)),
       runIn: "chat",
+      lowPriority: false,
       triggerKind: "schedule",
       eventType: "",
       eventFilters: [],
@@ -522,6 +528,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         missedPolicy: current.missedPolicy,
         ...(props.port.runIn && current.runIn !== ((current.id ? draftBase?.runIn : undefined) ?? "chat")
           ? { runIn: current.runIn }
+          : {}),
+        ...(props.port.lowPriority &&
+        current.lowPriority !== ((current.id ? draftBase?.lowPriority : undefined) ?? false)
+          ? { lowPriority: current.lowPriority }
           : {}),
       });
       const saved =
@@ -844,6 +854,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                                 <Show when={routinePausedByRunLabel(routine(), text)}>
                                   {(reason) => <small>{reason()}</small>}
                                 </Show>
+                                <Show when={routine().waitsForQuota}>
+                                  <small>{t("routine.settings.waitsForQuota")}</small>
+                                </Show>
                               </span>
                             </Button>
                             <Switch
@@ -1123,6 +1136,17 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                 </div>
               </Show>
 
+              <Show when={props.port.lowPriority && current().triggerKind === "schedule"}>
+                <div class="settings-field agent-routine-run-in">
+                  <SwitchField
+                    label={t("routine.settings.lowPriority")}
+                    description={t("routine.settings.lowPriorityDescription")}
+                    checked={current().lowPriority}
+                    onChange={(lowPriority) => changeDraft((value) => ({ ...value, lowPriority }))}
+                  />
+                </div>
+              </Show>
+
               <RoutineRunHistory
                 runs={runs()}
                 onOpenRun={props.onOpenRun ? requestOpenRun : undefined}
@@ -1164,12 +1188,17 @@ function routineCompleted(routine: RoutineEditorRecord): boolean {
 }
 
 function withSchedule(value: RoutineDraft, scheduleDraft: RoutineScheduleDraft): RoutineDraft {
+  const schedule = routineScheduleFromDraft(scheduleDraft);
   const missedPolicy =
-    scheduleDraft.kind === "once" && value.scheduleDraft.kind !== "once" ? "run-once" : value.missedPolicy;
+    value.id === null && value.missedPolicy === defaultRoutineMissedPolicy(value.schedule)
+      ? defaultRoutineMissedPolicy(schedule)
+      : scheduleDraft.kind === "once" && value.scheduleDraft.kind !== "once"
+        ? "run-once"
+        : value.missedPolicy;
   return {
     ...value,
     triggerKind: "schedule",
-    schedule: routineScheduleFromDraft(scheduleDraft),
+    schedule,
     scheduleDraft,
     missedPolicy,
   };

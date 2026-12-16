@@ -190,8 +190,14 @@ describe("provider enabled defaults", () => {
     expect(resolveProviderInstanceEnabled({ driver: cursor, config: {} })).toBe(false);
     expect(resolveProviderInstanceEnabled({ driver: codex, config: {} })).toBe(true);
     expect(
-      resolveProviderInstanceEnabled({ driver: ProviderDriverKind.make("ollama"), config: {} }),
+      resolveProviderInstanceEnabled({
+        driver: ProviderDriverKind.make("unlisted-driver"),
+        config: {},
+      }),
     ).toBe(true);
+    expect(
+      resolveProviderInstanceEnabled({ driver: ProviderDriverKind.make("ollama"), config: {} }),
+    ).toBe(false);
     expect(resolveProviderInstanceEnabled({ driver: cursor, enabled: true, config: {} })).toBe(
       true,
     );

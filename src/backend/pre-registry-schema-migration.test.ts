@@ -221,7 +221,7 @@ function schemaShape(db: DatabaseSync) {
 }
 
 function expectHealthy(db: DatabaseSync): void {
-  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 74 });
+  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 76 });
   expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -247,7 +247,13 @@ describe("upgrade from a released schema before the migration registry", () => {
 
     migrateMarionDatabase(db, { appliedAt });
 
-    expect(releasedRows(db, kept)).toEqual(before);
+    expect(releasedRows(db, kept)).toEqual({
+      ...before,
+      projection_agents: before.projection_agents?.map((row) => ({
+        ...row,
+        agent_json: `${String(row.agent_json).slice(0, -1)},"roleMode":"builder_reporter"}`,
+      })),
+    });
     expectHealthy(db);
     expect(schemaShape(db)).toEqual(schemaShape(freshDatabase()));
     expect(
@@ -306,7 +312,8 @@ describe("upgrade from a released schema before the migration registry", () => {
       { actor_kind: "user", actor_agent_id: "" },
     ]);
     expect(db.prepare("SELECT agent_json FROM projection_agents WHERE agent_id = 'chief'").get()).toEqual({
-      agent_json: '{"id":"chief","name":"Chief","workspacePath":"/Users/user/OpenBot/Bots/chief"}',
+      agent_json:
+        '{"id":"chief","name":"Chief","workspacePath":"/Users/user/OpenBot/Bots/chief","roleMode":"builder_reporter"}',
     });
 
     if (released.tag !== "v0.2.1") return;

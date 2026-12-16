@@ -11,9 +11,11 @@ import {
   IPC_ENDPOINTS,
   LOCAL_SERVER_ID,
   latestTurnAnswer,
+  type MissionAlert,
   type ServerNotificationLevel,
   type ServerSummary,
   type SpeechModelStatus,
+  type UrgentAlert,
   type VoiceLiveEvent,
   type VoiceModelStatus,
   type VoiceServerSettings,
@@ -21,7 +23,7 @@ import {
 } from "@marion/contracts/ipc";
 import type { MachineAlertEvent } from "@marion/contracts/team-protocol/machine-resources-v1";
 import type { AppFormat, AppTranslate } from "@marion/i18n";
-import { redactText } from "@marion/logging";
+import { createMarionLogger, redactText, toLogValue } from "@marion/logging";
 import {
   type AgentNotificationChannel,
   agentEventAgentId,
@@ -49,7 +51,10 @@ import {
   showRetainedNotification,
 } from "./desktop-notifications";
 import type { LocalPerson } from "./local-person";
+import { ownerWatches } from "./owner-presence";
 import { sendToRenderer } from "./renderer-ipc";
+
+const logger = createMarionLogger("renderer-forwarders");
 
 type NotifyLevel = (
   agentLevels: ReadonlyMap<string, ServerNotificationLevel> | null,
@@ -70,6 +75,9 @@ export interface RendererForwarderDependencies {
   getFormat: () => AppFormat;
   desktopNotificationsEnabled: () => boolean;
   notificationPreviewEnabled: () => boolean;
+  openMainWindow: () => Promise<BrowserWindow>;
+  urgentAlert: (alert: UrgentAlert) => void;
+  ownerAway: () => boolean;
 }
 
 const ANSWER_LOOKUP_LIMIT = 20;
@@ -90,26 +98,51 @@ export function createRendererForwarders({
   desktopNotificationsEnabled,
   notificationPreviewEnabled,
   ownAgentNotificationLevels,
+  openMainWindow,
+  urgentAlert,
+  ownerAway,
 }: RendererForwarderDependencies) {
-  function appWindows(): BrowserWindow[] {
+  function liveMainWindow(): BrowserWindow | null {
     const window = getMainWindow();
-    if (!window || window.isDestroyed()) return [];
-    return [window, ...getChatWindows()];
+    return window && !window.isDestroyed() ? window : null;
   }
 
-  function appFocused(window: BrowserWindow): boolean {
-    return window.isFocused() || getChatWindows().some((chatWindow) => chatWindow.isFocused());
+  function appWindows(): (BrowserWindow | null)[] {
+    const chats = getChatWindows().filter((window) => !window.isDestroyed());
+    return [liveMainWindow(), ...chats];
   }
 
-  function windowShowsConversation(window: BrowserWindow, serverId: string, agentId: string | null): boolean {
-    if (agentId === null) return true;
+  function appFocused(): boolean {
+    return (
+      liveMainWindow()?.isFocused() === true ||
+      getChatWindows().some((chatWindow) => !chatWindow.isDestroyed() && chatWindow.isFocused())
+    );
+  }
+
+  function openApp(then: (window: BrowserWindow) => void): void {
+    const current = liveMainWindow();
+    if (current) {
+      showMainWindow(current);
+      then(current);
+      return;
+    }
+    void openMainWindow()
+      .then((window) => {
+        showMainWindow(window);
+        then(window);
+      })
+      .catch((error: unknown) =>
+        logger.error("The main window could not open from a notification.", toLogValue(error)),
+      );
+  }
+
+  function windowShowsConversation(window: BrowserWindow | null, serverId: string, agentId: string | null): boolean {
+    if (agentId === null || window === null) return true;
     const chat = chatWindowTarget(window);
     return chat === null || (chat.serverId === serverId && chat.agentId === agentId);
   }
 
   function forwardAgentEvent(serverId: string, event: AgentEvent, bufferedLive = false): void {
-    const window = getMainWindow();
-    if (!window || window.isDestroyed()) return;
     const scoped = bufferedLive ? { serverId, event, bufferedLive } : { serverId, event };
     const agentId = conversationAgentId(event);
     for (const target of appWindows()) {
@@ -117,7 +150,9 @@ export function createRendererForwarders({
         sendToRenderer(target, IPC_ENDPOINTS.agent.scopedEvent, scoped);
       }
     }
-    void notifyAgentEvent(serverId, event).catch(() => undefined);
+    void notifyAgentEvent(serverId, event).catch((error: unknown) =>
+      logger.warn("An agent notification could not be shown.", toLogValue(error)),
+    );
     if (event.type === "channels-changed") refreshChannels(serverId);
   }
 
@@ -147,8 +182,7 @@ export function createRendererForwarders({
   }
 
   function closeChatNotifications(serverId: string, chat: NotificationChat): void {
-    const window = getMainWindow();
-    if (!window || window.isDestroyed() || !appFocused(window)) return;
+    if (!appFocused()) return;
     const key = chatKey(serverId, chat);
     const shown = chatNotifications.get(key);
     if (!shown) return;
@@ -187,7 +221,7 @@ export function createRendererForwarders({
         if (channelReads.get(serverId) && gap > 0) await delay(gap, undefined, { ref: false });
       } while (channelReads.get(serverId));
     })()
-      .catch(() => undefined)
+      .catch((error: unknown) => logger.warn("Channel replies could not be read for notifications.", toLogValue(error)))
       .finally(() => channelReads.delete(serverId));
   }
 
@@ -201,11 +235,7 @@ export function createRendererForwarders({
     const previous = channelLists.get(serverId) ?? null;
     channelLists.set(serverId, next);
     if (!previous || !Notification.isSupported()) return;
-    const level = () => {
-      const window = getMainWindow();
-      if (!window || window.isDestroyed() || appFocused(window)) return null;
-      return replyLevel(serverId);
-    };
+    const level = () => (appFocused() ? null : replyLevel(serverId));
     if (level() !== "all" || newChannelReplies(previous, next).length === 0) return;
     const agents = notificationAgents(serverId);
     const levelLookup = agentNotificationLevels(serverId);
@@ -229,17 +259,16 @@ export function createRendererForwarders({
         if (channelNotifications.get(key) === notification) channelNotifications.delete(key);
       };
       releaseWhenNotificationGone(notification, release);
-      notification.on("click", () => {
-        const window = getMainWindow();
-        if (!window || window.isDestroyed()) return;
-        showMainWindow(window);
-        sendToRenderer(window, IPC_ENDPOINTS.notifications.opened, {
-          serverId,
-          agentId: reply.agentId,
-          threadId: null,
-          channelId: reply.channelId,
-        });
-      });
+      notification.on("click", () =>
+        openApp((window) =>
+          sendToRenderer(window, IPC_ENDPOINTS.notifications.opened, {
+            serverId,
+            agentId: reply.agentId,
+            threadId: null,
+            channelId: reply.channelId,
+          }),
+        ),
+      );
       trackChatNotification(serverId, { channelId: reply.channelId }, notification);
       showRetainedNotification(notification);
     }
@@ -297,17 +326,21 @@ export function createRendererForwarders({
 
   async function notifyAgentEvent(serverId: string, received: AgentEvent): Promise<void> {
     withdrawResolvedNotification(serverId, received);
+    if (received.type === "mission-alert") {
+      forwardMissionAlert(serverId, received.alert);
+      return;
+    }
     if (received.type === "thread-turn-completed" && !received.routine) return;
     if (teammateTurnCompleted(received)) return;
     const routineTaskId = received.type === "thread-turn-completed" ? received.taskId : null;
     const event = received.type === "thread-turn-completed" ? received.turn : received;
     if (!agentEventCanNotify(event) && event.type !== "usage-limit-reached" && event.type !== "subagent-failed") return;
     const notifyLevel: NotifyLevel = (agentLevels, hiddenAgentIds = null) => {
-      const window = getMainWindow();
       const server = localServer(serverId);
-      if (!window || window.isDestroyed() || appFocused(window) || !server) return null;
+      if (appFocused() || !server) return null;
       return desktopAgentEventLevel(event, server, desktopNotificationsEnabled(), agentLevels, hiddenAgentIds);
     };
+    if (agentEventNeedsUser(event)) sendUrgentAlert(serverId, event);
     const agentId = event.type === "usage-limit-reached" ? null : agentEventAgentId(event);
     const mostOpen = agentId === null ? null : new Map([[agentId, "all" as const]]);
     if (!notifyLevel(mostOpen) || !Notification.isSupported()) return;
@@ -377,17 +410,16 @@ export function createRendererForwarders({
       };
       releaseWhenNotificationGone(notification, release);
     }
-    notification.on("click", () => {
-      const current = getMainWindow();
-      if (!current || current.isDestroyed()) return;
-      showMainWindow(current);
-      sendToRenderer(current, IPC_ENDPOINTS.notifications.opened, {
-        serverId,
-        agentId: content.agentId,
-        threadId: content.threadId,
-        ...(content.channelId ? { channelId: content.channelId } : {}),
-      });
-    });
+    notification.on("click", () =>
+      openApp((current) =>
+        sendToRenderer(current, IPC_ENDPOINTS.notifications.opened, {
+          serverId,
+          agentId: content.agentId,
+          threadId: content.threadId,
+          ...(content.channelId ? { channelId: content.channelId } : {}),
+        }),
+      ),
+    );
     const ownThreadId = agents.find((agent) => agent.id === content.agentId)?.threadId ?? null;
     if (content.channelId) trackChatNotification(serverId, { channelId: content.channelId }, notification);
     else if (!routineTaskId && (ownThreadId === null || ownThreadId === content.threadId))
@@ -401,7 +433,10 @@ export function createRendererForwarders({
         ? getLocalPerson()?.readAgentConversationPage(agentId, { type: "latest" }, ANSWER_LOOKUP_LIMIT)
         : undefined;
     if (!page) return null;
-    const loaded = await runCauseEffect(page).catch(() => null);
+    const loaded = await runCauseEffect(page).catch((error: unknown) => {
+      logger.warn("The reply for a notification could not be read.", toLogValue(error));
+      return null;
+    });
     const answer = loaded && latestTurnAnswer(loaded.messages, turnId)?.text;
     return answer && !isNoUpdateAnswer(answer) ? answer : null;
   }
@@ -411,9 +446,79 @@ export function createRendererForwarders({
       const snapshot = getAgentService()?.readTask(agentId, taskId);
       const answer = snapshot && latestTurnAnswer(snapshot.messages, turnId)?.text;
       return answer && !isNoUpdateAnswer(answer) ? answer : null;
-    } catch {
+    } catch (error) {
+      logger.warn("The routine reply for a notification could not be read.", toLogValue(error));
       return null;
     }
+  }
+
+  function ownerWatching(): boolean {
+    return ownerWatches({ focused: appFocused(), away: ownerAway() });
+  }
+
+  function forwardMissionAlert(serverId: string, alert: MissionAlert): void {
+    if (ownerWatching()) return;
+    const translate = getTranslate();
+    const title = translate(alert.kind === "blocked" ? "notification.missionBlocked" : "notification.missionEnded");
+    const body = redactText(alert.reason ? `${alert.objective}: ${alert.reason}` : alert.objective).trim();
+    if (localServer(serverId))
+      urgentAlert({
+        kind: alert.kind,
+        title,
+        body,
+        deepLink: { agentId: alert.agentId, threadId: alert.threadId },
+      });
+    if (!desktopNotificationsEnabled() || !Notification.isSupported()) return;
+    const shownBody = notificationPreviewEnabled() ? body : translate("notification.missionBody");
+    const notification = new Notification({
+      title,
+      body:
+        shownBody.length > WORKFLOW_NOTICE_LENGTH ? `${shownBody.slice(0, WORKFLOW_NOTICE_LENGTH - 1)}…` : shownBody,
+    });
+    notification.on("click", () =>
+      openApp((current) =>
+        sendToRenderer(current, IPC_ENDPOINTS.notifications.opened, {
+          serverId,
+          agentId: alert.agentId,
+          threadId: alert.threadId,
+        }),
+      ),
+    );
+    showRetainedNotification(notification);
+  }
+
+  const alertedRequests = new Set<string>();
+
+  function sendUrgentAlert(serverId: string, event: AgentEvent): void {
+    const server = localServer(serverId);
+    if (ownerWatching() || !server) return;
+    const requestKey = notificationRequestKey(serverId, event);
+    if (requestKey !== null) {
+      if (alertedRequests.has(requestKey)) return;
+      alertedRequests.add(requestKey);
+      for (const oldest of alertedRequests) {
+        if (alertedRequests.size <= RETAINED_NOTIFICATION_LIMIT * 4) break;
+        alertedRequests.delete(oldest);
+      }
+    }
+    const agentId = agentEventAgentId(event);
+    const levels = ownAgentNotificationLevels();
+    if (!desktopAgentEventLevel(event, server, true, levels)) return;
+    const content = notificationForAgentEvent(
+      event,
+      notificationAgents(serverId),
+      getTranslate(),
+      "needs-me",
+      null,
+      null,
+    );
+    if (!content || agentId === null) return;
+    urgentAlert({
+      kind: event.type === "prompt" ? "action-card" : "approval",
+      title: content.title,
+      body: content.body,
+      deepLink: { agentId: content.agentId, threadId: content.threadId },
+    });
   }
 
   function forwardWorkflowNotice(notice: WorkflowNotice): void {
@@ -429,15 +534,14 @@ export function createRendererForwarders({
         ? `${preview.slice(0, WORKFLOW_NOTICE_LENGTH - 1)}…`
         : preview || fallback;
     const notification = new Notification({ title: notice.workflowTitle, body });
-    notification.on("click", () => {
-      const current = getMainWindow();
-      if (!current || current.isDestroyed()) return;
-      showMainWindow(current);
-      sendToRenderer(current, IPC_ENDPOINTS.notifications.workflowOpened, {
-        serverId: LOCAL_SERVER_ID,
-        workflowId: notice.workflowId,
-      });
-    });
+    notification.on("click", () =>
+      openApp((current) =>
+        sendToRenderer(current, IPC_ENDPOINTS.notifications.workflowOpened, {
+          serverId: LOCAL_SERVER_ID,
+          workflowId: notice.workflowId,
+        }),
+      ),
+    );
     showRetainedNotification(notification);
   }
 
@@ -465,10 +569,7 @@ export function createRendererForwarders({
           ? translate("notification.machineAlert.memory", params)
           : translate("notification.machineAlert.cpu", params);
     const notification = new Notification({ title, body: translate("notification.machineAlert.body", params) });
-    notification.on("click", () => {
-      const current = getMainWindow();
-      if (current && !current.isDestroyed()) showMainWindow(current);
-    });
+    notification.on("click", () => openApp(() => undefined));
     showRetainedNotification(notification);
   }
 

@@ -557,6 +557,16 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(mc-mobil
   }
 }
 
+@utility dropdown-solid {
+  background: var(--popover);
+  border: 1px solid
+    color-mix(
+      in srgb,
+      color-mix(in srgb, var(--contrast-foreground) 10%, transparent),
+      var(--foreground) var(--appearance-contrast-border-boost)
+    );
+}
+
 @utility topbar-scroll-fade {
   -webkit-mask-image:
     linear-gradient(

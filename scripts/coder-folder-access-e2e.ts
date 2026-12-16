@@ -20,8 +20,8 @@ import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
 import { resolveClaudeCli } from "../src/backend/cli";
 
 import { createClaudeCloudHost } from "../src/main/cloud-session-cli";
-import type { CoderCommand } from "../src/main/coder-cli";
-import { CoderRelay } from "../src/main/coder-relay";
+import type { CoderRelay } from "../src/main/coder-relay";
+import { startBuilderThreadHarness, waitUntil } from "./builder-thread-fakes/harness";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/coder-folder-access-e2e");
 const root = realpathSync(await mkdtemp(join(tmpdir(), "marion-coder-folder-")));
@@ -39,6 +39,10 @@ interface Step {
 }
 
 const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
+const builders = await startBuilderThreadHarness("marion-coder-folder-access");
+const builderFolder = builders.repository("builder-project");
+const builderPrompts = (marker: string) =>
+  builders.fakeLog().filter((entry) => entry.method === "session/prompt" && entry.prompt?.includes(marker)).length;
 
 async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
   process.stdout.write(`- ${name}\n`);
@@ -642,18 +646,18 @@ esac
   await step("Restart recovers an interrupted Builder even with no provider session or output", async () => {
     const run = started.at(-1);
     assert.ok(run?.recovery);
-    const launched = await Effect.runPromise(Deferred.make<void>());
-    const runner = {
-      run: () => Deferred.succeed(launched, undefined).pipe(Effect.andThen(Effect.never)),
+    const options = { path: join(userData, "coder.json") };
+    const hold = {
+      ...run,
+      folder: builderFolder,
+      provider: "antigravity" as const,
+      model: "gemini-4-neon",
+      prompt: "FAKE:STALL Wait.",
     };
-    const options = { path: join(userData, "coder.json"), runner, stateDirectory: userData };
-    const relay = new CoderRelay(options);
-    await Effect.runPromise(relay.start(run, () => {}));
-    await Effect.runPromise(Deferred.await(launched));
-    const restarted = new CoderRelay({
-      ...options,
-      runner: { run: () => Effect.die(new Error("Unverified work must not relaunch")) },
-    });
+    const relay = builders.relay(options);
+    await Effect.runPromise(relay.start(hold, () => {}));
+    await waitUntil(() => builderPrompts("FAKE:STALL") === 1, 60_000, "the interrupted Builder to start");
+    const restarted = builders.relay(options);
     await Effect.runPromise(restarted.load());
     const restored: string[] = [];
     const recover = () =>
@@ -667,6 +671,7 @@ esac
     await Effect.runPromise(recover());
     await Effect.runPromise(recover());
     assert.deepEqual(restored, [run.runId]);
+    assert.equal(builderPrompts("FAKE:STALL"), 1, "Unverified work must not relaunch");
     relay.dispose();
   });
 
@@ -676,19 +681,17 @@ esac
     const reporting = await Effect.runPromise(Deferred.make<void>());
     const allowReport = await Effect.runPromise(Deferred.make<void>());
     const finalized = await Effect.runPromise(Deferred.make<void>());
-    const options = {
+    const relay = builders.relay({
       path: join(userData, "coder.json"),
-      stateDirectory: userData,
-      runner: { run: () => Effect.succeed({ exitCode: 0, stdout: '{"response":"Done"}', stderr: "" }) },
-    };
-    const relay = new CoderRelay({
-      ...options,
       finished: () => {
         Effect.runSync(Deferred.succeed(finalized, undefined));
       },
     });
+    const quick = { ...run, folder: builderFolder, provider: "antigravity" as const, model: "gemini-4-neon" };
     await Effect.runPromise(
-      relay.start(run, () => Deferred.succeed(reporting, undefined).pipe(Effect.andThen(Deferred.await(allowReport)))),
+      relay.start(quick, () =>
+        Deferred.succeed(reporting, undefined).pipe(Effect.andThen(Deferred.await(allowReport))),
+      ),
     );
     try {
       await Effect.runPromise(Deferred.await(reporting));
@@ -860,12 +863,8 @@ esac
 
   await step("A parked request survives restart and concurrent wakes launch once after fresh approval", async () => {
     const cards: string[] = [];
-    const options = {
-      path: join(userData, "parked-coder.json"),
-      stateDirectory: userData,
-      runner: { run: () => Effect.succeed({ exitCode: 0, stdout: '{"response":"Done"}', stderr: "" }) },
-    };
-    const first = new CoderRelay(options);
+    const options = { path: join(userData, "parked-coder.json") };
+    const first = builders.relay(options);
     await Effect.runPromise(first.load());
     await Effect.runPromise(first.approveFolder(agent.id, workspace));
     const ctx = context({ ownerFullAccess: false, answer: "accept", cards });
@@ -890,21 +889,16 @@ esac
     assert.equal(parked.wakeAt, reset);
     assert.equal(cards.length, 0);
     first.dispose();
-    let launches = 0;
+    const claudeTurns = () => builders.fakeLog().filter((entry) => entry.fake === "claude" && entry.prompt).length;
+    const turnsBefore = claudeTurns();
+    const launches = () => claudeTurns() - turnsBefore;
     let wakes = 0;
     const woke = await Effect.runPromise(Deferred.make<void>());
     const waking = await Effect.runPromise(Deferred.make<void>());
     const releaseWake = await Effect.runPromise(Deferred.make<void>());
     const completed = await Effect.runPromise(Deferred.make<void>());
-    const restarted = new CoderRelay({
+    const restarted = builders.relay({
       ...options,
-      runner: {
-        run: () =>
-          Effect.sync(() => {
-            launches += 1;
-            return { exitCode: 0, stdout: "", stderr: "" };
-          }),
-      },
       finished: () => Effect.runSync(Deferred.succeed(completed, undefined)),
     });
     await Effect.runPromise(restarted.load());
@@ -934,7 +928,7 @@ esac
       await Promise.all(concurrent);
       await Effect.runPromise(Deferred.await(completed));
       assert.equal(wakes, 1);
-      assert.equal(launches, 1);
+      assert.equal(launches(), 1);
       assert.match(cards[0] ?? "", /Claude Code/);
       assert.equal(
         await Effect.runPromise(handlePersonalTool(resumed, resumedHost, ctx)).then((result) => result.success),
@@ -961,7 +955,7 @@ esac
       await Effect.runPromise(restarted.waiting.sweep(Date.now() + 60 * 60_000));
       assert.equal((await Effect.runPromise(handlePersonalTool(declined, resumedHost, ctx))).success, false);
       assert.equal(wakes, 1);
-      assert.equal(launches, 1);
+      assert.equal(launches(), 1);
 
       signedOut = true;
       limited = true;
@@ -983,36 +977,25 @@ esac
     const completedPath = join(folder, "completed.txt");
     const outputPath = join(folder, "remaining.txt");
     const completed = "first change\n";
-    const originalPrompt = "Write the first change, then write the remaining result.";
-    const remaining = "Write the result to remaining.txt.";
-    const launches: CoderCommand[] = [];
+    const originalPrompt = `FAKE:LIMIT:${completedPath} Write the first change, then write the remaining result.`;
+    const remaining = `EDIT ${outputPath} Write the result to remaining.txt.`;
     const waitForStop = async (relay: CoderRelay) => {
-      for (let n = 0; n < 100 && relay.running().length > 0; n += 1) {
+      for (let n = 0; n < 3_000 && relay.running().length > 0; n += 1) {
         await new Promise((done) => setTimeout(done, 10));
       }
       assert.equal(relay.running().length, 0);
     };
-    const options = {
-      path: join(state, "folders.json"),
-      stateDirectory: state,
-      runner: {
-        run: (command: CoderCommand) =>
-          Effect.sync(() => {
-            launches.push(command);
-            if (command.program === "claude") {
-              appendFileSync(completedPath, completed);
-              return { exitCode: 1, stdout: "", stderr: "You hit your usage limit. Try again later." };
-            }
-            assert.equal(command.program, "codex");
-            assert.match(command.args.at(-1) ?? "", /Write the result to remaining\.txt/);
-            assert.ok(!command.args.includes("resume"));
-            assert.ok(!(command.args.at(-1) ?? "").includes(originalPrompt));
-            appendFileSync(outputPath, "remaining change\n");
-            return { exitCode: 0, stdout: "", stderr: "" };
-          }),
-      },
-    };
-    const relay = new CoderRelay(options);
+    const claudeTurns = () => builders.fakeLog().filter((entry) => entry.fake === "claude" && entry.prompt).length;
+    const codexTurns = () =>
+      builders.fakeLog().filter((entry) => entry.fake === "codex" && entry.method === "turn/start");
+    const codexThreads = () =>
+      builders.fakeLog().filter((entry) => entry.fake === "codex" && entry.method === "thread/start").length;
+    const claudeBefore = claudeTurns();
+    const codexBefore = codexTurns().length;
+    const threadsBefore = codexThreads();
+    const launches = () => claudeTurns() - claudeBefore + codexTurns().length - codexBefore;
+    const options = { path: join(state, "folders.json") };
+    const relay = builders.relay(options);
     const toolContext = context({ ownerFullAccess: true, answer: "accept", cards: [] });
     toolContext.providerState = (provider) => ({
       status: { id: provider === "gemini" ? "antigravity" : provider, state: "available", message: null },
@@ -1053,11 +1036,12 @@ esac
     assert.ok(typeof runId === "string");
     await waitForStop(relay);
     assert.equal(readFileSync(completedPath, "utf8"), completed);
-    assert.equal(launches.length, 1);
+    assert.equal(launches(), 1);
+    assert.equal(claudeTurns() - claudeBefore, 1);
     assert.equal(relay.continuation(agent.id, runId), undefined);
     relay.dispose();
 
-    const restarted = new CoderRelay(options);
+    const restarted = builders.relay(options);
     await Effect.runPromise(restarted.load());
     const reports: string[] = [];
     const recover = () =>
@@ -1121,7 +1105,7 @@ esac
       assert.equal(approvals, 0);
       assert.equal((await call(proposal.arguments)).success, false);
       assert.equal(approvals, 1);
-      assert.equal(launches.length, 1);
+      assert.equal(launches(), 1);
 
       toolContext.approve = (_, reconciliation) =>
         Effect.sync(() => {
@@ -1130,7 +1114,7 @@ esac
           return "accept" as const;
         });
       assert.match(resultText(await call(proposal.arguments)), /reviewed file changed/i);
-      assert.equal(launches.length, 1);
+      assert.equal(launches(), 1);
       writeFileSync(completedPath, completed);
       let folderAllowed = true;
       toolContext.continuationFolderAllowed = () => folderAllowed;
@@ -1140,7 +1124,7 @@ esac
           return "accept" as const;
         });
       assert.match(resultText(await call(proposal.arguments)), /folder changed/);
-      assert.equal(launches.length, 1);
+      assert.equal(launches(), 1);
       folderAllowed = true;
       toolContext.approve = (_, reconciliation) =>
         Effect.sync(() => {
@@ -1150,11 +1134,15 @@ esac
       const attempts = await Promise.all([call(proposal.arguments, "one"), call(proposal.arguments, "two")]);
       assert.equal(attempts.filter(({ success }) => success).length, 1);
       await waitForStop(restarted);
-      assert.equal(launches.length, 2);
+      assert.equal(launches(), 2);
+      const resumed = codexTurns().at(-1);
+      assert.match(resumed?.prompt ?? "", /Write the result to remaining\.txt/);
+      assert.ok(!(resumed?.prompt ?? "").includes(originalPrompt));
+      assert.equal(codexThreads() - threadsBefore, 1);
       assert.equal(readFileSync(completedPath, "utf8"), completed);
       assert.equal(readFileSync(outputPath, "utf8"), "remaining change\n");
       assert.equal(restarted.continuation(agent.id, runId), undefined);
-      const fresh = new CoderRelay(options);
+      const fresh = builders.relay(options);
       await Effect.runPromise(fresh.load());
       assert.equal(fresh.continuation(agent.id, runId), undefined);
       fresh.dispose();
@@ -1167,6 +1155,7 @@ esac
 } finally {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  await builders.dispose();
   await rm(root, { recursive: true, force: true });
 }
 

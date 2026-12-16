@@ -57,9 +57,10 @@ function activityStatus(): string | null {
 }
 
 function expectNoWorkCard(): void {
-  expect(screen.queryByRole("region", { name: /^Reporter/ })).toBeNull();
+  expect(screen.queryByRole("region", { name: /^(Builder|Reporter|Builder \+ Reporter): / })).toBeNull();
   expect(screen.queryByRole("button", { name: /steps/i })).toBeNull();
   expect(screen.queryByText("Reporter")).toBeNull();
+  expect(screen.queryByText("Builder + Reporter")).toBeNull();
   expect(screen.queryByLabelText(/5-hour/)).toBeNull();
 }
 
@@ -248,7 +249,7 @@ describe("work card trace", () => {
       <AgentStepsDisclosure
         steps={STEPS}
         defaultOpen={false}
-        reporter={agent("antigravity", "gemini-4-neon")}
+        owner={agent("antigravity", "gemini-4-neon")}
         trace={TRACE}
         facts={{ durationMs: 4_000, failed: 0, runtime: { provider: "antigravity", model: "gemini-4-neon" } }}
       />
@@ -332,7 +333,7 @@ describe("Builder activity", () => {
   });
 
   it("opens the Builder run folder in Marion Code from the work card shortcut", () => {
-    let openedFolder: string | null | undefined;
+    const opened: { folder: string | null; threadId: string | undefined }[] = [];
     const run: ConversationWorkRun = {
       ...builderRun("run-marion-code"),
       folder: "/workspace/my-project",
@@ -340,13 +341,72 @@ describe("Builder activity", () => {
     render(() => (
       <WorkRunCard
         run={run}
-        onOpenInMarionCode={(folder) => {
-          openedFolder = folder;
+        onOpenInMarionCode={(folder, threadId) => {
+          opened.push({ folder, threadId });
         }}
       />
     ));
     screen.getByRole("button", { name: "Open in Marion Code" }).click();
-    expect(openedFolder).toBe("/workspace/my-project");
+    expect(opened).toEqual([{ folder: "/workspace/my-project", threadId: undefined }]);
+  });
+
+  it("opens the exact Builder thread in Marion Code when the run has a thread", () => {
+    const opened: { folder: string | null; threadId: string | undefined }[] = [];
+    const run: ConversationWorkRun = {
+      ...builderRun("run-marion-code-thread"),
+      folder: "/workspace/my-project",
+      marionCodeThreadId: "thread-42",
+    };
+    render(() => (
+      <WorkRunCard
+        run={run}
+        onOpenInMarionCode={(folder, threadId) => {
+          opened.push({ folder, threadId });
+        }}
+      />
+    ));
+    screen.getByRole("button", { name: "Open in Marion Code" }).click();
+    expect(opened).toEqual([{ folder: "/workspace/my-project", threadId: "thread-42" }]);
+  });
+
+  it.each([
+    ["antigravity", "Antigravity"],
+    ["opencode", "OpenCode"],
+    ["ollama", "Ollama"],
+  ] as const)("names the %s Builder provider on the work card", (provider, name) => {
+    render(() => <WorkRunCard run={{ ...builderRun(`run-${provider}`), provider }} />);
+    const card = screen.getByRole("region", { name: /^Builder: / });
+    expect(within(card).getAllByText(new RegExp(name)).length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["builder", "Builder"],
+    ["reporter", "Reporter"],
+    ["builder_reporter", "Builder + Reporter"],
+  ] as const)("shows the %s role of the agent that owns the work card", (roleMode, label) => {
+    render(() => (
+      <AgentStepsDisclosure
+        steps={STEPS}
+        defaultOpen={false}
+        owner={{ ...agent("claude", "claude-opus-5-5"), title: "Engineer", roleMode }}
+        facts={{ durationMs: 4_000, failed: 0, runtime: { provider: "claude", model: "claude-opus-5-5" } }}
+      />
+    ));
+    const card = screen.getByRole("region", { name: (name) => name.startsWith(`${label}: `) });
+    expect(within(card).getByText(label)).toBeTruthy();
+  });
+
+  it("shows the default role when the agent has no saved role", () => {
+    render(() => (
+      <AgentStepsDisclosure
+        steps={STEPS}
+        defaultOpen={false}
+        owner={agent("claude", "claude-opus-5-5")}
+        facts={{ durationMs: 4_000, failed: 0, runtime: { provider: "claude", model: "claude-opus-5-5" } }}
+      />
+    ));
+    const card = screen.getByRole("region", { name: /^Builder \+ Reporter: / });
+    expect(within(card).getByText("Builder + Reporter")).toBeTruthy();
   });
 
   it("triggers the Marion Code shortcut from a Reporter work card", () => {

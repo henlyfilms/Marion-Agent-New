@@ -42,6 +42,7 @@
 }
 
 .wfn-stage.wfn-canvas {
+  container: wfn-canvas / inline-size;
   display: block;
   height: 100vh;
   min-height: 0;
@@ -392,6 +393,38 @@
   inset-inline-start: var(--wfn-hud-inset);
 }
 
+@container wfn-canvas (width < 900px) {
+  .wfn-hud-tools {
+    right: var(--wfn-hud-inset);
+    left: auto;
+    translate: none;
+  }
+
+  .wfn-hud.wfn-hud-sub {
+    right: var(--wfn-hud-inset);
+    left: auto;
+    margin-inline: 0;
+  }
+}
+
+@container wfn-canvas (width < 690px) {
+  .wfn-hud-zoom {
+    bottom: calc(var(--wfn-hud-inset) + var(--marion-control-lg) + var(--marion-space-3) + var(--marion-space-2));
+  }
+
+  .wfn-hud.wfn-minimap {
+    bottom: calc(
+      var(--wfn-hud-inset) +
+      var(--marion-control-lg) +
+      var(--marion-space-3) +
+      var(--marion-space-2) +
+      var(--marion-control-md) +
+      var(--marion-space-2) +
+      var(--marion-space-2)
+    );
+  }
+}
+
 .wfn-hud-separator {
   width: 1px;
   height: var(--marion-space-4);
@@ -412,7 +445,7 @@
 }
 
 .wfn-stage :is(.wfn-hud, .wfn-toolbar) .ui-button:active:not(:disabled) {
-  scale: 0.96;
+  opacity: var(--marion-press-opacity);
 }
 
 .wfn-stage .wfn-hud .ui-button-variant-ghost {
@@ -470,75 +503,6 @@
 
 .wfn-stage .wfn-hud-tools {
   overflow: clip;
-}
-
-.wfn-stage .wfn-hud-tools .wfn-hud-tool[data-art] {
-  position: relative;
-  width: calc(var(--marion-control-lg) + var(--marion-space-2));
-  padding: 0;
-  overflow: visible;
-}
-
-.wfn-stage .wfn-hud-tools .wfn-hud-tool:is([data-art="note"], [data-art="shape"]) {
-  width: calc(var(--marion-control-lg) + var(--marion-space-4));
-}
-
-.wfn-stage .wfn-hud .wfn-hud-tool[data-art]:is(:hover, [aria-pressed="true"]) {
-  background: transparent;
-}
-
-.wfn-stage .wfn-hud-tools .wfn-hud-tool[data-art] .wfn-tool-art {
-  --wfn-art-base: var(--wfn-art-color);
-  --wfn-art-light: color-mix(in srgb, var(--wfn-art-color) 58%, var(--marion-paper));
-  --wfn-art-dark: color-mix(in srgb, var(--wfn-art-color) 72%, var(--marion-paper-text));
-  --wfn-art-wood-color: color-mix(in srgb, var(--marion-file-orange) 38%, var(--marion-paper));
-  --wfn-art-metal-color: color-mix(in srgb, var(--marion-paper) 78%, var(--marion-paper-text));
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-}
-
-:root[data-marion-color-scheme="light"] .wfn-stage .wfn-hud-tools .wfn-hud-tool[data-art] .wfn-tool-art {
-  --wfn-art-base: oklch(from var(--wfn-art-color) 0.82 calc(c * 0.75) h);
-  --wfn-art-light: oklch(from var(--wfn-art-color) 0.93 calc(c * 0.35) h);
-}
-
-.wfn-hud-tool[data-art="draw"]:is(:hover, [aria-pressed="true"]) .wfn-art-layer {
-  translate: 0 calc(var(--marion-space-1-5) * -1);
-}
-
-.wfn-hud-tool[data-art="note"]:is(:hover, [aria-pressed="true"]) [data-layer="back"] {
-  rotate: -15deg;
-  translate: calc(var(--marion-space-1) * -1) calc(var(--marion-space-0-5) * -1);
-}
-
-.wfn-hud-tool[data-art="note"]:is(:hover, [aria-pressed="true"]) [data-layer="middle"] {
-  rotate: 4deg;
-  translate: 0 calc(var(--marion-space-1) * -1);
-}
-
-.wfn-hud-tool[data-art="note"]:is(:hover, [aria-pressed="true"]) [data-layer="front"] {
-  rotate: 4deg;
-  translate: var(--marion-space-1) calc(var(--marion-space-1-5) * -1);
-}
-
-.wfn-hud-tool[data-art="shape"]:is(:hover, [aria-pressed="true"]) [data-layer="back"] {
-  rotate: -17deg;
-  translate: calc(var(--marion-space-1) * -1) calc(var(--marion-space-0-5) * -1);
-  scale: 1.06;
-}
-
-.wfn-hud-tool[data-art="shape"]:is(:hover, [aria-pressed="true"]) [data-layer="middle"] {
-  rotate: 12deg;
-  translate: var(--marion-space-1) var(--marion-space-0-5);
-}
-
-.wfn-hud-tool[data-art="shape"]:is(:hover, [aria-pressed="true"]) [data-layer="front"] {
-  rotate: 6deg;
-  translate: var(--marion-space-0-5) calc(var(--marion-space-1-5) * -1);
 }
 
 .wfn-hud-tools .wfn-hud-separator {
@@ -943,10 +907,6 @@
   .wfn-hud-progress,
   .wfn-stage .wfn-hud-stop {
     animation: none;
-  }
-
-  .wfn-stage :is(.wfn-hud, .wfn-toolbar) .ui-button:active:not(:disabled) {
-    scale: 1;
   }
 }
 
@@ -1446,7 +1406,7 @@
   position: absolute;
   opacity: 0;
   filter: blur(6px);
-  transform: translateY(12px) scale(0.96);
+  transform: translateY(12px);
   transition:
     opacity 700ms var(--marion-ease-out),
     filter 700ms var(--marion-ease-out),

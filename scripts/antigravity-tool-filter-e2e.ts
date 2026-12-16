@@ -10,7 +10,7 @@ import { readJsonl, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/antigravity-tool-filter-e2e");
 const NL = String.fromCharCode(10);
-const DISABLED = ["schedule", "run_workflow"];
+const DISABLED = ["schedule", "run_workflow", "invoke_subagent", "start_subagent", "swarm_wait"];
 
 const FAKE_AGY = `#!/usr/bin/env node
 const fs = require("node:fs");

@@ -47,6 +47,7 @@ export { default as CirclePause } from "lucide-solid/icons/circle-pause";
 export { default as CirclePlus } from "lucide-solid/icons/circle-plus";
 
 export { default as CircleX } from "lucide-solid/icons/circle-x";
+export { default as ClipboardList } from "lucide-solid/icons/clipboard-list";
 export { default as ClipboardPaste } from "lucide-solid/icons/clipboard-paste";
 export { default as Clock3 } from "lucide-solid/icons/clock-3";
 
@@ -87,6 +88,7 @@ export { default as GitPullRequest } from "lucide-solid/icons/git-pull-request";
 export { default as Globe2 } from "lucide-solid/icons/globe-2";
 export { default as GripVertical } from "lucide-solid/icons/grip-vertical";
 export { default as Group } from "lucide-solid/icons/group";
+export { default as Hammer } from "lucide-solid/icons/hammer";
 export { default as Hand } from "lucide-solid/icons/hand";
 export { default as HardDrive } from "lucide-solid/icons/hard-drive";
 export { default as Hash } from "lucide-solid/icons/hash";

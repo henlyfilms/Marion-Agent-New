@@ -86,6 +86,21 @@ export const deriveProviderInstanceConfigMap = (
   return merged as ProviderInstanceConfigMap;
 };
 
+/** Reconciles until the settings stay the same, so that an older read never replaces a newer one. */
+export const reconcileCurrentSettings = <E, R>(
+  mutator: ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutatorShape,
+  getSettings: Effect.Effect<ServerSettings, E, R>,
+): Effect.Effect<void, E, R> =>
+  Effect.gen(function* () {
+    let applied: ProviderInstanceConfigMap | undefined;
+    let current = deriveProviderInstanceConfigMap(yield* getSettings);
+    while (!NodeUtil.isDeepStrictEqual(applied, current)) {
+      yield* mutator.reconcile(current);
+      applied = current;
+      current = deriveProviderInstanceConfigMap(yield* getSettings);
+    }
+  });
+
 const DEV_REPLAY_INSTANCE_ID = ProviderInstanceId.make("devReplay");
 
 /**
@@ -127,7 +142,7 @@ const seedDevReplayInstance = Effect.fn("ProviderInstanceRegistryHydration.seedD
   },
 );
 
-const EMBEDDED_DEFAULT_ON_DRIVERS = ["antigravity", "opencode"].map((driver) =>
+const EMBEDDED_DEFAULT_ON_DRIVERS = ["antigravity", "opencode", "ollama"].map((driver) =>
   ProviderDriverKind.make(driver),
 );
 

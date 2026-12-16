@@ -15,6 +15,7 @@ import {
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { getString, isRecord } from "../src/backend/protocol";
+import { type BuilderThreadHarness, startBuilderThreadHarness } from "./builder-thread-fakes/harness";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/reply-bursts-ram-e2e");
 const root = await mkdtemp(join(tmpdir(), "marion-reply-bursts-"));
@@ -22,6 +23,7 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const logPath = join(root, "protocol.jsonl");
 const controlPath = join(root, "control.json");
+let builderServer: BuilderThreadHarness | undefined;
 const fakeCodex = join(root, "codex");
 
 process.env.HOME = home;
@@ -38,7 +40,6 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { MarionDatabase } = await import("../src/backend/marion-database");
 const { LocalRamGuard } = await import("../src/main/local-memory/local-ram-guard");
 const { ollamaModelsReader } = await import("../src/main/local-memory/ollama-models");
-const { CoderRelay } = await import("../src/main/coder-relay");
 
 const FAKE_CODEX = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -286,6 +287,7 @@ async function settle(): Promise<void> {
 }
 
 let usedPercent = 40;
+let localModelLoaded = false;
 let pressure: MemoryPressureLevel | null = "normal";
 const TOTAL = 16 * 1024 ** 3;
 const settings: WorkloadSettings = { ...DEFAULT_WORKLOAD_SETTINGS, parallelReplies: 2 };
@@ -294,7 +296,12 @@ const guard = new LocalRamGuard({
     memory: () =>
       Effect.sync(() => ({ totalBytes: TOTAL, availableBytes: Math.round(TOTAL * (1 - usedPercent / 100)) })),
     pressure: () => Effect.sync(() => pressure),
-    models: () => Effect.succeed(null),
+    models: () =>
+      Effect.sync(() =>
+        localModelLoaded
+          ? [{ name: "qwen3:8b", sizeBytes: 5_400_000_000, gpuBytes: 5_100_000_000, expiresAt: null }]
+          : null,
+      ),
   },
   settings: () => settings,
   onError: () => {},
@@ -524,7 +531,9 @@ try {
   check("memory at 60% runs work", !(await ramStep("60% used", 60, "normal")).paused);
   const longRun = await send(ramWorker.id, "Long local work HOLD-ram");
   await waitFor("the long turn", () => anyRunning("HOLD-ram")[0]);
-  check("memory at 86% pauses new work", (await ramStep("86% used", 86, "normal")).paused);
+  check("memory at 86% runs cloud work", !(await ramStep("86% used, no local model", 86, "normal")).paused);
+  localModelLoaded = true;
+  check("memory at 86% with a local model pauses new work", (await ramStep("86% used", 86, "normal")).paused);
   const heldWork = await send(ramIdle.id, "New work while memory is high.");
   await settle();
   check("new work waits while paused", statusOf(heldWork) === "queued");
@@ -542,6 +551,7 @@ try {
     (await waitFor("the held work", () => settledStatus(heldWork))) === "completed",
   );
   check("held work ran once", reporterOrAny("New work while memory is high.") === 1);
+  localModelLoaded = false;
   check("critical pressure pauses at low use", (await ramStep("40% used, critical", 40, "critical")).paused);
   check("normal pressure at 40% resumes", !(await ramStep("40% used", 40, "normal")).paused);
   await release("ram");
@@ -605,28 +615,32 @@ try {
     modelSnapshot.modelServer === "running" && modelSnapshot.models.length === 2 && modelSnapshot.usedPercent === 50,
   );
 
-  const builderRoot = join(root, "builders");
-  const repo = join(builderRoot, "repo");
-  const other = join(builderRoot, "other");
-  await mkdir(join(repo, "src"), { recursive: true });
-  await mkdir(other, { recursive: true });
+  const builders = await startBuilderThreadHarness("marion-reply-bursts-builders");
+  builderServer = builders;
+  const repo = builders.repository("repo");
+  const nested = join(repo, "src");
+  await mkdir(nested, { recursive: true });
+  const other = builders.repository("other");
   const order: string[] = [];
-  const gates = new Map<string, () => void>();
-  const runner = {
-    run: (_command: { args: readonly string[] }, cwd: string) =>
-      Effect.promise(
-        () =>
-          new Promise<{ exitCode: number; stdout: string; stderr: string }>((done) => {
-            const label = `${cwd.slice(builderRoot.length + 1)}#${order.filter((entry) => entry.startsWith(`start ${cwd.slice(builderRoot.length + 1)}`)).length + 1}`;
-            order.push(`start ${label}`);
-            gates.set(label, () => {
-              order.push(`end ${label}`);
-              done({ exitCode: 0, stdout: "", stderr: "" });
-            });
-          }),
-      ),
+  const labels = new Map<string, string>([
+    ["first", "repo#1"],
+    ["second", "repo/src#1"],
+    ["elsewhere", "other#1"],
+  ]);
+  const hasStarted = (runId: string) =>
+    builders
+      .fakeLog()
+      .some((entry) => entry.method === "session/prompt" && entry.prompt?.includes(`FAKE:HOLD:${runId}`));
+  const noteStarted = (runId: string) => {
+    if (hasStarted(runId) && !order.includes(`start ${labels.get(runId)}`)) order.push(`start ${labels.get(runId)}`);
+    return order.includes(`start ${labels.get(runId)}`);
   };
-  const relay = new CoderRelay({ path: join(builderRoot, "folders.json"), stateDirectory: builderRoot, runner });
+  const finish = (runId: string) => {
+    order.push(`end ${labels.get(runId)}`);
+    builders.release(runId);
+  };
+  const relay = builders.relay();
+  await Effect.runPromise(relay.load());
   const finished: string[] = [];
   const start = (runId: string, folder: string) =>
     runCauseEffect(
@@ -634,11 +648,11 @@ try {
         {
           runId,
           agentId: reporter.id,
-          provider: "codex",
-          model: "gpt-5.5",
+          provider: "antigravity",
+          model: "gemini-4-neon",
           effort: "medium",
           folder,
-          prompt: `Edit ${runId}`,
+          prompt: `FAKE:HOLD:${runId} Edit ${runId}.`,
           newSession: true,
           label: runId,
           mcpServers: {},
@@ -651,17 +665,17 @@ try {
       ),
     );
   await start("first", repo);
-  await waitFor("the first Builder to start", () => gates.has("repo#1"));
-  check("a second Builder in the same repository waits", relay.folderBusy(join(repo, "src")));
-  await start("second", join(repo, "src"));
+  await waitFor("the first Builder to start", () => noteStarted("first"));
+  check("a second Builder in the same repository waits", relay.folderBusy(nested));
+  await start("second", nested);
   await start("elsewhere", other);
-  await waitFor("a Builder in another folder to start", () => gates.has("other#1"));
+  await waitFor("a Builder in another folder to start", () => noteStarted("elsewhere"));
   await settle();
-  check("the same-repository Builder has not started", !order.some((entry) => entry.startsWith("start repo/src")));
-  gates.get("repo#1")?.();
-  await waitFor("the waiting Builder to start", () => gates.has("repo/src#1"));
-  gates.get("repo/src#1")?.();
-  gates.get("other#1")?.();
+  check("the same-repository Builder has not started", !hasStarted("second"));
+  finish("first");
+  await waitFor("the waiting Builder to start", () => noteStarted("second"));
+  finish("second");
+  finish("elsewhere");
   await waitFor("all Builders to finish", () => finished.length === 3);
   report.builders = { order };
   const firstEnd = order.indexOf("end repo#1");
@@ -674,6 +688,7 @@ try {
   process.exitCode = 1;
 } finally {
   await runCauseEffect(agents.stop()).catch(() => {});
+  await builderServer?.dispose();
   await Effect.runPromise(guard.stop());
   database.close();
   for (const server of servers) server.closeAllConnections();

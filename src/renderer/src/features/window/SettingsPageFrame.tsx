@@ -3,7 +3,7 @@ import { Button, ChevronRight, Input, Search, UserAvatar, UserRound, X } from "@
 import type { SettingsPagePlacement } from "@marion/ui/features/settings/SettingsDialogShell";
 import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
-import { flush, onSettled, Show } from "solid-js";
+import { onSettled, Show } from "solid-js";
 
 export function SettingsPageFrame(props: {
   heading: JSX.Element;
@@ -84,13 +84,6 @@ export function SettingsSearchField(props: { value: string; onInput: (value: str
       />
     </label>
   );
-}
-
-export function openFirstSettingsSection(nav: HTMLElement | undefined, request: () => void, query: () => string) {
-  request();
-  flush();
-  if (query()) return;
-  nav?.querySelector<HTMLElement>(".settings-modal-nav-item[data-selected]")?.focus();
 }
 
 export function PersonalSettingsLink(props: {

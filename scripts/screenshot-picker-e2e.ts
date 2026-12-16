@@ -67,9 +67,21 @@ async function focusInDialog(page: Page): Promise<{ inside: boolean; label: stri
 
 async function openPicker(page: Page): Promise<void> {
   await page.getByRole("textbox").first().click();
-  await page.keyboard.press(SHORTCUT);
+  const consent = page.getByRole("alertdialog", { name: t("settings.permissionPrompt.title.screenshotsFolder") });
+  const shown = dialog(page).or(consent).first();
+  const deadline = Date.now() + 30_000;
+  while (!(await shown.isVisible()) && Date.now() < deadline) {
+    await page.keyboard.press(SHORTCUT);
+    await shown.waitFor({ state: "visible", timeout: 2_000 }).catch(() => undefined);
+  }
+  await shown.waitFor({ state: "visible", timeout: 1_000 });
+  if (await consent.isVisible()) {
+    await consent.getByRole("button", { name: t("settings.permissionPrompt.allow"), exact: true }).click();
+    await consent.waitFor({ state: "detached" });
+  }
   await dialog(page).waitFor({ state: "visible" });
   await page.getByRole("button", { name: t("composer.screenshots.browseAll"), exact: true }).waitFor();
+  await page.waitForFunction(() => document.activeElement?.closest("[role=dialog]") != null);
 }
 
 async function historyAndBack(page: Page, checks: CheckResult[], via: "pointer" | "keyboard"): Promise<void> {

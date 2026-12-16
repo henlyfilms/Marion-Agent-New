@@ -473,7 +473,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             settingKeys={["removeAgentCreditsOnMerge"]}
             mixed={mixedAgentCredits}
             {...searchableSetting("remove-agent-credits-on-merge")}
-            description={gt`Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.`}
+            description={gt`Remove agent credit lines from the message when you merge a pull request. Human co-authors stay. This also applies to auto-merge. Commits that already exist do not change.`}
             resetAction={
               settings.removeAgentCreditsOnMerge ? (
                 <SettingResetButton

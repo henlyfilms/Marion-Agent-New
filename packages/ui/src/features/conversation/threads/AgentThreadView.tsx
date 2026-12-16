@@ -118,6 +118,7 @@ const MARKER_ROW_KINDS: ReadonlySet<ChatActionMarkerModel["kind"]> = new Set([
   "channel-change",
   "vault-change",
   "context-reset",
+  "mission",
   "sign-in-failure",
   "routine-run",
   "work-run",
@@ -237,7 +238,7 @@ export interface AgentThreadViewProps {
   sessionUsage?: ((provider: string, accountId?: string) => WorkRunPlanUsage | null) | undefined;
   traceForTurn?: ((turnId: string | undefined) => AgentStepsTrace) | undefined;
   onStopWorkRun?: ((runId: string) => void) | undefined;
-  onOpenInMarionCode?: ((folder: string | null) => void) | undefined;
+  onOpenInMarionCode?: ((folder: string | null, threadId?: string | undefined) => void) | undefined;
   traceAbove?: ((messageId: string) => AgentStepsTrace) | undefined;
   activeSteps?: readonly AgentStep[] | undefined;
   backgroundWorkSince?: number | undefined;

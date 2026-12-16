@@ -17,9 +17,42 @@
     inset 0 1px 0 var(--ui-menu-highlight), 0 0 0 1px var(--ui-menu-edge), 0 4px 6px -1px var(--ui-menu-shadow),
     0 2px 4px -2px var(--ui-menu-shadow);
   --ui-menu-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  --ui-menu-duration: 150ms;
+  --ui-menu-duration: var(--marion-duration-pop);
+  --ui-menu-exit-ease: var(--marion-ease-dismiss);
+  --ui-menu-exit-duration: var(--marion-duration-pop-exit);
   --ui-submenu-ease: cubic-bezier(0.32, 0.72, 0, 1);
   --ui-submenu-duration: var(--marion-duration-slow);
+}
+
+[data-popper-positioner] > * {
+  --ui-pop-x: 0px;
+  --ui-pop-y: calc(-1 * var(--marion-pop-distance));
+}
+
+@container style(--kb-popper-content-transform-origin: bottom center) or style(
+  --kb-popper-content-transform-origin: bottom left
+) or style(--kb-popper-content-transform-origin: bottom right) {
+  [data-popper-positioner] > * {
+    --ui-pop-y: var(--marion-pop-distance);
+  }
+}
+
+@container style(--kb-popper-content-transform-origin: left center) or style(
+  --kb-popper-content-transform-origin: left top
+) or style(--kb-popper-content-transform-origin: left bottom) {
+  [data-popper-positioner] > * {
+    --ui-pop-x: calc(-1 * var(--marion-pop-distance));
+    --ui-pop-y: 0px;
+  }
+}
+
+@container style(--kb-popper-content-transform-origin: right center) or style(
+  --kb-popper-content-transform-origin: right top
+) or style(--kb-popper-content-transform-origin: right bottom) {
+  [data-popper-positioner] > * {
+    --ui-pop-x: var(--marion-pop-distance);
+    --ui-pop-y: 0px;
+  }
 }
 
 .ui-popover-menu-surface {
@@ -61,7 +94,7 @@
 }
 
 .ui-action-menu:not([data-expanded]) {
-  animation: ui-menu-out var(--ui-menu-duration) var(--ui-menu-ease) both;
+  animation: ui-menu-out var(--ui-menu-exit-duration) var(--ui-menu-exit-ease) both;
 }
 
 .ui-action-menu[aria-labelledby*="sub-trigger"] {
@@ -241,7 +274,7 @@
 }
 
 .ui-motion-tooltip:not([data-expanded]) {
-  animation: ui-menu-out var(--ui-submenu-duration) var(--ui-submenu-ease) both;
+  animation: ui-menu-out var(--ui-menu-exit-duration) var(--ui-menu-exit-ease) both;
 }
 
 .ui-motion-tooltip:is([data-menu-hold], [data-menu-moving], [data-menu-swap-out]) {
@@ -292,18 +325,28 @@
 @keyframes ui-menu-in {
   from {
     opacity: 0;
-    transform: scale(0.95);
+    translate: var(--ui-pop-x, 0px) var(--ui-pop-y, calc(-1 * var(--marion-pop-distance)));
   }
 }
 
 @keyframes ui-menu-out {
   to {
     opacity: 0;
-    transform: scale(0.95);
+    translate: var(--ui-pop-x, 0px) var(--ui-pop-y, calc(-1 * var(--marion-pop-distance)));
   }
 }
 
+[data-popper-positioner] > .ui-popover-menu-surface {
+  animation: ui-menu-in var(--ui-menu-duration) var(--ui-menu-ease) both;
+}
+
+[data-popper-positioner] > .ui-popover-menu-surface:not([data-expanded]) {
+  animation: ui-menu-out var(--ui-menu-exit-duration) var(--ui-menu-exit-ease) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  [data-popper-positioner] > .ui-popover-menu-surface,
+  [data-popper-positioner] > .ui-popover-menu-surface:not([data-expanded]),
   .ui-action-menu,
   .ui-action-menu:not([data-expanded]),
   .ui-motion-tooltip,

@@ -12,10 +12,14 @@ const MINUTE = 60_000;
 const BUILDER_AGENT = "sales";
 const BUILDER_THREAD = "thread-sales";
 
-const PROVIDER = { claude: "claude", codex: "codex", gemini: "antigravity" } as const satisfies Record<
-  ConversationWorkRunProvider,
-  SessionRow["provider"]
->;
+const PROVIDER = {
+  claude: "claude",
+  codex: "codex",
+  gemini: "antigravity",
+  antigravity: "antigravity",
+  opencode: "opencode",
+  ollama: "ollama",
+} as const satisfies Record<ConversationWorkRunProvider, SessionRow["provider"]>;
 
 function at(now: number, minutesAgo: number): string {
   return new Date(now - minutesAgo * MINUTE).toISOString();
@@ -32,6 +36,7 @@ function previewWorkRuns(now = Date.now()): ConversationWorkRun[] {
       title: "Add the usage wheels to the work card and keep them after a restart",
       folder: "/Users/henly/Code/marion-agent",
       url: null,
+      marionCodeThreadId: "preview-thread-a1b2c3d4",
       status: "running",
       startedAt: at(now, 18),
       endedAt: null,
@@ -119,6 +124,62 @@ function previewWorkRuns(now = Date.now()): ConversationWorkRun[] {
         sessions: 1,
         contextTokens: null,
       },
+    },
+    {
+      id: "a7b8c9d0",
+      kind: "coder",
+      provider: "antigravity",
+      model: "gemini-4-neon",
+      effort: "medium",
+      title: "Check the importer against three old export files",
+      folder: "/Users/henly/Code/marion-agent",
+      url: null,
+      marionCodeThreadId: "preview-thread-a7b8c9d0",
+      status: "completed",
+      startedAt: at(now, 410),
+      endedAt: at(now, 398),
+      steps: [
+        { id: "a7b8c9d0:0", kind: "start", detail: "/Users/henly/Code/marion-agent" },
+        { id: "a7b8c9d0:1", kind: "finish", detail: "" },
+      ],
+      error: null,
+    },
+    {
+      id: "b1c2d3e4",
+      kind: "coder",
+      provider: "opencode",
+      model: null,
+      effort: null,
+      title: "Rename the session filter keys",
+      folder: "/Users/henly/Code/marion-agent",
+      url: null,
+      marionCodeThreadId: "preview-thread-b1c2d3e4",
+      status: "completed",
+      startedAt: at(now, 620),
+      endedAt: at(now, 611),
+      steps: [
+        { id: "b1c2d3e4:0", kind: "start", detail: "/Users/henly/Code/marion-agent" },
+        { id: "b1c2d3e4:1", kind: "finish", detail: "" },
+      ],
+      error: null,
+    },
+    {
+      id: "d5e6f7a8",
+      kind: "coder",
+      provider: "ollama",
+      model: null,
+      effort: null,
+      title: "Sort the changelog entries by date",
+      folder: "/Users/henly/Code/marion-agent",
+      url: null,
+      status: "stopped",
+      startedAt: at(now, 800),
+      endedAt: at(now, 797),
+      steps: [
+        { id: "d5e6f7a8:0", kind: "start", detail: "/Users/henly/Code/marion-agent" },
+        { id: "d5e6f7a8:1", kind: "stop", detail: "" },
+      ],
+      error: null,
     },
   ];
 }

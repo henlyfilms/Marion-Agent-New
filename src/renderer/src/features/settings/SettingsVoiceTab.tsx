@@ -34,6 +34,7 @@ import { shortVoiceServerModel, voiceServerHost } from "@marion/contracts/voice-
 import type { AppTextKey } from "@marion/i18n";
 import {
   Button,
+  Globe2,
   Item,
   ItemActions,
   ItemContent,
@@ -174,14 +175,14 @@ const LANGUAGE_NAME = {
   zh: "language.name.zh",
 } as const satisfies Record<WhisperLanguage, AppTextKey>;
 
-function flagFor(language: VoiceLanguage): string {
-  if (language === AUTOMATIC_VOICE_LANGUAGE) return "🌐";
+function flagFor(language: VoiceLanguage): string | undefined {
+  if (language === AUTOMATIC_VOICE_LANGUAGE) return undefined;
   try {
     const region = new Intl.Locale(language === "jw" ? "jv" : language).maximize().region;
     if (region && /^[A-Z]{2}$/u.test(region))
       return String.fromCodePoint(...[...region].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65));
   } catch {}
-  return "🌐";
+  return undefined;
 }
 
 type LiveVoiceChoice = CodexLiveVoice | "automatic";
@@ -379,9 +380,14 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
   const LanguageLabel = (labelProps: { language: VoiceLanguage | undefined }) => (
     <Show when={labelProps.language}>
       {(language) => (
-        <>
-          <span aria-hidden="true">{flagFor(language())}</span> {languageName(language())}
-        </>
+        <span class="settings-voice-language">
+          <span class="settings-voice-language-mark" aria-hidden="true">
+            <Show when={flagFor(language())} fallback={<Globe2 />}>
+              {(flag) => flag()}
+            </Show>
+          </span>
+          {languageName(language())}
+        </span>
       )}
     </Show>
   );

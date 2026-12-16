@@ -118,7 +118,9 @@ try {
     report.taskId = started.id;
   });
 
-  const panel = page.getByRole("complementary", { name: /^Task / });
+  const panel = page.getByRole("complementary", {
+    name: new RegExp(`^${english("conversation.tasks.panel.label", { title: "" })}`),
+  });
   await step("the panel shows the answer and the task moves to Needs you", async () => {
     await panel.waitFor({ timeout: UI_WAIT_MS });
     await waitFor(page, "the first turn ends", readTask, (task) => task?.state === "idle" && task.outcome !== null);

@@ -1,10 +1,11 @@
-import type { ThreadId } from "@marion-code/contracts";
+import { ThreadId } from "@marion-code/contracts";
 import * as NodeSqliteClient from "@marion-code/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
@@ -14,6 +15,7 @@ import {
   EVENT_LOG_PRUNED_THROUGH,
 } from "../persistence/OrchestrationEventStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ThreadHostLaunchOptions from "./ThreadHostLaunchOptions.ts";
 
 export class ProjectionMaintenanceError extends Schema.TaggedError<ProjectionMaintenanceError>()(
   "ProjectionMaintenanceError",
@@ -93,6 +95,9 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
   ProjectionMaintenanceV2,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    const hostLaunchOptions = yield* Effect.serviceOption(
+      ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore,
+    );
 
     const writeMetadata = (name: string, sequence: number, at: DateTime.Utc) => sql`
       INSERT INTO orchestration_v2_projection_metadata (
@@ -514,6 +519,16 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
             last_error = NULL
           WHERE thread_id = ${threadId} AND status = 'failed' AND ${stillDeleted}
         `;
+        if (Option.isSome(hostLaunchOptions)) {
+          yield* hostLaunchOptions.value.remove(ThreadId.make(threadId)).pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("Could not remove a deleted thread's host launch options.", {
+                threadId,
+                cause,
+              }),
+            ),
+          );
+        }
         // Its v1 events then go with the imported-history prune, and no import refills it.
         yield* sql`
           UPDATE orchestration_v2_legacy_imports

@@ -211,12 +211,20 @@ export function SettingsUpdatesTab(props: SettingsUpdatesTabProps) {
           );
         }}
       </Show>
-      <Show when={props.onOpenWhatsNew}>
-        <Button type="button" variant="outline" size="sm" onClick={() => props.onOpenWhatsNew?.()}>
-          {t("update.whatsNew.title")}
-        </Button>
-      </Show>
       <ItemGroup class="settings-modal-card">
+        <Show when={props.onOpenWhatsNew}>
+          <Item data-settings-row="update.whatsNew.title" class="settings-modal-row">
+            <ItemContent>
+              <ItemTitle>{t("update.whatsNew.title")}</ItemTitle>
+              <ItemDescription>{t("update.whatsNew.description")}</ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <Button type="button" variant="outline" size="sm" onClick={() => props.onOpenWhatsNew?.()}>
+                {t("common.open")}
+              </Button>
+            </ItemActions>
+          </Item>
+        </Show>
         <Item
           data-settings-row="settings.updates.track.title"
           class="settings-modal-row settings-modal-update-track-row"

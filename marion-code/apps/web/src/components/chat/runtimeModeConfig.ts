@@ -19,25 +19,29 @@ import {
 
 export const runtimeModeConfig: Record<
   RuntimeMode,
-  { label: string | Msg; description: string; icon: LucideIcon }
+  { label: string | Msg; shortLabel: string | Msg; description: string; icon: LucideIcon }
 > = {
   "approval-required": {
     label: msg({ context: "permission mode, agent asks before acting" })`Supervised`,
+    shortLabel: msg({ context: "permission mode, agent asks before acting" })`Supervised`,
     description: msg("Ask before commands and file changes."),
     icon: LockIcon,
   },
   "auto-accept-edits": {
     label: msg("Auto-accept edits"),
+    shortLabel: msg({ context: "short name of the Auto-accept edits permission mode" })`Edits`,
     description: msg("Auto-approve edits, ask before other actions."),
     icon: PenLineIcon,
   },
   auto: {
     label: msg({ context: "permission mode, provider approves routine actions" })`Auto`,
+    shortLabel: msg({ context: "permission mode, provider approves routine actions" })`Auto`,
     description: msg("Supported providers approve routine actions; others still ask."),
     icon: ShieldCheckIcon,
   },
   "full-access": {
     label: msg("Full access"),
+    shortLabel: msg("Full access"),
     description: msg("Allow commands and edits without prompts."),
     // An open lock reads like a closed one at small sizes; a crossed shield does not.
     icon: ShieldOffIcon,

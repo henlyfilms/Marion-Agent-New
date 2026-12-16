@@ -121,6 +121,7 @@ import { useSettingsScope } from "./SettingsScopeContext";
 import { BrowserImportWizard, type WizardTarget } from "./BrowserImportWizard";
 import type { ImportOutcome } from "./browserImportWizard.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { desktopOnlyMessage } from "../../lib/desktopOnlyMessage";
 
 const FILL_VALUE = "fill";
 const RESPONSIVE_VALUE = "responsive";
@@ -724,7 +725,7 @@ function BrowserLinkTargetSetting({ disabled }: { readonly disabled: boolean }) 
             }
           }}
         >
-          <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={gt`Open links in`}>
+          <SelectTrigger size="sm" className="w-full sm:w-52" aria-label={gt`Open links in`}>
             <SelectValue>{m(LINK_TARGET_LABELS[linkTarget])}</SelectValue>
           </SelectTrigger>
           <SelectPopup align="end" alignItemWithTrigger={false}>
@@ -1011,7 +1012,7 @@ function DeviceIntegrationControls({
         settingKeys={["enableDeviceSupport"]}
         description={
           <T>
-            Open simulators and emulators in the Device panel. Hub:{" "}
+            Open simulators and emulators in the Device panel. Device hub:{" "}
             <DeviceToolVersions
               action={versionActions("hub")}
               kind="hub"
@@ -1050,7 +1051,7 @@ function DeviceIntegrationControls({
         settingKeys={["enableAgentDeviceAccess"]}
         description={
           <T>
-            New agent sessions can open and drive these devices. agent-device:{" "}
+            New agent sessions can open and drive these devices. Agent tools:{" "}
             <DeviceToolVersions
               action={versionActions("agent")}
               kind="agent"
@@ -1676,7 +1677,8 @@ export function BrowserSettingsPanel() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const desktopOnly = !isElectron;
-  const desktopOnlyMessage = desktopOnly ? gt`Only available in the desktop app.` : undefined;
+  const messages = useMessages();
+  const unavailableMessage = desktopOnly ? messages(desktopOnlyMessage()) : undefined;
 
   return (
     <SettingsPageContainer>
@@ -1684,7 +1686,7 @@ export function BrowserSettingsPanel() {
         <AgentBrowserAccessSetting />
       </SettingsSection>
       <SettingsSection id="browser" title={gt`Browsing`}>
-        <SettingsUnavailableGroup message={desktopOnlyMessage}>
+        <SettingsUnavailableGroup message={unavailableMessage}>
           <BrowserProfilesSetting disabled={desktopOnly} />
           <BrowserLinkTargetSetting disabled={desktopOnly} />
           <BrowserAutoShowFloatingPreviewSetting disabled={desktopOnly} />
@@ -1698,7 +1700,7 @@ export function BrowserSettingsPanel() {
             searchableSetting("browser-default-appearance").id,
           ]}
         >
-          <SettingsUnavailableGroup message={desktopOnlyMessage}>
+          <SettingsUnavailableGroup message={unavailableMessage}>
             <BrowserViewportSetting disabled={desktopOnly} />
             <BrowserZoomSetting disabled={desktopOnly} />
             <BrowserAppearanceSetting disabled={desktopOnly} />
@@ -1706,7 +1708,7 @@ export function BrowserSettingsPanel() {
         </AdvancedSettings>
       </SettingsSection>
       <SettingsSection id="browser-recordings" title={gt`Recordings`}>
-        <SettingsUnavailableGroup message={desktopOnlyMessage}>
+        <SettingsUnavailableGroup message={unavailableMessage}>
           <BrowserRecordingFrameRateSetting disabled={desktopOnly} />
           <BrowserRecordingInputSettings disabled={desktopOnly} />
         </SettingsUnavailableGroup>

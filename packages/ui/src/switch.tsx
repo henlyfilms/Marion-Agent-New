@@ -43,10 +43,7 @@ function SwitchMotionThumb(props: SwitchMotionThumbProps): JSX.Element {
 
   function paint(): void {
     if (!thumb) return;
-    const stretch = Math.min(0.24, Math.abs(velocity) * 0.035);
     thumb.style.setProperty("--ui-switch-position", String(position));
-    thumb.style.setProperty("--ui-switch-scale-x", String(1 + stretch));
-    thumb.style.setProperty("--ui-switch-scale-y", String(1 - stretch * 0.55));
   }
 
   function stopAnimation(): void {
@@ -62,7 +59,7 @@ function SwitchMotionThumb(props: SwitchMotionThumbProps): JSX.Element {
     lastTimestamp = timestamp;
     const delta = Math.min((timestamp - previousTimestamp) / 1_000, 0.032);
     velocity += (target - position) * 520 * delta;
-    velocity *= Math.exp(-32 * delta);
+    velocity *= Math.exp(-38 * delta);
     position += velocity * delta;
 
     const settled = Math.abs(target - position) < 0.001 && Math.abs(velocity) < 0.001;
@@ -242,6 +239,22 @@ export function Switch<T extends ValidComponent = "div">(props: SwitchProps<T>):
   const others = omit(props, "class", "size", "id", "aria-label", "aria-labelledby", "aria-describedby", "children");
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: Solid 2's omit cannot preserve Kobalte's generic polymorphic props.
   const rootProps = others as PolymorphicProps<T, SwitchPrimitive.SwitchRootProps<T>>;
+  const [inputElement, setInputElement] = createSignal<HTMLInputElement>();
+  let focusLostWhileDisabled = false;
+
+  createEffect(
+    () => ({ disabled: rootProps.disabled === true, input: inputElement() }),
+    ({ disabled, input }) => {
+      if (!input) return;
+      if (disabled) {
+        focusLostWhileDisabled ||= document.activeElement === input;
+        return;
+      }
+      const restore = focusLostWhileDisabled && document.activeElement === document.body;
+      focusLostWhileDisabled = false;
+      if (restore) input.focus({ preventScroll: true });
+    },
+  );
 
   return (
     <SwitchPrimitive.Root<T>
@@ -253,6 +266,7 @@ export function Switch<T extends ValidComponent = "div">(props: SwitchProps<T>):
       {...rootProps}
     >
       <SwitchPrimitive.Input
+        ref={setInputElement}
         id={props.id}
         data-slot="switch-input"
         class="ui-switch-input"

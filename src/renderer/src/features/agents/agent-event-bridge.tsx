@@ -4,6 +4,7 @@ import {
   type AgentRuntimeSnapshot,
   type AttachmentSummary,
   type ConversationMessage,
+  type LiveToolProgress,
   LOCAL_SERVER_ID,
 } from "@marion/contracts/ipc";
 import { cleanAgentMessageText } from "@marion/team-client/agent-message-text";
@@ -72,6 +73,15 @@ const agentBackdropPage = {
     return new Uint8Array(await response.arrayBuffer());
   },
 };
+
+function sameLiveTool(left: LiveToolProgress | undefined, right: LiveToolProgress | undefined): boolean {
+  return (
+    left?.id === right?.id &&
+    left?.status === right?.status &&
+    left?.output === right?.output &&
+    left?.command === right?.command
+  );
+}
 
 export function AgentEventBridge() {
   const channels = useChannels();
@@ -283,7 +293,8 @@ export function AgentEventBridge() {
             progress?.turnId === event.turnId &&
             progress.detail === detail &&
             progress.running === (event.running ? true : undefined) &&
-            progress.activity === (event.activity || undefined)
+            progress.activity === (event.activity || undefined) &&
+            sameLiveTool(progress.tool, event.tool)
           ) {
             return;
           }
@@ -292,6 +303,7 @@ export function AgentEventBridge() {
             detail,
             ...(event.running ? { running: true } : {}),
             ...(event.activity ? { activity: event.activity } : {}),
+            ...(event.tool ? { tool: event.tool } : {}),
           };
         });
         setTurnStepLines((current) => appendTurnStepLine(current, event.turnId, detail, event.error));
@@ -584,6 +596,16 @@ export function AgentEventBridge() {
     setTurnProgress((current) => {
       for (const agentId of Object.keys(current)) {
         if (current[agentId]?.turnId !== runtimeTurns.get(agentId)) delete current[agentId];
+      }
+      for (const progress of snapshot.turnProgress ?? []) {
+        if (runtimeTurns.get(progress.agentId) !== progress.turnId || current[progress.agentId]?.tool) continue;
+        current[progress.agentId] = {
+          turnId: progress.turnId,
+          detail: cleanAgentMessageText(progress.detail),
+          ...(progress.activity ? { activity: progress.activity } : {}),
+          ...(progress.tool ? { tool: progress.tool } : {}),
+          ...(progress.tool?.status === "running" ? { running: true } : {}),
+        };
       }
     });
     setModelLoadingTurns((current) => {

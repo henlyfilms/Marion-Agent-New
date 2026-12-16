@@ -41,6 +41,9 @@ function SidebarEditTabsMenu() {
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content class="sidebar-filter-menu-content" aria-label={t("sidebar.tabs.edit")}>
+          <span class="ui-menu-label" aria-hidden="true">
+            {t("sidebar.tabs.editLabel")}
+          </span>
           <DropdownMenu.CheckboxItem
             checked={chosen(SIDEBAR_UNREAD_TAB_ID)}
             closeOnSelect={false}

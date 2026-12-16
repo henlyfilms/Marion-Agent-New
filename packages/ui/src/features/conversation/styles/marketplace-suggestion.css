@@ -168,7 +168,7 @@
   }
 
   .marketplace-suggestion-controls[data-motion] .marketplace-suggestion-spinner {
-    transform: scale(0.6);
+    transform: translateY(4px);
     transition:
       opacity var(--marion-duration-normal) var(--marion-ease-out),
       transform var(--marion-duration-normal) var(--marion-ease-out);

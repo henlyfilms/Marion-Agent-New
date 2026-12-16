@@ -4,6 +4,7 @@ import {
   type FocusEvent,
   type MouseEventHandler,
   type ReactNode,
+  type TransitionEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -97,26 +98,34 @@ function PreviewPanelShellFrame(
   // Width animates only for an open or close. Any other width change disables
   // the transition in the same commit that changes the width, so the browser
   // never starts one; the next open or close re-enables it in its own commit,
-  // so nothing waits for a paint.
+  // so nothing waits for a paint. A width change while an open or close still
+  // moves, such as the clamp that measures the row on mount, retargets it.
   const [widthTransition, setWidthTransition] = useState(() => ({
     open,
     width,
     maximized,
     enabled: true,
+    moving: open,
   }));
   if (
     widthTransition.open !== open ||
     widthTransition.width !== width ||
     widthTransition.maximized !== maximized
   ) {
+    const toggled = widthTransition.open !== open;
     setWidthTransition({
       open,
       width,
       maximized,
-      enabled: widthTransition.open !== open,
+      enabled: toggled || widthTransition.moving,
+      moving: toggled || widthTransition.moving,
     });
   }
   const suppressWidthTransition = collapsible && !widthTransition.enabled;
+  const settleWidthTransition = (event: TransitionEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || event.propertyName !== "width") return;
+    setWidthTransition((current) => (current.moving ? { ...current, moving: false } : current));
+  };
   const attachHost = (host: HTMLDivElement) => {
     hostRef.current = host;
     const stopObservingRow = observeRow(host);
@@ -187,6 +196,8 @@ function PreviewPanelShellFrame(
       data-workspace-unavailable={collapsible && !open ? "true" : undefined}
       onMouseDown={props.onMouseDown}
       onMouseUp={props.onMouseUp}
+      onTransitionEnd={settleWidthTransition}
+      onTransitionCancel={settleWidthTransition}
       className={cn(
         "relative flex h-full min-h-0 min-w-0 max-w-full flex-col self-stretch bg-background",
         isInline

@@ -108,7 +108,7 @@ import { isPlaceholderThreadTitle } from "./placeholderThreadTitle.ts";
 import { combinePullRequestWatchWakes, type PullRequestWatchWake } from "./pullRequestWatch.ts";
 import { outputRequestProblem } from "./runOutput.ts";
 import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
-import { isObservedSessionThread } from "./observedSessionThreads.ts";
+import { isObservedSessionThread, ObservedSessionActivity } from "./observedSessionThreads.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import { withoutParentSpan } from "../serverActivation.ts";
 import { recordThreadOpen } from "@marion-code/shared/paletteSearch";
@@ -329,12 +329,12 @@ export class OrchestratorSubagentThreadReadOnlyError extends Schema.TaggedError<
   }
 }
 
-export class OrchestratorObservedSessionReadOnlyError extends Schema.TaggedError<OrchestratorObservedSessionReadOnlyError>()(
-  "OrchestratorObservedSessionReadOnlyError",
+export class OrchestratorObservedSessionBusyError extends Schema.TaggedError<OrchestratorObservedSessionBusyError>()(
+  "OrchestratorObservedSessionBusyError",
   { commandId: CommandId, threadId: ThreadId },
 ) {
   override get message(): string {
-    return "Marion Agent runs this session. You can watch it here. Continue it from Marion Agent.";
+    return "Marion Agent is running this session now. Send your message when the run is done.";
   }
 }
 
@@ -452,7 +452,7 @@ export const OrchestratorV2Error = Schema.Union([
   OrchestratorCommandPreviouslyRejectedError,
   OrchestratorCommandIdConflictError,
   OrchestratorSubagentThreadReadOnlyError,
-  OrchestratorObservedSessionReadOnlyError,
+  OrchestratorObservedSessionBusyError,
   OrchestratorThreadMovedError,
   OrchestratorThreadAboveModeLimitError,
   OrchestratorProviderSelectionBusyError,
@@ -1870,6 +1870,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const providerSessions = yield* ProviderSessionManagerV2;
   const providerSwitchService = yield* ProviderSwitchServiceV2;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const observedSessionActivity = yield* ObservedSessionActivity;
   const runtimePolicy = yield* RuntimePolicyV2;
   const threadForkService = yield* ThreadForkServiceV2;
   const threadDispatch = yield* ThreadCommandExecutor.ThreadCommandExecutor;
@@ -7885,8 +7886,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
       });
     }
-    if (isObservedSessionThread(command.threadId)) {
-      return yield* new OrchestratorObservedSessionReadOnlyError({
+    if (
+      isObservedSessionThread(command.threadId) &&
+      observedSessionActivity.hostRunning(
+        command.threadId,
+        DateTime.toEpochMillis(yield* DateTime.now),
+      )
+    ) {
+      return yield* new OrchestratorObservedSessionBusyError({
         commandId: command.commandId,
         threadId: command.threadId,
       });
@@ -7913,12 +7920,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
   ) {
-    if (isObservedSessionThread(command.threadId)) {
-      return yield* new OrchestratorObservedSessionReadOnlyError({
-        commandId: command.commandId,
-        threadId: command.threadId,
-      });
-    }
     yield* ensureWithinTurnInputLimit(command, command.text);
     const keepRunIds = [
       command.manualContinuationOfRunId,

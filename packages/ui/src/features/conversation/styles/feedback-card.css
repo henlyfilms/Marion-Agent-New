@@ -188,12 +188,12 @@
 @keyframes feedback-offer-wiggle {
   0% {
     opacity: 0;
-    transform: scale(0.6) rotate(0);
+    transform: translateY(4px) rotate(0);
   }
 
   40% {
     opacity: 1;
-    transform: scale(1.1) rotate(-10deg);
+    transform: rotate(-10deg);
   }
 
   70% {
@@ -222,16 +222,16 @@
 @keyframes feedback-sent-pop {
   0% {
     opacity: 0;
-    transform: scale(0.6);
+    transform: translateY(4px);
   }
 
   60% {
     opacity: 1;
-    transform: scale(1.08);
+    transform: translateY(-1px);
   }
 
   100% {
-    transform: scale(1);
+    transform: none;
   }
 }
 

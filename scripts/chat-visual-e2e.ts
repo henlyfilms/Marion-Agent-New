@@ -164,6 +164,20 @@ try {
   const inlineCounter = inlinePage.getByRole("button", { name: /^Count: / });
   await inlineCounter.waitFor({ timeout: UI_WAIT_MS });
   await inlineFrame.scrollIntoViewIfNeeded();
+  const staticBar = conversation(desktop).getByText(english("chat.remoteContent.pageStatic"), { exact: true }).last();
+  await staticBar.waitFor({ timeout: UI_WAIT_MS });
+  await clickInPage(inlineFrame, inlineCounter);
+  assert.equal(
+    await inlineCounter.innerText(),
+    "Count: 0",
+    "A page in the chat runs its script before the owner runs it.",
+  );
+  await conversation(desktop)
+    .getByRole("button", { name: english("chat.remoteContent.runPage"), exact: true })
+    .last()
+    .click();
+  await staticBar.waitFor({ state: "detached", timeout: UI_WAIT_MS });
+  await inlineCounter.waitFor({ timeout: UI_WAIT_MS });
   await clickInPage(inlineFrame, inlineCounter);
   const inlineCount = await inlineCounter.innerText();
   assert.equal(inlineCount, "Count: 1", "The page in the chat does not run its script.");
@@ -224,6 +238,16 @@ try {
   assert.equal(quoteAgain, 0, "Quote shows again for the quoted text after the side panel opens.");
   report.inline = { framesInChat, count: inlineCount, quoteId: inlineQuoteId, openedInPanel: true };
   await desktop.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  await clickInPage(frame, counter);
+  assert.equal(
+    await counter.innerText(),
+    "Count: 0",
+    "A page in the side panel runs its script before the owner runs it.",
+  );
+  await panel(desktop)
+    .getByRole("button", { name: english("chat.remoteContent.runPage"), exact: true })
+    .click();
+  await counter.waitFor({ timeout: UI_WAIT_MS });
   for (let click = 0; click < 3; click += 1) await clickInPage(frame, counter);
   assert.equal(await counter.innerText(), "Count: 3");
   await shot("panel", desktop.locator("body"));

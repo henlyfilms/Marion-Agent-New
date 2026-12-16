@@ -6,6 +6,7 @@ import type {
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
+import { desktopOnlyMessage } from "../../lib/desktopOnlyMessage";
 import {
   captureSetupBackend,
   captureSetupDesktopName,
@@ -144,7 +145,7 @@ export function snapShotUnavailableMessage(
   if (hasBridge) return undefined;
   return typeof window !== "undefined" && window.desktopBridge
     ? resolve(msg("Update the desktop app to use snapshots."))
-    : resolve(msg("Only available in the desktop app."));
+    : resolve(desktopOnlyMessage());
 }
 
 export function snapShotSoundPatch(sound: SnapShotSoundSelection): ClientSettingsPatch {

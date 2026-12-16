@@ -1,4 +1,4 @@
-import { uptime } from "node:os";
+import { homedir, uptime } from "node:os";
 import { join, resolve } from "node:path";
 import {
   type AgentEvent,
@@ -53,6 +53,7 @@ import { APP_URL_SCHEME, type DeepLink, findDeepLink, parseDeepLink } from "./de
 import { requestNotificationPermission, showRetainedNotification } from "./desktop-notifications";
 import {
   APP_DISPLAY_NAME,
+  developmentFilesHome,
   developmentUserDataName,
   developmentWorktreeColor,
   PACKAGED_USER_DATA_NAME,
@@ -99,6 +100,7 @@ import { marionLifeIpcHandlers } from "./ipc/marion-life-handlers";
 import { marionStatsIpcHandlers } from "./ipc/marion-stats-handlers";
 import { mcpServerIpcHandlers } from "./ipc/mcp-server-handlers";
 import { memoryIpcHandlers } from "./ipc/memory-handlers";
+import { missionIpcHandlers } from "./ipc/mission-handlers";
 import { notificationIpcHandlers } from "./ipc/notification-handlers";
 import { onePasswordConnectorIpcHandlers } from "./ipc/onepassword-connector-handlers";
 import { passwordManagersIpcHandlers } from "./ipc/password-managers-handlers";
@@ -148,6 +150,7 @@ import { ensureMacApplicationPresence, secondLaunchResponse } from "./main-windo
 import { recoverFromNewerDatabase } from "./newer-database-recovery";
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
 import { failureGroup, OutageMonitor } from "./outage-monitor";
+import { ownerAwayAfter } from "./owner-presence";
 import { flushMainLog, startMainLog } from "./provider-log";
 import { createReleaseReadyNotifier } from "./release-ready-notifier";
 import { createRendererForwarders } from "./renderer-forwarders";
@@ -264,9 +267,10 @@ if (developmentRemoteDebuggingPort) {
 }
 if (configureLinuxPasswordStore())
   logger.info(`No Chromium keyring for "${process.env.XDG_CURRENT_DESKTOP ?? ""}"; using gnome-libsecret.`);
+const usesDevelopmentProfile = !commandLineUserDataDirectory && !app.isPackaged;
 if (commandLineUserDataDirectory) {
   app.setPath("userData", resolve(commandLineUserDataDirectory));
-} else if (!app.isPackaged) {
+} else if (usesDevelopmentProfile) {
   app.setPath(
     "userData",
     join(
@@ -440,6 +444,7 @@ let deepLinkReceiverReady = false;
 const MAIN_WINDOW_STATE_FILE = "marion-main-window-state-v1.json";
 const OUTAGE_CHECK_MS = 10_000;
 const AGENT_WORK_AWAKE_CHECK_MS = 30_000;
+const AGENT_WORK_RUNTIME_CHECK_MS = 1_000;
 
 {
   const quitAfterSignal = () => {
@@ -493,6 +498,15 @@ const {
   desktopNotificationsEnabled: () => services?.notificationPreference.get().desktopNotifications ?? true,
   notificationPreviewEnabled: () => services?.notificationPreference.get().messagePreview ?? true,
   ownAgentNotificationLevels: () => services?.agentNotificationLevels.levels(OWNER_NOTIFICATION_KEY) ?? new Map(),
+  openMainWindow: () => windows.ensureMainWindow(),
+  ownerAway: () => ownerAwayAfter(powerMonitor.getSystemIdleTime()),
+  urgentAlert: (alert) => {
+    const phoneAccess = services?.phoneAccess;
+    if (!phoneAccess) return;
+    void runCauseEffect(phoneAccess.urgentAlert(alert)).catch((error: unknown) =>
+      logger.warn("An urgent phone alert could not be sent.", toLogValue(error)),
+    );
+  },
 });
 
 function workingAgents(): AgentSummary[] {
@@ -632,6 +646,8 @@ function registerIpcHandlers({
   claudeUserSetup,
   cacheExpiryCompaction,
   claudeCompactWindow,
+  geminiReserve,
+  geminiBatchKey,
   providerEnvironment,
   modelVisibility,
   externalLinkPreference,
@@ -853,6 +869,8 @@ function registerIpcHandlers({
       claudeUserSetup,
       cacheExpiryCompaction,
       claudeCompactWindow,
+      geminiReserve,
+      geminiBatchKey,
       providerEnvironment,
       modelVisibility,
     }),
@@ -882,6 +900,7 @@ function registerIpcHandlers({
     ...marionLifeIpcHandlers(marionLife),
     ...webhookRelayIpcHandlers(webhookRelaySettings),
     ...phoneAccessIpcHandlers(phoneAccess),
+    ...missionIpcHandlers(() => service.missions),
     ...marionCodeIpcHandlers({ marionCode, getMainWindow: getDialogParent }),
     ...linuxComputerIpcHandlers(linuxComputers),
     ...marionImportIpcHandlers({ marionImport, getMainWindow: getDialogParent, translate: language.translate }),
@@ -1148,6 +1167,7 @@ if (!hasSingleInstanceLock) {
         windows,
         appIconPath,
         appVariant,
+        filesHome: app.isPackaged ? homedir() : developmentFilesHome(app.getPath("userData")),
         systemTimezone,
         macHapticFeedback,
         teardown,
@@ -1438,8 +1458,16 @@ if (!hasSingleInstanceLock) {
       };
       const agentWorkChecks = setInterval(refreshAgentsWorking, AGENT_WORK_AWAKE_CHECK_MS);
       agentWorkChecks.unref?.();
+      let runtimeCheck: ReturnType<typeof setTimeout> | null = null;
       service.on("event", (event) => {
         if (event.type === "turn-started" || event.type === "turn-completed") refreshAgentsWorking();
+        else if (event.type === "runtime-snapshot" && runtimeCheck === null) {
+          runtimeCheck = setTimeout(() => {
+            runtimeCheck = null;
+            refreshAgentsWorking();
+          }, AGENT_WORK_RUNTIME_CHECK_MS);
+          runtimeCheck.unref?.();
+        }
       });
       syncKeepAwake();
       const unsubscribeKeepAwake = appBehavior.subscribe(syncKeepAwake);
@@ -1447,6 +1475,7 @@ if (!hasSingleInstanceLock) {
       powerMonitor.on("on-battery", syncKeepAwake);
       teardown.push(0, "keep awake", () => {
         clearInterval(agentWorkChecks);
+        if (runtimeCheck !== null) clearTimeout(runtimeCheck);
         unsubscribeKeepAwake();
         powerMonitor.off("on-ac", syncKeepAwake);
         powerMonitor.off("on-battery", syncKeepAwake);

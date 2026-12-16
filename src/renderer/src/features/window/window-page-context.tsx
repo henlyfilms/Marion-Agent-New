@@ -37,8 +37,6 @@ const context = createSimpleContext({
     const usage = useUsage();
     const { activeServerId } = useServers();
     const [settingsMounts, setSettingsMounts] = createSignal<SettingsPagePlacement | undefined>();
-    const [serverSettingsQuery, setServerSettingsQuery] = createSignal("");
-    const [openFirstServerSectionRequest, setOpenFirstServerSectionRequest] = createSignal(0);
 
     const basePage = createMemo<WindowPage>(() => {
       if (serverSettings.serverSettingsOpen()) return "server-settings";
@@ -108,10 +106,6 @@ const context = createSimpleContext({
       conversationCovered: () => page() !== "agents",
       setSettingsMounts,
       settingsPlacement,
-      serverSettingsQuery,
-      setServerSettingsQuery: (query: string) => setServerSettingsQuery(query),
-      openFirstServerSectionRequest,
-      openFirstServerSection: () => setOpenFirstServerSectionRequest((request) => request + 1),
       pageBack,
       showAgents() {
         settings.setAppSettingsOpen(false);

@@ -140,6 +140,7 @@ import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
 import { useStartTriage } from "../hooks/useStartTriage";
+import { readMarionAgentAppearance } from "../lib/marionAgentAppearance";
 import { isMarionAgentEmbedded } from "../lib/marionAgentHostBridge";
 import { pickTriageEnvironment } from "../lib/triageTarget";
 import { useNewProject } from "../hooks/useNewProject";
@@ -1888,10 +1889,11 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  actionItems.push(changeThemeItem);
-  actionItems.push(changeAppearanceItem);
-
-  actionItems.push(themeEditorItem);
+  if (readMarionAgentAppearance() === null) {
+    actionItems.push(changeThemeItem);
+    actionItems.push(changeAppearanceItem);
+    actionItems.push(themeEditorItem);
+  }
 
   if (environments.some((environment) => environment.serverConfig !== null)) {
     actionItems.push({

@@ -83,7 +83,7 @@ const ROUTINE_MISSED_POLICY_MEANING =
 export const routineMissedPolicyZodSchema = z
   .enum(ROUTINE_MISSED_POLICIES)
   .describe(
-    `${ROUTINE_MISSED_POLICY_MEANING} With no value, a one-time schedule uses run-once and other schedules use skip.`,
+    `${ROUTINE_MISSED_POLICY_MEANING} With no value, a one-time schedule and a schedule that runs at night (22:00 to 07:00 local time) use run-once, and other schedules use skip.`,
   );
 
 export const routineMissedPolicyUpdateZodSchema = z

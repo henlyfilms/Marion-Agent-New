@@ -1804,6 +1804,9 @@ function codexThreadRuntimeParams(input: {
       ...(input.reasoningEffort === undefined
         ? {}
         : { model_reasoning_effort: input.reasoningEffort }),
+      ...(input.runtimePolicy?.compactionWindowTokens === undefined
+        ? {}
+        : { model_auto_compact_token_limit: input.runtimePolicy.compactionWindowTokens }),
       // One app-server serves many threads, so the id goes in per-thread shell config, not its env.
       ...(input.threadId === null
         ? {}
@@ -5982,6 +5985,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 failure: withCodexManagedFailure(
                   makeProviderFailure({
                     message: payload.error.additionalDetails?.trim() || payload.error.message,
+                    detail: payload.error.message,
                     code: notificationCode,
                     class: codexTerminalFailureClass(
                       payload.error.codexErrorInfo,

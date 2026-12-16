@@ -15,6 +15,7 @@ export const messages = defineMessages("update", {
   "update.provider.upToDate": "{name} is up to date",
   "update.provider.checking": "Checking for {name} updates",
   "update.provider.available": "{name} update available",
+  "update.provider.availableCount": "{count} provider updates available",
   "update.provider.updating": "Updating {name}",
   "update.provider.downloading": "Downloading {name}",
   "update.provider.downloaded": "{name} is downloaded",

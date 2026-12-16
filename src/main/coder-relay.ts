@@ -1,41 +1,65 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { rm, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import type { AgentProviderId } from "@marion/contracts/agent-providers";
+import {
+  type AccountSessionUsage,
+  type AgentCompaction,
+  type ConversationWorkRun,
+  isConversationWorkRun,
+} from "@marion/contracts/ipc";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
-import { createMarionLogger } from "@marion/logging";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect, Result } from "effect";
-import { readBuilderSkills } from "../backend/agent/builder-skills";
-import { CoderActivityFeed } from "../backend/agent/coder-activity";
+import { builderRunCompactionTokens } from "../backend/agent/bot-compaction";
+import { builderInstructions, readBuilderSkills } from "../backend/agent/builder-skills";
 import { coderFileMatches } from "../backend/agent/coder-file-evidence";
-import { CoderUsageMeter } from "../backend/agent/coder-usage-meter";
+import {
+  builderEngineProviders,
+  CODER_DEFAULTS,
+  type CoderRunnerProvider,
+  coderRunnerProvider,
+  MARION_CODE_PROVIDERS,
+  marionCodeBuilderModel,
+} from "../backend/agent/coder-relay-rules";
+import { withPlanLimit } from "../backend/agent/coder-usage-meter";
 import type {
   CoderContinuation,
   CoderFinished,
   CoderHost,
+  CoderRecovery,
   CoderRunReport,
   CoderRunStart,
   CoderRunUsage,
   ParkedCoderRequest,
 } from "../backend/agent/personal-tools";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
-import { writeClaudeMcpConfig } from "../backend/claude-client";
-import { classifyClaudeCliFailure, classifyClaudeSpawnError, claudeCliFailureText } from "./claude-cli-failure";
-import { type CoderProcessRunner, coderCommand, jsonLine, parseCoderOutput } from "./coder-cli";
+import { endWorkRun, startWorkRun } from "../backend/agent/work-run-cards";
 import { CoderFolderTurns } from "./coder-folder-turns";
 import { type CoderRecoveryEntry, type CoderRecoveryState, decodeCoderRecovery } from "./coder-recovery";
-import { coderSessionWatcher } from "./coder-session-id";
+import {
+  type BuilderThreadOutcome,
+  type BuilderThreadRunner,
+  builderStallTimeoutMs,
+  type ForeignBuilderRun,
+} from "./marion-code/builder-thread-runs";
+import { type MarionCodeRequestFailed, marionCodeHostOptions } from "./marion-code/marion-code-client";
+import type { OllamaServerCheck } from "./marion-code/ollama-server";
 import { ParkedCoderRequests } from "./parked-coder-requests";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
 
 export const CODER_FOLDERS_FILE = "marion-coder-folders-v1.json";
+const CODER_THREADS_FILE = "marion-coder-threads-v1.json";
 
 const ERROR_LIMIT = 500;
 const APPROVED_FOLDER_LIMIT = 200;
 const CODER_SESSION_LIMIT = 200;
-const LIVE_USAGE_INTERVAL_MS = 10_000;
-const LIVE_ACTIVITY_INTERVAL_MS = 1_500;
-const PARTIAL_LINE_LIMIT = 4 * 1024 * 1024;
+const WATCHED_THREAD_LIMIT = 12;
+const THREAD_ID_LIMIT = 300;
+const NEW_THREAD_NOTICE_ID = "marion-agent-new-thread";
+const NEW_THREAD_NOTICE = "The old Builder session cannot continue. A new Marion Code thread started.";
 
 const logger = createMarionLogger("coder-relay");
 
@@ -60,39 +84,73 @@ function decodeSessionCheckpoints(parsed: unknown): CoderSessionCheckpoints | nu
   const entries = Object.entries(parsed.sessions)
     .filter((entry): entry is [string, string] => {
       const [key, session] = entry;
-      return /^[a-f0-9]{64}$/u.test(key) && isString(session) && isCoderSessionId(session);
+      return /^[a-f0-9]{64}$/u.test(key) && isString(session) && /^[a-z0-9][a-z0-9_-]{0,255}$/iu.test(session);
     })
     .slice(-CODER_SESSION_LIMIT);
   return { sessions: Object.fromEntries(entries) };
 }
 
-function isCoderSessionId(value: string): boolean {
-  return /^[a-z0-9][a-z0-9_-]{0,255}$/iu.test(value);
+interface BuilderThreadOrigin {
+  conversationThreadId: string;
+  turnId: string;
+  card: ConversationWorkRun;
 }
 
-export interface ObservedCoderSession {
-  runId: string;
+interface BuilderThreadEntry {
+  threadId: string;
   agentId: string;
-  provider: "claude" | "codex";
-  sessionId: string;
-  folder: string;
-  prompt: string;
+  reportedOrdinal: number;
+  origin: BuilderThreadOrigin | null;
 }
 
-export interface CoderSessionObserver {
-  started: (session: ObservedCoderSession) => void;
-  finished: (runId: string) => void;
+interface BuilderThreadIndex {
+  threads: Record<string, BuilderThreadEntry>;
 }
+
+function decodeThreadOrigin(value: unknown): BuilderThreadOrigin | null {
+  if (!isDynamicRecord(value) || !isString(value.conversationThreadId) || !isString(value.turnId)) return null;
+  if (!isConversationWorkRun(value.card)) return null;
+  return { conversationThreadId: value.conversationThreadId, turnId: value.turnId, card: value.card };
+}
+
+function decodeThreadIndex(parsed: unknown): BuilderThreadIndex | null {
+  if (!isDynamicRecord(parsed) || parsed.version !== 1 || !isDynamicRecord(parsed.threads)) return null;
+  const threads: Record<string, BuilderThreadEntry> = {};
+  for (const [key, entry] of Object.entries(parsed.threads).slice(-CODER_SESSION_LIMIT)) {
+    if (!/^[a-f0-9]{64}$/u.test(key) || !isDynamicRecord(entry)) continue;
+    const { threadId, agentId, reportedOrdinal } = entry;
+    if (!isString(threadId) || threadId.length === 0 || threadId.length > THREAD_ID_LIMIT || !isString(agentId))
+      continue;
+    threads[key] = {
+      threadId,
+      agentId,
+      reportedOrdinal: typeof reportedOrdinal === "number" && Number.isFinite(reportedOrdinal) ? reportedOrdinal : 0,
+      origin: decodeThreadOrigin(entry.origin),
+    };
+  }
+  return { threads };
+}
+
+export type BuilderReport = (agentId: string, recovery: CoderRecovery) => Effect.Effect<void, ToolOperationFailed>;
 
 export interface CoderRelayOptions {
   path: string;
-  stateDirectory: string;
-  runner: CoderProcessRunner;
+  threads: BuilderThreadRunner;
+  prepare?: (() => Effect.Effect<void, ToolOperationFailed>) | undefined;
+  commandAvailable?: ((command: string) => Effect.Effect<boolean>) | undefined;
+  ollamaServer?: (() => Effect.Effect<OllamaServerCheck>) | undefined;
+  providerInstance?:
+    | ((agentId: string, provider: CoderRunnerProvider) => Effect.Effect<string, MarionCodeRequestFailed>)
+    | undefined;
+  compactionWindowTokens?: (() => number | null) | undefined;
+  agentCompaction?: ((agentId: string) => AgentCompaction | undefined) | undefined;
+  offProviders?: (() => readonly AgentProviderId[]) | undefined;
+  planUsage?: ((provider: AgentProviderId) => Effect.Effect<AccountSessionUsage | null>) | undefined;
+  stallTimeoutMs?: (() => number) | undefined;
+  report?: BuilderReport | undefined;
   fullAccess?: () => boolean;
-  environment?: () => Record<string, string>;
   finished?: (run: CoderRunStart, report: CoderRunReport, startedAt: number) => void;
   builderSkillsDirectory?: string | undefined;
-  sessions?: CoderSessionObserver | undefined;
 }
 
 interface ActiveRun {
@@ -102,23 +160,52 @@ interface ActiveRun {
   controller: AbortController;
   provider: CoderRunStart["provider"];
   stoppedByOwner: boolean;
+  threadId: string | null;
+}
+
+function currentBranch(folder: string): Promise<string | null> {
+  const read = (args: readonly string[]) =>
+    new Promise<string | null>((resolve) => {
+      execFile("git", ["-C", folder, ...args], { timeout: 15_000 }, (error, stdout) =>
+        resolve(error ? null : stdout.trim() || null),
+      );
+    });
+  return read(["rev-parse", "--abbrev-ref", "HEAD"]).then((branch) =>
+    branch === null || branch === "HEAD" ? read(["rev-parse", "HEAD"]) : branch,
+  );
+}
+
+function failureText(failure: unknown): string {
+  return failure instanceof Error ? failure.message : String(failure);
 }
 
 export class CoderRelay implements CoderHost {
   readonly waiting: ParkedCoderRequests;
   readonly #approvals: PreferenceStore<CoderFolderApprovals>;
   readonly #checkpoints: PreferenceStore<CoderSessionCheckpoints>;
+  readonly #threadIndex: PreferenceStore<BuilderThreadIndex>;
   readonly #recovery: PreferenceStore<CoderRecoveryState>;
-  readonly #runner: CoderProcessRunner;
-  readonly #stateDirectory: string;
+  readonly #threads: BuilderThreadRunner;
+  readonly #prepare: () => Effect.Effect<void, ToolOperationFailed>;
+  readonly #commandAvailable: (command: string) => Effect.Effect<boolean>;
+  readonly #ollamaServer: (() => Effect.Effect<OllamaServerCheck>) | undefined;
+  readonly #providerInstance: (
+    agentId: string,
+    provider: CoderRunnerProvider,
+  ) => Effect.Effect<string, MarionCodeRequestFailed>;
+  readonly #compactionWindowTokens: () => number | null;
+  readonly #agentCompaction: (agentId: string) => AgentCompaction | undefined;
+  readonly #offProviders: () => readonly AgentProviderId[];
+  readonly #planUsage: (provider: AgentProviderId) => Effect.Effect<AccountSessionUsage | null>;
+  readonly #stallTimeoutMs: () => number;
+  readonly #report: BuilderReport | undefined;
   readonly #finished: CoderRelayOptions["finished"];
   readonly #fullAccess: () => boolean;
   readonly #builderSkillsDirectory: string | undefined;
-  readonly #environment: () => Record<string, string>;
-  readonly #sessionObserver: CoderSessionObserver | undefined;
   readonly #runs = new Map<string, ActiveRun>();
-  readonly #sessions = new Map<string, string>();
+  readonly #watchers = new Map<string, { close(): void }>();
   readonly #folderTurns = new CoderFolderTurns();
+  #disposed = false;
 
   constructor(options: CoderRelayOptions) {
     this.waiting = new ParkedCoderRequests(join(dirname(options.path), "marion-coder-waiting-v1.json"));
@@ -132,18 +219,31 @@ export class CoderRelay implements CoderHost {
       defaultValue: { sessions: {} },
       decode: decodeSessionCheckpoints,
     });
+    this.#threadIndex = new PreferenceStore({
+      path: join(dirname(options.path), CODER_THREADS_FILE),
+      defaultValue: { threads: {} },
+      decode: decodeThreadIndex,
+    });
     this.#recovery = new PreferenceStore({
       path: join(dirname(options.path), "marion-coder-recovery-v1.json"),
       defaultValue: { runs: {} },
       decode: decodeCoderRecovery,
     });
-    this.#runner = options.runner;
-    this.#stateDirectory = options.stateDirectory;
+    this.#threads = options.threads;
+    this.#prepare = options.prepare ?? (() => Effect.void);
+    this.#commandAvailable = options.commandAvailable ?? (() => Effect.succeed(true));
+    this.#ollamaServer = options.ollamaServer;
+    this.#providerInstance =
+      options.providerInstance ?? ((_agentId, provider) => Effect.succeed(MARION_CODE_PROVIDERS[provider].instanceId));
+    this.#compactionWindowTokens = options.compactionWindowTokens ?? (() => null);
+    this.#agentCompaction = options.agentCompaction ?? (() => undefined);
+    this.#offProviders = options.offProviders ?? (() => []);
+    this.#planUsage = options.planUsage ?? (() => Effect.succeed(null));
+    this.#stallTimeoutMs = options.stallTimeoutMs ?? (() => builderStallTimeoutMs());
+    this.#report = options.report;
     this.#finished = options.finished;
     this.#fullAccess = options.fullAccess ?? (() => false);
     this.#builderSkillsDirectory = options.builderSkillsDirectory;
-    this.#environment = options.environment ?? (() => ({}));
-    this.#sessionObserver = options.sessions;
   }
 
   load(): Effect.Effect<void, PreferenceFileFailure> {
@@ -161,7 +261,28 @@ export class CoderRelay implements CoderHost {
               ),
             ),
         ),
+        Effect.andThen(
+          this.#threadIndex
+            .load()
+            .pipe(
+              Effect.catch((failure) =>
+                Effect.sync(() => logger.warn("Could not load the Builder thread index.", { error: failure.cause })),
+              ),
+            ),
+        ),
       );
+  }
+
+  watchThreads(): void {
+    const keys = Object.entries(this.#threadIndex.get().threads)
+      .filter(([, entry]) => entry.origin !== null)
+      .slice(-WATCHED_THREAD_LIMIT)
+      .map(([key]) => key);
+    for (const key of keys) this.#watch(key);
+  }
+
+  threadFor(agentId: string, provider: CoderRunStart["provider"], folder: string, worktree = false): string | null {
+    return this.#threadIndex.get().threads[this.#sessionKey(agentId, provider, folder, worktree)]?.threadId ?? null;
   }
 
   recoverInterrupted<E>(
@@ -248,11 +369,9 @@ export class CoderRelay implements CoderHost {
     terminal?: () => void,
   ) {
     const { runId } = run;
-    const sessionKey = createHash("sha256")
-      .update(JSON.stringify([run.agentId, run.provider, run.folder]))
-      .digest("hex");
-    const resumeId = () =>
-      run.newSession ? null : (this.#sessions.get(sessionKey) ?? this.#checkpoints.get().sessions[sessionKey] ?? null);
+    const worktree = run.worktree === true;
+    const route = MARION_CODE_PROVIDERS[coderRunnerProvider(run.provider)];
+    const sessionKey = this.#sessionKey(run.agentId, run.provider, run.folder, worktree);
     const controller = new AbortController();
     if (this.#runs.has(runId) || this.#recovery.get().runs[runId]) {
       return yield* new ToolOperationFailed({
@@ -261,6 +380,35 @@ export class CoderRelay implements CoderHost {
     }
     if (run.continuation && [...this.#runs.values()].some(({ folder }) => folder === run.folder))
       return yield* new ToolOperationFailed({ cause: new Error("A Builder is working in the reviewed folder.") });
+    const off = builderEngineProviders(run.provider).find((engine) => this.#offProviders().includes(engine));
+    if (off !== undefined)
+      return yield* new ToolOperationFailed({
+        cause: new Error(
+          off === coderRunnerProvider(run.provider)
+            ? sourceText("error.provider.off", { provider: CODER_DEFAULTS[off].label })
+            : sourceText("error.agent.coderEngineOff", {
+                label: CODER_DEFAULTS[run.provider].label,
+                engine: CODER_DEFAULTS[off].label,
+              }),
+        ),
+      });
+    const ollama = coderRunnerProvider(run.provider) === "ollama";
+    if (!(yield* this.#commandAvailable(route.command)))
+      return yield* new ToolOperationFailed({
+        cause: new Error(
+          ollama
+            ? sourceText("error.agent.coderOllamaNeedsOpenCode")
+            : sourceText("error.agent.coderProviderMissing", {
+                label: CODER_DEFAULTS[run.provider].label,
+                command: route.command,
+              }),
+        ),
+      });
+    const ollamaServer = ollama && this.#ollamaServer ? yield* this.#ollamaServer() : null;
+    if (ollamaServer && !ollamaServer.reachable)
+      return yield* new ToolOperationFailed({
+        cause: new Error(sourceText("error.agent.coderOllamaUnreachable", { address: ollamaServer.address })),
+      });
     const active: ActiveRun = {
       runId,
       agentId: run.agentId,
@@ -268,6 +416,7 @@ export class CoderRelay implements CoderHost {
       controller,
       provider: run.provider,
       stoppedByOwner: false,
+      threadId: null,
     };
     this.#runs.set(runId, active);
     yield* Effect.tryPromise({
@@ -342,144 +491,107 @@ export class CoderRelay implements CoderHost {
       );
     }
     const startedAt = Date.now();
-    let resumedFrom: string | null = null;
     const base = { runId, label: run.label, provider: run.provider, model: run.model, folder: run.folder };
-    const launch = Effect.acquireUseRelease(
-      this.#mcpConfigFile(run),
-      (mcpConfigFile) => {
-        resumedFrom = resumeId();
-        const skillsDirectory = this.#builderSkillsDirectory;
-        return (skillsDirectory ? readBuilderSkills(skillsDirectory) : Effect.succeed([])).pipe(
-          Effect.flatMap((builderSkills) => {
-            const live = progress ? liveCoderProgress(run, progress) : undefined;
-            const watch = this.#watchSession(run);
-            const onStdout =
-              live || watch
-                ? (chunk: string) => {
-                    live?.onStdout(chunk);
-                    watch?.(chunk);
-                  }
-                : undefined;
-            return this.#runner
-              .run(
-                coderCommand({
-                  ...run,
-                  resumeId: resumedFrom,
-                  mcpConfigFile,
-                  addDirs: run.provider === "claude" ? run.addDirs : [],
-                  builderSkills,
-                  fullAccess: this.#fullAccess(),
-                  environment: this.#environment(),
-                }),
-                run.folder,
-                controller.signal,
-                onStdout,
+    let threadId: string | null = null;
+    let replacedOldSession = false;
+    let planAtStart: AccountSessionUsage | null = null;
+    let planNow: AccountSessionUsage | null = null;
+    const readPlan = this.#planUsage(coderRunnerProvider(run.provider));
+    const decorate = (usage: CoderRunUsage): CoderRunUsage => ({
+      ...usage,
+      usage: withPlanLimit(usage.usage, planAtStart, planNow),
+      ...(threadId ? { marionCodeThreadId: threadId } : {}),
+      ...(replacedOldSession
+        ? {
+            activity: [
+              { id: NEW_THREAD_NOTICE_ID, kind: "note" as const, detail: NEW_THREAD_NOTICE, status: "done" as const },
+              ...(usage.activity ?? []),
+            ],
+          }
+        : {}),
+    });
+    const emptyUsage: CoderRunUsage = { model: null, context: null, usage: null };
+    const launch = Effect.gen({ self: this }, function* () {
+      yield* this.#prepare();
+      planAtStart = yield* readPlan;
+      const runner = coderRunnerProvider(run.provider);
+      const instanceId = yield* this.#providerInstance(run.agentId, runner);
+      const worktreeSpec = worktree ? yield* this.#worktreeSpec(run) : null;
+      const indexed = run.newSession ? undefined : this.#threadIndex.get().threads[sessionKey];
+      const known = indexed && worktree && this.#threadBusy(indexed.threadId, runId) ? undefined : indexed;
+      active.threadId = known?.threadId ?? null;
+      const oldSession = !worktree && this.#checkpoints.get().sessions[sessionKey] !== undefined;
+      const skillsDirectory = this.#builderSkillsDirectory;
+      const skills = yield* skillsDirectory ? readBuilderSkills(skillsDirectory) : Effect.succeed([]);
+      return yield* this.#threads.run({
+        runId,
+        folder: run.folder,
+        title: run.label,
+        prompt: run.prompt,
+        newThreadPrompt: `${builderInstructions(skills)}\n\n${run.prompt}`,
+        threadId: known?.threadId ?? null,
+        modelSelection: { ...marionCodeBuilderModel(run.provider, run.model, run.effort), instanceId },
+        runtimeMode: this.#fullAccess() ? "full-access" : "auto",
+        worktree: worktreeSpec,
+        hostOptions: marionCodeHostOptions(
+          run.mcpServers,
+          run.addDirs,
+          runner === "claude"
+            ? builderRunCompactionTokens(
+                { compaction: this.#agentCompaction(run.agentId) },
+                this.#compactionWindowTokens(),
               )
-              .pipe(Effect.ensuring(Effect.sync(() => live?.stop())));
-          }),
-        );
-      },
-      (mcpConfigFile) =>
-        mcpConfigFile === null
-          ? Effect.void
-          : Effect.promise(() => rm(mcpConfigFile, { force: true }).catch(() => undefined)),
+            : null,
+        ),
+        signal: controller.signal,
+        stallTimeoutMs: this.#stallTimeoutMs(),
+        threadReady: (thread) => {
+          threadId = thread.threadId;
+          active.threadId = thread.threadId;
+          replacedOldSession = !thread.resumed && !run.newSession && oldSession;
+          if (!worktree || this.#indexFree(sessionKey, thread.threadId))
+            Effect.runFork(this.#rememberThread(sessionKey, run, thread.threadId, oldSession));
+          progress?.(decorate(emptyUsage));
+        },
+        progress: (usage) => progress?.(decorate(usage)),
+      });
+    });
+    const guarded = Effect.suspend(() =>
+      controller.signal.aborted ? Effect.fail(new Error(sourceText("error.agent.coderRunStoppedBeforeStart"))) : launch,
     );
-    const execution = this.#folderTurns.take(
-      run.folder,
-      Effect.suspend(() =>
-        controller.signal.aborted
-          ? Effect.fail(new Error(sourceText("error.agent.coderRunStoppedBeforeStart")))
-          : launch,
-      ),
-      controller.signal,
-    );
+    const execution = worktree ? guarded : this.#folderTurns.take(run.folder, guarded, controller.signal);
     const work = execution.pipe(
       Effect.result,
-      Effect.flatMap((outcome): Effect.Effect<CoderRunReport> => {
-        if (controller.signal.aborted) {
-          const partial = Result.isSuccess(outcome)
-            ? parseCoderOutput(run.provider, outcome.success.stdout, run.model)
-            : null;
-          return Effect.succeed({
+      Effect.tap(() =>
+        Effect.gen(function* () {
+          if (planAtStart !== null) planNow = yield* readPlan;
+        }),
+      ),
+      Effect.map((outcome): CoderRunReport => {
+        if (Result.isFailure(outcome)) {
+          const stopped = controller.signal.aborted;
+          return {
             ...base,
-            status: "stopped",
-            text: partial?.text ?? "",
-            error: null,
-            usage: partial?.usage ?? null,
-          });
-        }
-        if (Result.isFailure(outcome))
-          return Effect.succeed({
-            ...base,
-            status: "failed",
+            status: stopped ? "stopped" : "failed",
             text: "",
-            error: (run.provider === "claude"
-              ? claudeCliFailureText(classifyClaudeSpawnError(outcome.failure), outcome.failure.message)
-              : outcome.failure.message
-            ).slice(0, ERROR_LIMIT),
-            usage: null,
-          });
-        const parsed = parseCoderOutput(run.provider, outcome.success.stdout, run.model);
-        const failed = outcome.success.exitCode !== 0 || parsed.error !== null;
-        const rawError = parsed.error ?? (outcome.success.stderr.trim() || `Exit code ${outcome.success.exitCode}`);
-        const failure =
-          failed && run.provider === "claude"
-            ? classifyClaudeCliFailure({
-                text: `${rawError}\n${outcome.success.stderr}`,
-                exitCode: outcome.success.exitCode,
-              })
-            : "other";
-        const errorText = failure === "other" ? rawError : claudeCliFailureText(failure, rawError);
-        if (failure === "session-missing" && resumedFrom !== null)
-          return this.#forgetSession(sessionKey).pipe(
-            Effect.as<CoderRunReport>({
-              ...base,
-              status: "failed",
-              text: "",
-              error: errorText.slice(0, ERROR_LIMIT),
-              usage: null,
-            }),
-          );
-        const report: CoderRunReport = {
-          ...base,
-          status: failed ? "failed" : "completed",
-          text: parsed.text,
-          error: failed ? errorText.slice(0, ERROR_LIMIT) : null,
-          usage: parsed.usage,
-          ...(parsed.unfinishedSubagents ? { unfinishedSubagents: parsed.unfinishedSubagents } : {}),
-        };
-        if (parsed.unfinishedSubagents && parsed.unfinishedSubagents.length > 0)
-          return this.#forgetSession(sessionKey).pipe(Effect.as(report));
-        return parsed.sessionId && isCoderSessionId(parsed.sessionId) && run.provider !== "gemini"
-          ? this.#saveSession(sessionKey, parsed.sessionId).pipe(Effect.as(report))
-          : Effect.succeed(report);
+            error: stopped ? null : failureText(outcome.failure).slice(0, ERROR_LIMIT),
+            usage: threadId ? decorate(emptyUsage) : null,
+          };
+        }
+        return this.#reportOf(base, outcome.success, decorate);
       }),
       Effect.tap((report) =>
         Effect.gen({ self: this }, function* () {
+          if (worktree && threadId !== null && !this.#disposed)
+            yield* this.#rememberThread(sessionKey, run, threadId, false);
           if (controller.signal.aborted && !active.stoppedByOwner) return;
-          yield* finished(report, (completion) =>
-            recovery
-              ? this.#recovery
-                  .update(({ runs }) => ({
-                    runs: { ...runs, [runId]: { agentId: run.agentId, recovery: { ...recovery, completion } } },
-                  }))
-                  .pipe(
-                    Effect.asVoid,
-                    Effect.mapError(({ cause }) => new ToolOperationFailed({ cause })),
-                  )
-              : Effect.void,
-          ) ?? Effect.void;
-          if (recovery) yield* this.#finishRecovery(runId);
+          yield* this.#settle(run, report, finished);
           this.#finished?.(run, report, startedAt);
         }),
-      ),
-      Effect.catch((failure) =>
-        Effect.sync(() => logger.warn("Could not finish recording a coder run.", { error: failure.cause })),
       ),
       Effect.ensuring(
         Effect.sync(() => {
           this.#runs.delete(runId);
-          this.#sessionObserver?.finished(runId);
           terminal?.();
         }),
       ),
@@ -487,64 +599,224 @@ export class CoderRelay implements CoderHost {
     Effect.runFork(work);
   });
 
-  #watchSession(run: CoderRunStart): ((chunk: string) => void) | undefined {
-    const observer = this.#sessionObserver;
-    const provider = run.provider;
-    if (!observer || (provider !== "claude" && provider !== "codex")) return undefined;
-    return coderSessionWatcher(provider, (sessionId) =>
-      observer.started({
-        runId: run.runId,
-        agentId: run.agentId,
-        provider,
-        sessionId,
-        folder: run.folder,
-        prompt: run.prompt,
+  #reportOf(
+    base: Pick<CoderRunReport, "runId" | "label" | "provider" | "model" | "folder">,
+    outcome: BuilderThreadOutcome,
+    decorate: (usage: CoderRunUsage) => CoderRunUsage,
+  ): CoderRunReport {
+    const usage = decorate({
+      ...(outcome.usage ?? { model: null, context: null, usage: null }),
+      waitingForOwner: null,
+    });
+    if (outcome.status === "stalled") {
+      const minutes = Math.max(1, Math.round((outcome.silentMs ?? this.#stallTimeoutMs()) / 60_000));
+      return {
+        ...base,
+        status: "failed",
+        text: outcome.text,
+        error: sourceText("error.agent.coderStalled", { minutes }),
+        usage,
+      };
+    }
+    return {
+      ...base,
+      status: outcome.status,
+      text: outcome.text,
+      error: outcome.status === "failed" ? (outcome.error ?? "The Builder run failed.").slice(0, ERROR_LIMIT) : null,
+      ...(outcome.usageLimited ? { usageLimited: true } : {}),
+      usage,
+    };
+  }
+
+  #settle(run: CoderRunStart, report: CoderRunReport, finished: CoderFinished): Effect.Effect<void> {
+    const { runId, recovery } = run;
+    const normal = Effect.gen({ self: this }, function* () {
+      yield* finished(report, (completion) =>
+        recovery
+          ? this.#recovery
+              .update(({ runs }) => ({
+                runs: { ...runs, [runId]: { agentId: run.agentId, recovery: { ...recovery, completion } } },
+              }))
+              .pipe(
+                Effect.asVoid,
+                Effect.mapError(({ cause }) => new ToolOperationFailed({ cause })),
+              )
+          : Effect.void,
+      ) ?? Effect.void;
+      if (recovery) yield* this.#finishRecovery(runId);
+    });
+    return normal.pipe(
+      Effect.catch((failure) => {
+        logger.error("Could not record the result of a Builder run. Marion Agent reports it another way.", {
+          runId,
+          status: report.status,
+          error: failure.cause,
+        });
+        const report$ = this.#report;
+        if (!recovery || !report$) {
+          logger.error("A Builder run has no recovery record. Its card can stay open.", { runId });
+          return Effect.void;
+        }
+        const error = sourceText("error.agent.coderSettleFailed");
+        const threadId = report.usage?.marionCodeThreadId;
+        const card = endWorkRun(threadId ? { ...recovery.card, marionCodeThreadId: threadId } : recovery.card, {
+          status: report.status === "stopped" ? "stopped" : "failed",
+          error,
+        });
+        const text = `Builder ${runId} (${report.label}) ended with status ${report.status}. ${error}`;
+        return report$(run.agentId, { ...recovery, completion: { card, text } }).pipe(
+          Effect.andThen(this.#finishRecovery(runId)),
+          Effect.catch((second) =>
+            Effect.sync(() =>
+              logger.error(
+                "Could not report a Builder run that ended. Marion Agent closes its card at the next start.",
+                { runId, error: second.cause },
+              ),
+            ),
+          ),
+        );
       }),
     );
   }
 
-  #saveSession(key: string, session: string): Effect.Effect<void> {
-    this.#sessions.set(key, session);
-    return this.#checkpoints
-      .update(({ sessions }) => {
-        const { [key]: _previous, ...earlier } = sessions;
-        const entries = [...Object.entries(earlier), [key, session]].slice(-CODER_SESSION_LIMIT);
-        return { sessions: Object.fromEntries(entries) };
-      })
-      .pipe(
-        Effect.asVoid,
-        Effect.catch((failure) =>
-          Effect.sync(() => logger.warn("Could not save a coder session checkpoint.", { error: failure.cause })),
-        ),
-      );
+  #sessionKey(agentId: string, provider: CoderRunStart["provider"], folder: string, worktree: boolean): string {
+    const parts = [agentId, coderRunnerProvider(provider), folder];
+    return createHash("sha256")
+      .update(JSON.stringify(worktree ? [...parts, "worktree"] : parts))
+      .digest("hex");
   }
 
-  #forgetSession(key: string): Effect.Effect<void> {
-    this.#sessions.delete(key);
-    if (this.#checkpoints.get().sessions[key] === undefined) return Effect.void;
-    return this.#checkpoints
-      .update(({ sessions }) => {
-        const { [key]: _forgotten, ...remaining } = sessions;
-        return { sessions: remaining };
-      })
-      .pipe(
-        Effect.asVoid,
-        Effect.catch((failure) =>
-          Effect.sync(() => logger.warn("Could not clear a coder session checkpoint.", { error: failure.cause })),
-        ),
-      );
-  }
-
-  #mcpConfigFile(run: CoderRunStart): Effect.Effect<string | null> {
-    if (run.provider !== "claude" || Object.keys(run.mcpServers).length === 0) return Effect.succeed(null);
-    return writeClaudeMcpConfig(this.#stateDirectory, `coder-${run.runId}`, run.mcpServers).pipe(
-      Effect.catch((failure) =>
-        Effect.sync(() => {
-          logger.warn("A coder run starts without the agent's MCP servers.", { error: failure.cause });
-          return null;
-        }),
+  #worktreeSpec(run: CoderRunStart): Effect.Effect<{ baseRef: string; branch: string }, ToolOperationFailed> {
+    return Effect.promise(() => currentBranch(run.folder)).pipe(
+      Effect.flatMap((baseRef) =>
+        baseRef === null
+          ? Effect.fail(
+              new ToolOperationFailed({
+                cause: new Error(sourceText("error.agent.coderWorktreeNeedsGit", { folder: run.folder })),
+              }),
+            )
+          : Effect.succeed({ baseRef, branch: `marion/builder-${run.runId}` }),
       ),
     );
+  }
+
+  #threadBusy(threadId: string, exceptRunId: string): boolean {
+    for (const active of this.#runs.values())
+      if (active.runId !== exceptRunId && active.threadId === threadId) return true;
+    return false;
+  }
+
+  #indexFree(key: string, threadId: string): boolean {
+    const entry = this.#threadIndex.get().threads[key];
+    return entry === undefined || entry.threadId === threadId;
+  }
+
+  #rememberThread(key: string, run: CoderRunStart, threadId: string, oldSession: boolean): Effect.Effect<void> {
+    const origin: BuilderThreadOrigin | null = run.recovery
+      ? { conversationThreadId: run.recovery.threadId, turnId: run.recovery.turnId, card: run.recovery.card }
+      : null;
+    return this.#threadIndex
+      .update(({ threads }) => {
+        const { [key]: previous, ...earlier } = threads;
+        const entry: BuilderThreadEntry = {
+          threadId,
+          agentId: run.agentId,
+          reportedOrdinal: previous?.threadId === threadId ? previous.reportedOrdinal : 0,
+          origin: origin ?? previous?.origin ?? null,
+        };
+        return { threads: Object.fromEntries([...Object.entries(earlier), [key, entry]].slice(-CODER_SESSION_LIMIT)) };
+      })
+      .pipe(
+        Effect.andThen(
+          oldSession
+            ? this.#checkpoints.update(({ sessions }) => {
+                const { [key]: _replaced, ...remaining } = sessions;
+                return { sessions: remaining };
+              })
+            : Effect.void,
+        ),
+        Effect.tap(() => Effect.sync(() => this.#watch(key))),
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.error("Could not save the Marion Code thread of a Builder run.", {
+              runId: run.runId,
+              error: failure.cause,
+            }),
+          ),
+        ),
+      );
+  }
+
+  #watch(key: string): void {
+    const entry = this.#threadIndex.get().threads[key];
+    if (this.#disposed || !entry || !this.#report) return;
+    const current = this.#watchers.get(key);
+    current?.close();
+    this.#watchers.delete(key);
+    this.#watchers.set(
+      key,
+      this.#threads.watch(entry.threadId, entry.reportedOrdinal, (foreign) => this.#foreignRunEnded(key, foreign)),
+    );
+    for (const [oldest, watcher] of this.#watchers) {
+      if (this.#watchers.size <= WATCHED_THREAD_LIMIT) break;
+      watcher.close();
+      this.#watchers.delete(oldest);
+    }
+  }
+
+  #foreignRunEnded(key: string, foreign: ForeignBuilderRun): void {
+    const entry = this.#threadIndex.get().threads[key];
+    const report = this.#report;
+    if (!entry?.origin || !report || entry.threadId !== foreign.threadId || foreign.ordinal <= entry.reportedOrdinal)
+      return;
+    const { origin } = entry;
+    const notice = sourceText("error.agent.coderThreadContinued");
+    const started = startWorkRun({
+      id: `${origin.card.id}-${foreign.ordinal}`,
+      kind: "coder",
+      provider: origin.card.provider,
+      model: foreign.model ?? origin.card.model,
+      effort: origin.card.effort,
+      title: origin.card.title,
+      folder: origin.card.folder,
+      step: { kind: "start", detail: notice },
+    });
+    const card = endWorkRun(
+      { ...started, marionCodeThreadId: entry.threadId },
+      { status: foreign.status, error: foreign.error },
+    );
+    const text = [notice, foreign.text, foreign.error ?? ""].filter((part) => part !== "").join("\n\n");
+    const recovery: CoderRecovery = {
+      threadId: origin.conversationThreadId,
+      turnId: origin.turnId,
+      card,
+      handoff: "",
+      completion: { card, text },
+    };
+    const work = report(entry.agentId, recovery).pipe(
+      Effect.andThen(
+        this.#threadIndex.update(({ threads }) => {
+          const saved = threads[key];
+          if (!saved || saved.threadId !== foreign.threadId) return { threads };
+          return {
+            threads: {
+              ...threads,
+              [key]: { ...saved, reportedOrdinal: Math.max(saved.reportedOrdinal, foreign.ordinal) },
+            },
+          };
+        }),
+      ),
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          logger.error("Could not report a run that the owner started in Marion Code.", {
+            threadId: foreign.threadId,
+            ordinal: foreign.ordinal,
+            error: toLogValue(failure.cause),
+          }),
+        ),
+      ),
+    );
+    Effect.runFork(work);
   }
 
   stop(agentId: string, runId?: string): number {
@@ -560,78 +832,11 @@ export class CoderRelay implements CoderHost {
   }
 
   dispose(): void {
+    this.#disposed = true;
     this.waiting.stop();
+    for (const watcher of this.#watchers.values()) watcher.close();
+    this.#watchers.clear();
     for (const run of this.#runs.values()) run.controller.abort();
     this.#runs.clear();
   }
-}
-
-export interface LiveCoderProgress {
-  onStdout: (chunk: string) => void;
-  stop: () => void;
-}
-
-export function liveCoderProgress(
-  run: Pick<CoderRunStart, "provider" | "model">,
-  progress: (usage: CoderRunUsage) => void,
-  now: () => number = Date.now,
-): LiveCoderProgress {
-  const meter = new CoderUsageMeter(run.provider, run.model);
-  const activity = new CoderActivityFeed(run.provider);
-  let partial = "";
-  let usageShownAt: number | null = null;
-  let shownAt: number | null = null;
-  let usagePending = false;
-  let activityPending = false;
-  let trailing: ReturnType<typeof setTimeout> | undefined;
-  let stopped = false;
-  const show = () => {
-    if (stopped) return;
-    if (usagePending && !meter.reading()) usagePending = false;
-    const at = now();
-    const usageDue = usagePending && (usageShownAt === null || at - usageShownAt >= LIVE_USAGE_INTERVAL_MS);
-    const activityWait = shownAt === null ? 0 : LIVE_ACTIVITY_INTERVAL_MS - (at - shownAt);
-    const activityDue = activityPending && activityWait <= 0;
-    if (activityPending && !activityDue && trailing === undefined)
-      trailing = setTimeout(() => {
-        trailing = undefined;
-        show();
-      }, activityWait);
-    if (!usageDue && !activityDue) return;
-    const reading = meter.reading();
-    if (usageDue && reading) {
-      usagePending = false;
-      usageShownAt = at;
-    }
-    activityPending = false;
-    shownAt = at;
-    const entries = activity.entries();
-    progress({
-      model: reading?.model ?? null,
-      context: reading?.context ?? null,
-      usage: reading?.usage ?? null,
-      ...(entries.length > 0 ? { activity: entries } : {}),
-    });
-  };
-  return {
-    onStdout: (chunk) => {
-      try {
-        const lines = (partial + chunk).split("\n");
-        partial = (lines.pop() ?? "").slice(-PARTIAL_LINE_LIMIT);
-        for (const line of lines)
-          for (const value of jsonLine(line)) {
-            usagePending = meter.feed(value) || usagePending;
-            activityPending = activity.feed(value) || activityPending;
-          }
-        show();
-      } catch (error) {
-        logger.warn("Could not read a Builder's output.", { error });
-      }
-    },
-    stop: () => {
-      stopped = true;
-      if (trailing !== undefined) clearTimeout(trailing);
-      trailing = undefined;
-    },
-  };
 }

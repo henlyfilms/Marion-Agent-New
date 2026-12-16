@@ -510,11 +510,11 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
           failedAnswers.length === 1 &&
           failedAnswers[0]?.text === FAILED_ANSWER &&
           failedAnswers[0]?.itemType !== ROUTINE_QUIET_ANSWER_ITEM_TYPE,
-        claudeAnsweredRequestIsQuiet:
+        claudeAnsweredRequestKeepsItsAnswer:
           claudeRequest.turns === 1 &&
           requestAnswers.length === 1 &&
           requestAnswers[0]?.text === REQUEST_ANSWER &&
-          requestAnswers[0]?.itemType === ROUTINE_QUIET_ANSWER_ITEM_TYPE,
+          requestAnswers[0]?.itemType !== ROUTINE_QUIET_ANSWER_ITEM_TYPE,
         claudeAnsweredRequestWithQuestionIsShown:
           claudeQuestion.turns === 1 &&
           questionAnswer !== undefined &&

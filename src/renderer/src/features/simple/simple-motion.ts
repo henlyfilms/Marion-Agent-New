@@ -124,7 +124,7 @@ function morphPill(pill: HTMLElement, before: PillSnapshot | null): void {
     ghost.animate(
       [
         { opacity: 1, transform: "none" },
-        { opacity: 0, transform: "translateY(-7px) scale(0.96)" },
+        { opacity: 0, transform: "translateY(-7px)" },
       ],
       { duration: PILL_GHOST_MS, easing: EXIT_EASING, fill: "forwards" },
     );
@@ -134,7 +134,7 @@ function morphPill(pill: HTMLElement, before: PillSnapshot | null): void {
     if (child.classList.contains(PILL_GHOST_CLASS) || !(child instanceof HTMLElement)) continue;
     child.animate(
       [
-        { opacity: 0, transform: "translateY(7px) scale(0.96)" },
+        { opacity: 0, transform: "translateY(7px)" },
         { opacity: 1, transform: "none" },
       ],
       { duration: 380, delay: 110, easing: SIMPLE_IOS_EASING, fill: "backwards" },

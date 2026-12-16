@@ -43,6 +43,10 @@ export function isHttpsUrl(value: unknown): value is string {
   }
 }
 
+export function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
 export function isOneOf<T extends string | number>(values: readonly T[], value: unknown): value is T {
   return values.some((candidate) => candidate === value);
 }

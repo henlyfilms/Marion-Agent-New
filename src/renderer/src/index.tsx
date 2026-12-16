@@ -1,3 +1,4 @@
+import { PHONE_REFRESH_DATA_EVENT } from "@marion/contracts/ipc";
 import { installPointerFocusGuard } from "@marion/ui/pointer-focus";
 import { render } from "@solidjs/web";
 import "katex/contrib/copy-tex";
@@ -30,13 +31,22 @@ syncLogoColor();
 startActionSounds();
 startRendererTiming();
 
-render(
-  () => (
-    <RemoteChatContentProvider value={createRemoteChatContent(window.marion.hostAdmin)}>
-      <WindowBackdropBubbles>
-        <App chatWindow={readChatWindowTarget(window.location.search)} />
-      </WindowBackdropBubbles>
-    </RemoteChatContentProvider>
-  ),
-  root,
-);
+const mountApp = () =>
+  render(
+    () => (
+      <RemoteChatContentProvider value={createRemoteChatContent(window.marion.hostAdmin)}>
+        <WindowBackdropBubbles>
+          <App chatWindow={readChatWindowTarget(window.location.search)} />
+        </WindowBackdropBubbles>
+      </RemoteChatContentProvider>
+    ),
+    root,
+  );
+
+let disposeApp = mountApp();
+if (document.documentElement.dataset.marionPhone !== undefined) {
+  window.addEventListener(PHONE_REFRESH_DATA_EVENT, () => {
+    disposeApp();
+    disposeApp = mountApp();
+  });
+}

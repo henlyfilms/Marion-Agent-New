@@ -16,6 +16,7 @@ import { type TextValue, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
 import { ActivityShine } from "./ActivityShine";
+import { StepsRingPill } from "./StepsRingPill";
 import { useDuration } from "./Subagents";
 import { shortModelLabel } from "./short-model-label";
 import { type TraceKeyboard, type TraceSpan, TraceWaterfallDialog } from "./TraceWaterfall";
@@ -328,7 +329,8 @@ export function AgentStepsDisclosure(props: {
   context?: ConversationWorkRunContext | null | undefined;
   usage?: ConversationWorkRunUsage | null | undefined;
   plan?: WorkRunPlanUsage | null | undefined;
-  reporter?: AgentProfile | undefined;
+  owner?: AgentProfile | undefined;
+  planSteps?: { done: number; total: number } | null | undefined;
   onOpenInMarionCode?: (() => void) | undefined;
 }) {
   const text = useText();
@@ -368,7 +370,7 @@ export function AgentStepsDisclosure(props: {
   };
   const runtime = () => props.facts?.runtime;
   const summary = () => stepsSummary(props.steps, text);
-  const role = () => (props.reporter ? { kind: "reporter" as const, agent: props.reporter } : undefined);
+  const role = () => (props.owner ? { kind: "agent" as const, agent: props.owner } : undefined);
   const subtitleText = () => {
     const current = runtime();
     if (!current) return "";
@@ -417,6 +419,7 @@ export function AgentStepsDisclosure(props: {
         onClick={activate}
       >
         <span class="agent-steps-summary">{summary()}</span>
+        <Show when={props.planSteps}>{(steps) => <StepsRingPill done={steps().done} total={steps().total} />}</Show>
         <Show when={props.facts}>
           {(facts) => (
             <span class="agent-steps-duration">
@@ -450,11 +453,16 @@ export function AgentStepsDisclosure(props: {
             subtitle={subtitleText()}
             subtitleText={subtitleText()}
             extra={
-              <Show when={(props.facts?.failed ?? 0) > 0}>
-                <Badge class="agent-steps-failed">
-                  {text.t("chat.steps.failed", { count: props.facts?.failed ?? 0 })}
-                </Badge>
-              </Show>
+              <>
+                <Show when={props.planSteps}>
+                  {(steps) => <StepsRingPill done={steps().done} total={steps().total} />}
+                </Show>
+                <Show when={(props.facts?.failed ?? 0) > 0}>
+                  <Badge class="agent-steps-failed">
+                    {text.t("chat.steps.failed", { count: props.facts?.failed ?? 0 })}
+                  </Badge>
+                </Show>
+              </>
             }
             meters={
               <WorkRunMeters

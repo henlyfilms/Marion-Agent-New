@@ -57,7 +57,6 @@ const RECEDE_MOVE = { duration: 460, easing: "cubic-bezier(0.23, 1, 0.32, 1)" };
 const RETURN_FADE = { duration: 220, easing: "cubic-bezier(0.33, 1, 0.68, 1)" };
 const RETURN_MOVE = { duration: 300, easing: "cubic-bezier(0.23, 1, 0.32, 1)" };
 const RECEDE_BLUR = 6;
-const RECEDE_SCALE = 0.9;
 const RECEDE_MAX_SHIFT = 60;
 const RECEDE_SHIFT_PER_PIXEL = 0.25;
 const RECEDE_MAX_DELAY = 40;
@@ -88,10 +87,7 @@ function tileKeyframes(shift: TileShift) {
       { opacity: 1, filter: "blur(0px)" },
       { opacity: 0, filter: `blur(${RECEDE_BLUR}px)` },
     ],
-    move: [
-      { scale: "1", translate: "0px 0px" },
-      { scale: `${RECEDE_SCALE}`, translate: `${shift.x}px ${shift.y}px` },
-    ],
+    move: [{ translate: "0px 0px" }, { translate: `${shift.x}px ${shift.y}px` }],
   };
 }
 

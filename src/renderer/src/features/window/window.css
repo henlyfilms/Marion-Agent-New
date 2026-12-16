@@ -246,10 +246,57 @@
 
   .app-window
     > .window-rail:not([hidden])
+    ~ .app-frame-edge[data-window-page-kind="agents"]
+    > .sidebar
+    > :not(.sidebar-topbar, .sidebar-tabs-root),
+  .app-window
+    > .window-rail:not([hidden])
+    ~ .app-frame-edge[data-window-page-kind="agents"]
+    > .sidebar
+    > .sidebar-tabs-root
+    > * {
+    transition: opacity var(--panel-resize-duration, var(--marion-duration-overlay)) var(--marion-ease-out);
+  }
+
+  .app-window
+    > .window-rail:not([hidden])
+    ~ .app-frame-edge[data-window-page-kind="agents"]:is(:not(.app-frame-sidebar-compact), .app-frame-sidebar-closed)
+    > .sidebar
+    > :not(.sidebar-topbar, .sidebar-tabs-root),
+  .app-window
+    > .window-rail:not([hidden])
+    ~ .app-frame-edge[data-window-page-kind="agents"]:is(:not(.app-frame-sidebar-compact), .app-frame-sidebar-closed)
+    > .sidebar
+    > .sidebar-tabs-root
+    > .sidebar-tab-panel {
+    min-width: var(--left-panel-open-width);
+  }
+
+  .app-window
+    > .window-rail:not([hidden])
+    ~ .app-frame-edge[data-window-page-kind="agents"]:is(:not(.app-frame-sidebar-compact), .app-frame-sidebar-closed)
+    > .sidebar
+    > .sidebar-tabs-root
+    > .sidebar-tabs {
+    min-width: calc(var(--left-panel-open-width) - 2 * var(--marion-space-1));
+  }
+
+  .app-window
+    > .window-rail:not([hidden])
     ~ .app-frame-edge[data-window-page-kind="agents"].app-frame-sidebar-closed
     > .sidebar
-    > :not(.sidebar-topbar) {
+    > :not(.sidebar-topbar, .sidebar-tabs-root),
+  .app-window
+    > .window-rail:not([hidden])
+    ~ .app-frame-edge[data-window-page-kind="agents"].app-frame-sidebar-closed
+    > .sidebar
+    > .sidebar-tabs-root
+    > * {
     visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity var(--marion-duration-pop-exit) var(--marion-ease-dismiss),
+      visibility 0s linear var(--marion-duration-pop-exit);
   }
 
   .app-window
@@ -573,6 +620,7 @@
   }
 
   .app-window > .app-frame-edge > .window-page > .schedule-pane {
+    --page-column: 100%;
     padding: 0;
     overflow: hidden;
   }
@@ -588,13 +636,13 @@
   }
 
   .app-window > .app-frame-edge > .window-page .routine-planner-toolbar {
-    padding: var(--marion-space-4) var(--marion-space-6) 0;
+    padding: var(--marion-space-4) var(--page-gutter, var(--marion-space-6)) 0;
   }
 
   .app-window > .app-frame-edge > .window-page .routine-planner-body {
     min-height: 0;
     overflow-y: auto;
-    padding: var(--marion-space-4) var(--marion-space-6) var(--marion-space-6);
+    padding: var(--marion-space-4) var(--page-gutter, var(--marion-space-6)) var(--marion-space-6);
   }
 
   .app-window > .app-frame-edge > .window-page .routine-planner-empty {
@@ -640,7 +688,11 @@
     border-end-end-radius: calc(var(--marion-radius-card) - 1px);
   }
 
-  .app-window > .window-rail:not([hidden]) ~ .app-frame-edge > .app-frame-panes .tasks-page-header {
+  .app-window
+    > .window-rail:not([hidden])
+    ~ .app-frame-edge
+    > .app-frame-panes
+    :is(.tasks-page-header, .conversation-panel > .conversation-header) {
     transition: margin-inline-start var(--panel-resize-duration, var(--marion-duration-overlay))
       cubic-bezier(0.32, 0.72, 0, 1);
   }
@@ -649,7 +701,7 @@
     > .window-rail:not([hidden])
     ~ .app-frame-edge.app-frame-sidebar-closed
     > .app-frame-panes
-    .tasks-page-header {
+    :is(.tasks-page-header, .conversation-panel > .conversation-header) {
     margin-inline-start: var(--top-row-tabs-start);
   }
 
@@ -657,7 +709,7 @@
     > .window-rail:not([hidden])
     ~ .app-frame-edge.app-frame-sidebar-compact:not(.app-frame-sidebar-closed)
     > .app-frame-panes
-    .tasks-page-header {
+    :is(.tasks-page-header, .conversation-panel > .conversation-header) {
     margin-inline-start: max(0px, calc(var(--top-row-tabs-start) - var(--left-panel-width)));
   }
 
@@ -734,8 +786,13 @@
     display: none;
   }
 
+  .app-window > .app-frame-edge[data-window-page-kind="titled"] > .window-page {
+    --page-gutter: var(--marion-space-8);
+    --page-column: 1120px;
+  }
+
   .app-window > .app-frame-edge[data-window-page-kind="titled"] > .window-page .page-header {
-    margin-inline-start: var(--top-row-tabs-start, var(--left-panel-width));
+    padding-inline: max(var(--page-gutter), calc((100% - var(--page-column, 100%)) / 2 + var(--page-gutter)));
   }
 
   .app-frame-edge[data-window-page-kind="titled"]
@@ -1099,6 +1156,12 @@
   background: var(--marion-bg-control-active);
 }
 
+@media (min-width: 721px) and (max-width: 1000px) {
+  .settings-page {
+    grid-template-columns: 208px minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 720px) {
   .settings-page {
     grid-template-columns: minmax(0, 1fr);
@@ -1233,6 +1296,11 @@
 @media (prefers-reduced-motion: reduce) {
   .quit-shortcut-backdrop {
     animation: none;
+  }
+
+  .app-window > .app-frame-edge > .sidebar > :not(.sidebar-topbar),
+  .app-window > .app-frame-edge > .sidebar > .sidebar-tabs-root > * {
+    transition: none;
   }
 
   :root:not([data-marion-window-glass])

@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger } from "@marion/logging";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { ReadBuffer, serializeMessage } from "@modelcontextprotocol/sdk/shared/stdio.js";
 import {
@@ -12,6 +13,7 @@ import {
   isJSONRPCRequest,
   isJSONRPCResultResponse,
   type JSONRPCErrorResponse,
+  type JSONRPCMessage,
   type JSONRPCRequest,
   type JSONRPCResultResponse,
   type RequestId,
@@ -21,6 +23,18 @@ import { cliSpawnTarget } from "./cli";
 import { boundedError, MCP_TOOL_CALL_TIMEOUT_MS, type McpToolArguments, type McpToolCallResult } from "./mcp-probe";
 import { type ProviderClientOperationError, providerCall, providerFailure } from "./provider-client-effects";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP } from "./provider-process-group";
+
+const logger = createMarionLogger("mcp-stdio-relay");
+
+interface RelayTransport {
+  send(message: JSONRPCMessage): Promise<void>;
+}
+
+function sendLogged(transport: RelayTransport, message: JSONRPCMessage): Promise<void> {
+  return transport.send(message).catch((error: unknown) => {
+    logger.warn("A relayed MCP message could not be sent to its client.", { error });
+  });
+}
 
 export interface StdioMcpLaunch {
   command: string;
@@ -111,7 +125,7 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
     }
     entry.output.transport = transport;
     handshake.reply = request.id;
-    if (handshake.answer) void transport.send({ ...handshake.answer, id: request.id }).catch(() => undefined);
+    if (handshake.answer) void sendLogged(transport, { ...handshake.answer, id: request.id });
     else entry.output.pending.add(request.id);
     return entry;
   };
@@ -282,11 +296,13 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ChildProcess
     if (!transport) return;
     const message = sourceText("error.backend.mcpServerStoppedDuringCall");
     const answers = ids.map((id) =>
-      transport.send({ jsonrpc: "2.0", id, error: { code: ErrorCode.InternalError, message } }).catch(() => undefined),
+      sendLogged(transport, { jsonrpc: "2.0", id, error: { code: ErrorCode.InternalError, message } }),
     );
     void Promise.all(answers)
       .then(() => transport.close())
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        logger.warn("An MCP client connection did not close after its server stopped.", { error });
+      });
   };
   child.stdout?.on("data", (chunk: Buffer) => {
     try {
@@ -299,7 +315,8 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ChildProcess
       let message: ReturnType<ReadBuffer["readMessage"]>;
       try {
         message = buffer.readMessage();
-      } catch {
+      } catch (error) {
+        logger.warn("An MCP server sent a line that is not a valid message. The relay skips it.", { error });
         continue;
       }
       if (!message) break;
@@ -314,14 +331,16 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ChildProcess
         if (handshake && !handshake.answer && message.id === handshake.request) {
           handshake.answer = message;
           output.pending.delete(handshake.reply);
-          void output.transport?.send({ ...message, id: handshake.reply }).catch(() => undefined);
+          if (output.transport) void sendLogged(output.transport, { ...message, id: handshake.reply });
           continue;
         }
       }
-      void output.transport?.send(message).catch(() => undefined);
+      if (output.transport) void sendLogged(output.transport, message);
     }
   });
-  child.stdin?.on("error", () => undefined);
+  child.stdin?.on("error", (error) => {
+    logger.warn("An MCP server stopped reading its input.", { error });
+  });
   child.once("error", end);
   child.once("exit", () => {
     const stdout = child.stdout;

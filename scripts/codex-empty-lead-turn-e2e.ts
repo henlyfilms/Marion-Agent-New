@@ -308,6 +308,7 @@ async function createAgent(name: string) {
   await waitFor(`${name}'s first turn`, () =>
     agents.listQueue(agent.id).deliveries.every((delivery) => ended(delivery.status)),
   );
+  await runCauseEffect(agents.updateAgent({ agentId: agent.id, failoverPolicy: "inherit" }));
   return agent;
 }
 

@@ -1,7 +1,7 @@
 import type { DynamicIslandNotchSize } from "@marion/contracts/ipc";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, createUniqueId, onCleanup, onSettled, Show, untrack } from "solid-js";
-import { computedBlur, computedScale, type Spring, springKeyframes } from "./spring-motion";
+import { computedBlur, computedShift, type Spring, springKeyframes } from "./spring-motion";
 import { useText } from "./text";
 import { cx, mix, prefersReducedMotion } from "./utils";
 
@@ -1015,7 +1015,7 @@ function createSpringContentTransition(options: SpringContentTransitionOptions):
       const isNewContent = knownContent !== content;
       const style = getComputedStyle(content);
       const startOpacity = isNewContent && entering ? 0 : Number.parseFloat(style.opacity);
-      const startScale = isNewContent && entering ? 0.965 : computedScale(style.transform);
+      const startShift = isNewContent && entering ? 4 : computedShift(style.transform);
       const expandedTargets = islandMotionTargets(content);
       const compactTargets = islandMotionTargets(options.root()?.querySelector(".dynamic-island-toggle") ?? undefined);
       const currentBlurs = captureIslandBlurs([...expandedTargets, ...compactTargets]);
@@ -1047,7 +1047,7 @@ function createSpringContentTransition(options: SpringContentTransitionOptions):
       } else {
         current.push(
           entering
-            ? animate(springContentEntranceKeyframes(startOpacity, startScale), {
+            ? animate(springContentEntranceKeyframes(startOpacity, startShift), {
                 duration: CONTENT_SPRING.response * 1_000,
                 delay: isNewContent ? CONTENT_ENTER_DELAY : 0,
                 easing: "linear",
@@ -1055,9 +1055,9 @@ function createSpringContentTransition(options: SpringContentTransitionOptions):
               })
             : animate(
                 [
-                  { opacity: startOpacity, transform: `translateY(0px) scale(${startScale})`, offset: 0 },
-                  { opacity: 0, transform: "translateY(-6px) scale(0.94)", offset: CONTENT_EXIT_FADE_OFFSET },
-                  { opacity: 0, transform: "translateY(-12px) scale(0.86)", offset: 1 },
+                  { opacity: startOpacity, transform: `translateY(${startShift}px)`, offset: 0 },
+                  { opacity: 0, transform: "translateY(-6px)", offset: CONTENT_EXIT_FADE_OFFSET },
+                  { opacity: 0, transform: "translateY(-12px)", offset: 1 },
                 ],
                 {
                   duration: CONTENT_EXIT_DURATION,
@@ -1117,12 +1117,12 @@ function createSpringContentTransition(options: SpringContentTransitionOptions):
   });
 }
 
-function springContentEntranceKeyframes(startOpacity: number, startScale: number): Keyframe[] {
+function springContentEntranceKeyframes(startOpacity: number, startShift: number): Keyframe[] {
   return springKeyframes(
     CONTENT_SPRING,
     (progress) => ({
       opacity: Math.min(1, mix(startOpacity, 1, progress)),
-      transform: `scale(${mix(startScale, 1, progress)})`,
+      transform: `translateY(${mix(startShift, 0, progress)}px)`,
     }),
     20,
   );

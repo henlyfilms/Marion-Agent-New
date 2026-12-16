@@ -42,6 +42,21 @@ const revision = {
   rolledBackAt: null,
 };
 
+const regression = {
+  proposalId: "p2",
+  scope: "agent:pip",
+  target: "lesson",
+  operation: "add",
+  beforeText: null,
+  afterText: "Lesson: run the slow suite first.",
+  beforeTurns: 8,
+  beforeFailures: 1,
+  afterTurns: 8,
+  afterFailures: 5,
+  reverted: true,
+  checkedAt: "2026-11-29T12:00:00.000Z",
+};
+
 const overview = {
   settings: {
     enabled: true,
@@ -52,6 +67,17 @@ const overview = {
   },
   pending: [proposal],
   history: [revision],
+  instructionSplits: [
+    {
+      agentId: "quokka",
+      splitAt: "2026-11-29T10:00:00.000Z",
+      files: ["SOUL.md", "MEMORY.md"],
+      restoredAt: null,
+      keptEdited: [],
+      editedCopy: null,
+    },
+  ],
+  regressions: [regression],
   pendingCount: 1,
 };
 
@@ -73,6 +99,18 @@ describe("learning decoders", () => {
     expect(() => decodeLearningOverview({ ...overview, pending: [{ ...proposal, confidence: 101 }] })).toThrow();
     expect(() => decodeLearningOverview({ ...overview, history: [{ ...revision, entityKind: "file" }] })).toThrow();
     expect(() => decodeLearningOverview({ ...overview, pendingCount: -1 })).toThrow();
+    expect(() => decodeLearningOverview({ ...overview, regressions: [{ ...regression, reverted: "yes" }] })).toThrow();
+    expect(() =>
+      decodeLearningOverview({ ...overview, regressions: [{ ...regression, afterFailures: -2 }] }),
+    ).toThrow();
+    expect(() => decodeLearningOverview({ ...overview, regressions: undefined })).toThrow();
+    expect(() => decodeLearningOverview({ ...overview, instructionSplits: undefined })).toThrow();
+    expect(() =>
+      decodeLearningOverview({
+        ...overview,
+        instructionSplits: [{ ...overview.instructionSplits[0], files: ["AGENTS.md"] }],
+      }),
+    ).toThrow();
     expect(() => decodeLearningResult({ ok: false, reason: "nope" })).toThrow();
     expect(() => decodeLearnFromChatResult("later")).toThrow();
     expect(() => decodeLearningSettings({ enabled: "yes", consolidation: false, agentsOff: [] })).toThrow();

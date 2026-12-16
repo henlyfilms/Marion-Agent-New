@@ -3,21 +3,21 @@ import { Schema } from "effect";
 const Instant = Schema.String.check(Schema.isMaxLength(64));
 const NullableText = Schema.NullOr(Schema.String);
 
-export const MarionExportMemory = Schema.Struct({
+const MarionExportMemory = Schema.Struct({
   id: Schema.NonEmptyString,
   source: Schema.String,
   createdAt: Instant,
   text: Schema.String,
 });
-export type MarionExportMemory = typeof MarionExportMemory.Type;
+type MarionExportMemory = typeof MarionExportMemory.Type;
 
-export const MarionExportUniversalMemory = Schema.Struct({
+const MarionExportUniversalMemory = Schema.Struct({
   id: Schema.NonEmptyString,
   createdAt: Instant,
   updatedAt: Instant,
   text: Schema.String,
 });
-export type MarionExportUniversalMemory = typeof MarionExportUniversalMemory.Type;
+type MarionExportUniversalMemory = typeof MarionExportUniversalMemory.Type;
 
 export const MarionExportSkill = Schema.Struct({
   id: Schema.NonEmptyString,
@@ -82,12 +82,12 @@ export const MarionExportBot = Schema.Struct({
 });
 export type MarionExportBot = typeof MarionExportBot.Type;
 
-export const MarionProviderDefault = Schema.Struct({
+const MarionProviderDefault = Schema.Struct({
   provider: Schema.String,
   model: NullableText,
   effort: NullableText,
 });
-export type MarionProviderDefault = typeof MarionProviderDefault.Type;
+type MarionProviderDefault = typeof MarionProviderDefault.Type;
 
 export const MarionBotsExport = Schema.Struct({
   exportedAt: Schema.NullOr(Instant),

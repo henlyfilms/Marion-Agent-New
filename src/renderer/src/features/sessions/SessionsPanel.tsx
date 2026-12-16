@@ -21,7 +21,9 @@ const REFRESH_MS = 8_000;
 const WORK_RUN_PROVIDER: Partial<Record<AgentProviderId, ConversationWorkRunProvider>> = {
   claude: "claude",
   codex: "codex",
-  antigravity: "gemini",
+  antigravity: "antigravity",
+  opencode: "opencode",
+  ollama: "ollama",
 };
 
 interface SessionsPanelProps {

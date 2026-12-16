@@ -55,21 +55,22 @@
   animation: global-search-in var(--marion-duration-normal) var(--marion-ease-out);
 }
 
+.global-search-dialog[data-closed],
 .global-search-dialog[data-closing] {
-  animation: global-search-out var(--marion-duration-fast) var(--marion-ease-out) both;
+  animation: global-search-out var(--marion-duration-pop-exit) var(--marion-ease-dismiss) both;
 }
 
 @keyframes global-search-in {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(-4px) scale(0.98);
+    transform: translateX(-50%) translateY(-4px);
   }
 }
 
 @keyframes global-search-out {
   to {
     opacity: 0;
-    transform: translateX(-50%) scale(0.98);
+    transform: translateX(-50%) translateY(-4px);
   }
 }
 
@@ -470,6 +471,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .global-search-dialog,
+  .global-search-dialog:is([data-closed], [data-closing]),
   .global-search-empty {
     animation: none;
   }
@@ -740,7 +742,7 @@ textarea {
 @keyframes sidebar-server-mark-in {
   from {
     opacity: 0;
-    scale: 0.6;
+    translate: 0 4px;
     filter: blur(2px);
   }
 }
@@ -858,7 +860,7 @@ textarea {
 }
 
 .sidebar-icon-button:active {
-  transform: scale(0.96);
+  opacity: var(--marion-press-opacity);
 }
 
 .sidebar-icon-button:focus-visible {
@@ -896,7 +898,7 @@ textarea {
 }
 
 .header-panel-toggle:active {
-  transform: scale(0.92);
+  opacity: var(--marion-press-opacity);
   transition-duration: var(--marion-duration-fast);
 }
 
@@ -1025,7 +1027,7 @@ textarea {
   color: var(--marion-text-muted);
   opacity: 0;
   pointer-events: none;
-  transform: translateX(6px) scale(0.96);
+  transform: translateX(6px);
   cursor: pointer;
   transition:
     background-color var(--marion-duration-hover) ease,
@@ -1040,7 +1042,7 @@ textarea {
 }
 
 .sidebar-compact-search:active {
-  transform: scale(0.96);
+  opacity: var(--marion-press-opacity);
 }
 
 .search-field {
@@ -1265,7 +1267,7 @@ textarea {
 }
 
 .sidebar-section-toggle:active {
-  scale: 0.96;
+  opacity: var(--marion-press-opacity);
 }
 
 .sidebar-section-name {
@@ -1786,7 +1788,7 @@ textarea {
 }
 
 .sidebar-pinned-row:active {
-  transform: scale(0.96);
+  opacity: var(--marion-press-opacity);
 }
 
 .agent-row.sidebar-pinned-row .sidebar-pinned-avatar {
@@ -1944,7 +1946,7 @@ textarea {
 }
 
 .agent-row:active {
-  transform: scale(0.99);
+  opacity: var(--marion-press-opacity);
 }
 
 .agent-row-active {
@@ -2125,7 +2127,7 @@ textarea {
 @keyframes sidebar-reply-in {
   from {
     opacity: 0;
-    transform: scale(0.55);
+    transform: translateY(4px);
   }
 }
 
@@ -2142,7 +2144,7 @@ textarea {
 @keyframes agent-context-in {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(-3px);
+    transform: translateY(-3px);
   }
 }
 
@@ -2461,7 +2463,7 @@ textarea {
   padding: var(--marion-space-2);
   gap: var(--marion-space-2);
   opacity: 1;
-  transform: translateY(0) scale(1);
+  transform: translateY(0);
   transform-origin: var(--kb-popover-content-transform-origin);
   transition:
     opacity var(--marion-duration-fast) ease,
@@ -2469,7 +2471,7 @@ textarea {
 
   @starting-style {
     opacity: 0;
-    transform: translateY(4px) scale(0.98);
+    transform: translateY(4px);
   }
 }
 
@@ -2722,7 +2724,7 @@ textarea {
 .sidebar-compact :is(.sidebar-new-button, .sidebar-filter-button) {
   opacity: 0;
   pointer-events: none;
-  transform: translateX(6px) scale(0.92);
+  transform: translateX(6px);
 }
 
 .sidebar-compact .sidebar-toggle-button {
@@ -2730,7 +2732,8 @@ textarea {
 }
 
 .sidebar-compact .sidebar-toggle-button:active {
-  transform: translateX(13px) scale(0.96);
+  transform: translateX(13px);
+  opacity: var(--marion-press-opacity);
 }
 
 .sidebar-compact .sidebar-search-wrap {
@@ -2746,7 +2749,7 @@ textarea {
 .sidebar-compact .sidebar-compact-search {
   opacity: 1;
   pointer-events: auto;
-  transform: translateX(0) scale(1);
+  transform: translateX(0);
   transition-delay: 55ms;
 }
 
@@ -2809,7 +2812,7 @@ textarea {
 }
 
 .sidebar-compact :is(.sidebar-new-button, .sidebar-filter-button):dir(rtl) {
-  transform: translateX(-6px) scale(0.92);
+  transform: translateX(-6px);
 }
 
 .sidebar-compact .sidebar-toggle-button:dir(rtl) {
@@ -2817,7 +2820,8 @@ textarea {
 }
 
 .sidebar-compact .sidebar-toggle-button:dir(rtl):active {
-  transform: translateX(-13px) scale(0.96);
+  transform: translateX(-13px);
+  opacity: var(--marion-press-opacity);
 }
 
 .sidebar-compact .search-field:dir(rtl) {
@@ -2915,7 +2919,7 @@ textarea {
 .composer-button:active,
 .voice-button:active,
 .settings-panel-nav-button:active {
-  transform: scale(0.97);
+  opacity: var(--marion-press-opacity);
 }
 
 .agent-row:hover {

@@ -13,6 +13,7 @@ import {
 } from "./ipc-conversation-subagents";
 import { type ConversationTurnTrace, isConversationTurnTrace } from "./ipc-conversation-trace";
 import { type ConversationWorkRun, isConversationWorkRun } from "./ipc-conversation-work-run";
+import { isMissionMessageMark, type MissionMessageMark } from "./ipc-missions";
 import { QUEUE_DELIVERY_STATUSES, type QueueDelivery } from "./ipc-queue";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 import { type ConversationSkillSuggestion, isConversationSkillSuggestion } from "./skill-suggestion-events";
@@ -292,6 +293,7 @@ export interface ConversationMessage {
         scheduledFor: string;
       }
     | undefined;
+  mission?: MissionMessageMark | undefined;
   questionPrompt?: ConversationQuestionPrompt | undefined;
   plan?: ConversationPlan | undefined;
   subagents?: ConversationSubagent[] | undefined;
@@ -341,6 +343,7 @@ export function isConversationMessage(value: unknown): value is ConversationMess
         isIdentifier(value.routine.runId) &&
         isBoundedString(value.routine.name, INPUT_LIMITS.routineName) &&
         isBoundedString(value.routine.scheduledFor, 160))) &&
+    (value.mission === undefined || isMissionMessageMark(value.mission)) &&
     (value.imageGeneration === undefined || isImageGenerationInfo(value.imageGeneration)) &&
     (value.videoGeneration === undefined || isVideoGenerationInfo(value.videoGeneration)) &&
     (value.questionPrompt === undefined || isConversationQuestionPrompt(value.questionPrompt)) &&

@@ -2,7 +2,6 @@ import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.agent", {
   "error.agent.coderWakeTitle": "Builder request paused",
-  "error.agent.coderRunStopped": "The Builder run was stopped.",
   "error.agent.coderRunStoppedBeforeStart": "The Builder run was stopped before it started.",
   "error.agent.coderWakeStopped":
     "The Builder wake ended before launch. Ask your agent to resume request {requestId} if you still want this work.",
@@ -10,6 +9,23 @@ export const messages = defineMessages("error.agent", {
     "The Builder provider is unavailable. Check its connection and ask your agent to resume request {requestId}.",
   "error.agent.coderRestarted":
     "Marion Agent restarted before the Builder confirmed its result. Check for a running process and reconcile its changes before continuing.",
+  "error.agent.coderProviderMissing":
+    "{label} cannot run: the {command} command is not installed. Install it in Settings > Providers, then ask again.",
+  "error.agent.coderOllamaNeedsOpenCode":
+    "Ollama Builders run through OpenCode, and the opencode command is not installed. Install OpenCode in Settings > Providers, then ask again.",
+  "error.agent.coderOllamaUnreachable":
+    "Ollama Builders need the Ollama server, and it does not answer at {address}. Start Ollama, then ask again.",
+  "error.agent.coderEngineOff":
+    "{label} Builders use {engine}, and {engine} is off in Marion Agent. Turn on {engine} in Settings > Providers first.",
+  "error.agent.coderStalled":
+    "The Builder run made no progress for {minutes} minutes. Marion Agent stopped it and freed the folder. Open the thread in Marion Code to see where it stopped.",
+  "error.agent.coderSettleFailed":
+    "The Builder run ended, but Marion Agent could not record its result. Open the thread in Marion Code to read the answer.",
+  "error.agent.coderMarionCodeUnavailable": "Marion Code did not start, so the Builder cannot run. {detail}",
+  "error.agent.coderWorktreeNeedsGit":
+    "A separate copy needs a git repository with one commit or more. {folder} is not one.",
+  "error.agent.coderThreadContinued":
+    "The owner continued this Builder thread in Marion Code. This is the result of that run.",
   "error.agent.historyUnavailable":
     "History is unavailable for this request. Read recent history again, or use channel_history for channel work.",
   "error.agent.historyArgumentsInvalid":
@@ -101,8 +117,6 @@ export const messages = defineMessages("error.agent", {
   "error.agent.changedWhileDuplicating": "The agent changed while it was being duplicated. Try again.",
   "error.agent.duplicatedAgentGone": "The duplicated agent no longer exists.",
   "error.agent.stateCorrupt": "Agent state is corrupt or from a newer Marion Agent version; refusing to overwrite it.",
-  "error.agent.oldRoleField":
-    "Stored agent profiles use the old role field; update the data before starting Marion Agent.",
   "error.agent.duplicateIds": "Agent state contains duplicate agent ids; refusing to overwrite it.",
   "error.agent.copyNameFailed": "Marion Agent could not create a unique agent copy name.",
   "error.agent.endpointRemoved": "The endpoint this agent used was removed. Choose another model for it.",

@@ -325,7 +325,8 @@ export function ConversationThread() {
             onStopWorkRun={props.onStopBuilderRun}
             onOpenInMarionCode={
               marionCode
-                ? (folder) => marionCode.openMarionCode(folder ?? current().agent.workspacePath ?? null)
+                ? (folder, threadId) =>
+                    marionCode.openMarionCode(folder ?? current().agent.workspacePath ?? null, threadId)
                 : undefined
             }
             activeSteps={turnSteps.activeSteps()}

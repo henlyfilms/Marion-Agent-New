@@ -632,6 +632,10 @@ export function antigravityTakesStateFolders(version: string): boolean {
   return isMinimumVersion(version, [1, 5, 3]);
 }
 
+export function antigravityAcpSkipsPermissions(version: string): boolean {
+  return isMinimumVersion(version, [1, 5, 30]);
+}
+
 function isMinimumVersion(version: string, minimum: readonly number[]): boolean {
   const parts = version.split(".").map(Number);
   for (const [index, required] of minimum.entries()) {
@@ -931,7 +935,7 @@ const collectCandidates = Effect.fn("Cli.collectCandidates")(function* (
   const override = configuredPath?.trim();
   if (override) return [override];
   const command = cliCommandName(provider);
-  for (const folder of yield* loginSearchPath()) {
+  for (const folder of (yield* cachedLoginFolders()).own) {
     if (isAbsolute(folder)) candidates.push(join(folder, command));
   }
   candidates.push(...posixFallbackPaths(provider));
@@ -958,9 +962,22 @@ function loginShellCommand(
 const LOGIN_SHELL_TIMEOUT_MS = 5_000;
 const LOGIN_SHELL_MAX_OUTPUT_BYTES = 64 * 1024;
 
+export interface LoginShell {
+  readonly command: string;
+  readonly args: readonly string[];
+}
+
+class LoginShellTimeoutError extends Error {
+  constructor(readonly timeoutMs: number) {
+    super(`The login shell did not finish in ${timeoutMs / 1000} seconds.`);
+    this.name = "LoginShellTimeoutError";
+  }
+}
+
 export function runInLoginShell(
   script: string,
-  shell = loginShellCommand(),
+  shell: LoginShell = loginShellCommand(),
+  timeoutMs = LOGIN_SHELL_TIMEOUT_MS,
 ): Effect.Effect<string, ProviderClientOperationError> {
   return Effect.callback<string, ProviderClientOperationError>((resume) => {
     const resolve = (value: string) => resume(Effect.succeed(value));
@@ -982,10 +999,7 @@ export function runInLoginShell(
         if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
       } catch {}
     };
-    const timer = setTimeout(
-      () => stop(new Error(`The login shell did not finish in ${LOGIN_SHELL_TIMEOUT_MS / 1000} seconds.`)),
-      LOGIN_SHELL_TIMEOUT_MS,
-    );
+    const timer = setTimeout(() => stop(new LoginShellTimeoutError(timeoutMs)), timeoutMs);
     child.stdout.on("data", (chunk: Buffer) => {
       size += chunk.length;
       if (size > LOGIN_SHELL_MAX_OUTPUT_BYTES) stop(new Error("The login shell printed too much output."));
@@ -1013,24 +1027,73 @@ export function runInLoginShell(
 
 const LOGIN_PATH_TTL_MS = 60_000;
 
-let loginPath: { value: Deferred.Deferred<readonly string[]>; readAt: number } | null = null;
+export function toolPathFloor(userHome = homedir(), platform: NodeJS.Platform = process.platform): string[] {
+  if (platform === "win32") return [];
+  return ["/opt/homebrew/bin", posix.join(userHome, ".local", "bin"), "/usr/local/bin"];
+}
 
-export const loginSearchPath = Effect.fn("Cli.loginSearchPath")(function* () {
-  if (loginPath && Date.now() - loginPath.readAt < LOGIN_PATH_TTL_MS) return yield* Deferred.await(loginPath.value);
-  const value = Deferred.makeUnsafe<readonly string[]>();
-  loginPath = { value, readAt: Date.now() };
-  const exit = yield* Effect.exit(
-    runInLoginShell('printf %s "$PATH"').pipe(
-      Effect.catch(() => Effect.succeed("")),
-      Effect.map((stdout) => stdout.split(/\r?\n/u).pop()?.trim() ?? ""),
-      Effect.map((shellPath) => [
-        ...new Set([...shellPath.split(delimiter), ...(process.env.PATH ?? "").split(delimiter)].filter(Boolean)),
-      ]),
+interface LoginFolders {
+  readonly own: string[];
+  readonly withFloor: string[];
+}
+
+function loginFolders(shellPath: string, processPath: string, floor: readonly string[]): LoginFolders {
+  const own = [...new Set([...shellPath.split(delimiter), ...processPath.split(delimiter)].filter(Boolean))];
+  return { own, withFloor: [...new Set([...own, ...floor])] };
+}
+
+export interface LoginSearchPathOptions {
+  readonly shell?: LoginShell;
+  readonly timeoutMs?: number;
+  readonly processPath?: string;
+  readonly floor?: readonly string[];
+}
+
+const readLoginFolders = Effect.fn("Cli.readLoginFolders")(function* (options: LoginSearchPathOptions = {}) {
+  const shell = options.shell ?? loginShellCommand();
+  const shellPath = yield* runInLoginShell('printf %s "$PATH"', shell, options.timeoutMs).pipe(
+    Effect.map((stdout) => stdout.split(/\r?\n/u).pop()?.trim() ?? ""),
+    Effect.catch((failure) =>
+      Effect.sync(() => {
+        const timedOut = failure.cause instanceof LoginShellTimeoutError;
+        logger.warn(
+          timedOut
+            ? "The login shell did not give its PATH in time. Marion Agent uses the fixed tool folders."
+            : "The login shell did not give its PATH. Marion Agent uses the fixed tool folders.",
+          {
+            shell: basename(shell.command),
+            timedOut,
+            ...(failure.cause instanceof LoginShellTimeoutError ? { timeoutMs: failure.cause.timeoutMs } : {}),
+            reason: failure.cause instanceof Error ? failure.cause.message : String(failure.cause),
+          },
+        );
+        return "";
+      }),
     ),
   );
+  return loginFolders(shellPath, options.processPath ?? process.env.PATH ?? "", options.floor ?? toolPathFloor());
+});
+
+export const readLoginSearchPath = Effect.fn("Cli.readLoginSearchPath")(function* (
+  options: LoginSearchPathOptions = {},
+) {
+  return (yield* readLoginFolders(options)).withFloor;
+});
+
+let loginPath: { value: Deferred.Deferred<LoginFolders>; readAt: number } | null = null;
+
+const cachedLoginFolders = Effect.fn("Cli.cachedLoginFolders")(function* () {
+  if (loginPath && Date.now() - loginPath.readAt < LOGIN_PATH_TTL_MS) return yield* Deferred.await(loginPath.value);
+  const value = Deferred.makeUnsafe<LoginFolders>();
+  loginPath = { value, readAt: Date.now() };
+  const exit = yield* Effect.exit(readLoginFolders());
   yield* Deferred.done(value, exit);
   return yield* exit;
 }, Effect.uninterruptible);
+
+export const loginSearchPath = Effect.fn("Cli.loginSearchPath")(function* () {
+  return (yield* cachedLoginFolders()).withFloor;
+});
 
 export const agentLaunchPath = Effect.fn("Cli.agentLaunchPath")(function* () {
   const folders = (yield* loginSearchPath()).filter((folder) => isAbsolute(folder));

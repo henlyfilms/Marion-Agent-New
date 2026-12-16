@@ -25,8 +25,19 @@
   -webkit-app-region: no-drag;
 }
 
+.ui-dialog-content.hands-off[data-closed],
+.ui-dialog-overlay.hands-off-overlay[data-closed] {
+  animation: hands-off-out var(--marion-duration-normal) var(--marion-ease-dismiss) forwards;
+}
+
 @keyframes hands-off-in {
   from {
+    opacity: 0;
+  }
+}
+
+@keyframes hands-off-out {
+  to {
     opacity: 0;
   }
 }
@@ -285,7 +296,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ui-dialog-content.hands-off {
+  .ui-dialog-content.hands-off,
+  .ui-dialog-content.hands-off[data-closed],
+  .ui-dialog-overlay.hands-off-overlay[data-closed] {
     animation: none;
   }
 }

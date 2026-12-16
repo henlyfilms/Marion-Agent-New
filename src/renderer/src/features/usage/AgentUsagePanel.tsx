@@ -3,6 +3,7 @@ import {
   type ClientAgentSummary,
   type HostAnalytics,
   type HostAnalyticsInput,
+  modelLabelOrId,
   WORKFLOWS_USAGE_ID,
 } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
@@ -34,6 +35,7 @@ import { useText } from "@marion/ui/text";
 import { errorReference } from "@marion/user-errors";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createStore, onSettled, Show } from "solid-js";
+import { useAgents } from "../agents/agents-context";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import { createBackgroundRefresh } from "./background-refresh";
 import { type UsagePort, usagePort } from "./usage-port";
@@ -176,6 +178,9 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
       provider: agent?.provider ?? "",
     };
   };
+  const { modelOptions } = useAgents();
+  const modelName = (provider: string, model: string) =>
+    modelLabelOrId(model, modelOptions().find((option) => option.provider === provider && option.id === model)?.name);
   let reportBody: HTMLDivElement | undefined;
   const headerFrame = createPageHeaderFrame();
   return (
@@ -300,6 +305,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
                 result={result()}
                 metric={state.metric}
                 agentLabel={agentLabel}
+                modelName={modelName}
                 onReady={() => {
                   if (reportBody) reportBody.scrollTop = 0;
                 }}

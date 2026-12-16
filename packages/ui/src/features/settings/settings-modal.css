@@ -244,6 +244,19 @@
   gap: var(--marion-space-4);
 }
 
+.settings-modal-card > .settings-modal-row.ui-item {
+  flex-wrap: wrap;
+  row-gap: var(--marion-space-2);
+}
+
+.settings-modal-card > .settings-modal-row.ui-item > .ui-item-content {
+  flex: 1 1 18rem;
+}
+
+.settings-modal-card > .settings-modal-row.ui-item > .ui-item-actions {
+  margin-inline-start: auto;
+}
+
 .settings-modal :where(.ui-item-title, .ui-switch-label) {
   font-size: var(--marion-text-lg);
   line-height: var(--marion-leading-lg);
@@ -270,11 +283,6 @@
   line-height: var(--marion-leading-lg);
 }
 
-.settings-modal :where(.ui-button-variant-default) {
-  background: var(--marion-accent);
-  color: var(--marion-text-on-accent);
-}
-
 .settings-modal :where(.ui-button-variant-outline, .ui-button-variant-secondary) {
   background: var(--marion-bg-surface-raised);
 }
@@ -293,10 +301,6 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .settings-modal :where(.ui-button-variant-default):hover:not(:disabled):not([data-disabled]) {
-    background: var(--marion-accent-hover);
-  }
-
   .settings-modal :where(.ui-button-variant-destructive):hover:not(:disabled):not([data-disabled]) {
     background: var(--marion-danger-hover);
     color: var(--marion-text-on-accent);
@@ -415,20 +419,6 @@
   margin-inline-end: 0;
 }
 
-.settings-modal .ui-button-variant-default.provider-picker-install:not(.provider-picker-connect) {
-  background: var(--marion-surface-light);
-  color: var(--marion-text-on-light);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .settings-modal
-    .ui-button-variant-default.provider-picker-install:not(.provider-picker-connect):hover:not(:disabled):not(
-      [data-disabled]
-    ) {
-    background: color-mix(in srgb, var(--marion-surface-light) 82%, transparent);
-  }
-}
-
 .provider-picker-embedded .provider-picker-option:hover:not(.provider-picker-option-unavailable),
 .provider-picker-embedded .provider-picker-option:focus-within,
 .provider-picker-embedded .provider-picker-option-selected {
@@ -461,7 +451,9 @@
 }
 
 :is(.app-settings-modal-shell, .server-settings-modal-shell) .settings-modal-select {
-  width: 168px;
+  width: max-content;
+  min-width: 168px;
+  max-width: 280px;
 }
 
 .settings-backdrop-control {
@@ -471,7 +463,7 @@
 }
 
 :is(.app-settings-modal-shell, .server-settings-modal-shell) .settings-modal-link-select {
-  width: 220px;
+  min-width: 220px;
 }
 
 .ui-select-item-label:has(> .settings-font-option) {
@@ -661,12 +653,12 @@
 @keyframes settings-modal-in {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.965);
+    transform: translateY(10px);
   }
 
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
@@ -761,6 +753,10 @@
     flex-direction: column;
   }
 
+  .app-settings-modal-shell .settings-modal-card > .settings-modal-row.ui-item > .ui-item-content {
+    flex: 0 0 auto;
+  }
+
   .app-settings-modal-shell .settings-modal-row .ui-item-actions,
   .app-settings-modal-shell .settings-modal-select {
     width: 100%;
@@ -851,4 +847,53 @@
 .settings-modal-page :where(.ui-button, .ui-input, .ui-textarea, .ui-native-select) {
   font-size: var(--marion-text-md);
   line-height: var(--marion-leading-md);
+}
+
+.mac-health-row.settings-modal-row {
+  align-items: flex-start;
+}
+
+.mac-health-details,
+.mac-health-apps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--marion-space-1-5);
+  margin: var(--marion-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mac-health-details {
+  flex-flow: row wrap;
+  gap: var(--marion-space-2) var(--marion-space-4);
+}
+
+.mac-health-detail,
+.mac-health-app {
+  display: flex;
+  align-items: center;
+  gap: var(--marion-space-2);
+  min-width: 0;
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
+  color: var(--marion-text-secondary);
+}
+
+.mac-health-app-name {
+  flex: 0 0 9.5rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--marion-text-primary);
+}
+
+.mac-health-app-reason {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--marion-text-muted);
+}
+
+.mac-health-error {
+  color: var(--marion-danger-text);
 }

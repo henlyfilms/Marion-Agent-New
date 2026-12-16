@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { matchesToggleShortcut, type ToggleShortcut } from "./marionAgentHostBridge";
+import {
+  isAllowedMarionAgentHostOrigin,
+  matchesToggleShortcut,
+  parseMarionAgentHostMessage,
+  parseMarionAgentStartupOpenRequest,
+  resolveMarionAgentHostOrigin,
+  type ToggleShortcut,
+} from "./marionAgentHostBridge";
 
 function keyEvent(init: Partial<KeyboardEvent> & { key: string; code: string }): KeyboardEvent {
   return {
@@ -78,5 +85,149 @@ describe("matchesToggleShortcut", () => {
         commandShiftM,
       ),
     ).toBe(true);
+  });
+});
+
+describe("parseMarionAgentHostMessage", () => {
+  it("accepts a deep link to one thread and trims its fields", () => {
+    expect(
+      parseMarionAgentHostMessage({
+        type: "marion-code:open-thread",
+        workspaceRoot: " /work/app ",
+        threadId: " thread-1 ",
+      }),
+    ).toEqual({
+      type: "marion-code:open-thread",
+      workspaceRoot: "/work/app",
+      threadId: "thread-1",
+    });
+  });
+
+  it("refuses a deep link with a missing, empty or oversized field", () => {
+    const base = { type: "marion-code:open-thread", workspaceRoot: "/work/app", threadId: "t" };
+    expect(parseMarionAgentHostMessage({ ...base, threadId: undefined })).toBeNull();
+    expect(parseMarionAgentHostMessage({ ...base, threadId: "   " })).toBeNull();
+    expect(parseMarionAgentHostMessage({ ...base, threadId: 7 })).toBeNull();
+    expect(parseMarionAgentHostMessage({ ...base, threadId: "t".repeat(513) })).toBeNull();
+    expect(parseMarionAgentHostMessage({ ...base, workspaceRoot: "" })).toBeNull();
+    expect(parseMarionAgentHostMessage({ ...base, workspaceRoot: "/".repeat(4097) })).toBeNull();
+  });
+
+  it("keeps the existing messages and drops unknown or malformed ones", () => {
+    expect(
+      parseMarionAgentHostMessage({ type: "marion-code:open-workspace", workspaceRoot: "/work" }),
+    ).toEqual({ type: "marion-code:open-workspace", workspaceRoot: "/work" });
+    expect(
+      parseMarionAgentHostMessage({ type: "marion-code:set-theme", appearance: "soft" }),
+    ).toEqual({
+      type: "marion-code:set-theme",
+      appearance: "soft",
+    });
+    expect(
+      parseMarionAgentHostMessage({
+        type: "marion-code:pick-folder-result",
+        requestId: "r",
+        path: "",
+      }),
+    ).toEqual({ type: "marion-code:pick-folder-result", requestId: "r", path: null });
+    expect(parseMarionAgentHostMessage({ type: "marion-code:focus" })).toEqual({
+      type: "marion-code:focus",
+    });
+    expect(
+      parseMarionAgentHostMessage({
+        type: "marion-code:set-toggle-shortcut",
+        shortcut: commandShiftM,
+      }),
+    ).toEqual({ type: "marion-code:set-toggle-shortcut", shortcut: commandShiftM });
+    expect(
+      parseMarionAgentHostMessage({ type: "marion-code:set-theme", appearance: "neon" }),
+    ).toBeNull();
+    expect(parseMarionAgentHostMessage({ type: "marion-code:open-workspace" })).toBeNull();
+    expect(
+      parseMarionAgentHostMessage({ type: "marion-code:run-command", command: "ls" }),
+    ).toBeNull();
+    expect(parseMarionAgentHostMessage("marion-code:focus")).toBeNull();
+    expect(parseMarionAgentHostMessage(null)).toBeNull();
+  });
+});
+
+describe("parseMarionAgentStartupOpenRequest", () => {
+  it("reads a thread deep link from the embed URL", () => {
+    expect(
+      parseMarionAgentStartupOpenRequest(
+        "?embedded=marion-agent&openThread=t-1&openWorkspace=%2Fwork%2Fapp",
+      ),
+    ).toEqual({ kind: "thread", workspaceRoot: "/work/app", threadId: "t-1" });
+  });
+
+  it("opens the workspace when the thread is absent or not valid", () => {
+    expect(parseMarionAgentStartupOpenRequest("?openWorkspace=%2Fwork")).toEqual({
+      kind: "workspace",
+      workspaceRoot: "/work",
+    });
+    expect(parseMarionAgentStartupOpenRequest("?openWorkspace=%2Fwork&openThread=")).toEqual({
+      kind: "workspace",
+      workspaceRoot: "/work",
+    });
+  });
+
+  it("ignores a thread without a workspace", () => {
+    expect(parseMarionAgentStartupOpenRequest("?openThread=t-1")).toBeNull();
+    expect(parseMarionAgentStartupOpenRequest("")).toBeNull();
+  });
+});
+
+describe("resolveMarionAgentHostOrigin", () => {
+  it("uses the parent origin the browser reports", () => {
+    expect(
+      resolveMarionAgentHostOrigin({ ancestorOrigins: ["marion-app://app"], search: "" }),
+    ).toBe("marion-app://app");
+    expect(
+      resolveMarionAgentHostOrigin({ ancestorOrigins: ["http://localhost:5173"], search: "" }),
+    ).toBe("http://localhost:5173");
+  });
+
+  it("refuses a declared origin that differs from the parent origin", () => {
+    expect(
+      resolveMarionAgentHostOrigin({
+        ancestorOrigins: ["http://localhost:5173"],
+        search: "?hostOrigin=marion-app%3A%2F%2Fapp",
+      }),
+    ).toBeNull();
+    expect(
+      resolveMarionAgentHostOrigin({
+        ancestorOrigins: ["marion-app://app"],
+        search: "?hostOrigin=marion-app%3A%2F%2Fapp",
+      }),
+    ).toBe("marion-app://app");
+  });
+
+  it("uses the declared origin only where the browser reports no parent origins", () => {
+    expect(
+      resolveMarionAgentHostOrigin({
+        ancestorOrigins: undefined,
+        search: "?hostOrigin=http%3A%2F%2F127.0.0.1%3A5173",
+      }),
+    ).toBe("http://127.0.0.1:5173");
+    expect(resolveMarionAgentHostOrigin({ ancestorOrigins: undefined, search: "" })).toBeNull();
+    expect(
+      resolveMarionAgentHostOrigin({
+        ancestorOrigins: [],
+        search: "?hostOrigin=marion-app%3A%2F%2Fapp",
+      }),
+    ).toBeNull();
+  });
+
+  it("refuses every origin that is not the Marion Agent host", () => {
+    expect(
+      resolveMarionAgentHostOrigin({ ancestorOrigins: ["https://example.com"], search: "" }),
+    ).toBeNull();
+    expect(resolveMarionAgentHostOrigin({ ancestorOrigins: ["null"], search: "" })).toBeNull();
+    expect(isAllowedMarionAgentHostOrigin("*")).toBe(false);
+    expect(isAllowedMarionAgentHostOrigin("marion-app://other")).toBe(false);
+    expect(isAllowedMarionAgentHostOrigin("https://localhost:5173")).toBe(false);
+    expect(isAllowedMarionAgentHostOrigin("http://localhost.example.com")).toBe(false);
+    expect(isAllowedMarionAgentHostOrigin("http://localhost:5173/path")).toBe(false);
+    expect(isAllowedMarionAgentHostOrigin("http://[::1]:5173")).toBe(true);
   });
 });

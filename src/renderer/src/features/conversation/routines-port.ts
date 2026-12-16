@@ -21,6 +21,7 @@ interface RoutineSaveInput {
   limitPolicy?: RoutineLimitPolicy;
   missedPolicy?: RoutineMissedPolicy;
   runIn?: RoutineRunPlace;
+  lowPriority?: boolean;
   trigger?: EventRoutineTriggerInput;
 }
 
@@ -38,6 +39,7 @@ export interface RoutinesPort {
   missedPolicy: boolean;
   onceSchedule: boolean;
   runIn: boolean;
+  lowPriority: boolean;
   list: () => Promise<RoutineEditorRecord[]>;
   listRuns: (routineId: string, limit: number) => Promise<RoutineRunFields[]>;
   save: (input: RoutineSaveInput) => Promise<RoutineSaveResult>;
@@ -68,13 +70,26 @@ export function agentRoutinesPort(
     missedPolicy: localHost,
     onceSchedule,
     runIn: runPlace,
+    lowPriority: localHost,
     list: () => api.listRoutines(agentId),
     listRuns: (routineId, limit) => api.listRoutineRuns({ agentId, routineId, limit }),
-    save: ({ routineId, name, instruction, active, timezone, schedule, limitPolicy, missedPolicy, runIn }) => {
+    save: ({
+      routineId,
+      name,
+      instruction,
+      active,
+      timezone,
+      schedule,
+      limitPolicy,
+      missedPolicy,
+      runIn,
+      lowPriority,
+    }) => {
       const policy = {
         ...(localHost && limitPolicy ? { limitPolicy } : {}),
         ...(localHost && missedPolicy ? { missedPolicy } : {}),
         ...(runPlace && runIn ? { runIn } : {}),
+        ...(localHost && lowPriority !== undefined ? { lowPriority } : {}),
       };
       return (
         routineId
@@ -122,6 +137,7 @@ export function channelRoutinesPort(
     missedPolicy: localHost,
     onceSchedule,
     runIn: false,
+    lowPriority: false,
     list: () => api.listChannelRoutines(channelId),
     listRuns: (routineId, limit) => api.listChannelRoutineRuns({ channelId, routineId, limit }),
     save: ({ routineId, name, instruction, active, timezone, schedule, limitPolicy, missedPolicy }) => {
@@ -148,7 +164,10 @@ export function channelRoutinesPort(
 export function eventRoutinesPort(
   owner: EventRoutineOwner,
   api: EventRoutinesApi,
-  legacy: Pick<RoutinesPort, "listRuns" | "subscribe" | "runCommand" | "missedPolicy" | "onceSchedule" | "runIn">,
+  legacy: Pick<
+    RoutinesPort,
+    "listRuns" | "subscribe" | "runCommand" | "missedPolicy" | "onceSchedule" | "runIn" | "lowPriority"
+  >,
 ): RoutinesPort {
   const { runCommand } = legacy;
   return {
@@ -158,10 +177,23 @@ export function eventRoutinesPort(
     missedPolicy: legacy.missedPolicy,
     onceSchedule: legacy.onceSchedule,
     runIn: legacy.runIn,
+    lowPriority: owner.kind === "agent" && legacy.lowPriority,
     list: () => api.listRoutines({ owner }),
     listRuns: legacy.listRuns,
     events: { owner, api },
-    save: ({ routineId, name, instruction, active, timezone, schedule, trigger, limitPolicy, missedPolicy, runIn }) =>
+    save: ({
+      routineId,
+      name,
+      instruction,
+      active,
+      timezone,
+      schedule,
+      trigger,
+      limitPolicy,
+      missedPolicy,
+      runIn,
+      lowPriority,
+    }) =>
       api.saveRoutine({
         ...(routineId ? { id: routineId } : {}),
         owner,
@@ -173,6 +205,7 @@ export function eventRoutinesPort(
         ...(limitPolicy ? { limitPolicy } : {}),
         ...(legacy.missedPolicy && missedPolicy ? { missedPolicy } : {}),
         ...(legacy.runIn && runIn ? { runIn } : {}),
+        ...(owner.kind === "agent" && legacy.lowPriority && lowPriority !== undefined ? { lowPriority } : {}),
       }),
     remove: (routineId) => api.deleteRoutine({ id: routineId, owner }),
     test: (routineId) => api.testRoutine({ id: routineId, owner }),

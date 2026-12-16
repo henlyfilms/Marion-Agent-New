@@ -111,55 +111,6 @@
   }
 }
 
-.subagents-dock {
-  position: relative;
-  z-index: 3;
-  width: calc(100% - 2 * var(--marion-space-3));
-  max-width: var(--conversation-column-width, none);
-  height: 0;
-  flex: 0 0 auto;
-  margin-inline: auto;
-}
-
-.subagents-dock .subagents-dock-bar {
-  position: absolute;
-  top: var(--marion-space-1);
-  inset-inline-start: 0;
-  display: flex;
-  width: var(--message-wide-bubble-width);
-  height: auto;
-  align-items: center;
-  gap: var(--marion-space-2);
-  border: 1px solid var(--marion-border);
-  border-radius: var(--marion-radius-card);
-  background: var(--marion-bg-canvas);
-  padding: var(--marion-space-1-5) var(--marion-space-3);
-  color: inherit;
-  font-size: var(--marion-text-md);
-  font-weight: var(--marion-weight-regular);
-  line-height: var(--marion-leading-md);
-  text-align: start;
-}
-
-.subagents-dock .subagents-dock-bar:hover {
-  border-color: var(--marion-border-strong);
-  background: var(--marion-bg-canvas);
-}
-
-.subagents-dock-live {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.subagents-dock-chevron {
-  width: var(--marion-icon-xs);
-  height: var(--marion-icon-xs);
-  flex: 0 0 auto;
-  color: var(--marion-text-muted);
-  rotate: 90deg;
-}
-
 .subagents-list {
   display: flex;
   width: var(--message-wide-bubble-width);

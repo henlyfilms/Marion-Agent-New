@@ -1,4 +1,4 @@
-export const IMAGE_ATTACHMENT_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "avif"] as const;
+export const IMAGE_ATTACHMENT_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif"] as const;
 
 export const MEDIA_ATTACHMENT_EXTENSIONS = ["mp3", "mov"] as const;
 
@@ -192,6 +192,10 @@ export function attachmentMimeTypeForName(name: string) {
       return "image/webp";
     case "avif":
       return "image/avif";
+    case "heic":
+      return "image/heic";
+    case "heif":
+      return "image/heif";
     case "mp3":
       return "audio/mpeg";
     case "m4a":
@@ -265,4 +269,44 @@ export function isXlsxMimeType(mimeType: string): boolean {
 
 export function isDocxMimeType(mimeType: string): boolean {
   return mimeType === DOCX_MIME_TYPE;
+}
+
+const RASTER_IMAGE_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+  "image/avif",
+] as const;
+
+export type RasterImageMimeType = (typeof RASTER_IMAGE_MIME_TYPES)[number];
+
+export const IMAGE_SNIFF_BYTES = 64;
+
+const HEIC_BRANDS = new Set(["heic", "heix", "heim", "heis", "hevc", "hevx"]);
+const HEIF_BRANDS = new Set(["mif1", "mif2", "msf1"]);
+const AVIF_BRANDS = new Set(["avif", "avis"]);
+
+function latin1(bytes: Uint8Array, start: number, end: number): string {
+  return String.fromCharCode(...bytes.subarray(start, end));
+}
+
+export function sniffImageMimeType(bytes: Uint8Array): RasterImageMimeType | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.length >= 8 && latin1(bytes, 0, 8) === "\x89PNG\r\n\x1a\n") return "image/png";
+  if (bytes.length >= 6 && (latin1(bytes, 0, 6) === "GIF87a" || latin1(bytes, 0, 6) === "GIF89a")) return "image/gif";
+  if (bytes.length >= 12 && latin1(bytes, 0, 4) === "RIFF" && latin1(bytes, 8, 12) === "WEBP") return "image/webp";
+  if (bytes.length < 16 || latin1(bytes, 4, 8) !== "ftyp") return null;
+  const boxEnd = Math.min(
+    ((bytes[0] ?? 0) << 24) | ((bytes[1] ?? 0) << 16) | ((bytes[2] ?? 0) << 8) | (bytes[3] ?? 0),
+    bytes.length,
+  );
+  const brands = [latin1(bytes, 8, 12)];
+  for (let offset = 16; offset + 4 <= boxEnd; offset += 4) brands.push(latin1(bytes, offset, offset + 4));
+  if (brands.some((brand) => AVIF_BRANDS.has(brand))) return "image/avif";
+  if (brands.some((brand) => HEIC_BRANDS.has(brand))) return "image/heic";
+  if (brands.some((brand) => HEIF_BRANDS.has(brand))) return "image/heif";
+  return null;
 }

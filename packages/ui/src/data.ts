@@ -26,6 +26,7 @@ import type {
   InstalledSkill,
   McpServerConfig,
   MessageReaction,
+  MissionMessageKind,
   ModelSwitchReason,
   QueueDeliveryStatus,
   RoutineConversationEvent,
@@ -159,6 +160,7 @@ export type ChatActionMarkerModel =
       timestamp: string;
     }
   | { kind: "context-reset"; timestamp: string }
+  | { kind: "mission"; missionId: string; action: MissionMessageKind; timestamp: string }
   | { kind: "work-run"; run: ConversationWorkRun; timestamp: string }
   | { kind: "model-switch"; reason: ModelSwitchReason; text: string; timestamp: string }
   | { kind: "channel-change"; text: string; timestamp: string }
@@ -262,6 +264,9 @@ export interface AgentProfile {
   ultrafast?: boolean | undefined;
   busyMessageMode?: ClientAgentSummary["busyMessageMode"];
   builderLocation?: ClientAgentSummary["builderLocation"];
+  roleMode?: ClientAgentSummary["roleMode"];
+  compaction?: ClientAgentSummary["compaction"];
+  failoverPolicy?: ClientAgentSummary["failoverPolicy"];
   privateChat?: boolean | undefined;
   taskLimit?: ClientAgentSummary["taskLimit"];
   backupModels?: ClientAgentSummary["backupModels"];

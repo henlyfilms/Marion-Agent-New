@@ -6,7 +6,13 @@ import type { AppServerRequest, RequestId } from "../protocol";
 import { AttentionRegistry } from "./attention-registry";
 import { changeMayStopTurn, OWNER_APPROVAL_REQUIRED_PARAM } from "./owner-approval-rules";
 import { agentWorkspaceConfined, setOwnerFullAccessSource } from "./owner-full-access";
-import { codexApprovalPolicy, codexSandboxMode } from "./workspace-sandbox";
+import {
+  codexApprovalPolicy,
+  codexSandboxed,
+  codexSandboxMode,
+  codexWritableRoots,
+  workspaceWritableRoots,
+} from "./workspace-sandbox";
 
 const AGENT = "agent-daniel";
 const THREAD = "thread-1";
@@ -352,5 +358,34 @@ describe("provider modes with the owner's Full access", () => {
     expect(codexSandboxMode(workspaceAgent)).toBe("workspace-write");
     expect(codexApprovalPolicy(workspaceAgent)).toBe("on-request");
     expect(codexApprovalPolicy({ access: "full" })).toBe("untrusted");
+  });
+
+  it("keeps a Reporter in the workspace sandbox with host approvals when Full access is on", () => {
+    setOwnerFullAccessSource(() => true);
+    for (const access of ["full", "workspace"] as const) {
+      const reporter = { ...workspaceAgent, access, roleMode: "reporter" as const };
+      expect(codexSandboxed(reporter)).toBe(true);
+      expect(codexSandboxMode(reporter)).toBe("workspace-write");
+      expect(codexApprovalPolicy(reporter)).toBe("on-request");
+    }
+    expect(codexWritableRoots({ ...workspaceAgent, roleMode: "reporter" }, "/shared")).toEqual(["/w", "/shared"]);
+    expect(codexWritableRoots({ ...workspaceAgent, roleMode: "builder" }, "/shared")).toEqual(
+      workspaceWritableRoots(workspaceAgent, "/shared"),
+    );
+    for (const roleMode of ["builder", "builder_reporter"] as const) {
+      const builder = { ...workspaceAgent, roleMode };
+      expect(codexSandboxed(builder)).toBe(false);
+      expect(codexSandboxMode(builder)).toBe("danger-full-access");
+      expect(codexApprovalPolicy(builder)).toBe("never");
+    }
+  });
+
+  it("gives a Reporter the same Codex rules as other roles when Full access is off", () => {
+    setOwnerFullAccessSource(() => false);
+    const reporter = { ...workspaceAgent, roleMode: "reporter" as const };
+    expect(codexSandboxMode(reporter)).toBe("workspace-write");
+    expect(codexApprovalPolicy(reporter)).toBe("on-request");
+    expect(codexSandboxMode({ ...reporter, access: "full" })).toBe("danger-full-access");
+    expect(codexApprovalPolicy({ ...reporter, access: "full" })).toBe("untrusted");
   });
 });

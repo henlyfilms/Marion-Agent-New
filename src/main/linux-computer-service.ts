@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
@@ -8,6 +9,7 @@ import {
   type LinuxComputerControl,
   type LinuxComputerFrame,
   type LinuxComputerImageState,
+  type LinuxComputerLeftover,
   type LinuxComputerOverview,
   type LinuxComputerSettings,
   type SetLinuxComputerSettingsInput,
@@ -20,7 +22,7 @@ import type { LinuxComputerToolsHost } from "../backend/agent/linux-computer-too
 import { isComputerAgentId, isShareFolderPath } from "../backend/linux-computer/computer-rules";
 import type { ComputerFailed, ComputerRuntimeShape } from "../backend/linux-computer/computer-runtime";
 import type { DockerCli } from "../backend/linux-computer/docker-cli";
-import { dockerImageReady, dockerVolumes } from "../backend/linux-computer/docker-runtime";
+import { dockerImageReady, dockerVolumeCreatedAt, dockerVolumes } from "../backend/linux-computer/docker-runtime";
 import { IdleHibernation } from "../backend/linux-computer/idle-hibernation";
 import { PreferenceStore } from "./preference-file";
 
@@ -33,8 +35,28 @@ const ERROR_LIMIT = 500;
 
 const logger = createMarionLogger("linux-computer");
 
+interface DeletedLinuxComputerAgent {
+  name: string;
+  deletedAt: number;
+}
+
 export interface StoredLinuxComputers {
   agents: Record<string, LinuxComputerSettings>;
+  deleted?: Record<string, DeletedLinuxComputerAgent>;
+}
+
+const DELETED_NAME_LIMIT = 200;
+
+function decodeDeletedAgents(value: unknown): Record<string, DeletedLinuxComputerAgent> {
+  if (!isDynamicRecord(value)) return {};
+  const deleted: Record<string, DeletedLinuxComputerAgent> = {};
+  for (const [agentId, entry] of Object.entries(value)) {
+    if (!isComputerAgentId(agentId) || !isDynamicRecord(entry)) continue;
+    if (typeof entry.name !== "string" || typeof entry.deletedAt !== "number" || !Number.isFinite(entry.deletedAt))
+      continue;
+    deleted[agentId] = { name: entry.name.slice(0, DELETED_NAME_LIMIT), deletedAt: entry.deletedAt };
+  }
+  return deleted;
 }
 
 export function decodeLinuxComputersFile(parsed: unknown): StoredLinuxComputers | null {
@@ -47,7 +69,11 @@ export function decodeLinuxComputersFile(parsed: unknown): StoredLinuxComputers 
       alwaysOn: isBoolean(value.alwaysOn) ? value.alwaysOn : false,
     };
   }
-  return { agents };
+  return { agents, deleted: decodeDeletedAgents(parsed.deleted) };
+}
+
+export function linuxComputerOwner(userDataPath: string): string {
+  return createHash("sha256").update(userDataPath).digest("hex").slice(0, 16);
 }
 
 export function linuxComputersStore(path: string): PreferenceStore<StoredLinuxComputers> {
@@ -71,6 +97,7 @@ export interface LinuxComputerAgentSource {
 
 export interface LinuxComputerServiceOptions {
   settings: PreferenceStore<StoredLinuxComputers>;
+  owner: string;
   runtime: ComputerRuntimeShape;
   cli: DockerCli;
   image: string;
@@ -147,20 +174,63 @@ export class LinuxComputerService {
       const ready = yield* dockerImageReady(this.#options.cli, this.#options.image);
       this.#image = ready ? "ready" : this.#image === "failed" ? "failed" : "missing";
     }
-    const known = new Set(this.#options.agents().map((agent) => agent.id));
-    const volumes = docker === "found" ? yield* dockerVolumes(this.#options.cli) : [];
     const overview: LinuxComputerOverview = {
       docker,
       image: docker === "found" ? this.#image : this.#image === "building" ? "building" : "unknown",
       imageName: this.#options.image,
       progress: this.#progress,
       error: this.#buildError,
-      leftovers: volumes
-        .filter((agentId) => !known.has(agentId))
-        .map((agentId) => ({ agentId, volume: `marion-agent-${agentId}` })),
+      leftovers: docker === "found" ? yield* this.#leftovers() : [],
     };
     return overview;
   });
+
+  #ownLeftoverVolumes() {
+    const known = new Set(this.#options.agents().map((agent) => agent.id));
+    return dockerVolumes(this.#options.cli).pipe(
+      Effect.map((volumes) =>
+        volumes.filter(
+          (volume) => !known.has(volume.agentId) && (volume.owner === null || volume.owner === this.#options.owner),
+        ),
+      ),
+    );
+  }
+
+  #leftovers(): Effect.Effect<LinuxComputerLeftover[]> {
+    const deleted = this.#options.settings.get().deleted ?? {};
+    return this.#ownLeftoverVolumes().pipe(
+      Effect.flatMap((volumes) =>
+        dockerVolumeCreatedAt(
+          this.#options.cli,
+          volumes.map((volume) => volume.name),
+        ).pipe(
+          Effect.catch((failure) =>
+            Effect.sync(() => {
+              logger.warn("Could not read the dates of the Linux computer disks.", { error: failure._tag });
+              return new Map<string, number>();
+            }),
+          ),
+          Effect.map((created) =>
+            volumes.map(
+              (volume): LinuxComputerLeftover => ({
+                agentId: volume.agentId,
+                volume: volume.name,
+                agentName: deleted[volume.agentId]?.name ?? null,
+                deletedAt: deleted[volume.agentId]?.deletedAt ?? null,
+                createdAt: created.get(volume.name) ?? null,
+              }),
+            ),
+          ),
+        ),
+      ),
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          logger.warn("Could not list the Linux computer disks.", { error: failure._tag });
+          return [];
+        }),
+      ),
+    );
+  }
 
   #announce(): void {
     Effect.runFork(
@@ -232,7 +302,25 @@ export class LinuxComputerService {
     agentId: string,
   ) {
     if (this.#agent(agentId) !== null) return yield* refused(sourceText("error.computerUse.linuxLeftoverInUse"));
+    const own = yield* this.#ownLeftoverVolumes().pipe(
+      Effect.mapError(() => refused(sourceText("error.computerUse.linuxDockerDown"))),
+    );
+    if (!own.some((volume) => volume.agentId === agentId))
+      return yield* refused(sourceText("error.computerUse.linuxLeftoverNotOwn"));
     yield* this.#options.runtime.remove(agentId, { volume: true }).pipe(Effect.mapError(fromComputer));
+    if (this.#options.settings.get().deleted?.[agentId] !== undefined)
+      yield* this.#options.settings
+        .update((stored) => ({
+          ...stored,
+          deleted: Object.fromEntries(Object.entries(stored.deleted ?? {}).filter(([id]) => id !== agentId)),
+        }))
+        .pipe(
+          Effect.catch((failure) =>
+            Effect.sync(() =>
+              logger.warn("Could not forget a removed Linux computer disk.", { agentId, error: failure._tag }),
+            ),
+          ),
+        );
     return yield* this.overview();
   });
 
@@ -267,7 +355,7 @@ export class LinuxComputerService {
       alwaysOn: input.alwaysOn ?? current.alwaysOn,
     };
     yield* this.#options.settings
-      .update((stored) => ({ agents: { ...stored.agents, [input.agentId]: next } }))
+      .update((stored) => ({ ...stored, agents: { ...stored.agents, [input.agentId]: next } }))
       .pipe(Effect.mapError(() => refused(sourceText("error.computerUse.linuxSettingsSaveFailed"))));
     if (current.enabled && !next.enabled)
       yield* this.#options.runtime.hibernate(input.agentId).pipe(Effect.catch(() => Effect.void));
@@ -375,6 +463,7 @@ export class LinuxComputerService {
   readonly agentDeleted = Effect.fn("LinuxComputerService.agentDeleted")(function* (
     this: LinuxComputerService,
     agentId: string,
+    agentName: string,
   ) {
     this.#idle.forget(agentId);
     this.#viewerSeen.delete(agentId);
@@ -389,11 +478,25 @@ export class LinuxComputerService {
         ),
       );
     if (this.#options.settings.get().agents[agentId] === undefined) return;
+    const deletedAt = this.#now();
     yield* this.#options.settings
       .update((stored) => ({
         agents: Object.fromEntries(Object.entries(stored.agents).filter(([id]) => id !== agentId)),
+        deleted: {
+          ...stored.deleted,
+          [agentId]: { name: agentName.slice(0, DELETED_NAME_LIMIT), deletedAt },
+        },
       }))
-      .pipe(Effect.catch(() => Effect.void));
+      .pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("Could not save the Linux computer settings of a deleted agent.", {
+              agentId,
+              error: failure._tag,
+            }),
+          ),
+        ),
+      );
     this.#announce();
   });
 

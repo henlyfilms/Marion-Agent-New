@@ -1,3 +1,4 @@
+import { ThreadId } from "@marion-code/contracts";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { useOpenLocalWorkspace } from "../hooks/useOpenLocalWorkspace";
@@ -16,8 +17,9 @@ import {
   installMarionAgentHostBridge,
   isMarionAgentEmbedded,
   postToMarionAgentHost,
+  type MarionAgentOpenRequest,
+  subscribeMarionAgentOpenRequests,
   subscribeMarionAgentThemeSync,
-  subscribeMarionAgentWorkspaceOpen,
 } from "../lib/marionAgentHostBridge";
 
 function detectHostPlatform(): "darwin" | "linux" | "win32" {
@@ -38,15 +40,27 @@ export function MarionAgentBridgeCoordinator() {
     (settings) => settings.panelAnimationDurationMs,
   );
 
-  const openWorkspace = useEffectEvent(async (workspaceRoot: string) => {
-    const requestId = `marion-agent-${++requestSeqRef.current}`;
-    await openLocalWorkspace.open({
+  const openRequest = useEffectEvent(async (request: MarionAgentOpenRequest) => {
+    const activation = {
       version: 1,
-      requestId,
+      requestId: `marion-agent-${++requestSeqRef.current}`,
       type: "open-workspace",
       platform: detectHostPlatform(),
-      workspaceRoot,
-    });
+      workspaceRoot: request.workspaceRoot,
+    } as const;
+    const response =
+      request.kind === "thread"
+        ? await openLocalWorkspace.openExistingThread(activation, ThreadId.make(request.threadId))
+        : await openLocalWorkspace.open(activation);
+    if (!response.ok) {
+      console.warn("[marion-agent-bridge] The host open request failed.", {
+        kind: request.kind,
+        code: response.code,
+        message: response.message,
+      });
+      return;
+    }
+    if (request.kind === "thread") window.focus();
   });
 
   const applyTheme = useEffectEvent((appearance: "light" | "soft" | "dark") => {
@@ -80,13 +94,18 @@ export function MarionAgentBridgeCoordinator() {
       readySignaledRef.current = true;
       postToMarionAgentHost({ type: "marion-code:ready" });
     }
-    const unsubscribeWorkspace = subscribeMarionAgentWorkspaceOpen((workspaceRoot) => {
+    const unsubscribeOpenRequests = subscribeMarionAgentOpenRequests((request) => {
       queueRef.current = queueRef.current
-        .then(() => openWorkspace(workspaceRoot))
-        .catch(() => undefined);
+        .then(() => openRequest(request))
+        .catch((error: unknown) => {
+          console.warn("[marion-agent-bridge] The host open request failed.", {
+            kind: request.kind,
+            error,
+          });
+        });
     });
     return () => {
-      unsubscribeWorkspace();
+      unsubscribeOpenRequests();
     };
   }, [openLocalWorkspace.ready]);
 

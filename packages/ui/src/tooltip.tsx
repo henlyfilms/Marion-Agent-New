@@ -2,6 +2,7 @@ import type { TooltipRootOptions } from "@kobalte/core/tooltip";
 import type { JSX } from "@solidjs/web";
 import { createContext, createSignal, useContext } from "solid-js";
 import { Tooltip } from "./complex";
+import { useMenuMotion } from "./menu-motion";
 import { cx } from "./utils";
 
 type Side = "top" | "right" | "bottom" | "left";
@@ -45,12 +46,21 @@ export function LabelTooltip(props: LabelTooltipProps): JSX.Element {
       >
         {props.children}
         <Tooltip.Portal>
-          <Tooltip.Content class={cx("ui-tooltip", props.class)} data-placement={side()}>
+          <LabelTooltipContent class={props.class} side={side()}>
             {props.content}
-          </Tooltip.Content>
+          </LabelTooltipContent>
         </Tooltip.Portal>
       </Tooltip.Root>
     </TriggerContext>
+  );
+}
+
+function LabelTooltipContent(props: { class: string | undefined; side: Side; children: JSX.Element }): JSX.Element {
+  const motion = useMenuMotion();
+  return (
+    <Tooltip.Content ref={motion} class={cx("ui-tooltip", props.class)} data-placement={props.side}>
+      {props.children}
+    </Tooltip.Content>
   );
 }
 

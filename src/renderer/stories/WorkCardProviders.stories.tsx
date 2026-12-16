@@ -117,7 +117,7 @@ export const LiveAndFinished: Story = {
             <AgentStepsDisclosure
               steps={STEPS}
               defaultOpen={false}
-              reporter={STORY_AGENTS[0]}
+              owner={STORY_AGENTS[0]}
               trace={TRACE}
               usage={entry.usage}
               context={entry.context}

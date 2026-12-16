@@ -4,9 +4,11 @@ import type {
   LibraryFoldersSnapshot,
   StoredFileWorkflow,
 } from "@marion/contracts/ipc";
+import { createMarionLogger } from "@marion/logging";
 import { Effect } from "effect";
 import type { AgentLibraryFolders, LibraryFileStamp } from "../backend/agent/library-folder-tools";
 import type { LibraryFoldersStore } from "../backend/library-folders-store";
+import { logFailure } from "../backend/log-failures";
 import type { StorageUsageService } from "../backend/storage-usage";
 import { storedSync } from "../backend/stored-state-effects";
 
@@ -111,6 +113,8 @@ function placeableAgent(known: KnownFiles, fileId: string): string | null | unde
   return agentId === null && !known.workflows.has(fileId) ? undefined : agentId;
 }
 
+const logger = createMarionLogger("library-folders");
+
 const NO_FILES: KnownFiles = { at: 0, agents: new Map(), workflows: new Map() };
 const KEPT_FILES_MS = 60_000;
 
@@ -171,7 +175,9 @@ export class LibraryFoldersService {
       }
       this.#known = { at: known.at, agents, workflows };
     }
-    return this.#sources.store.removeFiles(fileIds).pipe(Effect.catch(() => Effect.void));
+    return this.#sources.store
+      .removeFiles(fileIds)
+      .pipe(logFailure(logger, "Removed library files stayed in the store.", { count: fileIds.length }));
   }
 
   forAgents(): AgentLibraryFolders {

@@ -7,9 +7,12 @@ import {
 import { Button } from "@marion/ui";
 import { useText } from "@marion/ui/text";
 import { createMemo, createSignal, For, Show } from "solid-js";
+import { parseDelimitedTable } from "./delimited-table";
 
 export interface SpreadsheetFilePreviewProps {
   bytes: Uint8Array | null;
+  delimiter?: "," | "\t" | undefined;
+  name?: string | undefined;
   loading?: boolean;
   error?: string | null;
   class?: string;
@@ -19,6 +22,10 @@ export function SpreadsheetFilePreview(props: SpreadsheetFilePreviewProps) {
   const { t, format } = useText();
   const read = createMemo(() => {
     if (props.loading || props.error || !props.bytes) return null;
+    if (props.delimiter) {
+      const table = parseDelimitedTable(new TextDecoder().decode(props.bytes), props.delimiter, props.name ?? "");
+      return { workbook: table, tooLarge: false };
+    }
     try {
       return { workbook: parseSpreadsheet(props.bytes, format), tooLarge: false };
     } catch (error) {

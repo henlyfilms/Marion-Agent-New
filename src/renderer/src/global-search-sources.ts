@@ -1,4 +1,4 @@
-import { BookMarked, Bot, CalendarClock, CarFront, Hash, Server, Sparkles, Store } from "@marion/ui";
+import { Bot, CalendarClock, CarFront, Hash, Store } from "@marion/ui";
 import type {
   GlobalSearchAction,
   GlobalSearchFile,
@@ -13,25 +13,27 @@ import { useAgents } from "./features/agents/agents-context";
 import { useChannels } from "./features/channels/channels-context";
 import { globalSearchChannels } from "./features/channels/global-search-channels";
 import { useHandsOffEntry } from "./features/hands-off/hands-off-entry";
-import { useServerSettings } from "./features/servers/server-settings";
 import { useServers } from "./features/servers/servers-context";
 import { useSettings } from "./features/settings/settings-context";
-import { navItems, settingsTabShown } from "./features/settings/settings-tabs";
+import { useSettingsSearch } from "./features/settings/settings-search";
+import {
+  settingsSearchIcon,
+  settingsSearchPlace,
+  settingsSearchTitle,
+} from "./features/settings/settings-search-index";
 import { useUsage } from "./features/usage/usage-context";
 import { useNavigation } from "./navigation";
-import { usePlatform } from "./platform";
 
 const FILE_SEARCH_LIMIT = 50;
 
 export function useGlobalSearchSources(open: () => boolean) {
   const { t, sourceText } = useText();
-  const platform = usePlatform();
   const channels = useChannels();
   const { agentList, agentSetupOpen, creatingAgent, openAgentSetup, setSettingsRequest } = useAgents();
   const { selectAgent, globalSearchOpener } = useNavigation();
   const { activeServer } = useServers();
-  const { openServerSettings } = useServerSettings();
-  const { openAppSettings, setSkillsMarketplaceOpen } = useSettings();
+  const { setSkillsMarketplaceOpen } = useSettings();
+  const settingsSearch = useSettingsSearch();
   const { openSchedule } = useUsage();
   const handsOffEntry = useHandsOffEntry();
   const [routines, setRoutines] = createSignal<GlobalSearchRoutine[]>([]);
@@ -99,7 +101,6 @@ export function useGlobalSearchSources(open: () => boolean) {
   const actions = createMemo<GlobalSearchAction[]>(
     () => {
       const server = activeServer();
-      const settingsWindow = { platform: platform.appInfo()?.platform, chatWindow: platform.chatWindow !== null };
       const list: GlobalSearchAction[] = [
         {
           id: "new-agent",
@@ -143,71 +144,17 @@ export function useGlobalSearchSources(open: () => boolean) {
           run: () => openSchedule(server.id, globalSearchOpener()),
         });
       }
-      for (const item of navItems) {
-        if (!settingsTabShown(item.value, settingsWindow)) continue;
+      for (const entry of settingsSearch.entries()) {
         list.push({
-          id: `settings:${item.value}`,
-          label: t(item.titleKey),
-          detail: t("conversation.globalSearch.appSettings"),
+          id: `settings:${entry.id}`,
+          label: settingsSearchTitle(entry, t),
+          detail: settingsSearchPlace(entry, t),
+          keywords: [...(entry.keywordKeys ?? []), ...(entry.descriptionKey ? [entry.descriptionKey] : [])]
+            .map((key) => t(key))
+            .join(" "),
           group: "settings",
-          icon: item.icon,
-          run: () => openAppSettings(globalSearchOpener(), item.value),
-        });
-      }
-      if (server) {
-        list.push({
-          id: "server:general",
-          label: t("server.settings.generalTitle"),
-          detail: server.name,
-          group: "settings",
-          icon: Server,
-          run: () => openServerSettings(server.id, globalSearchOpener(), "general"),
-        });
-        if (server !== undefined) {
-          list.push({
-            id: "server:memory-limit",
-            label: t("server.settings.memoryLimit"),
-            detail: server.name,
-            group: "settings",
-            icon: BookMarked,
-            run: () => openServerSettings(server.id, globalSearchOpener(), "memory"),
-          });
-        }
-        if (server !== undefined) {
-          list.push({
-            id: "server:memory-review",
-            label: t("server.settings.memoryReview"),
-            detail: server.name,
-            group: "settings",
-            icon: BookMarked,
-            run: () => openServerSettings(server.id, globalSearchOpener(), "memory"),
-          });
-        }
-        if (server !== undefined) {
-          list.push({
-            id: "server:skill-learning",
-            label: t("server.settings.skillLearning"),
-            detail: server.name,
-            group: "settings",
-            icon: BookMarked,
-            run: () => openServerSettings(server.id, globalSearchOpener(), "memory"),
-          });
-        }
-        list.push({
-          id: "server:agents",
-          label: t("server.settings.agentDefaultsTitle"),
-          detail: server.name,
-          group: "settings",
-          icon: Bot,
-          run: () => openServerSettings(server.id, globalSearchOpener(), "agents"),
-        });
-        list.push({
-          id: "server:providers",
-          label: t("server.settings.providersTitle"),
-          detail: server.name,
-          group: "settings",
-          icon: Sparkles,
-          run: () => openServerSettings(server.id, globalSearchOpener(), "providers"),
+          icon: settingsSearchIcon(entry),
+          run: () => settingsSearch.open(entry, globalSearchOpener()),
         });
       }
       return list;

@@ -67,6 +67,10 @@ vi.mock(import("../../localApi"), async (original) => ({
   ...(await original()),
   ensureLocalApi: (() => ({ shell: { openExternal: state.openExternal } })) as never,
 }));
+vi.mock(import("../../lib/marionAgentHostBridge"), async (original) => ({
+  ...(await original()),
+  requestMarionAgentOpenExternal: () => false,
+}));
 // Each instance's install and sign-in stream, which a test drives by setting its atom.
 function liveAtom(map: Map<string, unknown>, instanceId: string) {
   let atom = map.get(instanceId);

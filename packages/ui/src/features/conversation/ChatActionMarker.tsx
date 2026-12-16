@@ -16,6 +16,7 @@ import {
   MarkerContent,
   MarkerIcon,
   MessageCircle,
+  Moon,
   Play,
   Puzzle,
   TriangleAlert,
@@ -35,6 +36,7 @@ import type {
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { MISSION_MARKER_LABELS } from "../missions/mission-view";
 import type { AgentInstructionsFileCalls } from "./AgentInstructionsView";
 import type { AgentStepsTrace } from "./AgentSteps";
 import { formatChatTimestamp } from "./chat-timestamp";
@@ -67,7 +69,8 @@ interface ChatActionMarkerProps {
   workRunSession?: ((provider: ConversationWorkRunProvider) => WorkRunSessionUsage | null) | undefined;
   showWorkRunFiveHour?: boolean | undefined;
   onStopWorkRun?: ((runId: string) => void) | undefined;
-  onOpenInMarionCode?: ((folder: string | null) => void) | undefined;
+  onOpenInMarionCode?: ((folder: string | null, threadId?: string | undefined) => void) | undefined;
+  onOpenMission?: ((missionId: string) => void) | undefined;
 }
 
 export type ChangeMarkerActions = Pick<ChatActionMarkerProps, "onOpenSkill" | "instructions" | "onOpenInstructions">;
@@ -159,6 +162,7 @@ export function ChatActionMarker(props: ChatActionMarkerProps) {
                           instructions={props.instructions}
                           onOpenInstructions={props.onOpenInstructions}
                           onSignInProvider={props.onSignInProvider}
+                          onOpenMission={props.onOpenMission}
                         />
                       )}
                     </Show>
@@ -526,7 +530,20 @@ function SingleChatActionMarker(
     >
       <div class="chat-action-marker-summary">
         <MarkerContent class="chat-action-marker-content">
-          <span class="chat-action-marker-label">{label()}</span>
+          <Show
+            when={props.marker.kind === "mission" && props.onOpenMission ? props.marker : undefined}
+            fallback={<span class="chat-action-marker-label">{label()}</span>}
+          >
+            {(marker) => (
+              <ActionTarget
+                name={label()}
+                icon={Moon}
+                available
+                actionLabel={t("mission.marker.open", { label: label() })}
+                onOpen={() => props.onOpenMission?.(marker().missionId)}
+              />
+            )}
+          </Show>
           <Show when={props.marker.kind === "agent-message" && props.marker}>
             {(marker) => <AgentTarget marker={marker()} agents={props.agents} onSelectAgent={props.onSelectAgent} />}
           </Show>
@@ -1096,6 +1113,7 @@ function markerLabel(
   )
     return sourceText(marker.text);
   if (marker.kind === "context-reset") return t("chat.marker.contextReset");
+  if (marker.kind === "mission") return t(MISSION_MARKER_LABELS[marker.action]);
   if (marker.kind === "marketplace-suggestion") return t("chat.marker.marketplaceSuggestion");
   if (marker.kind === "setting-link") return t("chat.marker.settingLink");
   if (marker.kind === "skill-suggestion") return t("chat.marker.skillSuggestion");
@@ -1175,6 +1193,7 @@ function markerAccessibleLabel(
   if (
     marker.kind === "unavailable" ||
     marker.kind === "context-reset" ||
+    marker.kind === "mission" ||
     marker.kind === "marketplace-suggestion" ||
     marker.kind === "setting-link" ||
     marker.kind === "mcp-sign-in" ||

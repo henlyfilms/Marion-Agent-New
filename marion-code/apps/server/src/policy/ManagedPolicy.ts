@@ -6,7 +6,13 @@
  */
 import * as NodeModule from "node:module";
 
-import { ManagedPolicyDocument, type ManagedPolicySummary } from "@marion-code/contracts";
+import {
+  isRuntimeModeAbove,
+  ManagedPolicyDocument,
+  type ManagedPolicySetting,
+  type ManagedPolicySummary,
+  type RuntimeMode,
+} from "@marion-code/contracts";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -75,22 +81,64 @@ export function deniedBy(
   return policy.document?.limits?.[capability] === false ? policy.document.organization : undefined;
 }
 
-/** Build the service from a decoded document; fails when the document cannot be enforced. */
+export const HOST_DEFAULT_RUNTIME_MODE_ENV = "MARION_CODE_DEFAULT_RUNTIME_MODE";
+const HOST_DEFAULT_RUNTIME_MODES: ReadonlyArray<RuntimeMode> = ["full-access", "auto"];
+
+export function parseHostDefaultRuntimeMode(raw: string | undefined): RuntimeMode | undefined {
+  const value = raw?.trim();
+  return HOST_DEFAULT_RUNTIME_MODES.find((mode) => mode === value);
+}
+
+function hostDefaultSettings(
+  document: ManagedPolicyDocument | undefined,
+  hostDefaultRuntimeMode: RuntimeMode | undefined,
+): Readonly<Record<string, ManagedPolicySetting>> {
+  if (
+    hostDefaultRuntimeMode === undefined ||
+    document?.settings?.defaultRuntimeMode !== undefined
+  ) {
+    return {};
+  }
+  const ceiling = document?.limits?.maxRuntimeMode;
+  const value =
+    ceiling !== undefined && isRuntimeModeAbove(hostDefaultRuntimeMode, ceiling)
+      ? ceiling
+      : hostDefaultRuntimeMode;
+  return { defaultRuntimeMode: { value, locked: false } };
+}
+
+/**
+ * Build the service from a decoded document; fails when the document cannot be enforced.
+ * `hostDefaultRuntimeMode` is the default the embedding host asks for: it replaces the built-in
+ * default runtime mode under the policy's ceiling, and a policy that manages the setting wins.
+ */
 export const fromDocument = Effect.fn("ManagedPolicy.fromDocument")(function* (
   path: string,
   document: ManagedPolicyDocument | undefined,
+  hostDefaultRuntimeMode?: RuntimeMode,
 ) {
+  const hostDefaults = hostDefaultSettings(document, hostDefaultRuntimeMode);
   if (document === undefined) {
+    const settings = ManagedSettings.makeManagedSettings(hostDefaults);
+    if (settings._tag === "Invalid") {
+      return yield* new ManagedPolicyFileError({ path, reason: settings.reason });
+    }
     return ManagedPolicy.of({
       path,
       document: undefined,
-      settings: ManagedSettings.unmanagedSettings,
+      settings:
+        Object.keys(hostDefaults).length === 0
+          ? ManagedSettings.unmanagedSettings
+          : settings.settings,
       providers: ManagedProviders.unmanagedProviders,
       summary: undefined,
     });
   }
   const maxRuntimeMode = document.limits?.maxRuntimeMode;
-  const settings = ManagedSettings.makeManagedSettings(document.settings ?? {}, maxRuntimeMode);
+  const settings = ManagedSettings.makeManagedSettings(
+    { ...document.settings, ...hostDefaults },
+    maxRuntimeMode,
+  );
   if (settings._tag === "Invalid") {
     return yield* new ManagedPolicyFileError({ path, reason: settings.reason });
   }
@@ -172,8 +220,27 @@ function summarizeLimits(
 }
 
 /** Read and validate the policy at `path`; a missing file means no policy. */
-export const load = Effect.fn("ManagedPolicy.load")(function* (path: string) {
-  return yield* fromDocument(path, yield* readManagedPolicyFile(path));
+export const load = Effect.fn("ManagedPolicy.load")(function* (
+  path: string,
+  hostDefaultRuntimeMode?: RuntimeMode,
+) {
+  return yield* fromDocument(path, yield* readManagedPolicyFile(path), hostDefaultRuntimeMode);
+});
+
+const readHostDefaultRuntimeMode = Effect.gen(function* () {
+  const raw = yield* Config.option(Config.String(HOST_DEFAULT_RUNTIME_MODE_ENV)).pipe(
+    Effect.orElseSucceed(() => Option.none<string>()),
+  );
+  if (Option.isNone(raw) || raw.value.trim().length === 0) return undefined;
+  const mode = parseHostDefaultRuntimeMode(raw.value);
+  if (mode === undefined) {
+    yield* Effect.logWarning("Ignored a default runtime mode that is not valid.", {
+      variable: HOST_DEFAULT_RUNTIME_MODE_ENV,
+      value: raw.value,
+      allowed: HOST_DEFAULT_RUNTIME_MODES,
+    });
+  }
+  return mode;
 });
 
 const make = Effect.gen(function* () {
@@ -186,19 +253,30 @@ const make = Effect.gen(function* () {
         )
       : Option.none<string>();
   const platform = yield* HostProcess.Platform;
+  const hostDefaultRuntimeMode = yield* readHostDefaultRuntimeMode;
   const policy = yield* Option.match(devPath, {
-    onSome: load,
+    onSome: (path) => load(path, hostDefaultRuntimeMode),
     onNone: () =>
       readManagedPolicy(platform, [
         ...ManagedProviders.knownDriverLabels().map(({ driver }) => driver),
         ...ManagedProviders.RETIRED_DRIVERS,
       ]).pipe(
         Effect.flatMap((found) =>
-          fromDocument(found?.source ?? managedPolicyPath(platform), found?.document),
+          fromDocument(
+            found?.source ?? managedPolicyPath(platform),
+            found?.document,
+            hostDefaultRuntimeMode,
+          ),
         ),
       ),
   });
   const path = policy.path;
+  if (hostDefaultRuntimeMode !== undefined) {
+    yield* Effect.logInfo("The host set the default runtime mode.", {
+      requested: hostDefaultRuntimeMode,
+      effective: policy.settings.defaults.defaultRuntimeMode,
+    });
+  }
   if (policy.summary !== undefined) {
     yield* Effect.logInfo("Managed policy applies.", {
       path,
@@ -219,5 +297,5 @@ export const layer = Layer.effect(ManagedPolicy, make).pipe(
 );
 
 /** A policy for tests; `undefined` means unmanaged. */
-export const layerTest = (document?: ManagedPolicyDocument) =>
-  Layer.effect(ManagedPolicy, fromDocument("/test/policy.json", document));
+export const layerTest = (document?: ManagedPolicyDocument, hostDefaultRuntimeMode?: RuntimeMode) =>
+  Layer.effect(ManagedPolicy, fromDocument("/test/policy.json", document, hostDefaultRuntimeMode));

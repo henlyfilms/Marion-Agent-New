@@ -20,7 +20,7 @@
 .channel-activity-faces .channel-activity-face-leaving {
   margin-inline-end: calc(-1 * var(--marion-space-6));
   opacity: 0;
-  transform: translateY(4px) scale(0.6);
+  transform: translateY(4px);
 }
 @media (prefers-reduced-motion: reduce) {
   .channel-activity-faces .agent-activity-avatar {
@@ -50,7 +50,7 @@
   position: relative;
   max-height: 35dvh;
   overflow-y: auto;
-  margin: calc(-1 * var(--marion-space-6)) var(--marion-space-3) calc(-1 * var(--marion-radius-lg));
+  margin: var(--marion-space-2) var(--marion-space-3) calc(-1 * var(--marion-radius-lg));
   border-radius: var(--marion-radius-lg) var(--marion-radius-lg) var(--marion-radius-md) var(--marion-radius-md);
   background: var(--marion-accent-strong);
   box-shadow: 0 0 0 1px var(--marion-accent-soft);

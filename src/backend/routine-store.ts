@@ -12,6 +12,7 @@ import type {
   RoutineSchedule,
 } from "@marion/contracts/ipc";
 import {
+  defaultRoutineMissedPolicy,
   isRoutinePausedByRun,
   isRoutineSchedule,
   ROUTINE_LIMIT_POLICIES,
@@ -139,6 +140,7 @@ export interface RoutineRecordInput {
   limitPolicy?: RoutineLimitPolicy;
   missedPolicy?: RoutineMissedPolicy;
   runIn?: RoutineRunPlace;
+  lowPriority?: boolean;
   trigger:
     | { kind: "schedule"; schedule: RoutineSchedule }
     | { kind: "webhook"; eventType: string | null; filters: EventFilter[]; secretCiphertext: string | null };
@@ -273,7 +275,7 @@ export class RoutineStore {
           input.active ? 1 : 0,
           input.timezone,
           limitPolicyFor(schedule, input.limitPolicy),
-          input.missedPolicy ?? defaultMissedPolicy(schedule),
+          input.missedPolicy ?? defaultRoutineMissedPolicy(schedule),
           createdAt,
           createdAt,
           sequence,
@@ -373,7 +375,7 @@ export class RoutineStore {
       ? limitPolicyFor(schedule, input.limitPolicy ?? current?.limitPolicy)
       : (input.limitPolicy ?? current?.limitPolicy ?? "wait");
     const missedPolicy =
-      input.missedPolicy ?? current?.missedPolicy ?? (schedule ? defaultMissedPolicy(schedule) : "skip");
+      input.missedPolicy ?? current?.missedPolicy ?? (schedule ? defaultRoutineMissedPolicy(schedule) : "skip");
     const runIn = this.tables.runInColumn ? (input.runIn ?? current?.runIn ?? "chat") : undefined;
     const timestamp = now.toISOString();
     const running =
@@ -697,19 +699,26 @@ export class RoutineStore {
       .filter((due) => !excludedOwnerIds.has(due.routine.ownerId));
   }
 
-  nextDueAt(excludedOwnerIds: ReadonlySet<string> = new Set()): string | null {
+  nextDueAt(
+    excludedOwnerIds: ReadonlySet<string> = new Set(),
+    excludedRoutineIds: ReadonlySet<string> = new Set(),
+  ): string | null {
     const { triggerTable, routineTable, ownerColumn } = this.tables;
     const row = databaseRows(
       this.database.connection
         .prepare(
-          `SELECT trigger.next_run_at, routine.${ownerColumn}
+          `SELECT trigger.next_run_at, routine.routine_id, routine.${ownerColumn}
            FROM ${triggerTable} trigger
            JOIN ${routineTable} routine ON routine.routine_id = trigger.routine_id
            WHERE routine.active = 1
            ORDER BY trigger.next_run_at, trigger.trigger_id`,
         )
         .all(),
-    ).find((candidate) => !excludedOwnerIds.has(requiredStringColumn(candidate, ownerColumn)));
+    ).find(
+      (candidate) =>
+        !excludedOwnerIds.has(requiredStringColumn(candidate, ownerColumn)) &&
+        !excludedRoutineIds.has(requiredStringColumn(candidate, "routine_id")),
+    );
     return row && isString(row.next_run_at) ? row.next_run_at : null;
   }
 
@@ -1412,10 +1421,6 @@ function assertOnceAhead(schedule: RoutineSchedule, timezone: string, now: Date)
 
 function limitPolicyFor(schedule: RoutineSchedule, requested: RoutineLimitPolicy | undefined): RoutineLimitPolicy {
   return schedule.kind === "once" ? "wait" : (requested ?? "wait");
-}
-
-function defaultMissedPolicy(schedule: RoutineSchedule): RoutineMissedPolicy {
-  return schedule.kind === "once" ? "run-once" : "skip";
 }
 
 function scheduleColumn(row: DynamicRecord): RoutineSchedule {

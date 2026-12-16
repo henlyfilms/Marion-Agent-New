@@ -1,6 +1,7 @@
 import type {
   ClientAgentSummary,
   LearnFromChatResult,
+  LearningInstructionSplit,
   LearningOperation,
   LearningOverview,
   LearningProposal,
@@ -10,6 +11,7 @@ import type {
   LearningSettings,
   LearningSignal,
   LearningTarget,
+  UndoLearningInput,
 } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import {
@@ -146,7 +148,7 @@ export function SettingsLearningTab() {
     });
   }
 
-  function undo(input: { revisionId: string } | { batchId: string }): Promise<void> {
+  function undo(input: UndoLearningInput): Promise<void> {
     return run(async () => refused(await settingsPort().learning.undo(input)));
   }
 
@@ -194,10 +196,18 @@ export function SettingsLearningTab() {
 
   const pending = () => overview()?.pending ?? [];
   const batches = () => historyBatches(overview()?.history ?? []);
+  const regressions = () => overview()?.regressions ?? [];
+  const splits = () => overview()?.instructionSplits ?? [];
+
+  function splitDescription(split: LearningInstructionSplit): string {
+    return split.restoredAt
+      ? t("settings.learning.split.undone", { date: when(split.restoredAt) })
+      : t("settings.learning.split.moved", { files: format.list(split.files), date: when(split.splitAt) });
+  }
 
   return (
     <>
-      <SettingsSection title={t("settings.learning.title")} description={t("settings.learning.description")}>
+      <SettingsSection title={t("settings.learning.switches.title")} description={t("settings.learning.description")}>
         <ItemGroup class="settings-modal-card">
           <SwitchField
             data-settings-row="settings.learning.enabled.title"
@@ -368,13 +378,92 @@ export function SettingsLearningTab() {
         </ItemGroup>
       </SettingsSection>
 
+      <Show when={regressions().length > 0}>
+        <SettingsSection
+          title={t("settings.learning.regressions.title")}
+          description={t("settings.learning.regressions.description")}
+        >
+          <ItemGroup class="settings-modal-card">
+            <For each={regressions()}>
+              {(regression) => (
+                <Item class="settings-modal-row">
+                  <ItemContent>
+                    <ItemTitle>{proposalTitle(regression)}</ItemTitle>
+                    <ItemDescription>
+                      {t(
+                        regression.reverted
+                          ? "settings.learning.regressions.reverted"
+                          : "settings.learning.regressions.revertFailed",
+                        {
+                          before: regression.beforeFailures,
+                          after: regression.afterFailures,
+                          turns: regression.afterTurns,
+                          date: when(regression.checkedAt),
+                        },
+                      )}
+                    </ItemDescription>
+                    <Show when={regression.beforeText}>
+                      {(before) => (
+                        <p class="learning-diff learning-diff-before">
+                          <span class="learning-diff-label">{t("settings.learning.diff.before")}</span>
+                          {before()}
+                        </p>
+                      )}
+                    </Show>
+                    <Show when={regression.afterText}>
+                      {(after) => (
+                        <p class="learning-diff learning-diff-after">
+                          <span class="learning-diff-label">{t("settings.learning.diff.after")}</span>
+                          {after()}
+                        </p>
+                      )}
+                    </Show>
+                  </ItemContent>
+                </Item>
+              )}
+            </For>
+          </ItemGroup>
+        </SettingsSection>
+      </Show>
+
       <SettingsSection
         title={t("settings.learning.history.title")}
         description={t("settings.learning.history.description")}
       >
         <ItemGroup class="settings-modal-card">
+          <For each={splits()}>
+            {(split) => (
+              <Item class="settings-modal-row">
+                <ItemContent>
+                  <ItemTitle>{t("settings.learning.split.title", { agent: agentName(split.agentId) })}</ItemTitle>
+                  <ItemDescription>{splitDescription(split)}</ItemDescription>
+                  <Show when={split.keptEdited.length > 0}>
+                    <ItemDescription>
+                      {t("settings.learning.split.keptEdited", { files: format.list(split.keptEdited) })}
+                    </ItemDescription>
+                  </Show>
+                  <Show when={split.editedCopy}>
+                    {(path) => (
+                      <ItemDescription>{t("settings.learning.split.editedCopy", { path: path() })}</ItemDescription>
+                    )}
+                  </Show>
+                </ItemContent>
+                <ItemActions>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    disabled={busy() || split.restoredAt !== null}
+                    onClick={() => void undo({ instructionSplitAgentId: split.agentId })}
+                  >
+                    {t("settings.learning.history.undo")}
+                  </Button>
+                </ItemActions>
+              </Item>
+            )}
+          </For>
           <Show
-            when={batches().length > 0}
+            when={batches().length > 0 || splits().length > 0}
             fallback={
               <Item class="settings-modal-row">
                 <ItemContent>

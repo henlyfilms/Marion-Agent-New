@@ -18,11 +18,17 @@ import {
   CircleXIcon,
   EyeOffIcon,
   FolderGit2Icon,
+  GlobeIcon,
   LayersIcon,
+  ListChecksIcon,
   ListFilterIcon,
+  MessageSquareTextIcon,
+  PencilLineIcon,
   SearchIcon,
+  ServerIcon,
   TagIcon,
   UserRoundIcon,
+  UsersRoundIcon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { type ElementType, useState } from "react";
@@ -259,18 +265,24 @@ export function PullRequestFilterRadioSubmenu<Value extends string>({
   value,
   options,
   onChange,
+  Icon,
 }: {
   label: string;
   value: Value;
   options: ReadonlyArray<PullRequestFilterOption<Value>>;
   onChange: (value: Value) => void;
+  Icon?: ElementType;
 }) {
   const current = options.find((option) => option.value === value) ?? options[0];
   if (!current) return null;
   return (
     <MenuSub>
       <MenuSubTrigger>
-        <PullRequestFilterOptionIcon option={current} />
+        {Icon ? (
+          <Icon aria-hidden className="size-3.5" />
+        ) : (
+          <PullRequestFilterOptionIcon option={current} />
+        )}
         <span className="flex-1">{label}</span>
         <span className="min-w-0 max-w-32 truncate text-xs text-muted-foreground">
           {current.label}
@@ -667,6 +679,7 @@ export function PullRequestFiltersMenu({
         />
         <PullRequestFilterRadioSubmenu
           label={gt`Involvement`}
+          Icon={UsersRoundIcon}
           value={involvement}
           options={involvementOptions}
           onChange={onInvolvement}
@@ -690,18 +703,21 @@ export function PullRequestFiltersMenu({
         />
         <PullRequestFilterRadioSubmenu
           label={gt({ context: "pull request filter" })`Draft`}
+          Icon={PencilLineIcon}
           value={filters.draft ?? UNFILTERED_VALUE}
           options={resolveFilterOptions(DRAFT_OPTIONS, resolve)}
           onChange={(draft) => updateFilter("draft", draft)}
         />
         <PullRequestFilterRadioSubmenu
           label={gt({ context: "pull request filter" })`Review`}
+          Icon={MessageSquareTextIcon}
           value={filters.review ?? UNFILTERED_VALUE}
           options={resolveFilterOptions(REVIEW_OPTIONS, resolve)}
           onChange={(review) => updateFilter("review", review)}
         />
         <PullRequestFilterRadioSubmenu
           label={gt({ context: "pull request filter" })`Checks`}
+          Icon={ListChecksIcon}
           value={filters.checks ?? UNFILTERED_VALUE}
           options={resolveFilterOptions(CHECKS_OPTIONS, resolve)}
           onChange={(checks) => updateFilter("checks", checks)}
@@ -711,6 +727,7 @@ export function PullRequestFiltersMenu({
             <MenuSeparator />
             <PullRequestFilterRadioSubmenu
               label={gt({ context: "pull request filter" })`Host`}
+              Icon={GlobeIcon}
               value={host ?? ALL_HOSTS_VALUE}
               options={hostOptions}
               onChange={(next) => onHost(next === ALL_HOSTS_VALUE ? undefined : next)}
@@ -722,6 +739,7 @@ export function PullRequestFiltersMenu({
             <MenuSeparator />
             <PullRequestFilterRadioSubmenu
               label={gt({ context: "pull request filter" })`Server`}
+              Icon={ServerIcon}
               value={server ?? ALL_SERVERS_VALUE}
               options={serverOptions}
               onChange={(next) =>
@@ -733,6 +751,7 @@ export function PullRequestFiltersMenu({
         <MenuSeparator />
         <PullRequestFilterRadioSubmenu
           label={gt({ context: "pull request filter" })`Project`}
+          Icon={FolderGit2Icon}
           value={projectValue}
           options={projectOptions}
           onChange={(next) => {

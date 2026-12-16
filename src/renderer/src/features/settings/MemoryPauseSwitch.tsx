@@ -1,48 +1,50 @@
 import type { WorkloadSettings } from "@marion/contracts/ipc";
-import { SwitchField } from "@marion/ui";
+import { Button, Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { createSignal, onCleanup } from "solid-js";
-import { actionToast } from "../../action-toast";
+import { createSignal, onCleanup, Show } from "solid-js";
 import { statsPort } from "../stats/stats-port";
+import { useWindowPage } from "../window/window-page-context";
 
 export function MemoryPauseSwitch() {
   const { t } = useText();
-  const port = () => statsPort().marionStats;
+  const windowPage = useWindowPage();
   const [settings, setSettings] = createSignal<WorkloadSettings | null>(null);
-  const [saving, setSaving] = createSignal(false);
+  const [failed, setFailed] = createSignal(false);
   let live = true;
   onCleanup(() => {
     live = false;
   });
-  void port()
-    .workloadSettings()
+  void statsPort()
+    .marionStats.workloadSettings()
     .then((current) => live && setSettings(current))
-    .catch(() => undefined);
+    .catch(() => live && setFailed(true));
 
-  async function change(enabled: boolean): Promise<void> {
+  const state = () => {
     const current = settings();
-    if (!current || saving()) return;
-    setSaving(true);
-    setSettings({ ...current, pauseOnPressure: enabled });
-    try {
-      const saved = await port().setWorkloadSettings({ ...current, pauseOnPressure: enabled });
-      if (live) setSettings(saved);
-    } catch {
-      if (live) setSettings(current);
-      actionToast.error(t("settings.memoryPause.saveFailed"));
-    } finally {
-      if (live) setSaving(false);
-    }
-  }
+    if (current) return t(current.pauseOnPressure ? "settings.memoryPause.on" : "settings.memoryPause.off");
+    return failed() ? t("settings.memoryPause.loadFailed") : null;
+  };
 
   return (
-    <SwitchField
-      data-settings-row="settings.memoryPause.title"
-      checked={settings()?.pauseOnPressure ?? true}
-      disabled={settings() === null || saving()}
-      onChange={(checked) => void change(checked)}
-      label={t("settings.memoryPause.title")}
-      description={t("settings.memoryPause.description")}
-    />
+    <Item data-settings-row="settings.memoryPause.title" class="settings-modal-row">
+      <ItemContent>
+        <ItemTitle>{t("settings.memoryPause.title")}</ItemTitle>
+        <ItemDescription>
+          <Show when={state()} fallback={t("settings.memoryPause.description")}>
+            {(value) => `${value()} ${t("settings.memoryPause.movedToStats")}`}
+          </Show>
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={(event) => windowPage.openStats(event.currentTarget)}
+        >
+          {t("settings.memoryPause.open")}
+        </Button>
+      </ItemActions>
+    </Item>
   );
 }

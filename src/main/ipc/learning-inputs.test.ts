@@ -19,6 +19,7 @@ describe("learning inputs", () => {
     });
     expect(parseUndoLearningInput({ revisionId: "r1" })).toEqual({ revisionId: "r1" });
     expect(parseUndoLearningInput({ batchId: "b1" })).toEqual({ batchId: "b1" });
+    expect(parseUndoLearningInput({ instructionSplitAgentId: "a1" })).toEqual({ instructionSplitAgentId: "a1" });
     expect(
       parseLearningSettings({
         enabled: true,
@@ -43,6 +44,7 @@ describe("learning inputs", () => {
     expect(() => parseDecideLearningInput({ proposalId: "p1", decision: "apply" })).toThrow();
     expect(() => parseDecideLearningInput({ proposalId: "p1", decision: "approve", force: true })).toThrow();
     expect(() => parseUndoLearningInput({ revisionId: "r1", batchId: "b1" })).toThrow();
+    expect(() => parseUndoLearningInput({ instructionSplitAgentId: "a1", batchId: "b1" })).toThrow();
     expect(() => parseLearningSettings({ enabled: true, consolidation: "no", agentsOff: [] })).toThrow();
     expect(() => parseLearningSettings({ enabled: true, consolidation: false, agentsOff: [] })).toThrow();
     expect(() => parseLearningSettings({ enabled: true, consolidation: false, agentsOff: [1] })).toThrow();

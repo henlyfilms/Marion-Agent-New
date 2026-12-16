@@ -284,3 +284,173 @@ it.effect("keys terminal failure items by provider turn across retries and fallb
     assert.equal(firstAttempt.ordinal, 101);
   }).pipe(Effect.provide(IdAllocator.layer)),
 );
+
+it("keeps the provider's own error text as a redacted detail beside a curated message", () => {
+  const failure = makeProviderFailure({
+    cause: {
+      _tag: "ProviderAdapterTurnStartError",
+      cause: {
+        _tag: "AcpProcessExitedError",
+        code: 1,
+        stderr: "fatal: model gateway refused api_key=key-secret\nBearer bearer-secret",
+      },
+    },
+    class: "provider_error",
+  });
+
+  assert.include(failure.message, "provider process exited with code 1");
+  assert.include(failure.detail ?? "", "model gateway refused");
+  assert.notInclude(failure.detail ?? "", "key-secret");
+  assert.notInclude(failure.detail ?? "", "bearer-secret");
+  assert.equal(failure.kind, "other");
+});
+
+it("keeps cause text out of the detail when the caller chose the message", () => {
+  const failure = makeProviderFailure({
+    cause: { _tag: "GitCommandError", detail: "fatal: private git diagnostic" },
+    message: "The thread's worktree is missing.",
+    class: "provider_error",
+  });
+
+  assert.isUndefined(failure.detail);
+});
+
+it("bounds the provider error detail", () => {
+  const failure = makeProviderFailure({
+    message: "Provider failed.",
+    detail: "x".repeat(10_000),
+    class: "provider_error",
+  });
+  assert.isAtMost(failure.detail?.length ?? 0, 2_000);
+});
+
+it("omits the detail when it repeats the message", () => {
+  const failure = makeProviderFailure({ message: "Model not found.", detail: "Model not found." });
+  assert.isUndefined(failure.detail);
+});
+
+it("sorts failures into usage limit, sign-in, missing CLI and other", () => {
+  assert.equal(
+    makeProviderFailure({ class: "usage_limit", message: "Limit reached." }).kind,
+    "usage_limit",
+  );
+  assert.equal(
+    makeProviderFailure({ class: "provider_error", message: "You have hit your usage limit." })
+      .kind,
+    "usage_limit",
+  );
+  assert.equal(
+    makeProviderFailure({
+      class: "provider_error",
+      cause: { _tag: "AcpRequestError", code: -32000, errorMessage: "Authentication required" },
+    }).kind,
+    "auth",
+  );
+  assert.equal(
+    makeProviderFailure({
+      class: "provider_error",
+      code: "-32000",
+      message: "Missing Authentication header",
+    }).kind,
+    "auth",
+  );
+  assert.equal(
+    makeProviderFailure({ class: "provider_error", message: "Invalid API key · Please run /login" })
+      .kind,
+    "auth",
+  );
+  assert.equal(
+    makeProviderFailure({
+      class: "transport_error",
+      cause: {
+        _tag: "AcpSpawnError",
+        command: "opencode",
+        cause: { code: "ENOENT", syscall: "spawn opencode", message: "spawn opencode ENOENT" },
+      },
+    }).kind,
+    "missing_cli",
+  );
+  assert.equal(
+    makeProviderFailure({ class: "provider_error", message: "The model returned no answer." }).kind,
+    "other",
+  );
+});
+
+it("sorts real provider failure texts and refuses bare status numbers", () => {
+  const byMessage: ReadonlyArray<readonly [string, string, string]> = [
+    ["claudeAgent", "Claude AI usage limit reached|1767225600", "usage_limit"],
+    [
+      "claudeAgent",
+      'API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"Number of request tokens has exceeded your per-minute limit"}}',
+      "usage_limit",
+    ],
+    [
+      "claudeAgent",
+      'API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"OAuth token has expired."}}',
+      "auth",
+    ],
+    ["claudeAgent", "Invalid API key · Please run /login", "auth"],
+    [
+      "codex",
+      "You've hit your usage limit. Upgrade to Pro or try again in 2 days 3 hours.",
+      "usage_limit",
+    ],
+    ["codex", "exceeded retry limit, last status: 429 Too Many Requests", "usage_limit"],
+    ["codex", "unexpected status 401 Unauthorized: Missing bearer authentication", "auth"],
+    ["antigravity", "[429 Too Many Requests] You exceeded your current quota", "usage_limit"],
+    ["antigravity", "RESOURCE_EXHAUSTED: Quota exceeded for quota metric", "usage_limit"],
+    ["opencode", "AI_APICallError: Rate limit reached for requests", "usage_limit"],
+    ["opencode", "Request failed with status code 401", "auth"],
+    ["ollama", 'model "llama9" not found, try pulling it first', "other"],
+    ["ollama", "Request failed with status code 429", "usage_limit"],
+    ["ollama", "listen tcp 127.0.0.1:4290: bind: address already in use", "other"],
+  ];
+  for (const [provider, message, kind] of byMessage) {
+    assert.equal(
+      makeProviderFailure({ class: "provider_error", message }).kind,
+      kind,
+      `${provider}: ${message}`,
+    );
+  }
+
+  const crash = (stderr: string) =>
+    makeProviderFailure({
+      class: "transport_error",
+      cause: { _tag: "AcpProcessExitedError", code: 1, stderr },
+    }).kind;
+  assert.equal(
+    crash("TypeError: x is undefined\n    at Object.<anonymous> (/opt/agent/dist/cli.js:429:17)"),
+    "other",
+  );
+  assert.equal(crash("Error\n    at run (/opt/agent/dist/cli.js:401:9)"), "other");
+
+  const acpError = (errorMessage: string) => ({
+    _tag: "AcpRequestError",
+    code: -32000,
+    errorMessage,
+  });
+  const unknownModel = makeProviderFailure({
+    class: "provider_error",
+    cause: acpError("Unknown model: claude-sonnet-9"),
+  });
+  assert.equal(unknownModel.kind, "other");
+  assert.notInclude(unknownModel.message, "sign in");
+  assert.equal(
+    makeProviderFailure({
+      class: "provider_error",
+      cause: acpError("Quota exceeded for this month"),
+    }).kind,
+    "usage_limit",
+  );
+  assert.equal(
+    makeProviderFailure({ class: "provider_error", cause: acpError("Session s-41 not found") })
+      .kind,
+    "other",
+  );
+  assert.equal(makeProviderFailure({ class: "provider_error", cause: acpError("") }).kind, "auth");
+  assert.equal(
+    makeProviderFailure({ class: "provider_error", code: "-32000", message: "Session not found" })
+      .kind,
+    "other",
+  );
+});

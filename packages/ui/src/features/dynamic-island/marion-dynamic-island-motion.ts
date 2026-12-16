@@ -1,5 +1,5 @@
 import type { DynamicIslandPresentation } from "@marion/contracts/ipc";
-import { computedBlur, computedScale, springKeyframes } from "@marion/ui/spring-motion";
+import { computedBlur, springKeyframes } from "@marion/ui/spring-motion";
 import { mix } from "@marion/ui/utils";
 
 const MODE_SWAP_EXIT_DURATION = 160;
@@ -8,8 +8,8 @@ const MODE_SWAP_EXPAND_DURATION = 420;
 const MODE_SWAP_CONTRACT_DURATION = 450;
 const MODE_SWAP_REDUCED_DURATION = 120;
 const MODE_SWAP_BLUR = 4;
-const MODE_SWAP_OUTGOING_SCALE = 0.985;
-const MODE_SWAP_INCOMING_SCALE = 0.965;
+const MODE_SWAP_OUTGOING_LIFT = -2;
+const MODE_SWAP_INCOMING_LIFT = 4;
 const MODE_SWAP_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 const MODE_SWAP_SPRING_SAMPLE_COUNT = 24;
 const MODE_SWAP_SPRING = { response: 1, dampingFraction: 1 } as const;
@@ -18,7 +18,6 @@ export type IslandModeSwapSlot = "compact-leading" | "compact-trailing" | "expan
 
 export interface CapturedModeLayerState {
   opacity: number;
-  scale: number;
   contentBlurs: number[];
   anchor?: ModeSwapPoint | undefined;
 }
@@ -48,7 +47,6 @@ export function captureModeLayerStates(root: HTMLElement | undefined): Map<strin
       );
       captured.set(`${slotName}:${mode}`, {
         opacity: readOpacity(style.opacity),
-        scale: computedScale(style.transform),
         contentBlurs,
         anchor: modeLayerAnchor(layer),
       });
@@ -93,7 +91,7 @@ export function primeCompactModeLayerPositions(
     for (const layer of slot.querySelectorAll<HTMLElement>(":scope > [data-island-mode-layer]")) {
       const offset = modeSwapSpatialOffset(sourceAnchor, modeLayerAnchor(layer));
       offsets.set(layer, offset);
-      layer.style.transform = modeSwapTransform(offset, 1);
+      layer.style.transform = modeSwapTransform(offset, 0);
       layer.dataset.islandModePrimed = "true";
     }
   }
@@ -136,12 +134,9 @@ export function animateModeLayers(
       const preserveSpatialPosition = expanded && slotName === "compact-leading";
       const compactSpatialSwap = !expanded && slotName !== "expanded";
       const startOpacity = previous?.opacity ?? (outgoing ? 1 : 0);
-      const startScale =
-        preserveSpatialPosition || compactSpatialSwap
-          ? 1
-          : (previous?.scale ?? (outgoing ? 1 : MODE_SWAP_INCOMING_SCALE));
+      const startLift = preserveSpatialPosition || compactSpatialSwap || outgoing ? 0 : MODE_SWAP_INCOMING_LIFT;
       const endOpacity = outgoing ? 0 : 1;
-      const endScale = preserveSpatialPosition || compactSpatialSwap ? 1 : outgoing ? MODE_SWAP_OUTGOING_SCALE : 1;
+      const endLift = preserveSpatialPosition || compactSpatialSwap || !outgoing ? 0 : MODE_SWAP_OUTGOING_LIFT;
       const capturedSpatialOffset = compactSpatialSwap
         ? (primedOffsets.get(layer) ?? modeSwapSpatialOffset(sourceAnchors.get(slotName), modeLayerAnchor(layer)))
         : { x: 0, y: 0 };
@@ -157,14 +152,14 @@ export function animateModeLayers(
             ? [
                 {
                   opacity: startOpacity,
-                  transform: preserveSpatialPosition ? "none" : modeSwapTransform(spatialOffset, startScale),
+                  transform: preserveSpatialPosition ? "none" : modeSwapTransform(spatialOffset, startLift),
                 },
                 {
                   opacity: endOpacity,
-                  transform: preserveSpatialPosition ? "none" : modeSwapTransform(spatialOffset, endScale),
+                  transform: preserveSpatialPosition ? "none" : modeSwapTransform(spatialOffset, endLift),
                 },
               ]
-            : modeSwapEntranceKeyframes(startOpacity, startScale, preserveSpatialPosition, spatialOffset),
+            : modeSwapEntranceKeyframes(startOpacity, startLift, preserveSpatialPosition, spatialOffset),
         { duration, easing: reducedMotion || outgoing ? MODE_SWAP_EASING : "linear", fill: "both" },
       );
       synchronizeModeAnimation(layerAnimation, surfaceStartTime);
@@ -231,7 +226,7 @@ function synchronizeModeAnimation(animation: Animation, startTime: CSSNumberish 
 
 function modeSwapEntranceKeyframes(
   startOpacity: number,
-  startScale: number,
+  startLift: number,
   preserveSpatialPosition: boolean,
   spatialOffset: ModeSwapPoint,
 ): Keyframe[] {
@@ -244,7 +239,7 @@ function modeSwapEntranceKeyframes(
             x: mix(spatialOffset.x, 0, progress),
             y: mix(spatialOffset.y, 0, progress),
           },
-          mix(startScale, 1, progress),
+          mix(startLift, 0, progress),
         ),
   }));
 }
@@ -276,8 +271,8 @@ function modeSwapSpatialOffset(start: ModeSwapPoint | undefined, end: ModeSwapPo
   return { x: start.x - end.x, y: start.y - end.y };
 }
 
-function modeSwapTransform(offset: ModeSwapPoint, scale: number): string {
-  return `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`;
+function modeSwapTransform(offset: ModeSwapPoint, lift: number): string {
+  return `translate3d(${offset.x}px, ${offset.y + lift}px, 0)`;
 }
 
 function readOpacity(value: string): number {

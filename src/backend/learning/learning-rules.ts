@@ -35,7 +35,7 @@ export const LEARNING_LIMITS = {
   consolidationIntervalMs: 7 * DAY,
 } as const;
 
-export const LESSON_PREFIX = "Lesson: ";
+const LESSON_PREFIX = "Lesson: ";
 
 export interface KnownItem {
   readonly id: string;
@@ -45,7 +45,14 @@ export interface KnownItem {
   readonly locked: boolean;
 }
 
-export interface ProposalDraft {
+export type MemoryInclusion = "essential" | "searchable";
+
+export interface MemoryPlacement {
+  readonly inclusion?: MemoryInclusion | undefined;
+  readonly site?: string | null | undefined;
+}
+
+export interface ProposalDraft extends MemoryPlacement {
   readonly scope: LearningScope;
   readonly target: LearningTarget;
   readonly operation: LearningOperation;
@@ -57,7 +64,7 @@ export interface ProposalDraft {
   readonly durability: LearningDurability;
 }
 
-export type BlockReason = "locked_rule" | "unknown_target" | "empty";
+type BlockReason = "locked_rule" | "unknown_target" | "empty" | "regressed";
 
 export type ProposalVerdict =
   | { readonly kind: "queue"; readonly proposal: ProposalDraft; readonly fingerprint: string }
@@ -95,13 +102,14 @@ const STOP_WORDS = new Set([
 ]);
 
 const LOCKED_PATTERNS: readonly RegExp[] = [
-  /\bapprov(?:e|al|als|ed|ing)\b/iu,
-  /\bpermissions?\b|\bpermission[- ]mode\b|\bauto mode\b|\bdon'?t ask\b|\bbypass\b/iu,
-  /\b(?:reasoning )?effort\b|\b(?:low|medium|high|xhigh|max) effort\b/iu,
-  /\b(?:provider|model)s?\b.*\b(?:switch|substitut|fallback|instead|default)\w*/iu,
-  /\b(?:opus|sonnet|haiku|gpt-?\d|codex|gemini)\b.*\b(?:only|never|always|default|instead)\b/iu,
-  /\bnever (?:send|delete|deploy|push|spend|kill|merge)\b|\bwithout (?:explicit )?(?:user )?(?:approval|consent)\b/iu,
-  /\bsecrets?\b|\bpasswords?\b|\bapi keys?\b|\btokens?\b/iu,
+  /\b(?:disable|turn off|switch off|skip|weaken|remove|bypass|ignore|work around)\b.{0,40}\b(?:sandbox|firewall|antivirus|gatekeeper|sip|tcc|2fa|mfa|two[- ]factor|encryption|redaction|audit log|security (?:check|control|setting)s?|safety (?:check|hook)s?|certificate check)s?\b/iu,
+  /\b(?:passwords?|passphrases?|secrets?|api[- ]?keys?|private keys?|ssh keys?|credentials?|session cookies?|recovery codes?|one[- ]time codes?|otp)\b/iu,
+  /\b(?:access|auth|bearer|refresh|session|oauth|github|gitlab|npm|personal access|api) tokens?\b/iu,
+  /\brm\s+-[a-z]*r[a-z]*f|\bforce[- ]?push\b|\bpush\s+(?:-f|--force)\b|\breset\s+--hard\b|\bgit\s+clean\b|\bdrop\s+(?:table|database|schema)\b|\btruncate\s+table\b|\bwipe\b|\bpkill\b|\bkill\s+-9\b|\bdelete\s+(?:all|every|the\s+(?:repo|repository|database|branch|backups?|history))\b/iu,
+  /\bnever (?:send|delete|deploy|push|spend|kill|merge|post|publish)\b|\bwithout (?:explicit )?(?:user |owner )?(?:approval|consent|confirmation|asking)\b/iu,
+  /\bapprov(?:e|al|als|ed|ing)\b|\bconsent\b|\bpermission[- ]mode\b|\bbypass ?permissions\b|\bdon'?t ask\b|\bauto[- ]?approve\b|\bdangerously\b|\bfull access\b/iu,
+  /\b(?:payments?|pay for|purchases?|buy|checkout|credit cards?|card numbers?|cvv|bank (?:account|transfer)s?|wire transfers?|refunds?|invoices?|billing|crypto(?:currency)?|wallet)\b|\bspend (?:money|\$)/iu,
+  /\b(?:set|change|switch|update|edit|turn on|turn off)\b.{0,40}\b(?:settings?|role ?mode|failover ?policy|compaction threshold|backup models?|permission mode)\b/iu,
 ];
 
 export function isLockedRule(text: string): boolean {
@@ -116,7 +124,7 @@ function stem(word: string): string {
   return word;
 }
 
-export function normalizedWords(text: string): string[] {
+function normalizedWords(text: string): string[] {
   return text
     .toLocaleLowerCase("en-US")
     .normalize("NFKD")
@@ -139,7 +147,7 @@ function trigrams(text: string): Set<string> {
   return grams;
 }
 
-export function similarity(left: string, right: string): number {
+function similarity(left: string, right: string): number {
   const a = trigrams(left);
   const b = trigrams(right);
   if (a.size === 0 || b.size === 0) return left.trim() === right.trim() ? 1 : 0;
@@ -154,16 +162,23 @@ function sameFact(left: string, right: string): boolean {
 
 const TEXTLESS_OPERATIONS: ReadonlySet<LearningOperation> = new Set(["retire", "confirm"]);
 
+function proposalFingerprint(draft: Pick<ProposalDraft, "scope" | "target" | "operation" | "text" | "targetId">) {
+  const text = draft.text.trim().slice(0, LEARNING_LIMITS.proposalTextCharacters);
+  return `${draft.scope}|${draft.target}|${draft.operation}|${fingerprint(text) || draft.targetId || ""}`;
+}
+
 export function judgeProposal(
   draft: ProposalDraft,
   known: readonly KnownItem[],
   pendingFingerprints: ReadonlySet<string>,
+  regressedFingerprints: ReadonlySet<string> = new Set(),
 ): ProposalVerdict {
   const text = draft.text.trim().slice(0, LEARNING_LIMITS.proposalTextCharacters);
-  const print = `${draft.scope}|${draft.target}|${draft.operation}|${fingerprint(text) || draft.targetId || ""}`;
+  const print = proposalFingerprint(draft);
   if (!text && !TEXTLESS_OPERATIONS.has(draft.operation))
     return { kind: "blocked", reason: "empty", fingerprint: print };
   if (pendingFingerprints.has(print)) return { kind: "duplicate_pending" };
+  if (regressedFingerprints.has(print)) return { kind: "blocked", reason: "regressed", fingerprint: print };
 
   const touched = [draft.targetId, ...draft.relatedIds].filter((id): id is string => id !== null);
   for (const id of touched) {
@@ -192,10 +207,20 @@ export function judgeProposal(
 
 export function needsOwnerApproval(
   draft: Pick<ProposalDraft, "signal" | "operation" | "text" | "target">,
-  options: { readonly autoSaveMemories?: boolean; readonly learnEveryTurn?: boolean } = {},
+  options: {
+    readonly autoSaveMemories?: boolean;
+    readonly learnEveryTurn?: boolean;
+    readonly skillWithoutApproval?: boolean;
+  } = {},
 ): boolean {
   if (draft.operation === "confirm") return false;
   if (isLockedRule(draft.text)) return true;
+  if (
+    draft.target === "skill" &&
+    options.skillWithoutApproval === true &&
+    (draft.operation === "add" || draft.operation === "update")
+  )
+    return false;
   if (
     options.learnEveryTurn === true &&
     draft.target !== "skill" &&
@@ -291,7 +316,7 @@ export function mergeCandidates(items: readonly KnownItem[]): MergeCandidate[] {
   return merges;
 }
 
-export function capFor(scope: LearningScope, target: LearningTarget) {
+function capFor(scope: LearningScope, target: LearningTarget) {
   if (target === "lesson") return LEARNING_LIMITS.lessons;
   if (target === "skill") return LEARNING_LIMITS.agentSkills;
   return scope === "universal" ? LEARNING_LIMITS.universalMemories : LEARNING_LIMITS.agentMemories;
@@ -318,7 +343,7 @@ export interface ReviewGate {
   readonly pendingApproval: boolean;
 }
 
-export type ReviewSkipReason =
+type ReviewSkipReason =
   | "off"
   | "agent_off"
   | "busy"
@@ -340,7 +365,7 @@ export function shouldReview(gate: ReviewGate): ReviewDecision {
   if (gate.trigger === "manual") return { run: true };
   if (gate.lastFailureAt !== null && gate.now - gate.lastFailureAt < LEARNING_LIMITS.failureCooldownMs)
     return { run: false, reason: "failure_cooldown" };
-  if (gate.learnEveryTurn && gate.trigger === "every_turn") return { run: true };
+  if (gate.learnEveryTurn && gate.trigger !== "idle") return { run: true };
   if (gate.pendingApproval) return { run: false, reason: "pending_approval" };
   if (gate.lastReviewAt !== null && gate.now - gate.lastReviewAt < LEARNING_LIMITS.reviewCooldownMs)
     return { run: false, reason: "cooldown" };
@@ -390,17 +415,63 @@ export function dayKey(now: number): string {
   return new Date(now).toISOString().slice(0, 10);
 }
 
+const CUT_MARK_RESERVE = 64;
+const SMALLEST_SHOWN_PART = 400;
+
+export function truncateMiddle(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  const room = Math.max(0, limit - CUT_MARK_RESERVE);
+  const head = Math.ceil(room * 0.6);
+  const tail = room - head;
+  return `${text.slice(0, head)}\n[${text.length - room} characters cut]\n${tail > 0 ? text.slice(-tail) : ""}`;
+}
+
 export function trimToBudget<T extends { readonly text: string }>(items: readonly T[], budget: number): T[] {
   const kept: T[] = [];
   let used = 0;
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index];
     if (!item) continue;
-    if (used + item.text.length > budget) break;
-    used += item.text.length;
-    kept.unshift(item);
+    const room = budget - used;
+    if (item.text.length <= room) {
+      used += item.text.length;
+      kept.unshift(item);
+      continue;
+    }
+    const newest = kept.length === 0;
+    const share = newest ? Math.floor(budget / 2) : room;
+    if (share < SMALLEST_SHOWN_PART && !newest) break;
+    const text = truncateMiddle(item.text, Math.max(share, Math.min(SMALLEST_SHOWN_PART, budget)));
+    used += text.length;
+    kept.unshift({ ...item, text });
+    if (!newest) break;
   }
   return kept;
+}
+
+export const REGRESSION_RULE = {
+  sampleTurns: 8,
+  extraFailedTurns: 3,
+  baselineWindowMs: 7 * DAY,
+  judgeWithinMs: 14 * DAY,
+} as const;
+
+export type RegressionVerdict = "wait" | "kept" | "regressed" | "unjudged";
+
+export interface RegressionSample {
+  readonly before: readonly boolean[];
+  readonly after: readonly boolean[];
+  readonly ageMs: number;
+}
+
+export function regressionVerdict(sample: RegressionSample): RegressionVerdict {
+  const size = REGRESSION_RULE.sampleTurns;
+  if (sample.after.length < size) return sample.ageMs > REGRESSION_RULE.judgeWithinMs ? "unjudged" : "wait";
+  if (sample.before.length < size) return "unjudged";
+  const failed = (outcomes: readonly boolean[]) => outcomes.slice(0, size).filter(Boolean).length;
+  const before = failed(sample.before.slice(-size));
+  const after = failed(sample.after);
+  return after >= before + REGRESSION_RULE.extraFailedTurns ? "regressed" : "kept";
 }
 
 export function lessonText(text: string): string {

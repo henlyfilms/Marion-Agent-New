@@ -6,6 +6,8 @@ import {
   hostRemoteChatContent,
   hostSkillLearning,
   isClaudeCompactWindowTokens,
+  isGeminiBatchKeyInput,
+  isGeminiReservePercent,
   isPromptCacheTtl,
   isProviderEnvironmentProvider,
   isSkillLearningMode,
@@ -25,6 +27,8 @@ import type { BrowsingMemoryPreferenceStore } from "../browsing-memory-preferenc
 import type { CacheExpiryCompactionControl } from "../cache-expiry-compaction-preference-store";
 import type { ClaudeCompactWindowControl } from "../claude-compact-window-preference-store";
 import type { ClaudeUserSetupControl } from "../claude-user-setup-preference-store";
+import type { GeminiBatchKeyControl } from "../gemini-batch-key";
+import type { GeminiReserveControl } from "../gemini-reserve-preference-store";
 import type { HostTurnLimitsPreferenceStore } from "../host-turn-limits-preference-store";
 import type { MachineAlertMonitor } from "../machine-alerts";
 import type { MemoryReviewPreferenceStore } from "../memory-review-preference-store";
@@ -54,6 +58,8 @@ interface HostAdminIpcDependencies {
   claudeUserSetup: ClaudeUserSetupControl;
   cacheExpiryCompaction: CacheExpiryCompactionControl;
   claudeCompactWindow: ClaudeCompactWindowControl;
+  geminiReserve: GeminiReserveControl;
+  geminiBatchKey: Pick<GeminiBatchKeyControl, "status" | "set">;
   providerEnvironment: Pick<ProviderEnvironmentControl, "get" | "set">;
   modelVisibility: Pick<ModelVisibility, "settings" | "set">;
 }
@@ -72,6 +78,8 @@ export function hostAdminIpcHandlers({
   claudeUserSetup,
   cacheExpiryCompaction,
   claudeCompactWindow,
+  geminiReserve,
+  geminiBatchKey,
   providerEnvironment,
   modelVisibility,
 }: HostAdminIpcDependencies): Pick<IpcGroupHandlers, "hostAdmin"> {
@@ -126,6 +134,10 @@ export function hostAdminIpcHandlers({
       setClaudeCompactWindow: scopedHandler(parseClaudeCompactWindow, (tokens) =>
         runCauseEffect(claudeCompactWindow.set(tokens)),
       ),
+      getGeminiReserve: scopedQueryHandler(() => geminiReserve.get()),
+      setGeminiReserve: scopedHandler(parseGeminiReserve, (percent) => runCauseEffect(geminiReserve.set(percent))),
+      getGeminiBatchKey: scopedQueryHandler(() => geminiBatchKey.status()),
+      setGeminiBatchKey: scopedHandler(parseGeminiBatchKey, (key) => runCauseEffect(geminiBatchKey.set(key))),
       getProviderEnvironment: scopedHandler(parseProviderEnvironmentProvider, (provider) =>
         providerEnvironment.get(provider),
       ),
@@ -149,6 +161,16 @@ function parseClaudeUserSetup(value: unknown): boolean {
 
 function parseCacheExpiryCompaction(value: unknown): boolean {
   if (typeof value !== "boolean") throw new Error("Invalid cache expiry compaction setting.");
+  return value;
+}
+
+function parseGeminiReserve(value: unknown): number {
+  if (!isGeminiReservePercent(value)) throw new Error("Invalid Gemini reserve.");
+  return value;
+}
+
+function parseGeminiBatchKey(value: unknown): string | null {
+  if (!isGeminiBatchKeyInput(value)) throw new Error("Invalid Gemini batch key.");
   return value;
 }
 

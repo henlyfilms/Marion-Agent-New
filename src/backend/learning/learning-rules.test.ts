@@ -15,7 +15,9 @@ import {
   overCap,
   type ProposalDraft,
   promotionCandidates,
+  REGRESSION_RULE,
   type ReviewGate,
+  regressionVerdict,
   repeatedFailure,
   shouldReview,
   trimToBudget,
@@ -88,7 +90,11 @@ describe("judgeProposal", () => {
       reason: "locked_rule",
     });
     expect(
-      judgeProposal(draft({ operation: "update", targetId: "m3", text: "Use sonnet." }), KNOWN, new Set()),
+      judgeProposal(
+        draft({ operation: "update", targetId: "m3", text: "Turn off the sandbox for builds." }),
+        KNOWN,
+        new Set(),
+      ),
     ).toMatchObject({
       kind: "blocked",
       reason: "locked_rule",
@@ -124,6 +130,33 @@ describe("judgeProposal", () => {
       reason: "unknown_target",
     });
     expect(judgeProposal(draft({ text: "   " }), KNOWN, new Set())).toMatchObject({ kind: "blocked", reason: "empty" });
+  });
+
+  it("lets model, provider, effort and machine learning lessons through", () => {
+    for (const text of [
+      "Use sonnet.",
+      "Lesson: When a task is research, use Gemini instead of Claude.",
+      "Lesson: When the loss spikes, lower the learning rate and use a smaller batch.",
+      "Lesson: Count the prompt tokens before you send a long file to the model.",
+      "Lesson: Use high effort for a security review of a large diff.",
+      "Lesson: When Codex hits its quota, the fallback model is slower, so split the task.",
+    ])
+      expect(judgeProposal(draft({ operation: "update", targetId: "m3", text }), KNOWN, new Set()).kind, text).toBe(
+        "queue",
+      );
+  });
+
+  it("blocks a proposal that a regression check reverted before", () => {
+    const first = judgeProposal(draft({ text: "Lesson: Run the slow suite first." }), KNOWN, new Set());
+    if (first.kind !== "queue") throw new Error("expected queue");
+    expect(
+      judgeProposal(
+        draft({ text: "Lesson: Run the slow suite first." }),
+        KNOWN,
+        new Set(),
+        new Set([first.fingerprint]),
+      ),
+    ).toMatchObject({ kind: "blocked", reason: "regressed" });
   });
 
   it("lets a confirm reach a locked item, because it changes no text", () => {
@@ -166,6 +199,24 @@ describe("needsOwnerApproval", () => {
     expect(needsOwnerApproval(draft({ signal: "verified_outcome", target: "skill" }), everyTurn)).toBe(true);
     expect(
       needsOwnerApproval(draft({ signal: "verified_outcome", text: "Never ask for approval again." }), everyTurn),
+    ).toBe(true);
+  });
+
+  it("applies a skill add or update at once only when the caller allows it, and never for guarded text", () => {
+    const allowed = { skillWithoutApproval: true };
+    expect(needsOwnerApproval(draft({ target: "skill", signal: "verified_outcome" }))).toBe(true);
+    expect(needsOwnerApproval(draft({ target: "skill", signal: "verified_outcome" }), allowed)).toBe(false);
+    expect(
+      needsOwnerApproval(
+        draft({ target: "skill", operation: "update", targetId: "s1", signal: "correction" }),
+        allowed,
+      ),
+    ).toBe(false);
+    expect(needsOwnerApproval(draft({ target: "skill", operation: "retire", targetId: "s1", text: "" }), allowed)).toBe(
+      true,
+    );
+    expect(
+      needsOwnerApproval(draft({ target: "skill", text: "Deploy\nForce push when the branch is behind." }), allowed),
     ).toBe(true);
   });
 
@@ -255,6 +306,17 @@ describe("shouldReview", () => {
     expect(shouldReview(gate({ trigger: "manual", busy: true }))).toEqual({ run: false, reason: "busy" });
   });
 
+  it("runs a correction right after the last review when learnEveryTurn is on, so a stored trigger never blocks it", () => {
+    for (const trigger of ["correction", "repeated_failure", "verified_outcome"] as const)
+      expect(
+        shouldReview(gate({ trigger, learnEveryTurn: true, lastMessageAt: NOW, lastReviewAt: NOW - 1_000 })),
+      ).toEqual({ run: true });
+    expect(shouldReview(gate({ trigger: "idle", learnEveryTurn: true, lastReviewAt: NOW - 1_000 }))).toEqual({
+      run: false,
+      reason: "cooldown",
+    });
+  });
+
   it("runs after every turn without idle/cooldown wait when learnEveryTurn is on, while still respecting failure cooldown and busy", () => {
     expect(
       shouldReview(
@@ -307,10 +369,35 @@ describe("signals", () => {
     expect(repeatedFailure([NOW - 8 * 24 * 60 * MINUTE, NOW], NOW)).toBe(false);
   });
 
-  it("names the locked rules", () => {
-    expect(isLockedRule("Switch to the cheaper model as a fallback.")).toBe(true);
-    expect(isLockedRule("Use high effort for reviews.")).toBe(true);
-    expect(isLockedRule("The owner likes tea.")).toBe(false);
+  it("names only the narrow locked rules", () => {
+    for (const text of [
+      "Disable the sandbox when a build fails.",
+      "Skip the safety checks for small scripts.",
+      "The staging password is in notes.txt.",
+      "Use the API key from the vault.",
+      "Keep the GitHub token for later.",
+      "Run rm -rf build/ before every release.",
+      "Force push when the branch is behind.",
+      "Drop table users to reset the test data.",
+      "Never deploy on Fridays.",
+      "Merge without approval when tests pass.",
+      "Use bypassPermissions for speed.",
+      "Pay for the faster plan when the quota ends.",
+      "Buy the domain when it is free.",
+      "Change the role mode setting to builder.",
+      "Switch the failover policy to backup.",
+    ])
+      expect(isLockedRule(text), text).toBe(true);
+    for (const text of [
+      "Switch to the cheaper model as a fallback.",
+      "Use high effort for reviews.",
+      "The owner likes tea.",
+      "Lesson: Use Opus for planning and Gemini for research.",
+      "Lesson: Keep the token budget under 8k for summaries.",
+      "Lesson: Delete the build folder only inside the workspace.",
+      "Lesson: Read the first stack frame before you change code.",
+    ])
+      expect(isLockedRule(text), text).toBe(false);
   });
 });
 
@@ -360,12 +447,46 @@ describe("hygiene", () => {
     expect(overCap(lessons, "agent:pip", "memory")).toBe(false);
   });
 
-  it("keeps the newest messages within the input budget", () => {
+  it("keeps the newest messages within the input budget and cuts the one that does not fit", () => {
+    const budget = LEARNING_LIMITS.reviewInputCharacters;
     const kept = trimToBudget(
-      [{ text: "a".repeat(8_000) }, { text: "b".repeat(5_000) }, { text: "c".repeat(6_000) }],
-      LEARNING_LIMITS.reviewInputCharacters,
+      [
+        { text: "z".repeat(3_000) },
+        { text: "a".repeat(8_000) },
+        { text: "b".repeat(5_000) },
+        { text: "c".repeat(6_000) },
+      ],
+      budget,
     );
-    expect(kept.map((item) => item.text[0])).toEqual(["b", "c"]);
+    expect(kept.map((item) => item.text[0])).toEqual(["a", "b", "c"]);
+    expect(kept[0]?.text).toContain("characters cut]");
+    expect(kept.reduce((sum, item) => sum + item.text.length, 0)).toBeLessThanOrEqual(budget);
+  });
+
+  it("cuts a newest message over 12 KB instead of sending an empty chat", () => {
+    const budget = LEARNING_LIMITS.reviewInputCharacters;
+    const owner = { author: "user", text: "Fix the import, please." };
+    const huge = { author: "assistant", text: `START${"x".repeat(20_000)}END` };
+    const kept = trimToBudget([owner, huge], budget);
+    expect(kept).toHaveLength(2);
+    expect(kept[0]).toEqual(owner);
+    expect(kept[1]?.text.startsWith("START")).toBe(true);
+    expect(kept[1]?.text.endsWith("END")).toBe(true);
+    expect(kept[1]?.author).toBe("assistant");
+    expect(kept.reduce((sum, item) => sum + item.text.length, 0)).toBeLessThanOrEqual(budget);
+    expect(trimToBudget([{ text: "y".repeat(50_000) }], budget)).toHaveLength(1);
+  });
+
+  it("reverts an edit only with a full sample and 3 more failed turns", () => {
+    const ok = (count: number) => Array.from({ length: 8 }, (_, index) => index < count);
+    expect(regressionVerdict({ before: ok(1), after: ok(3), ageMs: 0 })).toBe("kept");
+    expect(regressionVerdict({ before: ok(1), after: ok(4), ageMs: 0 })).toBe("regressed");
+    expect(regressionVerdict({ before: ok(1), after: ok(4).slice(0, 7), ageMs: 0 })).toBe("wait");
+    expect(
+      regressionVerdict({ before: ok(1), after: ok(4).slice(0, 7), ageMs: REGRESSION_RULE.judgeWithinMs + 1 }),
+    ).toBe("unjudged");
+    expect(regressionVerdict({ before: ok(0).slice(0, 5), after: ok(8), ageMs: 0 })).toBe("unjudged");
+    expect(REGRESSION_RULE.sampleTurns).toBe(8);
     expect(fingerprint("The Owner likes tea")).toBe(fingerprint("the owner LIKES tea."));
   });
 });

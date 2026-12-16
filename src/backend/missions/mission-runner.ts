@@ -1,0 +1,761 @@
+import { randomUUID } from "node:crypto";
+import {
+  type AccountUsage,
+  type AgentEvent,
+  type AgentProviderId,
+  type CreateMissionInput,
+  MISSION_LIMITS,
+  type Mission,
+  type MissionActionInput,
+  type MissionAlert,
+  type MissionCriterion,
+  type MissionEndedState,
+  type MissionEnding,
+  type MissionMessageMark,
+  missionEnded,
+  openMissionCriteria,
+  type QueueDeliveryStatus,
+  type UpdateMissionInput,
+} from "@marion/contracts/ipc";
+import { type SourceMessages, sourceText } from "@marion/i18n/source";
+import { createMarionLogger } from "@marion/logging";
+import { Effect, Schema } from "effect";
+import { missionToolSummary, missionTurnPrompt } from "./mission-prompts";
+import { missionStepAfterTurn, missionTimeUsed, nextPlanSpent, planWindowPercent } from "./mission-rules";
+import { emptyMissionRuntime, type MissionStore, type MissionTurnKind, type StoredMission } from "./mission-store";
+
+const logger = createMarionLogger("missions");
+
+type MissionErrorKey = Extract<keyof SourceMessages, `error.mission.${string}`>;
+
+export class MissionOperationFailed extends Schema.TaggedError<MissionOperationFailed>()("MissionOperationFailed", {
+  cause: Schema.Defect(),
+}) {}
+
+function refused(key: Exclude<MissionErrorKey, "error.mission.sendFailed">): MissionOperationFailed {
+  return new MissionOperationFailed({ cause: new Error(sourceText(key)) });
+}
+
+const ACTIVE_STATES: ReadonlySet<Mission["state"]> = new Set(["running", "paused", "blocked"]);
+const USAGE_CLOCK_SLACK_MS = 60_000;
+const BUSY_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["queued", "starting", "running"]);
+
+export interface MissionClock {
+  now(): number;
+  schedule(at: number, run: () => void): () => void;
+}
+
+const systemMissionClock: MissionClock = {
+  now: () => Date.now(),
+  schedule: (at, run) => {
+    const timer = setTimeout(run, Math.max(0, at - Date.now()));
+    return () => clearTimeout(timer);
+  },
+};
+
+export interface MissionDeliveryState {
+  status: QueueDeliveryStatus;
+  turnIds: readonly string[];
+  currentTurnId: string | null;
+}
+
+export interface MissionRunnerHooks {
+  send(
+    agentId: string,
+    text: string,
+    idempotencyKey: string,
+    mark: MissionMessageMark,
+  ): Effect.Effect<string, MissionOperationFailed>;
+  delivery(deliveryId: string): MissionDeliveryState | null;
+  turnTokens(agentId: string, turnId: string, since: string): number;
+  agentPlan(agentId: string): { provider: AgentProviderId; accountId?: string | undefined } | null;
+  agentExists(agentId: string): boolean;
+  agentThreadId(agentId: string): string | null;
+  emit(event: AgentEvent): void;
+  emitError(code: string, error: unknown, agentId?: string): void;
+  run(effect: Effect.Effect<void>): void;
+}
+
+export interface MissionRunnerOptions {
+  store: MissionStore;
+  hooks: MissionRunnerHooks;
+  clock?: MissionClock | undefined;
+}
+
+function withDeliveryTurns(turnIds: readonly string[], delivery: MissionDeliveryState | null): string[] {
+  return [
+    ...new Set([
+      ...turnIds,
+      ...(delivery?.turnIds ?? []),
+      ...(delivery?.currentTurnId ? [delivery.currentTurnId] : []),
+    ]),
+  ];
+}
+
+export class MissionRunner {
+  readonly #store: MissionStore;
+  readonly #hooks: MissionRunnerHooks;
+  readonly #clock: MissionClock;
+  readonly #timers = new Map<string, () => void>();
+  readonly #settling = new Set<string>();
+  #usage: AccountUsage | null = null;
+  #marks: Map<string, MissionMessageMark> | null = null;
+
+  constructor(options: MissionRunnerOptions) {
+    this.#store = options.store;
+    this.#hooks = options.hooks;
+    this.#clock = options.clock ?? systemMissionClock;
+  }
+
+  list(agentId: string): Mission[] {
+    return this.#store.list(agentId).map(({ mission }) => mission);
+  }
+
+  hasRunning(): boolean {
+    return this.#store
+      .list()
+      .some(({ mission }) => mission.state === "running" && this.#hooks.agentExists(mission.agentId));
+  }
+
+  ownsDelivery(deliveryId: string): boolean {
+    return this.#store
+      .list()
+      .some(({ mission, runtime }) => mission.state === "running" && runtime.deliveryId === deliveryId);
+  }
+
+  messageMark(deliveryId: string): MissionMessageMark | null {
+    return this.#messageMarks().get(deliveryId) ?? null;
+  }
+
+  readonly recordMessage = Effect.fn("MissionRunner.recordMessage")(function* (
+    this: MissionRunner,
+    mark: MissionMessageMark,
+    deliveryId: string,
+  ) {
+    const stored = this.#store.get(mark.missionId);
+    if (!stored) return yield* refused("error.mission.notFound");
+    if (stored.runtime.messages.some((message) => message.deliveryId === deliveryId)) return;
+    yield* this.#save({
+      ...stored,
+      runtime: { ...stored.runtime, messages: [...stored.runtime.messages, { deliveryId, kind: mark.kind }] },
+    });
+  });
+
+  #messageMarks(): Map<string, MissionMessageMark> {
+    if (this.#marks) return this.#marks;
+    const marks = new Map<string, MissionMessageMark>();
+    for (const stored of this.#store.list()) this.#indexMarks(marks, stored);
+    this.#marks = marks;
+    return marks;
+  }
+
+  #indexMarks(marks: Map<string, MissionMessageMark>, stored: StoredMission): void {
+    for (const message of stored.runtime.messages)
+      marks.set(message.deliveryId, { missionId: stored.mission.id, kind: message.kind });
+  }
+
+  ownsTurn(agentId: string, turnId: string): boolean {
+    return this.#store.list(agentId).some(({ mission, runtime }) => {
+      if (!ACTIVE_STATES.has(mission.state) || runtime.deliveryId === null) return false;
+      const delivery = this.#hooks.delivery(runtime.deliveryId);
+      return delivery !== null && (delivery.currentTurnId === turnId || delivery.turnIds.includes(turnId));
+    });
+  }
+
+  initialize(): void {
+    for (const stored of this.#store.list()) {
+      if (stored.mission.state !== "running") continue;
+      if (stored.runtime.turnKind !== null && stored.runtime.deliveryId === null) {
+        this.#runSend(stored.mission.id);
+        continue;
+      }
+      if (stored.runtime.deliveryId === null || stored.runtime.evaluatedDeliveryId === stored.runtime.deliveryId) {
+        this.#armWait(stored);
+        continue;
+      }
+      this.#settleMission(stored.mission.id);
+    }
+  }
+
+  dispose(): void {
+    for (const cancel of this.#timers.values()) cancel();
+    this.#timers.clear();
+  }
+
+  observe(event: AgentEvent): void {
+    if (event.type === "usage-changed") this.#usage = event.usage;
+    else if (event.type === "turn-completed") this.#settleAgent(event.agentId);
+    else if (event.type === "queue-changed") this.#settleAgent(event.snapshot.agentId);
+  }
+
+  readonly create = Effect.fn("MissionRunner.create")(function* (
+    this: MissionRunner,
+    input: CreateMissionInput,
+    proposedBy: Mission["proposedBy"] = "owner",
+  ) {
+    if (!this.#hooks.agentExists(input.agentId)) return yield* refused("error.mission.agentMissing");
+    yield* this.#checkDeadline(input.deadline);
+    const now = new Date(this.#clock.now()).toISOString();
+    const mission: Mission = {
+      id: `mission-${randomUUID()}`,
+      agentId: input.agentId,
+      objective: input.objective,
+      criteria: input.criteria.map((text) => ({ id: criterionId(), text, evidence: null, closedAt: null })),
+      deadline: new Date(Date.parse(input.deadline)).toISOString(),
+      budget: input.budget,
+      state: "draft",
+      proposedBy,
+      createdAt: now,
+      updatedAt: now,
+      startedAt: null,
+      endedAt: null,
+      spent: { tokens: 0, planPercent: 0 },
+      turns: 0,
+      turnsWithoutProgress: 0,
+      nextTurnAt: null,
+      ending: null,
+      blockedReason: null,
+      lastNote: null,
+    };
+    yield* this.#save({ mission, runtime: emptyMissionRuntime() });
+    logger.info("A mission was made.", { missionId: mission.id, agentId: mission.agentId, proposedBy });
+    return mission;
+  });
+
+  readonly update = Effect.fn("MissionRunner.update")(function* (this: MissionRunner, input: UpdateMissionInput) {
+    const stored = yield* this.#require(input.missionId);
+    if (missionEnded(stored.mission.state)) return yield* refused("error.mission.ended");
+    if (input.deadline !== undefined) yield* this.#checkDeadline(input.deadline);
+    const previous = new Map(stored.mission.criteria.map((criterion) => [criterion.id, criterion]));
+    const criteria: MissionCriterion[] | undefined = input.criteria?.map((item) => {
+      const kept = item.id === undefined ? undefined : previous.get(item.id);
+      if (kept && kept.text === item.text) return kept;
+      return { id: kept?.id ?? criterionId(), text: item.text, evidence: null, closedAt: null };
+    });
+    const mission: Mission = {
+      ...stored.mission,
+      ...(input.objective === undefined ? {} : { objective: input.objective }),
+      ...(criteria === undefined ? {} : { criteria }),
+      ...(input.deadline === undefined ? {} : { deadline: new Date(Date.parse(input.deadline)).toISOString() }),
+      ...(input.budget === undefined ? {} : { budget: input.budget }),
+      updatedAt: this.#nowIso(),
+    };
+    const next = { mission, runtime: stored.runtime };
+    yield* this.#save(next);
+    if (mission.state === "running" && stored.runtime.deliveryId === stored.runtime.evaluatedDeliveryId)
+      this.#armWait(next);
+    return mission;
+  });
+
+  readonly act = Effect.fn("MissionRunner.act")(function* (this: MissionRunner, input: MissionActionInput) {
+    const stored = yield* this.#require(input.missionId);
+    const { mission } = stored;
+    switch (input.action) {
+      case "start": {
+        if (mission.state !== "draft") return yield* refused("error.mission.cannotStart");
+        if (this.#otherActive(mission)) return yield* refused("error.mission.alreadyActive");
+        if (missionTimeUsed(mission, this.#clock.now())) return yield* refused("error.mission.deadlinePast");
+        const started: StoredMission = {
+          mission: {
+            ...mission,
+            state: "running",
+            startedAt: this.#nowIso(),
+            updatedAt: this.#nowIso(),
+          },
+          runtime: {
+            ...stored.runtime,
+            planBaseline: this.#planPercent(mission.agentId),
+            usageSince: new Date(Date.now() - USAGE_CLOCK_SLACK_MS).toISOString(),
+          },
+        };
+        yield* this.#beginTurn(started, "start");
+        logger.info("A mission started.", { missionId: mission.id, agentId: mission.agentId });
+        return (yield* this.#require(mission.id)).mission;
+      }
+      case "pause": {
+        if (mission.state !== "running" && mission.state !== "blocked")
+          return yield* refused("error.mission.cannotPause");
+        this.#cancelTimer(mission.id);
+        const paused: Mission = { ...mission, state: "paused", nextTurnAt: null, updatedAt: this.#nowIso() };
+        yield* this.#save({ mission: paused, runtime: stored.runtime });
+        logger.info("A mission paused.", { missionId: mission.id });
+        return paused;
+      }
+      case "resume": {
+        if (mission.state !== "paused" && mission.state !== "blocked")
+          return yield* refused("error.mission.cannotResume");
+        const resumed: StoredMission = {
+          mission: {
+            ...mission,
+            state: "running",
+            blockedReason: null,
+            turnsWithoutProgress: 0,
+            updatedAt: this.#nowIso(),
+          },
+          runtime: stored.runtime,
+        };
+        if (this.#turnInFlight(resumed)) yield* this.#save(resumed);
+        else yield* this.#beginTurn(resumed, "continue");
+        logger.info("A mission resumed.", { missionId: mission.id });
+        return (yield* this.#require(mission.id)).mission;
+      }
+      case "stop": {
+        if (missionEnded(mission.state)) return yield* refused("error.mission.ended");
+        this.#cancelTimer(mission.id);
+        return yield* this.#end(stored, "stopped");
+      }
+    }
+  });
+
+  readonly answer = Effect.fn("MissionRunner.answer")(function* (
+    this: MissionRunner,
+    missionId: string,
+    answer: string,
+  ) {
+    const stored = yield* this.#require(missionId);
+    if (stored.mission.state !== "blocked") return yield* refused("error.mission.cannotAnswer");
+    const resumed: StoredMission = {
+      mission: {
+        ...stored.mission,
+        state: "running",
+        blockedReason: null,
+        turnsWithoutProgress: 0,
+        updatedAt: this.#nowIso(),
+      },
+      runtime: { ...stored.runtime, answer },
+    };
+    yield* this.#beginTurn(resumed, "answer");
+    return (yield* this.#require(missionId)).mission;
+  });
+
+  readonly remove = Effect.fn("MissionRunner.remove")(function* (this: MissionRunner, missionId: string) {
+    const stored = yield* this.#require(missionId);
+    if (ACTIVE_STATES.has(stored.mission.state)) return yield* refused("error.mission.cannotDelete");
+    this.#cancelTimer(missionId);
+    yield* Effect.try({
+      try: () => this.#store.remove(missionId),
+      catch: (cause) => {
+        logger.error("Could not delete a mission.", { missionId, error: cause });
+        return refused("error.mission.saveFailed");
+      },
+    });
+    this.#changed(stored.mission.agentId);
+  });
+
+  toolGet(agentId: string): string {
+    const active = this.#activeMission(agentId);
+    if (!active) return "You have no active mission.";
+    return missionToolSummary(active.mission, this.#clock.now());
+  }
+
+  readonly toolCloseCriterion = Effect.fn("MissionRunner.toolCloseCriterion")(function* (
+    this: MissionRunner,
+    agentId: string,
+    criterionId: string,
+    evidence: string,
+  ) {
+    const stored = this.#activeMission(agentId);
+    if (stored?.mission.state !== "running")
+      return yield* toolRefused("You have no running mission. Only a running mission takes evidence.");
+    const criterion = stored.mission.criteria.find((item) => item.id === criterionId);
+    if (!criterion) return yield* toolRefused(`The mission has no criterion ${criterionId}. Read it with mission_get.`);
+    if (criterion.closedAt !== null) return `Criterion ${criterionId} is already closed.`;
+    const now = this.#nowIso();
+    const mission: Mission = {
+      ...stored.mission,
+      criteria: stored.mission.criteria.map((item) =>
+        item.id === criterionId
+          ? { ...item, evidence: evidence.slice(0, MISSION_LIMITS.evidence), closedAt: now }
+          : item,
+      ),
+      updatedAt: now,
+    };
+    yield* this.#save({ mission, runtime: { ...stored.runtime, progressMarks: stored.runtime.progressMarks + 1 } });
+    const open = openMissionCriteria(mission).length;
+    logger.info("A mission criterion was closed.", { missionId: mission.id, criterionId, open });
+    return open === 0
+      ? `Criterion ${criterionId} is closed. All criteria are closed: give your final summary now.`
+      : `Criterion ${criterionId} is closed. ${open} criteria are still open: continue.`;
+  });
+
+  readonly toolProgress = Effect.fn("MissionRunner.toolProgress")(function* (
+    this: MissionRunner,
+    agentId: string,
+    note: string,
+  ) {
+    const stored = this.#activeMission(agentId);
+    if (stored?.mission.state !== "running") return yield* toolRefused("You have no running mission.");
+    const text = note.slice(0, MISSION_LIMITS.note);
+    const same = stored.mission.lastNote === text;
+    const mission: Mission = { ...stored.mission, lastNote: text, updatedAt: this.#nowIso() };
+    yield* this.#save({
+      mission,
+      runtime: { ...stored.runtime, progressMarks: stored.runtime.progressMarks + (same ? 0 : 1) },
+    });
+    return same
+      ? "This note is the same as the last one, so it does not count as progress."
+      : "Progress recorded. Continue the work.";
+  });
+
+  readonly toolBlock = Effect.fn("MissionRunner.toolBlock")(function* (
+    this: MissionRunner,
+    agentId: string,
+    reason: string,
+  ) {
+    const stored = this.#activeMission(agentId);
+    if (stored?.mission.state !== "running") return yield* toolRefused("You have no running mission.");
+    yield* this.#block(stored, reason.slice(0, MISSION_LIMITS.reason));
+    return "The mission is blocked. The owner gets an urgent card and a notification. End your turn now.";
+  });
+
+  readonly toolPropose = Effect.fn("MissionRunner.toolPropose")(function* (
+    this: MissionRunner,
+    input: CreateMissionInput,
+  ) {
+    const mission = yield* this.create(input, "agent").pipe(
+      Effect.mapError((failure) => new MissionToolRefused({ message: failureText(failure) })),
+    );
+    return `Mission ${mission.id} is saved as a draft. The owner must start it on your Missions page. Tell the owner.`;
+  });
+
+  #settleAgent(agentId: string): void {
+    for (const { mission } of this.#store.list(agentId))
+      if (mission.state === "running") this.#settleMission(mission.id);
+  }
+
+  #settleMission(missionId: string): void {
+    const stored = this.#store.get(missionId);
+    if (stored?.mission.state !== "running") return;
+    const { deliveryId } = stored.runtime;
+    if (deliveryId === null || stored.runtime.evaluatedDeliveryId === deliveryId) return;
+    const delivery = this.#hooks.delivery(deliveryId);
+    if ((delivery && BUSY_STATUSES.has(delivery.status)) || this.#settling.has(deliveryId)) return;
+    this.#settling.add(deliveryId);
+    this.#hooks.run(
+      this.#afterTurn(stored, delivery).pipe(
+        Effect.catch((failure) => Effect.sync(() => this.#reportFailure(stored.mission, failure))),
+        Effect.ensuring(Effect.sync(() => this.#settling.delete(deliveryId))),
+      ),
+    );
+  }
+
+  readonly #afterTurn = Effect.fn("MissionRunner.afterTurn")(function* (
+    this: MissionRunner,
+    stored: StoredMission,
+    delivery: MissionDeliveryState | null,
+  ) {
+    const now = this.#clock.now();
+    const turnIds = withDeliveryTurns(stored.runtime.turnIds, delivery);
+    const since = stored.runtime.usageSince ?? stored.mission.createdAt;
+    const tokens = turnIds.reduce(
+      (sum, turnId) => sum + this.#hooks.turnTokens(stored.mission.agentId, turnId, since),
+      0,
+    );
+    const plan = nextPlanSpent(
+      { ...stored.mission.spent, tokens },
+      stored.runtime.planBaseline,
+      this.#planPercent(stored.mission.agentId),
+    );
+    const progressed = stored.runtime.progressMarks > stored.runtime.progressAtTurnStart;
+    if (delivery?.status === "cancelled") {
+      const ran = delivery.turnIds.length > 0 || delivery.currentTurnId !== null;
+      const paused: StoredMission = {
+        mission: {
+          ...stored.mission,
+          state: "paused",
+          spent: plan.spent,
+          turns: stored.mission.turns + (ran ? 1 : 0),
+          nextTurnAt: null,
+          updatedAt: new Date(now).toISOString(),
+        },
+        runtime: {
+          ...stored.runtime,
+          turnIds,
+          planBaseline: plan.baseline,
+          evaluatedDeliveryId: stored.runtime.deliveryId,
+          turnKind: null,
+          answer: null,
+        },
+      };
+      this.#cancelTimer(stored.mission.id);
+      yield* this.#save(paused);
+      logger.info("A mission paused because its turn was cancelled.", { missionId: stored.mission.id });
+      return;
+    }
+    const measured: Mission = { ...stored.mission, spent: plan.spent, turns: stored.mission.turns + 1 };
+    const { step, turnsWithoutProgress } = missionStepAfterTurn({
+      mission: measured,
+      turnKind: stored.runtime.turnKind,
+      progressed,
+      now,
+    });
+    const next: StoredMission = {
+      mission: { ...measured, turnsWithoutProgress, updatedAt: new Date(now).toISOString() },
+      runtime: {
+        ...stored.runtime,
+        turnIds,
+        planBaseline: plan.baseline,
+        evaluatedDeliveryId: stored.runtime.deliveryId,
+        answer: null,
+      },
+    };
+    logger.info("A mission turn ended.", {
+      missionId: next.mission.id,
+      turn: stored.runtime.turnKind,
+      progressed,
+      turnsWithoutProgress,
+      step: step.kind,
+    });
+    switch (step.kind) {
+      case "none":
+        yield* this.#save(next);
+        return;
+      case "end":
+        yield* this.#end(next, step.state);
+        return;
+      case "block":
+        yield* this.#block(next, sourceText("error.mission.noProgress"));
+        return;
+      case "turn": {
+        const ending: MissionEnding | null = step.ending ?? next.mission.ending;
+        const withEnding: StoredMission = { ...next, mission: { ...next.mission, ending } };
+        if (step.delayMs === 0) {
+          yield* this.#beginTurn(withEnding, step.turn);
+          return;
+        }
+        const waiting: StoredMission = {
+          ...withEnding,
+          mission: { ...withEnding.mission, nextTurnAt: new Date(now + step.delayMs).toISOString() },
+        };
+        yield* this.#save(waiting);
+        this.#armWait(waiting);
+        return;
+      }
+    }
+  });
+
+  #armWait(stored: StoredMission): void {
+    this.#cancelTimer(stored.mission.id);
+    if (stored.mission.state !== "running" || this.#turnInFlight(stored)) return;
+    const deadline = Date.parse(stored.mission.deadline);
+    const nextTurnAt = stored.mission.nextTurnAt === null ? this.#clock.now() : Date.parse(stored.mission.nextTurnAt);
+    const at = Math.min(nextTurnAt, deadline);
+    const missionId = stored.mission.id;
+    this.#timers.set(
+      missionId,
+      this.#clock.schedule(at, () => {
+        this.#timers.delete(missionId);
+        this.#wake(missionId);
+      }),
+    );
+  }
+
+  #wake(missionId: string): void {
+    const stored = this.#store.get(missionId);
+    if (stored?.mission.state !== "running" || this.#turnInFlight(stored)) return;
+    const timeUsed = missionTimeUsed(stored.mission, this.#clock.now());
+    const ready: StoredMission = timeUsed
+      ? { ...stored, mission: { ...stored.mission, ending: stored.mission.ending ?? "out-of-time" } }
+      : stored;
+    const kind: MissionTurnKind = timeUsed ? "report" : "continue";
+    this.#hooks.run(
+      this.#beginTurn(ready, kind).pipe(
+        Effect.catch((failure) => Effect.sync(() => this.#reportFailure(stored.mission, failure))),
+      ),
+    );
+  }
+
+  #turnInFlight(stored: StoredMission): boolean {
+    const { deliveryId } = stored.runtime;
+    if (deliveryId === null) return stored.runtime.turnKind !== null && stored.runtime.evaluatedDeliveryId === null;
+    if (stored.runtime.evaluatedDeliveryId === deliveryId) return false;
+    const delivery = this.#hooks.delivery(deliveryId);
+    return delivery !== null && BUSY_STATUSES.has(delivery.status);
+  }
+
+  readonly #beginTurn = Effect.fn("MissionRunner.beginTurn")(function* (
+    this: MissionRunner,
+    stored: StoredMission,
+    kind: MissionTurnKind,
+  ) {
+    this.#cancelTimer(stored.mission.id);
+    const { deliveryId, evaluatedDeliveryId } = stored.runtime;
+    const replaced =
+      deliveryId !== null && evaluatedDeliveryId !== deliveryId ? this.#hooks.delivery(deliveryId) : null;
+    const turnIds = withDeliveryTurns(stored.runtime.turnIds, replaced);
+    const pending: StoredMission = {
+      mission: {
+        ...stored.mission,
+        turns: stored.mission.turns + (turnIds.length > stored.runtime.turnIds.length ? 1 : 0),
+        nextTurnAt: null,
+        updatedAt: this.#nowIso(),
+      },
+      runtime: {
+        ...stored.runtime,
+        turnIds,
+        deliveryId: null,
+        evaluatedDeliveryId: null,
+        turnKind: kind,
+        sequence: stored.runtime.sequence + 1,
+        progressAtTurnStart: stored.runtime.progressMarks,
+      },
+    };
+    yield* this.#save(pending);
+    yield* this.#send(pending);
+  });
+
+  #runSend(missionId: string): void {
+    const stored = this.#store.get(missionId);
+    if (!stored) return;
+    this.#hooks.run(
+      this.#send(stored).pipe(
+        Effect.catch((failure) => Effect.sync(() => this.#reportFailure(stored.mission, failure))),
+      ),
+    );
+  }
+
+  readonly #send = Effect.fn("MissionRunner.send")(function* (this: MissionRunner, stored: StoredMission) {
+    const kind = stored.runtime.turnKind ?? "continue";
+    const text = missionTurnPrompt(kind, stored.mission, this.#clock.now(), stored.runtime.answer);
+    const key = `mission:${stored.mission.id}:${stored.runtime.sequence}`;
+    const sent = yield* this.#hooks
+      .send(stored.mission.agentId, text, key, { missionId: stored.mission.id, kind })
+      .pipe(
+        Effect.map((deliveryId) => ({ ok: true as const, deliveryId })),
+        Effect.catch((failure) => Effect.succeed({ ok: false as const, failure })),
+      );
+    const current = this.#store.get(stored.mission.id);
+    if (!current) return;
+    if (!sent.ok) {
+      logger.error("Could not send a mission turn.", { missionId: stored.mission.id, error: sent.failure.cause });
+      yield* this.#block(
+        { ...current, runtime: { ...current.runtime, turnKind: null } },
+        sourceText("error.mission.sendFailed", { detail: failureText(sent.failure) }),
+      );
+      return;
+    }
+    yield* this.#save({ ...current, runtime: { ...current.runtime, deliveryId: sent.deliveryId } });
+    this.#settleMission(stored.mission.id);
+  });
+
+  readonly #block = Effect.fn("MissionRunner.block")(function* (
+    this: MissionRunner,
+    stored: StoredMission,
+    reason: string,
+  ) {
+    this.#cancelTimer(stored.mission.id);
+    const mission: Mission = {
+      ...stored.mission,
+      state: "blocked",
+      blockedReason: reason,
+      nextTurnAt: null,
+      updatedAt: this.#nowIso(),
+    };
+    yield* this.#save({ mission, runtime: stored.runtime });
+    logger.warn("A mission is blocked.", { missionId: mission.id, agentId: mission.agentId });
+    this.#alert("blocked", mission);
+  });
+
+  readonly #end = Effect.fn("MissionRunner.end")(function* (
+    this: MissionRunner,
+    stored: StoredMission,
+    state: MissionEndedState,
+  ) {
+    this.#cancelTimer(stored.mission.id);
+    const now = this.#nowIso();
+    const mission: Mission = { ...stored.mission, state, nextTurnAt: null, endedAt: now, updatedAt: now };
+    yield* this.#save({ mission, runtime: stored.runtime });
+    logger.info("A mission ended.", { missionId: mission.id, state, turns: mission.turns });
+    if (state !== "stopped") this.#alert("done", mission);
+    return mission;
+  });
+
+  #alert(kind: MissionAlert["kind"], mission: Mission): void {
+    this.#hooks.emit({
+      type: "mission-alert",
+      alert: {
+        kind,
+        missionId: mission.id,
+        agentId: mission.agentId,
+        threadId: this.#hooks.agentThreadId(mission.agentId),
+        state: mission.state,
+        objective: mission.objective,
+        reason: mission.blockedReason,
+      },
+    });
+  }
+
+  #reportFailure(mission: Mission, failure: MissionOperationFailed): void {
+    logger.error("A mission step failed.", { missionId: mission.id, error: failure.cause });
+    this.#hooks.emitError("mission_step_failed", failure.cause, mission.agentId);
+  }
+
+  readonly #save = Effect.fn("MissionRunner.save")(function* (this: MissionRunner, stored: StoredMission) {
+    yield* Effect.try({
+      try: () => this.#store.save(stored),
+      catch: (cause) => {
+        logger.error("Could not save a mission.", { missionId: stored.mission.id, error: cause });
+        return refused("error.mission.saveFailed");
+      },
+    });
+    if (this.#marks) this.#indexMarks(this.#marks, stored);
+    this.#changed(stored.mission.agentId);
+  });
+
+  #changed(agentId: string): void {
+    this.#hooks.emit({ type: "missions-changed", agentId });
+  }
+
+  readonly #require = Effect.fn("MissionRunner.require")(function* (this: MissionRunner, missionId: string) {
+    const stored = this.#store.get(missionId);
+    if (!stored) return yield* refused("error.mission.notFound");
+    return stored;
+  });
+
+  readonly #checkDeadline = Effect.fn("MissionRunner.checkDeadline")(function* (this: MissionRunner, deadline: string) {
+    const at = Date.parse(deadline);
+    const now = this.#clock.now();
+    if (!Number.isFinite(at) || at <= now) return yield* refused("error.mission.deadlinePast");
+    if (at - now > MISSION_LIMITS.maxDurationMs) return yield* refused("error.mission.deadlineFar");
+  });
+
+  #activeMission(agentId: string): StoredMission | null {
+    return this.#store.list(agentId).find(({ mission }) => ACTIVE_STATES.has(mission.state)) ?? null;
+  }
+
+  #otherActive(mission: Mission): boolean {
+    return this.#store
+      .list(mission.agentId)
+      .some((other) => other.mission.id !== mission.id && ACTIVE_STATES.has(other.mission.state));
+  }
+
+  #planPercent(agentId: string): number | null {
+    const plan = this.#hooks.agentPlan(agentId);
+    return plan ? planWindowPercent(this.#usage, plan.provider, plan.accountId) : null;
+  }
+
+  #cancelTimer(missionId: string): void {
+    this.#timers.get(missionId)?.();
+    this.#timers.delete(missionId);
+  }
+
+  #nowIso(): string {
+    return new Date(this.#clock.now()).toISOString();
+  }
+}
+
+class MissionToolRefused extends Schema.TaggedError<MissionToolRefused>()("MissionToolRefused", {
+  message: Schema.String,
+}) {}
+
+function toolRefused(message: string): MissionToolRefused {
+  return new MissionToolRefused({ message });
+}
+
+function criterionId(): string {
+  return `c-${randomUUID().slice(0, 8)}`;
+}
+
+export function failureText(failure: MissionOperationFailed): string {
+  return failure.cause instanceof Error ? failure.cause.message : sourceText("error.mission.saveFailed");
+}

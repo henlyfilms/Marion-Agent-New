@@ -10,3 +10,9 @@ export const MAC_MICROPHONE_SETTINGS_URL =
 
 export const MAC_AUTOMATION_SETTINGS_URL =
   "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Automation";
+
+export const MAC_FULL_DISK_ACCESS_SETTINGS_URL =
+  "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles";
+
+export const MAC_FILES_AND_FOLDERS_SETTINGS_URL =
+  "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_FilesAndFolders";

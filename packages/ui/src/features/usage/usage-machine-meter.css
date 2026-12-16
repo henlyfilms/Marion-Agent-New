@@ -44,12 +44,17 @@
 }
 
 .ui-popover-menu-surface.usage-machine-popover {
-  animation: ui-select-content-in var(--marion-duration-dialog) var(--marion-ease-out) both;
+  animation: ui-menu-in var(--marion-duration-pop) var(--marion-ease-out) both;
+}
+
+.ui-popover-menu-surface.usage-machine-popover:not([data-expanded]) {
+  animation: ui-menu-out var(--marion-duration-pop-exit) var(--marion-ease-dismiss) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ui-popover-menu-surface.usage-machine-popover {
-    animation-name: ui-select-content-fade-in;
+  .ui-popover-menu-surface.usage-machine-popover,
+  .ui-popover-menu-surface.usage-machine-popover:not([data-expanded]) {
+    animation: none;
   }
 }
 

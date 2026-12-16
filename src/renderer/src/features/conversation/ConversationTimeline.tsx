@@ -11,7 +11,7 @@ import { speechTextFromMarkdown } from "@marion/contracts/speech-text";
 import type { ConversationUiBlock } from "@marion/contracts/ui-blocks";
 import { feedbackApproval } from "@marion/team-client/feedback-approval";
 import { Button } from "@marion/ui";
-import type { AgentMessage, ChatActionMarkerModel, MessageKind } from "@marion/ui/data";
+import type { AgentMessage, AgentMessagePlan, ChatActionMarkerModel, MessageKind } from "@marion/ui/data";
 import { ChannelActivityIndicator, type ChannelWorker } from "@marion/ui/features/channels/ChannelActivityIndicator";
 import { AgentActivityIndicator, nextAgentActivityLabel } from "@marion/ui/features/conversation/AgentActivity";
 import { AgentChatEmptyState } from "@marion/ui/features/conversation/AgentChatEmptyState";
@@ -32,6 +32,12 @@ import { ChatSearch } from "@marion/ui/features/conversation/ChatSearch";
 import { ContextCompactionMarker, type ContextCompactionView } from "@marion/ui/features/conversation/ContextUsage";
 import { dayMarkerLabel } from "@marion/ui/features/conversation/chat-day-markers";
 import { CHAT_TIME_GAP_MS, continuesSenderRun } from "@marion/ui/features/conversation/chat-grouping";
+import {
+  type LiveActivityEnd,
+  LiveActivityRow,
+  type LiveActivityView,
+  LivePlanCard,
+} from "@marion/ui/features/conversation/LivePlanCard";
 import { type MessageImageFile, markdownPlainText } from "@marion/ui/features/conversation/MarkdownMessageText";
 import { ReplyReturnButton, ScrollToLatestButton } from "@marion/ui/features/conversation/MessageNavigation";
 import {
@@ -43,9 +49,9 @@ import {
 } from "@marion/ui/features/conversation/MessageRendering";
 import { countableTimelineMessage } from "@marion/ui/features/conversation/new-message-tally";
 import { agentMessageAuthor, ownMessageAuthor } from "@marion/ui/features/conversation/own-bubble";
+import { type ParallelWorker, ParallelWorkPill } from "@marion/ui/features/conversation/ParallelWorkPill";
 import { PendingSendStatus } from "@marion/ui/features/conversation/PendingSendStatus";
-import { SubagentDock, SubagentGroup } from "@marion/ui/features/conversation/Subagents";
-import { TaskList } from "@marion/ui/features/conversation/TaskList";
+import { SubagentGroup } from "@marion/ui/features/conversation/Subagents";
 import { MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
 import { UnreadMessagesBanner, UnreadMessagesDivider } from "@marion/ui/features/conversation/UnreadMessages";
 import { VoicePlayer } from "@marion/ui/features/conversation/VoicePlayer";
@@ -59,6 +65,7 @@ import { useChatColors } from "../../chat-color-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { useAuth } from "../account/account-context";
 import { useOptionalMarionCode } from "../marion-code/marion-code-context";
+import { requestMissionsOpen } from "../missions/mission-open-request";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { speechModelReady } from "../speech/speech-model";
 import { recordingGone, speechReading, spokenReply } from "../speech/speech-playback";
@@ -83,6 +90,7 @@ import { conversationPort } from "./conversation-port";
 import { isIncomingAgentMessage } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
+import { liveStepLines, planProgress, runningParallelWork, turnPlan, turnStartedAt } from "./live-work";
 import { MarketplaceSuggestionChatCard, marketplaceSuggestionKnown } from "./MarketplaceSuggestionChatCard";
 import { McpSignInChatCard } from "./McpSignInChatCard";
 import { useMessageBackdropAction, watchAgentBackdrops } from "./message-backdrop";
@@ -94,7 +102,6 @@ import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
 import { SettingLinkChatCard } from "./SettingLinkChatCard";
 import { SkillSuggestionChatCard, skillSuggestionOutcome } from "./SkillSuggestionChatCard";
 import { PENDING_SEND_ID_PREFIX, pendingSendRetrySafe } from "./stores/pending-send-store";
-import { createSubagentDock } from "./subagent-dock";
 import { createTurnSteps, SUBAGENT_SPAN_PREFIX } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
 import { workRunSessionUsage } from "./work-run-session";
@@ -231,12 +238,20 @@ export function ConversationTimeline() {
     toggleSubagentPanel,
     sideThreadOpen,
     messagePins,
+    setActiveRightPanel,
   } = useConversationViewScope();
   const { t, format } = useText();
   const marionCode = useOptionalMarionCode();
   const openWorkCardInMarionCode = marionCode
-    ? (folder: string | null) => marionCode.openMarionCode(folder ?? props.agent?.workspacePath ?? null)
+    ? (folder: string | null, threadId?: string) =>
+        marionCode.openMarionCode(folder ?? props.agent?.workspacePath ?? null, threadId)
     : undefined;
+  const openMission = () => {
+    const agentId = props.agent?.id;
+    if (!agentId || (props.server?.id ?? LOCAL_SERVER_ID) !== LOCAL_SERVER_ID) return;
+    requestMissionsOpen(agentId);
+    setActiveRightPanel("settings", agentId);
+  };
   const controller = useConversationController();
   const auth = useAuth();
   const workRunSession = (provider: ConversationWorkRunProvider) => workRunSessionUsage(auth.accountUsage(), provider);
@@ -655,20 +670,6 @@ export function ConversationTimeline() {
         replayEnterMotion(timelineScrollElement);
     },
   );
-  const subagentDock = createSubagentDock({
-    rows: timelineMessages,
-    drawnRows: virtualMessageRows,
-    scrollElement: () => timelineScrollElement,
-    hidden: sideThreadOpen,
-  });
-  const revealSubagents = async () => {
-    const cardId = subagentDock.cardId();
-    if (!cardId) return;
-    const row = await replyJump.reveal(cardId, undefined, props.agent?.id);
-    const header = row?.querySelector<HTMLElement>(".subagents-group-header");
-    header?.scrollIntoView({ block: "nearest" });
-    header?.focus({ preventScroll: true });
-  };
   const rail = createChatScrollRail({
     rows: timelineMessages,
     question: (message) =>
@@ -731,6 +732,55 @@ export function ConversationTimeline() {
       if (shownSubagentId() !== subagentId) toggleSubagentPanel(subagentId);
     },
   });
+  const planLiveTurn = () => {
+    const activity = renderedAgentActivity();
+    return activity?.phase === "active" ? (props.activeTurnId ?? undefined) : undefined;
+  };
+  const firstLine = (text: string) => text.split("\n", 1)[0]?.trim() ?? "";
+  const planActivity = (turnId: string | undefined): LiveActivityView | null => {
+    if (!turnId || planLiveTurn() !== turnId) return null;
+    const tool = props.activityTool;
+    const toolStart = tool ? Date.parse(tool.startedAt) : Number.NaN;
+    const running = tool?.status === "running" && Number.isFinite(toolStart);
+    return {
+      text: running
+        ? t("chat.liveWork.runningCommand", { command: firstLine(tool.command) })
+        : (renderedAgentActivity()?.detail ?? t("chat.liveWork.working")),
+      startedAt: running ? toolStart : turnStartedAt(timelineMessages(), turnId),
+      ...(tool ? { command: tool.command, output: tool.output } : {}),
+      lines: liveStepLines(turnSteps.stepsOfTurn(turnId)),
+    };
+  };
+  const planEnd = (plan: AgentMessagePlan, turnId: string | undefined): LiveActivityEnd | null => {
+    if (turnId && planLiveTurn() === turnId) return null;
+    const progress = planProgress(plan);
+    if (!progress) return null;
+    const summary = t("chat.taskList.summary", { done: progress.done, total: progress.total });
+    const complete = progress.done === progress.total;
+    return {
+      text: plan.stopped && !complete ? `${t("chat.taskList.stopped")} · ${summary}` : summary,
+      complete,
+    };
+  };
+  const activeTurnSteps = createMemo(() => planProgress(turnPlan(timelineMessages(), props.activeTurnId ?? undefined)));
+  const planShowsActivity = () => planLiveTurn() !== undefined && activeTurnSteps() !== null;
+  const toolRowShown = () => !planShowsActivity() && planLiveTurn() !== undefined && props.activityTool !== undefined;
+  const activityInRow = () => planShowsActivity() || toolRowShown();
+  const parallelWork = createMemo(() => runningParallelWork(timelineMessages()));
+  const openParallelWorker = (worker: ParallelWorker) => {
+    if (worker.kind === "subagent") {
+      if (shownSubagentId() !== worker.id) toggleSubagentPanel(worker.id);
+      return;
+    }
+    const source = parallelWork().find((entry) => entry.worker.id === worker.id);
+    if (source) void replyJump.reveal(source.messageId, undefined, props.agent?.id);
+  };
+  const openParallelThread = openWorkCardInMarionCode
+    ? (worker: ParallelWorker) => {
+        const source = parallelWork().find((entry) => entry.worker.id === worker.id);
+        openWorkCardInMarionCode(source?.folder ?? null, worker.threadId);
+      }
+    : undefined;
   const plainActivity = () => !channel && props.responseStyle === "natural";
   const channelWorkingSteps = createMemo(() => (channel ? turnSteps.workingSteps(channel.workingTurns()) : []));
   const [channelActivity, setChannelActivity] = createSignal<{
@@ -819,11 +869,15 @@ export function ConversationTimeline() {
         />
       </Show>
 
-      <SubagentDock
-        subagents={subagentDock.subagents()}
-        cardHeader={subagentDock.cardHeader}
-        onReveal={() => void revealSubagents()}
-      />
+      <div class="parallel-work-dock">
+        <Show when={!sideThreadOpen() && parallelWork().length > 0}>
+          <ParallelWorkPill
+            workers={parallelWork().map((source) => source.worker)}
+            onOpenWorker={openParallelWorker}
+            onOpenThread={openParallelThread}
+          />
+        </Show>
+      </div>
 
       <div
         class={["conversation-scroll", scrollFades.classes(), { "conversation-covered": sideThreadOpen() }]}
@@ -839,7 +893,6 @@ export function ConversationTimeline() {
           updateScrollFade(element);
           updateUnreadDividerVisibility();
           replyJump.updateReturnVisibility();
-          subagentDock.update();
         }}
       >
         <ChatScrollRail {...rail.props} />
@@ -1113,6 +1166,7 @@ export function ConversationTimeline() {
                                                         workRunSession={workRunSession}
                                                         onStopWorkRun={channel ? undefined : props.onStopBuilderRun}
                                                         onOpenInMarionCode={openWorkCardInMarionCode}
+                                                        onOpenMission={channel ? undefined : openMission}
                                                         showWorkRunFiveHour
                                                       />
                                                     }
@@ -1266,10 +1320,13 @@ export function ConversationTimeline() {
                         >
                           <Show when={plan()}>
                             {(current) => (
-                              <TaskList
+                              <LivePlanCard
+                                summary={
+                                  current().explanation ?? planTitle(current(), replacedPlans().has(initialMessage.id))
+                                }
                                 items={planItems(current(), message()?.streaming === true)}
-                                title={planTitle(current(), replacedPlans().has(initialMessage.id))}
-                                defaultOpen={untrack(() => initialMessage.streaming === true)}
+                                activity={planActivity((message() ?? initialMessage).turnId)}
+                                end={planEnd(current(), (message() ?? initialMessage).turnId)}
                               />
                             )}
                           </Show>
@@ -1355,6 +1412,7 @@ export function ConversationTimeline() {
                           <AgentStepsDisclosure
                             trace={turnTrace.forTurn((message() ?? initialMessage).turnId)}
                             steps={turnSteps.stepsOfTurn((message() ?? initialMessage).turnId)}
+                            planSteps={planProgress(turnPlan(timelineMessages(), (message() ?? initialMessage).turnId))}
                             defaultOpen={false}
                             list={false}
                             onOpenInMarionCode={
@@ -1459,6 +1517,7 @@ export function ConversationTimeline() {
                           channel && author().kind === "agent" ? author().name : undefined,
                         )}
                         facts={turnSteps.factsAbove(message()?.id)}
+                        planSteps={planProgress(turnPlan(timelineMessages(), message()?.turnId))}
                         onOpenInMarionCode={openWorkCardInMarionCode ? () => openWorkCardInMarionCode(null) : undefined}
                       />
                     )}
@@ -1784,17 +1843,23 @@ export function ConversationTimeline() {
                   }
                 >
                   {(activity) => (
-                    <AgentActivityIndicator
-                      agent={activity().agent}
-                      detail={activity().detail}
-                      label={activity().label}
-                      phase={activity().phase}
-                      since={activity().since}
-                      waitingFor={waitingProviderName()}
-                      plain={plainActivity()}
-                      outputShown={activeTurnOutputShown()}
-                      activity={activeStepActivity()}
-                    />
+                    <>
+                      <AgentActivityIndicator
+                        agent={activity().agent}
+                        detail={activityInRow() ? null : activity().detail}
+                        label={activity().label}
+                        phase={activity().phase}
+                        since={activity().since}
+                        waitingFor={waitingProviderName()}
+                        plain={activityInRow() || plainActivity()}
+                        outputShown={activityInRow() || activeTurnOutputShown()}
+                        activity={activeStepActivity()}
+                        planSteps={planShowsActivity() ? activeTurnSteps() : null}
+                      />
+                      <Show when={toolRowShown() && activity().phase === "active"}>
+                        <LiveActivityRow class="agent-live-activity" activity={planActivity(planLiveTurn())} />
+                      </Show>
+                    </>
                   )}
                 </Show>
               </Show>

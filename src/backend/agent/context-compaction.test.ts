@@ -2,15 +2,13 @@ import { EventEmitter } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AgentSummary } from "@marion/contracts/ipc";
+import type { AgentCompaction, AgentRoleMode, AgentSummary } from "@marion/contracts/ipc";
 import { Effect } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentClient } from "../agent-client";
+import type { ResponseDecoder } from "../protocol";
 import { AutoCompactionLedger } from "./auto-compaction-ledger";
 import {
-  CONTEXT_COMPACTION_MAX_TOKENS,
-  CONTEXT_REVIEW_ACTIVE_TOKENS,
-  CONTEXT_ROTATION_ACTIVE_TOKENS,
   ContextCompaction,
   contextReviewTokens,
   contextRotationAdvice,
@@ -28,6 +26,7 @@ const MILLION = 1_000_000;
 const folders: string[] = [];
 
 afterEach(async () => {
+  vi.useRealTimers();
   await Promise.all(folders.splice(0).map((folder) => rm(folder, { recursive: true, force: true })));
 });
 
@@ -42,19 +41,23 @@ class CompactionModeClient extends EventEmitter implements AgentClient {
   readonly running = true;
   readonly contextCompaction: AgentClient["contextCompaction"];
   readonly compactsOnDemand: boolean | undefined;
+  readonly #answers: boolean;
 
-  constructor(mode: Pick<AgentClient, "contextCompaction" | "compactsOnDemand">) {
+  constructor(mode: Pick<AgentClient, "contextCompaction" | "compactsOnDemand">, answers = false) {
     super();
     this.contextCompaction = mode.contextCompaction;
     this.compactsOnDemand = mode.compactsOnDemand;
+    this.#answers = answers;
   }
 
   start(): void {}
   stop() {
     return Effect.void;
   }
-  request() {
-    return Effect.die(new Error("The budget rules do not call the provider."));
+  request<T>(_method: string, _params: unknown, decoder: ResponseDecoder<T>) {
+    return this.#answers
+      ? Effect.sync(() => decoder({}))
+      : Effect.die(new Error("The budget rules do not call the provider."));
   }
   notify(): void {}
   respond(): void {}
@@ -64,6 +67,13 @@ class CompactionModeClient extends EventEmitter implements AgentClient {
 interface SetupOptions {
   ledger?: AutoCompactionLedger;
   reporterChat?: (agentId: string, threadId: string) => string | null;
+  roleMode?: AgentRoleMode;
+  compaction?: AgentCompaction;
+  provider?: AgentSummary["provider"];
+  claudeCompactWindow?: number | null;
+  summary?: () => Effect.Effect<string, { readonly cause: unknown }>;
+  rotated?: string | null;
+  answers?: boolean;
 }
 
 function setup(
@@ -71,13 +81,14 @@ function setup(
   options: SetupOptions = {},
 ) {
   const errors: string[] = [];
+  const handoffs: string[] = [];
   const agent: AgentSummary = {
     id: AGENT_ID,
     name: "Reporter",
     title: "Reporter",
     description: "",
     notifications: false,
-    provider: "codex",
+    provider: options.provider ?? "codex",
     model: "gpt-5.5",
     reasoningEffort: "medium",
     threadId: PUBLIC_THREAD,
@@ -87,8 +98,10 @@ function setup(
     avatarSeed: "agent",
     avatarHue: null,
     avatarUrl: null,
+    roleMode: options.roleMode ?? "reporter",
+    ...(options.compaction ? { compaction: options.compaction } : {}),
   };
-  const client = new CompactionModeClient(mode);
+  const client = new CompactionModeClient(mode, options.answers);
   const providers: ProviderPort = {
     isReady: () => true,
     clientFor: () => client,
@@ -100,7 +113,12 @@ function setup(
     providers,
     emitError: (code) => errors.push(code),
     scheduleDrain: () => {},
-    rotateSession: () => Effect.succeed(null),
+    rotateSession: (_agentId, _client, _threadId, handoff) => {
+      handoffs.push(handoff);
+      return Effect.succeed(options.rotated ?? null);
+    },
+    summarizeHandoff: options.summary ?? (() => Effect.succeed("summary")),
+    claudeCompactWindow: () => options.claudeCompactWindow ?? null,
     loadSession: () => Effect.succeed(true),
     rotatesSession: () => true,
     isStopping: () => false,
@@ -115,6 +133,7 @@ function setup(
   };
   const compact = (afterTokens: number, { manual = false, contextWindow = MILLION } = {}) => {
     if (!compaction.reserve(AGENT_ID, THREAD_ID, manual)) throw new Error("The budget did not ask for a compaction.");
+    compaction.markCompacted(THREAD_ID);
     compaction.finish(AGENT_ID, THREAD_ID, "completed");
     report(afterTokens, contextWindow);
   };
@@ -123,59 +142,82 @@ function setup(
     if (reserved) compaction.dropReservation(AGENT_ID, threadId, "probe");
     return reserved;
   };
-  return { compaction, errors, report, compact, pending };
+  return { compaction, client, errors, handoffs, report, compact, pending };
 }
 
-describe("effective compaction ceiling", () => {
-  it("caps a 1M window at 120K tokens and keeps 80% of a small window", () => {
-    expect(CONTEXT_COMPACTION_MAX_TOKENS).toBe(120_000);
-    expect(effectiveCompactionTokens(MILLION)).toBe(120_000);
-    expect(effectiveCompactionShare(MILLION)).toBe(0.12);
-    expect(effectiveCompactionTokens(64_000)).toBe(51_200);
-    expect(effectiveCompactionShare(64_000)).toBe(0.8);
-    expect(effectiveCompactionTokens(150_000)).toBe(120_000);
+describe("per-bot compaction threshold", () => {
+  it("uses the Reporter preset: 180K on a 1M window, 65% of a 200K window", () => {
+    expect(effectiveCompactionTokens(MILLION, { mode: "reporter" })).toBe(180_000);
+    expect(effectiveCompactionTokens(200_000, { mode: "reporter" })).toBe(130_000);
+    expect(effectiveCompactionShare(MILLION, { mode: "reporter" })).toBe(0.18);
   });
 
-  it("orders the checkpoint advice, the rotation advice and the ceiling on large and small windows", () => {
-    expect(CONTEXT_REVIEW_ACTIVE_TOKENS).toBe(75_000);
-    expect(contextReviewTokens(MILLION)).toBe(75_000);
-    expect(contextRotationTokens(MILLION)).toBe(100_000);
-    expect(effectiveCompactionTokens(MILLION)).toBe(120_000);
-    expect(contextReviewTokens(32_000)).toBe(12_800);
-    expect(contextRotationTokens(32_000)).toBe(19_200);
-    expect(effectiveCompactionTokens(32_000)).toBe(25_600);
-    for (const window of [8_000, 32_000, 128_000, 200_000, MILLION]) {
-      expect(contextReviewTokens(window)).toBeLessThan(contextRotationTokens(window));
-      expect(contextRotationTokens(window)).toBeLessThan(effectiveCompactionTokens(window));
+  it("uses the Builder preset: 400K on a 1M window, 75% of a 200K window", () => {
+    expect(effectiveCompactionTokens(MILLION, { mode: "builder" })).toBe(400_000);
+    expect(effectiveCompactionTokens(200_000, { mode: "builder" })).toBe(150_000);
+  });
+
+  it("fires for a Reporter at 180K, not at the old 75K or 120K", () => {
+    const { report, pending } = setup();
+    report(75_000);
+    expect(pending()).toBe(false);
+    report(120_000);
+    expect(pending()).toBe(false);
+    report(179_999);
+    expect(pending()).toBe(false);
+    report(180_000);
+    expect(pending()).toBe(true);
+  });
+
+  it("fires for a Builder and a Builder+Reporter at 400K on a 1M window", () => {
+    for (const roleMode of ["builder", "builder_reporter"] as const) {
+      const { report, pending } = setup({ contextCompaction: "events" }, { roleMode });
+      report(399_999);
+      expect(pending()).toBe(false);
+      report(400_000);
+      expect(pending()).toBe(true);
     }
+  });
+
+  it("honours a custom value and caps it by the model window", () => {
+    const { report, pending } = setup(
+      { contextCompaction: "events" },
+      { compaction: { mode: "custom", tokens: 250_000 } },
+    );
+    report(249_999);
+    expect(pending()).toBe(false);
+    report(250_000);
+    expect(pending()).toBe(true);
+    const small = setup({ contextCompaction: "events" }, { compaction: { mode: "custom", tokens: 250_000 } });
+    small.report(180_000, 200_000);
+    expect(small.pending()).toBe(true);
+  });
+
+  it("lets the app-wide Claude size cap a preset, and lets a custom value win over it", () => {
+    const capped = setup(
+      { contextCompaction: "native", compactsOnDemand: true },
+      { provider: "claude", roleMode: "builder", claudeCompactWindow: 200_000 },
+    );
+    capped.report(200_000);
+    expect(capped.pending()).toBe(true);
+    const custom = setup(
+      { contextCompaction: "native", compactsOnDemand: true },
+      { provider: "claude", compaction: { mode: "custom", tokens: 300_000 }, claudeCompactWindow: 200_000 },
+    );
+    custom.report(250_000);
+    expect(custom.pending()).toBe(false);
+    custom.report(300_000);
+    expect(custom.pending()).toBe(true);
+  });
+
+  it("shows the per-bot threshold on the context meter", () => {
+    const { compaction, report } = setup({ contextCompaction: "events" }, { roleMode: "builder" });
+    report(100_000);
+    expect(compaction.snapshot()[0]?.usage).toMatchObject({ autoCompactAt: 0.4 });
   });
 });
 
 describe("ContextCompaction budget", () => {
-  it("asks for a compaction when a 1M window reaches 120K tokens, and stays idle below", () => {
-    const { report, pending } = setup();
-    report(119_999);
-    expect(pending()).toBe(false);
-    report(120_000);
-    expect(pending()).toBe(true);
-  });
-
-  it("compacts a 64K window at 80%, not at 120K", () => {
-    const { report, pending } = setup();
-    report(51_199, 64_000);
-    expect(pending()).toBe(false);
-    report(51_200, 64_000);
-    expect(pending()).toBe(true);
-  });
-
-  it("compacts a 32K window at 80% of its live window", () => {
-    const { report, pending } = setup();
-    report(25_599, 32_000);
-    expect(pending()).toBe(false);
-    report(25_600, 32_000);
-    expect(pending()).toBe(true);
-  });
-
   it("reads the latest active context, not the cumulative cache totals", () => {
     const { compaction, pending } = setup();
     const tokenUsage = {
@@ -188,82 +230,99 @@ describe("ContextCompaction budget", () => {
     expect(compaction.usedPercent(THREAD_ID)).toBe(3);
   });
 
-  it("compacts before the next input when it would reach 120K tokens on a 1M window", () => {
+  it("compacts before the next input when it would reach the threshold", () => {
     const { compaction, report, pending } = setup();
-    report(115_000);
+    report(175_000);
     compaction.expectInput(THREAD_ID, 4 * 4_999);
     expect(pending()).toBe(false);
     compaction.expectInput(THREAD_ID, 4 * 5_000);
     expect(pending()).toBe(true);
   });
 
-  it("compacts on a large-context retry relative to the 120K ceiling", () => {
+  it("compacts again before a large input after a compaction that freed space", () => {
+    const { compaction, report, compact, pending } = setup();
+    report(190_000);
+    compact(140_000);
+    compaction.expectInput(THREAD_ID, 4 * 1_000);
+    expect(pending()).toBe(false);
+    compaction.expectInput(THREAD_ID, 4 * 41_000);
+    expect(pending()).toBe(true);
+  });
+
+  it("does not compact before a small input when compaction frees little", () => {
+    const { compaction, report, compact, pending } = setup();
+    report(190_000);
+    compact(178_000);
+    report(198_000);
+    compact(178_000);
+    compaction.expectInput(THREAD_ID, 4 * 3_000);
+    expect(pending()).toBe(false);
+  });
+
+  it("compacts on a large-context retry only near the threshold", () => {
     const { compaction, report } = setup();
-    report(74_999);
+    report(161_999);
     expect(compaction.retrying(THREAD_ID)).toBe(false);
-    report(75_000);
+    report(162_000);
     expect(compaction.retrying(THREAD_ID)).toBe(true);
   });
 
-  it("counts a compaction that leaves 110K of a 1M window as ineffective", () => {
+  it("waits for more growth after two compactions that free little, and then compacts again", () => {
     const { report, compact, pending, errors } = setup();
-    report(130_000);
-    compact(110_000);
-    report(130_000);
-    compact(110_000, { manual: true });
+    report(190_000);
+    compact(160_000);
+    report(190_000);
+    compact(160_000);
     expect(errors).toEqual(["context_compaction_ineffective"]);
-    report(140_000);
+    report(204_999);
     expect(pending()).toBe(false);
+    report(205_000);
+    expect(pending()).toBe(true);
+    report(206_000);
+    compact(30_000);
+    report(180_000);
+    expect(pending()).toBe(true);
+    expect(errors).toEqual(["context_compaction_ineffective"]);
   });
 
-  it("resets the ineffective count after a real drop to 20K", () => {
+  it("resets the ineffective count after a real drop", () => {
     const { report, compact, errors } = setup();
-    report(130_000);
-    compact(110_000, { manual: true });
-    report(130_000);
-    compact(20_000, { manual: true });
-    report(130_000);
-    compact(110_000, { manual: true });
+    report(190_000);
+    compact(160_000);
+    report(190_000);
+    compact(20_000);
+    report(190_000);
+    compact(160_000);
     expect(errors).toEqual([]);
   });
 
-  it("waits for growth relative to the 120K ceiling after a compaction that did not finish", () => {
-    const { compaction, report, pending } = setup();
-    report(130_000);
-    expect(compaction.reserve(AGENT_ID, THREAD_ID)).toBe(true);
-    compaction.finish(AGENT_ID, THREAD_ID, "failed");
+  it("measures the result of each compaction and waits for growth before the next one", () => {
+    const { report, compact, pending } = setup(
+      { contextCompaction: "events" },
+      { compaction: { mode: "custom", tokens: 100_000 } },
+    );
+    report(100_000);
+    compact(95_000);
+    report(100_000);
     expect(pending()).toBe(false);
-    report(137_499);
-    expect(pending()).toBe(false);
-    report(137_500);
+    report(105_000);
     expect(pending()).toBe(true);
   });
 
-  it("detects repeated provider compactions with growth relative to the 120K ceiling", () => {
+  it("detects repeated provider compactions with no growth", () => {
     const { compaction, report, compact } = setup();
-    report(130_000);
-    compact(20_000, { manual: true });
-    report(28_000);
+    report(190_000);
+    compact(20_000);
+    report(40_000);
     expect(compaction.repeatsCompaction(THREAD_ID)).toBe(false);
-    report(130_000);
-    compact(20_000, { manual: true });
-    report(28_000);
-    expect(compaction.repeatsCompaction(THREAD_ID)).toBe(false);
-
-    report(130_000);
-    compact(20_000, { manual: true });
+    report(190_000);
+    compact(20_000);
     report(27_000);
     expect(compaction.repeatsCompaction(THREAD_ID)).toBe(false);
-    report(130_000);
-    compact(20_000, { manual: true });
+    report(190_000);
+    compact(20_000);
     report(27_000);
     expect(compaction.repeatsCompaction(THREAD_ID)).toBe(true);
-  });
-
-  it("runs budget compactions for Claude, which compacts when asked", () => {
-    const { report, pending } = setup({ contextCompaction: "native", compactsOnDemand: true });
-    report(120_000);
-    expect(pending()).toBe(true);
   });
 
   it("does not run budget compactions for a native client that cannot compact when asked", () => {
@@ -274,7 +333,7 @@ describe("ContextCompaction budget", () => {
 
   it("drops a waiting budget compaction after the provider compacted by itself", () => {
     const { compaction, report, pending } = setup({ contextCompaction: "native", compactsOnDemand: true });
-    report(130_000);
+    report(190_000);
     compaction.nativeCompacted(THREAD_ID);
     expect(pending()).toBe(false);
     report(30_000);
@@ -282,106 +341,101 @@ describe("ContextCompaction budget", () => {
   });
 });
 
-describe("one automatic compaction per Reporter chat", () => {
-  it("compacts a Reporter chat automatically once, then only when the owner asks", () => {
-    const { compaction, report, compact, pending } = setup();
-    report(130_000);
-    compact(20_000);
-    expect(compaction.automaticCompactionUsed(AGENT_ID, THREAD_ID)).toBe(true);
-    report(300_000);
-    expect(pending()).toBe(false);
-    expect(compaction.reserve(AGENT_ID, THREAD_ID, true, null, "cacheExpiry")).toBe(false);
-    expect(compaction.reserve(AGENT_ID, THREAD_ID, true)).toBe(true);
-  });
-
-  it("drops the automatic compaction mark from the meter after the one compaction, and keeps manual compaction", () => {
+describe("repeatable automatic compaction", () => {
+  it("compacts the same chat automatically three times in a row", () => {
     const { compaction, report, compact } = setup();
-    report(130_000);
-    expect(compaction.snapshot()[0]?.usage).toMatchObject({ autoCompactAt: effectiveCompactionShare(MILLION) });
-    expect(compaction.snapshot()[0]?.usage?.autoCompactUsed).toBeUndefined();
-    compact(20_000);
-    report(40_000);
-    expect(compaction.snapshot()[0]?.usage).toMatchObject({ autoCompactAt: null, autoCompactUsed: true });
-    expect(compaction.threadSnapshot([{ id: AGENT_ID, threadId: PUBLIC_THREAD }])[0]?.usage).toMatchObject({
-      autoCompactAt: null,
-      autoCompactUsed: true,
-    });
-    expect(compaction.reserve(AGENT_ID, THREAD_ID, true)).toBe(true);
+    for (let round = 1; round <= 3; round++) {
+      report(185_000);
+      compact(30_000);
+      expect(compaction.compactionCount(THREAD_ID)).toBe(round);
+    }
+    expect(compaction.snapshot()[0]?.usage).toMatchObject({ autoCompactAt: 0.18 });
   });
 
-  it("does not use the one compaction on a failed or dropped try", () => {
-    const { compaction, report, pending } = setup();
-    report(130_000);
+  it("retries a failed compaction later, with one notice", () => {
+    vi.useFakeTimers();
+    const { compaction, report, pending, errors } = setup();
+    report(190_000);
     expect(compaction.reserve(AGENT_ID, THREAD_ID)).toBe(true);
     compaction.finish(AGENT_ID, THREAD_ID, "failed");
-    report(140_000);
+    report(200_000);
+    expect(pending()).toBe(false);
+    vi.advanceTimersByTime(5 * 60_000);
+    report(200_000);
+    expect(compaction.reserve(AGENT_ID, THREAD_ID)).toBe(true);
+    compaction.finish(AGENT_ID, THREAD_ID, "failed");
+    vi.advanceTimersByTime(10 * 60_000);
+    report(200_000);
     expect(pending()).toBe(true);
-    expect(compaction.automaticCompactionUsed(AGENT_ID, THREAD_ID)).toBe(false);
+    expect(errors).toEqual(["context_compaction_failed"]);
   });
 
-  it("does not count a provider-native compaction as the Marion-managed one", () => {
-    const { compaction, report, pending } = setup({ contextCompaction: "native", compactsOnDemand: true });
-    report(60_000);
-    compaction.observeCompaction(THREAD_ID, "running", "none");
-    compaction.observeCompaction(THREAD_ID, "completed", "none");
-    expect(compaction.automaticCompactionUsed(AGENT_ID, THREAD_ID)).toBe(false);
-    report(130_000);
+  it("waits before it compacts again when the provider process ends during a compaction", async () => {
+    vi.useFakeTimers();
+    const { compaction, client, report, pending, errors } = setup({ contextCompaction: "events" }, { answers: true });
+    report(190_000);
+    expect(compaction.reserve(AGENT_ID, THREAD_ID)).toBe(true);
+    await Effect.runPromise(compaction.request(AGENT_ID, THREAD_ID));
+    compaction.clientEnded(client);
+    expect(compaction.snapshot()[0]?.compaction?.status).toBe("failed");
+    compaction.expectInput(THREAD_ID, 40_000);
+    report(190_000);
+    expect(pending()).toBe(false);
+    expect(errors).toEqual(["context_compaction_failed"]);
+    vi.advanceTimersByTime(5 * 60_000);
+    report(190_000);
     expect(pending()).toBe(true);
   });
 
-  it("reserves the one compaction atomically when two sessions of the same chat ask at once", () => {
+  it("reserves a compaction atomically when two sessions of the same chat ask at once", () => {
     const { compaction, report } = setup({ contextCompaction: "events" }, { reporterChat: () => PUBLIC_THREAD });
-    report(130_000, MILLION, "session-a");
-    report(130_000, MILLION, "session-b");
+    report(190_000, MILLION, "session-a");
+    report(190_000, MILLION, "session-b");
     expect(compaction.reserve(AGENT_ID, "session-a")).toBe(true);
     expect(compaction.reserve(AGENT_ID, "session-b")).toBe(false);
-    compaction.finish(AGENT_ID, "session-a", "failed");
+    compaction.finish(AGENT_ID, "session-a", "completed");
     expect(compaction.reserve(AGENT_ID, "session-b")).toBe(true);
-    compaction.finish(AGENT_ID, "session-b", "completed");
-    report(150_000, MILLION, "session-a");
-    expect(compaction.reserve(AGENT_ID, "session-a")).toBe(false);
   });
 
-  it("keeps the one completed compaction across a restart", async () => {
+  it("keeps the record of a completed compaction across a restart and compacts again", async () => {
     const path = await ledgerPath();
     const ledger = new AutoCompactionLedger(path);
     const first = setup({ contextCompaction: "events" }, { ledger });
-    first.report(130_000);
+    first.report(190_000);
     first.compact(20_000);
     await Effect.runPromise(ledger.flush());
     expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
       version: 1,
       chats: [{ chat: `${AGENT_ID}/${PUBLIC_THREAD}`, state: "completed" }],
     });
-
     const restartedLedger = new AutoCompactionLedger(path);
     await Effect.runPromise(restartedLedger.load());
     const restarted = setup({ contextCompaction: "events" }, { ledger: restartedLedger });
-    restarted.report(30_000);
-    expect(restarted.compaction.rotationAdvice(THREAD_ID, AGENT_ID)).toMatchObject({
-      kind: "rotate",
-      reason: "compacted",
-    });
-    restarted.compaction.guardResume(AGENT_ID, THREAD_ID);
-    expect(restarted.errors).toEqual(["context_rotation_recommended"]);
-    restarted.report(300_000);
-    expect(restarted.pending()).toBe(false);
+    restarted.report(190_000);
+    expect(restarted.pending()).toBe(true);
+    await Effect.runPromise(restartedLedger.flush());
   });
 
-  it("treats a compaction that was running when the app quit as used after the restart", async () => {
+  it("clears a compaction that was running when the app quit, so the chat compacts again", async () => {
     const path = await ledgerPath();
     const ledger = new AutoCompactionLedger(path);
     const first = setup({ contextCompaction: "events" }, { ledger });
-    first.report(130_000);
+    first.report(190_000);
     expect(first.compaction.reserve(AGENT_ID, THREAD_ID)).toBe(true);
     first.compaction.dispose();
     await Effect.runPromise(ledger.flush());
+    expect(JSON.parse(await readFile(path, "utf8")).chats).toEqual([
+      { chat: `${AGENT_ID}/${PUBLIC_THREAD}`, state: "reserved" },
+    ]);
 
     const restartedLedger = new AutoCompactionLedger(path);
-    await Effect.runPromise(restartedLedger.load());
+    expect(await Effect.runPromise(restartedLedger.load())).toBe(1);
+    await Effect.runPromise(restartedLedger.flush());
+    expect(JSON.parse(await readFile(path, "utf8")).chats).toEqual([]);
     const restarted = setup({ contextCompaction: "events" }, { ledger: restartedLedger });
-    restarted.report(300_000);
-    expect(restarted.pending()).toBe(false);
+    restarted.report(190_000);
+    expect(restarted.pending()).toBe(true);
+    await Effect.runPromise(restartedLedger.flush());
   });
 
   it("never compacts an ask_coder Builder session automatically", () => {
@@ -393,82 +447,82 @@ describe("one automatic compaction per Reporter chat", () => {
     report(500_000, MILLION, builder);
     expect(pending(builder)).toBe(false);
     expect(compaction.reserve(AGENT_ID, builder, true, null, "cacheExpiry")).toBe(false);
-    report(130_000);
+    report(190_000);
+    expect(pending()).toBe(true);
+  });
+});
+
+describe("handoff compaction", () => {
+  it("keeps the old session when the summary fails, and tries again later", async () => {
+    vi.useFakeTimers();
+    const { compaction, report, errors, handoffs, pending } = setup(
+      { contextCompaction: "handoff" },
+      { summary: () => Effect.fail({ cause: new Error("The summary has no Active Goal section.") }) },
+    );
+    report(190_000);
+    expect(compaction.reserve(AGENT_ID, THREAD_ID)).toBe(true);
+    await Effect.runPromise(compaction.request(AGENT_ID, THREAD_ID));
+    expect(handoffs).toEqual([]);
+    expect(errors).toEqual(["context_handoff_summary_failed"]);
+    report(195_000);
+    expect(pending()).toBe(false);
+    vi.advanceTimersByTime(5 * 60_000);
+    report(195_000);
     expect(pending()).toBe(true);
   });
 
-  it("finds the Reporter chat of the main session by default and refuses other sessions", () => {
-    const { report, pending } = setup();
-    report(500_000, MILLION, "builder-session");
-    expect(pending("builder-session")).toBe(false);
+  it("starts the new session with the checked summary", async () => {
+    const { compaction, report, handoffs, errors } = setup(
+      { contextCompaction: "handoff" },
+      { summary: () => Effect.succeed("checked summary"), rotated: "thread-2" },
+    );
+    report(190_000);
+    expect(compaction.reserve(AGENT_ID, THREAD_ID)).toBe(true);
+    await Effect.runPromise(compaction.request(AGENT_ID, THREAD_ID));
+    expect(handoffs).toEqual(["checked summary"]);
+    expect(errors).toEqual([]);
+    expect(compaction.compactionCount("thread-2")).toBe(1);
   });
 });
 
 describe("context rotation gate", () => {
-  it("rotates above 100K active tokens or 60% of a small window, and after one compaction", () => {
-    expect(CONTEXT_ROTATION_ACTIVE_TOKENS).toBe(100_000);
-    expect(contextRotationTokens(MILLION)).toBe(100_000);
-    expect(contextRotationTokens(128_000)).toBe(76_800);
-    expect(contextRotationTokens(0)).toBe(100_000);
-    expect(contextRotationAdvice({ usedTokens: 100_001, contextWindow: MILLION, compactions: 0 })).toMatchObject({
-      kind: "rotate",
-      reason: "active-context",
-    });
-    expect(contextRotationAdvice({ usedTokens: 76_801, contextWindow: 128_000, compactions: 0 })).toMatchObject({
-      reason: "active-context",
-    });
-    expect(contextRotationAdvice({ usedTokens: 20_000, contextWindow: MILLION, compactions: 1 })).toMatchObject({
-      kind: "rotate",
-      reason: "compacted",
-      compactions: 1,
-    });
-  });
-
-  it("advises a checkpoint above 75K active tokens or 40% of a small window", () => {
-    expect(contextRotationAdvice({ usedTokens: 75_000, contextWindow: MILLION, compactions: 0 })).toEqual({
+  it("advises a checkpoint above 60% of the threshold and a new chat above 90%", () => {
+    expect(contextReviewTokens(180_000)).toBe(108_000);
+    expect(contextRotationTokens(180_000)).toBe(162_000);
+    expect(contextRotationAdvice({ usedTokens: 108_000, compactionTokens: 180_000, compactions: 0 })).toEqual({
       kind: "none",
     });
-    expect(contextRotationAdvice({ usedTokens: 75_001, contextWindow: MILLION, compactions: 0 })).toMatchObject({
+    expect(contextRotationAdvice({ usedTokens: 108_001, compactionTokens: 180_000, compactions: 0 })).toMatchObject({
       kind: "review",
     });
-    expect(contextRotationAdvice({ usedTokens: 100_000, contextWindow: MILLION, compactions: 0 })).toMatchObject({
-      kind: "review",
-    });
-    expect(contextRotationAdvice({ usedTokens: 12_801, contextWindow: 32_000, compactions: 0 })).toMatchObject({
-      kind: "review",
-    });
-    expect(contextRotationAdvice({ usedTokens: 19_201, contextWindow: 32_000, compactions: 0 })).toMatchObject({
+    expect(contextRotationAdvice({ usedTokens: 162_001, compactionTokens: 180_000, compactions: 0 })).toMatchObject({
       kind: "rotate",
       reason: "active-context",
     });
   });
 
-  it("warns once for a checkpoint and once more when a new task resumes a session above 100K", () => {
+  it("advises a new chat after three compactions, not after one", () => {
+    expect(contextRotationAdvice({ usedTokens: 20_000, compactionTokens: 180_000, compactions: 1 })).toEqual({
+      kind: "none",
+    });
+    expect(contextRotationAdvice({ usedTokens: 20_000, compactionTokens: 180_000, compactions: 3 })).toMatchObject({
+      kind: "rotate",
+      reason: "compacted",
+      compactions: 3,
+    });
+  });
+
+  it("warns once for a checkpoint and once more when a new task resumes a large session", () => {
     const { compaction, report, errors } = setup({ contextCompaction: "native" });
     report(60_000);
     expect(compaction.guardResume(AGENT_ID, THREAD_ID)).toEqual({ kind: "none" });
-    report(90_000);
-    expect(compaction.guardResume(AGENT_ID, THREAD_ID)).toMatchObject({ kind: "review" });
-    expect(compaction.guardResume(AGENT_ID, THREAD_ID)).toMatchObject({ kind: "review" });
     report(120_000);
+    expect(compaction.guardResume(AGENT_ID, THREAD_ID)).toMatchObject({ kind: "review" });
+    expect(compaction.guardResume(AGENT_ID, THREAD_ID)).toMatchObject({ kind: "review" });
+    report(170_000);
     expect(compaction.guardResume(AGENT_ID, THREAD_ID)).toMatchObject({ kind: "rotate", reason: "active-context" });
     expect(compaction.guardResume(AGENT_ID, THREAD_ID)).toMatchObject({ kind: "rotate" });
     expect(errors).toEqual(["context_review_recommended", "context_rotation_recommended"]);
-  });
-
-  it("counts one completed compaction, then recommends a fresh chat with a checkpoint", () => {
-    const { compaction, report, compact, errors } = setup();
-    report(130_000);
-    expect(compaction.compactionCount(THREAD_ID)).toBe(0);
-    compact(20_000);
-    expect(compaction.compactionCount(THREAD_ID)).toBe(1);
-    expect(compaction.rotationAdvice(THREAD_ID)).toMatchObject({
-      kind: "rotate",
-      reason: "compacted",
-      usedTokens: 20_000,
-    });
-    compaction.guardResume(AGENT_ID, THREAD_ID);
-    expect(errors).toEqual(["context_rotation_recommended"]);
   });
 
   it("counts a provider compaction once and clears the rotation state with the thread", () => {

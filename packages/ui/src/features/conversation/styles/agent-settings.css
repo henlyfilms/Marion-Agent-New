@@ -1332,11 +1332,11 @@
 }
 
 .agent-memories-modal[data-expanded] {
-  animation: agent-dialog-content-in var(--marion-duration-dialog) ease;
+  animation: agent-dialog-content-in var(--marion-duration-pop) var(--marion-ease-out);
 }
 
 .agent-memories-modal[data-closed] {
-  animation: agent-dialog-content-out var(--marion-duration-dialog) ease;
+  animation: agent-dialog-content-out var(--marion-duration-pop-exit) var(--marion-ease-dismiss);
 }
 
 @keyframes agent-dialog-overlay-out {
@@ -1348,14 +1348,14 @@
 @keyframes agent-dialog-content-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.95);
+    transform: translate(-50%, calc(-50% + var(--marion-pop-distance)));
   }
 }
 
 @keyframes agent-dialog-content-out {
   to {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.95);
+    transform: translate(-50%, calc(-50% + var(--marion-pop-distance)));
   }
 }
 
@@ -1538,7 +1538,7 @@
 }
 
 .agent-settings-notifications div > span {
-  max-width: 194px;
+  max-width: 60ch;
   margin-top: 2px;
   color: var(--marion-text-secondary);
   font-size: var(--marion-text-sm);
@@ -1547,4 +1547,13 @@
 
 .agent-settings-page [data-search-match] {
   background: var(--marion-bg-control-active);
+}
+
+.agent-compaction-more.ui-button {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  font-size: inherit;
+  line-height: inherit;
+  vertical-align: baseline;
 }

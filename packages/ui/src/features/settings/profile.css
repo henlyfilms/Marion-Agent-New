@@ -487,13 +487,13 @@
   .profile-heatmap-grid .profile-heat-cell {
     animation: profile-cell-in var(--marion-duration-overlay) var(--marion-ease-out) backwards;
     animation-delay: calc(var(--profile-col, 0) * var(--marion-duration-fast) / 15);
-    transition: transform var(--marion-duration-fast) var(--marion-ease-out);
+    transition: box-shadow var(--marion-duration-fast) var(--marion-ease-out);
   }
 
   .profile-heatmap-grid .profile-heat-cell[data-active] {
     position: relative;
     z-index: 1;
-    transform: scale(1.35);
+    box-shadow: 0 0 0 1px var(--marion-text-primary);
   }
 
   .profile-heat-tooltip {
@@ -513,7 +513,7 @@
   }
 
   .profile-ranking li:hover .profile-ranking-avatar {
-    transform: scale(1.12) rotate(-6deg);
+    transform: rotate(-6deg);
   }
 
   .profile-bar-fill {
@@ -542,7 +542,7 @@
 @keyframes profile-cell-in {
   from {
     opacity: 0;
-    transform: scale(0.4);
+    transform: translateY(4px);
   }
 }
 

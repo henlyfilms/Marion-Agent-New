@@ -37,7 +37,7 @@
 
   --marion-text-primary: #141414;
   --marion-text-secondary: #3a3a3c;
-  --marion-text-muted: #6b6b70;
+  --marion-text-muted: #636368;
   --marion-text-dim: #8e8e93;
   --marion-text-placeholder: #5c5c61;
   --marion-text-readable: rgba(20, 20, 20, 0.6);
@@ -165,11 +165,11 @@
 
   --marion-text-primary: #2e2b27;
   --marion-text-secondary: #4a4640;
-  --marion-text-muted: #6f6a63;
+  --marion-text-muted: #666159;
   --marion-text-dim: #948e86;
   --marion-text-placeholder: #6f6a63;
   --marion-text-readable: rgba(46, 43, 39, 0.62);
-  --marion-settings-text-muted: rgba(46, 43, 39, 0.62);
+  --marion-settings-text-muted: rgba(46, 43, 39, 0.7);
 
   --marion-data-table-border: #e0dcd5;
   --marion-data-table-header-text: #77716a;

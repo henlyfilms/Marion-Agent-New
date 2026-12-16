@@ -83,13 +83,13 @@ async function closeWhatsNew(): Promise<void> {
 }
 
 async function openAgentsTab(): Promise<void> {
-  if (!(await settingsTitle().isVisible()))
+  if (!(await settingsTitle().isVisible()) && !(await agentsTab().isVisible()))
     await page
       .getByRole("navigation", { name: t("app.rail.label"), exact: true })
-      .getByRole("button", { name: t("app.rail.settings"), exact: true })
+      .getByRole("button", { name: new RegExp(`^${t("app.rail.settings")}(\\.|$)`) })
       .click();
-  await settingsTitle().waitFor();
-  await page.locator(".settings-page-switch").click();
+  await settingsTitle().or(agentsTab()).first().waitFor();
+  if (await settingsTitle().isVisible()) await page.locator(".settings-page-switch").click();
   await agentsTab().click();
   await agentsPanel().waitFor();
   if (await backToList().isVisible()) await backToList().click();

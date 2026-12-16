@@ -53,10 +53,13 @@ const decodeServerSettings = Schema.decodeUnknownEffect(ServerSettings);
 const decodeServerSettingsJson = Schema.decodeUnknownEffect(Schema.fromJsonString(ServerSettings));
 const decodeServerSettingsPatch = Schema.decodeUnknownEffect(ServerSettingsPatch);
 
-const layerServerSettings = (policy?: ManagedPolicyDocument) =>
+const layerServerSettings = (
+  policy?: ManagedPolicyDocument,
+  hostDefaultRuntimeMode?: "full-access" | "auto",
+) =>
   ServerSettingsModule.layer.pipe(
     Layer.provide(ServerSecretStore.layer),
-    Layer.provide(ManagedPolicy.layerTest(policy)),
+    Layer.provide(ManagedPolicy.layerTest(policy, hostDefaultRuntimeMode)),
     Layer.provideMerge(Layer.fresh(SqlitePersistence.layerMemory)),
     Layer.provideMerge(
       Layer.fresh(
@@ -1877,6 +1880,58 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 });
+
+it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
+  "server settings with a default runtime mode from the host",
+  (it) => {
+    it.effect("uses the host default until the user picks a mode, for projects too", () =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const config = yield* ServerConfig.ServerConfig;
+        const fs = yield* FileSystem.FileSystem;
+        const projectId = ProjectId.make("project:host-default");
+
+        assert.equal((yield* service.getSettings).defaultRuntimeMode, "full-access");
+        assert.isUndefined(service.managedPolicy);
+
+        yield* service.updateSettings({
+          projectSettingsOverrides: { [projectId]: { defaultRuntimeMode: "approval-required" } },
+        });
+        const withProject = yield* service.getSettings;
+        assert.equal(withProject.defaultRuntimeMode, "full-access");
+        assert.equal(
+          withProject.projectSettingsOverrides[projectId]?.defaultRuntimeMode,
+          "approval-required",
+        );
+
+        yield* service.updateSettings({ defaultRuntimeMode: "auto" });
+        assert.equal((yield* service.getSettings).defaultRuntimeMode, "auto");
+        assert.include(
+          yield* fs.readFileString(config.settingsPath),
+          '"defaultRuntimeMode": "auto"',
+        );
+      }).pipe(Effect.provide(layerServerSettings(undefined, "full-access"))),
+    );
+
+    it.effect("keeps the host default under the policy ceiling", () =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        assert.equal((yield* service.getSettings).defaultRuntimeMode, "auto-accept-edits");
+      }).pipe(
+        Effect.provide(
+          layerServerSettings(
+            {
+              schemaVersion: 1,
+              organization: "Example Corp",
+              limits: { maxRuntimeMode: "auto-accept-edits" },
+            },
+            "full-access",
+          ),
+        ),
+      ),
+    );
+  },
+);
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
   "server settings under a managed policy",

@@ -424,7 +424,7 @@ function FileRow(props: {
       props.agentName,
       props.folderLabel?.(props.file),
       props.dateLabel,
-    ].filter(Boolean);
+    ].filter((part, index, parts) => Boolean(part) && parts.indexOf(part) === index);
   const rowLabel = () => {
     if (selecting()) return props.file.name;
     return canPreviewAttachment(props.file)

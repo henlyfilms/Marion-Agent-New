@@ -272,10 +272,10 @@ export function buildThreadActionMenuItems(
           state.isSettled
             ? {
                 id: "unsettle" as const,
-                label: resolve(msg("Un-settle thread")),
+                label: resolve(msg("Reopen thread")),
                 icon: "circle-check",
               }
-            : { id: "settle" as const, label: resolve(msg("Settle thread")), icon: "circle-check" },
+            : { id: "settle" as const, label: resolve(msg("Mark as done")), icon: "circle-check" },
         ]
       : []),
     ...(state.supports.snooze
@@ -376,7 +376,7 @@ export function buildThreadActionMenuItems(
       ? [
           {
             id: "auto-settle" as const,
-            label: resolve(msg("Auto-settle behavior")),
+            label: resolve(msg("Mark done automatically")),
             icon: "timer",
             children: [
               {
@@ -386,7 +386,7 @@ export function buildThreadActionMenuItems(
               },
               {
                 id: "auto-settle:disabled" as const,
-                label: resolve(msg({ context: "auto-settle never" })`Never`),
+                label: resolve(msg({ context: "mark done automatically: never" })`Never`),
                 checked: !state.autoSettleEnabled,
               },
             ],

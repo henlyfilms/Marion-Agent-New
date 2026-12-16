@@ -62,17 +62,11 @@
 }
 
 .sidebar-tabs-list .ui-sliding-tabs-pill {
-  display: none;
-}
-
-.sidebar-tab.ui-sliding-tabs-trigger[aria-selected="true"]::after {
-  position: absolute;
+  top: auto;
   bottom: 0;
   height: 2px;
   border-radius: var(--marion-radius-pill);
   background: var(--marion-text-primary);
-  content: "";
-  inset-inline: 0;
 }
 
 .sidebar-tab.ui-sliding-tabs-trigger {

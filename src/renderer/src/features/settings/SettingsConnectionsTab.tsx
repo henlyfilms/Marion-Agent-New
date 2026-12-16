@@ -23,7 +23,6 @@ import {
 } from "@marion/ui";
 import { createSignal, onSettled, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
-import { PhoneAccessSection } from "./PhoneAccessSection";
 import { settingsPort } from "./settings-port";
 import { WebhookRelaySection } from "./WebhookRelaySection";
 
@@ -283,7 +282,6 @@ export function SettingsConnectionsTab() {
               </Item>
             </ItemGroup>
           </SettingsSection>
-          <PhoneAccessSection onError={setError} />
           <WebhookRelaySection onError={setError} />
           <Show when={error()}>
             {(message) => (

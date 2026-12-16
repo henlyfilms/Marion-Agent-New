@@ -256,7 +256,8 @@ export function readDictatedReplies(
         delivery.turnId &&
         delivery.turnId !== message.continuedTurnId &&
         delivery.status === "running" &&
-        delivery.sender.kind === "user"
+        delivery.sender.kind === "user" &&
+        delivery.mission === undefined
       )
         message.deliveryTurns.set(delivery.messageId, delivery.turnId);
     takeDeliveryTurn(message);

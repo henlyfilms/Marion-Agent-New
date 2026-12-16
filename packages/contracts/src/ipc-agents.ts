@@ -1,6 +1,8 @@
 import { type AgentAvatarShape, isAgentAvatarShape } from "./agent-berry-avatar";
 import { type AgentProviderRef, isAgentProviderRef } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
+import { type AgentCompaction, isAgentCompaction } from "./ipc-agent-compaction";
+import { type AgentFailoverPolicy, isAgentFailoverPolicy } from "./ipc-agent-failover-policy";
 import { isAgentAdditionalFolders } from "./ipc-agent-folders";
 import {
   type AgentModelId,
@@ -13,6 +15,7 @@ import {
   isAvatarSeed,
   isReasoningEffort,
 } from "./ipc-agent-identity";
+import { type AgentRoleMode, isAgentRoleMode } from "./ipc-agent-role-mode";
 import {
   type AgentSessionSettingOverrides,
   isAgentSessionSettingOverrides,
@@ -255,6 +258,9 @@ export interface AgentSummary {
   ultrafast?: boolean;
   busyMessageMode?: BusyMessageMode;
   builderLocation?: BuilderLocation;
+  roleMode?: AgentRoleMode;
+  compaction?: AgentCompaction;
+  failoverPolicy?: AgentFailoverPolicy;
   privateChat?: boolean;
   taskLimit?: number;
   providerAccountId?: string;
@@ -322,6 +328,9 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     (value.ultrafast === undefined || isBoolean(value.ultrafast)) &&
     (value.busyMessageMode === undefined || isBusyMessageMode(value.busyMessageMode)) &&
     (value.builderLocation === undefined || isBuilderLocation(value.builderLocation)) &&
+    (value.roleMode === undefined || isAgentRoleMode(value.roleMode)) &&
+    (value.compaction === undefined || isAgentCompaction(value.compaction)) &&
+    (value.failoverPolicy === undefined || isAgentFailoverPolicy(value.failoverPolicy)) &&
     (value.privateChat === undefined || isBoolean(value.privateChat)) &&
     (value.taskLimit === undefined || isAgentTaskLimit(value.taskLimit)) &&
     (value.providerAccountId === undefined || isProviderAccountId(value.providerAccountId)) &&
@@ -358,6 +367,7 @@ export interface CreateAgentInput {
   model?: AgentModelId;
   reasoningEffort?: AgentReasoningEffort;
   providerAccountId?: string;
+  roleMode?: AgentRoleMode;
   operationId?: string;
 }
 
@@ -383,6 +393,9 @@ export interface UpdateAgentInput {
   ultrafast?: boolean;
   busyMessageMode?: BusyMessageMode | null;
   builderLocation?: BuilderLocation;
+  roleMode?: AgentRoleMode;
+  compaction?: AgentCompaction | null;
+  failoverPolicy?: AgentFailoverPolicy;
   privateChat?: boolean;
   taskLimit?: number | null;
   providerAccountId?: string | null;

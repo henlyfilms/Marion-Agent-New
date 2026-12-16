@@ -351,7 +351,11 @@
   --marion-duration-dismiss: 280ms;
   --marion-ease-dismiss: cubic-bezier(0.25, 0.1, 0.25, 1);
   --marion-motion-rise: 6px;
-  --marion-press-scale: 0.98;
+  --marion-press-opacity: 0.86;
+  --marion-duration-pop: 180ms;
+  --marion-duration-pop-exit: 120ms;
+  --marion-pop-distance: 6px;
+  --marion-pop-blur: 2px;
   --marion-shadow-raised: 0 12px 32px var(--marion-shadow-popover-ambient);
   --marion-shadow-card: 0 0 0 transparent;
   --marion-shadow-overlay: 0 12px 32px rgba(0, 0, 0, 0.48);

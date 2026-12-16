@@ -1,10 +1,12 @@
 import { homedir } from "node:os";
+import type { HookInput } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
 import {
   approvalTextReason,
   claudeToolOwnerApproval,
   commandReason,
   requiresOwnerApproval,
+  withOwnerApprovalHook,
 } from "./owner-approval-rules";
 
 const workspace = { cwd: "/Users/henly/Marion/agents/daniel", workspaceRoots: ["/Users/henly/Marion/agents/daniel"] };
@@ -228,5 +230,40 @@ describe("requiresOwnerApproval for tool names", () => {
     expect(requiresOwnerApproval("shell", { command: "find . -exec sh -c 'rm -rf /Users/henly/x' \\;" }, context)).toBe(
       "deletion",
     );
+  });
+});
+
+describe("the Claude owner approval hook", () => {
+  const push = {
+    hook_event_name: "PreToolUse",
+    tool_name: "Bash",
+    tool_input: { command: "git push origin main" },
+    tool_use_id: "t",
+    session_id: "s",
+    transcript_path: "",
+    cwd: workspace.cwd,
+  } satisfies HookInput;
+  const signal = new AbortController().signal;
+
+  it("asks for an owner action, and stops asking while Full access is on", async () => {
+    let fullAccess = false;
+    const hooks = withOwnerApprovalHook(
+      undefined,
+      () => workspace,
+      () => fullAccess,
+    );
+    const hook = hooks.PreToolUse?.[0]?.hooks[0];
+    expect(await hook?.(push, "t", { signal })).toMatchObject({
+      hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask" },
+    });
+    fullAccess = true;
+    expect(await hook?.(push, "t", { signal })).toEqual({});
+    fullAccess = false;
+    expect(await hook?.(push, "t", { signal })).toMatchObject({ hookSpecificOutput: { permissionDecision: "ask" } });
+  });
+
+  it("asks when no Full access source is given", async () => {
+    const hook = withOwnerApprovalHook(undefined, () => workspace).PreToolUse?.[0]?.hooks[0];
+    expect(await hook?.(push, "t", { signal })).toMatchObject({ hookSpecificOutput: { permissionDecision: "ask" } });
   });
 });

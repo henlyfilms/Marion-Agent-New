@@ -162,6 +162,7 @@ import * as ProjectSetupScriptRunner from "./project/ProjectSetupScriptRunner.ts
 import * as ProviderAuthService from "./provider/ProviderAuthService.ts";
 import * as AcpRegistrySessions from "./provider/AcpRegistrySessions.ts";
 import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.ts";
+import * as ProviderInstanceRegistryMutator from "./provider/ProviderInstanceRegistryMutator.ts";
 import * as ProviderLatestVersions from "@marion-code/provider-core/server/ProviderLatestVersions";
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
 import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
@@ -1658,6 +1659,9 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(ProjectStore.ProjectStoreV2)({}),
   Layer.mock(ProviderAuthService.ProviderAuthService)({}),
   Layer.mock(ProviderInstallation.ProviderInstallation)({}),
+  Layer.mock(ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator)({
+    reconcile: () => Effect.void,
+  }),
   Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({}),
   Layer.mock(ProviderLatestVersions.ProviderLatestVersions)({}),
   Layer.mock(ProviderMaintenanceRunner.ProviderMaintenanceRunner)({}),
@@ -2569,6 +2573,9 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
       Layer.mock(ProjectService.ProjectService)({
         workspaceScanDirectory: (cwd) => Effect.succeed(cwd),
       }),
+      Layer.mock(ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator)({
+        reconcile: () => Effect.void,
+      }),
       Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
         listInstances: Effect.sync(() => [
           (scansCwd
@@ -3039,6 +3046,9 @@ it.effect(
             Stream.tap(() => Queue.offer(providerPulled, undefined)),
           ),
         }),
+        Layer.mock(ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator)({
+          reconcile: () => Effect.void,
+        }),
         Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
           listInstances: Effect.succeed([
             {
@@ -3283,6 +3293,12 @@ it.effect(
               ),
             removeWorktree: (input) => Effect.sync(() => seen.push(input.projectCommands)),
           }),
+          Layer.mock(GitWorkflowService.GitWorkflowService)({
+            discardWorktree: (input, options) =>
+              (options?.remove?.(input.path) ?? Effect.void).pipe(
+                Effect.as({ deletedRefName: null }),
+              ),
+          }),
           Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({
             refreshStatus: () => Effect.die("unused"),
           }),
@@ -3332,18 +3348,28 @@ it.effect(
           headers: Headers.empty,
         });
         assert.equal(yield* Queue.take(exits), "Success");
+        yield* server.write(0, {
+          _tag: "Request",
+          id: RpcMessage.RequestId("discard"),
+          tag: WS_METHODS.vcsDiscardWorktree,
+          payload: { cwd: "/repo", path: "/repo-worktrees/feature" },
+          headers: Headers.empty,
+        });
+        assert.equal(yield* Queue.take(exits), "Success");
         return seen;
       }, Effect.scoped);
 
       assert.deepEqual(yield* requested([AuthSourceControlWriteScope]), [
         "request-not-permitted",
         "request-not-permitted",
+        "request-not-permitted",
       ]);
       assert.deepEqual(
         yield* requested([AuthSourceControlWriteScope, AuthOrchestrationOperateScope]),
-        ["permitted", "permitted"],
+        ["permitted", "permitted", "permitted"],
       );
       assert.deepEqual(yield* requested([AuthSourceControlWriteScope, AuthTerminalOperateScope]), [
+        "permitted",
         "permitted",
         "permitted",
       ]);
@@ -4684,6 +4710,9 @@ it.effect("ACP session RPCs list a thread missing its history and repair it on i
             updatedAt: "2026-10-23T00:00:00.000Z",
             deletedAt: null,
           }),
+      }),
+      Layer.mock(ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator)({
+        reconcile: () => Effect.void,
       }),
       Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
         getInstance: () => Effect.succeed(instance),

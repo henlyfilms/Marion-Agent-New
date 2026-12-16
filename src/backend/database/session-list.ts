@@ -25,6 +25,9 @@ const WORK_RUN_PROVIDER = {
   claude: "claude",
   codex: "codex",
   gemini: "antigravity",
+  antigravity: "antigravity",
+  opencode: "opencode",
+  ollama: "ollama",
 } as const satisfies Record<ConversationWorkRunProvider, AgentProviderId>;
 
 const PROVIDER_SESSION_STATUS: Readonly<Record<string, SessionStatus>> = {
@@ -107,9 +110,7 @@ function parsedWorkRun(json: string): ConversationWorkRun | null {
   try {
     const raw = decodeConversationMessageJson(json).workRun;
     if (!raw || typeof raw !== "object") return null;
-    const normalized =
-      "provider" in raw && String(raw.provider) === "antigravity" ? { ...raw, provider: "gemini" as const } : raw;
-    return isConversationWorkRun(normalized) ? normalized : null;
+    return isConversationWorkRun(raw) ? raw : null;
   } catch {
     return null;
   }

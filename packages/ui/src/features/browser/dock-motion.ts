@@ -298,7 +298,7 @@ export function morphIntoRow(
 export function press(element: Element | undefined) {
   if (!element || prefersReducedMotion()) return;
   element.animate(
-    springKeyframes(ISLAND_OPEN, (progress) => ({ transform: `scale(${mix(0.985, 1, progress)})` })),
+    springKeyframes(ISLAND_OPEN, (progress) => ({ opacity: mix(0.86, 1, progress) })),
     { duration: springMs(ISLAND_OPEN), easing: "linear" },
   );
 }
@@ -419,10 +419,10 @@ function contentIn(element: HTMLElement, delay: number, motion: (rest: number) =
   );
 }
 
-const growIn = (rest: number) => `scale(${1 - 0.04 * rest})`;
+const growIn = (rest: number) => `translateY(${4 * rest}px)`;
 const rollIn = (rest: number) => `translateY(${50 * rest}%)`;
-const popIn = (rest: number) => `scale(${1 - 0.4 * rest})`;
-const riseIn = (rest: number) => `translateY(${4 * rest}px) scale(${1 - 0.1 * rest})`;
+const popIn = (rest: number) => `translateY(${4 * rest}px)`;
+const riseIn = (rest: number) => `translateY(${4 * rest}px)`;
 
 function budIsland(shell: HTMLElement, drop: number) {
   const to = shell.getBoundingClientRect();
@@ -458,7 +458,7 @@ function swapIsland(before: IslandSnapshot, shell: HTMLElement) {
     leave(old);
     pin(old, before.face);
     shell.append(old);
-    contentOut(old, before.opacity, duration * 0.35, "scale(0.96)");
+    contentOut(old, before.opacity, duration * 0.35, "translateY(-4px)");
   }
   shell.style.overflow = "hidden";
   const motion = resize(shell, boxOf(before.rect, before.radius), boxOf(to, cornerRadius(shell, to)), spring);
@@ -532,7 +532,7 @@ function sinkIsland(dock: HTMLElement, before: IslandSnapshot, drop: number) {
   const face = islandFace(ghost);
   if (face && before.face) {
     pin(face, before.face);
-    contentOut(face, before.opacity, duration * 0.35, "scale(0.96)");
+    contentOut(face, before.opacity, duration * 0.35, "translateY(-4px)");
   }
   const motion = resize(ghost, boxOf(before.rect, before.radius), budBox(before.rect, drop), ISLAND_CLOSE);
   ghost.animate([{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], { duration, fill: "forwards" });

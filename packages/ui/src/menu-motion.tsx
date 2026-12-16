@@ -36,6 +36,8 @@ let unmatched: { panel: HTMLElement; group: Element; until: number } | undefined
 
 const openInGroup = new Map<HTMLElement, Element>();
 
+const attached = new WeakSet<HTMLElement>();
+
 let pointer: { x: number; y: number } | undefined;
 
 let pointerTracked = false;
@@ -164,6 +166,19 @@ function nextPanelExpected(panel: HTMLElement, own: MotionPlace | undefined): El
   return nextTriggerHovered ? parentMenu : null;
 }
 
+function copyOf(panel: HTMLElement, positioner: HTMLElement, copy: HTMLElement): HTMLElement | null {
+  const path: number[] = [];
+  for (let node: Element = panel; node !== positioner; ) {
+    const parent: Element | null = node.parentElement;
+    if (!parent) return null;
+    path.unshift(Array.prototype.indexOf.call(parent.children, node));
+    node = parent;
+  }
+  let found: Element | undefined = copy;
+  for (const index of path) found = found?.children[index];
+  return found instanceof HTMLElement ? found : null;
+}
+
 function leave(panel: HTMLElement, place: Node | null, own: MotionPlace | undefined): void {
   const positioner = positionerOf(panel);
   if (!positioner) return;
@@ -175,7 +190,7 @@ function leave(panel: HTMLElement, place: Node | null, own: MotionPlace | undefi
       offsets.push([index, element.scrollTop, element.scrollLeft]);
   }
   if (offsets.length > 0) scrollOffsets.set(copy, offsets);
-  const copyPanel = panel.id ? copy.querySelector<HTMLElement>(`#${CSS.escape(panel.id)}`) : null;
+  const copyPanel = copyOf(panel, positioner, copy);
   if (!copyPanel) return;
   copy.inert = true;
   copy.setAttribute("aria-hidden", "true");
@@ -344,6 +359,8 @@ export function useMenuMotion(own?: () => MotionPlace | undefined): (element: HT
     if (panel && motionAllowed(panel)) leave(panel, place, own?.());
   });
   return (element) => {
+    if (attached.has(element)) return;
+    attached.add(element);
     panel = element;
     if (!motionAllowed(element)) return;
     const ownGroup = own?.()?.group;

@@ -5,6 +5,8 @@ import {
   type AgentSummary,
   type ConversationMessage,
   type ConversationSnapshot,
+  MISSION_MESSAGE_ITEM_TYPE,
+  type MissionMessageMark,
   modelSwitchReason,
   type QueueDeliveryStatus,
   type QueueHold,
@@ -26,6 +28,7 @@ export interface MailboxSyncHooks {
   emitError(code: string, error: unknown, agentId?: string): void;
   queueHold(agentId: string): QueueHold | null;
   threadRequestsChanged(agentId: string): void;
+  missionMark?(deliveryId: string): MissionMessageMark | null;
 }
 
 export interface MailboxSyncOptions {
@@ -98,6 +101,13 @@ export class MailboxSync {
     const indexes = new Map(snapshot.messages.map((message, index) => [message.id, index]));
     for (const mailboxMessage of incomingMailboxMessages) {
       const index = indexes.get(mailboxMessage.id);
+      const mission =
+        this.#hooks.missionMark?.(mailboxMessage.id) ??
+        (index === undefined ? undefined : snapshot.messages[index]?.mission);
+      if (mission) {
+        mailboxMessage.mission = mission;
+        mailboxMessage.itemType = MISSION_MESSAGE_ITEM_TYPE;
+      }
       if (index !== undefined) snapshot.messages[index] = mailboxMessage;
       else {
         indexes.set(mailboxMessage.id, snapshot.messages.length);
@@ -207,10 +217,23 @@ export class MailboxSync {
     return this.withHold(this.#mailbox.listQueue(agentId));
   }
 
-  withHold(queue: QueueSnapshot): QueueSnapshot {
+  withHold(listed: QueueSnapshot): QueueSnapshot {
+    const queue = this.#withMissionMarks(listed);
     if (!queue.deliveries.some((delivery) => delivery.status === "queued")) return queue;
     const hold = this.#hooks.queueHold(queue.agentId);
     return hold ? { ...queue, hold } : queue;
+  }
+
+  #withMissionMarks(queue: QueueSnapshot): QueueSnapshot {
+    const mark = (deliveryId: string) => this.#hooks.missionMark?.(deliveryId) ?? null;
+    if (!queue.deliveries.some((delivery) => mark(delivery.id))) return queue;
+    return {
+      ...queue,
+      deliveries: queue.deliveries.map((delivery) => {
+        const mission = mark(delivery.id);
+        return mission ? { ...delivery, mission } : delivery;
+      }),
+    };
   }
 
   emitQueue(agentId: string): void {

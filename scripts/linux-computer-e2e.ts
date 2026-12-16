@@ -10,7 +10,7 @@ import { handleLinuxComputerTool } from "../src/backend/agent/linux-computer-too
 import { spawnDockerCli } from "../src/backend/linux-computer/docker-cli";
 import { dockerImageReady, makeDockerRuntime } from "../src/backend/linux-computer/docker-runtime";
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
-import { LinuxComputerService, linuxComputersStore } from "../src/main/linux-computer-service";
+import { LinuxComputerService, linuxComputerOwner, linuxComputersStore } from "../src/main/linux-computer-service";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/linux-computer-e2e");
 const IMAGE_SOURCE = resolve(import.meta.dirname, "../desktop");
@@ -64,15 +64,18 @@ function imageOf(result: DynamicToolResult): Buffer {
 const cli = spawnDockerCli();
 const agentId = `e2e-${randomBytes(4).toString("hex")}`;
 const root = await mkdtemp(join(tmpdir(), "marion-linux-computer-"));
+const owner = linuxComputerOwner(root);
 const runtime = makeDockerRuntime({
   cli,
   image: LINUX_COMPUTER_IMAGE,
+  owner,
   shareFolder: (id) => computers.shareFolder(id),
   startWaitMs: 90_000,
 });
 const settings = linuxComputersStore(join(root, "computers.json"));
 const computers: LinuxComputerService = new LinuxComputerService({
   settings,
+  owner,
   runtime,
   cli,
   image: LINUX_COMPUTER_IMAGE,

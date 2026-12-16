@@ -13,6 +13,7 @@
     "./agent-welcome": "./src/agent-welcome.ts",
     "./development-defaults": "./src/development-defaults.ts",
     "./app-appearance": "./src/app-appearance.ts",
+    "./ui-mode": "./src/ui-mode.ts",
     "./app-language": "./src/app-language.ts",
     "./app-logo-color": "./src/app-logo-color.ts",
     "./attachment-files": "./src/attachment-files.ts",

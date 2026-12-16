@@ -555,7 +555,6 @@
 .reaction-picker-row [role="menuitemradio"][aria-checked="true"] {
   background: var(--marion-border);
   outline: none;
-  transform: scale(1.08);
 }
 
 .reaction-picker-row .reaction-more-button {
@@ -704,7 +703,7 @@
   height: 32px;
   flex: 0 0 auto;
   align-self: center;
-  transform: translateY(0) scale(1);
+  transform: translateY(0);
   transition: transform var(--marion-duration-overlay) var(--marion-ease-out);
   will-change: transform;
 }
@@ -717,16 +716,16 @@
 @keyframes agent-activity-avatar-in {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.5);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 .agent-activity-entry[data-state="exiting"] .agent-activity-avatar {
-  transform: translateY(4px) scale(0.6);
+  transform: translateY(4px);
 }
 
 .agent-activity-label {
@@ -1169,7 +1168,7 @@ button.chat-action-target:focus-visible,
 button.chat-action-target:active,
 .chat-action-agent-menu-trigger:active {
   background: var(--marion-bg-control-active);
-  scale: 0.96;
+  opacity: var(--marion-press-opacity);
 }
 
 .chat-action-target-unavailable {

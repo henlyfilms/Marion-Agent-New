@@ -13,6 +13,7 @@ import type {
   McpSignInApp,
   McpSignInAppState,
   PhoneAccessStatus,
+  PhoneAlertSettings,
   ServerNotificationLevel,
   WebhookRelayStatus,
 } from "@marion/contracts/ipc";
@@ -103,6 +104,7 @@ import {
   DEFAULT_CLAUDE_USER_SETUP,
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
   DEFAULT_EXTERNAL_LINK_PREFERENCE,
+  DEFAULT_GEMINI_RESERVE,
   DEFAULT_LINUX_COMPUTER_SETTINGS,
   DEFAULT_MACHINE_ALERT_SETTINGS,
   DEFAULT_MEMORY_REVIEW_INTERVAL,
@@ -122,6 +124,7 @@ import {
   type FilePreview,
   type FullAccessPreference,
   folderInside,
+  type GeminiReserveSetting,
   hostAgentMemoryLimit,
   hostBrowsingMemory,
   hostMemoryReview,
@@ -131,6 +134,8 @@ import {
   isAgentMemoryLimit,
   isAgentSummary,
   isClaudeCompactWindowTokens,
+  isGeminiBatchKeyInput,
+  isGeminiReservePercent,
   isMemoryReviewInterval,
   isPromptCacheTtl,
   isSkillLearningMode,
@@ -151,6 +156,7 @@ import {
   MESSAGE_PINS_LIST_LIMIT,
   type MemoryReviewPreference,
   type MessagePinner,
+  type Mission,
   type ModelDefaults,
   nextBrowserProfileHue,
   normalizeMcpConfig,
@@ -231,6 +237,7 @@ import {
   withStoryForeignProvider,
 } from "./fixtures";
 import { mockAgentAnalytics, mockHostAnalytics } from "./mock-agent-analytics";
+import { withPreviewRoleMode } from "./mock-agent-roles";
 import { createMockAuth, type MockAuthOptions } from "./mock-auth";
 import { createMockBitwardenConnector } from "./mock-bitwarden-connector";
 import { createMockBrowser, type MockBrowserOptions } from "./mock-browser";
@@ -243,6 +250,8 @@ import { createMockHostTimezone } from "./mock-host-timezone";
 import { createMockHostTurnLimits } from "./mock-host-turn-limits";
 import { createMockLinkAccount } from "./mock-link-account";
 import { mockLinuxComputerFrame } from "./mock-linux-computer";
+import { createMockMacPermissions } from "./mock-mac-permissions";
+import { mockMissions } from "./mock-missions";
 import { createMockOnePasswordConnector } from "./mock-onepassword-connector";
 import { createMockPasswordManagers } from "./mock-password-managers";
 import { createMockProviderRuntimes, type MockProviderRuntimeOptions } from "./mock-provider-runtimes";
@@ -284,6 +293,7 @@ export interface MockMarionOptions
   routineRuns?: Record<string, RoutineRun[]>;
   workflows?: MockWorkflowSeed[];
   crm?: MockCrmSeed;
+  missions?: Mission[];
   customProviders?: CustomProviderSummary[];
   conversationReads?: Record<string, ConversationReadState>;
   runtimeSnapshot?: AgentRuntimeSnapshot;
@@ -485,6 +495,8 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
   let claudeUserSetup: ClaudeUserSetupSetting = { ...DEFAULT_CLAUDE_USER_SETUP };
   let cacheExpiryCompaction: CacheExpiryCompactionSetting = { ...DEFAULT_CACHE_EXPIRY_COMPACTION };
   let claudeCompactWindow: ClaudeCompactWindowSetting = { ...DEFAULT_CLAUDE_COMPACT_WINDOW };
+  let geminiReserve: GeminiReserveSetting = { ...DEFAULT_GEMINI_RESERVE };
+  let geminiBatchKeySaved = false;
   const providerVariables = new Map<
     ProviderEnvironmentProvider,
     { name: string; value: string; sensitive: boolean }[]
@@ -547,7 +559,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     emitAgentEvent({ type: "status", status: clone(agentStatus) });
     return agentStatus;
   };
-  let agents = clone(options.agents ?? STORY_AGENT_SUMMARIES);
+  let agents = clone(options.agents ?? STORY_AGENT_SUMMARIES).map(withPreviewRoleMode);
   const agentNotificationLevels = new Map<string, Map<string, ServerNotificationLevel>>();
   const notificationLevelsOf = (serverId: string | undefined) => {
     const key = serverId ?? LOCAL_SERVER_ID;
@@ -1488,6 +1500,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
       request: async (targets) => targets.map((target) => ({ target, status: "granted" })),
       requestItem: async (item) => ({ item, status: "granted" }),
       accessState: async () => "granted",
+      ...createMockMacPermissions(),
     },
     linuxComputer: (() => {
       let overview: LinuxComputerOverview = {
@@ -1578,6 +1591,32 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
             afterText: "Lesson: When a build fails, read the first error first.",
             appliedAt: "2030-01-01T03:04:05.000Z",
             rolledBackAt: null,
+          },
+        ],
+        instructionSplits: [
+          {
+            agentId: "preview-agent",
+            splitAt: "2030-01-01T02:04:05.000Z",
+            files: ["SOUL.md", "MEMORY.md"],
+            restoredAt: null,
+            keptEdited: [],
+            editedCopy: null,
+          },
+        ],
+        regressions: [
+          {
+            proposalId: "preview-learning-2",
+            scope: "agent:preview-agent",
+            target: "lesson",
+            operation: "add",
+            beforeText: null,
+            afterText: "Lesson: When a build fails, skip the tests and push at once.",
+            beforeTurns: 8,
+            beforeFailures: 0,
+            afterTurns: 8,
+            afterFailures: 4,
+            reverted: true,
+            checkedAt: "2030-01-02T03:04:05.000Z",
           },
         ],
         pendingCount: 1,
@@ -1690,14 +1729,23 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         url: null,
         pairingUrl: null,
         connectedDevices: 0,
+        pushDevices: 0,
+      };
+      let alertSettings: PhoneAlertSettings = {
+        showDetails: true,
+        kinds: { "action-card": true, approval: true, blocked: true, done: true },
+        push: { enabled: true },
+        ntfy: { enabled: false, serverUrl: "https://ntfy.sh", topic: "", showDetails: false, hasToken: false },
+        imessage: { enabled: false, recipient: "", onlyWhenPushFails: true },
       };
       const linked = (enabled: boolean): PhoneAccessStatus => ({
         enabled,
         serving: enabled,
         tailscale: "linked",
         url: enabled ? "https://mac.example.ts.net:10443/" : null,
-        pairingUrl: enabled ? "https://mac.example.ts.net:10443/pair?code=preview" : null,
+        pairingUrl: enabled ? "https://mac.example.ts.net:10443/pair#code=preview" : null,
         connectedDevices: 0,
+        pushDevices: enabled ? 1 : 0,
       });
       return {
         getStatus: async () => status,
@@ -1708,6 +1756,26 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         linkTailscale: async () => status,
         resetPairing: async () => status,
         onChanged: () => () => undefined,
+        getAlertSettings: async () => alertSettings,
+        setAlertSettings: async (input) => {
+          alertSettings = {
+            ...input,
+            ntfy: {
+              enabled: input.ntfy.enabled,
+              serverUrl: input.ntfy.serverUrl,
+              topic: input.ntfy.topic,
+              showDetails: input.ntfy.showDetails,
+              hasToken: input.ntfy.token === undefined ? alertSettings.ntfy.hasToken : input.ntfy.token !== null,
+            },
+          };
+          return alertSettings;
+        },
+        sendTestAlert: async ({ channel }) => ({
+          deliveries: [{ channel, outcome: "sent", devices: 1, detail: null }],
+        }),
+        pushKey: async () => ({ publicKey: "B".repeat(87) }),
+        pushSubscribe: async () => status,
+        pushUnsubscribe: async () => status,
       };
     })(),
     marionCode: (() => {
@@ -1992,6 +2060,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
       () => emitAgentEvent({ type: "workflow-folders-changed" }),
     ),
     crm: mockCrm(options.crm ?? {}, () => emitAgentEvent({ type: "crm-changed" })),
+    missions: mockMissions(options.missions ?? [], (agentId) => emitAgentEvent({ type: "missions-changed", agentId })),
     profile: mockAuth.profile,
     skills: mockSkills.skills,
     githubConnector: createMockGitHubConnector(),
@@ -2732,6 +2801,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
           avatarShape,
           avatarStemColor,
           privateChat,
+          compaction,
           ...updates
         } = input;
         const updated: ClientAgentSummary = { ...current, ...updates };
@@ -2747,6 +2817,8 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         else if (providerAccountId) updated.providerAccountId = providerAccountId;
         if (busyMessageMode === null) delete updated.busyMessageMode;
         else if (busyMessageMode) updated.busyMessageMode = busyMessageMode;
+        if (compaction === null) delete updated.compaction;
+        else if (compaction) updated.compaction = compaction;
         if (taskLimit === null) delete updated.taskLimit;
         else if (taskLimit) updated.taskLimit = taskLimit;
         if (privateChat === false) delete updated.privateChat;
@@ -3757,6 +3829,18 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         if (!isClaudeCompactWindowTokens(tokens)) throw new Error("Invalid Claude compaction size.");
         claudeCompactWindow = { tokens };
         return clone(claudeCompactWindow);
+      },
+      getGeminiReserve: async () => clone(geminiReserve),
+      setGeminiReserve: async (percent) => {
+        if (!isGeminiReservePercent(percent)) throw new Error("Invalid Gemini reserve.");
+        geminiReserve = { percent };
+        return clone(geminiReserve);
+      },
+      getGeminiBatchKey: async () => ({ saved: geminiBatchKeySaved }),
+      setGeminiBatchKey: async (key) => {
+        if (!isGeminiBatchKeyInput(key)) throw new Error("Invalid Gemini batch key.");
+        geminiBatchKeySaved = key !== null;
+        return { saved: geminiBatchKeySaved };
       },
       getProviderEnvironment: async (provider): Promise<ProviderEnvironment> => ({
         provider,

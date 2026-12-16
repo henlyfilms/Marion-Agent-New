@@ -1,0 +1,46 @@
+.phone-access-pairing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--marion-space-6);
+  margin-block-end: var(--marion-space-2);
+}
+
+.phone-access-qr {
+  flex: none;
+}
+
+.phone-access-code {
+  display: grid;
+  gap: var(--marion-space-1-5);
+  min-width: 0;
+  max-width: 22rem;
+  flex: 0 1 auto;
+}
+
+.phone-access-code-digits {
+  display: block;
+  font-family: var(--marion-font-mono);
+  font-size: var(--marion-text-display);
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: var(--marion-text-primary);
+  user-select: all;
+}
+
+.phone-access-steps {
+  margin: var(--marion-space-2) 0 0;
+  padding-inline-start: 1.4em;
+  list-style: decimal;
+  display: grid;
+  gap: var(--marion-space-1-5);
+  color: var(--marion-text-secondary);
+}
+
+.phone-access-steps li::marker {
+  color: var(--marion-text-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

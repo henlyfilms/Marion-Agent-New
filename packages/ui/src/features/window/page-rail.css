@@ -353,7 +353,8 @@
 .ui-action-menu.window-rail-more-menu .window-rail-more-pin[role="menuitemcheckbox"] {
   justify-content: center;
   padding: 0;
-  opacity: 0;
+  opacity: 0.45;
+  transition: opacity var(--marion-duration-hover) var(--marion-ease-out);
 }
 
 .ui-action-menu.window-rail-more-menu
@@ -362,14 +363,9 @@
   opacity: 1;
 }
 
-@media (hover: none) {
-  .ui-action-menu.window-rail-more-menu .window-rail-more-pin[role="menuitemcheckbox"] {
-    opacity: 1;
-  }
-}
-
 .window-rail-more-menu .window-rail-more-row[data-pinned] .window-rail-more-pin > .agent-context-icon {
   color: var(--marion-text-primary);
+  fill: currentColor;
 }
 
 .ui-action-menu.window-rail-more-menu

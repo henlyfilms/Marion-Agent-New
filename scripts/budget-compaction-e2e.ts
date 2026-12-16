@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentContextState, defaultProviderModel } from "@marion/contracts/ipc";
 import { Effect } from "effect";
+import { HANDOFF_SUMMARY_SECTIONS } from "../src/backend/agent/handoff-history";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, AgentProvider, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { ClaudeCliInfo } from "../src/backend/cli";
@@ -16,7 +17,7 @@ const OUT = resolve(import.meta.dirname, "../.marion-build/budget-compaction-e2e
 const root = await mkdtemp(join(tmpdir(), "marion-budget-compaction-"));
 const home = join(root, "home");
 const WINDOW = 1_000_000;
-const LARGE_TOKENS = 130_000;
+const LARGE_TOKENS = 410_000;
 const SMALL_TOKENS = 20_000;
 const NATIVE_AFTER_TOKENS = 30_000;
 const LARGE = "LARGE-CONTEXT-MARKER";
@@ -135,6 +136,11 @@ process.stdin.on("data", (chunk) => {
 });
 `;
 
+const CHECKPOINT = HANDOFF_SUMMARY_SECTIONS.map(
+  (section) =>
+    `## ${section}\nThe fake provider writes this checkpoint line so that the section has enough text in it.`,
+).join("\n\n");
+
 const FAKE_ANTIGRAVITY = `#!${process.execPath}
 const fs = require("node:fs");
 const NL = String.fromCharCode(10);
@@ -151,16 +157,18 @@ function handle(message) {
     return write({ id: message.id, result: { protocolVersion: 1, authMethods: [], agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } } } });
   if (message.method === "session/new") {
     const sessionId = "agy-" + process.pid + "-" + ++sessions;
-    log({ event: "session", sessionId });
+    const counted = "_meta" in params && !String(params.cwd ?? "").includes("marion-profile-");
+    log({ event: "session", sessionId, counted });
     return write({ id: message.id, result: { sessionId, models } });
   }
   if (message.method === "session/resume" || message.method === "session/load") return write({ id: message.id, result: { sessionId: params.sessionId, models } });
   if (message.method === "session/prompt") {
     const text = JSON.stringify(params.prompt ?? []);
-    const large = isLarge(text);
-    log({ event: "prompt", sessionId: params.sessionId, large });
+    const summary = text.includes("You write a checkpoint");
+    const large = !summary && isLarge(text);
+    log({ event: summary ? "summary" : "prompt", sessionId: params.sessionId, large });
     write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "usage_update", used: large ? ${LARGE_TOKENS} : ${SMALL_TOKENS}, size: ${WINDOW} } } });
-    write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } } } });
+    write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: summary ? ${JSON.stringify(CHECKPOINT)} : "Done." } } } });
     return write({ id: message.id, result: { stopReason: "end_turn" } });
   }
   write({ id: message.id, result: {} });
@@ -378,9 +386,10 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 }
 
 interface LogEntry {
-  event: "prompt" | "compact" | "session" | "nativeCompact";
+  event: "prompt" | "summary" | "compact" | "session" | "nativeCompact";
   large?: boolean;
   sessionId?: string;
+  counted?: boolean;
 }
 
 const readLog = (path: string): LogEntry[] =>
@@ -418,7 +427,9 @@ const compactions: Record<"codex" | "antigravity" | "claude", () => number> = {
   antigravity: () => {
     const entries = readLog(logs.antigravity);
     const first = entries.findIndex((entry) => entry.event === "prompt");
-    return first < 0 ? 0 : entries.slice(first).filter((entry) => entry.event === "session").length;
+    return first < 0
+      ? 0
+      : entries.slice(first).filter((entry) => entry.event === "session" && entry.counted === true).length;
   },
 };
 
@@ -457,7 +468,7 @@ async function runCase(provider: "codex" | "antigravity" | "claude", model: stri
     const agent = await runCauseEffect(
       agents.createAgent({
         name: `Budget ${provider}`,
-        description: "Checks the 120K compaction ceiling.",
+        description: "Checks the per-bot compaction threshold.",
         avatarSeed: `budget-${provider}`,
         avatarHue: null,
         initialMessage: `First message. ${SMALL}`,
@@ -485,8 +496,8 @@ async function runCase(provider: "codex" | "antigravity" | "claude", model: stri
     await waitFor("the first turn to end", () => idle() && state()?.usage);
     entry.autoCompactAtSmall = (await usage(SMALL_TOKENS)).autoCompactAt;
     entry.compactionsAfterSmall = compacted();
-    if (entry.autoCompactAtSmall !== 0.12) fail(`the meter compacts at ${entry.autoCompactAtSmall}, not 0.12.`);
-    if (entry.compactionsAfterSmall !== 0) fail("a session under 120K tokens was compacted.");
+    if (entry.autoCompactAtSmall !== 0.4) fail(`the meter compacts at ${entry.autoCompactAtSmall}, not 0.4.`);
+    if (entry.compactionsAfterSmall !== 0) fail("a session under the per-bot threshold was compacted.");
 
     await runTurn(`Grow the context. ${LARGE}`);
     entry.compaction = await waitFor("the budget compaction", () => {
@@ -497,7 +508,7 @@ async function runCase(provider: "codex" | "antigravity" | "claude", model: stri
     await new Promise((done) => setTimeout(done, QUIET_WAIT_MS));
     entry.compactionsAfterQuiet = compacted();
     if (entry.compactionsAfterQuiet !== 1)
-      fail(`130K tokens of a 1M window gave ${entry.compactionsAfterQuiet} compactions, not 1.`);
+      fail(`${LARGE_TOKENS} tokens of a 1M window gave ${entry.compactionsAfterQuiet} compactions, not 1.`);
     if (entry.compaction.reason !== undefined) fail(`the compaction reason is ${entry.compaction.reason}.`);
     if (provider !== "antigravity" && entry.compaction.beforeTokens !== LARGE_TOKENS)
       fail(`the compaction started at ${entry.compaction.beforeTokens} tokens, not ${LARGE_TOKENS}.`);
@@ -505,10 +516,8 @@ async function runCase(provider: "codex" | "antigravity" | "claude", model: stri
     await runTurn(`Grow again. ${LARGE}`);
     await new Promise((done) => setTimeout(done, QUIET_WAIT_MS));
     entry.compactionsAfterRegrowth = compacted();
-    if (entry.compactionsAfterRegrowth !== 1)
-      fail(`regrowth to 130K gave ${entry.compactionsAfterRegrowth} Marion compactions, not 1.`);
-    if (!entry.advisories.includes("context_rotation_recommended"))
-      fail("Marion Agent did not advise a fresh chat after the compaction.");
+    if (entry.compactionsAfterRegrowth !== 2)
+      fail(`regrowth past the threshold gave ${entry.compactionsAfterRegrowth} Marion compactions, not 2.`);
 
     if (provider !== "antigravity") {
       await runCauseEffect(agents.stop());
@@ -519,8 +528,8 @@ async function runCase(provider: "codex" | "antigravity" | "claude", model: stri
       await runTurn(`After the restart. ${LARGE}`);
       await new Promise((done) => setTimeout(done, QUIET_WAIT_MS));
       entry.compactionsAfterRestart = compacted();
-      if (entry.compactionsAfterRestart !== 1)
-        fail(`after a restart Marion compacted ${entry.compactionsAfterRestart} times in all, not 1.`);
+      if (entry.compactionsAfterRestart !== 3)
+        fail(`after a restart Marion compacted ${entry.compactionsAfterRestart} times in all, not 3.`);
     }
 
     if (provider === "claude") {
@@ -531,8 +540,10 @@ async function runCase(provider: "codex" | "antigravity" | "claude", model: stri
       entry.nativeCompactions = count(logs.claude, "nativeCompact");
       entry.compactionsAfterNative = compacted();
       if (entry.nativeCompactions !== 1) fail(`Claude compacted by itself ${entry.nativeCompactions} times, not 1.`);
-      if (entry.compactionsAfterNative !== 1)
-        fail(`Marion compacted ${entry.compactionsAfterNative} times in all, not 1, after Claude compacted by itself.`);
+      if (entry.compactionsAfterNative !== entry.compactionsAfterRestart)
+        fail(
+          `Marion compacted ${entry.compactionsAfterNative} times in all, not ${entry.compactionsAfterRestart}, after Claude compacted by itself.`,
+        );
     }
     if (entry.errors.length > 0) fail(`errors: ${JSON.stringify(entry.errors)}.`);
   } finally {

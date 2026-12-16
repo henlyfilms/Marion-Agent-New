@@ -107,6 +107,7 @@ async function main(): Promise<void> {
       },
       { key: QUEUE_KEY, clientMessageId: CLIENT_MESSAGE_ID },
     );
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
     for (let index = 0; index < SWITCHES; index += 1) {
       await toggleMode(page, index);

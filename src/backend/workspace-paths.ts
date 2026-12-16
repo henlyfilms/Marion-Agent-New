@@ -97,6 +97,9 @@ export const resolveSharedFile = Effect.fn("Workspace.resolveSharedFile")(functi
   const resolvedPath = yield* attachmentCall(() => realpath(candidatePath)).pipe(
     Effect.catch((error) => {
       const withoutLocation = candidatePath.replace(LOCATION_SUFFIX, "");
+      if (isMissing(error) && ![sharedRootPath, sharedRoot].some((root) => isWithin(resolve(root), candidatePath))) {
+        return attachmentFailure(new Error(sourceText("error.backend.sharedFileOutside")));
+      }
       if (!isMissing(error) || withoutLocation === candidatePath) return Effect.fail(error);
       return attachmentCall(() => realpath(withoutLocation));
     }),

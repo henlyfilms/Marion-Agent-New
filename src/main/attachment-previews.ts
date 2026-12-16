@@ -5,7 +5,7 @@ import { ATTACHMENT_PREVIEW_EDGE } from "@marion/contracts/team-protocol/attachm
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Deferred, Effect } from "effect";
 import { nativeImage } from "electron";
-import { jpegFacts, PNG_SIGNATURE, upright } from "./agent-image-fit";
+import { fitImageForAgent, jpegFacts, PNG_SIGNATURE, upright } from "./agent-image-fit";
 
 const PREVIEW_FORMAT = `v1-${ATTACHMENT_PREVIEW_EDGE}`;
 const PREVIEW_CACHE_BYTES = 512 * 1024 * 1024;
@@ -26,6 +26,19 @@ type Encoded = { bytes: Buffer; mimeType: "image/jpeg" | "image/png" };
 
 const EXTENSIONS = { "image/jpeg": "jpg", "image/png": "png" } as const;
 const SOURCE_MARK = "src";
+const CONVERTED_MIME_TYPES: ReadonlySet<string> = new Set(["image/heic", "image/heif"]);
+
+export function needsConvertedPreview(mimeType: string): boolean {
+  return CONVERTED_MIME_TYPES.has(mimeType);
+}
+
+const convertedImage = Effect.fn("AttachmentPreviews.convertedImage")(function* (bytes: Uint8Array) {
+  const fitted = yield* fitImageForAgent(bytes, "tool");
+  return {
+    bytes: Buffer.from(fitted.base64, "base64"),
+    mimeType: fitted.mimeType === "image/png" ? "image/png" : "image/jpeg",
+  } satisfies Encoded;
+});
 
 function previewImage(bytes: Uint8Array, edge: number): Encoded | null {
   const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -123,7 +136,11 @@ export class AttachmentPreviews {
       const metadata = await stat(source.path);
       return metadata.size > PREVIEW_SOURCE_BYTES ? null : readFile(source.path);
     });
-    const encoded = bytes ? yield* Effect.try(() => previewImage(bytes, ATTACHMENT_PREVIEW_EDGE)) : null;
+    const encoded = !bytes
+      ? null
+      : needsConvertedPreview(source.mimeType)
+        ? yield* convertedImage(bytes)
+        : yield* Effect.try(() => previewImage(bytes, ATTACHMENT_PREVIEW_EDGE));
     yield* Effect.tryPromise(() => mkdir(this.#root, { recursive: true }));
     if (!encoded) {
       yield* this.#write(join(this.#root, `${key}.${SOURCE_MARK}`), Buffer.alloc(0));

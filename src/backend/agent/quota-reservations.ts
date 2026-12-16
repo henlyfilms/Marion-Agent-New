@@ -26,7 +26,7 @@ type QuotaAdmission = { lease: QuotaLease } | QuotaPressure;
 
 export interface QuotaReading {
   check(): QuotaPressure | null;
-  reserve(recovery?: boolean): QuotaAdmission;
+  reserve(recovery?: boolean, ownerTry?: boolean): QuotaAdmission;
 }
 
 function overlaps(left: QuotaWindow, right: QuotaWindow): boolean {
@@ -44,6 +44,7 @@ function windowIsCurrent(window: QuotaWindow, now: number): boolean {
 }
 
 const RECENT_USAGE_MS = 5 * 60_000;
+export const UNKNOWN_USAGE_TURN_LIMIT = 4;
 
 interface RecentWindow {
   window: QuotaWindow;
@@ -120,7 +121,7 @@ export class QuotaReservations {
       const resetsAt = reached.every((window) => window.resetsAt !== null)
         ? Math.max(0, ...reached.map((window) => (window.resetsAt ?? 0) * 1_000)) || null
         : null;
-      if (reached.length === 0 && metered && !complete && active.length > 0)
+      if (reached.length === 0 && metered && !complete && active.length >= UNKNOWN_USAGE_TURN_LIMIT)
         return { limited: true, resetsAt: null, waitsForRelease: true, exhausted: false };
       return {
         limited: reached.length > 0,
@@ -135,10 +136,10 @@ export class QuotaReservations {
         const state = pressure(current, false);
         return state.limited || current.complete ? state : null;
       },
-      reserve: (recovery) => {
+      reserve: (recovery, ownerTry) => {
         const current = snapshot();
         const state = pressure(current, recovery === true);
-        if (state.limited) return state;
+        if (state.limited && !(ownerTry && state.exhausted)) return state;
         const active = { account, windows: current.windows, uncertain: metered && !current.complete };
         this.#active.add(active);
         return {

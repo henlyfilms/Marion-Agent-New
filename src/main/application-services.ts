@@ -20,6 +20,7 @@ import type {
   VoiceStreamTranscript,
 } from "@marion/contracts/ipc";
 import {
+  accountSessionUsage,
   agentBrowserProfile,
   agentMemoryEnabled,
   type ChannelCommand,
@@ -27,9 +28,11 @@ import {
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
   defaultVoiceSettings,
   IPC_ENDPOINTS,
+  isBuiltInSkill,
   isGroqVoiceModelId,
   isLocalVoiceModelId,
   isManagedToolRuntime,
+  isProviderEnvironmentProvider,
   isUpdateBusyPhase,
   LINUX_COMPUTER_IMAGE,
   LOCAL_OWNER_ID,
@@ -37,8 +40,8 @@ import {
   latestTurnAnswer,
   MARION_LIFE_ENDPOINT,
   MARION_LIFE_MCP_SERVER_ID,
-  PHONE_ACCESS_HTTPS_PORT,
-  PHONE_ACCESS_LOCAL_PORT,
+  QUOTA_FLOOR_FILE_ENV,
+  QUOTA_FLOOR_STATE_FILE,
 } from "@marion/contracts/ipc";
 import { isValidSemver } from "@marion/contracts/release-version";
 import { localeDirection } from "@marion/i18n";
@@ -62,8 +65,16 @@ import {
 import { antigravityGeminiHome } from "../backend/acp-flavor-antigravity";
 import { toAgentRemovalFailed } from "../backend/agent/agent-removal";
 import { BUILDER_SKILLS_FOLDER } from "../backend/agent/builder-skills";
+import {
+  BUILDER_PROVIDERS,
+  builderEngineProviders,
+  CODER_DEFAULTS,
+  MARION_CODE_PROVIDERS,
+} from "../backend/agent/coder-relay-rules";
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
+import { QuotaFloorGuard } from "../backend/agent/quota-floor-guard";
+import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { AgentApiKeys } from "../backend/agent-api-keys";
 import { AgentDatabaseSupervisor } from "../backend/agent-data/agent-database-supervisor";
 import { AgentTables } from "../backend/agent-data/agent-tables";
@@ -84,6 +95,7 @@ import { runCauseEffect } from "../backend/effect-boundary";
 import { LIBRARY_FOLDERS_FILE, LibraryFoldersStore } from "../backend/library-folders-store";
 import { spawnDockerCli } from "../backend/linux-computer/docker-cli";
 import { makeDockerRuntime } from "../backend/linux-computer/docker-runtime";
+import { logFailure } from "../backend/log-failures";
 import { MailboxStore } from "../backend/mailbox-store";
 import { MarionDatabase } from "../backend/marion-database";
 import { MarionStatsStore } from "../backend/marion-stats/marion-stats-store";
@@ -169,7 +181,6 @@ import {
   createClaudeUserSetupPreferenceStore,
 } from "./claude-user-setup-preference-store";
 import { createClaudeCloudHost } from "./cloud-session-cli";
-import { spawnCoderProcess } from "./coder-cli";
 import { CODER_FOLDERS_FILE, CoderRelay } from "./coder-relay";
 import { ComputerUseDisplayAwake } from "./computer-use-display-awake";
 import { ComputerUseHighlightController } from "./computer-use-highlight-window";
@@ -206,6 +217,12 @@ import {
   type ExternalLinkPreferenceStore,
 } from "./external-link-opener";
 import { FULL_ACCESS_PREFERENCE_FILE, FullAccessPreferenceStore } from "./full-access-preference-store";
+import { type GeminiBatchKeyControl, geminiBatchKeyControl } from "./gemini-batch-key";
+import {
+  createGeminiReservePreferenceStore,
+  type GeminiReserveControl,
+  geminiReserveControl,
+} from "./gemini-reserve-preference-store";
 import { githubAppConfig } from "./github-connector-config";
 import { GitHubConnectorService } from "./github-connector-service";
 import { GitHubConnectorStore } from "./github-connector-store";
@@ -229,7 +246,12 @@ import { LibraryFoldersService } from "./library-folders-service";
 import { LinkAccountService } from "./link-account-service";
 import { LinkAccountStore } from "./link-account-store";
 import { relaunchApp } from "./linux-appimage-relaunch";
-import { LINUX_COMPUTER_SETTINGS_FILE, LinuxComputerService, linuxComputersStore } from "./linux-computer-service";
+import {
+  LINUX_COMPUTER_SETTINGS_FILE,
+  LinuxComputerService,
+  linuxComputerOwner,
+  linuxComputersStore,
+} from "./linux-computer-service";
 import { aboveAppsWindowKind, setAboveAppsXWayland, x11OverlaysShow } from "./linux-wayland-output";
 import { LocalRamGuard } from "./local-memory/local-ram-guard";
 import { memoryPressureReader } from "./local-memory/memory-pressure";
@@ -267,12 +289,21 @@ import {
   sendComputerUseHighlightPlacement,
   showMainWindow,
 } from "./main-window";
-import { DATA_SKILL_SLUG, ManagedSkillService, SKILL_CREATOR_SKILL_SLUG } from "./managed-skill-service";
+import {
+  coreManagedSkills,
+  DATA_SKILL_SLUG,
+  ManagedSkillService,
+  SKILL_CREATOR_SKILL_SLUG,
+} from "./managed-skill-service";
+import { BuilderProviderInstances, builderSavedKeyEnvironment } from "./marion-code/builder-provider-instances";
+import { BuilderThreadRuns } from "./marion-code/builder-thread-runs";
+import { MarionCodeClient } from "./marion-code/marion-code-client";
 import { removeStaleMarionCodeCookies } from "./marion-code/marion-code-cookies";
 import { spawnElectronMarionCodeServer } from "./marion-code/marion-code-electron-spawner";
 import { rememberMarionCodeOrigin } from "./marion-code/marion-code-origin";
 import { MarionCodeService, resolveMarionCodeServerEntry } from "./marion-code/marion-code-service";
-import { MarionCodeSessionMirror, observedSessionTitle } from "./marion-code/marion-code-session-mirror";
+import { checkOllamaServer, ollamaServerAddress } from "./marion-code/ollama-server";
+import { SELF_BUILD_SESSIONS_FILE, SelfBuildSessions } from "./marion-code/self-build-sessions";
 import { MARION_IMPORT_LEDGER_FILE, MarionImportLedger } from "./marion-import/import-ledger";
 import { mappedColor, marionLedgerKey } from "./marion-import/import-plan";
 import { MARION_IMPORT_REPORT_DIRECTORY, MarionImportService } from "./marion-import/marion-import-service";
@@ -313,14 +344,8 @@ import { EncryptedRecordStore } from "./password-managers/encrypted-record-store
 import { PasswordManagersService } from "./password-managers/password-managers-service";
 import { managedProtonPassCli } from "./password-managers/proton-pass-cli-installer";
 import { ProtonPassDriver, protonPassRecordSchema } from "./password-managers/proton-pass-driver";
-import {
-  PHONE_ACCESS_SETTINGS_FILE,
-  PHONE_ACCESS_TOKEN_FILE,
-  PhoneAccess,
-  phoneAccessPreferenceStore,
-} from "./phone-access/phone-access";
-import { PhoneServer } from "./phone-access/phone-server";
-import { createTailscaleAdapter } from "./phone-access/tailscale-adapter";
+import type { PhoneAccess } from "./phone-access/phone-access";
+import { createPhoneServices } from "./phone-services";
 import { catalogPluginSlug, loadCatalogPluginServers } from "./plugin-catalog-servers";
 import { PluginCatalogService } from "./plugin-catalog-service";
 import { PointerForwardingGate } from "./pointer-forwarding-gate";
@@ -457,6 +482,7 @@ const CLAUDE_USER_SETUP_PREFERENCE_FILE = "marion-claude-user-setup-v1.json";
 const CACHE_EXPIRY_COMPACTION_PREFERENCE_FILE = "marion-cache-expiry-compaction-v1.json";
 const CRM_PREFERENCE_FILE = "marion-crm-v1.json";
 const CLAUDE_COMPACT_WINDOW_PREFERENCE_FILE = "marion-claude-compact-window-v1.json";
+const GEMINI_RESERVE_PREFERENCE_FILE = "marion-gemini-reserve-v1.json";
 const PROVIDER_ENVIRONMENT_PREFERENCE_FILE = "marion-provider-environment-v1.json";
 const MODEL_VISIBILITY_PREFERENCE_FILE = "marion-model-visibility-v1.json";
 const EXTERNAL_LINK_PREFERENCE_FILE = "marion-external-link-preference-v1.json";
@@ -544,6 +570,7 @@ const TEARDOWN_ORDER = {
   nearWallet: 107.6,
   automation: 108,
   storageUsage: 109,
+  quotaFloor: 109.5,
   service: 110,
   processLauncher: 110.25,
   cuaDriver: 110.5,
@@ -561,6 +588,7 @@ export interface ApplicationServiceContext {
   windows: MainWindowController;
   appIconPath: string;
   appVariant: AppVariant;
+  filesHome: string;
   systemTimezone: () => string;
   macHapticFeedback: MacHapticFeedback;
   teardown: TeardownRegistry;
@@ -643,6 +671,8 @@ export interface ApplicationServices {
   claudeUserSetup: ClaudeUserSetupControl;
   cacheExpiryCompaction: CacheExpiryCompactionControl;
   claudeCompactWindow: ClaudeCompactWindowControl;
+  geminiReserve: GeminiReserveControl;
+  geminiBatchKey: GeminiBatchKeyControl;
   providerEnvironment: ProviderEnvironmentControl;
   modelVisibility: ModelVisibility;
   externalLinkPreference: ExternalLinkPreferenceStore;
@@ -703,6 +733,7 @@ export async function createApplicationServices({
   windows,
   appIconPath,
   appVariant,
+  filesHome,
   systemTimezone,
   macHapticFeedback,
   teardown,
@@ -881,7 +912,7 @@ export async function createApplicationServices({
   };
   const store = new AgentStore(
     app.getPath("userData"),
-    homedir(),
+    filesHome,
     new MarionDatabase(app.getPath("userData"), checkDatabaseIntegrityInHost),
     () => agentDefaults.get(),
   );
@@ -905,9 +936,10 @@ export async function createApplicationServices({
     undefined,
     DATA_SKILL_SLUG,
   );
+  const coreSkills = coreManagedSkills(app.isPackaged ? process.resourcesPath : resolve(__dirname, "../../resources"));
   await Effect.runPromise(
     Effect.all(
-      [skillCreator, dataSkill].map((skill) => skill.syncAll(store.list())),
+      [skillCreator, dataSkill, ...coreSkills].map((skill) => skill.syncAll(store.list())),
       {
         concurrency: "unbounded",
         discard: true,
@@ -1090,6 +1122,9 @@ export async function createApplicationServices({
   const claudeCompactWindow = createClaudeCompactWindowPreferenceStore(
     join(app.getPath("userData"), CLAUDE_COMPACT_WINDOW_PREFERENCE_FILE),
   );
+  const geminiReserve = createGeminiReservePreferenceStore(
+    join(app.getPath("userData"), GEMINI_RESERVE_PREFERENCE_FILE),
+  );
   const providerEnvironment = createProviderEnvironmentPreferenceStore(
     join(app.getPath("userData"), PROVIDER_ENVIRONMENT_PREFERENCE_FILE),
   );
@@ -1126,6 +1161,7 @@ export async function createApplicationServices({
       cacheExpiryCompaction.load(),
       crmPreference.load(),
       claudeCompactWindow.load(),
+      geminiReserve.load(),
       providerEnvironment.load(),
       externalLinkPreference.load(),
       appBehavior.load(),
@@ -1542,7 +1578,9 @@ export async function createApplicationServices({
   if (process.platform === "win32") await Effect.runPromise(sweepProviderTemp(providerTempDirectory));
   const agentApiKeys = new AgentApiKeys(join(app.getPath("userData"), "agent-api-keys"), vault.items);
   await Effect.runPromise(agentApiKeys.registerSaved());
-  await Effect.runPromise(agentApiKeys.syncVault().pipe(Effect.ignore));
+  await Effect.runPromise(
+    agentApiKeys.syncVault().pipe(logFailure(logger, "The agent API keys did not sync with the vault.")),
+  );
   let workflowTriggers: WorkflowTriggers | null = null;
   const pluginCatalog = new PluginCatalogService({
     bundled: await Effect.runPromise(
@@ -1614,22 +1652,70 @@ export async function createApplicationServices({
     cipher: secretCipher,
   });
   await runCauseEffect(marionLifeKey.load());
-  let marionCodeForSessions: MarionCodeService | null = null;
-  const marionCodeSessions = new MarionCodeSessionMirror({
-    connection: () => marionCodeForSessions?.connection() ?? Effect.succeed(null),
-    title: (session) =>
-      observedSessionTitle(
-        service.listAgents().find((candidate) => candidate.id === session.agentId)?.name ?? null,
-        session.prompt,
-      ),
+  let marionCodeForBuilders: MarionCodeService | null = null;
+  let syncMarionCodeSettings: () => void = () => undefined;
+  const marionCodeUnavailable = (detail: string) =>
+    new ToolOperationFailed({
+      cause: new Error(sourceText("error.agent.coderMarionCodeUnavailable", { detail })),
+    });
+  const marionCodeClient = new MarionCodeClient({
+    connect: () => marionCodeForBuilders?.connection() ?? Effect.succeed(null),
+  });
+  const selfBuildSessions = new SelfBuildSessions({
+    connection: () => marionCodeForBuilders?.connection() ?? Effect.succeed(null),
+    path: join(app.getPath("userData"), SELF_BUILD_SESSIONS_FILE),
+  });
+  await selfBuildSessions.load();
+  const builderProviderInstances = new BuilderProviderInstances(marionCodeClient, (agentId, provider) => {
+    const agentProvider = CODER_DEFAULTS[provider].agentProvider;
+    const account = service.builderAccount(agentId, agentProvider);
+    const variables = isProviderEnvironmentProvider(agentProvider)
+      ? providerEnvironmentSetting.resolve(agentProvider)
+      : {};
+    const savedKey = account
+      ? {}
+      : builderSavedKeyEnvironment(
+          provider,
+          providerCredentials.get(agentProvider),
+          variables,
+          service.claudeSignInUsesSavedKey(),
+        );
+    return {
+      accountId: account?.accountId ?? null,
+      environment: { ...account?.environment, ...savedKey, ...variables },
+    };
   });
   const coderRelay = new CoderRelay({
     path: join(app.getPath("userData"), CODER_FOLDERS_FILE),
-    sessions: marionCodeSessions,
-    stateDirectory: join(app.getPath("userData"), "provider-state"),
-    runner: spawnCoderProcess,
+    threads: new BuilderThreadRuns(marionCodeClient),
+    prepare: () =>
+      Effect.suspend(() => {
+        const server = marionCodeForBuilders;
+        if (!server) return Effect.fail(marionCodeUnavailable(""));
+        return server
+          .ensureStarted()
+          .pipe(
+            Effect.flatMap((status) =>
+              status.state === "ready" ? Effect.void : Effect.fail(marionCodeUnavailable(status.error ?? "")),
+            ),
+          );
+      }),
+    commandAvailable: (command) => marionCodeForBuilders?.commandAvailable(command) ?? Effect.succeed(false),
+    ollamaServer: () =>
+      checkOllamaServer(ollamaServerAddress({ ...process.env, ...githubConnector.agentEnvironment() })),
+    providerInstance: (agentId, provider) => builderProviderInstances.instanceFor(agentId, provider),
+    compactionWindowTokens: () => claudeCompactWindow.get().tokens,
+    agentCompaction: (agentId) => service.listAgents().find((agent) => agent.id === agentId)?.compaction,
+    offProviders: () => providerUse.off(),
+    planUsage: (provider) =>
+      service.getProviderAccountUsage().pipe(
+        Effect.map((usage) => accountSessionUsage(usage, provider)),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not read the plan usage for a Builder run.", cause).pipe(Effect.as(null)),
+        ),
+      ),
+    report: (agentId, recovery) => service.reportBuilderThreadRun(agentId, recovery),
     fullAccess: () => fullAccess.enabled(),
-    environment: () => githubConnector.agentEnvironment(),
     builderSkillsDirectory: join(dirname(store.sharedRoot), BUILDER_SKILLS_FOLDER),
     finished: (run, report, startedAt) => {
       if (run.provider !== "claude") return;
@@ -1660,18 +1746,25 @@ export async function createApplicationServices({
     },
   });
   await runCauseEffect(coderRelay.load());
-  teardown.push(TEARDOWN_ORDER.coderRelay, "coder relays", () => coderRelay.dispose());
+  teardown.push(TEARDOWN_ORDER.coderRelay, "coder relays", () => {
+    coderRelay.dispose();
+    marionCodeClient.dispose();
+    selfBuildSessions.dispose();
+  });
   const linuxComputerSettings = linuxComputersStore(join(app.getPath("userData"), LINUX_COMPUTER_SETTINGS_FILE));
   await runCauseEffect(linuxComputerSettings.load());
   const dockerCli = spawnDockerCli();
+  const linuxComputerOwnerId = linuxComputerOwner(app.getPath("userData"));
   const linuxComputers: LinuxComputerService = new LinuxComputerService({
     settings: linuxComputerSettings,
+    owner: linuxComputerOwnerId,
     cli: dockerCli,
     image: LINUX_COMPUTER_IMAGE,
     imageSource: app.isPackaged ? join(process.resourcesPath, "desktop") : resolve(__dirname, "../../desktop"),
     runtime: makeDockerRuntime({
       cli: dockerCli,
       image: LINUX_COMPUTER_IMAGE,
+      owner: linuxComputerOwnerId,
       shareFolder: (agentId) => linuxComputers.shareFolder(agentId),
     }),
     agents: () => service.listAgents(),
@@ -1700,6 +1793,13 @@ export async function createApplicationServices({
   });
   localMemory.start();
   teardown.push(TEARDOWN_ORDER.localMemory, "the memory monitor", () => Effect.runPromise(localMemory.stop()));
+  const quotaFloorFile = join(app.getPath("userData"), QUOTA_FLOOR_STATE_FILE);
+  const quotaFloor = new QuotaFloorGuard({
+    reservePercent: () => geminiReserve.get().percent,
+    stateFile: quotaFloorFile,
+  });
+  teardown.push(TEARDOWN_ORDER.quotaFloor, "the Gemini quota floor", () => quotaFloor.dispose());
+  const geminiBatchKey = geminiBatchKeyControl(providerCredentials, () => service.notifyAgentEnvironmentChanged());
   const service: AgentService = new AgentService({
     store,
     mailbox,
@@ -1785,6 +1885,7 @@ export async function createApplicationServices({
     saveProviderUse: (provider, on) =>
       providerUse.set(provider, on).pipe(
         Effect.tap(() => providerRuntimes.providerUseChanged()),
+        Effect.tap(() => Effect.sync(() => syncMarionCodeSettings())),
         Effect.mapError((error) => new AgentLifecycleFailed({ operation: "saveProviderUse", cause: error.cause })),
       ),
     installedCliProviders: providerUse.installed(),
@@ -1804,6 +1905,7 @@ export async function createApplicationServices({
       Effect.gen(function* () {
         yield* skillCreator.syncAgent(agent);
         yield* dataSkill.syncAgent(agent);
+        for (const skill of coreSkills) yield* skill.syncAgent(agent);
       }),
     sidebarLayout,
     libraryFolders: libraryFoldersService.forAgents(),
@@ -1833,6 +1935,8 @@ export async function createApplicationServices({
       agentEnvironment: (inherited, gitConfig) => ({
         ...agentDisplayEnvironment(process.platform),
         ...githubConnector.agentEnvironment(inherited, gitConfig),
+        [QUOTA_FLOOR_FILE_ENV]: quotaFloorFile,
+        ...geminiBatchKey.environment(),
       }),
     },
     computerUseMcpServer: () => cuaDriver.mcpServerForProviders(),
@@ -1840,6 +1944,7 @@ export async function createApplicationServices({
       mcpServer: () => githubConnector.mcpServer(),
       mcpAuthorization: () => githubConnector.mcpAuthorization().pipe(toMcpGatewayFailed),
     },
+    selfBuildSessions,
     personalTools: {
       coder: coderRelay,
       cloud: createClaudeCloudHost({
@@ -1874,6 +1979,7 @@ export async function createApplicationServices({
     busyMessageMode: () => busyMessageMode.get().mode,
     agentMemoryLimit: () => agentMemoryLimit.get().limit,
     memoryReviewInterval: () => memoryReview.get().interval,
+    quotaFloor,
     skillLearning: () => skillLearning.get().mode,
     userBrowsing: {
       pending: (agentId) => (browsingMemory.get().enabled ? userBrowsing.pending(agentId) : Effect.succeed([])),
@@ -1885,7 +1991,10 @@ export async function createApplicationServices({
       settings: learningPreference,
       changed: () => learningChanged(),
       skills: {
-        list: (agentId) => skills.listInstalledForChatTags(agentId),
+        list: (agentId) =>
+          skills
+            .listInstalledForChatTags(agentId)
+            .pipe(Effect.map((installed) => installed.filter((skill) => !isBuiltInSkill(skill)))),
         read: (skillId) =>
           localSkillLearner(skills)
             .read(skillId)
@@ -1948,6 +2057,7 @@ export async function createApplicationServices({
   const claudeCompactWindowSetting = claudeCompactWindowControl(claudeCompactWindow, () =>
     service.notifyProviderSettingsChanged(),
   );
+  const geminiReserveSetting = geminiReserveControl(geminiReserve, () => quotaFloor.reserveChanged());
   const modelVisibility = new ModelVisibility({
     path: join(app.getPath("userData"), MODEL_VISIBILITY_PREFERENCE_FILE),
     catalog: modelReleaseCatalog,
@@ -2065,7 +2175,9 @@ export async function createApplicationServices({
             name: "generated-image.png",
             mimeType: "image/png",
           });
-          yield* mailbox.deleteStoredFile(attachmentId).pipe(Effect.ignore);
+          yield* mailbox
+            .deleteStoredFile(attachmentId)
+            .pipe(logFailure(logger, "A replaced generated picture was not deleted.", { attachmentId }));
           return stored.id;
         }).pipe(
           Effect.mapError((failure) => ({
@@ -2143,7 +2255,7 @@ export async function createApplicationServices({
     void Effect.runPromise(marionLife.recordDeletedAgent(snapshot, "sidebar"));
   });
   service.on("agentDeleting", (snapshot) => {
-    void Effect.runPromise(linuxComputers.agentDeleted(snapshot.agent.id));
+    void Effect.runPromise(linuxComputers.agentDeleted(snapshot.agent.id, snapshot.agent.name));
   });
   const claudeTurnStarts = new Map<string, number>();
   service.on("event", (event) => {
@@ -2320,7 +2432,13 @@ export async function createApplicationServices({
       service
         .refreshAgentRuntime(agentId)
         .pipe(Effect.ensuring(Effect.sync(() => service.notifySkillsChanged(agentId)))),
-    new LocalSkillLibrary(join(app.getPath("userData"), "local-skills"), () => service.listAgents()),
+    new LocalSkillLibrary(
+      join(app.getPath("userData"), "local-skills"),
+      () => service.listAgents(),
+      (skillId) => {
+        if (universalTeam.skillIds().includes(skillId)) universalSkillSync.request();
+      },
+    ),
     githubSkillSource((url, init) => fetch(url, init)),
   );
   const universalSkillSync = new UniversalSkillSync({
@@ -2400,51 +2518,32 @@ export async function createApplicationServices({
     },
   });
   webhookRelaySettings.start();
-  const phoneAccessPreference = phoneAccessPreferenceStore(
-    join(app.getPath("userData"), PHONE_ACCESS_SETTINGS_FILE),
-    app.isPackaged,
-  );
-  await runCauseEffect(phoneAccessPreference.load());
-  const phoneAccessToken = new VoiceApiKeyStore({
-    path: join(app.getPath("userData"), PHONE_ACCESS_TOKEN_FILE),
-    cipher: secretCipher,
-  });
-  await runCauseEffect(phoneAccessToken.load());
-  let phoneAccess: PhoneAccess | null = null;
-  const phoneServer = new PhoneServer({
+  const phone = await createPhoneServices({
+    userDataDirectory: app.getPath("userData"),
     rendererDirectory: resolve(__dirname, "../renderer"),
-    sessionMatches: (value) => phoneAccess?.sessionMatches(value) ?? false,
-    pair: (code) => phoneAccess?.pair(code) ?? null,
-    invoke: invokeFromPhone,
-    fetchResource: (url, range) =>
-      session.defaultSession.fetch(url, range === null ? {} : { headers: { Range: range } }),
-    clientsChanged: () => {
-      if (phoneAccess) void Effect.runPromise(Effect.ignore(phoneAccess.clientsChanged()));
-    },
-  });
-  phoneServer.setIconFile(
-    resolveAppIconPath({
+    isPackaged: app.isPackaged,
+    cipher: secretCipher,
+    iconFile: resolveAppIconPath({
       variant: "production",
       platform: process.platform,
       isPackaged: app.isPackaged,
       resourcesPath: process.resourcesPath,
       sourceRoot: resolve(__dirname, "../.."),
     }),
-  );
-  phoneAccess = new PhoneAccess({
-    preference: phoneAccessPreference,
-    token: phoneAccessToken,
-    tailscale: createTailscaleAdapter(),
-    server: phoneServer,
-    localPort: app.isPackaged ? PHONE_ACCESS_LOCAL_PORT : 0,
-    httpsPort: app.isPackaged ? PHONE_ACCESS_HTTPS_PORT : PHONE_ACCESS_HTTPS_PORT + 1,
+    invoke: invokeFromPhone,
+    fetchResource: (url, range) =>
+      session.defaultSession.fetch(url, range === null ? {} : { headers: { Range: range } }),
+    agentService: () => service,
+    localPerson: () => person,
     changed: (status) => {
       for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.phoneAccess.changed, status);
+        sendToDesktopRenderer(window, IPC_ENDPOINTS.phoneAccess.changed, status);
     },
   });
+  const phoneAccess = phone.access;
+  const phoneServer = phone.server;
   setRendererMirror((window, channel, args) => {
-    if (phoneServer.clientCount === 0) return;
+    if (phoneServer.port === null) return;
     if (window && window !== windows.getMainWindow()) return;
     phoneServer.broadcast(channel, args);
   });
@@ -2466,9 +2565,14 @@ export async function createApplicationServices({
     launchPath: () => Effect.runPromise(agentLaunchPath()),
     providerExecutable: (runtime) => providerRuntimes.executablePath(runtime),
     geminiHome: antigravityGeminiHome(process.env),
+    environment: () => githubConnector.agentEnvironment(),
+    defaultRuntimeMode: () => (fullAccess.enabled() ? "full-access" : "auto"),
     changed: (status) => {
       rememberMarionCodeOrigin(status);
-      if (status.state === "ready") marionCodeSessions.ready();
+      if (status.state === "ready") {
+        selfBuildSessions.ready();
+        syncMarionCodeSettings();
+      }
       if (status.state === "ready" && status.url !== null) {
         void removeStaleMarionCodeCookies(session.defaultSession, status.url).catch((error: unknown) =>
           logger.warn("Could not remove old Marion Code sign-in cookies.", toLogValue(error)),
@@ -2478,9 +2582,34 @@ export async function createApplicationServices({
         sendToDesktopRenderer(window, IPC_ENDPOINTS.marionCode.changed, status);
     },
   });
-  marionCodeForSessions = marionCode;
+  marionCodeForBuilders = marionCode;
+  providerRuntimes.on("ready", () => Effect.runFork(marionCode.refreshProviderCommands()));
+  providerRuntimes.on("status", () => Effect.runFork(marionCode.refreshProviderCommands()));
+  const syncMarionCode = Effect.gen(function* () {
+    if ((yield* marionCode.connection()) === null) return;
+    yield* marionCodeClient.setDefaultRuntimeMode(fullAccess.enabled() ? "full-access" : "auto");
+    const off = providerUse.off();
+    yield* Effect.forEach(
+      BUILDER_PROVIDERS,
+      (provider) =>
+        marionCodeClient.setProviderEnabled(
+          MARION_CODE_PROVIDERS[provider].instanceId,
+          !builderEngineProviders(provider).some((engine) => off.includes(engine)),
+        ),
+      { discard: true },
+    );
+  }).pipe(
+    Effect.catch((failure) =>
+      Effect.sync(() =>
+        logger.warn("Marion Code did not take the access mode and provider switches.", { detail: failure.detail }),
+      ),
+    ),
+  );
+  syncMarionCodeSettings = () => {
+    Effect.runFork(syncMarionCode);
+  };
+  fullAccess.subscribe(() => syncMarionCodeSettings());
   teardown.push(TEARDOWN_ORDER.marionCode, "Marion Code", async () => {
-    marionCodeSessions.dispose();
     await runCauseEffect(marionCode.dispose());
   });
   teardown.push(TEARDOWN_ORDER.hostEvents, "the event service", async () => {
@@ -2993,7 +3122,10 @@ export async function createApplicationServices({
   const stopReleaseBuildWatcher = updaterEnabled
     ? startReleaseBuildWatcher({
         onChange: (build) => updater.setReleaseBuild(build),
-        onCompleted: () => void runCauseEffect(updater.checkForUpdates()).catch(() => undefined),
+        onCompleted: () =>
+          void runCauseEffect(updater.checkForUpdates()).catch((error: unknown) => {
+            logger.warn("The update check after a release build did not finish.", { error });
+          }),
       })
     : null;
   teardown.push(TEARDOWN_ORDER.updater, "the update service", () => {
@@ -3016,6 +3148,7 @@ export async function createApplicationServices({
             ),
           ),
         );
+      coderRelay.watchThreads();
       coderRelay.waiting.start((entry) => service.wakeParkedCoder(entry, coderRelay));
       yield* eventsRuntime.start();
       yield* automation.sync();
@@ -3156,6 +3289,8 @@ export async function createApplicationServices({
     claudeUserSetup: claudeUserSetupSetting,
     cacheExpiryCompaction: cacheExpiryCompactionSetting,
     claudeCompactWindow: claudeCompactWindowSetting,
+    geminiReserve: geminiReserveSetting,
+    geminiBatchKey,
     providerEnvironment: providerEnvironmentSetting,
     modelVisibility,
     externalLinkPreference,

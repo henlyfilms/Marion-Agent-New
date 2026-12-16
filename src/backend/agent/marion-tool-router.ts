@@ -98,6 +98,8 @@ import {
   codexDeferredMcpServers,
   openCodeMcpServers,
 } from "../mcp-provider-shapes";
+import type { MissionRunner } from "../missions/mission-runner";
+import { handleMissionTool, MISSION_TOOL_NAMES } from "../missions/mission-tools";
 import { PASSWORD_MANAGER_BRANDS } from "../password-vault";
 import {
   type AppServerRequest,
@@ -475,6 +477,7 @@ export interface MarionToolRouterOptions {
   passwordManagerConnected?: ((manager: PasswordManagerId) => boolean) | undefined;
   browserProfiles?: (() => AgentBrowserProfiles | null) | undefined;
   crm?: (() => CrmHandle | null) | undefined;
+  missions?: (() => MissionRunner | null) | undefined;
   crmAgentVisibleToMembers?: ((agentId: string) => boolean) | undefined;
   personCanAdminister?: ((personId: string) => boolean) | undefined;
   mcpServerOwners?: McpServerOwnerHooks | undefined;
@@ -534,6 +537,7 @@ export class MarionToolRouter {
   readonly #routineRunTurns = new Map<string, RoutineRunTurn>();
   readonly #browserProfiles: () => AgentBrowserProfiles | null;
   readonly #crm: () => CrmHandle | null;
+  readonly #missions: () => MissionRunner | null;
   readonly #crmAgentVisibleToMembers: (agentId: string) => boolean;
   readonly #personCanAdminister: (personId: string) => boolean;
   readonly #mcpServerOwners: McpServerOwnerHooks | null;
@@ -601,6 +605,7 @@ export class MarionToolRouter {
     this.#passwordManagerConnected = options.passwordManagerConnected ?? (() => false);
     this.#browserProfiles = options.browserProfiles ?? (() => null);
     this.#crm = options.crm ?? (() => null);
+    this.#missions = options.missions ?? (() => null);
     this.#crmAgentVisibleToMembers = options.crmAgentVisibleToMembers ?? (() => true);
     this.#personCanAdminister = options.personCanAdminister ?? (() => true);
     this.#mcpServerOwners = options.mcpServerOwners ?? null;
@@ -1880,6 +1885,13 @@ export class MarionToolRouter {
     );
     if (flowResult) return flowResult;
 
+    if (MISSION_TOOL_NAMES.has(params.tool)) {
+      if (this.#fromRemoteMember(senderAgentId, params.turnId))
+        return marionToolFailure("A team member's message cannot change a mission.");
+      const missionResult = yield* handleMissionTool(params.tool, params.arguments, this.#missions(), senderAgentId);
+      if (missionResult) return missionResult;
+    }
+
     if (CRM_TOOL_NAMES.has(params.tool)) {
       if (this.#fromRemoteMember(senderAgentId, params.turnId))
         return marionToolFailure("A team member's message cannot use the CRM. Ask the member to use the CRM page.");
@@ -2439,12 +2451,22 @@ export class MarionToolRouter {
         }),
       (sources) => Effect.promise(() => Promise.allSettled(sources.map((source) => source.handle.close()))),
     );
-    const image = fitImage(bytes);
-    if (image === "unsupported")
-      return marionToolFailure("Marion Agent can open only PNG and JPEG images. Make a PNG or JPEG copy first.");
-    if (image === "tooLarge")
-      return marionToolFailure("The image has too many pixels. Make a smaller copy first, such as 4000 pixels wide.");
-    const { dataUrl, ...size } = image;
+    const fitted = yield* Effect.result(fitImage(bytes, "tool"));
+    if (Result.isFailure(fitted)) {
+      const { reason, detail } = fitted.failure;
+      logger.warn("marion.read_image could not open an image.", { reason, detail });
+      if (reason === "unsupported")
+        return marionToolFailure(
+          `Marion Agent can open PNG, JPEG, GIF, WebP, HEIC, HEIF and AVIF images. This file is not one of them: ${detail}`,
+        );
+      if (reason === "tooLarge")
+        return marionToolFailure(
+          `The image is too large. Make a smaller copy first, such as 4000 pixels wide. ${detail}`,
+        );
+      return marionToolFailure(`Marion Agent could not convert the image. Make a PNG or JPEG copy first. ${detail}`);
+    }
+    const { dataUrl, width, height, sourceWidth, sourceHeight } = fitted.success;
+    const size = { width, height, sourceWidth, sourceHeight };
     return {
       success: true,
       contentItems: [
@@ -3018,6 +3040,7 @@ export class MarionToolRouter {
             initialMessage: args.initialMessage,
             avatarSeed: args.avatarSeed ?? randomUUID(),
             avatarHue: hue,
+            ...(args.roleMode ? { roleMode: args.roleMode } : {}),
             ...(requested
               ? {
                   provider: requested.provider,

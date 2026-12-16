@@ -13,6 +13,7 @@ import type {
   QueueDelivery,
   Routine,
   RoutineConversationEventAction,
+  RoutineFields,
   RoutineMissedRuns,
   RoutineRun,
   RoutineRunConversationEventStatus,
@@ -38,6 +39,7 @@ import { causeHelpers } from "../effect-boundary";
 import type { MailboxStore } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import { recordRestartActivity } from "../restart-activity";
+import type { RoutinePriorityStore } from "../routine-priority-store";
 import type {
   ImportedRoutineRun,
   OwnedRoutineRecord,
@@ -47,7 +49,7 @@ import type {
 } from "../routine-store";
 import type { RoutineDueSource, RoutineTimer } from "../routine-timer";
 import { WorkflowRunStore } from "../workflows/workflow-run-store";
-import { CHECK_IN_DAILY_LIMIT, checkInSkip, isCheckInRoutine } from "./check-in-rules";
+import { checkInSkip, isCheckInRoutine } from "./check-in-rules";
 import {
   type ConversationRuntime,
   type ConversationTransaction,
@@ -107,6 +109,7 @@ export interface RoutineHooks {
   waitThread(agentId: string, taskId: string): { taskId: string; threadId: string } | null;
   queueHold(agentId: string, taskId: string | null): string | null;
   routineDeleted(agentId: string, routineId: string): Effect.Effect<void>;
+  quotaHeld?(agentId: string): boolean;
 }
 
 const logger = createMarionLogger("routine-scheduler");
@@ -146,6 +149,7 @@ export interface RoutineSchedulerOptions {
   waits: AgentWaits;
   timezone?: () => string;
   webhookRoutines?: (() => WebhookRoutineWriter) | undefined;
+  priorities?: RoutinePriorityStore | undefined;
 }
 
 export class RoutineScheduler implements RoutineDueSource {
@@ -161,6 +165,7 @@ export class RoutineScheduler implements RoutineDueSource {
   readonly #timezone: () => string;
   readonly #webhookRoutines: (() => WebhookRoutineWriter) | undefined;
   readonly #deliveryTimezones = new Map<string, string>();
+  readonly #priorities: RoutinePriorityStore | undefined;
 
   constructor(options: RoutineSchedulerOptions) {
     this.#store = options.store;
@@ -173,6 +178,7 @@ export class RoutineScheduler implements RoutineDueSource {
     this.#waits = options.waits;
     this.#timezone = options.timezone ?? localTimezone;
     this.#webhookRoutines = options.webhookRoutines;
+    this.#priorities = options.priorities;
   }
 
   noteDeliveryTimezone(deliveryId: string, timezone: string): void {
@@ -196,11 +202,11 @@ export class RoutineScheduler implements RoutineDueSource {
 
   list(agentId: string): Routine[] {
     this.#conversation.requireKnownAgent(agentId);
-    return this.#routines.list(agentId);
+    return this.listFor(agentId);
   }
 
   listFor(agentId: string): Routine[] {
-    return this.#routines.list(agentId);
+    return this.#routines.list(agentId).map((routine) => this.#withPriority(agentId, routine));
   }
 
   hasActiveRuns(queuedRunsWait: (agentId: string) => boolean): boolean {
@@ -281,6 +287,18 @@ export class RoutineScheduler implements RoutineDueSource {
   retriesAfterRestart(deliveryId: string): boolean {
     const run = this.#routines.runForDelivery(deliveryId);
     if (
+      run?.kind === "manual" &&
+      (run.source === "script" || run.source === "webhook") &&
+      ["queued", "running", "needs-attention"].includes(run.status)
+    ) {
+      const routine = this.#routines.getRecord(run.agentId, run.routineId);
+      return (
+        routine !== null &&
+        Date.parse(routine.updatedAt) <= Date.parse(run.createdAt) &&
+        this.#mailbox.restartRetries(deliveryId) === 0
+      );
+    }
+    if (
       run?.kind !== "scheduled" ||
       run.source !== undefined ||
       !["queued", "running", "needs-attention"].includes(run.status)
@@ -320,40 +338,85 @@ export class RoutineScheduler implements RoutineDueSource {
 
   create(input: CreateRoutineInput, options: RoutineMutationOptions = {}): Routine {
     this.#conversation.requireKnownAgent(input.agentId);
+    const { lowPriority, ...fields } = input;
+    this.#requirePriorities(lowPriority);
     const routine =
       options.recordConversationEvent === false
-        ? this.#routines.create(input)
+        ? this.#routines.create(fields)
         : this.#mutateWithConversation(
             input.agentId,
             "created",
-            () => this.#routines.create(input),
+            () => this.#routines.create(fields),
             (created) => created,
             options.turnId,
             undefined,
             options.sideThreadId,
           );
+    if (lowPriority !== undefined) this.#priorities?.set(routine.id, lowPriority);
     this.stateChanged(input.agentId);
     this.arm();
-    return routine;
+    return this.#withPriority(input.agentId, routine);
   }
 
   update(input: UpdateRoutineInput, options: RoutineMutationOptions = {}): Routine {
     this.#conversation.requireKnownAgent(input.agentId);
-    const routine =
-      options.recordConversationEvent === false
-        ? this.#routines.update(input)
+    const { lowPriority, ...fields } = input;
+    this.#requirePriorities(lowPriority);
+    const hasFieldChange = Object.keys(fields).some((key) => key !== "agentId" && key !== "routineId");
+    const routine = !hasFieldChange
+      ? this.#routines.get(input.agentId, input.routineId)
+      : options.recordConversationEvent === false
+        ? this.#routines.update(fields)
         : this.#mutateWithConversation(
             input.agentId,
             "updated",
-            () => this.#routines.update(input),
+            () => this.#routines.update(fields),
             (updated) => updated,
             options.turnId,
             undefined,
             options.sideThreadId,
           );
+    if (!routine) throw new RoutineInputError(sourceText("error.backend.routineGone"));
+    if (lowPriority !== undefined) this.#priorities?.set(routine.id, lowPriority);
     this.stateChanged(input.agentId);
     this.arm();
-    return routine;
+    return this.#withPriority(input.agentId, routine);
+  }
+
+  quotaFloorChanged(): void {
+    const priorities = this.#priorities;
+    if (!priorities) return;
+    for (const agent of this.#hooks.listAgents())
+      if (this.#routines.listRecords(agent.id).some((routine) => priorities.lowPriority(routine.id)))
+        this.stateChanged(agent.id);
+    this.arm();
+  }
+
+  #requirePriorities(lowPriority: boolean | undefined): void {
+    if (lowPriority === true && !this.#priorities)
+      throw new RoutineInputError(sourceText("error.backend.routinePriorityUnavailable"));
+  }
+
+  #withPriority<T extends Pick<RoutineFields, "id" | "active" | "lowPriority" | "waitsForQuota">>(
+    agentId: string,
+    routine: T,
+  ): T {
+    if (!this.#priorities?.lowPriority(routine.id)) return routine;
+    const waits = routine.active && this.#hooks.quotaHeld?.(agentId) === true;
+    return { ...routine, lowPriority: true, ...(waits ? { waitsForQuota: true } : {}) };
+  }
+
+  #quotaHeldRoutineIds(): ReadonlySet<string> {
+    const priorities = this.#priorities;
+    const held = this.#hooks.quotaHeld;
+    const ids = new Set<string>();
+    if (!priorities || !held) return ids;
+    for (const agent of this.#hooks.listAgents()) {
+      if (!held(agent.id)) continue;
+      for (const routine of this.#routines.listRecords(agent.id))
+        if (priorities.lowPriority(routine.id)) ids.add(routine.id);
+    }
+    return ids;
   }
 
   notePausedByRun(agentId: string, routineId: string, scheduledFor: string): void {
@@ -388,32 +451,36 @@ export class RoutineScheduler implements RoutineDueSource {
 
   listRecords(agentId: string): OwnedRoutineRecord[] {
     this.#conversation.requireKnownAgent(agentId);
-    return this.#routines.listRecords(agentId);
+    return this.listRecordsFor(agentId);
   }
 
   listRecordsFor(agentId: string): OwnedRoutineRecord[] {
-    return this.#routines.listRecords(agentId);
+    return this.#routines.listRecords(agentId).map((routine) => this.#withPriority(agentId, routine));
   }
 
   getRecord(agentId: string, routineId: string): OwnedRoutineRecord | null {
     this.#conversation.requireKnownAgent(agentId);
-    return this.#routines.getRecord(agentId, routineId);
+    const routine = this.#routines.getRecord(agentId, routineId);
+    return routine ? this.#withPriority(agentId, routine) : null;
   }
 
   saveRecord(agentId: string, routineId: string | undefined, input: RoutineRecordInput): OwnedRoutineRecord {
     this.#conversation.requireKnownAgent(agentId);
+    const { lowPriority, ...fields } = input;
+    this.#requirePriorities(lowPriority);
     const routine =
-      input.trigger.kind === "schedule"
+      fields.trigger.kind === "schedule"
         ? this.#mutateWithConversation(
             agentId,
             routineId === undefined ? "created" : "updated",
-            () => this.#routines.saveRecord(agentId, routineId, input),
+            () => this.#routines.saveRecord(agentId, routineId, fields),
             (saved) => saved,
           )
-        : this.#routines.saveRecord(agentId, routineId, input);
+        : this.#routines.saveRecord(agentId, routineId, fields);
+    if (lowPriority !== undefined) this.#priorities?.set(routine.id, lowPriority);
     this.stateChanged(agentId);
     this.arm();
-    return routine;
+    return this.#withPriority(agentId, routine);
   }
 
   readonly receiveWebhook = Effect.fn("RoutineScheduler.receiveWebhook")(function* (
@@ -514,6 +581,7 @@ export class RoutineScheduler implements RoutineDueSource {
           if (this.#mailbox.nextQueued(input.agentId)) this.#hooks.scheduleDrain(input.agentId);
         }),
     );
+    this.#priorities?.forget(input.routineId);
     yield* this.#hooks.routineDeleted(input.agentId, input.routineId);
   }, Effect.uninterruptible);
 
@@ -950,7 +1018,7 @@ export class RoutineScheduler implements RoutineDueSource {
   }
 
   nextDueAt(): string | null {
-    return this.#routines.nextDueAt(this.#hooks.excludedAgents());
+    return this.#routines.nextDueAt(this.#hooks.excludedAgents(), this.#quotaHeldRoutineIds());
   }
 
   readonly processDue = Effect.fn("RoutineScheduler.processDue")(function* (
@@ -961,9 +1029,11 @@ export class RoutineScheduler implements RoutineDueSource {
     const changedAgents = new Set<string>();
     yield* Effect.gen({ self: this }, function* () {
       const dueRoutines = yield* routineStep(() => this.#routines.due(now, this.#hooks.excludedAgents()));
+      const quotaHeld = yield* routineStep(() => this.#quotaHeldRoutineIds());
       for (const due of dueRoutines) {
         if (!active()) break;
         if (this.#hooks.excludedAgents().has(due.routine.agentId)) continue;
+        if (quotaHeld.has(due.routine.id)) continue;
         const run = yield* routineStep(() => {
           const current = this.#routines.get(due.routine.agentId, due.routine.id);
           if (!current?.active || current.trigger.id !== due.triggerId || current.trigger.nextRunAt !== due.nextRunAt)
@@ -989,7 +1059,7 @@ export class RoutineScheduler implements RoutineDueSource {
             ? sourceText("status.agent.routineSkippedRunOpen")
             : current.limitPolicy === "skip" && this.#hooks.usageLimited(current.agentId)
               ? sourceText("status.agent.routineSkippedUsageLimit")
-              : this.#checkInSkipText(current.agentId, current.id, current.name, now);
+              : this.#checkInSkipText(current.name, now);
           changedAgents.add(current.agentId);
           if (skipReason) {
             const due = new Date(current.trigger.nextRunAt);
@@ -1017,18 +1087,14 @@ export class RoutineScheduler implements RoutineDueSource {
     );
   });
 
-  #checkInSkipText(agentId: string, routineId: string, routineName: string, now: Date): string | null {
+  #checkInSkipText(routineName: string, now: Date): string | null {
     if (!isCheckInRoutine(routineName)) return null;
     const skip = checkInSkip({
       routineName,
       now,
       ownerMessageAt: this.#hooks.ownerMessageAt?.() ?? null,
-      runTimes: this.#routines.listRuns(agentId, routineId, CHECK_IN_DAILY_LIMIT * 2).map((run) => run.scheduledFor),
     });
-    if (skip === "owner-active") return sourceText("status.agent.checkInSkippedOwnerActive");
-    if (skip === "daily-limit")
-      return sourceText("status.agent.checkInSkippedDailyLimit", { limit: CHECK_IN_DAILY_LIMIT });
-    return null;
+    return skip === "owner-active" ? sourceText("status.agent.checkInSkippedOwnerActive") : null;
   }
 
   #hasLiveRun(agentId: string, routineId: string): boolean {

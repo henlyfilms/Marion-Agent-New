@@ -1,5 +1,6 @@
 import { type AgentReasoningEffort, isReasoningEffort } from "./ipc-agent-identity";
 import { isBoundedString, isIdentifier, isNullableBoundedString } from "./ipc-bounded-values";
+import { type ConversationPlan, isConversationPlan } from "./ipc-conversation-plan";
 import { isDynamicRecord, isNumber, isOneOf } from "./runtime-values";
 
 export const CONVERSATION_WORK_RUN_ITEM_TYPE = "work_run";
@@ -7,7 +8,7 @@ export const CONVERSATION_WORK_RUN_ITEM_TYPE = "work_run";
 const WORK_RUN_KINDS = ["coder", "cloud"] as const;
 export type ConversationWorkRunKind = (typeof WORK_RUN_KINDS)[number];
 
-const WORK_RUN_PROVIDERS = ["claude", "codex", "gemini"] as const;
+const WORK_RUN_PROVIDERS = ["claude", "codex", "gemini", "antigravity", "opencode", "ollama"] as const;
 export type ConversationWorkRunProvider = (typeof WORK_RUN_PROVIDERS)[number];
 
 const WORK_RUN_STATUSES = ["running", "completed", "failed", "stopped"] as const;
@@ -55,7 +56,7 @@ export interface ConversationWorkRunTokens {
 const WORK_RUN_LIMIT_KINDS = ["five-hour", "weekly", "weekly-opus", "weekly-sonnet", "other"] as const;
 export type ConversationWorkRunLimitKind = (typeof WORK_RUN_LIMIT_KINDS)[number];
 
-export interface ConversationWorkRunLimit {
+interface ConversationWorkRunLimit {
   kind: ConversationWorkRunLimitKind;
   startPercent: number;
   usedPercent: number;
@@ -84,11 +85,14 @@ export interface ConversationWorkRun {
   title: string;
   folder: string | null;
   url: string | null;
+  marionCodeThreadId?: string | undefined;
+  waitingForOwner?: string | undefined;
   status: ConversationWorkRunStatus;
   startedAt: string;
   endedAt: string | null;
   steps: ConversationWorkRunStep[];
   activity?: ConversationWorkRunActivity[] | undefined;
+  plan?: ConversationPlan | undefined;
   error: string | null;
   context?: ConversationWorkRunContext | undefined;
   usage?: ConversationWorkRunUsage | undefined;
@@ -100,6 +104,7 @@ export const WORK_RUN_STEP_LIMIT = 20;
 const MODEL_LIMIT = 120;
 const PATH_LIMIT = 4096;
 const URL_LIMIT = 2048;
+const THREAD_ID_LIMIT = 300;
 const TIME_LIMIT = 160;
 
 export function workRunText(value: string, limit: number): string {
@@ -117,6 +122,8 @@ export function isConversationWorkRun(value: unknown): value is ConversationWork
     isBoundedString(value.title, WORK_RUN_TITLE_LIMIT) &&
     isNullableBoundedString(value.folder, PATH_LIMIT) &&
     isNullableBoundedString(value.url, URL_LIMIT) &&
+    (value.marionCodeThreadId === undefined || isBoundedString(value.marionCodeThreadId, THREAD_ID_LIMIT)) &&
+    (value.waitingForOwner === undefined || isBoundedString(value.waitingForOwner, WORK_RUN_DETAIL_LIMIT)) &&
     isOneOf(WORK_RUN_STATUSES, value.status) &&
     isBoundedString(value.startedAt, TIME_LIMIT) &&
     isNullableBoundedString(value.endedAt, TIME_LIMIT) &&
@@ -127,6 +134,7 @@ export function isConversationWorkRun(value: unknown): value is ConversationWork
       (Array.isArray(value.activity) &&
         value.activity.length <= WORK_RUN_ACTIVITY_LIMIT &&
         value.activity.every(isConversationWorkRunActivity))) &&
+    (value.plan === undefined || isConversationPlan(value.plan)) &&
     isNullableBoundedString(value.error, WORK_RUN_DETAIL_LIMIT) &&
     (value.context === undefined || isConversationWorkRunContext(value.context)) &&
     (value.usage === undefined || isConversationWorkRunUsage(value.usage))

@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import {
   MAC_ACCESS_STATES,
   MAC_AUTOMATION_TARGETS,
@@ -11,6 +12,7 @@ import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect } from "effect";
 import { desktopCapturer, systemPreferences } from "electron";
 import { requestMacAutomation } from "./mac-automation";
+import { listFolder, listVolumes, type MacHealthProbes, openForRead, runJxa } from "./mac-permission-health";
 
 const logger = createMarionLogger("mac-access");
 
@@ -88,3 +90,38 @@ export const requestMacAccessItem = Effect.fn("requestMacAccessItem")(function* 
   if (item === "accessibility") return { item, status: yield* requestAccessibility() } satisfies MacAccessResult;
   return { item, status: yield* requestScreen() } satisfies MacAccessResult;
 });
+
+function trustedAccessibilityClient(askIfNeeded: boolean): boolean | null {
+  try {
+    return systemPreferences.isTrustedAccessibilityClient(askIfNeeded);
+  } catch (error) {
+    logger.warn("Accessibility access could not be read.", { cause: toLogValue(error) });
+    return null;
+  }
+}
+
+function screenAccessStatus(): string | null {
+  try {
+    return systemPreferences.getMediaAccessStatus("screen");
+  } catch (error) {
+    logger.warn("Screen Recording access could not be read.", { cause: toLogValue(error) });
+    return null;
+  }
+}
+
+export function macHealthProbes(platform: NodeJS.Platform): MacHealthProbes {
+  return {
+    platform,
+    home: homedir(),
+    now: () => new Date(),
+    openForRead: (path) => openForRead(path),
+    listFolder: (path, deadlineMs) => listFolder(path, deadlineMs),
+    listVolumes: () => listVolumes(),
+    runJxa,
+    accessibilityTrusted: trustedAccessibilityClient,
+    screenStatus: screenAccessStatus,
+    requestScreen: async () => {
+      await Effect.runPromise(requestScreen());
+    },
+  };
+}

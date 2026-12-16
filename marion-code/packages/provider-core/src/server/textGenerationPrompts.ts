@@ -442,6 +442,7 @@ ${lengthRule(hasInstructions)}
 - For research, name the question domain rather than the requested research process.
 - Do not claim the work is complete.
 - Do not copy and truncate the user's message.
+- If the subject is unknown, title the request itself ("Read the README Title"). Never write that something is unknown, unclear or missing.
 ${avoidRule(projectTitle, "quotes, labels, filler, and trailing punctuation")}
 - Use attached images as primary context for UI issues.
 - When a URL or attachment is the only source of the subject, use available tools to inspect it directly.

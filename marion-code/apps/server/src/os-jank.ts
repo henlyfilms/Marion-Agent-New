@@ -75,8 +75,13 @@ function applyLoginShellEnvironment(
     withoutStale(env.PATH),
     platform,
   );
-  if (mergedPath) {
-    env.PATH = mergedPath;
+  const pathWithHostCommands = mergePathEntries(
+    env.MARION_CODE_PROVIDER_COMMANDS_DIRECTORY,
+    mergedPath,
+    platform,
+  );
+  if (pathWithHostCommands) {
+    env.PATH = pathWithHostCommands;
   }
   if (shellPath && shellEnvironment.__MISE_DIFF) {
     env.__MISE_DIFF = shellEnvironment.__MISE_DIFF;

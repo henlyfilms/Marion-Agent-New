@@ -439,7 +439,9 @@ try {
     timezone: "UTC",
     schedule: { kind: "daily", time: "08:00" },
   });
-  await runCauseEffect(source.agents.updateAgent({ agentId: editor.id, computerUse: false, allowAutomation: true }));
+  await runCauseEffect(
+    source.agents.updateAgent({ agentId: editor.id, computerUse: false, allowAutomation: true, roleMode: "reporter" }),
+  );
   const archivist = await create("Archivist");
   const keeper = await create("Keeper");
   for (const agent of [archivist, keeper]) {
@@ -1024,6 +1026,8 @@ try {
     JSON.stringify(target.positions.get(newWriter.id)),
   );
   pass("a restriction moves: Computer Use off", newEditor.computerUse === false);
+  pass("the role moves: Reporter stays Reporter", newEditor.roleMode === "reporter", String(newEditor.roleMode));
+  pass("the default role moves", newWriter.roleMode === "builder_reporter", String(newWriter.roleMode));
   pass("a permission does not move: Local scripts stay off", newEditor.allowAutomation !== true);
   pass(
     "the user is told to turn Local scripts on again",

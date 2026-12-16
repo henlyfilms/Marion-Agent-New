@@ -44,10 +44,14 @@ function WindowMeter(props: { window: AccountUsageWindowRow; now: number }) {
     if (props.window.resetsAtLabel) return t("usage.planLimits.resetsIn", { when: props.window.resetsAtLabel });
     return null;
   };
+  const footText = () => {
+    const parts = [props.window.group?.name, resetText()].filter((part): part is string => Boolean(part));
+    return parts.length > 0 ? parts.join(" · ") : null;
+  };
   return (
     <div class="plan-limits-window" data-tone={props.window.tone}>
       <div class="plan-limits-window-head">
-        <span class="plan-limits-window-label">{props.window.label}</span>
+        <span class="plan-limits-window-label">{props.window.group?.window ?? props.window.label}</span>
         <span class="plan-limits-window-values">
           <strong>{t("usage.planLimits.used", { percent: usedLabel() })}</strong>
           <span class="plan-limits-window-left">{t("usage.planLimits.left", { percent: leftLabel() })}</span>
@@ -64,7 +68,7 @@ function WindowMeter(props: { window: AccountUsageWindowRow; now: number }) {
       >
         <span class="plan-limits-bar-fill" style={{ width: `${used()}%` }} />
       </div>
-      <Show when={resetText()}>{(label) => <span class="plan-limits-window-reset">{label()}</span>}</Show>
+      <Show when={footText()}>{(label) => <span class="plan-limits-window-reset">{label()}</span>}</Show>
     </div>
   );
 }

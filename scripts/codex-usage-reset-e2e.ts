@@ -49,8 +49,11 @@ process.stdout.on("error", (error) => {
 });
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const rateLimits = () => ({
-  rateLimits: { limitId: "codex", primary: { usedPercent: spent ? 100 : 10, windowDurationMins: 300, resetsAt }, secondary: null },
-  rateLimitsByLimitId: null,
+  rateLimits: { limitId: "codex", primary: { usedPercent: 10, windowDurationMins: 300, resetsAt }, secondary: null },
+  rateLimitsByLimitId: {
+    codex: { limitId: "codex", primary: { usedPercent: 10, windowDurationMins: 300, resetsAt }, secondary: null },
+    luna: { limitId: "luna", normalModelSlug: "gpt-6-luna", primary: { usedPercent: spent ? 100 : 10, windowDurationMins: 300, resetsAt }, secondary: null },
+  },
   rateLimitResetCredits: { availableCount: credits, credits: null },
 });
 const answer = (message) => {
@@ -382,6 +385,7 @@ try {
     agents.updateAgent({
       agentId: backup.id,
       model: "gpt-6-luna",
+      failoverPolicy: "inherit",
       backupModels: { automatic: true, order: [{ provider: "codex", model: "gpt-6-terra" }] },
     }),
   );

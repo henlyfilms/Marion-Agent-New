@@ -48,7 +48,7 @@ export interface MarionLedgerEntry {
 
 export type MarionLedgerEntries = Readonly<Record<string, MarionLedgerEntry>>;
 
-export type MarionSkipReason = "unchanged" | "removed-locally" | "parent-skipped" | "invalid";
+type MarionSkipReason = "unchanged" | "removed-locally" | "parent-skipped" | "invalid";
 
 export interface PlannedStep<P> {
   key: string;
@@ -61,7 +61,7 @@ export interface PlannedStep<P> {
   payload: P;
 }
 
-export interface AgentRuntimePayload {
+interface AgentRuntimePayload {
   provider: AgentProviderId | null;
   model: string | null;
   effort: AgentReasoningEffort | null;
@@ -107,7 +107,7 @@ export interface UniversalMemoryPayload {
   locked: boolean;
 }
 
-export interface DuplicateMemory {
+interface DuplicateMemory {
   agentSourceId: string;
   memorySourceId: string;
   duplicateOf: string;
@@ -259,7 +259,7 @@ function similarity(left: readonly string[], right: readonly string[]): number {
   return shared / (a.size + b.size - shared);
 }
 
-export function duplicateMemories(bot: MarionExportBot): DuplicateMemory[] {
+function duplicateMemories(bot: MarionExportBot): DuplicateMemory[] {
   const seen: { id: string; exact: string; words: string[] }[] = [];
   const duplicates: DuplicateMemory[] = [];
   for (const memory of bot.memories) {

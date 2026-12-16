@@ -75,7 +75,7 @@ export interface InstalledSkill {
   problem?: string;
 }
 
-function isBuiltInSkill(skill: InstalledSkill): boolean {
+export function isBuiltInSkill(skill: InstalledSkill): boolean {
   return skill.origin === "managed";
 }
 
