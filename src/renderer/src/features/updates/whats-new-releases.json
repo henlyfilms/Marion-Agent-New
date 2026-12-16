@@ -1,5 +1,47 @@
 [
   {
+    "version": "0.82.0",
+    "date": "2026-12-15",
+    "notices": [
+      "macOS asks once more for the permissions of Marion Agent after this update. Open Settings > General to see which ones are missing. Later updates keep them."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Missions: give a bot an objective, criteria, a deadline and a budget, and let it work overnight. It closes a criterion only with evidence and writes a final report.",
+          "The iPhone app is complete. Settings > Phone sets it up in five steps, with a QR code or an 8-digit code, its own Home Screen icon and notifications.",
+          "Each agent has a role: Builder, Reporter, or Builder + Reporter. Builders run on Claude, Codex, Antigravity, OpenCode and Ollama.",
+          "Live plans: a plan shows as a card with a check for each done step, and a row shows what the bot does now, for how long, and its output.",
+          "Settings > General shows the real state of each Mac permission and opens the correct page in System Settings.",
+          "You can attach iPhone photos (HEIC) and AVIF, WebP and GIF images. Each bot gets them in a form that it can read, upright and without the location when Marion Agent converts them.",
+          "For each agent, choose what it does at a usage limit: wait for its own model, use a backup, or follow the app setting. You can also keep a Gemini reserve."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Each Builder run is a real Marion Code thread. You can open it, write in it and continue it.",
+          "Full access applies at once to Claude, Codex, Antigravity, OpenCode and Marion Code.",
+          "A long chat compacts as often as it needs, at a size that you can set for each agent.",
+          "Animations are calmer across the app. Nothing shrinks or zooms when you press a button, and menus and dialogs also close with a short motion.",
+          "Learning improves the skills of an agent by itself when Full access is on, undoes a change that makes things worse, and gives each change an Undo."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "When a teammate starts a Builder for your bot's request, your bot gets the final report, not the \"Started a Builder\" note.",
+          "A bot that waits for a teammate always gets one answer or one short failure note.",
+          "An agent that is set to wait no longer changes to another provider in the middle of its work.",
+          "A Builder on Gemini no longer fails with \"spawn gemini ENOENT\".",
+          "Your Mac stays awake while a Builder or a mission runs, and question cards stay open after a restart.",
+          "Cmd+W closes the main window on the Mac. Marion Agent keeps running, and the iPhone stays connected."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.81.25",
     "date": "2026-12-14",
     "notices": [],
