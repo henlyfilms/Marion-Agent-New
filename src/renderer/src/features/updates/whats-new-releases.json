@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.82.1",
+    "date": "2026-12-15",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "The Usage page shows the weekly limit of Fable under Claude.",
+          "USER.md and MEMORY.md in the folder of each agent show what it learned. Your own text in these files stays as it is."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Learning asks you nothing anymore. Agents save what they learn by themselves after each reply, and you can undo each change in Settings > Learning.",
+          "In Marion Code, thread details open on top of the chat. The chat, the header and the message box no longer move.",
+          "Threads, Settings, Usage and menus in Marion Code open and close with a calm motion, and the highlight slides to your choice.",
+          "Antigravity shows only its Gemini limits. The \"Claude and GPT models\" rows are gone.",
+          "Usage and Stats open with your last numbers at once, and a range changes without a jump."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "The Back to Marion Agent button is in the Marion Code sidebar again, directly above Settings, Pull requests, Issues and Usage.",
+          "The default model lists in Settings > Models stay open and save your choice.",
+          "Stats always loads. It no longer waits forever after a failed update.",
+          "A channel shows its agents as its picture, not a # sign.",
+          "A mission tries a step again after a short network or provider problem, and your Mac stays awake from its start to its end.",
+          "Phone notifications show accents and other letters correctly.",
+          "The Build button in Settings > Linux computers works with Colima."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.82.0",
     "date": "2026-12-15",
     "notices": [
