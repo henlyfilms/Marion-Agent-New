@@ -209,6 +209,7 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
       start instruction. Repeat with Docker Desktop quit.
 - [ ] With Colima (`colima start`) and with Docker Desktop: Build in Settings > Linux computers shows
       progress lines and ends with "ready". `docker image ls` lists `marion-agent-desktop:1`.
+      `bun run docker:build` does the same from this repository with no cached layers.
 - [ ] An agent with "Linux computer" off: `computer_screenshot` fails with "Your Linux computer is
       off" and no container starts.
 - [ ] Turn it on in the agent settings > Linux computer. Ask the agent to run `echo ok` with
