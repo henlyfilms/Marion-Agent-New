@@ -7,6 +7,7 @@ import {
   messageForReadyFrame,
   openTargetMessage,
   parseLoopbackOrigin,
+  windowControlsSpace,
 } from "./marion-code-frame";
 
 const serverUrl = "http://127.0.0.1:63911/";
@@ -134,5 +135,39 @@ describe("messages from the Marion Code frame", () => {
     expect(isSafeExternalUrl("javascript:alert(1)")).toBe(false);
     expect(isSafeExternalUrl("marion-app://app/settings")).toBe(false);
     expect(isSafeExternalUrl("not a url")).toBe(false);
+  });
+});
+
+describe("the title strip of Marion Code", () => {
+  const lights = { windowWidth: 1200, buttonsEnd: 73, buttonsCenter: 23, mirrored: false };
+
+  it("keeps the window buttons clear in Simple mode and beside the rail", () => {
+    const simple = windowControlsSpace({ ...lights, card: { left: 5, right: 1195, top: 5 } });
+    expect(simple).toEqual({ left: 76, right: 0, height: 36 });
+    const rail = windowControlsSpace({ ...lights, card: { left: 53, right: 1195, top: 5 } });
+    expect(rail).toEqual({ left: 28, right: 0, height: 36 });
+  });
+
+  it("follows the buttons to the right side", () => {
+    const mirrored = { ...lights, mirrored: true, card: { left: 5, right: 1195, top: 5 } };
+    expect(windowControlsSpace(mirrored)).toEqual({ left: 0, right: 76, height: 36 });
+  });
+
+  it("needs no space where the window has no buttons over the card", () => {
+    const none = { left: 0, right: 0, height: 0 };
+    expect(windowControlsSpace({ ...lights, buttonsEnd: 0, card: { left: 5, right: 1195, top: 5 } })).toEqual(none);
+    expect(windowControlsSpace({ ...lights, card: { left: 90, right: 1195, top: 5 } })).toEqual(none);
+  });
+
+  it("decodes the places that move the window and refuses broken ones", () => {
+    const strip = { height: 36, gaps: [{ left: 383, width: 692 }] };
+    const decode = (value: unknown) => decodeFrameMessage({ type: "marion-code:drag-gaps", strip: value });
+    expect(decode(strip)).toEqual({ type: "marion-code:drag-gaps", strip });
+    expect(decode(null)).toBeNull();
+    expect(decode({ height: 820, gaps: [] })).toBeNull();
+    expect(decode({ height: 36, gaps: "all" })).toBeNull();
+    expect(decode({ height: 36, gaps: [{ left: -4, width: 10 }] })).toBeNull();
+    expect(decode({ height: 36, gaps: [{ left: 0, width: Number.POSITIVE_INFINITY }] })).toBeNull();
+    expect(decode({ height: 36, gaps: Array.from({ length: 33 }, () => ({ left: 0, width: 30 })) })).toBeNull();
   });
 });
