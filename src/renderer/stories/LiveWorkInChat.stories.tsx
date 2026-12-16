@@ -157,3 +157,38 @@ export const ToolWithoutPlan: Story = {
     },
   },
 };
+
+export const WorkersEnded: Story = {
+  args: {
+    messages: MESSAGES.map((message) => {
+      if (message.kind === "plan" && message.plan)
+        return {
+          ...message,
+          streaming: false,
+          plan: {
+            ...message.plan,
+            steps: message.plan.steps.map((step) => ({ ...step, status: "completed" as const })),
+          },
+        };
+      if (message.kind === "subagents")
+        return {
+          ...message,
+          streaming: false,
+          subagents: message.subagents?.map((subagent) => ({
+            ...subagent,
+            status: "completed" as const,
+            endedAt: at(5),
+          })),
+        };
+      if (message.actionMarker?.kind === "work-run")
+        return {
+          ...message,
+          actionMarker: {
+            ...message.actionMarker,
+            run: { ...message.actionMarker.run, status: "completed" as const, endedAt: at(5) },
+          },
+        };
+      return message;
+    }),
+  },
+};

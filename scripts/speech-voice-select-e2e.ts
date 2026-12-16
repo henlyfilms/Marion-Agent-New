@@ -60,6 +60,9 @@ async function openVoiceSelect(page: Page) {
       .getByRole("navigation", { name: t("app.rail.label") })
       .getByRole("button", { name: new RegExp(`^${t("app.rail.settings")}(\\.|$)`) })
       .click();
+  const modalSwitch = page.getByRole("button", { name: t("app.settingsPage.title"), exact: true });
+  await title.or(modalSwitch).first().waitFor();
+  if (!(await title.isVisible())) await modalSwitch.click();
   await title.waitFor();
   await page.getByRole("tab", { name: t("settings.tab.voice.title"), exact: true }).click();
   const trigger = voiceRow(page).getByRole("button", { name: t("settings.voice.speech.voice.title") });

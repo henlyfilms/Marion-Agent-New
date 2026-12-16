@@ -5,7 +5,7 @@ import { chromium, type Page } from "playwright-core";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/side-panel-panes-e2e");
 const STORY = "app--playground";
-const LISTED = ["Browser", "Files", "Threads", "Agent settings"];
+const LISTED = ["Browser", "Linux computer", "Files", "Threads", "Settings", "Builder models"];
 const WAIT_MS = 15_000;
 
 function option(name: string): string | undefined {
@@ -26,7 +26,7 @@ const report: { passed: boolean; checks: typeof checks; errors: string[]; error?
 };
 
 const PAGE = "Marion Agent documentation";
-const PANE_NAMES = ["Browser", "Files", "Threads", "Agent settings", "Side question", "Page"];
+const PANE_NAMES = ["Browser", "Files", "Threads", "Settings", "Side question", "Page"];
 const PAGE_TABS = ".conversation-panel > .side-panel-header .side-panel-page-tab";
 const MAIN_HEADER = ".conversation-panel > .side-panel-header";
 const MAIN_TABS = `${MAIN_HEADER} .side-panel-tab-select`;
@@ -68,7 +68,15 @@ async function menuClosed(page: Page): Promise<void> {
   await page.locator("[role=menu]").first().waitFor({ state: "detached", timeout: WAIT_MS });
 }
 
+async function leaveTabs(page: Page): Promise<void> {
+  await page.mouse.move(400, 500);
+  await page.evaluate(
+    () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
+}
+
 async function moveMenu(page: Page, header: string): Promise<string[]> {
+  await leaveTabs(page);
   await page.locator(header).getByRole("button", { name: "More actions", exact: true }).click();
   const items = page.locator(OPEN_MENU_ITEMS);
   await items.first().waitFor();
@@ -239,7 +247,7 @@ async function headerActions(page: Page): Promise<string[]> {
     () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
   );
   const labels = await page
-    .locator(`${MAIN_HEADER} .side-panel-actions > button`)
+    .locator(`${MAIN_HEADER} :is(.side-panel-add, .side-panel-actions) > button`)
     .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label") ?? ""));
   return labels.filter((label) => MERGED_ACTIONS.includes(label));
 }
@@ -405,7 +413,7 @@ try {
 
   await page.getByRole("button", { name: "Open Files" }).click();
   check("launcher: opens Files", same(await tabsBecome(page, ["Files*"]), ["Files*"]));
-  const addMenu = await addPane(page, "Agent settings");
+  const addMenu = await addPane(page, "Settings");
   check(
     "Add: lists the closed panes in registry order",
     same(
@@ -414,16 +422,16 @@ try {
     ),
     addMenu,
   );
-  const withSettings = await tabsBecome(page, ["Files", "Agent settings*"]);
+  const withSettings = await tabsBecome(page, ["Files", "Settings*"]);
   await page.locator(".conversation-panel .settings-panel").waitFor({ timeout: WAIT_MS });
-  check("Add: opens Agent settings and shows its content", same(withSettings, ["Files", "Agent settings*"]));
+  check("Add: opens Settings and shows its content", same(withSettings, ["Files", "Settings*"]));
   await addPane(page, "Browser");
-  const oneTab = await tabsBecome(page, ["Files", "Agent settings", "Browser*"]);
+  const oneTab = await tabsBecome(page, ["Files", "Settings", "Browser*"]);
   const cards = await shows(page, ".conversation-panel .browser-preview-card");
   const oneTabPages = await pageTabs(page);
   check(
     "browser: by default the pages show as cards in one Browser tab",
-    same(oneTab, ["Files", "Agent settings", "Browser*"]) && cards && oneTabPages.length === 0,
+    same(oneTab, ["Files", "Settings", "Browser*"]) && cards && oneTabPages.length === 0,
     { oneTab, cards, oneTabPages },
   );
   await shot(page, "pages-in-one-tab");
@@ -436,12 +444,12 @@ try {
     backToCards,
   });
   await choosePageTabs(page, "Show pages as tabs", "tab");
-  const withBrowser = await tabsBecome(page, ["Files", "Agent settings", "Page*"]);
+  const withBrowser = await tabsBecome(page, ["Files", "Settings", "Page*"]);
   const paneView = await shows(page, ".conversation-panel .browser-pane-view:not([hidden])");
   const firstPages = await pageTabs(page);
   check(
     "browser: the page shows as its own tab with the live page, not a Browser tab",
-    same(withBrowser, ["Files", "Agent settings", "Page*"]) && paneView && same(firstPages, [`${PAGE}*`]),
+    same(withBrowser, ["Files", "Settings", "Page*"]) && paneView && same(firstPages, [`${PAGE}*`]),
     { withBrowser, paneView, firstPages },
   );
   await page.locator(".browser-pane-view").getByRole("button", { name: "Page actions" }).click();
@@ -468,7 +476,7 @@ try {
       const label = tab?.querySelector<HTMLElement>(".side-panel-tab-label");
       return { width: tab?.offsetWidth ?? 0, cut: label ? label.scrollWidth > label.clientWidth : true };
     };
-    return { files: sized("Files"), settings: sized("Agent settings") };
+    return { files: sized("Files"), settings: sized("Settings") };
   }, MAIN_HEADER);
   check(
     "header: a short tab gets only the width of its label when the tabs have no space",
@@ -503,15 +511,26 @@ try {
   await shot(page, "three-panes");
 
   await page.getByRole("tab", { name: "Files" }).click();
-  const filesSelected = await tabsBecome(page, ["Files*", "Agent settings", "Page"]);
-  check("tab: a click selects its pane", same(filesSelected, ["Files*", "Agent settings", "Page"]), filesSelected);
+  const filesSelected = await tabsBecome(page, ["Files*", "Settings", "Page"]);
+  check("tab: a click selects its pane", same(filesSelected, ["Files*", "Settings", "Page"]), filesSelected);
 
   await closeTab(page, "Files");
-  const afterClose = await tabsBecome(page, ["Agent settings*", "Page"]);
-  check("close: the tab next to the closed tab shows", same(afterClose, ["Agent settings*", "Page"]), afterClose);
+  const afterClose = await tabsBecome(page, ["Settings*", "Page"]);
+  check("close: the tab next to the closed tab shows", same(afterClose, ["Settings*", "Page"]), afterClose);
   await closePage(page);
-  const afterOther = await tabsBecome(page, ["Agent settings*"]);
-  check("close: the selection stays when another tab closes", same(afterOther, ["Agent settings*"]), afterOther);
+  const afterOther = await tabsBecome(page, ["Settings*"]);
+  check("close: the selection stays when another tab closes", same(afterOther, ["Settings*"]), afterOther);
+  await leaveTabs(page);
+  await page
+    .waitForFunction(
+      () =>
+        document.querySelector(
+          ".conversation-panel > .side-panel-header .side-panel-add > button[aria-label='Add pane']",
+        ),
+      null,
+      { timeout: WAIT_MS },
+    )
+    .catch(() => undefined);
   const roomyActions = await headerActions(page);
   check(
     "header: the separate buttons come back when the tabs have space again",
@@ -520,18 +539,14 @@ try {
   );
 
   await addPane(page, "Files");
-  await tabsBecome(page, ["Agent settings", "Files*"]);
-  await page.getByRole("tab", { name: "Agent settings" }).click();
-  await tabsBecome(page, ["Agent settings*", "Files"]);
+  await tabsBecome(page, ["Settings", "Files*"]);
+  await page.getByRole("tab", { name: "Settings" }).click();
+  await tabsBecome(page, ["Settings*", "Files"]);
   await toggle.click();
   await page.locator(".side-panel-header").waitFor({ state: "detached", timeout: WAIT_MS });
   await toggle.click();
-  const reopened = await tabsBecome(page, ["Agent settings*", "Files"]);
-  check(
-    "collapse: reopening shows the same tabs and selection",
-    same(reopened, ["Agent settings*", "Files"]),
-    reopened,
-  );
+  const reopened = await tabsBecome(page, ["Settings*", "Files"]);
+  check("collapse: reopening shows the same tabs and selection", same(reopened, ["Settings*", "Files"]), reopened);
 
   await runHeaderAction(page, "Maximize side panel");
   const maximized = await offersHeaderAction(page, "Restore side panel");
@@ -544,7 +559,7 @@ try {
   });
 
   await page.getByRole("tab", { name: "Files" }).click();
-  await tabsBecome(page, ["Agent settings", "Files*"]);
+  await tabsBecome(page, ["Settings", "Files*"]);
   await selectAgent(page, "Research");
   const researchBefore = await tabsBecome(page, []);
   const researchLauncher = await page
@@ -556,14 +571,14 @@ try {
   await page.getByRole("button", { name: "Open Browser" }).click();
   await tabsBecome(page, ["Page*"]);
   await selectAgent(page, "Chief");
-  const chief = await tabsBecome(page, ["Agent settings", "Files*"]);
+  const chief = await tabsBecome(page, ["Settings", "Files*"]);
   await selectAgent(page, "Research");
   const research = await tabsBecome(page, ["Page*"]);
   await selectAgent(page, "Chief");
-  await tabsBecome(page, ["Agent settings", "Files*"]);
+  await tabsBecome(page, ["Settings", "Files*"]);
   check(
     "agents: each agent keeps its own tabs",
-    researchBefore.length === 0 && same(chief, ["Agent settings", "Files*"]) && same(research, ["Page*"]),
+    researchBefore.length === 0 && same(chief, ["Settings", "Files*"]) && same(research, ["Page*"]),
     { researchBefore, chief, research },
   );
 
@@ -577,10 +592,10 @@ try {
   await toggle.click();
   const researchReopened = await tabsBecome(page, ["Page*"]);
   await selectAgent(page, "Chief");
-  const chiefOpen = await tabsBecome(page, ["Agent settings", "Files*"]);
+  const chiefOpen = await tabsBecome(page, ["Settings", "Files*"]);
   check(
     "agents: the panel stays closed when another agent opens",
-    researchClosed && same(researchReopened, ["Page*"]) && same(chiefOpen, ["Agent settings", "Files*"]),
+    researchClosed && same(researchReopened, ["Page*"]) && same(chiefOpen, ["Settings", "Files*"]),
     { researchClosed, researchReopened, chiefOpen },
   );
 
@@ -593,28 +608,28 @@ try {
     .catch(() => false);
   if (sideQuestionListed) {
     await sideQuestionItem.click();
-    const withQuestion = await tabsBecome(page, ["Agent settings", "Files", "Side question*"]);
+    const withQuestion = await tabsBecome(page, ["Settings", "Files", "Side question*"]);
     const box = page.getByRole("textbox", { name: "Ask a side question" });
     await box.fill("Which file did the agent change?");
     check(
       "side question: opens from the composer, and is not in the launcher",
-      same(withQuestion, ["Agent settings", "Files", "Side question*"]),
+      same(withQuestion, ["Settings", "Files", "Side question*"]),
       withQuestion,
     );
     await shot(page, "side-question");
     await closeTab(page, "Side question");
-    const afterQuestion = await tabsBecome(page, ["Agent settings", "Files*"]);
+    const afterQuestion = await tabsBecome(page, ["Settings", "Files*"]);
     await composerAdd.click();
     await sideQuestionItem.click();
-    await tabsBecome(page, ["Agent settings", "Files", "Side question*"]);
+    await tabsBecome(page, ["Settings", "Files", "Side question*"]);
     const draftAfterClose = (await box.innerText()).trim();
     check(
       "side question: closing the tab deletes the question",
-      same(afterQuestion, ["Agent settings", "Files*"]) && draftAfterClose === "",
+      same(afterQuestion, ["Settings", "Files*"]) && draftAfterClose === "",
       { afterQuestion, draftAfterClose },
     );
     await closeTab(page, "Side question");
-    await tabsBecome(page, ["Agent settings", "Files*"]);
+    await tabsBecome(page, ["Settings", "Files*"]);
   } else {
     await page.keyboard.press("Escape");
     check("side question: the composer lists it", false);
@@ -622,13 +637,13 @@ try {
 
   const widthBefore = await chatWidth(page);
   await moveSelected(page, MAIN_HEADER, "Split down");
-  const mainAfterSplit = await tabsBecome(page, ["Agent settings*"]);
+  const mainAfterSplit = await tabsBecome(page, ["Settings*"]);
   const splitAfterSplit = await tabsBecome(page, ["Files*"], splitTabs(1));
   const filesInSplit = await shows(page, `${SPLITS} .side-split-body .conversation-files-panel`);
   const widthAfterSplit = await chatWidth(page);
   check(
     "split: Split down moves the selected tab to a new group under the main group",
-    same(mainAfterSplit, ["Agent settings*"]) && same(splitAfterSplit, ["Files*"]) && filesInSplit,
+    same(mainAfterSplit, ["Settings*"]) && same(splitAfterSplit, ["Files*"]) && filesInSplit,
     { mainAfterSplit, splitAfterSplit, filesInSplit },
   );
   check("split: the chat keeps its width", widthBefore > 0 && widthAfterSplit === widthBefore, {
@@ -639,9 +654,9 @@ try {
 
   await addPane(page, "Browser");
   await addPane(page, "Threads");
-  await tabsBecome(page, ["Agent settings", "Page", "Threads*"]);
+  await tabsBecome(page, ["Settings", "Page", "Threads*"]);
   await moveSelected(page, MAIN_HEADER, "Split down");
-  const mainThree = await tabsBecome(page, ["Agent settings", "Page*"]);
+  const mainThree = await tabsBecome(page, ["Settings", "Page*"]);
   const firstThree = await tabsBecome(page, ["Threads*"], splitTabs(1));
   const secondThree = await tabsBecome(page, ["Files*"], splitTabs(2));
   const widthAtMax = await chatWidth(page);
@@ -663,7 +678,7 @@ try {
   );
   check(
     "split: the side panel holds three groups and offers no fourth",
-    same(mainThree, ["Agent settings", "Page*"]) &&
+    same(mainThree, ["Settings", "Page*"]) &&
       same(firstThree, ["Threads*"]) &&
       same(secondThree, ["Files*"]) &&
       !mainMenuAtMax.includes("Split down") &&
@@ -673,11 +688,11 @@ try {
 
   await page.locator(OPEN_MENU_ITEMS).filter({ hasText: "Move to group below" }).click();
   await menuClosed(page);
-  const mainAfterDown = await tabsBecome(page, ["Agent settings*"]);
+  const mainAfterDown = await tabsBecome(page, ["Settings*"]);
   const firstAfterDown = await tabsBecome(page, ["Threads", "Page*"], splitTabs(1));
   check(
     "split: Move to group below moves the tab into the next group",
-    same(mainAfterDown, ["Agent settings*"]) && same(firstAfterDown, ["Threads", "Page*"]),
+    same(mainAfterDown, ["Settings*"]) && same(firstAfterDown, ["Threads", "Page*"]),
     { mainAfterDown, firstAfterDown },
   );
 
@@ -726,11 +741,11 @@ try {
   );
 
   await moveSelected(page, splitHeader(1), "Move to group above");
-  const mainAfterReturn = await tabsBecome(page, ["Agent settings", "Files*"]);
+  const mainAfterReturn = await tabsBecome(page, ["Settings", "Files*"]);
   const splitAfterReturn = await tabsBecome(page, ["Threads", "Page*"], splitTabs(1));
   check(
     "split: Move to group above returns a tab to the main group",
-    same(mainAfterReturn, ["Agent settings", "Files*"]) && same(splitAfterReturn, ["Threads", "Page*"]),
+    same(mainAfterReturn, ["Settings", "Files*"]) && same(splitAfterReturn, ["Threads", "Page*"]),
     { mainAfterReturn, splitAfterReturn },
   );
 
@@ -740,19 +755,19 @@ try {
     .waitFor({ state: "detached", timeout: WAIT_MS })
     .then(() => true)
     .catch(() => false);
-  const mainAfterGroupClose = await tabsBecome(page, ["Agent settings", "Files*"]);
+  const mainAfterGroupClose = await tabsBecome(page, ["Settings", "Files*"]);
   check(
     "split: Close panel group closes its tabs and keeps the main group",
-    groupClosed && same(mainAfterGroupClose, ["Agent settings", "Files*"]),
+    groupClosed && same(mainAfterGroupClose, ["Settings", "Files*"]),
     { groupClosed, mainAfterGroupClose },
   );
 
   await closeTab(page, "Files");
-  await tabsBecome(page, ["Agent settings*"]);
+  await tabsBecome(page, ["Settings*"]);
   await page.locator(".side-panel-tab-select").first().focus();
   await page.keyboard.press("Delete");
   await page.locator(".side-panel-launcher").waitFor({ timeout: WAIT_MS });
-  check("close: the pane list shows when the last tab closes", (await paneTabs(page)).length === 0);
+  check("close: the pane list shows when the last tab closes", (await tabsBecome(page, [])).length === 0);
 
   await page.reload();
   await toggle.waitFor({ timeout: 60_000 });

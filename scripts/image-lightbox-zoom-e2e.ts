@@ -119,7 +119,9 @@ try {
       await client.taskCommand("stop", channel.id, task.id);
 
   await sidebarRow().click();
-  const card = conversation().getByRole("button", { name: english("attachment.preview", { name: IMAGE_NAME }) });
+  const card = conversation()
+    .getByRole("button", { name: english("attachment.preview", { name: IMAGE_NAME }) })
+    .and(desktop.locator("[data-attachment-id]"));
   await card.waitFor({ timeout: UI_WAIT_MS });
   await card.click();
   await image().waitFor({ timeout: UI_WAIT_MS });

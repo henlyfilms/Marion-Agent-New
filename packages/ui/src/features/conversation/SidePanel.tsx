@@ -586,9 +586,11 @@ function SidePanelTabRow(
       return;
     }
     const trigger = actions.querySelector<HTMLElement>(".side-panel-all-actions");
-    const step = (trigger?.offsetWidth ?? 0) + pixels(getComputedStyle(actions).columnGap);
+    const style = getComputedStyle(actions);
+    const step = (trigger?.offsetWidth ?? 0) + pixels(style.columnGap);
     const freed = combined() ? (actionCount() - 1) * step : 0;
-    if (need + freed <= list.clientWidth) setCrowded(false);
+    const room = list.clientWidth + pixels(style.marginInlineStart);
+    if (need + freed <= room) setCrowded(false);
   };
   const tabRow = createTabRow({
     list: () => tabList,

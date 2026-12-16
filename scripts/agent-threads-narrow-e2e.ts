@@ -16,7 +16,7 @@ const agentId: string = agentArgument;
 type Mode = "tabs" | "compact" | "minimal";
 const SIZES: Array<{ mode: Mode; width: number; height: number }> = [
   { mode: "tabs", width: 1200, height: 700 },
-  { mode: "compact", width: 900, height: 560 },
+  { mode: "compact", width: 760, height: 560 },
   { mode: "minimal", width: 420, height: 700 },
 ];
 

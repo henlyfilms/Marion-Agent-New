@@ -112,6 +112,7 @@ export function createTabRow(options: {
     };
     const sizes = new ResizeObserver(measure);
     sizes.observe(list);
+    if (list.parentElement) sizes.observe(list.parentElement);
     list.addEventListener("wheel", onWheel, { passive: false });
     list.addEventListener("scroll", measure, { passive: true });
     list.addEventListener("transitionend", measure);

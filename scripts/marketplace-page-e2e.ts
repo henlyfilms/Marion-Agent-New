@@ -107,6 +107,9 @@ try {
   await railButton("Marketplace").click();
   await marketplace.waitFor();
   await railButton("Settings").click();
+  const modalSwitch = page.getByRole("button", { name: "Your settings", exact: true });
+  await modalSwitch.or(page.locator('[data-window-page="settings"]')).first().waitFor();
+  if (await modalSwitch.isVisible()) await modalSwitch.click();
   await waitForPage("settings");
   await marketplace.waitFor({ state: "detached" });
   await railButton("Marketplace").click();

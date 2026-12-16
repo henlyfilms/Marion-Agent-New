@@ -94,6 +94,9 @@ async function openSettings(page: Page) {
       .getByRole("navigation", { name: en["app.rail.label"] })
       .getByRole("button", { name: new RegExp(`^${en["app.rail.settings"]}(\\.|$)`) })
       .click();
+  const modalSwitch = page.getByRole("button", { name: en["app.settingsPage.title"], exact: true });
+  await settingsTitle(page).or(modalSwitch).first().waitFor();
+  if (!(await settingsTitle(page).isVisible())) await modalSwitch.click();
   await settingsTitle(page).waitFor();
   const appearance = page.getByRole("tab", { name: en["settings.appearance.title"], exact: true });
   if (await appearance.isVisible()) await appearance.click();

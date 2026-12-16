@@ -139,7 +139,11 @@ try {
   };
   const routine = await page.evaluate((input) => window.marion.agent.createChannelRoutine(input), routineInput);
   routineId = routine.id;
-  await page.getByRole("button", { name: english("app.rail.schedule"), exact: true }).click();
+  const scheduleButton = page.getByRole("button", { name: english("app.rail.schedule"), exact: true });
+  if (!(await scheduleButton.isVisible())) {
+    await page.getByRole("button", { name: english("app.rail.more"), exact: true }).click();
+    await page.getByRole("menuitem", { name: english("app.rail.schedule"), exact: true }).click();
+  } else await scheduleButton.click();
   await page
     .getByRole("button", { name: english("routine.card.open", { name: routine.name }), exact: true })
     .first()
