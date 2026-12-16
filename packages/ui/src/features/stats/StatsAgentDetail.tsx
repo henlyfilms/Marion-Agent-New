@@ -5,6 +5,7 @@ import { createMemo, Match, onSettled, Show, Switch } from "solid-js";
 import { ContentFlow, ContentSwap } from "../../content-stage";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
+import { providerSeriesColor } from "../usage/provider-series-color";
 import {
   StatsAvatar,
   StatsChartCard,
@@ -28,7 +29,6 @@ import {
   statsCount,
   statsDuration,
   statsProviderShown,
-  statsSeriesColors,
   statsShares,
   statsSharesOf,
   statsTokens,
@@ -101,12 +101,6 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
       providers().reduce((sum, provider) => sum + provider.tokens.total, 0),
     ),
   );
-  const color = createMemo(() =>
-    statsSeriesColors([
-      ...providers().map((provider) => provider.provider),
-      ...(props.detail?.days ?? []).flatMap((day) => day.providers.map((entry) => entry.provider)),
-    ]),
-  );
   const roleRows = createMemo<StatsShareRow[]>(() =>
     roles().map((role, index) => ({
       key: role.role,
@@ -122,7 +116,7 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
   const modelRows = createMemo<StatsShareRow[]>(() =>
     models().map((model, index) => ({
       key: statsModelId(model.provider, model.model),
-      accent: color()(model.provider),
+      accent: providerSeriesColor(model.provider),
       mark: statsModelId(model.provider, model.model),
       name: model.label || model.model || t("stats.models.unknown"),
       cells: [format.number(model.turns)],
@@ -134,7 +128,7 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
   const providerRows = createMemo<StatsShareRow[]>(() =>
     providers().map((provider, index) => ({
       key: provider.provider,
-      accent: color()(provider.provider),
+      accent: providerSeriesColor(provider.provider),
       mark: provider.provider,
       name: statsProviderName(provider.provider, local()),
       cells: [format.number(provider.turns)],
@@ -247,7 +241,7 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
               title={t("stats.agent.daily")}
               days={detail().days}
               range={detail().range}
-              color={color()}
+              color={providerSeriesColor}
             />
 
             <section class="stats-card" aria-label={t("stats.agent.roles.title")}>

@@ -16,6 +16,7 @@ import type { AgentProfile } from "../../data";
 import { RollingPrice } from "../../rolling-price";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { providerSeriesColor } from "../usage/provider-series-color";
 import { UsageProviderMark } from "../usage/UsageProviderMark";
 import { usageProviderName } from "../usage/usage-format";
 import { StatsMemoryCard } from "./StatsMemoryCard";
@@ -41,7 +42,6 @@ import {
   statsProviderOrder,
   statsProviderRows,
   statsProviderShown,
-  statsSeriesColors,
   statsShareParts,
   statsShares,
   statsSharesOf,
@@ -827,16 +827,10 @@ export function StatsDashboard(props: StatsDashboardProps) {
       providerTotal(),
     ),
   );
-  const color = createMemo(() =>
-    statsSeriesColors([
-      ...providers().map((provider) => provider.provider),
-      ...summary().days.flatMap((day) => day.providers.map((entry) => entry.provider)),
-    ]),
-  );
   const providerRows = createMemo<StatsShareRow[]>(() =>
     providers().map((provider, index) => ({
       key: provider.provider,
-      accent: color()(provider.provider),
+      accent: providerSeriesColor(provider.provider),
       mark: provider.provider,
       name: statsProviderName(provider.provider, t("stats.providers.local")),
       cells: [
@@ -852,7 +846,7 @@ export function StatsDashboard(props: StatsDashboardProps) {
   const modelRows = createMemo<StatsShareRow[]>(() =>
     models().map((model, index) => ({
       key: statsModelId(model.provider, model.model),
-      accent: color()(model.provider),
+      accent: providerSeriesColor(model.provider),
       mark: statsModelId(model.provider, model.model),
       name: model.label || model.model || t("stats.models.unknown"),
       cells: [format.number(model.runs)],
@@ -957,7 +951,7 @@ export function StatsDashboard(props: StatsDashboardProps) {
         })}
         days={summary().days}
         range={summary().range}
-        color={color()}
+        color={providerSeriesColor}
       />
 
       <StatsTabbedCard

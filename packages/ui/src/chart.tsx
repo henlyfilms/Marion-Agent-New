@@ -10,10 +10,14 @@ export { Bar, BarChart, BarStack, CartesianGrid, XAxis, YAxis } from "solid-rech
 export function ChartContainer(props: {
   children: ComponentProps<typeof ResponsiveContainer>["children"];
   label: string;
+  mounted?: boolean | undefined;
+  pending?: boolean | undefined;
 }) {
   return (
-    <section class="ui-chart" aria-label={props.label}>
-      <ResponsiveContainer initialDimension={{ width: 640, height: 300 }}>{props.children}</ResponsiveContainer>
+    <section class="ui-chart" aria-label={props.label} data-pending={props.pending ? "" : undefined}>
+      <Show when={props.mounted ?? true}>
+        <ResponsiveContainer initialDimension={{ width: 640, height: 300 }}>{props.children}</ResponsiveContainer>
+      </Show>
     </section>
   );
 }

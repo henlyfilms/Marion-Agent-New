@@ -3,8 +3,10 @@ import type { AppTextKey } from "@marion/i18n";
 import { Button, ChartNoAxesColumnIncreasing, SlidingTabs } from "@marion/ui";
 import { createMemo, createStore, For, Show } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
+import { createMountSteps } from "../../content-motion";
 import { ContentFlow } from "../../content-stage";
 import { useText } from "../../text";
+import { providerSeriesColor } from "./provider-series-color";
 import { UsageChart } from "./UsageChart";
 import { UsageProviderMark } from "./UsageProviderMark";
 import {
@@ -18,7 +20,6 @@ import {
   usageNumber,
   usageProviderName,
   usageProviders,
-  usageSeriesColors,
 } from "./usage-format";
 
 type UsageTotalField =
@@ -93,6 +94,8 @@ function BreakdownCells(props: { row: AnalyticsTotals; cost: boolean; share: (am
     </>
   );
 }
+const MOUNT_STEPS = { totals: 1, breakdown: 2, chart: 3 } as const;
+
 export function AgentUsageReport(props: {
   result: HostAnalytics;
   metric: UsageMetric;
@@ -103,6 +106,7 @@ export function AgentUsageReport(props: {
   const text = useText();
   const { t, format } = text;
   const [state, setState] = createStore({ breakdown: "agent" });
+  const mounted = createMountSteps(MOUNT_STEPS.breakdown);
   const totals = () => props.result.totals;
   const cost = () => props.metric === "cost";
   const providers = createMemo(() =>
@@ -119,12 +123,6 @@ export function AgentUsageReport(props: {
     [...props.result.agents].sort((a, b) =>
       cost() ? (b.estimatedCostUsd ?? -1) - (a.estimatedCostUsd ?? -1) : analyticsTokens(b) - analyticsTokens(a),
     ),
-  );
-  const seriesColor = createMemo(() =>
-    usageSeriesColors([
-      ...props.result.models.map((model) => model.provider),
-      ...props.result.providerDaily.map((cell) => cell.provider),
-    ]),
   );
   const bucket = createMemo(() => usageBucket(props.result.daily.length));
   const share = (amount: number | null) => {
@@ -187,7 +185,7 @@ export function AgentUsageReport(props: {
                         <span>
                           <span
                             class="agent-usage-series-dot"
-                            style={{ background: seriesColor()(provider.provider) }}
+                            style={{ background: providerSeriesColor(provider.provider) }}
                             aria-hidden="true"
                           />
                           <UsageProviderMark provider={provider.provider} />
@@ -225,200 +223,207 @@ export function AgentUsageReport(props: {
                 metric={props.metric}
                 bucket={bucket()}
                 label={t(TREND_TITLES[props.metric][bucket()])}
-                seriesColor={seriesColor()}
+                seriesColor={providerSeriesColor}
+                mountStep={MOUNT_STEPS.chart}
               />
             </section>
           </div>
         </Show>
-        <section aria-label={t("usage.totals.title")}>
-          <h3>{t("usage.totals.title")}</h3>
-          <dl class="agent-usage-totals">
-            <div>
-              <dt>{t("usage.totals.tokens")}</dt>
-              <dd>
-                <Amount value={analyticsTokens(totals())} />
-              </dd>
+        <Show when={mounted(MOUNT_STEPS.totals)}>
+          <section aria-label={t("usage.totals.title")}>
+            <h3>{t("usage.totals.title")}</h3>
+            <dl class="agent-usage-totals">
+              <div>
+                <dt>{t("usage.totals.tokens")}</dt>
+                <dd>
+                  <Amount value={analyticsTokens(totals())} />
+                </dd>
+              </div>
+              <For each={TOTAL_ROWS}>
+                {(item) => (
+                  <div>
+                    <dt>{t(item.label)}</dt>
+                    <dd>
+                      <Amount value={totals()[item.field]} />
+                    </dd>
+                  </div>
+                )}
+              </For>
+            </dl>
+          </section>
+        </Show>
+        <Show when={mounted(MOUNT_STEPS.breakdown)}>
+          <SlidingTabs.Root
+            value={state.breakdown === "skill" && !props.result.skills ? "agent" : state.breakdown}
+            onChange={(value) =>
+              setState((draft) => {
+                draft.breakdown = value;
+              })
+            }
+          >
+            <div ref={breakdownHeader} class="agent-usage-section-header agent-usage-breakdown-header">
+              <h3>{t("usage.breakdown.title")}</h3>
+              <SlidingTabs.List aria-label={t("usage.breakdown.label")}>
+                <SlidingTabs.Trigger value="model">{t("usage.breakdown.model")}</SlidingTabs.Trigger>
+                <SlidingTabs.Trigger value="agent">{t("usage.breakdown.agent")}</SlidingTabs.Trigger>
+                <SlidingTabs.Trigger value="day">{t("usage.breakdown.day")}</SlidingTabs.Trigger>
+                <Show when={props.result.skills}>
+                  <SlidingTabs.Trigger value="skill">{t("usage.breakdown.skill")}</SlidingTabs.Trigger>
+                </Show>
+              </SlidingTabs.List>
             </div>
-            <For each={TOTAL_ROWS}>
-              {(item) => (
-                <div>
-                  <dt>{t(item.label)}</dt>
-                  <dd>
-                    <Amount value={totals()[item.field]} />
-                  </dd>
-                </div>
-              )}
-            </For>
-          </dl>
-        </section>
-        <SlidingTabs.Root
-          value={state.breakdown === "skill" && !props.result.skills ? "agent" : state.breakdown}
-          onChange={(value) =>
-            setState((draft) => {
-              draft.breakdown = value;
-            })
-          }
-        >
-          <div ref={breakdownHeader} class="agent-usage-section-header agent-usage-breakdown-header">
-            <h3>{t("usage.breakdown.title")}</h3>
-            <SlidingTabs.List aria-label={t("usage.breakdown.label")}>
-              <SlidingTabs.Trigger value="model">{t("usage.breakdown.model")}</SlidingTabs.Trigger>
-              <SlidingTabs.Trigger value="agent">{t("usage.breakdown.agent")}</SlidingTabs.Trigger>
-              <SlidingTabs.Trigger value="day">{t("usage.breakdown.day")}</SlidingTabs.Trigger>
-              <Show when={props.result.skills}>
-                <SlidingTabs.Trigger value="skill">{t("usage.breakdown.skill")}</SlidingTabs.Trigger>
-              </Show>
-            </SlidingTabs.List>
-          </div>
-          <SlidingTabs.ContentSlot class="agent-usage-breakdown">
-            <SlidingTabs.Content value="model">
-              <ScrollEdges axis="x" viewClass="agent-usage-table" label={t("usage.breakdown.byModel")}>
-                <table ref={modelTable} tabindex={-1}>
-                  <caption class="sr-only">{t("usage.breakdown.byModel")}</caption>
-                  <thead>
-                    <BreakdownColumns label={t("usage.breakdown.model")} />
-                  </thead>
-                  <tbody>
-                    <For each={models()}>
-                      {(model) => (
-                        <tr>
-                          <th scope="row">
-                            <span class="agent-usage-model-name">
-                              <UsageProviderMark provider={model.provider} />
-                              <span title={model.model || undefined}>
-                                {model.model
-                                  ? (props.modelName?.(model.provider, model.model) ?? modelLabelOrId(model.model))
-                                  : t("usage.unknownModel")}
-                                <span class="sr-only">{usageProviderName(model.provider)}</span>
+            <SlidingTabs.ContentSlot class="agent-usage-breakdown">
+              <SlidingTabs.Content value="model">
+                <ScrollEdges axis="x" viewClass="agent-usage-table" label={t("usage.breakdown.byModel")}>
+                  <table ref={modelTable} tabindex={-1}>
+                    <caption class="sr-only">{t("usage.breakdown.byModel")}</caption>
+                    <thead>
+                      <BreakdownColumns label={t("usage.breakdown.model")} />
+                    </thead>
+                    <tbody>
+                      <For each={models()}>
+                        {(model) => (
+                          <tr>
+                            <th scope="row">
+                              <span class="agent-usage-model-name">
+                                <UsageProviderMark provider={model.provider} />
+                                <span title={model.model || undefined}>
+                                  {model.model
+                                    ? (props.modelName?.(model.provider, model.model) ?? modelLabelOrId(model.model))
+                                    : t("usage.unknownModel")}
+                                  <span class="sr-only">{usageProviderName(model.provider)}</span>
+                                </span>
                               </span>
-                            </span>
-                          </th>
-                          <BreakdownCells row={model} cost={cost()} share={share} />
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </ScrollEdges>
-            </SlidingTabs.Content>
-            <SlidingTabs.Content value="agent">
-              <ScrollEdges axis="x" viewClass="agent-usage-table" label={t("usage.breakdown.byAgent")}>
-                <table>
-                  <caption class="sr-only">{t("usage.breakdown.byAgent")}</caption>
-                  <thead>
-                    <BreakdownColumns label={t("usage.breakdown.agent")} />
-                  </thead>
-                  <tbody>
-                    <For each={agents()}>
-                      {(agent) => (
-                        <tr>
-                          <th scope="row">
-                            <span class="agent-usage-model-name">
-                              <UsageProviderMark provider={props.agentLabel(agent.agentId).provider} />
-                              <span>{props.agentLabel(agent.agentId).name}</span>
-                            </span>
-                          </th>
-                          <BreakdownCells row={agent} cost={cost()} share={share} />
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </ScrollEdges>
-            </SlidingTabs.Content>
-            <SlidingTabs.Content value="day">
-              <ScrollEdges axis="x" viewClass="agent-usage-table" label={t("usage.breakdown.byDay")}>
-                <table ref={dailyTable} tabindex={-1}>
-                  <caption class="sr-only">{t("usage.breakdown.byDay")}</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">{t("usage.column.date")}</th>
-                      <th scope="col">{t("usage.column.costUsd")}</th>
-                      <th scope="col">{t("usage.column.tokens")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={[...props.result.daily].reverse()}>
-                      {(day) => (
-                        <tr>
-                          <th scope="row">{day.date}</th>
-                          <td>{usageExactCost(day.estimatedCostUsd, text)}</td>
-                          <td>{usageNumber(analyticsTokens(day), text)}</td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </ScrollEdges>
-            </SlidingTabs.Content>
-            <Show when={props.result.skills}>
-              {(skills) => (
-                <SlidingTabs.Content value="skill">
-                  <ScrollEdges axis="x" viewClass="agent-usage-table" label={t("usage.breakdown.bySkill")}>
-                    <table>
-                      <caption class="sr-only">{t("usage.breakdown.bySkill")}</caption>
-                      <thead>
-                        <tr>
-                          <th scope="col">{t("usage.breakdown.skill")}</th>
-                          <th scope="col">{t("usage.column.loads")}</th>
-                          <th scope="col">{t("usage.column.cost")}</th>
-                          <th scope="col">{t("usage.column.share")}</th>
-                          <th scope="col">{t("usage.column.tokens")}</th>
-                          <th scope="col">{t("usage.column.agents")}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <For
-                          each={skills()}
-                          fallback={
-                            <tr>
-                              <td colspan={6} class="agent-usage-table-empty">
-                                {t("usage.breakdown.skillEmpty")}
-                              </td>
-                            </tr>
-                          }
-                        >
-                          {(skill) => (
-                            <tr>
-                              <th scope="row">{skill.skill}</th>
-                              <td>{format.number(skill.loads)}</td>
-                              <td>
-                                <Amount value={skill.estimatedCostUsd} cost />
-                              </td>
-                              <td>
-                                {format.percent(skill.share, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                              </td>
-                              <td>
-                                <Amount value={skill.tokens} />
-                              </td>
-                              <td>{format.number(skill.agents)}</td>
-                            </tr>
-                          )}
-                        </For>
-                      </tbody>
-                    </table>
-                  </ScrollEdges>
-                </SlidingTabs.Content>
-              )}
-            </Show>
-          </SlidingTabs.ContentSlot>
-        </SlidingTabs.Root>
+                            </th>
+                            <BreakdownCells row={model} cost={cost()} share={share} />
+                          </tr>
+                        )}
+                      </For>
+                    </tbody>
+                  </table>
+                </ScrollEdges>
+              </SlidingTabs.Content>
+              <SlidingTabs.Content value="agent">
+                <ScrollEdges axis="x" viewClass="agent-usage-table" label={t("usage.breakdown.byAgent")}>
+                  <table>
+                    <caption class="sr-only">{t("usage.breakdown.byAgent")}</caption>
+                    <thead>
+                      <BreakdownColumns label={t("usage.breakdown.agent")} />
+                    </thead>
+                    <tbody>
+                      <For each={agents()}>
+                        {(agent) => (
+                          <tr>
+                            <th scope="row">
+                              <span class="agent-usage-model-name">
+                                <UsageProviderMark provider={props.agentLabel(agent.agentId).provider} />
+                                <span>{props.agentLabel(agent.agentId).name}</span>
+                              </span>
+                            </th>
+                            <BreakdownCells row={agent} cost={cost()} share={share} />
+                          </tr>
+                        )}
+                      </For>
+                    </tbody>
+                  </table>
+                </ScrollEdges>
+              </SlidingTabs.Content>
+              <SlidingTabs.Content value="day">
+                <ScrollEdges axis="x" viewClass="agent-usage-table" label={t("usage.breakdown.byDay")}>
+                  <table ref={dailyTable} tabindex={-1}>
+                    <caption class="sr-only">{t("usage.breakdown.byDay")}</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">{t("usage.column.date")}</th>
+                        <th scope="col">{t("usage.column.costUsd")}</th>
+                        <th scope="col">{t("usage.column.tokens")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <For each={[...props.result.daily].reverse()}>
+                        {(day) => (
+                          <tr>
+                            <th scope="row">{day.date}</th>
+                            <td>{usageExactCost(day.estimatedCostUsd, text)}</td>
+                            <td>{usageNumber(analyticsTokens(day), text)}</td>
+                          </tr>
+                        )}
+                      </For>
+                    </tbody>
+                  </table>
+                </ScrollEdges>
+              </SlidingTabs.Content>
+              <Show when={props.result.skills}>
+                {(skills) => (
+                  <SlidingTabs.Content value="skill">
+                    <ScrollEdges axis="x" viewClass="agent-usage-table" label={t("usage.breakdown.bySkill")}>
+                      <table>
+                        <caption class="sr-only">{t("usage.breakdown.bySkill")}</caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">{t("usage.breakdown.skill")}</th>
+                            <th scope="col">{t("usage.column.loads")}</th>
+                            <th scope="col">{t("usage.column.cost")}</th>
+                            <th scope="col">{t("usage.column.share")}</th>
+                            <th scope="col">{t("usage.column.tokens")}</th>
+                            <th scope="col">{t("usage.column.agents")}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <For
+                            each={skills()}
+                            fallback={
+                              <tr>
+                                <td colspan={6} class="agent-usage-table-empty">
+                                  {t("usage.breakdown.skillEmpty")}
+                                </td>
+                              </tr>
+                            }
+                          >
+                            {(skill) => (
+                              <tr>
+                                <th scope="row">{skill.skill}</th>
+                                <td>{format.number(skill.loads)}</td>
+                                <td>
+                                  <Amount value={skill.estimatedCostUsd} cost />
+                                </td>
+                                <td>
+                                  {format.percent(skill.share, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                                </td>
+                                <td>
+                                  <Amount value={skill.tokens} />
+                                </td>
+                                <td>{format.number(skill.agents)}</td>
+                              </tr>
+                            )}
+                          </For>
+                        </tbody>
+                      </table>
+                    </ScrollEdges>
+                  </SlidingTabs.Content>
+                )}
+              </Show>
+            </SlidingTabs.ContentSlot>
+          </SlidingTabs.Root>
+        </Show>
       </Show>
-      <footer class="agent-usage-footer">
-        <p>
-          {t("usage.footer", {
-            started: format.date(new Date(props.result.collectionStartedAt)),
-            updated: props.result.updatedAt
-              ? format.date(new Date(props.result.updatedAt), UPDATED_AT_FORMAT)
-              : t("usage.updatedNever"),
-          })}
-        </p>
-        <details>
-          <summary>{t("usage.about.title")}</summary>
-          <p>{t("usage.about.body")}</p>
-          <p>{t("usage.about.tokens")}</p>
-        </details>
-      </footer>
+      <Show when={mounted(MOUNT_STEPS.breakdown)}>
+        <footer class="agent-usage-footer">
+          <p>
+            {t("usage.footer", {
+              started: format.date(new Date(props.result.collectionStartedAt)),
+              updated: props.result.updatedAt
+                ? format.date(new Date(props.result.updatedAt), UPDATED_AT_FORMAT)
+                : t("usage.updatedNever"),
+            })}
+          </p>
+          <details>
+            <summary>{t("usage.about.title")}</summary>
+            <p>{t("usage.about.body")}</p>
+            <p>{t("usage.about.tokens")}</p>
+          </details>
+        </footer>
+      </Show>
     </ContentFlow>
   );
 }

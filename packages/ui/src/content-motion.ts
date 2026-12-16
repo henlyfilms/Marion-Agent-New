@@ -1,4 +1,4 @@
-import { createEffect, onCleanup, onSettled, untrack } from "solid-js";
+import { createEffect, createSignal, onCleanup, onSettled, untrack } from "solid-js";
 import { computedShift } from "./spring-motion";
 import { prefersReducedMotion } from "./utils";
 
@@ -128,4 +128,19 @@ export function createContentFlow(container: Stage): void {
       children.disconnect();
     };
   });
+}
+
+export function createMountSteps(last: number): (step: number) => boolean {
+  const [current, setCurrent] = createSignal(0);
+  onSettled(() => {
+    let step = 0;
+    let frame = requestAnimationFrame(advance);
+    function advance() {
+      step += 1;
+      setCurrent(step);
+      if (step < last) frame = requestAnimationFrame(advance);
+    }
+    return () => cancelAnimationFrame(frame);
+  });
+  return (step) => current() >= step;
 }

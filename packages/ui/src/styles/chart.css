@@ -4,6 +4,9 @@
   min-width: 0;
   font-size: var(--marion-text-sm);
 }
+.ui-chart[data-pending] {
+  opacity: 0;
+}
 .ui-chart-empty {
   display: grid;
   place-items: center;

@@ -12,7 +12,8 @@ import {
   XAxis,
   YAxis,
 } from "@marion/ui/chart";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createMountSteps } from "../../content-motion";
 import { useText } from "../../text";
 import { UsageProviderMark } from "./UsageProviderMark";
 import {
@@ -56,6 +57,7 @@ export function UsageChart(props: {
   bucket: UsageBucket;
   label: string;
   seriesColor: (provider: string) => string;
+  mountStep: number;
 }) {
   const text = useText();
   const { t, format } = text;
@@ -97,6 +99,10 @@ export function UsageChart(props: {
         : undefined,
     };
   });
+  const firstStep = untrack(() => props.mountStep);
+  const lastStep = firstStep + untrack(() => chart().series.length) + 1;
+  const mounted = createMountSteps(lastStep);
+  const mountedSeries = () => chart().series.filter((_, index) => mounted(Math.min(firstStep + index + 2, lastStep)));
   return (
     <Show
       when={!chart().empty}
@@ -108,6 +114,8 @@ export function UsageChart(props: {
     >
       <ChartContainer
         label={props.metric === "cost" ? t("usage.chart.costDescription") : t("usage.chart.tokensDescription")}
+        mounted={mounted(firstStep)}
+        pending={!mounted(lastStep)}
       >
         <BarChart
           data={chart().rows}
@@ -143,20 +151,22 @@ export function UsageChart(props: {
             stroke="var(--marion-text-muted)"
             tickFormatter={chart().formatAxis}
           />
-          <ChartTooltip
-            cursor={activeFilled() ? CURSOR : false}
-            content={(contentProps: TooltipContentProps) => (
-              <ChartTooltipContent
-                {...contentProps}
-                formatValue={chart().formatValue}
-                formatLabel={chart().formatLabel}
-                series={chart().seriesInfo}
-                total={chart().named}
-              />
-            )}
-          />
+          <Show when={mounted(firstStep + 1)}>
+            <ChartTooltip
+              cursor={activeFilled() ? CURSOR : false}
+              content={(contentProps: TooltipContentProps) => (
+                <ChartTooltipContent
+                  {...contentProps}
+                  formatValue={chart().formatValue}
+                  formatLabel={chart().formatLabel}
+                  series={chart().seriesInfo}
+                  total={chart().named}
+                />
+              )}
+            />
+          </Show>
           <BarStack stackId="usage" radius={BAR_RADIUS}>
-            <For each={chart().series}>
+            <For each={mountedSeries()}>
               {(provider) => (
                 <Bar dataKey={provider} fill={chart().fill(provider)} maxBarSize={28} isAnimationActive={false} />
               )}
