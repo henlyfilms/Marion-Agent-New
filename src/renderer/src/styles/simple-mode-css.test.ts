@@ -32,6 +32,12 @@ describe("Simple mode stylesheet", () => {
     expect(rule(".simple-collapse-fade")).toContain("var(--marion-duration-label-fade)");
   });
 
+  it("lays a page over the whole chat area, so the covered chat keeps its place", () => {
+    const page = rule(".simple-main-content > .simple-page-view");
+    expect(page).toContain("position: absolute");
+    expect(page).toContain("inset: 0");
+  });
+
   it("floats one Tasks, Sessions and Code switch over the agent list", () => {
     const nav = rule(".simple-sidebar-nav-row");
     expect(nav).toContain("position: absolute");

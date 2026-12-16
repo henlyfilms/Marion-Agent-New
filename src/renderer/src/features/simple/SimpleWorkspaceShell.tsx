@@ -146,6 +146,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
             </div>
           </div>
 
+          <div class="simple-window-strip" aria-hidden="true" />
           <Show when={fullPageOpen()}>
             <div class="conversation-panel window-page simple-page-view">{props.page}</div>
           </Show>

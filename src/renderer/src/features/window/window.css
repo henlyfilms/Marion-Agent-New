@@ -573,6 +573,10 @@
     -webkit-app-region: drag;
   }
 
+  .app-window > .app-frame-edge .library-path-head {
+    -webkit-app-region: drag;
+  }
+
   .app-window > .app-frame-edge .page-header > * {
     flex-wrap: nowrap;
     gap: var(--marion-space-2);
@@ -819,6 +823,7 @@
 
   .app-window > .app-frame-edge > .window-page .skills-marketplace-topbar {
     min-height: 0;
+    margin-inline-start: max(var(--left-panel-width), var(--top-row-tabs-start));
     padding: 0;
     border-bottom: 0;
     -webkit-app-region: drag;

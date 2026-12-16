@@ -16,3 +16,6 @@
   over the open list and the list stayed open.
 - When you close What's New and other windows, the focus goes back to the button that opened them.
 - The arrow of a label points at its button also near the edge of the window.
+- You can move the window by the top of every page, for example Tasks, Sessions, Usage, Stats and Library.
+- Marketplace: the Back and Forward buttons work again with the mouse.
+- Simple mode: a long role no longer hides the name of an agent in a narrow window.
