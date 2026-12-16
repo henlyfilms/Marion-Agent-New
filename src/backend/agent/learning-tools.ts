@@ -54,7 +54,7 @@ const proposeLearningSchema = z.strictObject({
 export const PROPOSE_LEARNING_TOOL_DEFINITION = {
   name: PROPOSE_LEARNING_TOOL,
   description:
-    "Save a memory or a lesson through Learning. It is checked and saved at once, and the owner can undo it in Settings > Learning. Use it when you learned something lasting from a correction, a result that worked, or a repeated failure. A lesson about which model or provider suits a task is allowed, but it never changes a setting. Rules about security controls, credentials, destructive actions, approvals, payments or settings are refused.",
+    "Save a memory or a lesson through Learning. It is checked, then saved at once. The owner can undo it. Use it when you learned something lasting from a correction, a result that worked, or a repeated failure. A lesson about which model or provider suits a task is allowed, but it never changes a setting. Rules about security controls, credentials, destructive actions, approvals, payments or settings are refused.",
   shape: proposeLearningSchema.shape,
 };
 
