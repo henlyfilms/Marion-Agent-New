@@ -10,7 +10,7 @@ import { isElectron } from "./env";
 import { startAppServices } from "./appInit";
 import { AppRoot } from "./AppRoot";
 import { whenLocaleReady } from "./i18n/runtime";
-import { chunkLoadState } from "./lib/chunkReloadGuard";
+import { chunkLoadState, preloadChunk } from "./lib/chunkReloadGuard";
 import { installMarionAgentHostBridge } from "./lib/marionAgentHostBridge";
 import { installResizeGuard } from "./lib/resizeGuard";
 import { warmRouteChunks } from "./lib/warmRouteChunks";
@@ -63,7 +63,9 @@ export const startup = Promise.all([
         )}
       </React.StrictMode>,
     );
-    warmRouteChunks(router);
+    warmRouteChunks(router, [
+      () => preloadChunk(() => import("./components/ThreadTerminalDrawer")),
+    ]);
   })
   .catch((error: unknown) => {
     if (chunkLoadState.reloadScheduled) return;

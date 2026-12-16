@@ -18,8 +18,13 @@ function loadChunk(router: ChunkRouter, route: AnyRoute): Promise<unknown> | und
   }
 }
 
-export function warmRouteChunks(router: ChunkRouter): void {
-  if (typeof window === "undefined" || !router.routesById || !router.loadRouteChunk) return;
+export function warmRouteChunks(
+  router: ChunkRouter,
+  warmFirst: ReadonlyArray<() => void> = [],
+): void {
+  if (typeof window === "undefined") return;
+  for (const warm of warmFirst) idle(warm);
+  if (!router.routesById || !router.loadRouteChunk) return;
   const routes: AnyRoute[] = Object.values(router.routesById);
   let index = 0;
   const next = () => {
