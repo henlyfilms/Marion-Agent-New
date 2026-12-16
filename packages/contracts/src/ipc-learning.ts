@@ -98,10 +98,25 @@ export interface LearningSettings {
   agentsOff: string[];
 }
 
+export const LEARNING_LIVING_FILES = ["SOUL.md", "MEMORY.md", "USER.md"] as const;
+export type LearningLivingFile = (typeof LEARNING_LIVING_FILES)[number];
+
+export const LEARNING_INSTRUCTION_SPLIT_LIMIT = 500;
+
+export interface LearningInstructionSplit {
+  agentId: string;
+  splitAt: string;
+  files: LearningLivingFile[];
+  restoredAt: string | null;
+  keptEdited: LearningLivingFile[];
+  editedCopy: string | null;
+}
+
 export interface LearningOverview {
   settings: LearningSettings;
   pending: LearningProposal[];
   history: LearningRevision[];
+  instructionSplits: LearningInstructionSplit[];
   regressions: LearningRegression[];
   pendingCount: number;
 }
@@ -118,7 +133,7 @@ export interface DecideLearningInput {
   text?: string;
 }
 
-export type UndoLearningInput = { revisionId: string } | { batchId: string };
+export type UndoLearningInput = { revisionId: string } | { batchId: string } | { instructionSplitAgentId: string };
 
 export interface LearnFromChatInput {
   agentId: string;

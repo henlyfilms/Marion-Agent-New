@@ -154,7 +154,9 @@ export function SettingsNotificationsTab(props: SettingsNotificationsTabProps) {
           </Item>
         </ItemGroup>
       </SettingsSection>
-      <UrgentAlertsSection />
+      <Show when={document.documentElement.dataset.marionPhone === undefined}>
+        <UrgentAlertsSection />
+      </Show>
     </>
   );
 }

@@ -101,6 +101,12 @@
   animation: none;
 }
 
+.ui-dialog-overlay.message-preview-backdrop[data-closed],
+.ui-dialog-content.message-preview-dialog[data-closed] {
+  opacity: 0;
+  animation: none;
+}
+
 .message-preview-dialog {
   width: min(1100px, 100%);
   height: calc(100dvh - var(--marion-space-6) * 2);

@@ -388,6 +388,7 @@ const ended = (status: string | undefined) =>
   status === "completed" || status === "failed" || status === "interrupted" || status === "cancelled";
 
 async function createAgent(name: string) {
+  const before = reviews().length;
   const agent = await runCauseEffect(
     service.createAgent({
       name,
@@ -399,6 +400,11 @@ async function createAgent(name: string) {
   );
   await waitFor(`${name}'s first turn`, () =>
     service.listQueue(agent.id).deliveries.every((delivery) => ended(delivery.status)),
+  );
+  await waitFor(`the review of ${name}'s first turn`, () =>
+    reviews()
+      .slice(before)
+      .some((prompt) => prompt.includes('"text":"Hello."')),
   );
   return agent;
 }
@@ -417,9 +423,13 @@ async function send(agentId: string, text: string, expected = "completed") {
 }
 
 async function sendAndReview(agentId: string, text: string) {
+  const start = JSON.stringify(text.slice(0, 40)).slice(1, -1);
   const before = await send(agentId, text);
-  await waitFor(`the review after "${text.slice(0, 40)}"`, () => reviews().length > before);
-  return reviews()[before] ?? "";
+  return await waitFor(`the review after "${text.slice(0, 40)}"`, () =>
+    reviews()
+      .slice(before)
+      .find((prompt) => prompt.includes(start)),
+  );
 }
 
 function learningDb() {

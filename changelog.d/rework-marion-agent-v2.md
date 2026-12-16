@@ -137,6 +137,23 @@
 - A bot without a plan also shows the command that runs now.
 - On the phone, the Builder card title uses two lines, with its badges on the line below.
 - Mac notifications now also come when the main window is closed.
+- Undo of a learned change no longer overwrites your later edit. It tells you that the entry changed.
+- A mission now counts each turn in its budget, also a turn that ended while the mission was blocked or
+  paused.
+- When a teammate's Builder fails, your bot now also gets the text that the teammate wrote in that turn.
+- A mission card keeps your typed answer when it cannot be sent.
+- Settings search now finds the settings on the General page of a server. Alert settings that cannot load
+  show the error and a "Try again" button.
+- The message preview closes with one smooth motion. Before, it flashed at the end.
+- When a provider stops during a compaction, the bot waits before it tries again.
+- The split of a bot's AGENTS.md into SOUL.md, USER.md and MEMORY.md no longer hides text from the bot. A
+  part that is too long stays in AGENTS.md. Learning > History shows each split, and Undo puts the file
+  back and keeps your later edits.
+- After a long break, the phone loads all data again and changes to a new app version by itself. It waits
+  until you stop typing.
+- The phone can no longer see the pairing link or code, or change where urgent alerts go. Do that on the Mac.
+- Two cards with the same title on the phone no longer share one draft.
+- A message no longer stays on "running" when the end of its turn has an internal error.
 - When the phone loses the connection, it catches up without a reload. Your draft and half-filled cards stay.
 - On the phone, small buttons are easier to tap and long agent names in Waiting for replies no longer overlap.
 - The iPhone pairing page opens the number pad, tells you where to find the code on the Mac, accepts a pasted link, and has a Pair again button after a wrong code.

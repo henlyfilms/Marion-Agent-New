@@ -270,6 +270,13 @@ async function phonePass(
     await sendInChat(page, "CARD:ask");
     await page.getByText("Ship the release tonight?").last().waitFor({ timeout: 20_000 });
     await page.getByText("Ship the release tonight?").last().scrollIntoViewIfNeeded();
+    const pending = page.locator("[data-card-id] .question-prompt-bubble").last();
+    await pending.waitFor({ timeout: 20_000 });
+    const cardId = await pending.evaluate(
+      (card) => card.closest("[data-card-id]")?.getAttribute("data-card-id") ?? null,
+    );
+    assert.ok(cardId?.startsWith("prompt:chief:"), "The open question card has no stable prompt id.");
+    return { cardId };
   });
   await page.getByRole("radio", { name: /Yes/u }).last().check({ force: true });
   await page
@@ -377,11 +384,52 @@ async function phonePass(
       .waitFor();
     const modal = await page.locator(".simple-settings-modal").boundingBox();
     assert.ok(modal && modal.width >= width - 2, "The settings sheet does not fill the phone width.");
+    const refused = await page.evaluate(async () => {
+      const outcomes: string[] = [];
+      const calls = [
+        () => window.marion.phoneAccess.getStatus(),
+        () => window.marion.phoneAccess.resetPairing(),
+        () => window.marion.phoneAccess.getAlertSettings(),
+      ];
+      for (const call of calls) {
+        try {
+          await call();
+          outcomes.push("allowed");
+        } catch (error) {
+          outcomes.push(error instanceof Error ? error.message : String(error));
+        }
+      }
+      return outcomes;
+    });
+    assert.ok(
+      refused.every((outcome) => outcome.includes("PhoneChannelUnavailable")),
+      `The phone can read pairing secrets or alert destinations: ${refused.join(" | ")}`,
+    );
+    return { refused };
   });
   await page
     .getByRole("button", { name: t("common.done") })
     .click()
     .catch(() => undefined);
+  await flow(phone, "refresh-in-place", async () => {
+    const before = await page.evaluate(() => {
+      document.documentElement.dataset.refreshMarker = "kept";
+      const count = document.getElementById("root")?.childElementCount ?? 0;
+      window.dispatchEvent(new Event("marion-phone:refresh-data"));
+      return count;
+    });
+    assert.ok(before > 0, "The app was not shown before the refresh.");
+    await page.waitForTimeout(1_000);
+    await page.waitForFunction((count) => document.getElementById("root")?.childElementCount === count, before, {
+      timeout: 20_000,
+    });
+    await page.getByText("Chief").first().waitFor({ timeout: 20_000 });
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.refreshMarker),
+      "kept",
+      "The refresh reloaded the page.",
+    );
+  });
   report.flows.push({
     name: "page-errors",
     width,

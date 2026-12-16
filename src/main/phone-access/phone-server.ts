@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
-import { PHONE_UNPAIR_PATH } from "@marion/contracts/ipc";
+import { PHONE_BUILD_HEADER, PHONE_BUILD_META, PHONE_UNPAIR_PATH } from "@marion/contracts/ipc";
 import {
   decodePhoneClientMessage,
   encodePhoneEvent,
@@ -189,8 +189,13 @@ function isSecureRequest(request: IncomingMessage): boolean {
   return request.headers["x-forwarded-proto"] === "https" || request.headers["tailscale-user-login"] !== undefined;
 }
 
-function injectPhoneShell(indexHtml: string): string {
+function phoneBuildId(indexHtml: Buffer): string {
+  return createHash("sha256").update(indexHtml).digest("base64url").slice(0, 16);
+}
+
+function injectPhoneShell(indexHtml: string, build: string): string {
   const head = [
+    `<meta name="${PHONE_BUILD_META}" content="${build}" />`,
     '<meta name="apple-mobile-web-app-capable" content="yes" />',
     '<meta name="mobile-web-app-capable" content="yes" />',
     '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />',
@@ -576,7 +581,7 @@ export class PhoneServer {
   async #workerRoute(response: ServerResponse): Promise<void> {
     if (this.#workerVersion === null) {
       const index = await readFile(resolve(this.#options.rendererDirectory, "index.html"));
-      this.#workerVersion = createHash("sha256").update(index).digest("base64url").slice(0, 16);
+      this.#workerVersion = phoneBuildId(index);
     }
     response.writeHead(200, {
       "Content-Type": CONTENT_TYPES[".js"],
@@ -692,8 +697,10 @@ export class PhoneServer {
       headers["Content-Security-Policy"] = APP_CONTENT_SECURITY_POLICY;
       headers["Referrer-Policy"] = "no-referrer";
     }
+    const build = isIndex ? phoneBuildId(bytes) : null;
+    if (build !== null) headers[PHONE_BUILD_HEADER] = build;
     response.writeHead(200, headers);
-    response.end(isIndex ? injectPhoneShell(bytes.toString("utf8")) : bytes);
+    response.end(build !== null ? injectPhoneShell(bytes.toString("utf8"), build) : bytes);
   }
 }
 

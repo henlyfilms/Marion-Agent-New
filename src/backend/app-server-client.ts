@@ -6,7 +6,7 @@ import { type DynamicRecord, isNumber, isString } from "@marion/contracts/runtim
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Fiber, Result, Schema } from "effect";
-import { CodexReporterGuard, sandboxedTurnParams } from "./agent/codex-reporter-guard";
+import { CODEX_AGENT_PARAM, CodexReporterGuard, sandboxedTurnParams } from "./agent/codex-reporter-guard";
 import { isTurnContextBlock } from "./agent/developer-instructions";
 import { imageProblemWarning, prepareImageFile } from "./agent/image-fit";
 import type { ImageFitter } from "./agent/image-reader";
@@ -1068,6 +1068,7 @@ function withoutTurnContextParams(params: unknown): DynamicRecord {
     sectionTeammates: _section,
     savedLogins: _logins,
     turnStyleReminder: _style,
+    [CODEX_AGENT_PARAM]: _agent,
     ...rest
   } = params;
   return rest;

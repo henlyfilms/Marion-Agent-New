@@ -8,7 +8,8 @@ const CARD_SELECTOR = ".question-prompt-bubble, .ui-block-card, .approval-card";
 const FIELD_SELECTOR =
   "textarea, input:not([type]), input[type='text'], input[type='email'], input[type='url'], input[type='number'], input[type='tel'], input[type='search']";
 const ANSWERED_SELECTOR = ".ui-block-outcome, .question-prompt-summary";
-const TITLE_SELECTOR = ".question-prompt-title, .ui-block-title, h2, h3, header, strong";
+const CARD_ID_ATTRIBUTE = "data-card-id";
+const CARD_ID_LIMIT = 300;
 
 interface SavedField {
   value: string;
@@ -52,17 +53,19 @@ function isField(target: EventTarget | null): target is Field {
   );
 }
 
-function cardTitle(card: Element): string {
-  return (card.querySelector(TITLE_SELECTOR)?.textContent ?? "").replace(/\s+/gu, " ").trim().slice(0, 160);
+function cardId(card: Element): string | null {
+  const id = card.closest(`[${CARD_ID_ATTRIBUTE}]`)?.getAttribute(CARD_ID_ATTRIBUTE)?.trim() ?? "";
+  return id.length > 0 && id.length <= CARD_ID_LIMIT ? id : null;
 }
 
 function fieldKey(field: Field): string | null {
   const card = field.closest(CARD_SELECTOR);
   if (!card || field.type === "password" || field.autocomplete.includes("password")) return null;
-  const title = cardTitle(card);
+  const id = cardId(card);
+  if (id === null) return null;
   const fields = [...card.querySelectorAll<Field>(FIELD_SELECTOR)];
   const name = field.name || field.getAttribute("aria-label") || field.placeholder || "";
-  return `${title}\u0000${name}\u0000${fields.indexOf(field)}`;
+  return `${id}\u0000${name}\u0000${fields.indexOf(field)}`;
 }
 
 function setNativeValue(field: Field, value: string): void {
@@ -71,7 +74,11 @@ function setNativeValue(field: Field, value: string): void {
   field.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-export function installCardDrafts(): void {
+export interface CardDrafts {
+  saveNow: () => void;
+}
+
+export function installCardDrafts(): CardDrafts {
   let saved = readSaved();
   let timer = 0;
   const pending = new Map<string, string>();
@@ -100,12 +107,16 @@ export function installCardDrafts(): void {
     true,
   );
 
+  const saveNow = () => {
+    if (timer === 0) return;
+    window.clearTimeout(timer);
+    flush();
+  };
+
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && timer !== 0) {
-      window.clearTimeout(timer);
-      flush();
-    }
+    if (document.visibilityState === "hidden") saveNow();
   });
+  window.addEventListener("pagehide", saveNow);
 
   const restore = (root: Element) => {
     const fields = root.matches(FIELD_SELECTOR) ? [root] : [...root.querySelectorAll(FIELD_SELECTOR)];
@@ -120,8 +131,9 @@ export function installCardDrafts(): void {
   const forgetAnswered = (node: Element) => {
     const answered = node.matches(ANSWERED_SELECTOR) ? node : node.querySelector(ANSWERED_SELECTOR);
     const card = answered?.closest(CARD_SELECTOR);
-    if (!card) return;
-    const prefix = `${cardTitle(card)}\u0000`;
+    const id = card ? cardId(card) : null;
+    if (id === null) return;
+    const prefix = `${id}\u0000`;
     saved = readSaved();
     let changed = false;
     for (const key of Object.keys(saved)) {
@@ -148,4 +160,5 @@ export function installCardDrafts(): void {
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", restoreAll, { once: true });
   else restoreAll();
+  return { saveNow };
 }

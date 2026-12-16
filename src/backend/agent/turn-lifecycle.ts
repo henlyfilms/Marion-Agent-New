@@ -474,6 +474,7 @@ export class TurnLifecycle {
   readonly #endedTurns = new Set<string>();
   readonly #channelResultNotes = new Map<string, Set<string>>();
   readonly #completingTurns = new Set<string>();
+  readonly #completions = new Map<string, Deferred.Deferred<void>>();
   readonly #lastEventAt = new Map<string, number>();
   readonly #codexChildren = new Map<string, CodexSubagentParent>();
   readonly #codexChildTurns = new Map<string, { turnId: string; client: AgentClient }>();
@@ -653,6 +654,8 @@ export class TurnLifecycle {
     this.fileHistory.clear();
     this.#failedTurns.clear();
     this.#turnAssociations.clear();
+    for (const completion of this.#completions.values()) Deferred.doneUnsafe(completion, Effect.void);
+    this.#completions.clear();
     this.#turnErrors.clear();
     this.#turnCauses.clear();
     this.#turnRetries.clear();
@@ -767,6 +770,18 @@ export class TurnLifecycle {
 
   isCompleting(turnId: string): boolean {
     return this.#completingTurns.has(turnId);
+  }
+
+  awaitCompletion(turnId: string): Effect.Effect<void> {
+    const completion = this.#completions.get(turnId);
+    return completion ? Deferred.await(completion) : Effect.void;
+  }
+
+  #endCompletion(turnId: string): void {
+    this.#completingTurns.delete(turnId);
+    const completion = this.#completions.get(turnId);
+    this.#completions.delete(turnId);
+    if (completion) Deferred.doneUnsafe(completion, Effect.void);
   }
 
   #taskForThread(agentId: string, externalThreadId: string): string | null {
@@ -1659,7 +1674,13 @@ export class TurnLifecycle {
         const noAnswer =
           reported === "completed" &&
           turn?.handledCommand !== true &&
-          this.#holdNoAnswer(agentId, threadId, turnId, source);
+          (yield* turnStep(() => this.#holdNoAnswer(agentId, threadId, turnId, source)).pipe(
+            Effect.catchCause((cause) =>
+              reportOriginalFailure(cause, (failure) =>
+                this.#hooks.emitError("turn_completion_failed", failure, agentId),
+              ).pipe(Effect.as(false)),
+            ),
+          ));
         const status =
           ((reported === "failed" && this.#quietEmptyAnswers.has(turnId)) ||
             (reported === "interrupted" && this.#quietStops.has(turnId))) &&
@@ -2348,6 +2369,7 @@ export class TurnLifecycle {
       this.#modelLoads.end(turnId);
       this.#markEnded(turnId);
       this.#completingTurns.add(turnId);
+      if (!this.#completions.has(turnId)) this.#completions.set(turnId, Deferred.makeUnsafe<void>());
       const toolOutcomes = this.#traces.toolOutcomes(turnId);
       const trace = this.#traces.take(turnId, new Date().toISOString());
       const noUpdateSteps = this.#noUpdateSteps.get(turnId);
@@ -2861,6 +2883,7 @@ export class TurnLifecycle {
                 turnId,
                 delivery.delivery.messageId,
                 builderRuns,
+                resultText,
               );
               continue;
             }
@@ -3055,7 +3078,7 @@ export class TurnLifecycle {
         Effect.ensuring(
           Effect.andThen(
             Effect.sync(() => {
-              this.#completingTurns.delete(turnId);
+              this.#endCompletion(turnId);
               this.#quietChannelTurns.delete(turnId);
             }),
             () => this.#hooks.closeRoutineSession(threadId, this.#archivableRoutineSessions.delete(threadId)),
@@ -3470,6 +3493,7 @@ export class TurnLifecycle {
     turnId: string,
     requestId: string,
     runs: readonly ConversationWorkRun[],
+    resultText: string | undefined,
   ) {
     const holds = this.#builderHolds;
     if (!holds) return;
@@ -3479,6 +3503,7 @@ export class TurnLifecycle {
         agentId,
         requestId,
         ended.status === "stopped" ? "builder-stopped" : "builder-failed",
+        resultText,
       );
       return;
     }
@@ -3536,7 +3561,7 @@ export class TurnLifecycle {
       for (const answer of outcome.answered) {
         if (answer.kind !== "answer") continue;
         if (newRuns.length > 0) {
-          yield* this.#holdForBuilders(agentId, threadId, turnId, answer.hold.requestId, newRuns);
+          yield* this.#holdForBuilders(agentId, threadId, turnId, answer.hold.requestId, newRuns, answer.text);
           continue;
         }
         const requesterId = this.#mailbox.requestSenderAgentId(answer.hold.requestId);
@@ -3613,7 +3638,12 @@ export class TurnLifecycle {
     yield* this.#settleBuilderReports(agentId, null, turnId, deliveries, null, []);
   });
 
-  #answerHeldRequest(agentId: string, requestId: string, reason: BuilderHoldFailure): Effect.Effect<void> {
+  #answerHeldRequest(
+    agentId: string,
+    requestId: string,
+    reason: BuilderHoldFailure,
+    teammateText?: string,
+  ): Effect.Effect<void> {
     return this.#mailbox
       .answerHeldRequest(
         agentId,
@@ -3621,6 +3651,7 @@ export class TurnLifecycle {
         reason,
         (taskId) => this.#hooks.taskOpen(taskId),
         (id) => this.#store.has(id),
+        teammateText,
       )
       .pipe(
         Effect.match({

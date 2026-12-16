@@ -12,6 +12,12 @@ export const PHONE_ENABLE_ALERTS_EVENT = "marion-phone:enable-alerts";
 
 export const PHONE_ALERTS_CHANGED_EVENT = "marion-phone:alerts-changed";
 
+export const PHONE_REFRESH_DATA_EVENT = "marion-phone:refresh-data";
+
+export const PHONE_BUILD_HEADER = "X-Marion-Build";
+
+export const PHONE_BUILD_META = "marion-build";
+
 export interface PhoneShortCode {
   code: string;
   expiresAt: number;

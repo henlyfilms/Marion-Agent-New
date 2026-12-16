@@ -32,37 +32,39 @@ export function ConversationQuestionPrompt(props: {
         const presentResolution = () =>
           view.onPromptResolutionPresented?.(entry.prompt.agentId, entry.prompt.turnId, entry.prompt.requestId);
         return (
-          <Loading>
-            <Show
-              when={pendingPromptBlock()}
-              fallback={
-                <QuestionPromptBubble
-                  questions={entry.prompt.questions}
-                  elementRef={(element) => props.elementRef?.(element)}
-                  registerComposerAnswer={props.registerComposerAnswer}
-                  sendShortcut={deviceSendShortcut(view.platform)}
-                  onSubmit={answer}
-                  onResolutionPresented={presentResolution}
-                  onOpenLink={(url) => void openExternalMessageUrl(url)}
-                />
-              }
-            >
-              {(block) => (
-                <UiBlockPrompt
-                  block={block()}
-                  agents={view.agents}
-                  agentId={entry.prompt.agentId}
-                  onSelectAgent={view.onSelectAgent}
-                  onOpenLink={(url) => void openExternalMessageUrl(url)}
-                  elementRef={(element) => props.elementRef?.(element)}
-                  onAnswer={answer}
-                  canEditPreview={true}
-                  onUnsentPreviewChange={keepUnsentPromptAnswer}
-                  onAnswered={presentResolution}
-                />
-              )}
-            </Show>
-          </Loading>
+          <div data-card-id={`prompt:${entry.prompt.agentId}:${entry.key}`} style={{ display: "contents" }}>
+            <Loading>
+              <Show
+                when={pendingPromptBlock()}
+                fallback={
+                  <QuestionPromptBubble
+                    questions={entry.prompt.questions}
+                    elementRef={(element) => props.elementRef?.(element)}
+                    registerComposerAnswer={props.registerComposerAnswer}
+                    sendShortcut={deviceSendShortcut(view.platform)}
+                    onSubmit={answer}
+                    onResolutionPresented={presentResolution}
+                    onOpenLink={(url) => void openExternalMessageUrl(url)}
+                  />
+                }
+              >
+                {(block) => (
+                  <UiBlockPrompt
+                    block={block()}
+                    agents={view.agents}
+                    agentId={entry.prompt.agentId}
+                    onSelectAgent={view.onSelectAgent}
+                    onOpenLink={(url) => void openExternalMessageUrl(url)}
+                    elementRef={(element) => props.elementRef?.(element)}
+                    onAnswer={answer}
+                    canEditPreview={true}
+                    onUnsentPreviewChange={keepUnsentPromptAnswer}
+                    onAnswered={presentResolution}
+                  />
+                )}
+              </Show>
+            </Loading>
+          </div>
         );
       }}
     </Show>

@@ -45,8 +45,8 @@ async function buildBridge(directory: string): Promise<void> {
 
 const PAGE = `<!doctype html><html><head><meta name="viewport" content="width=device-width" /></head><body>
 <textarea id="composer" aria-label="Message"></textarea>
-<div class="question-prompt-bubble"><h2 class="question-prompt-title">Which plan should run tonight?</h2>
-<input id="answer" type="text" aria-label="Your answer" /></div>
+<div data-card-id="prompt:agent-scout:turn-1"><div class="question-prompt-bubble"><h2 class="question-prompt-title">Which plan should run tonight?</h2>
+<input id="answer" type="text" aria-label="Your answer" /></div></div>
 <script type="module" src="/app.js"></script></body></html>`;
 
 const APP = `const loads = Number(sessionStorage.getItem("loads") ?? "0") + 1;
@@ -54,6 +54,10 @@ sessionStorage.setItem("loads", String(loads));
 document.body.dataset.loads = String(loads);
 document.body.dataset.marker = String(Math.random());
 const seen = [];
+window.addEventListener("marion-phone:refresh-data", () => {
+  seen.push("refresh-data");
+  document.body.dataset.events = JSON.stringify(seen);
+});
 window.marion.agent.onScopedEvent((scoped) => {
   seen.push("event:" + String(scoped.event.agentId).slice(1));
   document.body.dataset.events = JSON.stringify(seen);
@@ -156,6 +160,11 @@ try {
   assert.equal(await page.evaluate(() => document.body.dataset.loads), "1");
   assert.equal(await page.inputValue("#composer"), "Draft that must not be lost");
   assert.equal(await page.inputValue("#answer"), "Plan B, after 2 AM");
+  await page.waitForTimeout(3_000);
+  assert.ok(!(await events(page)).includes("refresh-data"), "No refresh while the cursor is in a card field.");
+  await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : null));
+  await waitEvent(page, "refresh-data");
+  assert.equal(await page.evaluate(() => document.body.dataset.loads), "1");
   check("After a Mac app restart the page refreshes its data in place; the draft and the card stay", {
     resyncAgents: resyncCalls[0],
   });
@@ -169,6 +178,24 @@ try {
   await page.waitForFunction(() => document.querySelector<HTMLInputElement>("#answer")?.value !== "");
   assert.equal(await page.inputValue("#answer"), "Plan B, after 2 AM");
   check("The half-filled card comes back after a full page reload (iOS killed the app)");
+
+  await page.click("#composer");
+  await page.keyboard.type(" and more");
+  await server.stop();
+  await page.waitForFunction(() => document.documentElement.dataset.marionPhoneConnection === "offline");
+  await writeFile(join(root, "index.html"), PAGE.replace("</body>", "<!-- build two --></body>"));
+  server = newServer(root, resyncCalls);
+  await server.start(port);
+  await waitOnline(page);
+  await page.keyboard.type(" still typing");
+  await page.waitForTimeout(3_000);
+  assert.equal(await page.evaluate(() => document.body.dataset.loads), "2", "No reload while the owner types.");
+  await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : null));
+  await page.waitForFunction(() => document.body.dataset.loads === "3", null, { timeout: 20_000 });
+  await waitOnline(page);
+  await page.waitForFunction(() => document.querySelector<HTMLInputElement>("#answer")?.value !== "");
+  assert.equal(await page.inputValue("#answer"), "Plan B, after 2 AM");
+  check("A new app build on the Mac reloads the page once typing stops, and the card draft stays");
 
   mkdirSync(OUT, { recursive: true });
   await page.screenshot({ path: join(OUT, "reconnect-390x844.png") });

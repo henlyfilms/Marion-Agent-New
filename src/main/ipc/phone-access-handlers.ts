@@ -11,7 +11,9 @@ import {
 import { isOneOf } from "@marion/contracts/runtime-values";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { PhoneAccess } from "../phone-access/phone-access";
-import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
+import type { PhoneAlerts } from "../phone-access/phone-alerts";
+import { phoneSafeStatus } from "../phone-access/phone-status";
+import { eventHandler, eventPayloadHandler, handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import { isObject, requireString } from "./validation";
 
 const URL_LIMIT = 2048;
@@ -99,21 +101,48 @@ function parseUnsubscribe(value: unknown): PhonePushUnsubscribeInput {
   return { endpoint: requireString(record.endpoint, "push endpoint", URL_LIMIT) };
 }
 
-export function phoneAccessIpcHandlers(phoneAccess: PhoneAccess): Pick<IpcGroupHandlers, "phoneAccess"> {
+type Method<Owner, Name extends keyof Owner> = Owner[Name] extends (...args: infer Args) => infer Result
+  ? (...args: Args) => Result
+  : never;
+
+export interface PhoneAccessIpc {
+  readonly status: Method<PhoneAccess, "status">;
+  readonly setEnabled: Method<PhoneAccess, "setEnabled">;
+  readonly linkTailscale: Method<PhoneAccess, "linkTailscale">;
+  readonly resetPairing: Method<PhoneAccess, "resetPairing">;
+  readonly pushSubscribe: Method<PhoneAccess, "pushSubscribe">;
+  readonly pushUnsubscribe: Method<PhoneAccess, "pushUnsubscribe">;
+  readonly alerts: {
+    readonly settings: Method<PhoneAlerts, "settings">;
+    readonly setSettings: Method<PhoneAlerts, "setSettings">;
+    readonly sendTest: Method<PhoneAlerts, "sendTest">;
+    readonly publicKey: Method<PhoneAlerts, "publicKey">;
+  };
+}
+
+export function phoneAccessIpcHandlers(phoneAccess: PhoneAccessIpc): Pick<IpcGroupHandlers, "phoneAccess"> {
   const alerts = phoneAccess.alerts;
   return {
     phoneAccess: {
-      getStatus: handler(() => runCauseEffect(phoneAccess.status())),
-      setEnabled: payloadHandler(parseSetPhoneAccess, (input) => runCauseEffect(phoneAccess.setEnabled(input.enabled))),
-      linkTailscale: handler(() => runCauseEffect(phoneAccess.linkTailscale())),
-      resetPairing: handler(() => runCauseEffect(phoneAccess.resetPairing())),
-      getAlertSettings: handler(() => alerts.settings()),
-      setAlertSettings: payloadHandler(parseAlertSettings, (input) => runCauseEffect(alerts.setSettings(input))),
-      sendTestAlert: payloadHandler(parseTestAlert, (input) => runCauseEffect(alerts.sendTest(input.channel))),
+      getStatus: eventHandler(() => runCauseEffect(phoneAccess.status())),
+      setEnabled: eventPayloadHandler(parseSetPhoneAccess, (_event, input) =>
+        runCauseEffect(phoneAccess.setEnabled(input.enabled)),
+      ),
+      linkTailscale: eventHandler(() => runCauseEffect(phoneAccess.linkTailscale())),
+      resetPairing: eventHandler(() => runCauseEffect(phoneAccess.resetPairing())),
+      getAlertSettings: eventHandler(() => alerts.settings()),
+      setAlertSettings: eventPayloadHandler(parseAlertSettings, (_event, input) =>
+        runCauseEffect(alerts.setSettings(input)),
+      ),
+      sendTestAlert: eventPayloadHandler(parseTestAlert, (_event, input) =>
+        runCauseEffect(alerts.sendTest(input.channel)),
+      ),
       pushKey: handler(() => runCauseEffect(alerts.publicKey()).then((publicKey) => ({ publicKey }))),
-      pushSubscribe: payloadHandler(parseSubscription, (input) => runCauseEffect(phoneAccess.pushSubscribe(input))),
+      pushSubscribe: payloadHandler(parseSubscription, (input) =>
+        runCauseEffect(phoneAccess.pushSubscribe(input)).then(phoneSafeStatus),
+      ),
       pushUnsubscribe: payloadHandler(parseUnsubscribe, (input) =>
-        runCauseEffect(phoneAccess.pushUnsubscribe(input.endpoint)),
+        runCauseEffect(phoneAccess.pushUnsubscribe(input.endpoint)).then(phoneSafeStatus),
       ),
     },
   };

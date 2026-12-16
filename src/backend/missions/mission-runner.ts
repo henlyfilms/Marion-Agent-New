@@ -82,6 +82,16 @@ export interface MissionRunnerOptions {
   clock?: MissionClock | undefined;
 }
 
+function withDeliveryTurns(turnIds: readonly string[], delivery: MissionDeliveryState | null): string[] {
+  return [
+    ...new Set([
+      ...turnIds,
+      ...(delivery?.turnIds ?? []),
+      ...(delivery?.currentTurnId ? [delivery.currentTurnId] : []),
+    ]),
+  ];
+}
+
 export class MissionRunner {
   readonly #store: MissionStore;
   readonly #hooks: MissionRunnerHooks;
@@ -435,13 +445,7 @@ export class MissionRunner {
     delivery: MissionDeliveryState | null,
   ) {
     const now = this.#clock.now();
-    const turnIds = [
-      ...new Set([
-        ...stored.runtime.turnIds,
-        ...(delivery?.turnIds ?? []),
-        ...(delivery?.currentTurnId ? [delivery.currentTurnId] : []),
-      ]),
-    ];
+    const turnIds = withDeliveryTurns(stored.runtime.turnIds, delivery);
     const since = stored.runtime.usageSince ?? stored.mission.createdAt;
     const tokens = turnIds.reduce(
       (sum, turnId) => sum + this.#hooks.turnTokens(stored.mission.agentId, turnId, since),
@@ -575,10 +579,20 @@ export class MissionRunner {
     kind: MissionTurnKind,
   ) {
     this.#cancelTimer(stored.mission.id);
+    const { deliveryId, evaluatedDeliveryId } = stored.runtime;
+    const replaced =
+      deliveryId !== null && evaluatedDeliveryId !== deliveryId ? this.#hooks.delivery(deliveryId) : null;
+    const turnIds = withDeliveryTurns(stored.runtime.turnIds, replaced);
     const pending: StoredMission = {
-      mission: { ...stored.mission, nextTurnAt: null, updatedAt: this.#nowIso() },
+      mission: {
+        ...stored.mission,
+        turns: stored.mission.turns + (turnIds.length > stored.runtime.turnIds.length ? 1 : 0),
+        nextTurnAt: null,
+        updatedAt: this.#nowIso(),
+      },
       runtime: {
         ...stored.runtime,
+        turnIds,
         deliveryId: null,
         evaluatedDeliveryId: null,
         turnKind: kind,

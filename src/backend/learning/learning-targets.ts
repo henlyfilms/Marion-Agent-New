@@ -20,6 +20,7 @@ const logger = createMarionLogger("learning");
 interface LearningMemoryHost {
   agentIds(): readonly string[];
   list(agentId: string): readonly AgentMemory[];
+  inclusion(agentId: string, memoryId: string): MemoryPlacement["inclusion"];
   create(agentId: string, text: string, placement: MemoryPlacement): AgentMemory;
   update(agentId: string, memoryId: string, text: string, placement: MemoryPlacement): AgentMemory;
   delete(agentId: string, memoryId: string): void;
@@ -77,8 +78,21 @@ function placementOf(proposal: Pick<StoredProposal, "inclusion" | "site">): Memo
   };
 }
 
-function memoryRecord(memory: AgentMemory, agentId: string): DynamicRecord {
-  return { text: memory.text, agentId, ...(memory.site ? { site: memory.site } : {}) };
+function memoryRecord(memory: AgentMemory, agentId: string, inclusion: MemoryPlacement["inclusion"]): DynamicRecord {
+  return {
+    text: memory.text,
+    agentId,
+    ...(memory.site ? { site: memory.site } : {}),
+    ...(inclusion ? { inclusion } : {}),
+  };
+}
+
+function recordPlacement(record: DynamicRecord | null): MemoryPlacement {
+  const inclusion = record?.inclusion;
+  return {
+    site: record && isString(record.site) ? record.site : null,
+    ...(inclusion === "essential" || inclusion === "searchable" ? { inclusion } : {}),
+  };
 }
 
 function storedText(proposal: Pick<StoredProposal, "target" | "text">): string {
@@ -125,7 +139,12 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
   const agentMemoryAdd = (agentId: string, text: string, placement: MemoryPlacement): LearningEntityChange => {
     if (text.length > INPUT_LIMITS.agentMemoryText) throw refused("too-long");
     const memory = memories.create(agentId, text, placement);
-    return { entityKind: "agent-memory", entityId: memory.id, before: null, after: memoryRecord(memory, agentId) };
+    return {
+      entityKind: "agent-memory",
+      entityId: memory.id,
+      before: null,
+      after: memoryRecord(memory, agentId, memories.inclusion(agentId, memory.id)),
+    };
   };
   const agentMemoryUpdate = (
     agentId: string,
@@ -136,19 +155,21 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
     if (text.length > INPUT_LIMITS.agentMemoryText) throw refused("too-long");
     const current = memories.list(agentId).find((memory) => memory.id === memoryId);
     if (!current) throw refused("missing");
+    const before = memoryRecord(current, agentId, memories.inclusion(agentId, memoryId));
     const memory = memories.update(agentId, memoryId, text, placement);
     return {
       entityKind: "agent-memory",
       entityId: memoryId,
-      before: memoryRecord(current, agentId),
-      after: memoryRecord(memory, agentId),
+      before,
+      after: memoryRecord(memory, agentId, memories.inclusion(agentId, memoryId)),
     };
   };
   const agentMemoryDelete = (agentId: string, memoryId: string): LearningEntityChange => {
     const current = memories.list(agentId).find((memory) => memory.id === memoryId);
     if (!current) throw refused("missing");
+    const before = memoryRecord(current, agentId, memories.inclusion(agentId, memoryId));
     memories.delete(agentId, memoryId);
-    return { entityKind: "agent-memory", entityId: memoryId, before: memoryRecord(current, agentId), after: null };
+    return { entityKind: "agent-memory", entityId: memoryId, before, after: null };
   };
 
   const universalEdit = Effect.fn("LearningTargets.universal")(function* (change: UniversalMemoryChange) {
@@ -332,7 +353,9 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
     if (revision.entityKind === "universal-memory") {
       if (!universal) return Effect.fail(refused("missing"));
       const beforeText = textField(before);
-      const exists = universal.memories().some((memory) => memory.id === revision.entityId);
+      const current = universal.memories().find((memory) => memory.id === revision.entityId);
+      const exists = current !== undefined;
+      if (changedSince(textField(after), current?.text, beforeText)) return Effect.fail(refused("conflict"));
       if (beforeText === null)
         return exists ? universalEdit({ action: "delete", id: revision.entityId }).pipe(Effect.asVoid) : Effect.void;
       if (beforeText === textField(after) && exists) return Effect.void;
@@ -350,13 +373,19 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
         if (agentId === null) throw refused("missing");
         const beforeText = textField(before);
         const current = memories.list(agentId).find((memory) => memory.id === revision.entityId);
+        if (changedSince(textField(after), current?.text, beforeText)) throw refused("conflict");
         if (beforeText === null) {
           if (current) memories.delete(agentId, revision.entityId);
           return;
         }
-        const placement: MemoryPlacement = { site: before && isString(before.site) ? before.site : null };
+        const placement = recordPlacement(before);
         if (current) {
-          if (current.text !== beforeText || (current.site ?? null) !== placement.site)
+          const inclusion = memories.inclusion(agentId, revision.entityId);
+          if (
+            current.text !== beforeText ||
+            (current.site ?? null) !== placement.site ||
+            (placement.inclusion !== undefined && placement.inclusion !== inclusion)
+          )
             memories.update(agentId, revision.entityId, beforeText, placement);
           return;
         }
@@ -376,12 +405,28 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
         ? revision.before.agentId
         : null;
     if (agentId === null) return Effect.fail(refused("missing"));
-    if (before === null && after) return skills.remove(agentId, after.skillId).pipe(Effect.mapError(failed));
     if (before && after === null)
       return skills.reinstall(agentId, before.skillId, before.revision).pipe(Effect.mapError(failed));
-    if (before) return skills.revert(agentId, before).pipe(Effect.mapError(failed));
-    return Effect.void;
+    if (after === null) return Effect.void;
+    return Effect.gen(function* () {
+      const current = yield* skills.read(after.skillId).pipe(Effect.mapError(failed));
+      if (before && sameSkill(current, before)) return;
+      if (!sameSkill(current, after)) return yield* refused("conflict");
+      yield* (before ? skills.revert(agentId, before) : skills.remove(agentId, after.skillId)).pipe(
+        Effect.mapError(failed),
+      );
+    });
   }
+}
+
+function changedSince(after: string | null, current: string | undefined, before: string | null): boolean {
+  if (after === null) return current !== undefined;
+  if (current === undefined) return before !== null;
+  return current !== after && current !== before;
+}
+
+function sameSkill(left: LearnedSkillSnapshot, right: LearnedSkillSnapshot): boolean {
+  return left.description === right.description && left.instructions === right.instructions;
 }
 
 function asApplyFailure(cause: unknown): LearningApplyFailed {

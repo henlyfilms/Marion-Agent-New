@@ -139,7 +139,7 @@ interface NewerSlotRestart {
 
 const report: {
   firstRestart?: FirstRestart;
-  secondRestart?: SecondRestart;
+  thirdRestart?: SecondRestart;
   newerSlotRestart?: NewerSlotRestart;
   checks: { name: string; passed: boolean; detail?: string }[];
   passed: boolean;
@@ -397,23 +397,33 @@ try {
   );
   await close(service);
 
+  service = open();
+  await runCauseEffect(service.agents.initialize());
+  await waitFor("the second retry to start and hold", () => turns(ONCE_INSTRUCTION).length === 5, 60_000);
+  pass(
+    "A run that a second restart cuts off is retried one more time, with the note",
+    runs(service, orders.id, once.id).find((run) => run.id === secondRun.id)?.status === "running" &&
+      turns(ONCE_INSTRUCTION)[4]?.text.includes(RESTART_NOTE) === true,
+  );
+  await close(service);
+
   await rm(fakeHold);
   service = open();
   await runCauseEffect(service.agents.initialize());
   const ended = await waitFor(
-    "the retried run to end after a second restart",
+    "the retried run to end after a third restart",
     () => runs(service, orders.id, once.id).find((run) => run.id === secondRun.id && run.status !== "running"),
     60_000,
   );
   await waitFor("the agent queue to be idle", () => idle(service, orders.id), 30_000);
-  report.secondRestart = {
+  report.thirdRestart = {
     retriedStatus: retriedAgain.status,
     endedStatus: ended.status,
     delivery: deliveryStatus(service, ended.deliveryId),
     onceTurns: turns(ONCE_INSTRUCTION).length,
   };
-  pass("A run that a second restart cuts off ends as interrupted", ended.status === "interrupted", ended.status);
-  pass("A run is retried only one time", turns(ONCE_INSTRUCTION).length === 4, String(turns(ONCE_INSTRUCTION).length));
+  pass("A run that a third restart cuts off ends as interrupted", ended.status === "interrupted", ended.status);
+  pass("A run is retried at most twice", turns(ONCE_INSTRUCTION).length === 5, String(turns(ONCE_INSTRUCTION).length));
 
   await writeFile(fakeHold, "");
   makeDue(service, [once.id]);
@@ -425,7 +435,7 @@ try {
       ),
     90_000,
   );
-  await waitFor("the third routine turn to hold", () => turns(ONCE_INSTRUCTION).length === 5, 30_000);
+  await waitFor("the third routine turn to hold", () => turns(ONCE_INSTRUCTION).length === 6, 30_000);
   await close(service);
 
   await rm(fakeHold);
@@ -450,7 +460,7 @@ try {
     30_000,
   );
   await waitFor("the agent queue to be idle again", () => idle(service, orders.id), 30_000);
-  const newerTurn = turns(ONCE_INSTRUCTION)[5];
+  const newerTurn = turns(ONCE_INSTRUCTION)[6];
   report.newerSlotRestart = {
     cutRunStatus: cutEnded.status,
     newerRunStatus: newer.status,
@@ -460,7 +470,7 @@ try {
   pass("A cut-off run is not retried when a newer slot is due", cutEnded.status === "interrupted", cutEnded.status);
   pass(
     "Only the newer slot runs, one time and as a normal run",
-    turns(ONCE_INSTRUCTION).length === 6 && newerTurn?.text.includes(RESTART_NOTE) === false,
+    turns(ONCE_INSTRUCTION).length === 7 && newerTurn?.text.includes(RESTART_NOTE) === false,
     String(turns(ONCE_INSTRUCTION).length),
   );
   await runCauseEffect(service.agents.updateAgent({ agentId: mail.id, allowAutomation: true }));

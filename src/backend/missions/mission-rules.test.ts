@@ -1,0 +1,258 @@
+import type { AccountUsage, AccountUsageLimit, AccountUsageWindow, Mission } from "@marion/contracts/ipc";
+import { expect, it } from "vitest";
+import { missionStepAfterTurn, missionTimeUsed, nextPlanSpent, planWindowPercent } from "./mission-rules";
+
+const NOW = Date.parse("2026-06-01T12:00:00.000Z");
+const MINUTE = 60_000;
+
+function mission(overrides: Partial<Mission> = {}): Mission {
+  return {
+    id: "mission-1",
+    agentId: "agent-1",
+    objective: "Ship the release.",
+    criteria: [{ id: "criterion-1", text: "The tests pass.", evidence: null, closedAt: null }],
+    deadline: new Date(NOW + 3_600_000).toISOString(),
+    budget: { kind: "tokens", limit: 1000 },
+    state: "running",
+    proposedBy: "owner",
+    createdAt: "2026-06-01T10:00:00.000Z",
+    updatedAt: "2026-06-01T10:00:00.000Z",
+    startedAt: "2026-06-01T10:00:00.000Z",
+    endedAt: null,
+    spent: { tokens: 0, planPercent: 0 },
+    turns: 0,
+    turnsWithoutProgress: 0,
+    nextTurnAt: null,
+    ending: null,
+    blockedReason: null,
+    lastNote: null,
+    ...overrides,
+  };
+}
+
+function step(overrides: Partial<Mission>, turnKind: "continue" | "reason" | "report" | null, progressed: boolean) {
+  return missionStepAfterTurn({ mission: mission(overrides), turnKind, progressed, now: NOW });
+}
+
+it("continues at once after a turn that made progress and resets the counter", () => {
+  expect(step({ turnsWithoutProgress: 2 }, "continue", true)).toEqual({
+    step: { kind: "turn", turn: "continue", delayMs: 0 },
+    turnsWithoutProgress: 0,
+  });
+});
+
+it("waits longer after each turn without progress", () => {
+  expect(step({ turnsWithoutProgress: 0 }, "continue", false)).toEqual({
+    step: { kind: "turn", turn: "continue", delayMs: 2 * MINUTE },
+    turnsWithoutProgress: 1,
+  });
+  expect(step({ turnsWithoutProgress: 1 }, "continue", false)).toEqual({
+    step: { kind: "turn", turn: "continue", delayMs: 10 * MINUTE },
+    turnsWithoutProgress: 2,
+  });
+});
+
+it("asks the agent to reason at the third turn without progress", () => {
+  expect(step({ turnsWithoutProgress: 2 }, "continue", false)).toEqual({
+    step: { kind: "turn", turn: "reason", delayMs: 0 },
+    turnsWithoutProgress: 3,
+  });
+  expect(step({ turnsWithoutProgress: 7 }, "continue", false).step).toEqual({
+    kind: "turn",
+    turn: "reason",
+    delayMs: 0,
+  });
+});
+
+it("blocks the mission after a reason turn that ended the criteria loop", () => {
+  expect(step({ turnsWithoutProgress: 3 }, "reason", false)).toEqual({
+    step: { kind: "block" },
+    turnsWithoutProgress: 4,
+  });
+  expect(step({}, "reason", true)).toEqual({ step: { kind: "block" }, turnsWithoutProgress: 0 });
+});
+
+it("does nothing when the mission is not running", () => {
+  for (const state of ["paused", "blocked", "done", "stopped", "out-of-time", "out-of-budget"] as const)
+    expect(step({ state }, "continue", true).step).toEqual({ kind: "none" });
+  expect(step({ state: "paused", turnsWithoutProgress: 1 }, "continue", false)).toEqual({
+    step: { kind: "none" },
+    turnsWithoutProgress: 2,
+  });
+});
+
+it("ends with the stored ending after a report turn", () => {
+  expect(step({ ending: "out-of-time" }, "report", false).step).toEqual({ kind: "end", state: "out-of-time" });
+  expect(step({ ending: "out-of-budget" }, "report", true).step).toEqual({ kind: "end", state: "out-of-budget" });
+  expect(step({ ending: null }, "report", true).step).toEqual({ kind: "end", state: "done" });
+});
+
+it("ends as done when no criterion is open", () => {
+  const closed = [{ id: "c1", text: "Done.", evidence: "Seen.", closedAt: "2026-06-01T11:00:00.000Z" }];
+  expect(step({ criteria: closed }, "continue", true).step).toEqual({ kind: "end", state: "done" });
+  expect(step({ criteria: [] }, "continue", false).step).toEqual({ kind: "end", state: "done" });
+  expect(step({ criteria: closed, deadline: new Date(NOW - 1).toISOString() }, null, false).step).toEqual({
+    kind: "end",
+    state: "done",
+  });
+});
+
+it("asks for a report when the deadline is reached, at the exact millisecond", () => {
+  const report = { kind: "turn", turn: "report", delayMs: 0, ending: "out-of-time" };
+  expect(step({ deadline: new Date(NOW + 1).toISOString() }, "continue", true).step).toEqual({
+    kind: "turn",
+    turn: "continue",
+    delayMs: 0,
+  });
+  expect(step({ deadline: new Date(NOW).toISOString() }, "continue", true).step).toEqual(report);
+  expect(step({ deadline: new Date(NOW - 1).toISOString() }, "continue", true).step).toEqual(report);
+});
+
+it("asks for a report when the token budget is used, at the exact limit", () => {
+  const report = { kind: "turn", turn: "report", delayMs: 0, ending: "out-of-budget" };
+  expect(step({ spent: { tokens: 999, planPercent: 0 } }, "continue", true).step).toMatchObject({ turn: "continue" });
+  expect(step({ spent: { tokens: 1000, planPercent: 0 } }, "continue", true).step).toEqual(report);
+  expect(step({ spent: { tokens: 1001, planPercent: 0 } }, "continue", true).step).toEqual(report);
+});
+
+it("uses the plan percent for a plan budget and ignores the tokens", () => {
+  const budget: Mission["budget"] = { kind: "plan-percent", limit: 20 };
+  expect(step({ budget, spent: { tokens: 99_999, planPercent: 19.9 } }, "continue", true).step).toMatchObject({
+    turn: "continue",
+  });
+  expect(step({ budget, spent: { tokens: 0, planPercent: 20 } }, "continue", true).step).toMatchObject({
+    turn: "report",
+    ending: "out-of-budget",
+  });
+});
+
+it("prefers the time ending over the budget ending and both over a reason turn", () => {
+  const both = { deadline: new Date(NOW - 1).toISOString(), spent: { tokens: 5000, planPercent: 0 } };
+  expect(step(both, "continue", true).step).toMatchObject({ ending: "out-of-time" });
+  expect(step(both, "reason", false).step).toMatchObject({ turn: "report", ending: "out-of-time" });
+  expect(step({ spent: { tokens: 5000, planPercent: 0 } }, "reason", false).step).toMatchObject({
+    ending: "out-of-budget",
+  });
+});
+
+it("treats a report turn as the end even when the budget is used up", () => {
+  expect(step({ spent: { tokens: 5000, planPercent: 0 }, ending: "out-of-budget" }, "report", true).step).toEqual({
+    kind: "end",
+    state: "out-of-budget",
+  });
+});
+
+it("handles a turn without a kind like a normal turn", () => {
+  expect(step({}, null, true).step).toEqual({ kind: "turn", turn: "continue", delayMs: 0 });
+});
+
+it("reports the time as used from the deadline on", () => {
+  const deadline = new Date(NOW).toISOString();
+  expect(missionTimeUsed({ deadline }, NOW - 1)).toBe(false);
+  expect(missionTimeUsed({ deadline }, NOW)).toBe(true);
+  expect(missionTimeUsed({ deadline }, NOW + 1)).toBe(true);
+});
+
+it("adds the plan use of a new turn to the spent value", () => {
+  const spent = { tokens: 50, planPercent: 10 };
+  expect(nextPlanSpent(spent, 30, 34)).toEqual({ spent: { tokens: 50, planPercent: 14 }, baseline: 34 });
+  expect(nextPlanSpent(spent, 30, 30)).toEqual({ spent, baseline: 30 });
+});
+
+it("takes the first reading as the baseline and adds nothing", () => {
+  const spent = { tokens: 0, planPercent: 0 };
+  expect(nextPlanSpent(spent, null, 12)).toEqual({ spent, baseline: 12 });
+});
+
+it("keeps the old baseline when the plan cannot be read", () => {
+  const spent = { tokens: 1, planPercent: 2 };
+  expect(nextPlanSpent(spent, 40, null)).toEqual({ spent, baseline: 40 });
+  expect(nextPlanSpent(spent, null, null)).toEqual({ spent, baseline: null });
+});
+
+it("counts the new reading as use when the plan window was reset", () => {
+  expect(nextPlanSpent({ tokens: 0, planPercent: 5 }, 90, 3)).toEqual({
+    spent: { tokens: 0, planPercent: 8 },
+    baseline: 3,
+  });
+  expect(nextPlanSpent({ tokens: 0, planPercent: 5 }, 90, 0)).toEqual({
+    spent: { tokens: 0, planPercent: 5 },
+    baseline: 0,
+  });
+});
+
+function window(usedPercent: number, windowDurationMins: number | null): AccountUsageWindow {
+  return { usedPercent, windowDurationMins, resetsAt: null };
+}
+
+function limit(overrides: Partial<AccountUsageLimit>): AccountUsageLimit {
+  return { id: "claude", primary: null, secondary: null, ...overrides };
+}
+
+function usage(...limits: AccountUsageLimit[]): AccountUsage {
+  return { limits };
+}
+
+it("returns null without usage data or a matching provider", () => {
+  expect(planWindowPercent(null, "claude", undefined)).toBeNull();
+  expect(planWindowPercent(usage(), "claude", undefined)).toBeNull();
+  expect(planWindowPercent(usage(limit({ id: "codex", primary: window(5, 300) })), "claude", undefined)).toBeNull();
+  expect(planWindowPercent(usage(limit({})), "claude", undefined)).toBeNull();
+});
+
+it("reads the window with the longest duration", () => {
+  const read = usage(limit({ primary: window(80, 300), secondary: window(30, 10_080) }));
+  expect(planWindowPercent(read, "claude", undefined)).toBe(30);
+  const third = usage(limit({ primary: window(80, 300), secondary: window(30, 10_080), tertiary: window(55, 20_000) }));
+  expect(planWindowPercent(third, "claude", undefined)).toBe(55);
+});
+
+it("keeps the first window when two windows have the same duration and treats no duration as zero", () => {
+  expect(
+    planWindowPercent(usage(limit({ primary: window(10, 60), secondary: window(90, 60) })), "claude", undefined),
+  ).toBe(10);
+  expect(
+    planWindowPercent(usage(limit({ primary: window(10, null), secondary: window(90, 1) })), "claude", undefined),
+  ).toBe(90);
+  expect(
+    planWindowPercent(usage(limit({ primary: window(10, null), secondary: window(90, null) })), "claude", undefined),
+  ).toBe(10);
+});
+
+it("skips a window with a percent that is not a number", () => {
+  const read = usage(limit({ primary: window(Number.NaN, 10_000), secondary: window(40, 300) }));
+  expect(planWindowPercent(read, "claude", undefined)).toBe(40);
+  expect(
+    planWindowPercent(usage(limit({ primary: window(Number.POSITIVE_INFINITY, 300) })), "claude", undefined),
+  ).toBeNull();
+});
+
+it("ignores a limit that could not be read", () => {
+  const read = usage(limit({ readFailed: true, primary: window(99, 300) }), limit({ primary: window(12, 300) }));
+  expect(planWindowPercent(read, "claude", undefined)).toBe(12);
+  expect(
+    planWindowPercent(usage(limit({ readFailed: true, primary: window(99, 300) })), "claude", undefined),
+  ).toBeNull();
+});
+
+it("picks the limit of the named account and falls back to the limit without an account", () => {
+  const read = usage(
+    limit({ accountId: "work", primary: window(70, 300) }),
+    limit({ accountId: "home", primary: window(20, 300) }),
+    limit({ primary: window(5, 300) }),
+  );
+  expect(planWindowPercent(read, "claude", "home")).toBe(20);
+  expect(planWindowPercent(read, "claude", "work")).toBe(70);
+  expect(planWindowPercent(read, "claude", "unknown")).toBe(5);
+  expect(planWindowPercent(read, "claude", undefined)).toBe(5);
+});
+
+it("returns null when only other accounts have a limit", () => {
+  const read = usage(limit({ accountId: "work", primary: window(70, 300) }));
+  expect(planWindowPercent(read, "claude", undefined)).toBeNull();
+  expect(planWindowPercent(read, "claude", "home")).toBeNull();
+});
+
+it("returns a used percent of zero as a value, not as missing", () => {
+  expect(planWindowPercent(usage(limit({ primary: window(0, 300) })), "claude", undefined)).toBe(0);
+});

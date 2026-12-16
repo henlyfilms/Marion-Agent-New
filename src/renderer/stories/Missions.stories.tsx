@@ -173,7 +173,10 @@ function CardStory(props: { mission: Mission }) {
             state: action === "pause" ? "paused" : action === "stop" ? "stopped" : "running",
           }))
         }
-        onAnswer={() => setMission((current) => ({ ...current, state: "running", blockedReason: null }))}
+        onAnswer={() => {
+          setMission((current) => ({ ...current, state: "running", blockedReason: null }));
+          return Promise.resolve(true);
+        }}
         onOpen={() => undefined}
       />
     </Frame>
@@ -194,7 +197,7 @@ function PanelStory(props: { missions: Mission[]; editing?: MissionEditTarget | 
         onEdit={setEditing}
         onSave={() => setEditing(null)}
         onAction={() => undefined}
-        onAnswer={() => undefined}
+        onAnswer={() => Promise.resolve(true)}
         onDelete={() => undefined}
       />
     </Frame>

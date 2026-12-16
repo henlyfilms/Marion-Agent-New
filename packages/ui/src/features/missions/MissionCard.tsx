@@ -23,7 +23,7 @@ export interface MissionCardProps {
   busy?: boolean | undefined;
   error?: string | null | undefined;
   onAction?: ((action: MissionAction) => void) | undefined;
-  onAnswer?: ((answer: string) => void) | undefined;
+  onAnswer?: ((answer: string) => Promise<boolean>) | undefined;
   onOpen?: (() => void) | undefined;
   compact?: boolean | undefined;
   class?: string;
@@ -125,11 +125,10 @@ function BlockedAnswer(props: MissionCardProps) {
   const { t } = useText();
   const answerId = createUniqueId();
   const [answer, setAnswer] = createSignal("");
-  const send = () => {
+  const send = async () => {
     const text = answer().trim();
-    if (!text) return;
-    props.onAnswer?.(text);
-    setAnswer("");
+    if (!text || !props.onAnswer) return;
+    if (await props.onAnswer(text)) setAnswer("");
   };
   return (
     <>
@@ -148,7 +147,7 @@ function BlockedAnswer(props: MissionCardProps) {
       </Show>
       <div class="mission-actions mission-actions-blocked">
         <Show when={props.onAnswer}>
-          <Button type="button" size="sm" disabled={props.busy || answer().trim() === ""} onClick={send}>
+          <Button type="button" size="sm" disabled={props.busy || answer().trim() === ""} onClick={() => void send()}>
             {t("mission.blocked.send")}
           </Button>
         </Show>

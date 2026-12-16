@@ -2537,7 +2537,7 @@ export async function createApplicationServices({
     localPerson: () => person,
     changed: (status) => {
       for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.phoneAccess.changed, status);
+        sendToDesktopRenderer(window, IPC_ENDPOINTS.phoneAccess.changed, status);
     },
   });
   const phoneAccess = phone.access;

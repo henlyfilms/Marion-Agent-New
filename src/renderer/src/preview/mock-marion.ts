@@ -1593,6 +1593,16 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
             rolledBackAt: null,
           },
         ],
+        instructionSplits: [
+          {
+            agentId: "preview-agent",
+            splitAt: "2030-01-01T02:04:05.000Z",
+            files: ["SOUL.md", "MEMORY.md"],
+            restoredAt: null,
+            keptEdited: [],
+            editedCopy: null,
+          },
+        ],
         regressions: [
           {
             proposalId: "preview-learning-2",

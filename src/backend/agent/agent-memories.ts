@@ -182,6 +182,10 @@ export class AgentMemories {
     return memory;
   }
 
+  inclusion(agentId: string, memoryId: string): MemoryPlacement["inclusion"] {
+    return this.#memories.getSelection(agentId, memoryId)?.inclusion;
+  }
+
   #placeLearned(agentId: string, memory: AgentMemory, inclusion: "essential" | "searchable"): void {
     const selection = this.#memories.getSelection(agentId, memory.id);
     if (!selection || selection.userControlled || selection.inclusion === inclusion) return;

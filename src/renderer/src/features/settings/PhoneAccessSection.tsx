@@ -78,7 +78,10 @@ function MacPhoneAccess(props: { onError: (message: string | null) => void }) {
   function refresh(): void {
     void settingsPort()
       .phoneAccess.getStatus()
-      .then(show)
+      .then((status) => {
+        show(status);
+        props.onError(null);
+      })
       .catch((failure: unknown) =>
         props.onError(failure instanceof Error ? failure.message : i18n.t("error.connector.phoneAccessFailed")),
       );

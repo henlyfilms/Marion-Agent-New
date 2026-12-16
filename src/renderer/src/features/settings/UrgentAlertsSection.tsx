@@ -86,12 +86,19 @@ export function UrgentAlertsSection() {
     });
   }
 
-  onSettled(() => {
-    const phone = settingsPort().phoneAccess;
-    void phone
-      .getAlertSettings()
+  function fetchSettings(): void {
+    setForm((state) => {
+      state.error = null;
+    });
+    void settingsPort()
+      .phoneAccess.getAlertSettings()
       .then(load)
       .catch((failure: unknown) => failed(failure, "error.connector.phoneAlertSettingsFailed"));
+  }
+
+  onSettled(() => {
+    const phone = settingsPort().phoneAccess;
+    fetchSettings();
     const showDevices = (count: number) =>
       setForm((state) => {
         state.pushDevices = count;
@@ -172,7 +179,29 @@ export function UrgentAlertsSection() {
   );
 
   return (
-    <Show when={form.draft}>
+    <Show
+      when={form.draft}
+      fallback={
+        <Show when={form.error}>
+          {(message) => (
+            <SettingsSection title={i18n.t("settings.alerts.title")}>
+              <ItemGroup class="settings-modal-card">
+                <Item class="settings-modal-row">
+                  <ItemContent>
+                    <ItemDescription role="alert">{message()}</ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <Button variant="outline" size="sm" type="button" onClick={fetchSettings}>
+                      {i18n.t("common.tryAgain")}
+                    </Button>
+                  </ItemActions>
+                </Item>
+              </ItemGroup>
+            </SettingsSection>
+          )}
+        </Show>
+      }
+    >
       {(draft) => (
         <SettingsSection title={i18n.t("settings.alerts.title")}>
           <ItemGroup class="settings-modal-card">

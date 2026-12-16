@@ -111,6 +111,7 @@ export interface DrainHooks {
   pendingRuntimeWaits(agentId: string): boolean;
   settleStaleTaskTurns(agentId: string): void;
   turnEnded(turnId: string): boolean;
+  turnEndSettled(turnId: string): Effect.Effect<void>;
   earlyEndedDeliveries(agentId: string, turnId: string, deliveryIds: readonly string[]): Effect.Effect<void>;
   staleTurnSettlement(
     agentId: string,
@@ -1269,6 +1270,7 @@ export class DrainScheduler {
       if (this.#channels)
         yield* this.#channels.accepted(delivery.id, threadId, response.turn.id).pipe(toDeliveryStartFailed);
       if (this.#hooks.turnEnded(response.turn.id)) {
+        yield* this.#hooks.turnEndSettled(response.turn.id);
         const interrupted: string[] = [];
         for (const item of batch) {
           const current = this.#mailbox.getDelivery(item.delivery.id)?.delivery;

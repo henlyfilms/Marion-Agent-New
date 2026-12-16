@@ -27,6 +27,16 @@ type EventMessage = Extract<PhoneServerMessage, { t: "event" }>;
 
 export type PhoneConnectionState = "connecting" | "online" | "catching-up" | "offline";
 
+export interface PhoneResync {
+  restarted: boolean;
+}
+
+interface PendingResync {
+  epoch: string;
+  seq: number;
+  restarted: boolean;
+}
+
 const RECONNECT_DELAYS_MS = [300, 1_000, 2_000, 4_000, 8_000];
 const PAIRING_RESET_CODE = 4001;
 const PHONE_EVENT: PhoneIpcEvent = Object.freeze({ sender: null });
@@ -60,6 +70,7 @@ class PhoneTransport {
   readonly #listeners = new Map<string, Set<Listener>>();
   readonly #pending = new Map<number, PendingCall>();
   readonly #stateListeners = new Set<(state: PhoneConnectionState) => void>();
+  readonly #resyncListeners = new Set<(resync: PhoneResync) => void>();
   readonly #recentAgents: string[] = [];
   readonly #reports: string[] = [];
   #socket: WebSocket | null = null;
@@ -68,6 +79,7 @@ class PhoneTransport {
   #epoch: string | null = null;
   #lastSeq = 0;
   #held: EventMessage[] | null = null;
+  #pendingResync: PendingResync | null = null;
   #state: PhoneConnectionState = "connecting";
   #retrying = false;
 
@@ -75,9 +87,18 @@ class PhoneTransport {
     return this.#state;
   }
 
+  get busy(): boolean {
+    return this.#pending.size > 0;
+  }
+
   onState(listener: (state: PhoneConnectionState) => void): () => void {
     this.#stateListeners.add(listener);
     return () => this.#stateListeners.delete(listener);
+  }
+
+  onResync(listener: (resync: PhoneResync) => void): () => void {
+    this.#resyncListeners.add(listener);
+    return () => this.#resyncListeners.delete(listener);
   }
 
   call(channel: string, payload: PhoneValue): Promise<PhoneValue> {
@@ -227,7 +248,7 @@ class PhoneTransport {
       return;
     }
     if (message.t === "synced") {
-      this.#setState("online");
+      this.#synced();
       return;
     }
     const pending = this.#pending.get(message.id);
@@ -241,17 +262,46 @@ class PhoneTransport {
   }
 
   #resumed(epoch: string, seq: number, full: boolean): void {
+    if (full) {
+      this.#pendingResync = { epoch, seq: Math.max(seq, 0), restarted: this.#epoch !== null && this.#epoch !== epoch };
+      this.#setState("catching-up");
+      return;
+    }
+    this.#epoch = epoch;
+    if (this.#lastSeq === 0) this.#lastSeq = Math.max(seq, 0);
+    this.#releaseHeld();
+    this.#setState("online");
+  }
+
+  #synced(): void {
+    const resync = this.#pendingResync;
+    this.#pendingResync = null;
+    if (resync) {
+      this.#epoch = resync.epoch;
+      this.#lastSeq = resync.seq;
+      this.#releaseHeld();
+    }
+    this.#setState("online");
+    if (!resync) return;
+    for (const listener of this.#resyncListeners) {
+      try {
+        listener({ restarted: resync.restarted });
+      } catch (error) {
+        this.report("A refresh after the reconnect failed", error);
+      }
+    }
+  }
+
+  #releaseHeld(): void {
     const held = (this.#held ?? []).sort((left, right) => left.seq - right.seq);
     this.#held = null;
-    this.#epoch = epoch;
-    if (full || this.#lastSeq === 0) this.#lastSeq = Math.max(seq, 0);
     for (const message of held) this.#deliver(message);
-    this.#setState(full ? "catching-up" : "online");
   }
 
   #closed(code: number): void {
     this.#socket = null;
     this.#held = null;
+    this.#pendingResync = null;
     for (const [id, pending] of this.#pending) {
       if (!pending.sent) continue;
       this.#pending.delete(id);

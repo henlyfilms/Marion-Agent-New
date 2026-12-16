@@ -3,7 +3,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PHONE_UNPAIR_PATH } from "@marion/contracts/ipc";
+import { PHONE_BUILD_HEADER, PHONE_UNPAIR_PATH } from "@marion/contracts/ipc";
 import { decodePhoneServerMessage, encodePhoneMessage, PHONE_SOCKET_PATH } from "@marion/contracts/phone-wire";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
@@ -164,5 +164,20 @@ describe("phone server access", () => {
     expect(calls).toEqual(["test:echo"]);
     expect(message).toMatchObject({ t: "result", id: 7, ok: true, value: { channel: "test:echo" } });
     expect(message?.t === "result" && message.value).toMatchObject({ payload: new Uint8Array([1, 2, 3]) });
+  });
+
+  it("names the app build in the page and in the header so a phone can see a new version", async () => {
+    const page = await fetch(`${base}/`, paired);
+    const build = page.headers.get(PHONE_BUILD_HEADER);
+    expect(build).toMatch(/^[A-Za-z0-9_-]{16}$/u);
+    expect(await page.text()).toContain(`<meta name="marion-build" content="${build}" />`);
+    expect((await fetch(`${base}/`, { ...paired, method: "HEAD" })).headers.get(PHONE_BUILD_HEADER)).toBe(build);
+    await writeFile(
+      join(directory, "index.html"),
+      '<html><head></head><body><script type="module" src="/app-new.js"></script></body></html>',
+    );
+    const next = (await fetch(`${base}/`, { ...paired, method: "HEAD" })).headers.get(PHONE_BUILD_HEADER);
+    expect(next).not.toBeNull();
+    expect(next).not.toBe(build);
   });
 });

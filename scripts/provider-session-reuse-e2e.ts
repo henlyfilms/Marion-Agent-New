@@ -54,6 +54,12 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { MarionDatabase } = await import("../src/backend/marion-database");
 const { CODEX_PLACEHOLDER_COMMAND, codexMcpServerKey } = await import("../src/backend/mcp-provider-shapes");
 const { CURRENT_MESSAGE_SEPARATOR, HANDOFF_START } = await import("../src/backend/agent/delivery-content");
+const { HANDOFF_SUMMARY_SECTIONS } = await import("../src/backend/agent/handoff-history");
+
+const SUMMARY_PROMPT_START = "You write a checkpoint so that a new session";
+const STAND_IN_SUMMARY = HANDOFF_SUMMARY_SECTIONS.map(
+  (section) => `## ${section}\n\nThe channel stand-in answers each channel request with one short reply.`,
+).join("\n\n");
 
 const GROUP_CHILD = `const socket = require("node:net").connect(${JSON.stringify(groupSocket)});
 socket.on("error", () => process.exit(1));
@@ -201,10 +207,12 @@ function handle(message) {
   if (message.method === "session/resume" || message.method === "session/load") return write({ id: message.id, result: setup(params.sessionId) });
   if (message.method === "session/prompt") {
     const text = params.prompt.map((block) => block.text ?? "").join("");
-    log({ sessionId: params.sessionId, length: text.length, text });
-    const used = text.includes("usage-high") ? 900000 : text.includes("usage-drop") ? 1000 : 400000;
+    const summary = text.includes(${JSON.stringify(SUMMARY_PROMPT_START)});
+    log({ sessionId: params.sessionId, length: text.length, text, summary });
+    const used = summary ? 20000 : text.includes("usage-high") ? 900000 : text.includes("usage-drop") ? 1000 : 50000;
+    const reply = summary ? ${JSON.stringify(STAND_IN_SUMMARY)} : "Done.";
     write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "usage_update", used, size: 1000000 } } });
-    write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } } } });
+    write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: reply } } } });
     return write({ id: message.id, result: { stopReason: "end_turn" } });
   }
   write({ id: message.id, result: {} });
@@ -312,6 +320,7 @@ interface CaseDetails {
   afterCompaction?: { sessionId: string; repeatsFirstRequest: boolean };
   afterRotation?: { sessionId: string; repeatsFirstRequest: boolean };
   channelPromptCount?: number;
+  summaryPromptCount?: number;
   tasks?: string[];
   groupChildren?: { pid: number; endedWithProvider: boolean }[];
 }
@@ -652,7 +661,10 @@ try {
     const THIRD = "third-channel-request-usage-drop-2f6a";
     const FOURTH = "fourth-channel-request-usage-high-5d3c";
     const FIFTH = "fifth-channel-request-a81b";
-    const prompts = () => entries<{ sessionId: string; length: number; text: string }>(agyLog);
+    const allPrompts = () => entries<{ sessionId: string; length: number; text: string; summary: boolean }>(agyLog);
+    const prompts = () => allPrompts().filter((prompt) => !prompt.summary);
+    const summaryPrompts = () => allPrompts().filter((prompt) => prompt.summary);
+    const beforeSummaries = summaryPrompts().length;
     const beforeChannel = prompts().length;
     for (const text of [FIRST, SECOND, THIRD, FOURTH, FIFTH]) {
       await runCauseEffect(
@@ -694,11 +706,17 @@ try {
     details.afterCompaction = { sessionId: fourth.sessionId, repeatsFirstRequest: fourth.text.includes(FIRST) };
     details.afterRotation = { sessionId: fifth.sessionId, repeatsFirstRequest: fifth.text.includes(FIRST) };
     details.channelPromptCount = prompts().length - beforeChannel;
+    details.summaryPromptCount = summaryPrompts().length - beforeSummaries;
     assert.equal(fourth.sessionId, first.sessionId, "A compaction by the agent keeps the session.");
     assert.ok(fourth.text.includes(FIRST), "After the agent compacts, the next packet is complete.");
     assert.notEqual(fifth.sessionId, first.sessionId, "A nearly full channel session is replaced.");
     assert.ok(fifth.text.includes(FIRST), "The replacement channel session gets the complete packet.");
-    assert.equal(prompts().length - beforeChannel, 5, "Each channel message is one prompt, with no summary prompts.");
+    assert.equal(prompts().length - beforeChannel, 5, "Each channel message is one prompt.");
+    assert.equal(
+      summaryPrompts().length - beforeSummaries,
+      1,
+      "Only the nearly full session asks for one checkpoint summary.",
+    );
   });
 
   await runGroupCase(

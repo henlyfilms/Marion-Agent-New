@@ -11,7 +11,7 @@ export interface MissionsStore {
   now: Accessor<number>;
   save: (mission: Mission | null, draft: MissionDraft, start: boolean) => Promise<boolean>;
   act: (mission: Mission, action: MissionAction) => Promise<void>;
-  answer: (mission: Mission, answer: string) => Promise<void>;
+  answer: (mission: Mission, answer: string) => Promise<boolean>;
   remove: (mission: Mission) => Promise<void>;
   clearError: () => void;
 }
@@ -100,7 +100,8 @@ export function createMissionsStore(agentId: Accessor<string | null>): MissionsS
       await run(mission.id, () => api().act({ missionId: mission.id, action }));
     },
     answer: async (mission, answer) => {
-      await run(mission.id, () => api().answer({ missionId: mission.id, answer }));
+      const answered = await run(mission.id, () => api().answer({ missionId: mission.id, answer }));
+      return answered !== null;
     },
     remove: async (mission) => {
       await run(mission.id, () => api().remove(mission.id));

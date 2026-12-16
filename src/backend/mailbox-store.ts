@@ -65,6 +65,7 @@ const logger = createMarionLogger("mailbox-store");
 const FAILED_REQUEST_REASON_LIMIT = 2_000;
 const FAILED_REQUEST_KEY_PREFIX = "failed-request:";
 export type BuilderHoldFailure = "builder-failed" | "builder-stopped" | "builder-lost" | "report-failed";
+const HELD_REQUEST_NOTE_ROOM = 1_000;
 const BUILDER_HOLD_FAILURE_TEXT: Readonly<Record<BuilderHoldFailure, string>> = {
   "builder-failed": "the Builder that the teammate started for this request failed before it finished.",
   "builder-stopped": "the Builder that the teammate started for this request was stopped before it finished.",
@@ -2774,6 +2775,7 @@ export class MailboxStore {
     reason: BuilderHoldFailure,
     taskOpen: (taskId: string) => boolean,
     agentExists: (agentId: string) => boolean,
+    teammateText = "",
   ): Effect.fn.Return<string | null, StoredStateFailure> {
     const request = this.#messageById(requestId);
     if (request?.sender.kind !== "agent" || request.channelId || request.expectsReply === false) return null;
@@ -2782,6 +2784,7 @@ export class MailboxStore {
       return null;
     const answerTaskId = this.answerTaskId(teammateId, request.id, [requesterId]);
     const taskId = answerTaskId && taskOpen(answerTaskId) ? answerTaskId : undefined;
+    const written = teammateText.trim().slice(0, INPUT_LIMITS.messageText - HELD_REQUEST_NOTE_ROOM);
     yield* this.enqueue({
       sender: { kind: "agent", agentId: teammateId },
       ...(request.requesterIds ? { requesterIds: request.requesterIds } : {}),
@@ -2793,6 +2796,7 @@ export class MailboxStore {
         reason === "report-failed"
           ? "Unblock: Send the request again if you still need the result."
           : "Unblock: Check what the Builder already changed, then send the request again if you still need the result.",
+        ...(written ? ["", "The teammate wrote in the same turn:", written] : []),
       ].join("\n"),
       replyToMessageId: request.id,
       ...(taskId ? { taskId } : {}),

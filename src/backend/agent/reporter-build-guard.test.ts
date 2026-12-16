@@ -14,6 +14,7 @@ import {
   reporterGuardApplies,
   reporterProjectEdit,
   reporterUsesProvider,
+  roleAgentOfFolder,
   setAgentRoleSource,
 } from "./reporter-build-guard";
 
@@ -169,6 +170,29 @@ describe("Reporter build guard", () => {
     });
     expect(guard.refusal("item/fileChange/requestApproval", fileChange("i3"), noParent)).toBeNull();
     expect(guard.reporterChangePaths("item/fileChange/requestApproval", fileChange("i3"), noParent)).toEqual([]);
+  });
+
+  it("fails closed to the Reporter when agents share one folder", () => {
+    const agents = [
+      { id: "builder", workspacePath: workspace, roleMode: "builder_reporter" as const },
+      { id: "reporter", workspacePath: `${workspace}/.`, roleMode: "reporter" as const },
+      { id: "alone", workspacePath: notes, roleMode: "builder" as const },
+    ];
+    expect(roleAgentOfFolder(agents, workspace)?.id).toBe("reporter");
+    expect(roleAgentOfFolder([...agents].reverse(), workspace)?.id).toBe("reporter");
+    expect(roleAgentOfFolder(agents, notes)?.id).toBe("alone");
+    expect(roleAgentOfFolder(agents, repo)).toBeUndefined();
+  });
+
+  it("judges a Codex thread by its agent when two agents share one folder", () => {
+    useRoles({ builder: "builder_reporter", reporter: "reporter" }, { [workspace]: "builder" });
+    const guard = new CodexReporterGuard();
+    const noParent = () => undefined;
+    guard.noteRequest("thread/start", { cwd: workspace, marionAgentId: "reporter" }, { thread: { id: "r1" } });
+    guard.noteRequest("thread/start", { cwd: workspace, marionAgentId: "builder" }, { thread: { id: "b1" } });
+    const change = (threadId: string) => ({ threadId, turnId: "u1", itemId: "i1", grantRoot: repo });
+    expect(guard.refusal("item/fileChange/requestApproval", change("r1"), noParent)?.repository).toBe(repo);
+    expect(guard.refusal("item/fileChange/requestApproval", change("b1"), noParent)).toBeNull();
   });
 
   it("tells each role its Builder location", () => {

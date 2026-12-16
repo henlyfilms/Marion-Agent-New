@@ -59,7 +59,7 @@ export function AgentMissionsView(props: AgentMissionsViewProps) {
               });
             }}
             onAction={(mission, action) => void props.store.act(mission, action)}
-            onAnswer={(mission, answer) => void props.store.answer(mission, answer)}
+            onAnswer={(mission, answer) => props.store.answer(mission, answer)}
             onDelete={(mission) => void props.store.remove(mission)}
           />
         </div>

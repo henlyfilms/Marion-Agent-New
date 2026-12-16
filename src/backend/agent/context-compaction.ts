@@ -943,6 +943,12 @@ export class ContextCompaction {
   clientEnded(client: AgentClient): void {
     for (const [threadId, compaction] of this.#compacting) {
       if (compaction.client !== client) continue;
+      this.#countFailure(
+        threadId,
+        compaction.agentId,
+        "context_compaction_failed",
+        sourceText("error.backend.contextCompactionFailed"),
+      );
       this.observeCompaction(threadId, "failed");
       this.#release(compaction.agentId, threadId);
       this.#scheduleDrain(compaction.agentId);

@@ -1163,6 +1163,12 @@ export const messages = defineMessages("settings", {
   },
   "settings.learning.history.undoBatch": "Undo all",
   "settings.learning.history.undo": "Undo",
+  "settings.learning.split.title": "Instruction file of {agent}",
+  "settings.learning.split.moved": "Moved parts of AGENTS.md to {files} on {date}.",
+  "settings.learning.split.undone": "Put back into AGENTS.md on {date}.",
+  "settings.learning.split.keptEdited": "These files had later edits, so they stay: {files}.",
+  "settings.learning.split.editedCopy":
+    "AGENTS.md had later edits. They stay, the moved parts are added after them, and a copy of the edited file is in {path}.",
   "settings.learning.regressions.title": "Undone after more failures",
   "settings.learning.regressions.description":
     "Learning undoes an automatic change once when, of the next 8 turns, at least 3 more fail than of the 8 turns before it. It does not make that change again.",

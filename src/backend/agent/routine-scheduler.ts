@@ -286,7 +286,6 @@ export class RoutineScheduler implements RoutineDueSource {
 
   retriesAfterRestart(deliveryId: string): boolean {
     const run = this.#routines.runForDelivery(deliveryId);
-    if (this.#mailbox.restartRetries(deliveryId) > 0) return false;
     if (
       run?.kind === "manual" &&
       (run.source === "script" || run.source === "webhook") &&

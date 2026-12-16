@@ -429,6 +429,7 @@ import { readUsageReportInWorker } from "./database/usage-report-reader";
 import { reportOriginalFailure } from "./effect-boundary";
 import type { HostMemory } from "./host-memory";
 import type { SignInRegion } from "./kimi-region";
+import { instructionSplits } from "./learning/instruction-splits";
 import { LEARNING_DATABASE_FILE, openLearningDatabase } from "./learning/learning-database";
 import { LearningService, type LearningSettingsSource } from "./learning/learning-service";
 import { LearningStore } from "./learning/learning-store";
@@ -2019,6 +2020,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         mayContinueOnBackup: (agentId) => this.#mayContinueStoppedWork(agentId),
         mayFailOver: (agentId) => this.#mayFailOver(agentId),
         turnEnded: (turnId) => this.#turn.hasEnded(turnId),
+        turnEndSettled: (turnId) => this.#turn.awaitCompletion(turnId),
         earlyEndedDeliveries: (agentId, turnId, deliveryIds) =>
           this.#turn.settleEarlyEndedDeliveries(agentId, turnId, deliveryIds),
         staleTurnSettlement: (agentId, threadId, turnId, channelLaneId) =>
@@ -2554,6 +2556,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       memories: {
         agentIds: () => this.listAgents().map((agent) => agent.id),
         list: (agentId) => this.#memories.listFor(agentId),
+        inclusion: (agentId, memoryId) => this.#memories.inclusion(agentId, memoryId),
         create: (agentId, text, placement) => this.#memories.saveLearned(agentId, null, text, placement),
         update: (agentId, memoryId, text, placement) => this.#memories.saveLearned(agentId, memoryId, text, placement),
         delete: (agentId, memoryId) => this.#memories.delete({ agentId, memoryId }),
@@ -2574,6 +2577,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return new LearningService({
       store: new LearningStore(() => this.#learningConnection()),
       targets,
+      instructionSplits: instructionSplits(() => this.listAgents()),
       settings: learning.settings,
       redact: (text) => this.#mcp.redact(text),
       fullAccess: ownerFullAccess,

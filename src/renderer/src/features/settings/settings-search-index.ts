@@ -125,6 +125,13 @@ const APP_ENTRIES: ReadonlyArray<SettingsSearchEntry> = navItems.flatMap((item) 
 const SERVER_SECTION_ROWS: Partial<
   Record<ServerSettingsSection, ReadonlyArray<{ key: AppTextKey; anchored?: boolean; keywords?: AppTextKey[] }>>
 > = {
+  general: [
+    { key: "server.settings.name" },
+    { key: "server.settings.logo" },
+    { key: "server.settings.remoteChatContent" },
+    { key: "server.settings.hostKeyTitle" },
+    { key: "server.settings.hostKeyRotate" },
+  ],
   agents: [
     { key: "server.settings.timezone" },
     { key: "server.settings.turnLimit" },
@@ -152,6 +159,7 @@ const SERVER_SECTION_ROWS: Partial<
 };
 
 const SERVER_SECTIONS_SEARCHED: readonly ServerSettingsSection[] = [
+  "general",
   "providers",
   "personality",
   "agents",

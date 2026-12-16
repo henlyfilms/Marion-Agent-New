@@ -151,6 +151,7 @@ export class SelfBuildSessions implements SelfBuildSessionSink {
   readonly #fetch: typeof fetch;
   readonly #registrations = new Map<string, Registration>();
   readonly #heartbeats = new Map<string, ReturnType<typeof setInterval>>();
+  readonly #waitingSends = new Set<string>();
   readonly #lastSent = new Map<string, number>();
   readonly #moveListeners: Array<(move: SelfBuildMove) => void> = [];
   #queue: Promise<void> = Promise.resolve();
@@ -316,7 +317,10 @@ export class SelfBuildSessions implements SelfBuildSessionSink {
   }
 
   #send(runId: string): void {
+    if (this.#waitingSends.has(runId)) return;
+    this.#waitingSends.add(runId);
     this.#enqueue(async () => {
+      this.#waitingSends.delete(runId);
       const registration = this.#registrations.get(runId);
       if (!registration || this.#disposed) return;
       const state = registration.state;

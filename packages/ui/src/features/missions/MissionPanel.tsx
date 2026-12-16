@@ -22,7 +22,7 @@ export interface MissionPanelProps {
   onEdit: (target: MissionEditTarget | null) => void;
   onSave: (mission: Mission | null, draft: MissionDraft, start: boolean) => void;
   onAction: (mission: Mission, action: MissionAction) => void;
-  onAnswer: (mission: Mission, answer: string) => void;
+  onAnswer: (mission: Mission, answer: string) => Promise<boolean>;
   onDelete: (mission: Mission) => void;
 }
 
@@ -65,7 +65,7 @@ export function MissionPanel(props: MissionPanelProps) {
                           onAction={(action) => act(mission(), action)}
                           onAnswer={(answer) => {
                             setErrorFor(mission().id);
-                            props.onAnswer(mission(), answer);
+                            return props.onAnswer(mission(), answer);
                           }}
                         />
                         <div class="mission-panel-item-tools">

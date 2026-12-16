@@ -4,6 +4,7 @@ import type {
   DecideLearningInput,
   LearningEntityKind,
   LearningEvidence,
+  LearningInstructionSplit,
   LearningOverview,
   LearningProposal,
   LearningRefusal,
@@ -89,9 +90,15 @@ export interface LearningSettingsSource {
   consolidated(at: number): Effect.Effect<void>;
 }
 
+export interface LearningInstructionSplits {
+  list(): Effect.Effect<readonly LearningInstructionSplit[]>;
+  undo(agentId: string): Effect.Effect<LearningResult>;
+}
+
 export interface LearningServiceOptions {
   store: LearningStore;
   targets: LearningTargets;
+  instructionSplits?: LearningInstructionSplits;
   settings: LearningSettingsSource;
   redact(text: string): string;
   now?: () => number;
@@ -397,10 +404,14 @@ export class LearningService {
     });
     const unseen = store.unseenRegressions();
     if (unseen > 0) store.markRegressionsSeen();
+    const instructionSplits = this.#options.instructionSplits
+      ? [...(yield* this.#options.instructionSplits.list())]
+      : [];
     const overview: LearningOverview = {
       settings: this.#options.settings.settings(),
       pending,
       history,
+      instructionSplits,
       regressions,
       pendingCount: store.pendingCount(),
     };
@@ -687,6 +698,13 @@ export class LearningService {
   }).bind(this);
 
   readonly undo = Effect.fn("Learning.undo")(function* (this: LearningService, input: UndoLearningInput) {
+    if ("instructionSplitAgentId" in input) {
+      const splits = this.#options.instructionSplits;
+      if (!splits) return { ok: false, reason: "missing" } satisfies LearningResult;
+      const result = yield* splits.undo(input.instructionSplitAgentId);
+      this.#changed();
+      return result;
+    }
     const store = this.#options.store;
     const revisions =
       "revisionId" in input

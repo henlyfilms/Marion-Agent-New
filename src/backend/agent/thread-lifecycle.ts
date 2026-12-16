@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { isKeyOnlyProvider } from "@marion/contracts/agent-providers";
 import {
   AGENT_INSTRUCTION_FILE_NAMES,
@@ -31,7 +31,12 @@ import type { AgentStore } from "../agent-store";
 import type { ProviderSession } from "../database/provider-sessions";
 import { causeHelpers } from "../effect-boundary";
 import { type HomeSkill, listHomeSkills, skillFolderNames, userSkillFolderNames } from "../home-skills";
-import { type LivingFileText, readLivingFiles, splitInstructionsFile } from "../learning/living-files";
+import {
+  type LivingFileText,
+  readLivingFiles,
+  splitInstructionsFile,
+  withLivingFilesLock,
+} from "../learning/living-files";
 import type { MailboxStore } from "../mailbox-store";
 import type { McpOperationError } from "../mcp-effects";
 import {
@@ -65,6 +70,7 @@ import { claudeSessionCompactionTokens } from "./bot-compaction";
 import { CodexArchiveRetries } from "./codex-archive-retries";
 import { readCodexMcpConfig } from "./codex-mcp-config";
 import { type CodexPromptSettings, codexPromptSettings } from "./codex-prompt-settings";
+import { CODEX_AGENT_PARAM } from "./codex-reporter-guard";
 import type { ContextCompaction } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { agentNamesById } from "./delivery-content";
@@ -87,7 +93,7 @@ import { decodeCapturedSteps, readCapturedSteps } from "./handoff-tool-steps";
 import { mcpFallbackRunsServer } from "./mcp-tools";
 import { agentWorkspaceConfined, ownerFullAccess } from "./owner-full-access";
 import { isProviderTimeout } from "./provider-status";
-import { setAgentRoleSource } from "./reporter-build-guard";
+import { roleAgentOfFolder, setAgentRoleSource } from "./reporter-build-guard";
 import { sessionSettingsIdentity } from "./session-settings";
 import { isArchivedThreadError, isMissingProviderSessionError, providerLabel } from "./thread-items";
 import { toolCatalogNames, visibleDynamicTools } from "./tool-catalog";
@@ -297,10 +303,9 @@ export class ThreadLifecycle {
   }
 
   #agentForRoleKey(agentId: string | null | undefined, cwd: string | null | undefined): AgentSummary | undefined {
-    if (agentId) return this.#store.get(agentId);
-    if (!cwd) return undefined;
-    const folder = resolve(cwd);
-    return this.#store.list().find((agent) => resolve(agent.workspacePath) === folder);
+    const known = agentId ? this.#store.get(agentId) : undefined;
+    if (known) return known;
+    return cwd ? roleAgentOfFolder(this.#store.list(), cwd) : undefined;
   }
 
   approvalPolicy(agent: Pick<AgentSummary, "id" | "access" | "roleMode">): CodexApprovalPolicy {
@@ -723,6 +728,7 @@ export class ThreadLifecycle {
       ),
       serviceName: "marion",
       dynamicTools: visibleDynamicTools(client.provider),
+      ...codexAgentParam(agent, client),
     };
     return { agent, mcpServers, toolRuntimes, own, environment, proxy, instructionsFile, params };
   });
@@ -1354,10 +1360,13 @@ export class ThreadLifecycle {
         ),
       ),
     );
-    const living = yield* readLivingFiles(agent.workspacePath).pipe(
-      Effect.mapError((failure) => new ThreadOperationFailed({ cause: failure.cause })),
+    const { living, file } = yield* withLivingFilesLock(
+      agent.workspacePath,
+      Effect.all({
+        living: readLivingFiles(agent.workspacePath),
+        file: promptInstructionsFile(agent.workspacePath, read),
+      }),
     );
-    const file = yield* promptInstructionsFile(agent.workspacePath, read);
     const sent = file && !file.readByCli ? file : null;
     const cliReadsProjectFiles = client.provider === "claude" && !enforced;
     const missing = cliReadsProjectFiles ? yield* missingInstructionFileNames(agent.workspacePath) : [];
@@ -1408,6 +1417,7 @@ export class ThreadLifecycle {
     const instructionsFile = yield* this.#instructionsFile(agent, client);
     return {
       threadId: externalThreadId,
+      ...codexAgentParam(agent, client),
       model: agent.model,
       effort: agent.reasoningEffort,
       cwd: agent.workspacePath,
@@ -1827,6 +1837,10 @@ function approvalRevoked(session: CodexToolApprovals, current: CodexToolApproval
 
 function missingSessionFile(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+function codexAgentParam(agent: Pick<AgentSummary, "id">, client: AgentClient): DynamicRecord {
+  return client.provider === "codex" ? { [CODEX_AGENT_PARAM]: agent.id } : {};
 }
 
 function fullAccessParam(): { bypassPermissions?: true } {

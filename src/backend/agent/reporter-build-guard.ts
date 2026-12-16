@@ -28,6 +28,15 @@ export function setAgentRoleSource(source: AgentRoleSource | null): void {
   roleSource = source ?? NO_AGENT_ROLES;
 }
 
+export function roleAgentOfFolder<T extends { readonly workspacePath: string; readonly roleMode?: AgentRoleMode }>(
+  agents: readonly T[],
+  cwd: string,
+): T | undefined {
+  const folder = resolve(cwd);
+  const matches = agents.filter((agent) => resolve(agent.workspacePath) === folder);
+  return matches.find((agent) => !agentEditsProjects(agent)) ?? matches[0];
+}
+
 export function reporterGuardApplies(key: AgentRoleKey): boolean {
   return !agentEditsProjects({ roleMode: roleSource.roleOf(key) });
 }

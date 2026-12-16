@@ -16,6 +16,13 @@ export interface CodexReporterRefusal {
   readonly result: CodexRefusalResult;
 }
 
+export const CODEX_AGENT_PARAM = "marionAgentId";
+
+interface GuardedThread {
+  readonly cwd: string;
+  readonly agentId: string | null;
+}
+
 const GUARDED_METHODS: ReadonlySet<string> = new Set([
   "item/fileChange/requestApproval",
   "item/permissions/requestApproval",
@@ -23,7 +30,7 @@ const GUARDED_METHODS: ReadonlySet<string> = new Set([
 ]);
 
 export class CodexReporterGuard {
-  readonly #folders = new Map<string, string>();
+  readonly #folders = new Map<string, GuardedThread>();
   readonly #changes = new Map<string, Map<string, string[]>>();
 
   noteRequest(method: string, params: unknown, result: unknown): void {
@@ -31,7 +38,7 @@ export class CodexReporterGuard {
     if (cwd === null) return;
     const threadId =
       method === "thread/start" ? getString(getRecord(result, "thread"), "id") : getString(params, "threadId");
-    if (threadId !== null) this.#folders.set(threadId, cwd);
+    if (threadId !== null) this.#folders.set(threadId, { cwd, agentId: getString(params, CODEX_AGENT_PARAM) });
   }
 
   noteNotification(method: string, params: unknown): void {
@@ -76,13 +83,13 @@ export class CodexReporterGuard {
     if (!GUARDED_METHODS.has(method) || !isRecord(params)) return null;
     const threadId = getString(params, "threadId") ?? getString(params, "conversationId");
     if (threadId === null) return null;
-    const cwd = this.#folderOf(threadId, parentOf);
-    if (cwd === null) return null;
+    const thread = this.#folderOf(threadId, parentOf);
+    if (thread === null) return null;
     const paths = this.#targetPaths(method, params, threadId);
     const repository =
       method === "item/permissions/requestApproval"
-        ? writeGrantOutsideWorkspace(cwd, paths)
-        : reporterEditRefusal({ cwd }, cwd, paths);
+        ? writeGrantOutsideWorkspace(thread, paths)
+        : reporterEditRefusal(thread, thread.cwd, paths);
     if (repository === null) return null;
     return { threadId, turnId: getString(params, "turnId"), repository, result: refusalResult(method) };
   }
@@ -90,18 +97,20 @@ export class CodexReporterGuard {
   reporterChangePaths(method: string, params: unknown, parentOf: (threadId: string) => string | undefined): string[] {
     if (method !== "item/fileChange/requestApproval") return [];
     const threadId = getString(params, "threadId");
-    const cwd = threadId === null ? null : this.#folderOf(threadId, parentOf);
-    if (threadId === null || cwd === null || !reporterGuardApplies({ cwd })) return [];
-    return this.#targetPaths(method, params, threadId).map((path) => (isAbsolute(path) ? path : resolve(cwd, path)));
+    const thread = threadId === null ? null : this.#folderOf(threadId, parentOf);
+    if (threadId === null || thread === null || !reporterGuardApplies(thread)) return [];
+    return this.#targetPaths(method, params, threadId).map((path) =>
+      isAbsolute(path) ? path : resolve(thread.cwd, path),
+    );
   }
 
-  #folderOf(threadId: string, parentOf: (threadId: string) => string | undefined): string | null {
+  #folderOf(threadId: string, parentOf: (threadId: string) => string | undefined): GuardedThread | null {
     const seen = new Set<string>();
     for (let current: string | undefined = threadId; current !== undefined; current = parentOf(current)) {
       if (seen.has(current)) return null;
       seen.add(current);
-      const cwd = this.#folders.get(current);
-      if (cwd !== undefined) return cwd;
+      const thread = this.#folders.get(current);
+      if (thread !== undefined) return thread;
     }
     return null;
   }
@@ -130,8 +139,9 @@ export function sandboxedTurnParams(params: DynamicRecord): DynamicRecord {
   return roots.length === params.runtimeWorkspaceRoots.length ? params : { ...params, runtimeWorkspaceRoots: roots };
 }
 
-function writeGrantOutsideWorkspace(cwd: string, paths: readonly string[]): string | null {
-  if (!reporterGuardApplies({ cwd })) return null;
+function writeGrantOutsideWorkspace(thread: GuardedThread, paths: readonly string[]): string | null {
+  if (!reporterGuardApplies(thread)) return null;
+  const { cwd } = thread;
   return paths.find((path) => !isPathInside(cwd, isAbsolute(path) ? resolve(path) : resolve(cwd, path))) ?? null;
 }
 

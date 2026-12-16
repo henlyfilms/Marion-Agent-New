@@ -6,6 +6,7 @@ import type { AgentCompaction, AgentRoleMode, AgentSummary } from "@marion/contr
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentClient } from "../agent-client";
+import type { ResponseDecoder } from "../protocol";
 import { AutoCompactionLedger } from "./auto-compaction-ledger";
 import {
   ContextCompaction,
@@ -40,19 +41,23 @@ class CompactionModeClient extends EventEmitter implements AgentClient {
   readonly running = true;
   readonly contextCompaction: AgentClient["contextCompaction"];
   readonly compactsOnDemand: boolean | undefined;
+  readonly #answers: boolean;
 
-  constructor(mode: Pick<AgentClient, "contextCompaction" | "compactsOnDemand">) {
+  constructor(mode: Pick<AgentClient, "contextCompaction" | "compactsOnDemand">, answers = false) {
     super();
     this.contextCompaction = mode.contextCompaction;
     this.compactsOnDemand = mode.compactsOnDemand;
+    this.#answers = answers;
   }
 
   start(): void {}
   stop() {
     return Effect.void;
   }
-  request() {
-    return Effect.die(new Error("The budget rules do not call the provider."));
+  request<T>(_method: string, _params: unknown, decoder: ResponseDecoder<T>) {
+    return this.#answers
+      ? Effect.sync(() => decoder({}))
+      : Effect.die(new Error("The budget rules do not call the provider."));
   }
   notify(): void {}
   respond(): void {}
@@ -68,6 +73,7 @@ interface SetupOptions {
   claudeCompactWindow?: number | null;
   summary?: () => Effect.Effect<string, { readonly cause: unknown }>;
   rotated?: string | null;
+  answers?: boolean;
 }
 
 function setup(
@@ -95,7 +101,7 @@ function setup(
     roleMode: options.roleMode ?? "reporter",
     ...(options.compaction ? { compaction: options.compaction } : {}),
   };
-  const client = new CompactionModeClient(mode);
+  const client = new CompactionModeClient(mode, options.answers);
   const providers: ProviderPort = {
     isReady: () => true,
     clientFor: () => client,
@@ -136,7 +142,7 @@ function setup(
     if (reserved) compaction.dropReservation(AGENT_ID, threadId, "probe");
     return reserved;
   };
-  return { compaction, errors, handoffs, report, compact, pending };
+  return { compaction, client, errors, handoffs, report, compact, pending };
 }
 
 describe("per-bot compaction threshold", () => {
@@ -362,6 +368,23 @@ describe("repeatable automatic compaction", () => {
     report(200_000);
     expect(pending()).toBe(true);
     expect(errors).toEqual(["context_compaction_failed"]);
+  });
+
+  it("waits before it compacts again when the provider process ends during a compaction", async () => {
+    vi.useFakeTimers();
+    const { compaction, client, report, pending, errors } = setup({ contextCompaction: "events" }, { answers: true });
+    report(190_000);
+    expect(compaction.reserve(AGENT_ID, THREAD_ID)).toBe(true);
+    await Effect.runPromise(compaction.request(AGENT_ID, THREAD_ID));
+    compaction.clientEnded(client);
+    expect(compaction.snapshot()[0]?.compaction?.status).toBe("failed");
+    compaction.expectInput(THREAD_ID, 40_000);
+    report(190_000);
+    expect(pending()).toBe(false);
+    expect(errors).toEqual(["context_compaction_failed"]);
+    vi.advanceTimersByTime(5 * 60_000);
+    report(190_000);
+    expect(pending()).toBe(true);
   });
 
   it("reserves a compaction atomically when two sessions of the same chat ask at once", () => {

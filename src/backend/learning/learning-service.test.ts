@@ -58,6 +58,7 @@ function fixture(settings: Partial<LearningSettings> = {}) {
     memories: {
       agentIds: () => [...memories.keys()],
       list: (agentId) => memories.get(agentId) ?? [],
+      inclusion: (_agentId, memoryId) => placements.get(memoryId)?.inclusion,
       create: (agentId, text, placement) => {
         const created = { ...memory(agentId, text), ...(placement.site ? { site: placement.site } : {}) };
         placements.set(created.id, placement);
@@ -68,7 +69,7 @@ function fixture(settings: Partial<LearningSettings> = {}) {
         const list = memories.get(agentId) ?? [];
         const found = list.find((entry) => entry.id === memoryId);
         if (!found) throw new Error("gone");
-        placements.set(memoryId, placement);
+        placements.set(memoryId, { ...placements.get(memoryId), ...placement });
         const { site: _previous, ...rest } = found;
         const site = placement.site === undefined ? found.site : (placement.site ?? undefined);
         const next: AgentMemory = { ...rest, text, ...(site ? { site } : {}) };
@@ -437,6 +438,53 @@ describe("LearningService", () => {
         busy: false,
       }),
     ).toEqual({ run: false, reason: "failure_cooldown" });
+  });
+
+  it("keeps a later edit of the owner when a learned change is undone", async () => {
+    const { service, memories, seed, advance, notices } = fixture({ learnEveryTurn: true });
+    const original = seed("pip", "Build with the normal flag.");
+    const edit = draft({
+      signal: "verified_outcome",
+      operation: "update",
+      targetId: original.id,
+      text: "Build with the fast flag.",
+    });
+    expect((await Effect.runPromise(service.submit([edit], EVIDENCE))).applied).toBe(1);
+    const learned = memories.get("pip")?.[0];
+    if (!learned) throw new Error("The memory is gone.");
+    memories.set("pip", [{ ...learned, text: "The owner wrote this." }]);
+    for (let index = 0; index < REGRESSION_RULE.sampleTurns; index += 1) {
+      advance(60_000);
+      await Effect.runPromise(service.recordTurnOutcome("pip", true));
+    }
+    expect(texts(memories, "pip")).toEqual(["The owner wrote this."]);
+    expect(notices[0]?.regression.reverted).not.toBe(true);
+    const revision = (await Effect.runPromise(service.overview())).history[0];
+    if (!revision) throw new Error("No revision was stored.");
+    expect(await Effect.runPromise(service.undo({ revisionId: revision.id }))).toEqual({
+      ok: false,
+      reason: "conflict",
+    });
+    expect(texts(memories, "pip")).toEqual(["The owner wrote this."]);
+  });
+
+  it("puts back the place of a memory when a learned change moved it", async () => {
+    const { service, seed, placements } = fixture({ learnEveryTurn: true });
+    const original = seed("pip", "Build with the normal flag.");
+    placements.set(original.id, { inclusion: "essential" });
+    const edit = draft({
+      signal: "verified_outcome",
+      operation: "update",
+      targetId: original.id,
+      text: "Build with the fast flag.",
+      inclusion: "searchable",
+    });
+    expect((await Effect.runPromise(service.submit([edit], EVIDENCE))).applied).toBe(1);
+    expect(placements.get(original.id)?.inclusion).toBe("searchable");
+    const revision = (await Effect.runPromise(service.overview())).history[0];
+    if (!revision) throw new Error("No revision was stored.");
+    expect(await Effect.runPromise(service.undo({ revisionId: revision.id }))).toEqual({ ok: true });
+    expect(placements.get(original.id)?.inclusion).toBe("essential");
   });
 
   it("reverts an automatic edit once when more turns fail after it, restores the bytes, and refuses it again", async () => {

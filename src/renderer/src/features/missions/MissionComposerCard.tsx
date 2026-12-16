@@ -31,7 +31,7 @@ export function MissionComposerCard(props: MissionComposerCardProps) {
           busy={store.busyId() === mission().id}
           error={store.error()}
           onAction={(action) => void store.act(mission(), action)}
-          onAnswer={(answer) => void store.answer(mission(), answer)}
+          onAnswer={(answer) => store.answer(mission(), answer)}
           onOpen={
             props.onOpen
               ? () => {

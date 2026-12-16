@@ -1,5 +1,7 @@
+import { installAppRefresh, servedBuild } from "./app-refresh";
 import { installCardDrafts } from "./card-drafts";
 import { installPhoneShell } from "./phone-shell";
+import { phoneTransport } from "./transport";
 import { installPhoneUrlRewrite } from "./url-rewrite";
 import "../preload/index";
 
@@ -18,4 +20,13 @@ if (typeof window.requestIdleCallback !== "function") {
 
 document.documentElement.dataset.marionPhone = "";
 installPhoneShell();
-installCardDrafts();
+const drafts = installCardDrafts();
+installAppRefresh({
+  onResync: (listener) => phoneTransport.onResync(listener),
+  busy: () => phoneTransport.busy,
+  saveDrafts: drafts.saveNow,
+  reload: () => location.reload(),
+  report: (text, error) => phoneTransport.report(text, error),
+  fetchBuild: servedBuild,
+  now: () => Date.now(),
+});

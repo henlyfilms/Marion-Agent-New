@@ -6,7 +6,9 @@ import {
   LEARNING_ENTITY_KINDS,
   LEARNING_EVIDENCE_LIMIT,
   LEARNING_HISTORY_LIMIT,
+  LEARNING_INSTRUCTION_SPLIT_LIMIT,
   LEARNING_LIST_LIMIT,
+  LEARNING_LIVING_FILES,
   LEARNING_OPERATIONS,
   LEARNING_REASON_LIMIT,
   LEARNING_REFUSALS,
@@ -18,6 +20,7 @@ import {
   type LearnFromChatResult,
   type LearningChange,
   type LearningEvidence,
+  type LearningInstructionSplit,
   type LearningOverview,
   type LearningProposal,
   type LearningRegression,
@@ -31,6 +34,7 @@ const ID_LIMIT = 200;
 const TIME_LIMIT = 64;
 const RELATED_LIMIT = 20;
 const SKILL_TEXT_LIMIT = 13_000;
+const PATH_LIMIT = 4_096;
 
 function invalid(): never {
   throw new Error("Invalid learning data.");
@@ -117,6 +121,20 @@ function decodeRevision(value: unknown): LearningRevision {
   };
 }
 
+function decodeInstructionSplit(value: unknown): LearningInstructionSplit {
+  if (!isDynamicRecord(value)) invalid();
+  const livingFiles = (entry: unknown) =>
+    list(entry, LEARNING_LIVING_FILES.length, (file) => oneOf(LEARNING_LIVING_FILES, file));
+  return {
+    agentId: text(value.agentId, ID_LIMIT),
+    splitAt: text(value.splitAt, TIME_LIMIT),
+    files: livingFiles(value.files),
+    restoredAt: nullableText(value.restoredAt, TIME_LIMIT),
+    keptEdited: livingFiles(value.keptEdited),
+    editedCopy: nullableText(value.editedCopy, PATH_LIMIT),
+  };
+}
+
 function decodeRegression(value: unknown): LearningRegression {
   if (!isDynamicRecord(value) || typeof value.reverted !== "boolean") invalid();
   return {
@@ -160,6 +178,7 @@ export function decodeLearningOverview(value: unknown): LearningOverview | null 
     settings: decodeLearningSettings(value.settings),
     pending: list(value.pending, LEARNING_LIST_LIMIT, decodeProposal),
     history: list(value.history, LEARNING_HISTORY_LIMIT, decodeRevision),
+    instructionSplits: list(value.instructionSplits, LEARNING_INSTRUCTION_SPLIT_LIMIT, decodeInstructionSplit),
     regressions: list(value.regressions, LEARNING_REGRESSION_LIMIT, decodeRegression),
     pendingCount: count(value.pendingCount),
   };

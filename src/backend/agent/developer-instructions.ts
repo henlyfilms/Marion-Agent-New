@@ -186,9 +186,9 @@ function livingFilesSection(files: readonly LivingFileText[] | undefined): strin
   return files.flatMap((file) => [
     LIVING_FILE_LEADS[file.kind],
     `<living_file name="${file.fileName}">`,
-    redactText(file.text),
+    redactPostText(file.text).replace(/<(\/?living_file)/giu, "&lt;$1"),
     "</living_file>",
-    ...(file.truncated ? [`This is the start of the file only; read the rest in ${file.fileName}.`] : []),
+    ...(file.truncated ? [`This is the start of the file only; read the rest in ${file.path}.`] : []),
   ]);
 }
 
