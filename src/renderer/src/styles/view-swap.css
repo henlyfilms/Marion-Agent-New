@@ -1,24 +1,18 @@
-:is(.simple-main-content, .app-frame, .app-frame-panes):active-view-transition-type(view-swap)::view-transition {
+:active-view-transition-type(view-swap)::view-transition {
   pointer-events: none;
 }
 
-:is(.simple-main-content, .app-frame, .app-frame-panes):active-view-transition-type(view-swap)::view-transition-group(
-  root
-) {
+:active-view-transition-type(view-swap)::view-transition-group(root) {
   animation: none;
 }
 
-:is(.simple-main-content, .app-frame, .app-frame-panes):active-view-transition-type(view-swap)::view-transition-old(
-  root
-),
-:is(.simple-main-content, .app-frame, .app-frame-panes):active-view-transition-type(view-swap)::view-transition-new(
-  root
-) {
+:active-view-transition-type(view-swap)::view-transition-old(root),
+:active-view-transition-type(view-swap)::view-transition-new(root) {
   animation-duration: var(--marion-duration-overlay);
   animation-timing-function: var(--marion-ease-out);
 }
 
-:is(.simple-main-content, .app-frame, .app-frame-panes):active-view-transition-type(view-swap) * {
+:active-view-transition-type(view-swap) * {
   transition: none !important;
 }
 

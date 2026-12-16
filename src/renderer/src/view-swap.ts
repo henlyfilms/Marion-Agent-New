@@ -54,7 +54,7 @@ async function settleHolds(): Promise<void> {
   flush();
 }
 
-export function swapView(apply: Apply, area: ViewSwapArea = "chat"): void {
+export function swapView(apply: Apply, area: ViewSwapArea | HTMLElement = "chat"): void {
   if (applying > 0) {
     apply();
     return;
@@ -63,7 +63,7 @@ export function swapView(apply: Apply, area: ViewSwapArea = "chat"): void {
     queued.push(apply);
     return;
   }
-  const element = hosts.at(-1)?.(area);
+  const element = area instanceof HTMLElement ? area : hosts.at(-1)?.(area);
   const scoped: ScopedTransitionHost | undefined = element;
   if (!element || !scoped?.startViewTransition || document.visibilityState !== "visible" || prefersReducedMotion()) {
     apply();

@@ -2,6 +2,7 @@
 
 - Tasks, Sessions, Usage, Stats, channels and chats change with one short fade. The old page stays until the new page is
   ready, and the page no longer goes empty or moves during the change.
+- Settings: the highlight slides to the section that you select, and the old section stays until the new one is ready.
 - Simple mode: when the order of the bots changes, the rows slide to their new places.
 
 ### Fixed

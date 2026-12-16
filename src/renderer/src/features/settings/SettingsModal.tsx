@@ -29,8 +29,10 @@ import { SettingsProfileTab } from "@marion/ui/features/settings/SettingsProfile
 import { SettingsUpdatesTab } from "@marion/ui/features/settings/SettingsUpdatesTab";
 import { createSettingsProfileStore } from "@marion/ui/features/settings/stores/profile-store";
 import { createSettingsUpdatesStore } from "@marion/ui/features/settings/stores/updates-store";
+import { createSidebarSelectionGlide } from "@marion/ui/features/sidebar/sidebar-selection-glide";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { useI18n } from "../../i18n-context";
+import { swapView } from "../../view-swap";
 import { ComputerUseSetup } from "../computer-use/ComputerUseSetup";
 import type { CodexLiveAccess } from "../speech/codex-live-access";
 import type { LiveVoiceAccountChoice } from "./LiveVoiceAccountRow";
@@ -93,6 +95,8 @@ export interface SettingsModalProps {
 export function SettingsModal(props: SettingsModalProps) {
   const i18n = useI18n();
   const [activeTab, setActiveTab] = createSignal<SettingsTab>(untrack(() => props.initialTab) ?? "general");
+  let navElement: HTMLElement | undefined;
+  createSidebarSelectionGlide(() => navElement, activeTab, { activeSelector: '[aria-current="page"]' });
   let modalElement: HTMLElement | undefined;
   const profile = createSettingsProfileStore(props);
   const profileActivity = createProfileActivityStore(
@@ -151,7 +155,7 @@ export function SettingsModal(props: SettingsModalProps) {
         value === "profile" ||
         value === "updates"
       ) {
-        setActiveTab(value);
+        swapView(() => setActiveTab(value), modalElement);
       }
     },
     orientation: "vertical" as const,
@@ -200,7 +204,13 @@ export function SettingsModal(props: SettingsModalProps) {
         restoreFocusTarget={props.restoreFocusTarget}
         onContentElement={(element) => (modalElement = element)}
         sidebar={
-          <Tabs.List class="settings-modal-nav" aria-label={i18n.t("settings.sections.label")}>
+          <Tabs.List
+            ref={(element: HTMLElement) => {
+              navElement = element;
+            }}
+            class="settings-modal-nav"
+            aria-label={i18n.t("settings.sections.label")}
+          >
             {visibleNavItems().map((item, index, items) => {
               const NavIcon = item.icon;
               const group = item.group !== items[index - 1]?.group ? item.group : undefined;
