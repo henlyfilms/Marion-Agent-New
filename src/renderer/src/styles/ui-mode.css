@@ -1149,7 +1149,7 @@
   -webkit-app-region: drag;
 }
 
-.simple-main-content:has(.tasks-page) > .simple-window-strip {
+.simple-shell[data-window-page="tasks"] .simple-window-strip {
   display: block;
 }
 

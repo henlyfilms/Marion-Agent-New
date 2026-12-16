@@ -37,7 +37,10 @@ function SlidingTabsPill() {
     pill.style.width = `${tab.offsetWidth}px`;
   };
 
-  const resize = new ResizeObserver(() => place(true));
+  const resize = new ResizeObserver(() => {
+    place(true);
+    readyFrame ??= window.requestAnimationFrame(() => pill?.removeAttribute("data-initializing"));
+  });
   const observeTabs = (list: Element) => {
     resize.disconnect();
     resize.observe(list);
@@ -51,22 +54,17 @@ function SlidingTabsPill() {
 
   createEffect(
     () => context.selectedTab(),
-    () => place(false),
+    () => {
+      if (readyFrame !== undefined) place(false);
+    },
   );
 
   queueMicrotask(() => {
     if (disposed) return;
     const list = pill?.parentElement;
-    if (list) {
-      observeTabs(list);
-      mutation.observe(list, { childList: true });
-    }
-    place(true);
-    readyFrame = window.requestAnimationFrame(() => {
-      if (!pill) return;
-      void pill.offsetWidth;
-      pill.removeAttribute("data-initializing");
-    });
+    if (!list) return;
+    observeTabs(list);
+    mutation.observe(list, { childList: true });
   });
 
   onCleanup(() => {

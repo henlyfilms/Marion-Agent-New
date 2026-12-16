@@ -111,6 +111,32 @@ function scaledReply(index: number): string {
       `| warm | ${40 + (index % 20)} ms | ${25 + (index % 10)} ms |`,
     );
   }
+  if (index % 10 === 7) {
+    paragraphs.push(
+      "",
+      "```mermaid",
+      "flowchart LR",
+      `  request[Request ${index}] --> check{Cached?}`,
+      "  check -->|yes| reply[Reply]",
+      "  check -->|no| work[Run the step]",
+      "  work --> store[(Store)]",
+      "  store --> reply",
+      "```",
+    );
+  }
+  if (index % 20 === 9) {
+    paragraphs.push(
+      "",
+      "```html",
+      "<!doctype html>",
+      "<html><head><style>body{font:14px sans-serif;margin:16px}td{padding:4px 12px}</style></head><body>",
+      `<h1>Step ${index}</h1>`,
+      "<table>",
+      ...Array.from({ length: 12 }, (_, row) => `<tr><td>Case ${row}</td><td>${(index * row) % 97} ms</td></tr>`),
+      "</table></body></html>",
+      "```",
+    );
+  }
   return paragraphs.join("\n");
 }
 

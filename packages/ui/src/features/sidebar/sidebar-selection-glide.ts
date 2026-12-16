@@ -43,6 +43,7 @@ export function createSidebarSelectionGlide(
   let previousRow: HTMLElement | null = null;
   let previousKey = "";
   let handoffTimer = 0;
+  let glideFrame = 0;
 
   function glide(container: HTMLElement, from: DOMRect, row: HTMLElement): void {
     const to = row.getBoundingClientRect();
@@ -72,22 +73,30 @@ export function createSidebarSelectionGlide(
     }, GLIDE_MS - HANDOFF_LEAD_MS);
   }
 
+  function followSelection(container: HTMLElement, key: string): void {
+    const row = visibleRow(container.querySelector(activeSelector));
+    const from = previousRow?.isConnected || !options.rowOf ? previousRow : options.rowOf(container, previousKey);
+    previousRow = row;
+    previousKey = key;
+    if (!row || !from || from === row || typeof row.animate !== "function") return;
+    if (prefersReducedMotion()) return;
+    const running = container.querySelector<HTMLElement>(`:scope > .${GLIDER_CLASS}`);
+    const start = running?.getBoundingClientRect() ?? visibleRow(from)?.getBoundingClientRect();
+    running?.remove();
+    if (start) glide(container, start, row);
+  }
+
   createEffect(
     () => [host(), selection()] as const,
     ([container, key]) => {
-      const row = visibleRow(container?.querySelector(activeSelector) ?? null);
-      const from =
-        previousRow?.isConnected || !container || !options.rowOf ? previousRow : options.rowOf(container, previousKey);
-      previousRow = row;
-      previousKey = key;
-      if (!container || !row || !from || from === row || typeof row.animate !== "function") return;
-      if (prefersReducedMotion()) return;
-      const running = container.querySelector<HTMLElement>(`:scope > .${GLIDER_CLASS}`);
-      const start = running?.getBoundingClientRect() ?? visibleRow(from)?.getBoundingClientRect();
-      running?.remove();
-      if (start) glide(container, start, row);
+      window.cancelAnimationFrame(glideFrame);
+      if (!container) return;
+      glideFrame = window.requestAnimationFrame(() => followSelection(container, key));
     },
   );
 
-  onCleanup(() => window.clearTimeout(handoffTimer));
+  onCleanup(() => {
+    window.cancelAnimationFrame(glideFrame);
+    window.clearTimeout(handoffTimer);
+  });
 }
