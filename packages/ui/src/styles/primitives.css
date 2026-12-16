@@ -147,18 +147,6 @@
   transition-duration: var(--marion-duration-press);
 }
 
-[data-enter-motion] {
-  animation: ui-enter-rise var(--marion-duration-page) var(--marion-ease-spring);
-}
-
-[data-enter-motion="fade"] {
-  animation-name: ui-enter-fade;
-}
-
-[data-enter-motion] [data-enter-motion] {
-  animation: none;
-}
-
 @keyframes ui-enter-rise {
   from {
     opacity: 0;
@@ -169,12 +157,6 @@
 @keyframes ui-enter-fade {
   from {
     opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-enter-motion] {
-    animation: none;
   }
 }
 
@@ -400,6 +382,21 @@
     opacity: 1;
     translate: 0 0;
   }
+}
+
+.cap-centered.cap-centered {
+  display: inline-block;
+  align-content: center;
+  text-align: center;
+  text-box: trim-both cap alphabetic;
+}
+
+svg[class~="lucide-gauge"] {
+  translate: 0 3%;
+}
+
+svg[class~="lucide-flame"] {
+  translate: 0 -3%;
 }
 
 :where(.z-badge) {
@@ -2415,6 +2412,10 @@ html.ui-textarea-resizing {
   unicode-bidi: isolate;
 }
 
+[data-label-open] iframe {
+  pointer-events: none;
+}
+
 .ui-tooltip {
   position: relative;
   z-index: var(--marion-layer-tooltip);
@@ -2442,7 +2443,7 @@ html.ui-textarea-resizing {
 .ui-tooltip::after {
   position: absolute;
   bottom: -4px;
-  left: 50%;
+  left: var(--ui-tooltip-arrow, 50%);
   width: 8px;
   height: 8px;
   background: var(--ui-popover-frost-bg);
@@ -2462,7 +2463,7 @@ html.ui-textarea-resizing {
 }
 
 .ui-tooltip:is([data-placement="left"], [data-placement="right"])::after {
-  top: 50%;
+  top: var(--ui-tooltip-arrow, 50%);
   bottom: auto;
 }
 

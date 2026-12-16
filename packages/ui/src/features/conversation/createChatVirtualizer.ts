@@ -9,6 +9,7 @@ import {
   Virtualizer,
 } from "@tanstack/virtual-core";
 import { createEffect, createMemo, createSignal, createStore, flush, onCleanup, onSettled, untrack } from "solid-js";
+import { createChatRowRest } from "./chat-row-rest";
 
 interface ChatVirtualizerOptions<TScrollElement extends Element, TItemElement extends Element> {
   count: () => number;
@@ -41,7 +42,12 @@ export interface ChatVirtualizer<TItemElement extends Element> {
 const STATIC_CHAT_LIMIT = 100;
 const STATIC_CHAT_RETURN = 10;
 const LATEST_ROWS_FIRST = 10;
+const FEWEST_ROWS_FIRST = 3;
+const FIRST_ROWS_VIEWPORTS = 1.25;
 const EARLIER_ROWS_PER_FRAME = 5;
+const EARLIER_ROWS_BUDGET_MS = 8;
+const EARLIER_ROWS_DELAY_MS = 320;
+const DRAWN_VIEWPORTS_ABOVE = 3;
 const SCROLL_END_THRESHOLD = 80;
 
 export function createChatVirtualizer<TScrollElement extends Element, TItemElement extends Element>(
@@ -50,8 +56,24 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   const initialCount = untrack(options.count);
   const drawsLatestFirst = (): boolean => untrack(() => options.drawLatestFirst?.() === true);
   const latestRowsStart = (count: number): number => Math.max(0, count - LATEST_ROWS_FIRST);
+  const visibleRowsStart = (count: number): number => {
+    const earliest = latestRowsStart(count);
+    const room = (virtualizer.scrollRect?.height ?? 0) * FIRST_ROWS_VIEWPORTS;
+    if (room === 0) return earliest;
+    let height = 0;
+    for (let index = count - 1; index > earliest; index -= 1) {
+      const known = virtualizer.itemSizeCache.get(options.getItemKey(index));
+      if (known === undefined) return earliest;
+      height += known;
+      if (height >= room && count - index >= FEWEST_ROWS_FIRST) return index;
+    }
+    return earliest;
+  };
   let drawFrom = initialCount > STATIC_CHAT_LIMIT || !drawsLatestFirst() ? 0 : latestRowsStart(initialCount);
   let drawFrame: number | undefined;
+  let drawTimer: number | undefined;
+  let drawIdle: number | undefined;
+  let earlierRows = 1;
   const [virtualItems, setVirtualItems] = createSignal<VirtualItem[]>(
     untrack(() =>
       fallbackItems(
@@ -110,10 +132,46 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     return previous ? count > STATIC_CHAT_LIMIT - STATIC_CHAT_RETURN : count > STATIC_CHAT_LIMIT;
   });
   let refreshQueued = false;
+  const rest = createChatRowRest({
+    scrollElement: options.getScrollElement,
+    enabled: () => !untrack(virtualized),
+  });
+
+  const cancelDrawing = (): void => {
+    if (drawFrame !== undefined) cancelAnimationFrame(drawFrame);
+    if (drawIdle !== undefined) window.cancelIdleCallback(drawIdle);
+    window.clearTimeout(drawTimer);
+    drawTimer = undefined;
+    drawFrame = undefined;
+    drawIdle = undefined;
+  };
+
+  let scroller: TScrollElement | null = null;
+
+  const enoughRowsAbove = (): boolean =>
+    scroller !== null && scroller.scrollTop > scroller.clientHeight * DRAWN_VIEWPORTS_ABOVE;
+
+  const continueDrawing = (): void => {
+    if (drawFrom === 0 || drawFrame !== undefined || drawTimer !== undefined) return;
+    if (enoughRowsAbove() && typeof window.requestIdleCallback === "function") {
+      earlierRows = 1;
+      drawIdle ??= window.requestIdleCallback(drawEarlierRows);
+      return;
+    }
+    if (drawIdle !== undefined) window.cancelIdleCallback(drawIdle);
+    drawIdle = undefined;
+    drawFrame = requestAnimationFrame(drawEarlierRows);
+  };
+
+  const listenToScroller = (next: TScrollElement | null): void => {
+    if (scroller === next) return;
+    scroller?.removeEventListener("scroll", continueDrawing);
+    scroller = next;
+    scroller?.addEventListener("scroll", continueDrawing, { passive: true });
+  };
 
   const stopDrawingEarlierRows = (): void => {
-    if (drawFrame !== undefined) cancelAnimationFrame(drawFrame);
-    drawFrame = undefined;
+    cancelDrawing();
     drawFrom = 0;
   };
 
@@ -145,9 +203,13 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
 
   const drawEarlierRows = (): void => {
     drawFrame = undefined;
+    drawIdle = undefined;
     if (drawFrom === 0) return;
-    drawRowsFrom(Math.max(0, drawFrom - EARLIER_ROWS_PER_FRAME));
-    if (drawFrom > 0) drawFrame = requestAnimationFrame(drawEarlierRows);
+    const started = performance.now();
+    drawRowsFrom(Math.max(0, drawFrom - earlierRows));
+    const rowsInBudget = (earlierRows * EARLIER_ROWS_BUDGET_MS) / Math.max(1, performance.now() - started);
+    earlierRows = Math.max(1, Math.min(EARLIER_ROWS_PER_FRAME, earlierRows + 1, Math.floor(rowsInBudget)));
+    continueDrawing();
   };
 
   const drawAllRows = (then?: () => void): void => {
@@ -155,7 +217,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
       then?.();
       return;
     }
-    if (drawFrame !== undefined) cancelAnimationFrame(drawFrame);
+    cancelDrawing();
     drawFrame = requestAnimationFrame(() => {
       drawFrame = undefined;
       if (drawFrom > 0) drawRowsFrom(0);
@@ -173,18 +235,24 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
 
   const drawLatestRowsFirst = (count: number): void => {
     stopDrawingEarlierRows();
-    drawFrom = latestRowsStart(count);
-    drawFrame = requestAnimationFrame(() => {
-      drawFrame = requestAnimationFrame(drawEarlierRows);
-    });
+    drawFrom = visibleRowsStart(count);
+    earlierRows = 1;
+    listenToScroller(options.getScrollElement());
+    drawTimer = window.setTimeout(() => {
+      drawTimer = undefined;
+      continueDrawing();
+    }, EARLIER_ROWS_DELAY_MS);
   };
 
   const refresh = (): void => {
     const measured = [...virtualizer.getVirtualItems()];
     const count = options.count();
     const isVirtualized = untrack(virtualized);
-    if (isVirtualized) stopDrawingEarlierRows();
-    drawFrom = Math.min(drawFrom, latestRowsStart(count));
+    if (isVirtualized) {
+      stopDrawingEarlierRows();
+      rest.wakeAll();
+    }
+    drawFrom = Math.min(drawFrom, Math.max(0, count - FEWEST_ROWS_FIRST));
     const items =
       !isVirtualized || measured.length === 0
         ? fallbackItems(
@@ -314,7 +382,10 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     },
   );
 
-  onCleanup(stopDrawingEarlierRows);
+  onCleanup(() => {
+    stopDrawingEarlierRows();
+    listenToScroller(null);
+  });
 
   onSettled(() => {
     const cleanup = virtualizer._didMount();
@@ -340,6 +411,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         return;
       }
       unmeasuredRows.add(element);
+      if (element instanceof HTMLElement) rest.watch(element);
       if (measureQueued) return;
       measureQueued = true;
       queueMicrotask(measureNewRows);

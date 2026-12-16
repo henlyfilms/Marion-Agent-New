@@ -122,7 +122,6 @@ const BUILDER_LABEL: Partial<Record<AgentProviderId, AppTextKey>> = {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const ROW_STAGGER_LIMIT = 12;
 
 function logoOf(provider: AgentProviderId): ProviderLogoVariant | null {
   return LOGO_PROVIDERS.find((variant) => variant === provider) ?? null;
@@ -277,10 +276,9 @@ export function SessionsPage(props: SessionsPageProps) {
           <Match when={shown().length > 0}>
             <ul class="sessions-list" aria-label={t("app.sessions.list")}>
               <For each={shown()} keyed={(row) => row.id}>
-                {(row, index) => (
+                {(row) => (
                   <SessionRowItem
                     row={row()}
-                    index={index()}
                     now={now()}
                     open={openId() === row().id}
                     onToggle={() => setOpenId((current) => (current === row().id ? null : row().id))}
@@ -305,7 +303,6 @@ export function SessionsPage(props: SessionsPageProps) {
 
 function SessionRowItem(props: {
   row: SessionRow;
-  index: number;
   now: number;
   open: boolean;
   onToggle: () => void;
@@ -356,12 +353,7 @@ function SessionRowItem(props: {
   const endedAt = () =>
     props.row.endedAt ? format.date(Date.parse(props.row.endedAt), { dateStyle: "medium", timeStyle: "short" }) : null;
   return (
-    <li
-      class="session-row"
-      data-open={props.open ? "" : undefined}
-      data-status={props.row.status}
-      style={{ "--session-row-index": String(Math.min(props.index, ROW_STAGGER_LIMIT)) }}
-    >
+    <li class="session-row" data-open={props.open ? "" : undefined} data-status={props.row.status}>
       <div class="session-row-line">
         <Button
           type="button"

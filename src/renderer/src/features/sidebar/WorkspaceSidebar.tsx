@@ -11,6 +11,7 @@ import { useLayout } from "../../layout";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
+import { swapView } from "../../view-swap";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import type { ThreadWaits } from "../agent-threads/conversation-threads";
@@ -86,7 +87,9 @@ export function WorkspaceSidebar() {
   const newAgentThread = () =>
     agentTasks.available() && !platform.chatWindow
       ? (agentId: string) => {
-          if (selectAgent(agentId)) agentThreads.startNew(agentId);
+          swapView(() => {
+            if (selectAgent(agentId)) agentThreads.startNew(agentId);
+          });
         }
       : undefined;
   const backTarget = (): { name: string } | null => {
@@ -143,17 +146,23 @@ export function WorkspaceSidebar() {
           tabs: agentThreads,
           activeAgentId,
           waits,
-          openThread: (agentId, threadId) => void selectAgent(agentId, threadId),
+          openThread: (agentId, threadId) => swapView(() => void selectAgent(agentId, threadId)),
           onNew: newAgentThread(),
         }),
   );
+
+  const createAgent = () =>
+    swapView(() => {
+      channels.close();
+      openAgentSetup();
+    });
 
   return (
     <Sidebar
       channels={visibleChannels()}
       deletedChannels={channels.state.channels.filter((channel) => channel.archived)}
       activeChannelId={channels.state.selectedId}
-      onSelectChannel={(id) => void channels.open(id)}
+      onSelectChannel={(id) => swapView(() => void channels.open(id))}
       onEditChannel={(id) => void channels.editChannel(id)}
       onDeleteChannel={channels.remove}
       onRestoreChannel={channels.restore}
@@ -208,12 +217,11 @@ export function WorkspaceSidebar() {
         reorderPinnedSidebarItems(withoutUnpinnedExecutive(items, pinnedSidebarItems(), executiveAgentId()))
       }
       onReorderPeople={reorderSidebarPeople}
-      onSelectAgent={(agentId) => selectAgent(agentId, agentChatShown(agentId) ? MAIN_THREAD_ID : undefined)}
+      onSelectAgent={(agentId) =>
+        swapView(() => void selectAgent(agentId, agentChatShown(agentId) ? MAIN_THREAD_ID : undefined))
+      }
       onSelectPerson={() => undefined}
-      onCreateAgent={() => {
-        channels.close();
-        openAgentSetup();
-      }}
+      onCreateAgent={createAgent}
       onEditAgent={editAgent}
       duplicateSupported={true}
       duplicatingAgentIds={duplicatingAgentIds()}
@@ -260,10 +268,7 @@ export function WorkspaceSidebar() {
               avatarSeed: agentSetupDraft().avatarSeed,
               avatarHue: agentSetupDraft().avatarHue,
               avatarColor: agentSetupDraft().avatarColor ?? null,
-              onSelect: () => {
-                channels.close();
-                openAgentSetup();
-              },
+              onSelect: createAgent,
             }
           : undefined
       }

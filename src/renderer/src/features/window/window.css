@@ -573,6 +573,10 @@
     -webkit-app-region: drag;
   }
 
+  .app-window > .app-frame-edge .library-path-head {
+    -webkit-app-region: drag;
+  }
+
   .app-window > .app-frame-edge .page-header > * {
     flex-wrap: nowrap;
     gap: var(--marion-space-2);
@@ -792,7 +796,10 @@
   }
 
   .app-window > .app-frame-edge[data-window-page-kind="titled"] > .window-page .page-header {
-    padding-inline: max(var(--page-gutter), calc((100% - var(--page-column, 100%)) / 2 + var(--page-gutter)));
+    --page-header-edge: max(var(--page-gutter), calc((100% - var(--page-column, 100%)) / 2 + var(--page-gutter)));
+
+    margin-inline-start: var(--top-row-tabs-start, 0px);
+    padding-inline: max(0px, calc(var(--page-header-edge) - var(--top-row-tabs-start, 0px))) var(--page-header-edge);
   }
 
   .app-frame-edge[data-window-page-kind="titled"]
@@ -819,6 +826,7 @@
 
   .app-window > .app-frame-edge > .window-page .skills-marketplace-topbar {
     min-height: 0;
+    margin-inline-start: max(var(--left-panel-width), var(--top-row-tabs-start));
     padding: 0;
     border-bottom: 0;
     -webkit-app-region: drag;

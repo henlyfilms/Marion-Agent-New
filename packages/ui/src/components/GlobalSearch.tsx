@@ -13,7 +13,6 @@ import {
   CornerDownLeft,
   Dialog,
   File as FileIcon,
-  Hash,
   Input,
   Kbd,
   Search,
@@ -23,6 +22,7 @@ import {
 } from "@marion/ui";
 import type { AgentMessage, AgentProfile } from "@marion/ui/data";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import { ChannelMark, type ChannelPicture } from "@marion/ui/features/channels/ChannelAvatar";
 import { useText } from "@marion/ui/text";
 import { Dynamic, type JSX } from "@solidjs/web";
 import {
@@ -49,6 +49,7 @@ export interface GlobalSearchChannel {
   id: string;
   name: string;
   detail?: string | undefined;
+  picture: ChannelPicture;
 }
 
 export interface GlobalSearchFile {
@@ -500,7 +501,7 @@ function MessageResultRow(props: { result: MessageResult; query: string }) {
   );
 }
 
-function ResultRow(props: { result: GlobalSearchResult; query: string }) {
+function ResultRow(props: { result: GlobalSearchResult; agents: readonly AgentProfile[]; query: string }) {
   const result = untrack(() => props.result);
   switch (result.kind) {
     case "agent":
@@ -513,7 +514,7 @@ function ResultRow(props: { result: GlobalSearchResult; query: string }) {
     case "channel":
       return (
         <>
-          <ResultIcon icon={Hash} />
+          <ChannelMark channel={result.channel.picture} agents={props.agents} />
           <NamedRow name={result.channel.name} detail={result.channel.detail} query={props.query} />
         </>
       );
@@ -896,7 +897,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
                                 data-first={node().key === firstKey() ? "" : undefined}
                                 {...row}
                               >
-                                <ResultRow result={result()} query={query()} />
+                                <ResultRow result={result()} agents={props.agents} query={query()} />
                                 <Kbd class="global-search-result-enter" aria-hidden="true">
                                   <CornerDownLeft />
                                 </Kbd>

@@ -1,0 +1,28 @@
+:active-view-transition-type(view-swap)::view-transition {
+  pointer-events: none;
+}
+
+:active-view-transition-type(view-swap)::view-transition-group(root) {
+  animation: none;
+}
+
+:active-view-transition-type(view-swap)::view-transition-old(root),
+:active-view-transition-type(view-swap)::view-transition-new(root) {
+  animation-duration: var(--marion-duration-overlay);
+  animation-timing-function: var(--marion-ease-out);
+}
+
+:active-view-transition-type(view-swap) * {
+  transition: none !important;
+}
+
+.simple-main-panes[data-covered],
+.server-connection-content:has(> .tasks-page) > .conversation-panel {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.server-connection-content:has(> .tasks-page) > .conversation-panel {
+  position: absolute;
+  inset: 0;
+}

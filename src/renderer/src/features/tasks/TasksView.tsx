@@ -52,6 +52,7 @@ import { toAgentMessages } from "../../app-message-projection";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { readPanelWidth, savePanelWidth } from "../../components/panel-width-storage";
 import { usePlatform } from "../../platform";
+import { holdViewSwap } from "../../view-swap";
 import type { PendingAttentionPrompts } from "../agents/agent-runtime-snapshot";
 import { readAgentSelection, writeAgentSelection } from "../agents/agent-selection";
 import { insertAtSelection, insertPastedText, rowAttachments } from "../conversation/composer-draft";
@@ -359,7 +360,9 @@ export function TasksView(props: TasksViewProps) {
         setSnapshot(snapshot);
       });
     });
-    void Promise.allSettled(loads).then((results) => {
+    const settled = Promise.allSettled(loads);
+    holdViewSwap(settled);
+    void settled.then((results) => {
       const failed = results.find((result) => result.status === "rejected");
       if (failed && current === generation) toastError(failed.reason, "conversation.tasks.error.load");
     });

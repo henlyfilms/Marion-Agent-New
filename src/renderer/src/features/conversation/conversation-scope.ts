@@ -2308,7 +2308,8 @@ export function createConversationViewScope(props: ConversationProps) {
     ({ agentId, serverId, unreadCount, loaded }) => {
       currentUnreadCount = unreadCount;
       const conversationIdentity = `${serverId}:${agentId ?? ""}`;
-      if (conversationIdentity !== lastConversationIdentity) {
+      const opensConversation = conversationIdentity !== lastConversationIdentity;
+      if (opensConversation) {
         if (lastConversationIdentity !== undefined) closeChatSearch(false);
         lastConversationIdentity = conversationIdentity;
         setStickToLatest(true);
@@ -2321,9 +2322,14 @@ export function createConversationViewScope(props: ConversationProps) {
       if (latestScrollFrame !== undefined) cancelAnimationFrame(latestScrollFrame);
       if (latestScrollSettleFrame !== undefined) cancelAnimationFrame(latestScrollSettleFrame);
       const followLatest = stickToLatest;
-      if (followLatest && unreadCount === 0 && scrollElement && followJumps(scrollElement)) {
+      const jumpToBottom = () => {
+        if (!stickToLatest || !scrollElement || !followJumps(scrollElement)) return;
         updateVirtualScrollMargin();
         followConversationBottom(scrollElement);
+      };
+      if (followLatest && unreadCount === 0) {
+        if (opensConversation) queueMicrotask(jumpToBottom);
+        else jumpToBottom();
       }
       latestScrollFrame = requestAnimationFrame(() => {
         latestScrollFrame = undefined;

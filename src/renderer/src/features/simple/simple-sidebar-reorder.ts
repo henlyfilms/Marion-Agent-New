@@ -69,6 +69,8 @@ function slotOf(element: HTMLElement, scrollTop: number): Slot {
   };
 }
 
+const SLIDE_ID = "simple-list-slide";
+
 export function reorderItemRects(root: HTMLElement): Map<string, DOMRect> {
   return new Map(
     itemsOf(root).map((element) => [
@@ -80,7 +82,11 @@ export function reorderItemRects(root: HTMLElement): Map<string, DOMRect> {
 
 export function slideReorderItems(root: HTMLElement, before: ReadonlyMap<string, DOMRect>, durationMs = SETTLE_MS) {
   if (reduceMotion()) return;
-  for (const element of itemsOf(root)) {
+  const items = itemsOf(root);
+  for (const element of items) {
+    for (const animation of element.getAnimations?.() ?? []) if (animation.id === SLIDE_ID) animation.cancel();
+  }
+  for (const element of items) {
     const from = before.get(element.getAttribute(SIMPLE_REORDER_ATTRIBUTE) ?? "");
     if (!from) continue;
     const to = element.getBoundingClientRect();
@@ -93,7 +99,7 @@ export function slideReorderItems(root: HTMLElement, before: ReadonlyMap<string,
         { translate: `${dx}px ${dy}px`, opacity: reshaped ? RESHAPE_START_OPACITY : 1 },
         { translate: "0px 0px", opacity: 1 },
       ],
-      { duration: durationMs, easing: SETTLE_EASING },
+      { id: SLIDE_ID, duration: durationMs, easing: SETTLE_EASING },
     );
   }
 }

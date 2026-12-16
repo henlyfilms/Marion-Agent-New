@@ -56,7 +56,6 @@ import { MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-
 import { UnreadMessagesBanner, UnreadMessagesDivider } from "@marion/ui/features/conversation/UnreadMessages";
 import { VoicePlayer } from "@marion/ui/features/conversation/VoicePlayer";
 import { useText } from "@marion/ui/text";
-import { replayEnterMotion } from "@marion/ui/utils";
 import { createEffect, createMemo, createSignal, For, Loading, onSettled, Show, untrack } from "solid-js";
 import { useShowAgentSteps } from "../../agent-steps-preference";
 import { planItems, planTitle, replacedPlanIds } from "../../app-message-projection";
@@ -297,7 +296,11 @@ export function ConversationTimeline() {
       message.id.startsWith(PENDING_SEND_ID_PREFIX)
     )
       return;
-    return { channels: target.channels, onSend: (channelId: string) => target.onSend(channelId, messageText(message)) };
+    return {
+      channels: target.channels,
+      agents: target.agents,
+      onSend: (channelId: string) => target.onSend(channelId, messageText(message)),
+    };
   };
   const branchPoints = createMemo(() =>
     channel ? new Set<string>() : branchPointIds(timelineMessages(), props.activeTurnId),
@@ -658,14 +661,6 @@ export function ConversationTimeline() {
   };
 
   const virtualMessageRows = createMemo(() => messageVirtualizer.getVirtualItems());
-  let timelineScrollElement: HTMLDivElement | undefined;
-  createEffect(
-    () => props.agent?.id,
-    (agentId, previousAgentId) => {
-      if (agentId && previousAgentId && agentId !== previousAgentId && timelineScrollElement)
-        replayEnterMotion(timelineScrollElement);
-    },
-  );
   const rail = createChatScrollRail({
     rows: timelineMessages,
     question: (message) =>
@@ -879,7 +874,6 @@ export function ConversationTimeline() {
         class={["conversation-scroll", scrollFades.classes(), { "conversation-covered": sideThreadOpen() }]}
         inert={sideThreadOpen()}
         ref={(element) => {
-          timelineScrollElement = element;
           setScrollElement(element);
           rail.ref(element);
         }}

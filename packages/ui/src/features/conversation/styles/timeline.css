@@ -40,6 +40,12 @@
   inset: auto;
 }
 
+.virtual-chat-list-static .virtual-chat-row[data-resting] {
+  box-sizing: border-box;
+  height: var(--chat-row-height);
+  content-visibility: auto;
+}
+
 .virtual-chat-row[data-reply-flash] {
   isolation: isolate;
 }

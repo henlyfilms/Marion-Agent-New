@@ -150,6 +150,21 @@
   filter: url("#sidebar-plush-ring");
 }
 
+.channel-mark {
+  --agent-row-avatar-size: 20px;
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+.channel-mark .channel-avatar-cluster {
+  --agent-avatar-outline-width: 1px;
+}
+.channel-mark .channel-picture {
+  border-radius: var(--marion-radius-sm);
+}
+
 .channel-avatar-picture {
   width: var(--channel-avatar-size, var(--marion-space-8));
   min-width: var(--channel-avatar-size, var(--marion-space-8));

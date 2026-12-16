@@ -170,19 +170,3 @@
 .app-window > .app-loading {
   position: fixed;
 }
-
-.app-frame > .window-page[data-closing] {
-  z-index: 2;
-  pointer-events: none;
-  animation: app-window-page-exit var(--marion-duration-overlay) var(--marion-ease-dismiss) both;
-}
-.app-frame > .window-page[data-closing] * {
-  animation: none;
-  transition: none;
-}
-@keyframes app-window-page-exit {
-  to {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}

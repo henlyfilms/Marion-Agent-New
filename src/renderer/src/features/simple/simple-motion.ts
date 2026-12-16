@@ -1,15 +1,7 @@
 import { createEffect, onCleanup, untrack } from "solid-js";
 
 export const SIMPLE_EXIT_MS = 240;
-export const SIMPLE_SWAP_MS = 400;
-const PILL_MORPH_MS = 480;
-const PILL_GHOST_MS = 190;
 export const SIMPLE_IOS_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
-const EXIT_EASING = "cubic-bezier(0.4, 0, 1, 1)";
-const VIEW_EASING = "cubic-bezier(0.2, 0, 0, 1)";
-const SPRING_EASING =
-  "linear(0, 0.063 2.6%, 0.247 5.9%, 0.512 10.4%, 0.739 15.2%, 0.886 20%, 0.968 25%, 1.009 30.4%, 1.024 36%, 1.022 43%, 1.011 52%, 1.003 64%, 1)";
-const PILL_GHOST_CLASS = "simple-chat-pill-ghost";
 
 export function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -51,7 +43,6 @@ export interface ExitGhostOptions {
   open: () => boolean;
   element: () => HTMLElement | undefined;
   durationMs?: number;
-  prepare?: (ghost: HTMLElement, element: HTMLElement, host: HTMLElement) => void;
 }
 
 export function createExitGhost(options: ExitGhostOptions): void {
@@ -73,7 +64,6 @@ export function createExitGhost(options: ExitGhostOptions): void {
       if (!element?.isConnected || !host || prefersReducedMotion()) return null;
       const ghost = element.cloneNode(true);
       if (!(ghost instanceof HTMLElement)) return null;
-      options.prepare?.(ghost, element, host);
       return { ghost, offsets: scrollOffsets(element), host };
     },
     (snapshot) => {
@@ -92,92 +82,64 @@ export function createExitGhost(options: ExitGhostOptions): void {
   onCleanup(clear);
 }
 
-interface PillSnapshot {
-  width: number;
-  content: DocumentFragment;
+const DOCK_IN_MS = 240;
+const DOCK_OUT_MS = 110;
+const DOCK_IN_DELAY_MS = 70;
+const DOCK_IN_EASING = "cubic-bezier(0.2, 0, 0, 1)";
+
+export interface DockCrossfadeOptions {
+  layout: () => boolean;
+  nav: () => HTMLElement | undefined;
+  footer: () => HTMLElement | undefined;
 }
 
-function pillSnapshot(pill: HTMLElement | null): PillSnapshot | null {
-  if (!pill) return null;
-  const content = document.createDocumentFragment();
-  for (const child of pill.children) {
-    if (!child.classList.contains(PILL_GHOST_CLASS)) content.append(child.cloneNode(true));
-  }
-  return { width: pill.getBoundingClientRect().width, content };
-}
+export function createDockCrossfade(options: DockCrossfadeOptions): void {
+  let running: Animation[] = [];
+  let ghost: HTMLElement | undefined;
 
-function morphPill(pill: HTMLElement, before: PillSnapshot | null): void {
-  for (const stale of pill.querySelectorAll(`.${PILL_GHOST_CLASS}`)) stale.remove();
-  const to = pill.getBoundingClientRect().width;
-  if (before && before.width > 0 && Math.abs(before.width - to) > 1) {
-    pill.animate([{ width: `${before.width}px` }, { width: `${to}px` }], {
-      duration: PILL_MORPH_MS,
-      easing: SPRING_EASING,
-    });
-  }
-  if (before && before.content.childNodes.length > 0) {
-    const ghost = document.createElement("span");
-    ghost.className = PILL_GHOST_CLASS;
-    ghost.setAttribute("aria-hidden", "true");
-    ghost.append(before.content);
-    pill.append(ghost);
-    ghost.animate(
-      [
-        { opacity: 1, transform: "none" },
-        { opacity: 0, transform: "translateY(-7px)" },
-      ],
-      { duration: PILL_GHOST_MS, easing: EXIT_EASING, fill: "forwards" },
-    );
-    window.setTimeout(() => ghost.remove(), PILL_GHOST_MS);
-  }
-  for (const child of pill.children) {
-    if (child.classList.contains(PILL_GHOST_CLASS) || !(child instanceof HTMLElement)) continue;
-    child.animate(
-      [
-        { opacity: 0, transform: "translateY(7px)" },
-        { opacity: 1, transform: "none" },
-      ],
-      { duration: 380, delay: 110, easing: SIMPLE_IOS_EASING, fill: "backwards" },
-    );
-  }
-}
+  const clear = () => {
+    for (const animation of running) animation.cancel();
+    running = [];
+    ghost?.remove();
+    ghost = undefined;
+  };
 
-export interface ViewSwapOptions {
-  root: () => HTMLElement | undefined;
-  agentId: () => string;
-  view: () => string;
-  enabled: () => boolean;
-}
-
-export function createSimpleAgentSwap(options: ViewSwapOptions): void {
   createEffect(
     () => {
-      const agentId = options.agentId();
-      const view = options.view();
-      const enabled = options.enabled();
-      const root = untrack(options.root);
-      const pill = root?.querySelector<HTMLElement>(".simple-chat-pill") ?? null;
-      return { agentId, view, enabled, before: enabled ? pillSnapshot(pill) : null };
+      const layout = options.layout();
+      const parts = untrack(() => [options.nav(), options.footer()]).flatMap((element) => (element ? [element] : []));
+      return { layout, parts, copies: parts.map((element) => element.cloneNode(true)) };
     },
-    (next, previous) => {
-      const root = options.root();
-      if (!previous || !root || !next.enabled || !previous.enabled || prefersReducedMotion()) return;
-      if (next.view !== previous.view) {
-        root
-          .querySelector<HTMLElement>(".simple-main-panes")
-          ?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: VIEW_EASING });
-        return;
-      }
-      if (!next.agentId || !previous.agentId || next.agentId === previous.agentId) return;
-      const pill = root.querySelector<HTMLElement>(".simple-chat-pill");
-      if (pill && typeof pill.animate === "function") morphPill(pill, next.before);
-      root.querySelector<HTMLElement>(".simple-main-panes .conversation-scroll")?.animate?.(
-        [
-          { opacity: 0, transform: "translateY(12px)" },
-          { opacity: 1, transform: "none" },
-        ],
-        { duration: SIMPLE_SWAP_MS, easing: SIMPLE_IOS_EASING },
-      );
+    ({ layout, parts, copies }, previous) => {
+      clear();
+      const host = parts.at(-1)?.parentElement;
+      if (!previous || previous.layout === layout || !host || prefersReducedMotion()) return;
+      const layer = document.createElement("div");
+      layer.className = "simple-dock-ghost";
+      layer.setAttribute("aria-hidden", "true");
+      layer.inert = true;
+      layer.append(...copies);
+      host.append(layer);
+      ghost = layer;
+      const leave = layer.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: DOCK_OUT_MS,
+        easing: DOCK_IN_EASING,
+        fill: "forwards",
+      });
+      leave.addEventListener("finish", () => layer.remove(), { once: true });
+      running = [
+        leave,
+        ...parts.map((element) =>
+          element.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: DOCK_IN_MS,
+            delay: DOCK_IN_DELAY_MS,
+            easing: DOCK_IN_EASING,
+            fill: "backwards",
+          }),
+        ),
+      ];
     },
   );
+
+  onCleanup(clear);
 }

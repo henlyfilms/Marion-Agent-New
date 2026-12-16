@@ -23,12 +23,19 @@ describe("Simple mode stylesheet", () => {
 
   it("matches the Advanced sidebar scale and glides its width on collapse", () => {
     const sidebar = rule(".simple-sidebar");
-    expect(sidebar).toContain("width: clamp(280px, 26vw, 340px)");
+    expect(sidebar).toContain("--simple-open-width: round(down, clamp(280px, 26vw, 340px), 1px)");
+    expect(sidebar).toContain("width: var(--simple-open-width)");
     expect(sidebar).toContain("transition: width var(--marion-duration-panel) var(--marion-ease-ios)");
     expect(tokensCss).toContain("--marion-duration-panel: 480ms");
     expect(tokensCss).toContain("--marion-ease-ios: cubic-bezier(0.32, 0.72, 0, 1)");
     expect(rule(".simple-sidebar.is-collapsed .simple-collapse-fade")).toContain("pointer-events: none");
     expect(rule(".simple-collapse-fade")).toContain("var(--marion-duration-label-fade)");
+  });
+
+  it("lays a page over the whole chat area, so the covered chat keeps its place", () => {
+    const page = rule(".simple-main-content > .simple-page-view");
+    expect(page).toContain("position: absolute");
+    expect(page).toContain("inset: 0");
   });
 
   it("floats one Tasks, Sessions and Code switch over the agent list", () => {
@@ -64,13 +71,10 @@ describe("Simple mode stylesheet", () => {
     );
   });
 
-  it("animates the Settings and page exits with the dismiss curve", () => {
+  it("animates the Settings exit with the dismiss curve", () => {
     expect(rule(".simple-settings-backdrop[data-closing] .simple-settings-modal")).toContain(
       "simple-modal-exit var(--marion-duration-dismiss) var(--marion-ease-dismiss)",
     );
-    const pageExit = rule(".simple-main-content > .simple-page-view[data-closing]");
-    expect(pageExit).toContain("simple-page-exit");
-    expect(pageExit).toContain("position: absolute");
     expect(uiModeCss).toMatch(/@keyframes simple-modal-exit \{\s*to \{\s*opacity: 0;\s*transform: translateY\(12px\);/);
     expect(tokensCss).toContain("--marion-ease-dismiss: cubic-bezier(0.25, 0.1, 0.25, 1)");
   });

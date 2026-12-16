@@ -21,11 +21,7 @@ import {
   ContextMenu,
   DropdownMenu,
   Flame,
-  Folder,
-  FolderInput,
-  FolderPlus,
   Gauge,
-  Hash,
   LabelTooltip,
   LabelTooltipTrigger,
   Layers,
@@ -45,6 +41,7 @@ import type { AgentProfile } from "@marion/ui/data";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
 import { AGENT_ROLE_LABEL, AgentRoleBadge } from "@marion/ui/features/agents/AgentRoleBadge";
 import { PrivateChatBadge } from "@marion/ui/features/agents/PrivateChatBadge";
+import { ChannelAvatar } from "@marion/ui/features/channels/ChannelAvatar";
 import { createSidebarActivity, sidebarAgentActivitySource } from "@marion/ui/features/sidebar/sidebar-activity";
 import { sidebarSectionResolver, sortByLayoutOrder } from "@marion/ui/features/sidebar/sidebar-agent-order";
 import { sidebarMessageTime } from "@marion/ui/features/sidebar/sidebar-filtering";
@@ -66,6 +63,7 @@ import { actionToast } from "../../action-toast";
 import { useLayout } from "../../layout";
 import { useNavigation } from "../../navigation";
 import { useTurns } from "../../turns";
+import { swapView } from "../../view-swap";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentActions } from "../agents/agent-actions";
 import { createAgentActivity } from "../agents/agent-activity";
@@ -80,8 +78,10 @@ import { useWhatsNew } from "../updates/whats-new-context";
 import { RailChangelogButton } from "../window/RailChangelogButton";
 import { ThemeToggleButton } from "../window/ThemeToggleButton";
 import { useWindowPage } from "../window/window-page-context";
+import { SimpleChannelItem, SimpleMoveToMenu } from "./SimpleChatMenus";
 import { SimpleCreateMenu } from "./SimpleCreateMenu";
 import { type SimpleFolderController, SimpleFolderDraft, SimpleFolderSection } from "./SimpleSidebarFolders";
+import { createDockCrossfade } from "./simple-motion";
 import { createSimpleInsertMotion } from "./simple-sidebar-insert";
 import {
   applySimpleSidebarMove,
@@ -234,6 +234,15 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
   const hasAgents = () => pinnedAgents().length > 0 || listedAgents().length > 0;
 
   const visibleChannels = createMemo(() => channels.state.channels.filter((channel) => !channel.archived));
+  const pinnedChannels = createMemo(() =>
+    pinnedSidebarItems().flatMap((item) =>
+      item.kind === "channel" ? visibleChannels().filter((channel) => channel.id === item.id) : [],
+    ),
+  );
+  const listedChannels = createMemo(() => {
+    const pinnedIds = new Set(pinnedChannels().map((channel) => channel.id));
+    return visibleChannels().filter((channel) => !pinnedIds.has(channel.id));
+  });
   const insertMotion = createSimpleInsertMotion(() => channels.state.listed);
 
   const layoutSectionOf = (agentId: string): string | null => {
@@ -249,14 +258,21 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
       ? (agentId: string) =>
           agentId === pending.agentId ? (pending.sectionId ?? SIDEBAR_UNASSIGNED_SECTION_ID) : resolve(agentId)
       : resolve;
-    return buildSimpleSidebarFolders(listedAgents(), snapshot, sectionOf, visibleChannels());
+    return buildSimpleSidebarFolders(listedAgents(), snapshot, sectionOf, listedChannels());
   });
   const collapsedFolderIds = createMemo(() => new Set(collapsedSidebarSectionIds()));
   const folderOpen = (sectionId: string) =>
     props.collapsed() || !folderTree().headed || !collapsedFolderIds().has(sectionId);
   const orderedListedIds = () => simpleFolderAgents(folderTree()).map((agent) => agent.id);
   const visibleListedIds = () => simpleFolderAgents(folderTree(), folderOpen).map((agent) => agent.id);
-  const customFolderIds = () => [...folderTree().nodes.values()].flatMap((node) => (node.custom ? [node.id] : []));
+  const folderChoices = () =>
+    [...folderTree().nodes.values()].flatMap((node) =>
+      node.custom ? [{ id: node.id, label: simpleFolderLabel(folderTree(), node.id) }] : [],
+    );
+  const channelOrder = () => [
+    ...pinnedChannels().map((channel) => channel.id),
+    ...[...folderTree().nodes.values()].flatMap((node) => [node.id, ...node.channels.map((channel) => channel.id)]),
+  ];
 
   const refreshLayout = () =>
     loadLayout()
@@ -329,9 +345,9 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     });
   };
 
-  const assignAgentFolder = (agentId: string, sectionId: string | null) => {
-    if (layoutSectionOf(agentId) === sectionId) return;
-    slideAfter(() => void persistLayout([{ type: "assign", agentId, sectionId }]));
+  const assignChatFolder = (chatId: string, sectionId: string | null) => {
+    if (layoutSectionOf(chatId) === sectionId) return;
+    slideAfter(() => void persistLayout([{ type: "assign", agentId: chatId, sectionId }]));
   };
 
   const movePinnedAgent = (move: SimpleSidebarMove) => {
@@ -364,6 +380,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
       onMutateLayout: async (action) => {
         await applySidebarLayoutAction(action);
       },
+      onDeleteChannel: channels.remove,
     },
   });
 
@@ -386,15 +403,10 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
       pendingSlide = { before: reorderItemRects(scrollElement), until: performance.now() + SECTION_SLIDE_WAIT_MS };
     change();
   };
-  createEffect(
-    () => `${pinnedAgents().map((agent) => agent.id)}|${visibleListedIds()}`,
-    () => {
-      const slide = pendingSlide;
-      if (!slide || !scrollElement) return;
-      pendingSlide = undefined;
-      if (performance.now() <= slide.until) slideReorderItems(scrollElement, slide.before, SECTION_SLIDE_MS);
-    },
-  );
+
+  let navElement: HTMLElement | undefined;
+  let footerElement: HTMLElement | undefined;
+  createDockCrossfade({ layout: props.collapsed, nav: () => navElement, footer: () => footerElement });
 
   const selectionKey = () => {
     if (windowPage.page() !== "agents") return "";
@@ -410,25 +422,54 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
           )
         : null,
   });
+  createEffect(
+    () => ({
+      order: `${pinnedAgents().map((agent) => agent.id)}|${visibleListedIds()}|${channelOrder()}`,
+      collapsed: props.collapsed(),
+      before: scrollElement ? reorderItemRects(scrollElement) : undefined,
+    }),
+    (next, previous) => {
+      if (!scrollElement || !previous || next.order === previous.order) return;
+      const asked = pendingSlide && performance.now() <= pendingSlide.until ? pendingSlide.before : undefined;
+      pendingSlide = undefined;
+      if (asked) slideReorderItems(scrollElement, asked, SECTION_SLIDE_MS);
+      else if (next.before && next.collapsed === previous.collapsed && !dragActive())
+        slideReorderItems(scrollElement, next.before, SECTION_SLIDE_MS);
+    },
+  );
 
   const openAgent = (agentId: string) => {
-    channels.close();
-    windowPage.showAgents();
-    void selectAgent(agentId);
-    props.onOpenChat();
+    swapView(() => {
+      channels.close();
+      windowPage.showAgents();
+      void selectAgent(agentId);
+      props.onOpenChat();
+    });
   };
 
   const openAgentSettings = (agentId: string) => {
-    channels.close();
-    windowPage.showAgents();
-    editAgent(agentId);
-    props.onOpenChat();
+    swapView(() => {
+      channels.close();
+      windowPage.showAgents();
+      editAgent(agentId);
+      props.onOpenChat();
+    });
   };
 
   const openChannel = (channelId: string) => {
-    windowPage.showAgents();
-    void channels.open(channelId);
-    props.onOpenChat();
+    swapView(() => {
+      windowPage.showAgents();
+      void channels.open(channelId);
+      props.onOpenChat();
+    });
+  };
+
+  const openChannelSettings = (channelId: string) => {
+    swapView(() => {
+      windowPage.showAgents();
+      void channels.editChannel(channelId);
+      props.onOpenChat();
+    });
   };
 
   const openNewChannel = () => {
@@ -437,10 +478,12 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
   };
 
   const openNewBot = () => {
-    channels.close();
-    windowPage.showAgents();
-    openAgentSetup();
-    props.onOpenChat();
+    swapView(() => {
+      channels.close();
+      windowPage.showAgents();
+      openAgentSetup();
+      props.onOpenChat();
+    });
   };
 
   const previewText = (agent: AgentProfile, state: SidebarAgentState | undefined): string => {
@@ -532,47 +575,12 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             </Show>
             <span>{muted() ? t("sidebar.agentMenu.unmute") : t("sidebar.agentMenu.mute")}</span>
           </ContextMenu.Item>
-          <ContextMenu.Sub>
-            <ContextMenu.SubTrigger>
-              <FolderInput class="agent-context-icon size-4" aria-hidden="true" />
-              <span>{t("sidebar.moveTo")}</span>
-              <ChevronRight class="agent-context-submenu-chevron size-4" aria-hidden="true" />
-            </ContextMenu.SubTrigger>
-            <ContextMenu.Portal>
-              <ContextMenu.SubContent
-                class="ui-action-menu agent-context-menu agent-context-submenu"
-                aria-label={t("sidebar.moveTo")}
-              >
-                <For each={customFolderIds()}>
-                  {(sectionId) => (
-                    <ContextMenu.Item onSelect={() => assignAgentFolder(agent.id, sectionId)}>
-                      <Show
-                        when={layoutSectionOf(agent.id) === sectionId}
-                        fallback={<Folder class="agent-context-icon size-4" aria-hidden="true" />}
-                      >
-                        <Check class="agent-context-icon size-4" aria-hidden="true" />
-                      </Show>
-                      <span>{simpleFolderLabel(folderTree(), sectionId)}</span>
-                    </ContextMenu.Item>
-                  )}
-                </For>
-                <ContextMenu.Item onSelect={() => assignAgentFolder(agent.id, null)}>
-                  <Show
-                    when={layoutSectionOf(agent.id) === null}
-                    fallback={<Folder class="agent-context-icon size-4" aria-hidden="true" />}
-                  >
-                    <Check class="agent-context-icon size-4" aria-hidden="true" />
-                  </Show>
-                  <span>{t("sidebar.section.unassigned")}</span>
-                </ContextMenu.Item>
-                <ContextMenu.Separator />
-                <ContextMenu.Item onSelectAfterClose={() => folderEditor.startCreateSection(agent.id)}>
-                  <FolderPlus class="agent-context-icon size-4" aria-hidden="true" />
-                  <span>{t("sidebar.new.section")}</span>
-                </ContextMenu.Item>
-              </ContextMenu.SubContent>
-            </ContextMenu.Portal>
-          </ContextMenu.Sub>
+          <SimpleMoveToMenu
+            folders={folderChoices()}
+            folderId={layoutSectionOf(agent.id)}
+            onMove={(sectionId) => assignChatFolder(agent.id, sectionId)}
+            onNewFolder={() => folderEditor.startCreateSection(agent.id)}
+          />
           <ContextMenu.Item onSelect={() => openAgentSettings(agent.id)}>
             <Pencil class="agent-context-icon size-4" aria-hidden="true" />
             <span>{t("sidebar.agentMenu.edit")}</span>
@@ -636,73 +644,125 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
           onClick={() => openAgent(agent.id)}
         >
           {agentAvatar(agent, status)}
-          <span class="simple-bot-text simple-collapse-fade">
-            <span class="simple-bot-title">
-              <span class="simple-bot-heading">
-                <span class="simple-bot-name">{agent.name}</span>
-                <Show when={agent.title.trim()}>
-                  {(role) => <span class="simple-role-pill simple-bot-role">{role()}</span>}
+          <span class="simple-bot-body simple-collapse-fade">
+            <span class="simple-bot-text">
+              <span class="simple-bot-title">
+                <span class="simple-bot-heading">
+                  <span class="simple-bot-name">{agent.name}</span>
+                  <Show when={agent.title.trim()}>
+                    {(role) => <span class="simple-role-pill simple-bot-role">{role()}</span>}
+                  </Show>
+                  <Show when={agent.privateChat}>
+                    <PrivateChatBadge />
+                  </Show>
+                </span>
+                <Show when={activityTime(agent)}>{(time) => <span class="simple-bot-time">{time()}</span>}</Show>
+              </span>
+              <span class="simple-bot-preview">{previewText(agent, status.state())}</span>
+            </span>
+            <Show when={status.waiting() || status.working() || status.unread() > 0}>
+              <span class="simple-bot-meta">
+                <Show when={status.waiting()}>
+                  <span class="simple-bot-badge is-attention">{t("app.simple.waiting")}</span>
                 </Show>
-                <Show when={agent.privateChat}>
-                  <PrivateChatBadge />
+                <Show when={!status.waiting() && status.working()}>
+                  <span class="simple-bot-spinner" aria-hidden="true" />
+                </Show>
+                <Show when={!status.waiting() && !status.working() && status.unread() > 0}>
+                  <span class="simple-bot-unread cap-centered">{formatWaitingBadgeCount(status.unread())}</span>
                 </Show>
               </span>
-              <Show when={activityTime(agent)}>{(time) => <span class="simple-bot-time">{time()}</span>}</Show>
-            </span>
-            <span class="simple-bot-preview">{previewText(agent, status.state())}</span>
+            </Show>
           </span>
-          <Show when={status.waiting() || status.working() || status.unread() > 0}>
-            <span class="simple-bot-meta simple-collapse-fade">
-              <Show when={status.waiting()}>
-                <span class="simple-bot-badge is-attention">{t("app.simple.waiting")}</span>
-              </Show>
-              <Show when={!status.waiting() && status.working()}>
-                <span class="simple-bot-spinner" aria-hidden="true" />
-              </Show>
-              <Show when={!status.waiting() && !status.working() && status.unread() > 0}>
-                <span class="simple-bot-unread">{formatWaitingBadgeCount(status.unread())}</span>
-              </Show>
-            </span>
-          </Show>
         </ContextMenu.Trigger>
         {agentMenu(agent)}
       </ContextMenu.Root>,
     );
   };
 
-  const renderChannel = (channel: ChannelSummary) => {
-    const selected = () => windowPage.page() === "agents" && channels.state.selectedId === channel.id;
-    return (
-      <LabelTooltip content={channel.name} placement="right" disabled={!props.collapsed()}>
-        <LabelTooltipTrigger
-          as="div"
-          class="simple-bot-item"
-          data-reorder-id={`channel:${channel.id}`}
-          data-reorder-static=""
-          data-channel-id={channel.id}
-        >
-          <Button
-            type="button"
-            variant="ghost"
-            class={["simple-bot-row", { "is-selected": selected() }]}
-            aria-label={channel.name}
-            aria-current={selected() ? "page" : undefined}
-            onClick={() => openChannel(channel.id)}
-          >
-            <span class="simple-channel-avatar">
-              <Hash aria-hidden="true" />
-            </span>
-            <span class="simple-bot-text simple-collapse-fade">
-              <span class="simple-bot-name">{channel.name}</span>
-              <span class="simple-bot-preview">
-                {channel.lastMessage ? stripMarkdownPreview(channel.lastMessage.text) : t("app.simple.noMessages")}
-              </span>
-            </span>
-          </Button>
-        </LabelTooltipTrigger>
-      </LabelTooltip>
-    );
-  };
+  const channelSelected = (channel: ChannelSummary) =>
+    windowPage.page() === "agents" && channels.state.selectedId === channel.id;
+
+  const channelPicture = (channel: ChannelSummary, extraClass?: string) => (
+    <span class={["simple-bot-avatar", extraClass]}>
+      <ChannelAvatar
+        members={channel.members}
+        agents={agentList()}
+        layout="cluster"
+        icon={channel.icon}
+        imageUrl={channel.imageUrl}
+      />
+    </span>
+  );
+
+  const channelMenu = (channel: ChannelSummary, pinned: boolean) => ({
+    pinned,
+    deletable: channel.activeTasks === 0,
+    folders: folderChoices(),
+    folderId: layoutSectionOf(channel.id),
+    onNewChannel: openNewChannel,
+    onTogglePin: () => {
+      const ref = { kind: "channel" as const, id: channel.id };
+      slideAfter(() => (pinned ? unpinSidebarItem(ref) : pinSidebarItem(ref)));
+    },
+    onMove: (sectionId: string | null) => assignChatFolder(channel.id, sectionId),
+    onNewFolder: () => folderEditor.startCreateSection(channel.id),
+    onEdit: () => openChannelSettings(channel.id),
+    onDelete: () => folderEditor.openDelete("channel", channel.id),
+  });
+
+  const renderChannel = (channel: ChannelSummary) => (
+    <SimpleChannelItem
+      channel={channel}
+      class="simple-bot-item"
+      collapsed={props.collapsed()}
+      {...channelMenu(channel, false)}
+    >
+      <ContextMenu.Trigger
+        as="button"
+        type="button"
+        class={[buttonVariants({ variant: "ghost" }), "simple-bot-row", { "is-selected": channelSelected(channel) }]}
+        aria-label={channel.name}
+        aria-current={channelSelected(channel) ? "page" : undefined}
+        onClick={() => openChannel(channel.id)}
+      >
+        {channelPicture(channel)}
+        <span class="simple-bot-body simple-bot-text simple-collapse-fade">
+          <span class="simple-bot-name">{channel.name}</span>
+          <span class="simple-bot-preview">
+            {channel.lastMessage ? stripMarkdownPreview(channel.lastMessage.text) : t("app.simple.noMessages")}
+          </span>
+        </span>
+      </ContextMenu.Trigger>
+    </SimpleChannelItem>
+  );
+
+  const renderPinnedChannel = (channel: ChannelSummary) => (
+    <SimpleChannelItem
+      channel={channel}
+      class="simple-pinned-item"
+      collapsed={props.collapsed()}
+      {...channelMenu(channel, true)}
+    >
+      <ContextMenu.Trigger
+        as="button"
+        type="button"
+        class={[
+          buttonVariants({ variant: "ghost" }),
+          "simple-pinned-tile",
+          { "is-selected": channelSelected(channel) },
+        ]}
+        aria-label={channel.name}
+        aria-current={channelSelected(channel) ? "page" : undefined}
+        onClick={() => openChannel(channel.id)}
+      >
+        {channelPicture(channel, "simple-pinned-avatar")}
+        <span class="simple-pinned-copy simple-collapse-fade">
+          <span class="simple-pinned-name">{channel.name}</span>
+        </span>
+      </ContextMenu.Trigger>
+    </SimpleChannelItem>
+  );
 
   const hiddenFolderOpen = () => collapsedFolderIds().has(SIDEBAR_HIDDEN_GROUP_OPEN_ID);
 
@@ -866,7 +926,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
 
       <div class="simple-sidebar-list">
         <div class="simple-sidebar-scroll" ref={(element) => (scrollElement = element)}>
-          <Show when={pinnedAgents().length > 0}>
+          <Show when={pinnedAgents().length + pinnedChannels().length > 0}>
             <section class="simple-pinned-group" aria-label={t("sidebar.pinned.label")}>
               <div
                 class="simple-pinned-grid"
@@ -908,6 +968,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                     );
                   }}
                 </For>
+                <For each={pinnedChannels()}>{(channel) => renderPinnedChannel(channel)}</For>
               </div>
             </section>
           </Show>
@@ -977,7 +1038,10 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
         </div>
 
         <nav
-          class="simple-sidebar-nav-row"
+          ref={(element) => {
+            navElement = element;
+          }}
+          class={["simple-sidebar-nav-row", { "is-rail": props.collapsed() }]}
           aria-label={t("app.simple.viewSwitch")}
           data-active={navActive() ?? "none"}
           style={{ "--simple-nav-count": String(marionCode.available ? 3 : 2) }}
@@ -999,9 +1063,9 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               }}
             >
               <ListChecks aria-hidden="true" />
-              <span class="simple-nav-pill-label simple-collapse-fade">{t("app.simple.tasks")}</span>
+              <span class="simple-nav-pill-label">{t("app.simple.tasks")}</span>
               <Show when={formatWaitingBadgeCount(tasksWaitingCount())}>
-                {(badge) => <span class="simple-footer-badge">{badge()}</span>}
+                {(badge) => <span class="simple-footer-badge cap-centered">{badge()}</span>}
               </Show>
             </LabelTooltipTrigger>
           </LabelTooltip>
@@ -1022,7 +1086,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               }}
             >
               <Layers aria-hidden="true" />
-              <span class="simple-nav-pill-label simple-collapse-fade">{t("app.rail.sessions")}</span>
+              <span class="simple-nav-pill-label">{t("app.rail.sessions")}</span>
             </LabelTooltipTrigger>
           </LabelTooltip>
 
@@ -1039,14 +1103,19 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                 onClick={() => marionCode.toggleMarionCode()}
               >
                 <SquareTerminal aria-hidden="true" />
-                <span class="simple-nav-pill-label simple-collapse-fade">{t("app.simple.code")}</span>
+                <span class="simple-nav-pill-label">{t("app.simple.code")}</span>
               </LabelTooltipTrigger>
             </LabelTooltip>
           </Show>
         </nav>
       </div>
 
-      <div class="simple-sidebar-footer">
+      <div
+        ref={(element) => {
+          footerElement = element;
+        }}
+        class={["simple-sidebar-footer", { "is-rail": props.collapsed() }]}
+      >
         <LabelTooltip content={t("app.rail.settings")} placement={props.collapsed() ? "right" : "top"}>
           <LabelTooltipTrigger
             as={Button}
@@ -1060,10 +1129,8 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               props.onOpenPage();
             }}
           >
-            <span class="simple-account-initials">{accountInitials(props.account())}</span>
-            <span class="simple-account-name simple-collapse-fade">
-              {props.account().name || t("app.simple.brand")}
-            </span>
+            <span class="simple-account-initials cap-centered">{accountInitials(props.account())}</span>
+            <span class="simple-account-name">{props.account().name || t("app.simple.brand")}</span>
           </LabelTooltipTrigger>
         </LabelTooltip>
 
@@ -1145,6 +1212,31 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
           </LabelTooltip>
         </div>
       </div>
+
+      <Show when={folderEditor.channelDeleteTarget()}>
+        {(channel) => (
+          <ConfirmDialog
+            open
+            pending={folderEditor.deleting()}
+            error={folderEditor.deleteError()}
+            media={
+              <ChannelAvatar
+                members={channel().members}
+                agents={agentList()}
+                layout="cluster"
+                icon={channel().icon}
+                imageUrl={channel().imageUrl}
+              />
+            }
+            title={t("sidebar.delete.title", { name: channel().name })}
+            description={t("sidebar.delete.channelDescription")}
+            confirmLabel={t("common.delete")}
+            pendingLabel={t("sidebar.delete.pending")}
+            onCancel={folderEditor.closeDelete}
+            onConfirm={folderEditor.confirmDelete}
+          />
+        )}
+      </Show>
 
       <Show when={folderEditor.sectionDeleteTarget()}>
         {(section) => (

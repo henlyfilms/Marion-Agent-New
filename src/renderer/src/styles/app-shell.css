@@ -2279,14 +2279,14 @@ textarea {
   flex: 1 0 100%;
 }
 
-.agent-row-title:has(> .agent-row-name) > .agent-role-badge {
+.agent-row-title > .agent-row-name ~ .agent-role-badge {
   max-width: 100%;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
 }
 
-.agent-row-title:has(> .agent-row-name) > .agent-role-badge > span {
+.agent-row-title > .agent-row-name ~ .agent-role-badge > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

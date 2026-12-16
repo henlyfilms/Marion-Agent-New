@@ -4,7 +4,7 @@ import type { AttachmentSummary } from "@marion/contracts/ipc";
 import type { AgentMessage } from "@marion/ui/data";
 import { customBackdropChoice, messageHtmlBackdropPage } from "@marion/ui/features/conversation/chat-backdrop";
 import { useText } from "@marion/ui/text";
-import { createEffect } from "solid-js";
+import { createEffect, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { showNewAgentBackdrop } from "../../agent-backdrops";
 import { setChatBackdrop, useChatBackdrop } from "../../chat-backdrop-preference";
@@ -40,11 +40,14 @@ export function watchAgentBackdrops(
     },
     (current) => {
       if (!current.agentId) return;
-      showNewAgentBackdrop<AttachmentSummary, AgentMessage>(current.agentId, current.messages, {
-        title: (message) => message.body,
-        bytes: (attachment) => attachmentBytes(attachment),
-        isReader: current.isReader,
-      });
+      const { agentId } = current;
+      untrack(() =>
+        showNewAgentBackdrop<AttachmentSummary, AgentMessage>(agentId, current.messages, {
+          title: (message) => message.body,
+          bytes: (attachment) => attachmentBytes(attachment),
+          isReader: current.isReader,
+        }),
+      );
     },
   );
 }

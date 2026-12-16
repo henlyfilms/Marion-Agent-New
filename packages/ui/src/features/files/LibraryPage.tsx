@@ -1182,7 +1182,7 @@ export function LibraryPage(props: LibraryPageProps) {
                                 >
                                   <span class="library-file-name">
                                     <span
-                                      class="files-file-visual"
+                                      class="files-file-visual cap-centered"
                                       data-file-tone={attachmentReferenceTone(file().name)}
                                       aria-hidden="true"
                                     >
@@ -1235,7 +1235,7 @@ export function LibraryPage(props: LibraryPageProps) {
                                 when={isPicture(file())}
                                 fallback={
                                   <span
-                                    class="files-file-visual"
+                                    class="files-file-visual cap-centered"
                                     data-file-tone={attachmentReferenceTone(file().name)}
                                     aria-hidden="true"
                                   >

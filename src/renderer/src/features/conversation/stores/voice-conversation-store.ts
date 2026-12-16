@@ -28,6 +28,7 @@ import type { ConversationRuntime } from "../conversation-runtime";
 import type { ComposerDraft, ConversationTarget } from "../conversation-types";
 import { voiceCaptureError, voiceTranscriptionError } from "../voice-status";
 import type { VoiceSend } from "./composer-actions";
+import { createMeterAudio } from "./voice-meter-audio";
 
 const LEVEL_INTERVAL_MS = 80;
 const SPEECH_LOUDNESS = 0.3;
@@ -429,7 +430,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
   function startMeter(current: Turn): void {
     let analyser: AnalyserNode;
     try {
-      current.context = new AudioContext();
+      current.context = createMeterAudio();
       analyser = current.context.createAnalyser();
       analyser.fftSize = 512;
       current.context.createMediaStreamSource(current.stream).connect(analyser);

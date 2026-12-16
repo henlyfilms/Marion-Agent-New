@@ -354,15 +354,6 @@ html.panel-resizing .tasks-page-side {
   color: var(--marion-accent-text);
   font-family: "Bradley Hand", "Noteworthy", "Segoe Print", cursive;
   font-size: var(--tasks-page-empty-hand-size);
-  animation: tasks-page-empty-write var(--marion-duration-overlay) var(--marion-ease-out) var(--marion-duration-fast)
-    both;
-}
-
-@keyframes tasks-page-empty-write {
-  from {
-    opacity: 0;
-    translate: 0 4px;
-  }
 }
 
 .tasks-page-empty-lines {
@@ -421,6 +412,9 @@ html.panel-resizing .tasks-page-side {
     transform 760ms var(--marion-ease-out),
     opacity 600ms var(--marion-ease-out),
     translate 600ms var(--marion-ease-out);
+}
+
+.tasks-page-empty-row[data-arriving] {
   animation: tasks-page-empty-arrive 620ms var(--marion-ease-out) both;
 }
 
@@ -454,11 +448,7 @@ html.panel-resizing .tasks-page-side {
   .tasks-page-agent-face[data-entering],
   li[data-arrived] > .tasks-page-row,
   .tasks-page-side-content[data-entering],
-  .tasks-page-empty-row {
-    animation: none;
-  }
-
-  .tasks-page-empty-word {
+  .tasks-page-empty-row[data-arriving] {
     animation: none;
   }
 

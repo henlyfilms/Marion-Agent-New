@@ -52,6 +52,7 @@ const SAMPLE_TASKS: SampleTask[] = [
 
 const STEP_MS = 2400;
 const LIFE = 3;
+const FIRST_STEP = LIFE - 1;
 
 type Age = 0 | 1 | 2 | 3;
 const AGES: readonly Age[] = [0, 1, 2, 3];
@@ -90,7 +91,7 @@ export function TasksEmptyPitch() {
 
 export function TasksEmptyBoard(props: { agents: readonly AgentProfile[] }) {
   const { t } = useText();
-  const [step, setStep] = createSignal(LIFE - 1);
+  const [step, setStep] = createSignal(FIRST_STEP);
   onSettled(() => {
     if (prefersReducedMotion()) return;
     const timer = window.setInterval(() => setStep((value) => value + 1), STEP_MS);
@@ -126,6 +127,7 @@ export function TasksEmptyBoard(props: { agents: readonly AgentProfile[] }) {
             <SampleRow
               sample={item().sample}
               age={item().age}
+              arriving={item().index > FIRST_STEP}
               agent={props.agents.length > 0 ? props.agents[item().index % props.agents.length] : undefined}
             />
           )}
@@ -135,7 +137,7 @@ export function TasksEmptyBoard(props: { agents: readonly AgentProfile[] }) {
   );
 }
 
-function SampleRow(props: { sample: SampleTask; age: Age; agent: AgentProfile | undefined }) {
+function SampleRow(props: { sample: SampleTask; age: Age; arriving: boolean; agent: AgentProfile | undefined }) {
   const { t } = useText();
   const task = createMemo((): AgentTask => {
     const at = new Date(0).toISOString();
@@ -161,6 +163,7 @@ function SampleRow(props: { sample: SampleTask; age: Age; agent: AgentProfile | 
     <div
       class="tasks-page-empty-row"
       data-age={props.age}
+      data-arriving={props.arriving ? "" : undefined}
       style={{ "--tasks-page-empty-slot": String(2 - Math.min(props.age, 2)) }}
     >
       <span class={`${buttonVariants({ variant: "ghost" })} tasks-page-row`}>

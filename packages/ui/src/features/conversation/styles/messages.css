@@ -486,7 +486,7 @@
 }
 
 .message-action-button svg circle:not(:first-child),
-.message-action-button svg:has(circle:nth-child(3)) circle {
+.message-action-button .lucide-ellipsis circle {
   fill: currentColor;
   stroke: none;
 }

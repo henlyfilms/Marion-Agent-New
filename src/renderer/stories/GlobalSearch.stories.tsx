@@ -83,9 +83,19 @@ async function searchMessages(query: string, cursor?: string) {
 }
 
 const channels: GlobalSearchChannel[] = [
-  { id: "launch", name: "launch", detail: "Launch planner: The research review moves to Thursday." },
-  { id: "research-desk", name: "research-desk", detail: "You: Please share the pricing sources." },
-  { id: "support", name: "support" },
+  {
+    id: "launch",
+    name: "launch",
+    detail: "Launch planner: The research review moves to Thursday.",
+    picture: { members: [], icon: { name: "megaphone", hue: 25 } },
+  },
+  {
+    id: "research-desk",
+    name: "research-desk",
+    detail: "You: Please share the pricing sources.",
+    picture: { members: [], icon: { name: "brain", hue: 265 } },
+  },
+  { id: "support", name: "support", picture: { members: [] } },
 ];
 
 const files: GlobalSearchFile[] = [

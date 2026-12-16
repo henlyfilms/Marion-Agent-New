@@ -21,6 +21,7 @@
 }
 
 .settings-modal-nav {
+  position: relative;
   display: grid;
   gap: var(--marion-space-1);
 }
@@ -87,6 +88,16 @@
   .settings-modal-nav-item:hover > svg:first-child {
     color: var(--marion-text-primary);
   }
+}
+
+.settings-modal-nav > .sidebar-selection-glider {
+  border-radius: var(--marion-radius-md);
+  background: var(--marion-bg-control-hover);
+}
+
+.settings-modal-nav[data-selection-gliding] > .settings-modal-nav-item:is([aria-current="page"], [data-selected]) {
+  background: transparent;
+  transition: none;
 }
 
 .settings-modal-nav-heading {
@@ -182,10 +193,6 @@
   gap: var(--marion-space-6);
   animation: settings-modal-tab-in var(--marion-duration-page) var(--marion-ease-spring) both;
   will-change: transform, opacity;
-}
-
-[data-enter-motion] .settings-modal-tab-panel {
-  animation-duration: 0s;
 }
 
 .settings-modal-tab-panel:not([data-selected]) {
@@ -340,7 +347,7 @@
 
 :is(.app-settings-modal-shell, .server-settings-modal-shell) .settings-modal-tab-panel {
   gap: var(--marion-space-6);
-  animation-name: ui-enter-fade;
+  animation: none;
   will-change: auto;
 }
 

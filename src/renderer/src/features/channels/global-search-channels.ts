@@ -11,6 +11,7 @@ export function globalSearchChannels(
     .map((channel) => ({
       id: channel.id,
       name: channel.name,
+      picture: channel,
       detail: channel.lastMessage
         ? `${channel.lastMessage.authorName}: ${coordinatorText(channel.lastMessage.author, channel.lastMessage.text, localize)}`
         : undefined,

@@ -532,6 +532,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   let lastSkillPickerRequest = 0;
   let lastQuoteRequest = untrack(() => props.quoteRequest?.id ?? 0);
   let savedCaret: number | null = null;
+  let scrolled = false;
   let dictationPending: { words: string[]; final: boolean } = { words: [], final: false };
   let isComposing = false;
   const [compositionRevision, setCompositionRevision] = createSignal(0);
@@ -625,7 +626,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
         editorChanges && !draftChanged && editor.ownerDocument.activeElement === editor
           ? readEditorSelection(editor)
           : null;
-      const scrollTop = draftChanged ? 0 : editorChanges ? editor.scrollTop : null;
+      const scrollTop = !editorChanges || !scrolled ? null : draftChanged ? 0 : editor.scrollTop;
       const focusRequested = focusRequest > lastFocusRequest;
       if (draftChanged) savedCaret = null;
       if (contentChanged) {
@@ -658,9 +659,18 @@ export function ComposerEditor(props: ComposerEditorProps) {
       if (focusRequested) {
         lastFocusRequest = focusRequest;
         const draftSelection = contentChanged ? null : readEditorSelection(editor);
-        editor.focus({ preventScroll: true });
-        if (!draftSelection || draftSelection.anchor === draftSelection.focus) placeCaretAtEnd(editor);
-        scheduleCaretScroll();
+        const target = editor;
+        const focusEditor = () => {
+          if (!target.isConnected) return;
+          target.focus({ preventScroll: true });
+          if (!draftSelection || draftSelection.anchor === draftSelection.focus) placeCaretAtEnd(target);
+          scheduleCaretScroll();
+        };
+        const insertsNow =
+          skillPickerRequest > lastSkillPickerRequest ||
+          (quoteRequest !== undefined && quoteRequest.id > lastQuoteRequest);
+        if (insertsNow) focusEditor();
+        else queueMicrotask(focusEditor);
       }
       if (skillPickerRequest > lastSkillPickerRequest) {
         lastSkillPickerRequest = skillPickerRequest;
@@ -1328,6 +1338,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
         spellcheck="true"
         data-cuelume-type=""
         onFocus={ensureEditorSelection}
+        onScroll={(event) => {
+          scrolled = event.currentTarget.scrollTop > 0;
+        }}
         onInput={() => {
           emitValue();
           updateMention();

@@ -134,8 +134,6 @@
 .session-row {
   border: 1px solid transparent;
   border-radius: var(--marion-radius-card);
-  animation: ui-enter-rise var(--marion-duration-overlay) var(--marion-ease-spring) both;
-  animation-delay: calc(var(--session-row-index, 0) * 22ms);
   transition:
     background-color var(--marion-duration-normal) var(--marion-ease-out),
     border-color var(--marion-duration-normal) var(--marion-ease-out);
@@ -438,7 +436,6 @@
   gap: var(--marion-space-2);
   margin: var(--marion-space-8) auto 0;
   text-align: center;
-  animation: ui-enter-rise var(--marion-duration-overlay) var(--marion-ease-spring) both;
 }
 
 .sessions-empty-title {
@@ -495,8 +492,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .session-row,
-  .sessions-empty,
   .sessions-live-chip {
     animation: none;
   }

@@ -36,6 +36,7 @@ import type {
 import type { ConversationUiBlock } from "@marion/contracts/ui-blocks";
 import type { AgentMessage, AgentProfile, ComposerThreadMessageMatch } from "@marion/ui/data";
 import type { ChannelWorker } from "@marion/ui/features/channels/ChannelActivityIndicator";
+import type { ChannelChoice } from "@marion/ui/features/channels/ChannelAvatar";
 import type { AwaitingReplyItem } from "@marion/ui/features/conversation/AwaitingReplies";
 import type { UsageLimitAskCardProps } from "@marion/ui/features/conversation/BackupModels";
 import type { ChatMessageAuthor } from "@marion/ui/features/conversation/ChatMessageRow";
@@ -206,7 +207,11 @@ export interface ConversationProps {
   canDeleteMessage?: ((message: AgentMessage) => boolean) | undefined;
   messagePins?: ConversationMessagePins | undefined;
   sendToChannel?:
-    | { channels: { id: string; name: string }[]; onSend: (channelId: string, text: string) => void }
+    | {
+        channels: readonly ChannelChoice[];
+        agents: readonly AgentProfile[];
+        onSend: (channelId: string, text: string) => void;
+      }
     | undefined;
   onLoadOlder?: (() => void) | undefined;
   onLoadLatest?: (() => Promise<void>) | undefined;
