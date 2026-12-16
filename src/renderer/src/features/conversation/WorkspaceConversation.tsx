@@ -178,7 +178,8 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
     const open = channels.state.channels.filter((channel) => !channel.archived);
     if (open.length === 0) return;
     return {
-      channels: open.map((channel) => ({ id: channel.id, name: channel.name })),
+      channels: open,
+      agents: agentList(),
       onSend: (channelId: string, text: string) => {
         conversationController.appendChannelText({ serverId: activeServer()?.id ?? "local", channelId }, text);
         void channels.open(channelId);

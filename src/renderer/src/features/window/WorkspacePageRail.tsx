@@ -6,6 +6,7 @@ import { WorkflowsPage } from "../../lazy-views";
 import { usePlatform } from "../../platform";
 import { useProviders } from "../../providers";
 import { useTurns } from "../../turns";
+import { swapView } from "../../view-swap";
 import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgents } from "../agents/agents-context";
@@ -24,7 +25,7 @@ import { createWorkflowMediaCredits } from "../workflows/workflow-media-credits"
 import { desktopMediaCredits } from "../workflows/workflows-port";
 import { RailChangelogButton } from "./RailChangelogButton";
 import { ThemeToggleButton } from "./ThemeToggleButton";
-import { useWindowPage } from "./window-page-context";
+import { useWindowPage, windowPageKind } from "./window-page-context";
 
 export function WorkspacePageRail(props: { hidden: boolean }) {
   const text = useText();
@@ -81,7 +82,8 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   const leaveMarionCode = <T extends unknown[]>(action: (...args: T) => void) => {
     return (...args: T) => {
       marionCode.closeMarionCode();
-      action(...args);
+      if (windowPageKind(windowPage.page()) === "settings") swapView(() => action(...args), "page");
+      else action(...args);
     };
   };
   const openProviders = () => {

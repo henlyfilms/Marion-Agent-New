@@ -5,6 +5,7 @@ import type { ConnectorId } from "@marion/ui/features/connectors/connectors";
 import { waitForSettingRow } from "@marion/ui/features/conversation/agent-setting-links";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
+import { swapView } from "../../view-swap";
 import { useAuth } from "../account/account-context";
 import { useConnectors } from "../connectors/connectors-context";
 import { useServerSettings } from "../servers/server-settings";
@@ -137,6 +138,8 @@ export function SettingsPage(props: { kind: SettingsKind }) {
     return settingsSearchTitle(result.entry, text);
   };
 
+  const close = () => swapView(windowPage.showAgents, "page");
+
   return (
     <SettingsPageFrame
       heading={
@@ -159,9 +162,9 @@ export function SettingsPage(props: { kind: SettingsKind }) {
       }}
       onEscape={() => {
         if (query()) setQuery("");
-        else windowPage.showAgents();
+        else close();
       }}
-      onClose={windowPage.showAgents}
+      onClose={close}
     >
       <SettingsSearchField
         value={query()}

@@ -39,6 +39,7 @@ import {
 } from "solid-js";
 import type { AgentMessage, AgentProfile } from "../../data";
 import { useText } from "../../text";
+import { type ChannelChoice, ChannelMark } from "../channels/ChannelAvatar";
 import { AttachmentCards, type AttachmentDownloads, type AttachmentMediaSource } from "./AttachmentCards";
 import { CodeBlock } from "./CodeBlock";
 import { CodePreview } from "./CodePreview";
@@ -1132,7 +1133,9 @@ export interface MessageMenuItemsProps {
   onMarkUnread?: (() => void) | undefined;
   onBranch?: (() => void) | undefined;
   branchDisabled?: boolean | undefined;
-  sendToChannel?: { channels: { id: string; name: string }[]; onSend: (channelId: string) => void } | undefined;
+  sendToChannel?:
+    | { channels: readonly ChannelChoice[]; agents: readonly AgentProfile[]; onSend: (channelId: string) => void }
+    | undefined;
   pin?: { pinned: boolean; onToggle: () => void } | undefined;
   onUseAsBackdrop?: (() => void) | undefined;
   onDelete?: (() => void) | undefined;
@@ -1214,7 +1217,7 @@ export function MessageMenuItems(props: MessageMenuItemsProps) {
                 <For each={sendToChannel().channels}>
                   {(channel) => (
                     <ContextMenu.Item onSelectAfterClose={() => sendToChannel().onSend(channel.id)}>
-                      <Hash aria-hidden="true" />
+                      <ChannelMark channel={channel} agents={sendToChannel().agents} />
                       <span>{channel.name}</span>
                     </ContextMenu.Item>
                   )}

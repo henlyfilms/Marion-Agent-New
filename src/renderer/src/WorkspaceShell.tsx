@@ -31,10 +31,12 @@ import { LocalMemoryNotice } from "./features/stats/LocalMemoryNotice";
 import { TasksPanel } from "./features/tasks/TasksPanel";
 import { useUsage } from "./features/usage/usage-context";
 import { finishRestartedStart, startsAfterRestart } from "./features/window/restarted-start";
+import { SettingsPage } from "./features/window/SettingsPage";
+import { createShownWindowView } from "./features/window/shown-window-view";
 import { WindowBackdrop } from "./features/window/WindowBackdrop";
 import { WindowPageView } from "./features/window/WindowPageView";
 import { WorkspacePageRail } from "./features/window/WorkspacePageRail";
-import { useWindowPage } from "./features/window/window-page-context";
+import { useWindowPage, windowPageKind } from "./features/window/window-page-context";
 import { useWorkspaceShortcuts } from "./features/window/workspace-shortcuts";
 import { useLayout } from "./layout";
 import { keepScrollAcrossModeSwitch } from "./mode-switch-scroll";
@@ -69,9 +71,17 @@ export function WorkspaceShell(props: {
   const { agentSetupOpen, activeAgent, agentList, agentListSettled, openAgentSetup } = useAgents();
   const { conversations, retryConversation } = useConversation();
   const activeConversation = () => conversations[activeAgent()?.id ?? ""];
+  const simpleMode = () => !chatWindow && layout.uiMode() === "simple";
+  const shownView = createShownWindowView({
+    page: windowPage.page,
+    serverId: () => usage.state.serverId,
+    agentId: () => usage.state.agentId,
+    simpleMode,
+    preload: !chatWindow,
+  });
   const middlePane = createMemo(() => {
     if (chatWindow) return "agent";
-    if (windowPage.page() === "tasks") return "tasks";
+    if (shownView().page === "tasks") return "tasks";
     if (agentSetupOpen()) return "agent-setup";
     if (channelOpen()) return "channel";
     return "agent";
@@ -132,6 +142,9 @@ export function WorkspaceShell(props: {
   const [loadingCover, setLoadingCover] = createSignal(false);
   const [coverOpen, setCoverOpen] = createSignal(false);
   const chatHeld = () => !!props.behindSplash?.() || (loadingCover() && !coverOpen());
+  const agentChatMounted = createMemo<boolean>(
+    (mounted) => !chatHeld() && (agentChatOpen() || (mounted === true && middlePane() === "tasks")),
+  );
   createEffect(
     () =>
       !platform.landingPreview &&
@@ -213,8 +226,6 @@ export function WorkspaceShell(props: {
     createRoutineTimezonePrompt(() => desktopRoutineZoneTargets(servers()));
   }
 
-  const simpleMode = () => !chatWindow && layout.uiMode() === "simple";
-
   const sharedConnectionNotices = () => (
     <>
       <Show when={connectionShown() && !fullWindowLoading()}>{connectionNotice()}</Show>
@@ -242,7 +253,7 @@ export function WorkspaceShell(props: {
 
   const sharedMainPanes = () => (
     <>
-      <Show when={middlePane() === "tasks" ? usage.state.serverId : null}>
+      <Show when={middlePane() === "tasks" ? shownView().serverId : null}>
         {(serverId) => (
           <TasksPanel
             serverId={serverId()}
@@ -254,7 +265,7 @@ export function WorkspaceShell(props: {
       <Show when={middlePane() === "agent-setup"}>
         <WorkspaceAgentSetup />
       </Show>
-      <Show when={agentChatOpen() && !chatHeld()}>
+      <Show when={agentChatMounted()}>
         <WorkspaceConversation account={props.account} />
       </Show>
       <Show when={middlePane() === "channel"}>
@@ -289,13 +300,13 @@ export function WorkspaceShell(props: {
               inert={marionCode.open()}
               initialLoading={!serversLoaded() || !scope.connection.synced}
               connection={sharedConnectionNotices()}
-              windowPage={windowPage.page()}
+              windowPage={shownView().page}
               left={
                 <Show when={!chatWindow}>
                   <WorkspaceSidebar />
                 </Show>
               }
-              page={<WindowPageView />}
+              page={<WindowPageView view={shownView()} />}
               after={after}
             >
               {mainPanes}
@@ -306,10 +317,12 @@ export function WorkspaceShell(props: {
         <SimpleWorkspaceShell
           hiddenBehindMarionCode={marionCode.open()}
           account={props.account}
-          windowPage={windowPage.page()}
+          windowPage={shownView().page}
           initialLoading={!serversLoaded() || !scope.connection.synced}
           connection={sharedConnectionNotices()}
-          page={<WindowPageView />}
+          page={<WindowPageView view={shownView()} />}
+          settingsOpen={windowPageKind(windowPage.page()) === "settings"}
+          settings={<SettingsPage kind={windowPage.page() === "server-settings" ? "server" : "personal"} />}
           after={after}
         >
           {mainPanes}

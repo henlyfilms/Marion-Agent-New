@@ -1,0 +1,34 @@
+:is(.simple-main-content, .app-frame, .app-frame-panes):active-view-transition-type(view-swap)::view-transition {
+  pointer-events: none;
+}
+
+:is(.simple-main-content, .app-frame, .app-frame-panes):active-view-transition-type(view-swap)::view-transition-group(
+  root
+) {
+  animation: none;
+}
+
+:is(.simple-main-content, .app-frame, .app-frame-panes):active-view-transition-type(view-swap)::view-transition-old(
+  root
+),
+:is(.simple-main-content, .app-frame, .app-frame-panes):active-view-transition-type(view-swap)::view-transition-new(
+  root
+) {
+  animation-duration: var(--marion-duration-overlay);
+  animation-timing-function: var(--marion-ease-out);
+}
+
+:is(.simple-main-content, .app-frame, .app-frame-panes):active-view-transition-type(view-swap) * {
+  transition: none !important;
+}
+
+.simple-main-panes[data-covered],
+.server-connection-content:has(> .tasks-page) > .conversation-panel {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.server-connection-content:has(> .tasks-page) > .conversation-panel {
+  position: absolute;
+  inset: 0;
+}

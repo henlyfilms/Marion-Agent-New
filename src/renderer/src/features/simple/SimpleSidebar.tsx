@@ -25,7 +25,6 @@ import {
   FolderInput,
   FolderPlus,
   Gauge,
-  Hash,
   LabelTooltip,
   LabelTooltipTrigger,
   Layers,
@@ -45,6 +44,7 @@ import type { AgentProfile } from "@marion/ui/data";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
 import { AGENT_ROLE_LABEL, AgentRoleBadge } from "@marion/ui/features/agents/AgentRoleBadge";
 import { PrivateChatBadge } from "@marion/ui/features/agents/PrivateChatBadge";
+import { ChannelAvatar } from "@marion/ui/features/channels/ChannelAvatar";
 import { createSidebarActivity, sidebarAgentActivitySource } from "@marion/ui/features/sidebar/sidebar-activity";
 import { sidebarSectionResolver, sortByLayoutOrder } from "@marion/ui/features/sidebar/sidebar-agent-order";
 import { sidebarMessageTime } from "@marion/ui/features/sidebar/sidebar-filtering";
@@ -66,6 +66,7 @@ import { actionToast } from "../../action-toast";
 import { useLayout } from "../../layout";
 import { useNavigation } from "../../navigation";
 import { useTurns } from "../../turns";
+import { swapView } from "../../view-swap";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentActions } from "../agents/agent-actions";
 import { createAgentActivity } from "../agents/agent-activity";
@@ -386,15 +387,6 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
       pendingSlide = { before: reorderItemRects(scrollElement), until: performance.now() + SECTION_SLIDE_WAIT_MS };
     change();
   };
-  createEffect(
-    () => `${pinnedAgents().map((agent) => agent.id)}|${visibleListedIds()}`,
-    () => {
-      const slide = pendingSlide;
-      if (!slide || !scrollElement) return;
-      pendingSlide = undefined;
-      if (performance.now() <= slide.until) slideReorderItems(scrollElement, slide.before, SECTION_SLIDE_MS);
-    },
-  );
 
   const selectionKey = () => {
     if (windowPage.page() !== "agents") return "";
@@ -410,25 +402,46 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
           )
         : null,
   });
+  createEffect(
+    () => ({
+      order: `${pinnedAgents().map((agent) => agent.id)}|${visibleListedIds()}`,
+      collapsed: props.collapsed(),
+      before: scrollElement ? reorderItemRects(scrollElement) : undefined,
+    }),
+    (next, previous) => {
+      if (!scrollElement || !previous || next.order === previous.order) return;
+      const asked = pendingSlide && performance.now() <= pendingSlide.until ? pendingSlide.before : undefined;
+      pendingSlide = undefined;
+      if (asked) slideReorderItems(scrollElement, asked, SECTION_SLIDE_MS);
+      else if (next.before && next.collapsed === previous.collapsed && !dragActive())
+        slideReorderItems(scrollElement, next.before, SECTION_SLIDE_MS);
+    },
+  );
 
   const openAgent = (agentId: string) => {
-    channels.close();
-    windowPage.showAgents();
-    void selectAgent(agentId);
-    props.onOpenChat();
+    swapView(() => {
+      channels.close();
+      windowPage.showAgents();
+      void selectAgent(agentId);
+      props.onOpenChat();
+    });
   };
 
   const openAgentSettings = (agentId: string) => {
-    channels.close();
-    windowPage.showAgents();
-    editAgent(agentId);
-    props.onOpenChat();
+    swapView(() => {
+      channels.close();
+      windowPage.showAgents();
+      editAgent(agentId);
+      props.onOpenChat();
+    });
   };
 
   const openChannel = (channelId: string) => {
-    windowPage.showAgents();
-    void channels.open(channelId);
-    props.onOpenChat();
+    swapView(() => {
+      windowPage.showAgents();
+      void channels.open(channelId);
+      props.onOpenChat();
+    });
   };
 
   const openNewChannel = () => {
@@ -437,10 +450,12 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
   };
 
   const openNewBot = () => {
-    channels.close();
-    windowPage.showAgents();
-    openAgentSetup();
-    props.onOpenChat();
+    swapView(() => {
+      channels.close();
+      windowPage.showAgents();
+      openAgentSetup();
+      props.onOpenChat();
+    });
   };
 
   const previewText = (agent: AgentProfile, state: SidebarAgentState | undefined): string => {
@@ -689,8 +704,14 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             aria-current={selected() ? "page" : undefined}
             onClick={() => openChannel(channel.id)}
           >
-            <span class="simple-channel-avatar">
-              <Hash aria-hidden="true" />
+            <span class="simple-bot-avatar">
+              <ChannelAvatar
+                members={channel.members}
+                agents={agentList()}
+                layout="cluster"
+                icon={channel.icon}
+                imageUrl={channel.imageUrl}
+              />
             </span>
             <span class="simple-bot-text simple-collapse-fade">
               <span class="simple-bot-name">{channel.name}</span>

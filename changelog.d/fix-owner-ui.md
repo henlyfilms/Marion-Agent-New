@@ -1,0 +1,10 @@
+### Changed
+
+- Tasks, Sessions, Usage, Stats, channels and chats change with one short fade. The old page stays until the new page is
+  ready, and the page no longer goes empty or moves during the change.
+- Simple mode: when the order of the bots changes, the rows slide to their new places.
+
+### Fixed
+
+- A channel shows its own picture in all lists: the Simple mode sidebar, search, the "Send to channel" menu and the
+  workflow channel list. Before, some of these lists showed `#`.

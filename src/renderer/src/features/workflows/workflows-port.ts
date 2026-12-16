@@ -155,7 +155,7 @@ export function desktopWorkflowHost(serverId: string): WorkflowHost {
     },
     async channels() {
       const channels = await window.marion.agent.listChannels(serverId);
-      return channels.filter((channel) => !channel.archived).map((channel) => ({ id: channel.id, name: channel.name }));
+      return channels.filter((channel) => !channel.archived);
     },
     async agentLevels() {
       return null;

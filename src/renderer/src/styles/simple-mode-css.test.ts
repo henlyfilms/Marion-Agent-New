@@ -64,13 +64,10 @@ describe("Simple mode stylesheet", () => {
     );
   });
 
-  it("animates the Settings and page exits with the dismiss curve", () => {
+  it("animates the Settings exit with the dismiss curve", () => {
     expect(rule(".simple-settings-backdrop[data-closing] .simple-settings-modal")).toContain(
       "simple-modal-exit var(--marion-duration-dismiss) var(--marion-ease-dismiss)",
     );
-    const pageExit = rule(".simple-main-content > .simple-page-view[data-closing]");
-    expect(pageExit).toContain("simple-page-exit");
-    expect(pageExit).toContain("position: absolute");
     expect(uiModeCss).toMatch(/@keyframes simple-modal-exit \{\s*to \{\s*opacity: 0;\s*transform: translateY\(12px\);/);
     expect(tokensCss).toContain("--marion-ease-dismiss: cubic-bezier(0.25, 0.1, 0.25, 1)");
   });

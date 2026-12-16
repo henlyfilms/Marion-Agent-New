@@ -184,10 +184,6 @@
   will-change: transform, opacity;
 }
 
-[data-enter-motion] .settings-modal-tab-panel {
-  animation-duration: 0s;
-}
-
 .settings-modal-tab-panel:not([data-selected]) {
   display: none;
 }

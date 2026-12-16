@@ -7,6 +7,7 @@ import { createStore, onSettled } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { appPort } from "../../app-port";
 import { useNavigation } from "../../navigation";
+import { holdViewSwap } from "../../view-swap";
 import { useAuth } from "../account/account-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { useAgents } from "../agents/agents-context";
@@ -65,7 +66,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
   }
 
   onSettled(() => {
-    void load();
+    holdViewSwap(load());
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void load();
     }, REFRESH_MS);

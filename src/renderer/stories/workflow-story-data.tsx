@@ -84,8 +84,8 @@ export const STORY_CATALOGS: WorkflowCatalogs = {
     name: `#${placeId}`,
   })),
   channels: [
-    { id: "story-channel-launch", name: "launch" },
-    { id: "story-channel-support", name: "support" },
+    { id: "story-channel-launch", name: "launch", members: [] },
+    { id: "story-channel-support", name: "support", members: [] },
   ],
   mediaSize: true,
   agentFiles: true,

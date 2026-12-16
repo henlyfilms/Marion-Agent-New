@@ -1,4 +1,4 @@
-import type { AvatarHue, ChannelIcon, ChannelIconName, ChannelMember } from "@marion/contracts/ipc";
+import type { AvatarHue, ChannelIcon, ChannelIconName, ChannelMember, ChannelSummary } from "@marion/contracts/ipc";
 import { UsersRound } from "@marion/ui";
 import { avatarHueSwatch } from "@marion/ui/bloub-avatar";
 import { createMemo, createSignal, For, Show } from "solid-js";
@@ -15,6 +15,24 @@ interface ChannelAvatarProps {
   layout?: "row" | "cluster";
   icon?: ChannelIcon | null | undefined;
   imageUrl?: string | null | undefined;
+}
+
+export type ChannelPicture = Pick<ChannelSummary, "members" | "icon" | "imageUrl">;
+
+export type ChannelChoice = ChannelPicture & Pick<ChannelSummary, "id" | "name">;
+
+export function ChannelMark(props: { channel: ChannelPicture; agents: readonly ComposerAgent[]; class?: string }) {
+  return (
+    <span class={["channel-mark", props.class]}>
+      <ChannelAvatar
+        members={props.channel.members}
+        agents={props.agents}
+        layout="cluster"
+        icon={props.channel.icon}
+        imageUrl={props.channel.imageUrl}
+      />
+    </span>
+  );
 }
 
 export function ChannelAvatar(props: ChannelAvatarProps) {

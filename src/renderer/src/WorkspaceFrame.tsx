@@ -1,12 +1,10 @@
-import { replayEnterMotion } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, omit, type ParentProps, Show } from "solid-js";
-import { createExitGhost } from "./features/simple/simple-motion";
-import { freezePageExitLayout } from "./features/window/page-exit-layout";
+import { omit, onCleanup, type ParentProps, Show } from "solid-js";
 import { type WindowPage, windowPageKind } from "./features/window/window-page-context";
 import { useLayout } from "./layout";
 import { LEFT_PANEL_COMPACT } from "./layout-constants";
 import { usePlatform } from "./platform";
+import { bindViewSwapHost } from "./view-swap";
 import { WorkspaceLeftPanelResizer } from "./WorkspaceLeftPanelResizer";
 
 type WorkspaceFrameProps = ParentProps<
@@ -40,22 +38,9 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
     "class",
   );
 
-  const [panes, setPanes] = createSignal<HTMLDivElement>();
-  const [pageElement, setPageElement] = createSignal<HTMLDivElement>();
-  createEffect(
-    () => [props.windowPage, pageOpen()] as const,
-    ([, open]) => {
-      const entering = open ? pageElement() : panes();
-      if (entering) replayEnterMotion(entering, open ? "rise" : "fade");
-    },
-    { defer: true },
-  );
-
-  createExitGhost({
-    open: pageOpen,
-    element: pageElement,
-    prepare: freezePageExitLayout,
-  });
+  let frame: HTMLDivElement | undefined;
+  let panes: HTMLDivElement | undefined;
+  onCleanup(bindViewSwapHost((area) => (area === "page" ? frame : panes)));
 
   const compactWidth = () => props.compact && (!pageOpen() || layout.leftPanelNarrow());
   const leftPanelWidth = () => (compactWidth() ? LEFT_PANEL_COMPACT : layout.leftPanelWidth());
@@ -64,7 +49,10 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
   return (
     <div
       {...rest}
-      ref={platform.setAppFrameElement}
+      ref={(element: HTMLDivElement) => {
+        frame = element;
+        platform.setAppFrameElement(element);
+      }}
       data-window-page={props.windowPage}
       data-window-page-kind={windowPageKind(props.windowPage)}
       data-ui-mode={layout.uiMode()}
@@ -86,7 +74,7 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
       {props.left}
       <WorkspaceLeftPanelResizer />
       <div
-        ref={setPanes}
+        ref={(element) => (panes = element)}
         class="app-frame-panes server-connection-workspace"
         inert={pageOpen()}
         aria-hidden={pageOpen() ? "true" : undefined}
@@ -97,9 +85,7 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
         </div>
       </div>
       <Show when={pageOpen()}>
-        <div ref={setPageElement} class="conversation-panel window-page">
-          {props.page}
-        </div>
+        <div class="conversation-panel window-page">{props.page}</div>
       </Show>
       {props.after}
     </div>

@@ -31,6 +31,7 @@ import {
 import { providerOffersModels } from "../../components/provider-model-options";
 import type { AgentProfile } from "../../data";
 import type { CreationPreference } from "../agents/agent-creation-model";
+import type { ChannelChoice } from "../channels/ChannelAvatar";
 
 export interface WorkflowFeatures {
   kinds: readonly WorkflowNodeKind[];
@@ -62,10 +63,7 @@ export interface WorkflowPlace {
   name: string;
 }
 
-export interface WorkflowChannel {
-  id: string;
-  name: string;
-}
+export type WorkflowChannel = ChannelChoice;
 
 export interface WorkflowImageModel {
   id: string;

@@ -10,11 +10,11 @@ import { usePlanLimitRows } from "../usage/plan-limit-rows";
 import { UsageMachine } from "../usage/UsageMachine";
 import { useUsage } from "../usage/usage-context";
 import { SettingsPage } from "./SettingsPage";
-import { type SettingsKind, useWindowPage } from "./window-page-context";
+import type { ShownWindowView } from "./shown-window-view";
+import type { SettingsKind } from "./window-page-context";
 
-export function WindowPageView() {
+export function WindowPageView(props: { view: ShownWindowView }) {
   const { t } = useText();
-  const windowPage = useWindowPage();
   const usage = useUsage();
   const auth = useAuth();
   const planLimitRows = usePlanLimitRows();
@@ -34,7 +34,7 @@ export function WindowPageView() {
       .finally(() => setRefreshingLimits(false));
   };
   const settingsKind = (): SettingsKind | null => {
-    const page = windowPage.page();
+    const page = props.view.page;
     if (page === "settings") return "personal";
     return page === "server-settings" ? "server" : null;
   };
@@ -42,7 +42,7 @@ export function WindowPageView() {
     servers().find((server) => server.id === serverId)?.name ?? t("app.page.serverFallback");
   return (
     <Show
-      when={settingsKind() ? null : usage.state.serverId}
+      when={settingsKind() ? null : props.view.serverId}
       fallback={
         <Show when={settingsKind()} keyed fallback={<SkillsMarketplace />}>
           {(kind) => <SettingsPage kind={kind} />}
@@ -56,7 +56,7 @@ export function WindowPageView() {
               <AgentUsagePanel
                 serverId={serverId()}
                 hostName={hostName(serverId())}
-                agentId={usage.state.agentId}
+                agentId={props.view.agentId}
                 onBack={usage.closeUsage}
                 machine={<UsageMachine serverId={serverId()} />}
                 planLimits={
@@ -74,28 +74,28 @@ export function WindowPageView() {
             </Loading>
           }
         >
-          <Match when={usage.state.view === "schedule"}>
+          <Match when={props.view.page === "schedule"}>
             <SchedulePanel serverId={serverId()} hostName={hostName(serverId())} onBack={usage.closeUsage} />
           </Match>
-          <Match when={usage.state.view === "sessions"}>
+          <Match when={props.view.page === "sessions"}>
             <SessionsPanel hostName={hostName(serverId())} onBack={usage.closeUsage} />
           </Match>
-          <Match when={usage.state.view === "workflows"}>
+          <Match when={props.view.page === "workflows"}>
             <Loading>
               <WorkflowsPage serverId={serverId()} />
             </Loading>
           </Match>
-          <Match when={usage.state.view === "library"}>
+          <Match when={props.view.page === "library"}>
             <Loading>
               <LibraryPanel serverId={serverId()} />
             </Loading>
           </Match>
-          <Match when={usage.state.view === "stats"}>
+          <Match when={props.view.page === "stats"}>
             <Loading>
               <StatsPage onBack={usage.closeUsage} />
             </Loading>
           </Match>
-          <Match when={usage.state.view === "crm"}>
+          <Match when={props.view.page === "crm"}>
             <Loading>
               <CrmPage serverId={serverId()} />
             </Loading>

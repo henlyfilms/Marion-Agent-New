@@ -6,17 +6,18 @@ import { createEffect, createMemo, createSignal, onCleanup, type ParentProps, Sh
 import { useLayout } from "../../layout";
 import { CONVERSATION_MIN_WIDTH } from "../../layout-constants";
 import { usePlatform } from "../../platform";
-import { useAgents } from "../agents/agents-context";
-import { useChannels } from "../channels/channels-context";
+import { bindViewSwapHost } from "../../view-swap";
 import { useOptionalMarionCode } from "../marion-code/marion-code-context";
 import { useWindowPage, type WindowPage, windowPageKind } from "../window/window-page-context";
 import { SimpleSidebar } from "./SimpleSidebar";
-import { createExitGhost, createSimpleAgentSwap } from "./simple-motion";
+import { createExitGhost } from "./simple-motion";
 
 export type SimpleWorkspaceShellProps = ParentProps<{
   account: () => OwnerProfile;
   windowPage: WindowPage;
   page?: JSX.Element;
+  settingsOpen: boolean;
+  settings: JSX.Element;
   connection?: JSX.Element;
   initialLoading?: boolean;
   after?: JSX.Element;
@@ -40,10 +41,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
   const layout = useLayout();
   const platform = usePlatform();
   const windowPage = useWindowPage();
-  const { activeAgent } = useAgents();
-  const channels = useChannels();
-  let shellElement: HTMLDivElement | undefined;
-  let pageViewElement: HTMLDivElement | undefined;
+  let mainElement: HTMLDivElement | undefined;
   let settingsElement: HTMLDivElement | undefined;
   const [mobileChatOpen, setMobileChatOpen] = createSignal(false);
   const mobileMedia = typeof window !== "undefined" ? window.matchMedia("(max-width: 700px)") : null;
@@ -54,16 +52,14 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
     onCleanup(() => mobileMedia.removeEventListener("change", onChange));
   }
 
-  const pageOpen = () => windowPageKind(props.windowPage) !== "agents";
+  onCleanup(bindViewSwapHost(() => mainElement));
+  const settingsOpen = () => props.settingsOpen;
+  const fullPageOpen = () => windowPageKind(props.windowPage) !== "agents";
+  const pageOpen = () => fullPageOpen() || settingsOpen();
   const marionCode = useOptionalMarionCode();
-  createEffect(
-    () => windowPageKind(props.windowPage),
-    (kind) => {
-      if (kind !== "agents") marionCode?.closeMarionCode();
-    },
-  );
-  const settingsOpen = () => windowPageKind(props.windowPage) === "settings";
-  const fullPageOpen = () => pageOpen() && !settingsOpen();
+  createEffect(pageOpen, (open) => {
+    if (open) marionCode?.closeMarionCode();
+  });
   const mobileDetailShown = () => mobileChatOpen() || pageOpen();
   const [windowWidth, setWindowWidth] = createSignal(typeof window !== "undefined" ? window.innerWidth : 0);
   const autoCompact = createMemo(
@@ -94,21 +90,11 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
 
   onCleanup(layout.bindSimpleSidebarToggle(toggleCollapse));
 
-  createExitGhost({ open: fullPageOpen, element: () => pageViewElement });
   createExitGhost({ open: settingsOpen, element: () => settingsElement });
-  createSimpleAgentSwap({
-    root: () => shellElement,
-    agentId: () => (channels.state.selectedId ? "" : (activeAgent()?.id ?? "")),
-    view: () => props.windowPage,
-    enabled: () => !pageOpen() && !mobileLayout(),
-  });
 
   return (
     <div
-      ref={(element) => {
-        shellElement = element;
-        platform.setAppFrameElement(element);
-      }}
+      ref={platform.setAppFrameElement}
       data-ui-mode="simple"
       inert={props.hiddenBehindMarionCode}
       aria-hidden={props.hiddenBehindMarionCode ? "true" : undefined}
@@ -139,7 +125,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
             class="simple-mobile-back"
             aria-label={t("app.simple.backToChats")}
             onClick={() => {
-              if (props.windowPage !== "agents") windowPage.showAgents();
+              if (pageOpen() || props.windowPage !== "agents") windowPage.showAgents();
               setMobileChatOpen(false);
             }}
           >
@@ -147,10 +133,10 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
           </Button>
         </div>
 
-        <div class="simple-main-content">
+        <div ref={(element) => (mainElement = element)} class="simple-main-content">
           <div
             class="simple-main-panes server-connection-workspace"
-            hidden={fullPageOpen()}
+            data-covered={fullPageOpen() ? "" : undefined}
             inert={pageOpen()}
             aria-hidden={pageOpen() ? "true" : undefined}
           >
@@ -161,9 +147,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
           </div>
 
           <Show when={fullPageOpen()}>
-            <div ref={(element) => (pageViewElement = element)} class="conversation-panel window-page simple-page-view">
-              {props.page}
-            </div>
+            <div class="conversation-panel window-page simple-page-view">{props.page}</div>
           </Show>
         </div>
       </div>
@@ -194,7 +178,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
                 </Button>
               </div>
             </div>
-            <div class="simple-settings-modal-body">{props.page}</div>
+            <div class="simple-settings-modal-body">{props.settings}</div>
           </section>
         </div>
       </Show>

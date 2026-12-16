@@ -3,6 +3,7 @@ import { Bot, ChevronDown, DropdownMenu, Hash, Input } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
+import { ChannelMark } from "../channels/ChannelAvatar";
 import { DiscordMark, SlackMark, TelegramMark, WhatsAppMark } from "../settings/brand-marks";
 import { createPickerFades, type PickerGroup, PickerHeading, PickerMenu, PickerRow } from "./WorkflowPicker";
 import { useBoard, type WfnFieldValue } from "./workflow-board";
@@ -293,7 +294,7 @@ export function OutputChannelRow(props: {
     (board.catalogs().channels ?? []).map((channel) => ({
       value: channelKey(channel.id),
       label: channel.name,
-      icon: () => <Hash aria-hidden="true" />,
+      icon: () => <ChannelMark channel={channel} agents={board.catalogs().agents} />,
     }));
   const connections = () => {
     const groups = new Map<string, { label: string; choices: Choice<string>[] }>();

@@ -65,7 +65,8 @@ export function CodePreview(props: {
   onSettled(() => () => {
     diagramRun += 1;
   });
-  createSmoothHeightResize({ container: () => resize, content: () => views });
+  let viewChosen = false;
+  createSmoothHeightResize({ container: () => resize, content: () => views, enabled: () => viewChosen });
 
   const diagramFailure = () => {
     const state = diagram();
@@ -172,7 +173,10 @@ export function CodePreview(props: {
       ref={card}
       class="message-preview"
       value={view()}
-      onChange={(value: string) => setView(value === "code" ? "code" : "preview")}
+      onChange={(value: string) => {
+        viewChosen = true;
+        setView(value === "code" ? "code" : "preview");
+      }}
     >
       <CodeBlock
         block={props.block}
