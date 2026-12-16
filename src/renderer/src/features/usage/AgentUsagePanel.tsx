@@ -72,6 +72,15 @@ interface UsageReport {
 const MAX_REMEMBERED_REPORTS = 24;
 const rememberedReports = new Map<string, UsageReport>();
 
+interface UsageChoice {
+  agentId: string | undefined;
+  metric: UsageMetric;
+  period: UsagePeriod;
+}
+
+const FIRST_CHOICE: UsageChoice = { agentId: undefined, metric: "cost", period: "30d" };
+const keptChoices = new Map<string, UsageChoice>();
+
 function reportKey(request: UsageRequest): string {
   const { agentId, startDate, endDate } = request.range;
   return JSON.stringify([request.serverId, agentId ?? "", startDate, endDate]);
@@ -96,8 +105,15 @@ function usageRange(days: number, agentId: string | undefined): HostAnalyticsInp
 export function AgentUsagePanel(props: AgentUsagePanelProps) {
   const { t } = useText();
   const port = () => props.port ?? usagePort();
-  const initialRange = usageRange(usagePeriodDays["30d"], props.agentId);
-  const [state, setState] = createStore<UsageState>({ range: initialRange, metric: "cost", period: "30d" });
+  const kept = () => keptChoices.get(props.serverId) ?? FIRST_CHOICE;
+  const keep = (change: Partial<UsageChoice>) => keptChoices.set(props.serverId, { ...kept(), ...change });
+  const first = kept();
+  const initialRange = usageRange(usagePeriodDays[first.period], props.agentId ?? first.agentId);
+  const [state, setState] = createStore<UsageState>({
+    range: initialRange,
+    metric: first.metric,
+    period: first.period,
+  });
   let loadedServer = props.serverId;
   const reports = createLatestLoad<UsageRequest, UsageReport>({
     run: async (request) => {
@@ -118,13 +134,29 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
     void reports.load({ serverId, range: { ...range } });
     loadedServer = serverId;
   }
+  const showAgent = (agentId: string | undefined) => {
+    setState((draft) => {
+      if (agentId === undefined) delete draft.range.agentId;
+      else draft.range.agentId = agentId;
+    });
+  };
   createEffect(
-    () => props.agentId,
-    (agentId) => {
-      setState((draft) => {
-        if (agentId === undefined) delete draft.range.agentId;
-        else draft.range.agentId = agentId;
-      });
+    () => [props.agentId, props.serverId] as const,
+    ([agentId]) => showAgent(agentId ?? kept().agentId),
+    { defer: true },
+  );
+  createEffect(
+    () => {
+      const report = reports.state.value;
+      const agentId = state.range.agentId;
+      if (!report || report.serverId !== props.serverId || agentId === undefined) return false;
+      if (agentId === props.agentId || agentId === WORKFLOWS_USAGE_ID) return false;
+      return !report.agents.some((agent) => agent.id === agentId);
+    },
+    (missing) => {
+      if (!missing) return;
+      keep({ agentId: undefined });
+      showAgent(undefined);
     },
   );
   createEffect(
@@ -163,6 +195,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
   const modelName = (provider: string, model: string) =>
     modelLabelOrId(model, modelOptions().find((option) => option.provider === provider && option.id === model)?.name);
   const showMetric = (metric: UsageMetric) => {
+    keep({ metric });
     setState((draft) => {
       draft.metric = metric;
     });
@@ -207,11 +240,10 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
             ]}
             value={state.range.agentId ? `agent:${state.range.agentId}` : "all"}
             onChange={(value) => {
-              if (value)
-                setState((draft) => {
-                  if (value === "all") delete draft.range.agentId;
-                  else draft.range.agentId = value.slice(6);
-                });
+              if (!value) return;
+              const agentId = value === "all" ? undefined : value.slice(6);
+              keep({ agentId });
+              showAgent(agentId);
             }}
             itemComponent={(itemProps) => (
               <SelectItem item={itemProps.item}>
@@ -245,6 +277,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
             optionLabels={usagePeriodLabels}
             value={state.period}
             onChange={(value) => {
+              keep({ period: value });
               setState((draft) => {
                 draft.period = value;
                 draft.range = usageRange(usagePeriodDays[value], draft.range.agentId);

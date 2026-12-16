@@ -1,0 +1,92 @@
+import type { ClientAgentSummary, HostAnalyticsInput } from "@marion/contracts/ipc";
+import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { StoryAppProviders } from "../../../stories/conversation-story-support";
+import { createMockMarion } from "../../../stories/mock-marion";
+import { mockHostAnalytics } from "../../preview/mock-agent-analytics";
+import { AgentsProvider } from "../agents/agents-context";
+import { PresenceProvider } from "../team/team-context";
+import { AgentUsagePanel } from "./AgentUsagePanel";
+import type { UsagePort } from "./usage-port";
+
+const asked: HostAnalyticsInput[] = [];
+let agents: ClientAgentSummary[] = [];
+let port: UsagePort;
+let mock: ReturnType<typeof createMockMarion>;
+
+beforeEach(async () => {
+  mock = createMockMarion();
+  vi.stubGlobal("marion", mock.api);
+  vi.stubGlobal("matchMedia", (query: string) =>
+    Object.assign(new EventTarget(), { matches: query.includes("prefers-reduced-motion"), media: query }),
+  );
+  agents = await mock.api.agent.listAgents("local");
+  asked.length = 0;
+  port = {
+    agent: {
+      getHostAnalytics: async (input) => {
+        asked.push(input);
+        return { ...mockHostAnalytics(input, []), models: [], providerDaily: [] };
+      },
+      listAgents: async () => agents,
+      onScopedEvent: () => () => {},
+    },
+  };
+});
+
+afterEach(() => {
+  cleanup();
+  mock.dispose();
+  vi.unstubAllGlobals();
+});
+
+function open(serverId: string, agentId?: string) {
+  asked.length = 0;
+  render(() => (
+    <StoryAppProviders>
+      <PresenceProvider>
+        <AgentsProvider>
+          <AgentUsagePanel serverId={serverId} hostName="This Mac" agentId={agentId} onBack={vi.fn()} port={port} />
+        </AgentsProvider>
+      </PresenceProvider>
+    </StoryAppProviders>
+  ));
+}
+
+async function chooseAgent(name: string) {
+  const trigger = document.querySelector<HTMLElement>(".agent-usage-filters [aria-haspopup=listbox]");
+  if (!trigger) throw new Error("The agent filter is missing.");
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  fireEvent.keyUp(trigger, { key: "Enter" });
+  const option = await screen.findByRole("option", { name });
+  option.focus();
+  fireEvent.keyDown(option, { key: "Enter" });
+  fireEvent.keyUp(option, { key: "Enter" });
+}
+
+it("keeps the agent filter and the metric of each server when the page opens again", async () => {
+  const agent = agents[0];
+  if (!agent) throw new Error("The mock has no agent.");
+  open("kept");
+  await waitFor(() => expect(asked).toHaveLength(1));
+  expect(asked[0]?.agentId).toBeUndefined();
+  await chooseAgent(agent.name);
+  await waitFor(() => expect(asked.at(-1)?.agentId).toBe(agent.id));
+  fireEvent.click(screen.getByRole("tab", { name: "Tokens" }));
+  cleanup();
+
+  open("kept");
+  await waitFor(() => expect(asked[0]?.agentId).toBe(agent.id));
+  expect(screen.getByRole("tab", { name: "Tokens" })).toHaveAttribute("aria-selected", "true");
+  cleanup();
+
+  open("other");
+  await waitFor(() => expect(asked).toHaveLength(1));
+  expect(asked[0]?.agentId).toBeUndefined();
+  cleanup();
+
+  agents = agents.filter((other) => other.id !== agent.id);
+  open("kept");
+  await waitFor(() => expect(asked.at(-1)?.agentId).toBeUndefined());
+});
