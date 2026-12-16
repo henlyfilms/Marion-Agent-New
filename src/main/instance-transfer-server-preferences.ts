@@ -8,11 +8,11 @@ import {
   isClaudeCompactWindowTokens,
   isPromptCacheTtl,
   isServerNotificationLevel,
-  isSkillLearningMode,
   type MachineAlertSettings,
   type MemoryReviewPreference,
   type PromptCacheTtl,
   parseHostTurnLimitsInput,
+  parseSkillLearningPreference,
   type ServerNotificationLevel,
   type SkillLearningPreference,
 } from "@marion/contracts/ipc";
@@ -62,11 +62,6 @@ export const ServerPreferencesInFile = Schema.Record(Schema.String, Schema.Unkno
 
 function parseTimezone(value: unknown): string | null {
   return value === null ? null : parseServerTimezone(value);
-}
-
-function parseSkillLearning(value: unknown): SkillLearningPreference {
-  if (!isDynamicRecord(value) || !isSkillLearningMode(value.mode)) throw new Error("Skill learning mode is required.");
-  return { mode: value.mode };
 }
 
 function parsePromptCacheTtl(value: unknown): PromptCacheTtl {
@@ -128,7 +123,7 @@ function savers(
     agentDefaults: (value) => save(port.agentDefaults, parseAgentDefaults, value),
     memoryLimit: (value) => save(port.memoryLimit, parseAgentMemoryLimitPreference, value),
     memoryReview: (value) => save(port.memoryReview, parseMemoryReviewPreference, value),
-    skillLearning: (value) => save(port.skillLearning, parseSkillLearning, value),
+    skillLearning: (value) => save(port.skillLearning, parseSkillLearningPreference, value),
     promptCacheTtl: (value) => save(port.promptCacheTtl, parsePromptCacheTtl, value),
     ownerNotificationLevel: (value) => save(port.ownerNotificationLevel, parseNotificationLevel, value),
     browsingMemory: (value) => save(port.browsingMemory, parseBrowsingMemory, value),

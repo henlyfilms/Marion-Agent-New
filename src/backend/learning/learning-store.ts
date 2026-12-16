@@ -1,12 +1,14 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
   isLearningScope,
+  LEARNING_DROP_REASONS,
   LEARNING_DURABILITIES,
   LEARNING_ENTITY_KINDS,
   LEARNING_OPERATIONS,
   LEARNING_SIGNALS,
   LEARNING_STATUSES,
   LEARNING_TARGETS,
+  type LearningDropReason,
   type LearningDurability,
   type LearningEntityKind,
   type LearningEvidence,
@@ -52,7 +54,7 @@ export interface StoredProposal {
   readonly appliedBy?: LearningAppliedBy | undefined;
 }
 
-export type LearningAppliedBy = "auto" | "owner";
+type LearningAppliedBy = "auto" | "owner";
 
 type EditCheckVerdict = "kept" | "reverted" | "unjudged" | "revert_failed";
 
@@ -288,64 +290,59 @@ export class LearningStore {
     return row ? proposalFromRow(row) : null;
   }
 
-  pending(limit: number): StoredProposal[] {
+  pending(): StoredProposal[] {
     return databaseRows(
       this.#connection()
-        .prepare("SELECT * FROM learning_proposals WHERE status = 'pending' ORDER BY created_at DESC LIMIT ?")
-        .all(limit),
+        .prepare("SELECT * FROM learning_proposals WHERE status = 'pending' ORDER BY created_at, rowid")
+        .all(),
     ).map(proposalFromRow);
   }
 
-  pendingCount(agentId?: string): number {
-    const row = databaseRow(
-      agentId === undefined
-        ? this.#connection().prepare("SELECT COUNT(*) AS n FROM learning_proposals WHERE status = 'pending'").get()
-        : this.#connection()
-            .prepare("SELECT COUNT(*) AS n FROM learning_proposals WHERE status = 'pending' AND scope = ?")
-            .get(`agent:${agentId}`),
-    );
-    return row ? requiredNumberColumn(row, "n") : 0;
-  }
-
-  pendingFingerprints(): Set<string> {
-    return new Set(
-      databaseRows(
-        this.#connection().prepare("SELECT fingerprint FROM learning_proposals WHERE status = 'pending'").all(),
-      ).map((row) => requiredStringColumn(row, "fingerprint")),
-    );
-  }
-
-  pendingOlderThan(createdBefore: string): StoredProposal[] {
-    return databaseRows(
-      this.#connection()
-        .prepare("SELECT * FROM learning_proposals WHERE status = 'pending' AND created_at < ?")
-        .all(createdBefore),
-    ).map(proposalFromRow);
-  }
-
-  decide(id: string, status: LearningStatus, decidedAt: string, text?: string): boolean {
-    const result =
-      text === undefined
-        ? this.#connection()
-            .prepare("UPDATE learning_proposals SET status = ?, decided_at = ? WHERE proposal_id = ?")
-            .run(status, decidedAt, id)
-        : this.#connection()
-            .prepare("UPDATE learning_proposals SET status = ?, decided_at = ?, text = ? WHERE proposal_id = ?")
-            .run(status, decidedAt, text, id);
-    return Number(result.changes) > 0;
-  }
-
-  markAppliedBy(id: string, appliedBy: LearningAppliedBy): void {
-    this.#connection().prepare("UPDATE learning_proposals SET applied_by = ? WHERE proposal_id = ?").run(appliedBy, id);
-  }
-
-  claimPending(id: string, decidedAt: string): boolean {
-    const result = this.#connection()
+  reviseProposal(proposal: StoredProposal): void {
+    this.#connection()
       .prepare(
-        "UPDATE learning_proposals SET status = 'applied', decided_at = ? WHERE proposal_id = ? AND status = 'pending'",
+        "UPDATE learning_proposals SET operation = ?, target_id = ?, text = ?, fingerprint = ? WHERE proposal_id = ?",
+      )
+      .run(proposal.operation, proposal.targetId, proposal.text, proposal.fingerprint, proposal.id);
+  }
+
+  forgetProposal(id: string): void {
+    this.#connection().prepare("DELETE FROM learning_proposals WHERE proposal_id = ?").run(id);
+  }
+
+  markApplied(id: string, decidedAt: string): void {
+    this.#connection()
+      .prepare(
+        "UPDATE learning_proposals SET status = 'applied', applied_by = 'auto', decided_at = ? WHERE proposal_id = ?",
       )
       .run(decidedAt, id);
-    return Number(result.changes) > 0;
+  }
+
+  markRolledBackProposal(id: string, decidedAt: string): void {
+    this.#connection()
+      .prepare("UPDATE learning_proposals SET status = 'rolled_back', decided_at = ? WHERE proposal_id = ?")
+      .run(decidedAt, id);
+  }
+
+  drop(id: string, reason: LearningDropReason, decidedAt: string): void {
+    this.#connection()
+      .prepare("UPDATE learning_proposals SET status = 'blocked', refusal = ?, decided_at = ? WHERE proposal_id = ?")
+      .run(reason, decidedAt, id);
+  }
+
+  dropped(limit: number): { proposal: StoredProposal; reason: LearningDropReason; at: string }[] {
+    return databaseRows(
+      this.#connection()
+        .prepare(
+          `SELECT * FROM learning_proposals WHERE refusal IS NOT NULL AND decided_at IS NOT NULL
+           ORDER BY decided_at DESC, rowid DESC LIMIT ?`,
+        )
+        .all(limit),
+    ).map((row) => ({
+      proposal: proposalFromRow(row),
+      reason: checkedColumn(row, "refusal", LEARNING_DROP_REASONS),
+      at: requiredStringColumn(row, "decided_at"),
+    }));
   }
 
   insertRevisions(revisions: readonly StoredRevision[]): void {
@@ -547,11 +544,11 @@ export class LearningStore {
       .run(agentId, at, failed ? 1 : 0);
   }
 
-  outcomesBefore(agentId: string, before: number, since: number, limit: number): boolean[] {
+  outcomesBefore(agentId: string | null, before: number, since: number, limit: number): boolean[] {
     return databaseRows(
       this.#connection()
         .prepare(
-          `SELECT failed FROM learning_turn_outcomes WHERE agent_id = ? AND at <= ? AND at >= ?
+          `SELECT failed FROM learning_turn_outcomes WHERE agent_id = COALESCE(?, agent_id) AND at <= ? AND at >= ?
            ORDER BY at DESC, rowid DESC LIMIT ?`,
         )
         .all(agentId, before, since, limit),
@@ -560,11 +557,11 @@ export class LearningStore {
       .reverse();
   }
 
-  outcomesAfter(agentId: string, after: number, limit: number): boolean[] {
+  outcomesAfter(agentId: string | null, after: number, limit: number): boolean[] {
     return databaseRows(
       this.#connection()
         .prepare(
-          `SELECT failed FROM learning_turn_outcomes WHERE agent_id = ? AND at > ?
+          `SELECT failed FROM learning_turn_outcomes WHERE agent_id = COALESCE(?, agent_id) AND at > ?
            ORDER BY at, rowid LIMIT ?`,
         )
         .all(agentId, after, limit),
@@ -630,34 +627,19 @@ export class LearningStore {
     );
   }
 
-  regressions(limit: number): { check: StoredEditCheck; proposal: StoredProposal; seen: boolean }[] {
+  regressions(limit: number): { check: StoredEditCheck; proposal: StoredProposal }[] {
     return databaseRows(
       this.#connection()
         .prepare(
-          `SELECT c.*, c.seen AS check_seen FROM learning_edit_checks c
+          `SELECT c.* FROM learning_edit_checks c
            WHERE c.verdict IN ('reverted', 'revert_failed') ORDER BY c.checked_at DESC LIMIT ?`,
         )
         .all(limit),
     ).flatMap((row) => {
       const check = editCheckFromRow(row);
       const proposal = this.proposal(check.proposalId);
-      return proposal ? [{ check, proposal, seen: requiredNumberColumn(row, "check_seen") === 1 }] : [];
+      return proposal ? [{ check, proposal }] : [];
     });
-  }
-
-  unseenRegressions(): number {
-    const row = databaseRow(
-      this.#connection()
-        .prepare(
-          "SELECT COUNT(*) AS n FROM learning_edit_checks WHERE verdict IN ('reverted', 'revert_failed') AND seen = 0",
-        )
-        .get(),
-    );
-    return row ? requiredNumberColumn(row, "n") : 0;
-  }
-
-  markRegressionsSeen(): void {
-    this.#connection().prepare("UPDATE learning_edit_checks SET seen = 1 WHERE seen = 0").run();
   }
 
   indexChatMessages(messages: readonly IndexedChatMessage[]): number {

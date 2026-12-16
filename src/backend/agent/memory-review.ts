@@ -7,20 +7,18 @@ import {
   type ConversationMessage,
   isContextResetMarker,
   learningAgentScope,
-  SKILL_SUGGESTION_NAME_CHARACTERS,
   type SkillLearningMode,
   skillConversationEvent,
   skillConversationEventItemType,
-  skillSuggestionItemType,
-  skillSuggestionTarget,
 } from "@marion/contracts/ipc";
 import { createMarionLogger } from "@marion/logging";
-import { Deferred, Effect, Exit, Fiber, Schema, Scope } from "effect";
+import { Effect, Exit, Fiber, Schema, Scope } from "effect";
 import type { AgentClient } from "../agent-client";
 import { learningRegressionMessage } from "../learning/learning-notice";
 import {
   failureFingerprint,
   isLessonText,
+  isLockedRule,
   isOwnerAcceptance,
   isOwnerCorrection,
   LEARNING_LIMITS,
@@ -32,7 +30,7 @@ import {
 } from "../learning/learning-rules";
 import type { LearningService } from "../learning/learning-service";
 import type { LearnedSkillSnapshot } from "../learning/learning-targets";
-import { skillProposalText } from "../learning/learning-targets";
+import { LearningSkillRefused, skillProposalText } from "../learning/learning-targets";
 import { normalizeMemorySite } from "../memory-store";
 import { extractJsonObject } from "../structured-output";
 import type { UserBrowsingLog, UserBrowsingStep } from "../user-browsing-log";
@@ -62,7 +60,6 @@ import {
   skillWriterPrompt,
   writerCanRevise,
 } from "./skill-learning";
-import { reviewedChat, skillSuggestionMessages, skillSuggestionSaved } from "./skill-suggestion";
 
 const logger = createMarionLogger("memory-review");
 
@@ -76,7 +73,7 @@ class MemoryReviewFailed extends Schema.TaggedError<MemoryReviewFailed>()("Memor
 }) {}
 
 export interface MemoryReviewOptions {
-  memories: AgentMemories;
+  memories: Pick<AgentMemories, "reviewBase" | "applyReview">;
   profileClients: ProfileClients;
   listAgents(): AgentSummary[];
   models(agent: AgentSummary): Effect.Effect<readonly AgentModelOption[], ProviderOperationFailed>;
@@ -137,8 +134,6 @@ export class MemoryReview {
   readonly #options: MemoryReviewOptions;
   readonly #conversations = new Map<string, ReviewedConversation>();
   #running: { key: string; agentId: string; fiber: Fiber.Fiber<void> } | null = null;
-  readonly #saving = new Map<string, Deferred.Deferred<boolean>>();
-  readonly #saved = new Set<string>();
   #scope = Scope.makeUnsafe();
 
   constructor(options: MemoryReviewOptions) {
@@ -268,67 +263,6 @@ export class MemoryReview {
       );
   }).bind(this);
 
-  readonly saveSuggestion = Effect.fn("MemoryReview.saveSuggestion")(function* (
-    this: MemoryReview,
-    agentId: string,
-    threadId: string | null,
-    messageId: string,
-  ) {
-    const key = `${conversationKey(agentId, threadId)}:${messageId}`;
-    const running = this.#saving.get(key);
-    if (running) return yield* Deferred.await(running);
-    if (this.#saved.has(key)) return true;
-    const ended = Deferred.makeUnsafe<boolean>();
-    this.#saving.set(key, ended);
-    return yield* this.#saveSuggestion(agentId, threadId, messageId, () => this.#saved.add(key)).pipe(
-      Effect.onExit((exit) =>
-        Effect.sync(() => {
-          this.#saving.delete(key);
-          Deferred.doneUnsafe(ended, Effect.succeed(Exit.isSuccess(exit) && exit.value));
-        }),
-      ),
-    );
-  }).bind(this);
-
-  readonly #saveSuggestion = Effect.fn("MemoryReview.saveSuggestionOnce")(function* (
-    this: MemoryReview,
-    agentId: string,
-    threadId: string | null,
-    messageId: string,
-    saved: () => void,
-  ) {
-    const options = this.#options;
-    const messages = yield* Effect.try(() => options.chat(agentId, threadId)).pipe(Effect.orElseSucceed(() => []));
-    const index = messages.findIndex((message) => message.id === messageId);
-    const message = messages[index];
-    const target = message ? skillSuggestionTarget(message) : null;
-    const name = message?.skillSuggestion?.name;
-    if (!message || !target || !name) return false;
-    if (skillSuggestionSaved(messages, index)) return true;
-    const agent = options.listAgents().find((candidate) => candidate.id === agentId);
-    if (!agent || options.stopping()) return false;
-    const model = backgroundModel(agent, yield* options.models(agent).pipe(Effect.orElseSucceed(() => [])));
-    if (!model) return false;
-    const suggestion: SkillReviewSuggestion = {
-      ...target,
-      name,
-      message: message.text,
-    };
-    const turnId = `${REVIEW_TURN_PREFIX}${randomUUID()}`;
-    const line = yield* this.#learn(agent, model, suggestion, reviewedChat(messages, index), turnId, true);
-    if (!line) return false;
-    saved();
-    const conversation = yield* this.#conversation(agentId, threadId);
-    if (options.turnActive(agentId, threadId)) conversation.heldLines.push(line);
-    else
-      yield* Effect.try(() => options.appendSystemMessage(agentId, threadId, line)).pipe(
-        Effect.catchCause((cause) =>
-          Effect.sync(() => logger.warn("Could not show the saved skill in the chat.", { error: cause })),
-        ),
-      );
-    return true;
-  }).bind(this);
-
   readonly dispose = Effect.fn("MemoryReview.dispose")(function* (this: MemoryReview) {
     yield* Scope.close(this.#scope, Exit.void);
     this.#scope = Scope.makeUnsafe();
@@ -345,7 +279,8 @@ export class MemoryReview {
   }
 
   #learnsSkills(): boolean {
-    return this.#options.skills !== undefined && (this.#options.skillLearning?.() ?? "ask") !== "off";
+    const { skills, skillLearner, skillLearning } = this.#options;
+    return skills !== undefined && skillLearner !== undefined && skillLearning?.() !== "off";
   }
 
   #off(): boolean {
@@ -499,6 +434,7 @@ export class MemoryReview {
     }
     const turnsBefore = conversation.turns;
     const fiber = yield* this.#review(conversation, learning ? signal : null, trigger).pipe(
+      Effect.tap(() => learning?.settlePending() ?? Effect.void),
       Effect.catch((failure) =>
         Effect.sync(() => {
           conversation.turns += turnsBefore;
@@ -562,7 +498,7 @@ export class MemoryReview {
       const agent = options.listAgents().find((candidate) => candidate.id === agentId);
       if (!agent || options.stopping()) return;
       const memoryEnabled = agentMemoryEnabled(agent);
-      if (!memoryEnabled && !this.#skillLearningOn()) return yield* advance();
+      if (!memoryEnabled && !this.#learnsSkills()) return yield* advance();
       const model = backgroundModel(agent, yield* options.models(agent));
       if (options.stopping()) return;
       if (!model) return yield* advance();
@@ -651,28 +587,19 @@ export class MemoryReview {
           ? []
           : yield* Effect.try(() => options.memories.applyReview(agentId, base, operations, turnId));
       yield* advance();
-      const learned =
-        suggestion && skillInput?.automatic
-          ? yield* this.#learn(agent, model, suggestion, excerpt, turnId, false)
-          : null;
-      const lines = [
-        memoryChangesMessage(turnId, changes, options.redact),
-        learned ?? (suggestion && skillSuggestionMessage(turnId, suggestion, options.redact)),
-      ].filter((line): line is ConversationMessage => line !== null);
+      const learned = suggestion && (yield* this.#learn(agent, model, suggestion, excerpt, turnId));
+      const lines = [memoryChangesMessage(turnId, changes, options.redact), learned].filter(
+        (line): line is ConversationMessage => line !== null,
+      );
       if (options.turnActive(agentId, threadId)) conversation.heldLines.push(...lines);
       else for (const line of lines) yield* Effect.try(() => options.appendSystemMessage(agentId, threadId, line));
     },
     Effect.mapError((failure) => new MemoryReviewFailed({ cause: failure })),
   ).bind(this);
 
-  #skillLearningOn(): boolean {
-    return this.#options.skills !== undefined && (this.#options.skillLearning?.() ?? "ask") !== "off";
-  }
-
   #skillInput(agentId: string, messages: readonly ConversationMessage[]): Effect.Effect<SkillReviewInput | null> {
-    const { skills, skillsFull, redact, skillLearner } = this.#options;
-    const mode = this.#options.skillLearning?.() ?? "ask";
-    if (!skills || !this.#skillLearningOn()) return Effect.succeed(null);
+    const { skills, skillsFull, redact } = this.#options;
+    if (!skills || !this.#learnsSkills()) return Effect.succeed(null);
     const full = skillsFull
       ? Effect.suspend(() => skillsFull(agentId)).pipe(Effect.orElseSucceed(() => false))
       : Effect.succeed(false);
@@ -684,8 +611,7 @@ export class MemoryReview {
             name: redact(skill.name),
             description: skill.description === undefined ? undefined : redact(skill.description),
           })),
-          earlierSuggestions: earlierSkillLines(messages).map(redact),
-          automatic: mode === "automatic" && skillLearner !== undefined,
+          earlierSkillLines: earlierSkillLines(messages).map(redact),
           canCreate: !atLimit,
         }),
       ),
@@ -703,7 +629,7 @@ export class MemoryReview {
     model: AgentModelOption,
     suggestion: SkillReviewSuggestion,
     excerpt: readonly ConversationMessage[],
-    userAsked: boolean,
+    guarded: boolean,
   ) {
     const options = this.#options;
     return Effect.gen(function* () {
@@ -722,7 +648,7 @@ export class MemoryReview {
         return yield* Effect.fail(
           new Error("The skill is too long to write again, so the review does not rewrite it."),
         );
-      const free = userAsked ? !options.profileClients.busy() : options.profileClients.hasSpare();
+      const free = guarded ? !options.profileClients.busy() : options.profileClients.hasSpare();
       if (!free || options.stopping()) return null;
       const prompt = skillWriterPrompt(
         agent,
@@ -763,6 +689,8 @@ export class MemoryReview {
               description: options.redact(written.description),
               instructions: options.redact(written.instructions),
             };
+      if (guarded && isLockedRule(`${draft.description}\n${draft.instructions}`))
+        return yield* new LearningSkillRefused({ reason: "locked" });
       const event = yield* learner.save(agent.id, draft);
       const before: LearnedSkillSnapshot | null =
         skillId && current
@@ -807,8 +735,12 @@ export class MemoryReview {
     const suggestion: SkillReviewSuggestion = request.skillId
       ? { action: "update", skillId: request.skillId, name: request.name, message: request.lesson }
       : { action: "create", name: request.name, message: request.lesson };
-    const written = yield* this.#writeSkill(agent, model, suggestion, excerpt, true);
-    if (!written) return yield* Effect.fail(new Error("The skill writer is busy."));
+    const written = yield* this.#writeSkill(agent, model, suggestion, excerpt, true).pipe(
+      Effect.mapError((cause) =>
+        cause instanceof GenerationUsageLimitError ? new LearningSkillRefused({ reason: "busy" }) : cause,
+      ),
+    );
+    if (!written) return yield* new LearningSkillRefused({ reason: "busy" });
     return { before: written.before, after: written.after };
   }).bind(this);
 
@@ -818,10 +750,9 @@ export class MemoryReview {
     suggestion: SkillReviewSuggestion,
     excerpt: readonly ConversationMessage[],
     turnId: string,
-    userAsked: boolean,
   ): Effect.Effect<ConversationMessage | null> {
     const options = this.#options;
-    return this.#writeSkill(agent, model, suggestion, excerpt, userAsked).pipe(
+    return this.#writeSkill(agent, model, suggestion, excerpt, false).pipe(
       Effect.map((written): ConversationMessage | null => {
         if (!written) return null;
         const { event } = written;
@@ -838,7 +769,7 @@ export class MemoryReview {
       }),
       Effect.catchCause((cause) =>
         Effect.sync(() => {
-          logger.warn("Could not save the skill that the memory review found. The user can still agree in the chat.", {
+          logger.warn("Could not save the skill that the memory review found.", {
             error: cause,
           });
           return null;
@@ -1029,34 +960,10 @@ function redactedMessage(message: ConversationMessage, redact: (text: string) =>
 }
 
 function earlierSkillLines(messages: readonly ConversationMessage[]): string[] {
-  const suggestions = new Set(skillSuggestionMessages(messages));
   return messages.flatMap((message) => {
-    if (suggestions.has(message)) return [message.text];
     const event = skillConversationEvent(message);
     return event && event.action !== "installed" ? [`Saved a change to the skill "${event.skillName}".`] : [];
   });
-}
-
-function skillSuggestionMessage(
-  turnId: string,
-  suggestion: SkillReviewSuggestion,
-  redact: (text: string) => string,
-): ConversationMessage {
-  return {
-    id: `${turnId}:skill-suggestion`,
-    turnId,
-    author: "system",
-    source: "system",
-    status: "completed",
-    createdAt: new Date().toISOString(),
-    itemType: skillSuggestionItemType(
-      suggestion.action === "update" && suggestion.skillId
-        ? { action: "update", skillId: suggestion.skillId }
-        : { action: "create" },
-    ),
-    text: redact(suggestion.message),
-    skillSuggestion: { name: redact(suggestion.name).slice(0, SKILL_SUGGESTION_NAME_CHARACTERS) },
-  };
 }
 
 const REVIEW_TURN_PREFIX = "memory-review-";

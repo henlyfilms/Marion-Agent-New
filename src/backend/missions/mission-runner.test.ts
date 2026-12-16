@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { MarionDatabase } from "../marion-database";
-import { type MissionDeliveryState, MissionRunner } from "./mission-runner";
+import { type MissionDeliveryState, MissionOperationFailed, MissionRunner } from "./mission-runner";
 import { MissionStore } from "./mission-store";
 
 const AGENT_ID = "agent-lead";
@@ -96,4 +96,222 @@ it("counts a turn that ended while the mission was paused, one time", async () =
   await finishTurn();
   expect(mission().turns).toBe(2);
   expect(mission().spent.tokens).toBe(2 * TURN_TOKENS);
+});
+
+const START = Date.parse("2026-12-15T10:00:00.000Z");
+const SECOND = 1_000;
+
+function testClock() {
+  let now = START;
+  const timers = new Set<{ at: number; run: () => void }>();
+  return {
+    clock: {
+      now: () => now,
+      schedule: (at: number, run: () => void) => {
+        const timer = { at, run };
+        timers.add(timer);
+        return () => timers.delete(timer);
+      },
+    },
+    waits: () => [...timers].map((timer) => timer.at - now),
+    advance: (ms: number) => {
+      now += ms;
+      for (const timer of [...timers]) {
+        if (timer.at > now) continue;
+        timers.delete(timer);
+        timer.run();
+      }
+    },
+  };
+}
+
+function busyError(message = "The operation timed out."): MissionOperationFailed {
+  return new MissionOperationFailed({ cause: new Error(message) });
+}
+
+function sendingHost() {
+  const time = testClock();
+  const failures: MissionOperationFailed[] = [];
+  const attempts: string[] = [];
+  const delivered = new Map<string, MissionDeliveryState>();
+  const running: Promise<void>[] = [];
+  const events: string[] = [];
+  let agentExists = true;
+  const newRunner = () =>
+    new MissionRunner({
+      store: new MissionStore({ database }),
+      clock: time.clock,
+      hooks: {
+        send: (_agentId, _text, idempotencyKey) =>
+          Effect.suspend(() => {
+            attempts.push(idempotencyKey);
+            const failure = failures.shift();
+            if (failure) return Effect.fail(failure);
+            delivered.set(idempotencyKey, { status: "running", turnIds: [], currentTurnId: `turn-${idempotencyKey}` });
+            return Effect.succeed(idempotencyKey);
+          }),
+        delivery: (id) => delivered.get(id) ?? null,
+        turnTokens: () => TURN_TOKENS,
+        agentPlan: () => null,
+        agentExists: () => agentExists,
+        agentThreadId: () => null,
+        emit: (event) => events.push(event.type === "mission-alert" ? `alert:${event.alert.kind}` : event.type),
+        emitError: (code, error) => {
+          throw new Error(`${code}: ${String(error)}`);
+        },
+        run: (effect) => {
+          running.push(Effect.runPromise(effect));
+        },
+      },
+    });
+  return {
+    ...time,
+    failures,
+    attempts,
+    delivered,
+    events,
+    newRunner,
+    settle: async () => {
+      while (running.length > 0) await Promise.all(running.splice(0));
+    },
+    removeAgent: () => {
+      agentExists = false;
+    },
+  };
+}
+
+async function startMission(runner: MissionRunner, hours = 2) {
+  const created = await Effect.runPromise(
+    runner.create({
+      agentId: AGENT_ID,
+      objective: "Ship the release.",
+      criteria: ["The tests pass."],
+      deadline: new Date(START + hours * 3_600_000).toISOString(),
+      budget: { kind: "tokens", limit: 1_000_000 },
+    }),
+  );
+  await Effect.runPromise(runner.act({ missionId: created.id, action: "start" }));
+  return created.id;
+}
+
+it("sends a mission turn again after 15, 45 and 120 seconds, and delivers it once", async () => {
+  const host = sendingHost();
+  host.failures.push(busyError(), busyError("fetch failed"), busyError("The queue is busy."));
+  const runner = host.newRunner();
+  await startMission(runner);
+  for (const wait of [15, 45, 120]) {
+    expect(host.waits()).toEqual([wait * SECOND]);
+    expect(runner.list(AGENT_ID)[0]).toMatchObject({ state: "running", blockedReason: null });
+    expect(runner.hasRunning()).toBe(true);
+    host.advance(wait * SECOND - 1);
+    expect(host.delivered.size).toBe(0);
+    host.advance(1);
+    await host.settle();
+  }
+  expect(new Set(host.attempts).size).toBe(1);
+  expect(host.attempts).toHaveLength(4);
+  expect(host.delivered.size).toBe(1);
+  expect(runner.list(AGENT_ID)[0]).toMatchObject({ state: "running", nextTurnAt: null });
+  expect(host.waits()).toEqual([]);
+  expect(host.events).not.toContain("alert:blocked");
+});
+
+it("blocks the mission after the third retry fails", async () => {
+  const host = sendingHost();
+  host.failures.push(busyError(), busyError(), busyError(), busyError());
+  const runner = host.newRunner();
+  const missionId = await startMission(runner);
+  for (const wait of [15, 45, 120]) {
+    host.advance(wait * SECOND);
+    await host.settle();
+  }
+  expect(runner.list(AGENT_ID)[0]).toMatchObject({ state: "blocked", nextTurnAt: null });
+  expect(host.attempts).toHaveLength(4);
+  expect(host.events.filter((event) => event === "alert:blocked")).toHaveLength(1);
+  await Effect.runPromise(runner.act({ missionId, action: "resume" }));
+  expect(host.delivered.size).toBe(1);
+});
+
+it("blocks at once when the failure is permanent or the agent is gone", async () => {
+  const permanent = sendingHost();
+  permanent.failures.push(busyError("The message recipient is invalid."));
+  const runner = permanent.newRunner();
+  const missionId = await startMission(runner);
+  expect(runner.list(AGENT_ID)[0]?.state).toBe("blocked");
+  expect(permanent.waits()).toEqual([]);
+  await Effect.runPromise(runner.act({ missionId, action: "stop" }));
+
+  const gone = sendingHost();
+  gone.failures.push(busyError());
+  const other = gone.newRunner();
+  const created = await Effect.runPromise(
+    other.create({
+      agentId: AGENT_ID,
+      objective: "Sort the files.",
+      criteria: ["Sorted."],
+      deadline: new Date(START + 3_600_000).toISOString(),
+      budget: { kind: "tokens", limit: 1_000 },
+    }),
+  );
+  gone.removeAgent();
+  await Effect.runPromise(other.act({ missionId: created.id, action: "start" }));
+  expect(other.list(AGENT_ID).find((mission) => mission.id === created.id)?.state).toBe("blocked");
+  expect(gone.waits()).toEqual([]);
+});
+
+it("pauses, resumes and stops during the wait without a late or second turn", async () => {
+  const host = sendingHost();
+  host.failures.push(busyError());
+  const runner = host.newRunner();
+  const missionId = await startMission(runner);
+  await Effect.runPromise(runner.act({ missionId, action: "pause" }));
+  expect(host.waits()).toEqual([]);
+  host.advance(600 * SECOND);
+  await host.settle();
+  expect(host.delivered.size).toBe(0);
+  await Effect.runPromise(runner.act({ missionId, action: "resume" }));
+  expect(host.delivered.size).toBe(1);
+  expect(new Set(host.attempts).size).toBe(1);
+
+  const stopped = sendingHost();
+  stopped.failures.push(busyError());
+  const other = stopped.newRunner();
+  await Effect.runPromise(runner.act({ missionId, action: "stop" }));
+  const otherId = await startMission(other);
+  await Effect.runPromise(other.act({ missionId: otherId, action: "stop" }));
+  stopped.advance(600 * SECOND);
+  await stopped.settle();
+  expect(stopped.delivered.size).toBe(0);
+  expect(stopped.waits()).toEqual([]);
+});
+
+it("keeps the wait and the same turn over an app restart", async () => {
+  const host = sendingHost();
+  host.failures.push(busyError());
+  const first = host.newRunner();
+  await startMission(first);
+  first.dispose();
+  expect(host.waits()).toEqual([]);
+  host.advance(5 * SECOND);
+  const second = host.newRunner();
+  second.initialize();
+  await host.settle();
+  expect(host.delivered.size).toBe(0);
+  expect(host.waits()).toEqual([10 * SECOND]);
+  host.advance(10 * SECOND);
+  await host.settle();
+  expect(host.delivered.size).toBe(1);
+  expect(new Set(host.attempts).size).toBe(1);
+});
+
+it("keeps the wait when the owner edits the mission", async () => {
+  const host = sendingHost();
+  host.failures.push(busyError());
+  const runner = host.newRunner();
+  const missionId = await startMission(runner);
+  await Effect.runPromise(runner.update({ missionId, objective: "Ship the small release." }));
+  expect(host.waits()).toEqual([15 * SECOND]);
+  host.advance(15 * SECOND);
+  await host.settle();
+  expect(host.delivered.size).toBe(1);
 });

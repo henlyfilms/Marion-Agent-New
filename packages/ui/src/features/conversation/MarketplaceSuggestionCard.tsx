@@ -5,19 +5,11 @@ import { useText } from "../../text";
 import { PluginIcon } from "../marketplace/PluginIcon";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 
-type MarketplaceSuggestionKind = "app" | "skill";
-
-export type MarketplaceSuggestionSkillAction = "install" | "save" | "update";
-
 export type MarketplaceSuggestionState = "available" | "busy" | "connected" | "attention" | "unavailable";
 
 export interface MarketplaceSuggestionCardProps {
-  kind: MarketplaceSuggestionKind;
   name: string;
   description: string;
-  fullDescription?: boolean;
-  skillAction?: MarketplaceSuggestionSkillAction;
-  saving?: boolean;
   iconUrl: string | null;
   mark?: JSX.Element | undefined;
   state: MarketplaceSuggestionState;
@@ -35,7 +27,6 @@ export function MarketplaceSuggestionCard(props: MarketplaceSuggestionCardProps)
   let undoButton: HTMLButtonElement | undefined;
   const [moving, setMoving] = createSignal(false);
   const nameId = createUniqueId();
-  const subtitle = () => (props.fullDescription ? undefined : props.description);
   return (
     <Show
       when={!props.dismissed}
@@ -62,7 +53,7 @@ export function MarketplaceSuggestionCard(props: MarketplaceSuggestionCardProps)
       <UiBlockCard
         class="marketplace-suggestion"
         status="pending"
-        inlineActions={!props.fullDescription}
+        inlineActions
         title={
           <Show when={props.onOpenDetails} fallback={props.name}>
             <Button
@@ -76,16 +67,12 @@ export function MarketplaceSuggestionCard(props: MarketplaceSuggestionCardProps)
             </Button>
           </Show>
         }
-        subtitle={subtitle()}
+        subtitle={props.description}
         icon={
           <Show
             when={props.mark}
             fallback={
-              <PluginIcon
-                iconUrl={props.iconUrl}
-                fallback={props.kind === "skill" ? "skill" : "plugin"}
-                class="ui-block-icon marketplace-suggestion-icon"
-              />
+              <PluginIcon iconUrl={props.iconUrl} fallback="plugin" class="ui-block-icon marketplace-suggestion-icon" />
             }
           >
             {(mark) => <span class="ui-block-icon skills-marketplace-icon marketplace-suggestion-icon">{mark()}</span>}
@@ -124,9 +111,6 @@ export function MarketplaceSuggestionCard(props: MarketplaceSuggestionCardProps)
           </Show>
         }
       >
-        <Show when={props.fullDescription}>
-          <p class="marketplace-suggestion-question">{props.description}</p>
-        </Show>
         <Show when={props.state === "unavailable" && props.unavailableText}>
           <p class="marketplace-suggestion-unavailable">
             <Lock aria-hidden="true" />
@@ -140,39 +124,18 @@ export function MarketplaceSuggestionCard(props: MarketplaceSuggestionCardProps)
 
 function SuggestionAction(props: MarketplaceSuggestionCardProps & { onStart: () => void }) {
   const { t } = useText();
-  const app = () => props.kind === "app";
   const done = () => props.state === "connected";
   const busy = () => props.state === "busy";
   const startable = () => props.state === "available" || props.state === "attention";
   const shown = () => suggestionActionShown(props);
   const variant = () => (props.state === "attention" ? "outline" : "default");
-  const skillAction = () => props.skillAction ?? "install";
   const label = () => {
     if (done()) return undefined;
-    if (!app()) {
-      if (skillAction() === "save") return t("chat.suggestion.saveNamed", { name: props.name });
-      if (skillAction() === "update") return t("chat.suggestion.updateNamed", { name: props.name });
-      return t("chat.suggestion.installNamed", { name: props.name });
-    }
     return props.state === "attention"
       ? t("marketplace.app.reconnectNamed", { name: props.name })
       : t("marketplace.app.connectNamed", { name: props.name });
   };
-  const text = () => {
-    if (!app()) {
-      const saving = busy() && props.saving === true;
-      if (skillAction() === "save") return saving ? t("chat.suggestion.saving") : t("chat.suggestion.save");
-      if (skillAction() === "update") return saving ? t("chat.suggestion.updating") : t("chat.suggestion.update");
-      return t("chat.suggestion.install");
-    }
-    return props.state === "attention" ? t("marketplace.app.reconnect") : t("marketplace.app.connect");
-  };
-  const doneText = () => {
-    if (app()) return t("marketplace.app.connected");
-    if (skillAction() === "save") return t("chat.suggestion.saved");
-    if (skillAction() === "update") return t("chat.suggestion.updated");
-    return t("chat.suggestion.installed");
-  };
+  const text = () => (props.state === "attention" ? t("marketplace.app.reconnect") : t("marketplace.app.connect"));
   const [widths, setWidths] = createStore({ start: 0, done: 0 });
   const observers: Partial<Record<"start" | "done", ResizeObserver>> = {};
   onCleanup(() => {
@@ -232,7 +195,7 @@ function SuggestionAction(props: MarketplaceSuggestionCardProps & { onStart: () 
             aria-hidden={done() ? undefined : "true"}
           >
             <Check aria-hidden="true" />
-            {doneText()}
+            {t("marketplace.app.connected")}
           </span>
         </span>
       </Button>

@@ -150,7 +150,10 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     icon: Sparkles,
     rows: [
       { titleKey: "settings.learning.enabled.title", descriptionKey: "settings.learning.enabled.description" },
-      { titleKey: "settings.learning.autoSave.title", descriptionKey: "settings.learning.autoSave.description" },
+      {
+        titleKey: "settings.learning.learnEveryTurn.title",
+        descriptionKey: "settings.learning.learnEveryTurn.description",
+      },
       {
         titleKey: "settings.learning.consolidation.title",
         descriptionKey: "settings.learning.consolidation.description",

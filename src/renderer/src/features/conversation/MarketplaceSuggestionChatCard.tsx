@@ -73,7 +73,6 @@ export function MarketplaceSuggestionChatCard(props: MarketplaceSuggestionChatCa
   };
   return (
     <MarketplaceSuggestionCard
-      kind="app"
       name={name()}
       description={description()}
       iconUrl={plugin()?.iconUrl ?? null}

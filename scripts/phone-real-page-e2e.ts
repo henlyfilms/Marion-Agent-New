@@ -39,11 +39,12 @@ interface FlowResult {
 const report: {
   flows: FlowResult[];
   desktop: Array<{ theme: string; state: string; screenshot: string; text: string }>;
+  push: { passed?: boolean; served?: Record<string, string>; iconPixels?: number };
   pairing: { voidedAfterFiveTries?: boolean; unpairedThisPhone?: boolean };
   skipped: Array<{ name: string; width: number; reason: string }>;
   passed: boolean;
   error?: string;
-} = { flows: [], desktop: [], pairing: {}, skipped: [], passed: false };
+} = { flows: [], desktop: [], push: {}, pairing: {}, skipped: [], passed: false };
 
 mkdirSync(OUT, { recursive: true });
 
@@ -517,17 +518,46 @@ async function pairingChecks(run: PhoneRealPage): Promise<void> {
   await context.close();
 }
 
+async function pushPath(run: PhoneRealPage): Promise<void> {
+  const state = await run.tailscale.read();
+  assert.ok(Object.values(state.served).includes(run.base), "Tailscale Serve does not point at the phone server.");
+  report.push.served = state.served;
+  const worker = await fetch(`${run.base}/sw.js`);
+  assert.equal(worker.status, 200);
+  assert.equal(worker.headers.get("service-worker-allowed"), "/");
+  assert.match(await worker.text(), /addEventListener\("push"/u);
+  const manifest = await (await fetch(`${run.base}/__marion/manifest.webmanifest`)).json();
+  assert.equal(manifest.display, "standalone");
+  assert.ok(manifest.icons.some((icon: { src: string }) => icon.src === "/__marion/icon-192.png"));
+  const icon = await fetch(`${run.base}/__marion/icon-192.png`);
+  assert.equal(icon.headers.get("content-type"), "image/png");
+  const png = Buffer.from(await icon.arrayBuffer());
+  assert.equal(png.subarray(1, 4).toString("latin1"), "PNG");
+  report.push.iconPixels = png.readUInt32BE(16);
+  assert.equal(report.push.iconPixels, 192);
+  const key = await run.desktop.evaluate(() => window.marion.phoneAccess.pushKey());
+  assert.equal(Buffer.from(key.publicKey, "base64url").length, 65);
+  const again = await run.desktop.evaluate(() => window.marion.phoneAccess.pushKey());
+  assert.equal(again.publicKey, key.publicKey, "The push key changes between two reads.");
+  const none = await run.desktop.evaluate(() => window.marion.phoneAccess.sendTestAlert({ channel: "push" }));
+  assert.equal(none.deliveries[0]?.outcome, "skipped", "A test push with no iPhone is not skipped.");
+  report.push.passed = true;
+}
+
 const root = await mkdtemp(join(tmpdir(), "marion-phone-real-"));
 let run: PhoneRealPage | null = null;
 try {
   run = await startPhoneRealPage({ root });
-  const photo = makeHeicPhoto(root);
-  await pairingChecks(run);
-  for (const theme of PHONE_THEMES) {
-    await run.desktop.evaluate((appearance) => window.marion.setAppAppearancePreference({ appearance }), theme);
-    for (const size of SIZES) await phonePass(run, theme, size.width, size.height, photo);
+  await pushPath(run);
+  if (!process.argv.includes("--push-only")) {
+    const photo = makeHeicPhoto(root);
+    await pairingChecks(run);
+    for (const theme of PHONE_THEMES) {
+      await run.desktop.evaluate((appearance) => window.marion.setAppAppearancePreference({ appearance }), theme);
+      for (const size of SIZES) await phonePass(run, theme, size.width, size.height, photo);
+    }
+    await desktopStates(run);
   }
-  await desktopStates(run);
   report.passed = report.flows.every((entry) => entry.passed);
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

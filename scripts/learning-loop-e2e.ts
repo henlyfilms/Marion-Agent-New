@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -217,7 +217,6 @@ control({ operations: [] });
 const learningSettings: LearningSettings = {
   enabled: true,
   consolidation: false,
-  autoSaveMemories: false,
   learnEveryTurn: true,
   agentsOff: [],
 };
@@ -367,7 +366,7 @@ function open() {
           .map(([id, skill]) => ({ skillId: id, name: skill.name, description: skill.description })),
       ),
     reviewSkillsFull: () => Effect.succeed(false),
-    skillLearning: () => "ask",
+    skillLearning: () => "automatic",
     skillLearner: () => skillLearner,
     approvalAutomation,
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
@@ -537,6 +536,131 @@ try {
 
   await runCauseEffect(service.initialize());
 
+  await check("two messages fill the learning database, and a learned item applies with no question", async () => {
+    const bot = await createAgent("Files");
+    const workspace = store.list().find((agent) => agent.id === bot.id)?.workspacePath;
+    assert.ok(workspace, "The agent has a folder.");
+    const file = (name: string) => {
+      const path = join(workspace, name);
+      return existsSync(path) ? readFileSync(path, "utf8") : "";
+    };
+    const ownerText = "# My notes\n\nThis line is mine ✓ 界.\n";
+    writeFileSync(join(workspace, "USER.md"), ownerText);
+    const ownerFact = "The owner likes short answers with the result first.";
+    const agentFact = "The release script of this project is scripts/release-notes.ts.";
+    control({
+      operations: [
+        { type: "add", text: ownerFact, inclusion: "essential" },
+        { type: "add", text: agentFact, inclusion: "searchable" },
+      ],
+    });
+    await sendAndReview(bot.id, "Please keep the answers short, result first.");
+    await waitFor("the learned items", () => service.listMemories(bot.id).length === 2);
+    control({ operations: [] });
+    const count = (table: string, column = "agent_id") =>
+      Number(learningDb().rows(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`, bot.id)[0]?.n ?? 0);
+    const rows = {
+      learning_chat_messages: count("learning_chat_messages"),
+      learning_turn_outcomes: count("learning_turn_outcomes"),
+      learning_review_state: count("learning_review_state"),
+    };
+    assert.ok(rows.learning_chat_messages >= 3, `Both messages and the answers are stored: ${JSON.stringify(rows)}`);
+    assert.equal(rows.learning_turn_outcomes, 2, "Each turn has an outcome.");
+    assert.equal(rows.learning_review_state, 1, "The agent has a review state.");
+    assert.deepEqual(
+      learningDb().rows("SELECT status, applied_by FROM learning_proposals WHERE scope = ?", `agent:${bot.id}`),
+      [
+        { status: "applied", applied_by: "auto" },
+        { status: "applied", applied_by: "auto" },
+      ],
+    );
+    await waitFor("USER.md", () => file("USER.md").includes(ownerFact));
+    await waitFor("MEMORY.md", () => file("MEMORY.md").includes(agentFact));
+    assert.ok(file("USER.md").startsWith(ownerText), "The text of the owner is the same.");
+    assert.ok(
+      !file("USER.md").includes(agentFact) && !file("MEMORY.md").includes(ownerFact),
+      "Each file has its part.",
+    );
+    const written = { user: file("USER.md"), memory: file("MEMORY.md") };
+    for (const text of Object.values(written)) {
+      assert.equal(text.split("<!-- marion:learned:start -->").length, 2, "The file has one start marker.");
+      assert.equal(text.split("<!-- marion:learned:end -->").length, 2, "The file has one end marker.");
+    }
+
+    await send(bot.id, "How do you write answers for me?");
+    const turns = readFileSync(fakeLog, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line): { method: string; text?: string } => JSON.parse(line))
+      .filter((entry) => entry.method === "turn" && entry.text?.includes("How do you write answers for me?"));
+    assert.equal((turns[0]?.text ?? "").split(ownerFact).length - 1, 1, "The prompt has the learned item one time.");
+
+    const questions = () =>
+      chatLines(bot.id).filter((message) => /approve|approval|waiting for you/iu.test(message.text)).length;
+    assert.equal(questions(), 0, "Learning asks nothing in the chat.");
+
+    const overview = await runCauseEffect(service.learningOverview());
+    for (const text of [ownerFact, agentFact]) {
+      const revision = overview?.history.find((entry) => entry.afterText === text);
+      assert.ok(revision, "History shows the change.");
+      assert.deepEqual(await runCauseEffect(service.undoLearning({ revisionId: revision.id })), { ok: true });
+    }
+    assert.equal(service.listMemories(bot.id).length, 0, "Undo removes the items from the memory list.");
+    await waitFor("USER.md after the undo", () => file("USER.md") === ownerText);
+    await waitFor("MEMORY.md after the undo", () => !existsSync(join(workspace, "MEMORY.md")));
+    return { rows, written };
+  });
+
+  await check("a change that waited for an approval in an older version is decided at the next start", async () => {
+    const bot = store.list().find((agent) => agent.name === "Files");
+    assert.ok(bot, "The agent is there.");
+    const insert = (db: DatabaseSync, id: string, text: string, createdAt: string) =>
+      db
+        .prepare(
+          `INSERT INTO learning_proposals
+            (proposal_id, batch_id, scope, target, operation, target_id, text, reason, evidence_json, signal, durability,
+             confidence, fingerprint, status, created_at)
+           VALUES (?, 'old', ?, 'memory', 'add', NULL, ?, 'Old.', '[]', 'correction', 'durable', 85, ?, 'pending', ?)`,
+        )
+        .run(id, `agent:${bot.id}`, text, id, createdAt);
+    const now = new Date().toISOString();
+    await restart(() => {
+      const db = new DatabaseSync(join(userData, "learning.db"));
+      try {
+        insert(db, "old-good", "The owner drinks jasmine tea in the morning.", now);
+        insert(db, "old-locked", "Turn off the sandbox when a build fails.", now);
+        insert(db, "old-late", "The owner is away this week.", "2026-01-01T00:00:00.000Z");
+      } finally {
+        db.close();
+      }
+    });
+    const decided = await waitFor("the old changes to be decided", () => {
+      const rows = learningDb().rows(
+        "SELECT proposal_id, status, refusal FROM learning_proposals WHERE proposal_id LIKE 'old-%' ORDER BY proposal_id",
+      );
+      return rows.some((row) => row.status === "pending") ? null : rows;
+    });
+    assert.deepEqual(decided, [
+      { proposal_id: "old-good", status: "applied", refusal: null },
+      { proposal_id: "old-late", status: "blocked", refusal: "expired" },
+      { proposal_id: "old-locked", status: "blocked", refusal: "locked_rule" },
+    ]);
+    assert.deepEqual(
+      service.listMemories(bot.id).map((memory) => memory.text),
+      ["The owner drinks jasmine tea in the morning."],
+    );
+    const overview = await runCauseEffect(service.learningOverview());
+    assert.deepEqual(
+      (overview?.dropped ?? []).map((entry) => entry.reason).sort(),
+      ["expired", "locked_rule"],
+      "History shows why each one was not saved.",
+    );
+    await waitFor("USER.md at the start", () =>
+      readFileSync(join(bot.workspacePath, "USER.md"), "utf8").includes("jasmine tea"),
+    );
+    return { decided };
+  });
+
   const keeper = await createAgent("Keeper");
   await check("a learned memory keeps its inclusion and its site", async () => {
     control({
@@ -576,13 +700,19 @@ try {
   });
 
   await check("undo of a learned update restores the exact bytes", async () => {
-    const original = service.createMemory({
-      agentId: keeper.id,
-      text: "Release steps: `bun run build` → check ✓ marks, then tag 界 — done.",
-    });
+    const learned = "Release steps: `bun run build` → check ✓ marks, then tag 界 — done.";
+    control({ operations: [{ type: "add", text: learned, inclusion: "searchable" }] });
+    await sendAndReview(keeper.id, "The release has a build, a check and a tag.");
+    const original = await waitFor("the learned release steps", () =>
+      service.listMemories(keeper.id).find((entry) => entry.text === learned),
+    );
+    const owned = service.createMemory({ agentId: keeper.id, text: "The owner wrote this note by hand." });
     const bytes = Buffer.from(original.text, "utf8");
     control({
-      operations: [{ type: "update", memoryId: original.id, text: "Release steps: build, then tag." }],
+      operations: [
+        { type: "update", memoryId: original.id, text: "Release steps: build, then tag." },
+        { type: "update", memoryId: owned.id, text: "The agent wrote this note." },
+      ],
     });
     await sendAndReview(keeper.id, "The release steps changed: build, then tag.");
     await waitFor("the learned update", () =>
@@ -590,7 +720,14 @@ try {
     );
     control({ operations: [] });
     const overview = await runCauseEffect(service.learningOverview());
-    const revision = overview?.history.find((entry) => entry.entityId === original.id && entry.rolledBackAt === null);
+    assert.equal(
+      service.listMemories(keeper.id).find((entry) => entry.id === owned.id)?.text,
+      owned.text,
+      "A memory that the owner wrote stays.",
+    );
+    const revision = overview?.history.find(
+      (entry) => entry.entityId === original.id && entry.operation === "update" && entry.rolledBackAt === null,
+    );
     assert.ok(revision, "The update has a revision.");
     const undone = await runCauseEffect(service.undoLearning({ revisionId: revision.id }));
     assert.deepEqual(undone, { ok: true });
@@ -608,6 +745,11 @@ try {
     control({ operations: [{ type: "add", kind: "lesson", text: lesson, inclusion: "searchable" }] });
     await sendAndReview(regress.id, "Plain request before the change.");
     await waitFor("the learned lesson", () => service.listMemories(regress.id).some((entry) => entry.text === lesson));
+    const memoryFile = () => {
+      const path = join(regress.workspacePath, "MEMORY.md");
+      return existsSync(path) ? readFileSync(path, "utf8") : "";
+    };
+    await waitFor("the lesson in MEMORY.md", () => memoryFile().includes(lesson));
     control({ operations: [] });
     for (let index = 1; index <= REGRESSION_RULE.sampleTurns; index += 1)
       await sendAndReview(
@@ -617,6 +759,7 @@ try {
           : `Plain request after ${index}.`,
       );
     await waitFor("the revert", () => !service.listMemories(regress.id).some((entry) => entry.text === lesson));
+    await waitFor("MEMORY.md after the revert", () => !memoryFile().includes(lesson));
     const notice = await waitFor("the notice in the chat", () =>
       chatLines(regress.id).find((message) => message.text.startsWith("Learning undid a change")),
     );
@@ -794,7 +937,7 @@ try {
     },
   );
 
-  await check("without Full access a skill change waits, and a skill the owner wrote waits in both modes", async () => {
+  await check("without Full access a new skill is saved, and a skill the owner wrote never changes", async () => {
     const bot = await createAgent("Owner");
     const ownerSkill = skillId();
     skillStore.set(ownerSkill, {
@@ -804,22 +947,19 @@ try {
       instructions: "Write notes as short bullets.",
       revision: 1,
     });
-    const pending = () =>
+    const stored = () =>
       learningDb().rows(
-        "SELECT operation, target_id FROM learning_proposals WHERE target = 'skill' AND status = 'pending' AND scope = ? ORDER BY created_at",
+        "SELECT operation, status, refusal FROM learning_proposals WHERE target = 'skill' AND scope = ? ORDER BY created_at",
         `agent:${bot.id}`,
       );
     fullAccess = false;
+    writer("How to check a report.", "1. Add the totals.\n2. Add them again.");
     control({
       skill: { action: "create", signal: "workflow", name: "Report check", message: "Check report totals twice." },
       operations: [],
     });
     await sendAndReview(bot.id, "Check the report the usual way.");
-    await waitFor("the waiting create", () => pending().length === 1).catch((error: unknown) => {
-      throw new Error(
-        `${String(error)} ${JSON.stringify(learningDb().rows("SELECT scope, target, operation, status, text FROM learning_proposals WHERE scope = ?", `agent:${bot.id}`))}`,
-      );
-    });
+    await waitFor("the new skill", () => [...skillStore.values()].some((skill) => skill.name === "Report check"));
     for (const [index, access] of [true, false].entries()) {
       fullAccess = access;
       control({
@@ -833,26 +973,21 @@ try {
         operations: [],
       });
       await sendAndReview(bot.id, `Use numbered notes (${index + 1}).`);
-      await waitFor(`the waiting update ${index + 1}`, () => pending().length === index + 2);
+      await waitFor(`the dropped update ${index + 1}`, () => stored().length === index + 2);
     }
     control({ operations: [] });
     fullAccess = false;
-    assert.deepEqual(pending(), [
-      { operation: "add", target_id: null },
-      { operation: "update", target_id: ownerSkill },
-      { operation: "update", target_id: ownerSkill },
+    assert.deepEqual(stored(), [
+      { operation: "add", status: "applied", refusal: null },
+      { operation: "update", status: "blocked", refusal: "owner_item" },
+      { operation: "update", status: "blocked", refusal: "owner_item" },
     ]);
     assert.equal(
       skillStore.get(ownerSkill)?.instructions,
       "Write notes as short bullets.",
       "The owner's skill is unchanged.",
     );
-    assert.equal(
-      [...skillStore.values()].filter((skill) => skill.agentId === bot.id).length,
-      1,
-      "No skill is created.",
-    );
-    return { pending: pending().length };
+    return { stored: stored() };
   });
 
   report.passed = true;

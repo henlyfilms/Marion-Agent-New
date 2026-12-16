@@ -9,35 +9,37 @@ import { PreferenceStore } from "./preference-file";
 interface LearningPreferenceFile {
   enabled: boolean;
   consolidation: boolean;
-  autoSaveMemories: boolean;
   learnEveryTurn: boolean;
   agentsOff: string[];
   lastConsolidationAt: number | null;
+  automatic: boolean;
 }
 
 const logger = createMarionLogger("learning-preferences");
 
 const DEFAULT_FILE: LearningPreferenceFile = {
   enabled: true,
-  consolidation: false,
-  autoSaveMemories: true,
-  learnEveryTurn: false,
+  consolidation: true,
+  learnEveryTurn: true,
   agentsOff: [],
   lastConsolidationAt: null,
+  automatic: true,
 };
 
 function decodeLearningPreference(parsed: unknown): LearningPreferenceFile | null {
   if (!isDynamicRecord(parsed) || parsed.version !== 1) return null;
+  const chosen = parsed.automatic === true;
   return {
     enabled: typeof parsed.enabled === "boolean" ? parsed.enabled : DEFAULT_FILE.enabled,
-    consolidation: typeof parsed.consolidation === "boolean" ? parsed.consolidation : DEFAULT_FILE.consolidation,
-    autoSaveMemories:
-      typeof parsed.autoSaveMemories === "boolean" ? parsed.autoSaveMemories : DEFAULT_FILE.autoSaveMemories,
-    learnEveryTurn: typeof parsed.learnEveryTurn === "boolean" ? parsed.learnEveryTurn : DEFAULT_FILE.learnEveryTurn,
+    consolidation:
+      chosen && typeof parsed.consolidation === "boolean" ? parsed.consolidation : DEFAULT_FILE.consolidation,
+    learnEveryTurn:
+      chosen && typeof parsed.learnEveryTurn === "boolean" ? parsed.learnEveryTurn : DEFAULT_FILE.learnEveryTurn,
     agentsOff: Array.isArray(parsed.agentsOff)
       ? [...new Set(parsed.agentsOff.filter(isString))].slice(0, LEARNING_AGENT_LIST_LIMIT)
       : [],
     lastConsolidationAt: isNumber(parsed.lastConsolidationAt) ? parsed.lastConsolidationAt : null,
+    automatic: chosen,
   };
 }
 
@@ -49,13 +51,22 @@ export class LearningPreferenceStore implements LearningSettingsSource {
     this.#store = new PreferenceStore({ path, defaultValue: DEFAULT_FILE, decode: decodeLearningPreference });
   }
 
-  load() {
-    return this.#store.load();
-  }
+  readonly load = Effect.fn("LearningPreference.load")(function* (this: LearningPreferenceStore) {
+    yield* this.#store.load();
+    if (this.#store.get().automatic) return;
+    yield* this.#store
+      .update((current) => ({ ...current, automatic: true }))
+      .pipe(
+        Effect.tap(() =>
+          Effect.sync(() => logger.info("Learning after every response and the weekly cleanup are now on.")),
+        ),
+        logFailure(logger, "The move to automatic learning was not saved. The next start tries again."),
+      );
+  });
 
   settings(): LearningSettings {
-    const { enabled, consolidation, autoSaveMemories, learnEveryTurn, agentsOff } = this.#store.get();
-    return { enabled, consolidation, autoSaveMemories, learnEveryTurn, agentsOff: [...agentsOff] };
+    const { enabled, consolidation, learnEveryTurn, agentsOff } = this.#store.get();
+    return { enabled, consolidation, learnEveryTurn, agentsOff: [...agentsOff] };
   }
 
   lastConsolidationAt(): number | null {
@@ -81,7 +92,6 @@ export class LearningPreferenceStore implements LearningSettingsSource {
       ...current,
       enabled: settings.enabled,
       consolidation: settings.consolidation,
-      autoSaveMemories: settings.autoSaveMemories,
       learnEveryTurn: settings.learnEveryTurn,
       agentsOff: [...new Set(settings.agentsOff)].slice(0, LEARNING_AGENT_LIST_LIMIT),
     }));

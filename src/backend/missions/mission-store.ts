@@ -29,6 +29,7 @@ export interface MissionRuntime {
   planBaseline: number | null;
   usageSince: string | null;
   sequence: number;
+  sendAttempts: number;
   answer: string | null;
   messages: MissionMessageRecord[];
 }
@@ -49,6 +50,7 @@ export function emptyMissionRuntime(): MissionRuntime {
     planBaseline: null,
     usageSince: null,
     sequence: 0,
+    sendAttempts: 0,
     answer: null,
     messages: [],
   };
@@ -75,6 +77,7 @@ function decodeRuntime(value: unknown): MissionRuntime {
     planBaseline: isNumber(value.planBaseline) && Number.isFinite(value.planBaseline) ? value.planBaseline : null,
     usageSince: nullableString(value.usageSince),
     sequence: count(value.sequence),
+    sendAttempts: count(value.sendAttempts),
     answer: nullableString(value.answer),
     messages: Array.isArray(value.messages) ? value.messages.filter(isMissionMessageRecord).slice(-TURN_ID_LIMIT) : [],
   };

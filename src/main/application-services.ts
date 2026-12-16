@@ -907,8 +907,7 @@ export async function createApplicationServices({
   const learningPreference = new LearningPreferenceStore(join(app.getPath("userData"), LEARNING_PREFERENCE_FILE));
   await runCauseEffect(learningPreference.load());
   const learningChanged = () => {
-    const change = { pendingCount: service.learningPendingCount() };
-    for (const window of BrowserWindow.getAllWindows()) sendToRenderer(window, IPC_ENDPOINTS.learning.changed, change);
+    for (const window of BrowserWindow.getAllWindows()) sendToRenderer(window, IPC_ENDPOINTS.learning.changed);
   };
   const store = new AgentStore(
     app.getPath("userData"),
@@ -3327,14 +3326,10 @@ export async function createApplicationServices({
     marionStats,
     learningIpc: {
       overview: () => service.learningOverview(),
-      decide: (input) => service.decideLearning(input),
       undo: (input) => service.undoLearning(input),
       setSettings: (settings) =>
         learningPreference.set(settings).pipe(
           Effect.tap(() => Effect.sync(learningChanged)),
-          Effect.tap((saved) =>
-            saved.autoSaveMemories || saved.learnEveryTurn ? service.saveWaitingMemories() : Effect.void,
-          ),
           Effect.orDie,
         ),
       learnFromChat: (agentId) => service.learnFromChat(agentId),

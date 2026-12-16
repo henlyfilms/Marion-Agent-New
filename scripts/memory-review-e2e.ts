@@ -289,7 +289,7 @@ await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 control({ operations: [] });
 writer("Not JSON.");
 let reviewInterval = 20;
-let skillLearningMode: SkillLearningMode = "ask";
+let skillLearningMode: SkillLearningMode = "automatic";
 let skillsFull = false;
 const events: AgentEvent[] = [];
 const browsingFile = join(userData, "marion-browsing-steps-v1.json");
@@ -769,44 +769,12 @@ try {
   });
 
   const learner = await createAgent("Learner");
-  const question =
-    "I learned that a Worker deploy must wait for the D1 migration. Should I save it as the skill Cloudflare Worker deploys?";
-  await check("a review asks once to save a skill, and the next message brings the question", async () => {
-    const count = reviews().length;
-    control({
-      operations: [],
-      skill: { action: "create", signal: "technique", name: "Cloudflare Worker deploys", message: question },
-    });
-    await chat(learner.id, 2, "Learner deploy");
-    await reviewed(count + 1);
-    const line = await waitFor("the skill question", () => suggestionLines(learner.id)[0]);
-    assert.equal(line.itemType, "skill-suggestion:create");
-    assert.equal(line.text, question);
-    assert.equal(line.skillSuggestion?.name, "Cloudflare Worker deploys", "The card has the skill name.");
-    assert.equal(memoryLines(learner.id).length, 0, "No memory line shows.");
-    const prompt = reviews().at(-1) ?? "";
-    assert.ok(prompt.includes(`"id":"${LOCAL_SKILL_ID}"`), "The prompt lists the local skill.");
-    assert.ok(/"name":"Release notes"[^}]*"canUpdate":true/.test(prompt), "A local skill can take an update.");
-    assert.ok(/"name":"Docs style"[^}]*"canUpdate":false/.test(prompt), "A Marketplace skill cannot.");
-    assert.ok(prompt.includes("<work_steps>"), "The prompt has the work steps.");
-    assert.ok(prompt.includes("<earlier_skill_questions>\n[]\n"), "No question came before.");
-    control({ operations: [] });
-    await send(learner.id, "Yes, save it.");
-    const agreed = turnPrompt("Yes, save it.");
-    assert.ok(agreed.includes("--- suggestion ---"), "The answer brings the question.");
-    assert.ok(agreed.includes(question), "The question is in the agent's input.");
-    assert.ok(agreed.includes("create_skill"), "The note names the tool.");
-    assert.ok(!agreed.includes("<reviewed_chat>"), "The provider still has the chat, so the note does not repeat it.");
-    await send(learner.id, "Thanks.");
-    assert.ok(!turnPrompt("Thanks.").includes("--- suggestion ---"), "A later message has no note.");
-    await send(learner.id, "One more thing.");
-    await reviewed(count + 2);
-    assert.ok((reviews().at(-1) ?? "").includes(question), "A later review sees the earlier question.");
-    assert.equal(suggestionLines(learner.id).length, 1, "The empty answer asks nothing.");
-    return { agreedCharacters: agreed.length };
-  });
-
-  await check("a suggestion that does not fit is dropped, and the memory changes apply", async () => {
+  control({ operations: [] });
+  const learnerReviews = reviews().length;
+  await chat(learner.id, 2, "Learner deploy");
+  await reviewed(learnerReviews + 1);
+  await check("a lesson that does not fit is dropped, and the memory changes apply", async () => {
+    const writes = writers().length;
     const answers = [
       {
         text: "The user deploys on Fridays.",
@@ -863,12 +831,14 @@ try {
       );
     }
     await settle();
-    assert.equal(suggestionLines(learner.id).length, 1, "No other question shows.");
+    assert.equal(suggestionLines(learner.id).length, 0, "No question shows.");
+    assert.equal(learnedLines(learner.id).length, 0, "No skill is saved.");
+    assert.equal(writers().length, writes, "No writer ran.");
     return { dropped: answers.length };
   });
 
-  await check("an agent with the most skills gets no question to save a new skill", async () => {
-    const before = suggestionLines(learner.id).length;
+  await check("an agent with the most skills gets no new skill", async () => {
+    const writes = writers().length;
     const count = reviews().length;
     skillsFull = true;
     const text = "The user ships on Mondays.";
@@ -883,12 +853,17 @@ try {
     );
     skillsFull = false;
     await settle();
-    assert.equal(suggestionLines(learner.id).length, before, "No question to save a new skill shows.");
+    assert.equal(writers().length, writes, "No writer ran.");
+    assert.equal(suggestionLines(learner.id).length, 0, "No question shows.");
     assert.ok((reviews().at(-1) ?? "").includes('Never use "create"'), "The review prompt says no new skill fits.");
-    return { suggestions: before };
+    return { writes };
   });
 
-  await check("after a clear, the answer to a skill question brings the cleared chat", async () => {
+  const WORKER_SKILL = {
+    description: "Deploys a Cloudflare Worker after its D1 migration.",
+    instructions: "1. Run the D1 migration.\n2. Deploy the Worker.",
+  };
+  await check("after a clear, the review saves the skill of the cleared chat with no question", async () => {
     control({ operations: [] });
     const before = reviews().length;
     const clearer = await createAgent("Clearer");
@@ -896,52 +871,24 @@ try {
     await reviewed(before + 1);
     await send(clearer.id, "Clearer table message 3.");
     const count = reviews().length;
+    writer(WORKER_SKILL);
     control({
       operations: [],
-      skill: {
-        action: "create",
-        signal: "technique",
-        name: "CSV tables",
-        message: "Should I save the table method as the skill CSV tables?",
-      },
+      skill: { action: "create", signal: "technique", name: "CSV tables", message: "Check the CSV header first." },
     });
     await runCauseEffect(service.clearAgentContext(clearer.id));
     await reviewed(count + 1);
-    await waitFor("the skill question after the clear", () => suggestionLines(clearer.id)[0]);
+    const line = await waitFor("the saved skill line after the clear", () => learnedLines(clearer.id)[0]);
+    assert.equal(line.text, "CSV tables");
+    assert.ok((writers().at(-1) ?? "").includes("Clearer table message 3."), "The writer reads the cleared chat.");
     control({ operations: [] });
-    await send(clearer.id, "Yes, save the table method.");
-    const agreed = turnPrompt("Yes, save the table method.");
-    assert.ok(agreed.includes("--- suggestion ---"), "The answer brings the question.");
-    assert.ok(agreed.includes("<reviewed_chat>"), "The note repeats the cleared chat.");
-    assert.ok(agreed.includes("Clearer table message 1."), "The first message of the cleared chat is in it.");
-    assert.ok(agreed.includes("Clearer table message 3."), "The last message of the cleared chat is in it.");
-    assert.ok(!agreed.includes("Learner deploy"), "No other agent's chat is in it.");
-    return { agreedCharacters: agreed.length };
+    await send(clearer.id, "Make a new table.");
+    assert.equal(suggestionLines(clearer.id).length, 0, "No question shows.");
+    assert.ok(!turnPrompt("Make a new table.").includes("suggestion"), "The next message brings no question.");
+    return { line: line.itemType };
   });
 
-  await check("an update question names the skill from the library, not the model's name", async () => {
-    const updater = await createAgent("Updater");
-    const count = reviews().length;
-    control({
-      operations: [],
-      skill: {
-        action: "update",
-        signal: "technique",
-        skillId: LOCAL_SKILL_ID,
-        name: "Notes",
-        message: "Add the tag rule to Release notes?",
-      },
-    });
-    await chat(updater.id, 2, "Updater notes");
-    await reviewed(count + 1);
-    const line = await waitFor("the update question", () => suggestionLines(updater.id)[0]);
-    assert.equal(line.itemType, `skill-suggestion:update:${LOCAL_SKILL_ID}`);
-    assert.equal(line.skillSuggestion?.name, "Release notes", "The card names the library skill.");
-    control({ operations: [] });
-    return { name: line.skillSuggestion?.name };
-  });
-
-  await check("no update question for a skill that the agent revised in the reviewed turns", async () => {
+  await check("no second change of a skill that the agent revised in the reviewed turns", async () => {
     const reviser = await createAgent("Reviser");
     const count = reviews().length;
     control({
@@ -966,102 +913,10 @@ try {
       .readConversation(reviser.id, threadId)
       .messages.filter((message) => message.itemType === `skill-event:revised:${LOCAL_SKILL_ID}:2`);
     assert.equal(revised.length, 1, "The chat shows the revised skill.");
-    assert.equal(suggestionLines(reviser.id).length, 0, "The review does not ask to change it again.");
+    assert.equal(learnedLines(reviser.id).length, 0, "The review does not change it again.");
+    assert.equal(suggestionLines(reviser.id).length, 0, "No question shows.");
     control({ operations: [] });
     return { revisedLines: revised.length };
-  });
-
-  const WORKER_SKILL = {
-    description: "Deploys a Cloudflare Worker after its D1 migration.",
-    instructions: "1. Run the D1 migration.\n2. Deploy the Worker.",
-  };
-  await check("ask first: Save writes the skill in the background, with no agent turn", async () => {
-    const asker = await createAgent("Asker");
-    let count = reviews().length;
-    const lesson = "Should I save the D1 step before a Worker deploy as the skill Worker deploys?";
-    control({
-      operations: [],
-      skill: { action: "create", signal: "technique", name: "Worker deploys", message: lesson },
-    });
-    await send(asker.id, `My deploy token is ${SECRET}.`);
-    await chat(asker.id, 1, "Asker deploy");
-    await reviewed(count + 1);
-    const question = await waitFor("the skill question", () => suggestionLines(asker.id)[0]);
-    control({ operations: [] });
-    const turns = logged("turn").length;
-    const writes = writers().length;
-    const saves = learned.length;
-    writer(WORKER_SKILL);
-    const save = (messageId: string) => runCauseEffect(service.saveSkillSuggestion({ agentId: asker.id, messageId }));
-    const [first, second] = await Promise.all([save(question.id), save(question.id)]);
-    assert.deepEqual([first, second], [{ saved: true }, { saved: true }], "Both presses report the save.");
-    const line = await waitFor("the saved skill line", () => learnedLines(asker.id)[0]);
-    assert.equal(line.itemType, `skill-event:created:${LEARNED_SKILL_ID}:1`);
-    assert.equal(writers().length, writes + 1, "One writer ran for two presses.");
-    assert.equal(learned.length, saves + 1, "The skill was saved once.");
-    assert.deepEqual(learned.at(-1), {
-      agentId: asker.id,
-      draft: { action: "create", name: "Worker deploys", ...WORKER_SKILL },
-    });
-    assert.equal(logged("turn").length, turns, "No agent turn ran.");
-    const prompt = writers().at(-1) ?? "";
-    assert.ok(prompt.includes(JSON.stringify(lesson)), "The writer reads the question.");
-    assert.ok(prompt.includes("Asker deploy message 1."), "The writer reads the chat.");
-    assert.ok(!prompt.includes(SECRET), "The writer prompt has no secret.");
-    assert.deepEqual(await save(question.id), { saved: true }, "A later press sees the saved skill.");
-    assert.equal(writers().length, writes + 1, "A later press writes nothing.");
-    assert.deepEqual(await save("message-gone"), { saved: false }, "A message that is not there saves nothing.");
-    await send(asker.id, "Thanks.");
-    assert.ok(!turnPrompt("Thanks.").includes("--- suggestion ---"), "The next message brings no question.");
-
-    count = reviews().length;
-    control({
-      operations: [],
-      skill: {
-        action: "update",
-        signal: "technique",
-        skillId: LOCAL_SKILL_ID,
-        name: "Notes",
-        message: "Tag each release before the notes?",
-      },
-    });
-    await chat(asker.id, 2, "Asker notes");
-    await reviewed(count + 1);
-    const update = await waitFor("the update question", () => suggestionLines(asker.id)[1]);
-    control({ operations: [] });
-    const revised = {
-      description: "How the user wants release notes.",
-      instructions: "Write release notes as a short list.\nTag each release first.",
-    };
-    writer(revised);
-    const turnsBeforeUpdate = logged("turn").length;
-    assert.deepEqual(await save(update.id), { saved: true });
-    const revisedLine = await waitFor("the revised skill line", () => learnedLines(asker.id)[1]);
-    assert.equal(revisedLine.itemType, `skill-event:revised:${LOCAL_SKILL_ID}:2`);
-    assert.deepEqual(learned.at(-1)?.draft, {
-      action: "update",
-      skillId: LOCAL_SKILL_ID,
-      expectedRevision: 1,
-      ...revised,
-    });
-    assert.ok((writers().at(-1) ?? "").includes("<current_skill>"), "The writer reads the current skill.");
-    assert.equal(logged("turn").length, turnsBeforeUpdate, "No agent turn ran for the update.");
-
-    count = reviews().length;
-    control({
-      operations: [],
-      skill: { action: "create", signal: "technique", name: "Invoice export", message: "Save the invoice export?" },
-    });
-    await chat(asker.id, 3, "Asker invoice");
-    await reviewed(count + 1);
-    const failing = await waitFor("the third question", () => suggestionLines(asker.id)[2]);
-    control({ operations: [] });
-    writer("Not JSON.");
-    assert.deepEqual(await save(failing.id), { saved: false }, "A bad writer answer lets the card send the yes.");
-    assert.equal(learnedLines(asker.id).length, 2, "No saved skill line shows.");
-    await send(asker.id, "Yes, save it.");
-    assert.ok(turnPrompt("Yes, save it.").includes("--- suggestion ---"), "The yes still brings the question.");
-    return { writerCharacters: prompt.length };
   });
 
   await check("automatic: a review saves the skill it learns and shows it, with no question", async () => {
@@ -1091,6 +946,12 @@ try {
       "The review saves, not asks.",
     );
     assert.equal(writers().length, writes + 1, "One writer ran.");
+    const review = reviews().at(-1) ?? "";
+    assert.ok(review.includes(`"id":"${LOCAL_SKILL_ID}"`), "The prompt lists the local skill.");
+    assert.ok(/"name":"Release notes"[^}]*"canUpdate":true/.test(review), "A local skill can take an update.");
+    assert.ok(/"name":"Docs style"[^}]*"canUpdate":false/.test(review), "A Marketplace skill cannot.");
+    assert.ok(review.includes("<work_steps>"), "The prompt has the work steps.");
+    assert.ok(review.includes("<earlier_skill_lines>\n[]\n"), "No skill came before.");
     const prompt = writers().at(-1) ?? "";
     assert.ok(prompt.includes(JSON.stringify(lesson)), "The writer reads the lesson.");
     assert.ok(prompt.includes("Automatic deploy message 1."), "The writer reads the chat.");
@@ -1098,7 +959,7 @@ try {
     assert.ok(!prompt.includes("<current_skill>"), "A new skill has no current text.");
     control({ operations: [] });
     await send(auto.id, "Thanks.");
-    assert.ok(!turnPrompt("Thanks.").includes("--- suggestion ---"), "The next message brings no question.");
+    assert.ok(!turnPrompt("Thanks.").includes("suggestion"), "The next message brings no question.");
     await chat(auto.id, 2, "Automatic later");
     await reviewed(count + 2);
     const later = reviews().at(-1) ?? "";
@@ -1171,9 +1032,10 @@ try {
     return { revisedLines: lines.length };
   });
 
-  await check("automatic: when the writer or the save fails, the review asks the user instead", async () => {
+  await check("automatic: when the writer or the save fails, the skill is dropped with no question", async () => {
     const fallback = await createAgent("Fallback");
     const saves = learned.length;
+    const writes = writers().length;
     let count = reviews().length;
     writer("Not JSON.");
     control({
@@ -1187,8 +1049,9 @@ try {
     });
     await chat(fallback.id, 2, "Fallback invoice");
     await reviewed(count + 1);
-    const first = await waitFor("the question after a bad writer answer", () => suggestionLines(fallback.id)[0]);
-    assert.equal(first.itemType, "skill-suggestion:create");
+    await waitFor("the first writer", () => writers().length > writes);
+    await settle();
+    assert.equal(suggestionLines(fallback.id).length, 0, "A bad writer answer asks nothing.");
     count = reviews().length;
     writer(WORKER_SKILL);
     saveFails = true;
@@ -1203,17 +1066,18 @@ try {
     });
     await chat(fallback.id, 3, "Fallback reminder");
     await reviewed(count + 1);
-    const second = await waitFor("the question after a failed save", () => suggestionLines(fallback.id)[1]);
+    await waitFor("the second writer", () => writers().length > writes + 1);
+    await settle();
     saveFails = false;
-    assert.equal(second.skillSuggestion?.name, "Invoice reminders");
+    assert.equal(suggestionLines(fallback.id).length, 0, "A failed save asks nothing.");
     assert.equal(learnedLines(fallback.id).length, 0, "No saved skill shows.");
     assert.equal(learned.length, saves, "Nothing was saved.");
     control({ operations: [] });
-    return { questions: suggestionLines(fallback.id).length };
+    return { saves };
   });
 
   await check(
-    "automatic: a revision that drops text or letters, or a skill too long to rewrite, asks the user",
+    "automatic: a revision that drops text or letters, or a skill too long to rewrite, is dropped with no question",
     async () => {
       const keeper = await createAgent("Guarded");
       const saves = learned.length;
@@ -1223,7 +1087,7 @@ try {
         );
       localSkillInstructions = turkish;
       try {
-        const ask = async (index: number, label: string) => {
+        const review = async (index: number, label: string) => {
           const count = reviews().length;
           control({
             operations: [],
@@ -1237,7 +1101,8 @@ try {
           });
           await chat(keeper.id, index, `Guarded ${label}`);
           await reviewed(count + 1);
-          return waitFor(`the question after ${label}`, () => suggestionLines(keeper.id)[index - 2]);
+          await settle();
+          assert.equal(suggestionLines(keeper.id).length, 0, `No question after ${label}.`);
         };
         const ascii = turkish
           .replace(/ı/gu, "i")
@@ -1247,16 +1112,16 @@ try {
           .replace(/ö/gu, "o")
           .replace(/Ö/gu, "O");
         writer({ description: "How the user wants release notes.", instructions: `${ascii}\nEtiketi kontrol et.` });
-        await ask(2, "ASCII letters");
+        await review(2, "ASCII letters");
         writer({ description: "How the user wants release notes.", instructions: "Kısa liste yaz." });
-        await ask(3, "a summary");
+        await review(3, "a summary");
         localSkillInstructions = "Write release notes as a short list.\n".repeat(400);
         const writes = writers().length;
-        await ask(4, "a long skill");
+        await review(4, "a long skill");
         assert.equal(writers().length, writes, "No writer runs for a skill that is too long to rewrite.");
         assert.equal(learnedLines(keeper.id).length, 0, "No saved skill shows.");
         assert.equal(learned.length, saves, "Nothing was saved.");
-        return { questions: suggestionLines(keeper.id).length };
+        return { writes };
       } finally {
         localSkillInstructions = "Write release notes as a short list.";
         control({ operations: [] });
@@ -1284,7 +1149,7 @@ try {
       service.listMemories(quiet.id).find((memory) => memory.text === "The user exports invoices on Mondays."),
     );
     await settle();
-    assert.ok(!(reviews().at(-1) ?? "").includes("<earlier_skill_questions>"), "The prompt asks for no skill.");
+    assert.ok(!(reviews().at(-1) ?? "").includes("<earlier_skill_lines>"), "The prompt asks for no skill.");
     assert.equal(suggestionLines(quiet.id).length, 0, "No question shows.");
     assert.equal(learnedLines(quiet.id).length, 0, "No skill is saved.");
     assert.equal(writers().length, writes, "No writer ran.");
@@ -1396,6 +1261,22 @@ try {
     await Effect.runPromise(userBrowsing.clear());
     control({ operations: [] });
     return { steps: pendingBefore.length };
+  });
+
+  await check("no learning path asked the user anything", async () => {
+    const agents = store.list();
+    for (const agent of agents) {
+      assert.equal(suggestionLines(agent.id).length, 0, `${agent.name} has no skill question.`);
+      assert.deepEqual(
+        database
+          .readConversation(agent.id, agent.threadId)
+          .messages.filter((message) => message.questionPrompt || message.uiBlock),
+        [],
+        `${agent.name} has no question card.`,
+      );
+    }
+    assert.equal(events.filter((event) => event.type === "prompt" || event.type === "approval").length, 0);
+    return { agents: agents.length, events: events.length };
   });
 
   report.passed = true;

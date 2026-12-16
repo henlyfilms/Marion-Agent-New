@@ -121,8 +121,8 @@ try {
       bytesMin: Number.POSITIVE_INFINITY,
       bytesMax: 0,
       bytesTotal: 0,
-      plain: { split: 0, nothing: 0, other: 0, missingLines: 0, exactRestores: 0 },
-      forced: { split: 0, nothing: 0, other: 0, missingLines: 0, exactRestores: 0 },
+      plain: { split: 0, notSplit: 0, other: 0, missingLines: 0, exactRestores: 0 },
+      forced: { split: 0, notSplit: 0, other: 0, missingLines: 0, exactRestores: 0 },
     };
     for (const source of sources) {
       if (lstatSync(source).isSymbolicLink()) summary.symlinked += 1;
@@ -139,7 +139,7 @@ try {
         const result = await splitRoundTrip(path, copy);
         const tally = summary[variant];
         if (result.split === "split") tally.split += 1;
-        else if (result.split === "nothing") tally.nothing += 1;
+        else if (result.split === "no-sections") tally.notSplit += 1;
         else tally.other += 1;
         tally.missingLines += result.missing;
         if (result.exact && result.livingLeft === 0) tally.exactRestores += 1;

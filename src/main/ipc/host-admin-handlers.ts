@@ -10,7 +10,6 @@ import {
   isGeminiReservePercent,
   isPromptCacheTtl,
   isProviderEnvironmentProvider,
-  isSkillLearningMode,
   PROVIDER_ENVIRONMENT_LIMITS,
   type PromptCacheTtl,
   type ProviderEnvironmentProvider,
@@ -19,6 +18,7 @@ import {
   parseHostTurnLimitsInput,
   parseProviderModelVisibilityChange,
   parseProviderModelVisibilityProvider,
+  parseSkillLearningPreference,
 } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -102,10 +102,9 @@ export function hostAdminIpcHandlers({
         hostMemoryReview(await runCauseEffect(memoryReview.set(parseMemoryReviewPreference({ interval })))),
       ),
       getSkillLearning: scopedQueryHandler(() => hostSkillLearning(skillLearning.get())),
-      setSkillLearning: scopedHandler(parseSkillLearningText, async (mode) => {
-        if (!isSkillLearningMode(mode)) throw new Error("Skill learning mode is required.");
-        return hostSkillLearning(await runCauseEffect(skillLearning.set({ mode })));
-      }),
+      setSkillLearning: scopedHandler(parseSkillLearningText, async (mode) =>
+        hostSkillLearning(await runCauseEffect(skillLearning.set(parseSkillLearningPreference({ mode })))),
+      ),
       getBrowsingMemory: scopedQueryHandler(() => hostBrowsingMemory(browsingMemory.get())),
       setBrowsingMemory: scopedHandler(parseBrowsingMemoryEnabled, async (enabled) =>
         hostBrowsingMemory(await runCauseEffect(browsingMemory.set({ enabled }))),

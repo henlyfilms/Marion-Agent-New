@@ -226,14 +226,14 @@ and shows nothing. A usage limit is skipped silently and does not mark the model
 memory-changes line with its own `memory-review-` turn id, in the conversation that was reviewed.
 While a turn of that conversation runs, the line waits for the turn to end. Agent deletion and service stop end a running review.
 
-### Skill suggestions
+### Skill learning
 
-The same review can ask the user to save a skill. Main passes `reviewSkills` to the agent service:
-the local read of the agent's skills (`listInstalledForChatTags`), with no Marketplace request.
-Without it, or when it fails, the review suggests nothing. The prompt adds the agent's skills, with
-`canUpdate` true only for a skill of the local library (`local-skill-<uuid>`), the texts of the
-latest earlier skill questions in the chat, and the tool steps of the reviewed turns from their
-traces, failed steps and the step after each first, at most 80. Step text passes through the secret
+The same review can save a skill. It never asks the user. Main passes `reviewSkills` to the agent
+service: the local read of the agent's skills (`listInstalledForChatTags`), with no Marketplace
+request. Without it, when it fails, or without a `skillLearner` that can save a skill, the review
+looks for no skill. The prompt adds the agent's skills, with `canUpdate` true only for a skill of
+the local library (`local-skill-<uuid>`), a line for each of the latest skill changes in the chat,
+and the tool steps of the reviewed turns from their traces, failed steps and the step after each first, at most 80. Step text passes through the secret
 redaction too. The skill rules follow the background skill review of Hermes Agent (MIT): a signal
 must fire (a correction of how the agent does a class of task, a technique that is not obvious and
 worked, or a listed skill that was wrong), an update of a covering skill comes before a new skill,
@@ -246,14 +246,15 @@ from the OpenClaw skill workshop (MIT) suggested: check a limit when the review 
 the save fails. Update suggestions stay. When the read fails, the review can still suggest `create`.
 
 Skill learning is a setting of the server that runs the agents: Server settings > Memory > Skill
-learning, with Automatic (the default), Ask first, or Off. Main owns `marion-skill-learning-v1.json`
+learning, with Automatic (the default) or Off. Main owns `marion-skill-learning-v1.json`
 (`SkillLearningPreferenceStore`) and passes `skillLearning()` to the agent service, which reads it
-at each review. Off sends no skill rules, skills or work steps to the review. Ask first shows the
-suggestion as a question, as below. Automatic saves the skill without a question, as Hermes does.
+at each review. Off sends no skill rules, skills or work steps to the review, and the developer
+instructions tell the agent to offer no skill. Automatic saves the skill without a question, as
+Hermes does. Version 0.82.0 and older also had "Ask first": a stored, imported or received `"ask"`
+is read as Automatic (`readSkillLearningMode`).
 
-In the Automatic mode, the review's message is the lesson in one to three sentences, not a question.
-After the review commits its memory changes, a second profile-client generation without tools
-writes the skill (`agent/skill-learning.ts`, after the Hermes skill review): the procedure first,
+The review's message is the lesson in one to three sentences, not a question. After the review
+commits its memory changes, a second profile-client generation without tools writes the skill (`agent/skill-learning.ts`, after the Hermes skill review): the procedure first,
 pitfalls on their steps, general rules only, in the user's language. It reads the lesson, the
 redacted reviewed chat and its work steps, and for an update the current description and
 instructions; it keeps every part that the chat does not show is wrong. It answers
@@ -264,8 +265,9 @@ revision is installed for the agent only; when the install fails, the revision i
 chat then shows a "Created skill" or "Revised skill" line with the review's turn id, and a later
 review reads it as an earlier skill line, so it does not save the same lesson again. The review
 does not rewrite a skill whose text the redaction changes. When that is the case, when no
-profile-client slot is free, or when the writer, the save or the install fails, the review shows
-the question instead, so the lesson is not lost.
+profile-client slot is free, or when the writer, the save or the install fails, the review drops the
+skill, logs the reason and asks nothing. With Learning on, the skill is a learned change: see
+[Learning](../learning.md) for how it waits for a free slot and where a dropped one shows.
 
 The answer's optional `skill` field is decoded apart from the operations, so a bad suggestion is
 dropped and the memory changes still apply. The review also drops an update of a skill that is not
@@ -273,32 +275,13 @@ in the local library or that the agent does not have, and a new skill with the n
 has, and an update of a skill that has a skill line (created, revised or installed) in the reviewed
 turns, because the agent already changed it. A line with a `memory-review-` turn id does not
 count: after a clear, the line of the clear's review comes after the reset marker, so it is in the
-next reviewed turns, and the next lesson for that skill must still revise it. In the Ask first mode, an accepted suggestion is a system message with the item type `skill-suggestion:create` or
-`skill-suggestion:update:<skillId>` and the model's question as its text, shown after the
-memory-changes line, also when the review changed no memory. Clients that do not know the item type
-show it as the agent's message, and it counts as unread. The provider history does not have it, so
-`deliveryPromptInput` puts it, with the skill-writing rules, before the user's first message after
-it (`agent/skill-suggestion.ts`). When the user agrees, the agent saves the skill with
-`create_skill`, or with `read_local_skill` and `revise_skill`, and the usual skill line shows. A later user message gets no note. When a clear of the context comes between
-the reviewed chat and the user's answer, as when the clear started the review, the provider no
-longer has that chat. Then the note also repeats it: the transcript of the cleared chat, newest
-part first within 24,000 characters, and its tool steps.
+next reviewed turns, and the next lesson for that skill must still revise it.
 
-The message also carries `skillSuggestion: { name }`: the skill name, redacted, and for an update
-the name from the agent's skill list, not the model's. The field is in the stored message JSON, so
-it needs no migration. The renderer draws a message with the name as the skill variant of the
-Marketplace suggestion card (`SkillSuggestionChatCard`). Save, or Update, calls
-`agent.saveSkillSuggestion` with the agent and the message id. `MemoryReview.saveSuggestion` reads
-the question and the chat that its review read (`reviewedChat`), and runs the Automatic writer and
-save above, not a turn of the agent: about 7,500 tokens instead of a full turn with the agent's
-tools and history. The skill line then comes with a `memory-review-` turn id; during a turn it
-waits, as a review's lines do. A second press, as from another window, returns at once; a press
-after the skill line saves nothing again. The note above is not added after a suggestion that a
-later skill line already saved. The yes goes to the chat of the press, also when the user opened
-another chat while the host wrote. The card is busy from the press, and done when a skill line for
-the same skill follows (created for a new skill; revised or installed with the same id for an
-update). After a user message that saved nothing, the card has no action, because a later message
-gets no note. Dismiss and undo use the local dismissals of Marketplace suggestions.
+Older versions, in their Ask first mode, added a system message with the item type
+`skill-suggestion:create` or `skill-suggestion:update:<skillId>`, the question as its text and
+`skillSuggestion: { name }`. Nothing writes these messages now. A chat that has one still loads:
+`skillSuggestionEvent` reads it and the chat shows a plain "Suggested a skill" line with the name and
+the text, and no buttons. A review does not count it as a saved lesson.
 
 ### Skill fixes while the agent works
 
@@ -306,7 +289,7 @@ When skill learning is Automatic, an agent can also fix one of its local skills 
 a question first. This follows the skill patch of Hermes Agent: the developer instructions
 (`skillRevision`) tell the agent to revise a `local-skill-` skill when the user corrects how it
 follows that skill, or when a step fails and it finds the fix, and to change only that step. Not for
-a one-time preference. Ask first and Off leave the line out, so the agent changes a skill only when
+a one-time preference. Off leaves the line out, so the agent changes a skill only when
 the user asks. The line is not in `tools/agent-context/budget.json`, because that fixture has no
 setting.
 
