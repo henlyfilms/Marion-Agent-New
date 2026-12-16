@@ -1134,6 +1134,7 @@ export const messages = defineMessages("settings", {
   "settings.learning.scope.unknownAgent": "Removed agent",
   "settings.learning.diff.before": "Before",
   "settings.learning.diff.after": "After",
+  "settings.learning.diff.text": "Text",
   "settings.learning.history.title": "History",
   "settings.learning.history.description":
     "What your agents learned, and what was not saved and why. Undo restores the text from before the change.",

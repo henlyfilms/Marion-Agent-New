@@ -173,6 +173,13 @@
   text-decoration: none;
 }
 
+.learning-notice.ui-alert[data-tone="danger"] {
+  position: sticky;
+  z-index: 1;
+  bottom: var(--marion-space-4);
+  background: linear-gradient(var(--marion-danger-soft), var(--marion-danger-soft)), var(--marion-bg-surface);
+}
+
 .settings-voice-language {
   display: inline-flex;
   align-items: center;

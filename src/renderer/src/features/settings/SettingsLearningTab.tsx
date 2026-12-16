@@ -21,7 +21,6 @@ import {
   AlertDescription,
   AlertIcon,
   Button,
-  CircleCheck,
   Item,
   ItemActions,
   ItemContent,
@@ -115,6 +114,11 @@ function historyEntries(
   return entries.sort((left, right) => right.at.localeCompare(left.at));
 }
 
+function undoKey(input: UndoLearningInput): string {
+  if ("revisionId" in input) return `revision:${input.revisionId}`;
+  return "batchId" in input ? `batch:${input.batchId}` : `split:${input.instructionSplitAgentId}`;
+}
+
 function droppedIn(entry: HistoryEntry): LearningDroppedChange | undefined {
   return entry.kind === "dropped" ? entry.change : undefined;
 }
@@ -155,7 +159,7 @@ function LearningDiff(props: { before: string | null; after: string | null }) {
 function LearningBatch(props: {
   revisions: LearningRevision[];
   title: (revision: LearningRevision) => string;
-  busy: boolean;
+  running: string | null;
   onUndo: (input: UndoLearningInput) => Promise<void>;
 }) {
   const { t, format } = useText();
@@ -173,7 +177,10 @@ function LearningBatch(props: {
                 variant="outline"
                 size="sm"
                 type="button"
-                disabled={props.busy || props.revisions.every((revision) => revision.rolledBackAt !== null)}
+                disabled={
+                  props.running === `batch:${id()}` ||
+                  props.revisions.every((revision) => revision.rolledBackAt !== null)
+                }
                 onClick={() => void props.onUndo({ batchId: id() })}
               >
                 {t("settings.learning.history.undoBatch")}
@@ -202,7 +209,7 @@ function LearningBatch(props: {
                 variant="outline"
                 size="sm"
                 type="button"
-                disabled={props.busy || revision().rolledBackAt !== null}
+                disabled={props.running === `revision:${revision().id}` || revision().rolledBackAt !== null}
                 onClick={() => void props.onUndo({ revisionId: revision().id })}
               >
                 {t("settings.learning.history.undo")}
@@ -219,16 +226,19 @@ export function SettingsLearningTab() {
   const { t, format, errorMessage } = useText();
   const [overview, setOverview] = createSignal<LearningOverview | null>(null);
   const [agents, setAgents] = createSignal<ClientAgentSummary[]>([]);
-  const [notice, setNotice] = createSignal<{ tone: "success" | "danger"; text: string } | null>(null);
-  const [busy, setBusy] = createSignal(false);
+  const [notice, setNotice] = createSignal<string | null>(null);
+  const [reviewNote, setReviewNote] = createSignal<{ agentId: string; text: string } | null>(null);
+  const [running, setRunning] = createSignal<string | null>(null);
+  let unsaved = 0;
+  let saving: Promise<void> = Promise.resolve();
 
   async function load(): Promise<void> {
     try {
       const [next, list] = await Promise.all([settingsPort().learning.overview(), settingsPort().agent.listAgents()]);
-      setOverview(next);
+      setOverview((shown) => (next && shown && unsaved > 0 ? { ...next, settings: shown.settings } : next));
       setAgents(list);
     } catch (failure) {
-      setNotice({ tone: "danger", text: errorMessage(failure, t("settings.learning.loadFailed")) });
+      setNotice(errorMessage(failure, t("settings.learning.loadFailed")));
     }
   }
 
@@ -237,33 +247,43 @@ export function SettingsLearningTab() {
     return settingsPort().learning.onChanged(() => void load());
   });
 
-  async function run(action: () => Promise<void>): Promise<void> {
-    setBusy(true);
+  async function attempt(action: () => Promise<void>): Promise<void> {
     setNotice(null);
     try {
       await action();
     } catch (failure) {
-      setNotice({ tone: "danger", text: errorMessage(failure, t("settings.learning.failed")) });
-    } finally {
-      setBusy(false);
-      await load();
+      setNotice(errorMessage(failure, t("settings.learning.failed")));
     }
   }
 
+  async function run(key: string, action: () => Promise<void>): Promise<void> {
+    if (running() !== null) return;
+    setRunning(key);
+    await attempt(action);
+    await load();
+    setRunning(null);
+  }
+
   function refused(result: { ok: true } | { ok: false; reason: LearningRefusal }): void {
-    if (!result.ok) setNotice({ tone: "danger", text: t(REFUSAL_KEYS[result.reason]) });
+    if (!result.ok) setNotice(t(REFUSAL_KEYS[result.reason]));
   }
 
   function undo(input: UndoLearningInput): Promise<void> {
-    return run(async () => refused(await settingsPort().learning.undo(input)));
+    return run(undoKey(input), async () => refused(await settingsPort().learning.undo(input)));
   }
 
   function saveSettings(change: Partial<LearningSettings>): Promise<void> {
-    const current = overview()?.settings;
+    const current = overview();
     if (!current) return Promise.resolve();
-    return run(async () => {
-      await settingsPort().learning.setSettings({ ...current, ...change });
+    const settings = { ...current.settings, ...change };
+    setOverview({ ...current, settings });
+    unsaved += 1;
+    saving = saving.then(async () => {
+      await attempt(async () => void (await settingsPort().learning.setSettings(settings)));
+      unsaved -= 1;
+      await load();
     });
+    return saving;
   }
 
   function setAgentOn(agentId: string, on: boolean): Promise<void> {
@@ -273,9 +293,9 @@ export function SettingsLearningTab() {
   }
 
   function learnNow(agentId: string): Promise<void> {
-    return run(async () => {
+    return run(`learn:${agentId}`, async () => {
       const result = await settingsPort().learning.learnFromChat({ agentId });
-      setNotice({ tone: result === "started" ? "success" : "danger", text: t(LEARN_NOW_KEYS[result]) });
+      setReviewNote({ agentId, text: t(LEARN_NOW_KEYS[result]) });
     });
   }
 
@@ -322,7 +342,7 @@ export function SettingsLearningTab() {
           <SwitchField
             data-settings-row="settings.learning.enabled.title"
             checked={overview()?.settings.enabled ?? true}
-            disabled={busy() || !overview()}
+            disabled={!overview()}
             onChange={(checked) => void saveSettings({ enabled: checked })}
             label={t("settings.learning.enabled.title")}
             description={t("settings.learning.enabled.description")}
@@ -330,7 +350,7 @@ export function SettingsLearningTab() {
           <SwitchField
             data-settings-row="settings.learning.learnEveryTurn.title"
             checked={overview()?.settings.learnEveryTurn ?? true}
-            disabled={busy() || !overview() || overview()?.settings.enabled === false}
+            disabled={!overview() || overview()?.settings.enabled === false}
             onChange={(checked) => void saveSettings({ learnEveryTurn: checked })}
             label={t("settings.learning.learnEveryTurn.title")}
             description={t("settings.learning.learnEveryTurn.description")}
@@ -338,7 +358,7 @@ export function SettingsLearningTab() {
           <SwitchField
             data-settings-row="settings.learning.consolidation.title"
             checked={overview()?.settings.consolidation ?? true}
-            disabled={busy() || !overview()}
+            disabled={!overview()}
             onChange={(checked) => void saveSettings({ consolidation: checked })}
             label={t("settings.learning.consolidation.title")}
             description={t("settings.learning.consolidation.description")}
@@ -406,7 +426,7 @@ export function SettingsLearningTab() {
                     variant="outline"
                     size="sm"
                     type="button"
-                    disabled={busy() || split.restoredAt !== null}
+                    disabled={running() === `split:${split.agentId}` || split.restoredAt !== null}
                     onClick={() => void undo({ instructionSplitAgentId: split.agentId })}
                   >
                     {t("settings.learning.history.undo")}
@@ -430,7 +450,12 @@ export function SettingsLearningTab() {
                 <Show
                   when={droppedIn(entry())}
                   fallback={
-                    <LearningBatch revisions={revisionsIn(entry())} title={changeTitle} busy={busy()} onUndo={undo} />
+                    <LearningBatch
+                      revisions={revisionsIn(entry())}
+                      title={changeTitle}
+                      running={running()}
+                      onUndo={undo}
+                    />
                   }
                 >
                   {(change) => (
@@ -443,7 +468,14 @@ export function SettingsLearningTab() {
                             reason: t(DROP_KEYS[change().reason]),
                           })}
                         </ItemDescription>
-                        <LearningDiff before={null} after={change().text} />
+                        <Show when={change().text}>
+                          {(text) => (
+                            <p class="learning-diff">
+                              <span class="learning-diff-label">{t("settings.learning.diff.text")}</span>
+                              {text()}
+                            </p>
+                          )}
+                        </Show>
                       </ItemContent>
                     </Item>
                   )}
@@ -485,10 +517,14 @@ export function SettingsLearningTab() {
                 <ItemContent>
                   <SwitchField
                     checked={!(overview()?.settings.agentsOff ?? []).includes(agent.id)}
-                    disabled={busy() || !overview() || overview()?.settings.enabled === false}
+                    disabled={!overview() || overview()?.settings.enabled === false}
                     onChange={(checked) => void setAgentOn(agent.id, checked)}
                     label={agent.name}
-                    description={t("settings.learning.agents.switch")}
+                    description={
+                      <span role="status">
+                        {reviewNote()?.agentId === agent.id ? reviewNote()?.text : t("settings.learning.agents.switch")}
+                      </span>
+                    }
                   />
                 </ItemContent>
                 <ItemActions>
@@ -496,7 +532,7 @@ export function SettingsLearningTab() {
                     variant="outline"
                     size="sm"
                     type="button"
-                    disabled={busy() || overview()?.settings.enabled === false}
+                    disabled={running() === `learn:${agent.id}` || overview()?.settings.enabled === false}
                     onClick={() => void learnNow(agent.id)}
                   >
                     {t("settings.learning.learnNow")}
@@ -509,15 +545,13 @@ export function SettingsLearningTab() {
       </SettingsSection>
 
       <Show when={notice()}>
-        {(current) => (
-          <Alert tone={current().tone} role={current().tone === "danger" ? "alert" : "status"}>
+        {(text) => (
+          <Alert tone="danger" role="alert" class="learning-notice">
             <AlertIcon>
-              <Show when={current().tone === "success"} fallback={<TriangleAlert aria-hidden="true" />}>
-                <CircleCheck aria-hidden="true" />
-              </Show>
+              <TriangleAlert aria-hidden="true" />
             </AlertIcon>
             <AlertContent>
-              <AlertDescription>{current().text}</AlertDescription>
+              <AlertDescription>{text()}</AlertDescription>
             </AlertContent>
           </Alert>
         )}
