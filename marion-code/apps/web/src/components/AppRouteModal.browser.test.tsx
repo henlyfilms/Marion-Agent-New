@@ -56,4 +56,34 @@ describe("AppRouteModal", () => {
     await expect.element(page.getByRole("dialog", { name: "Settings" })).not.toBeInTheDocument();
     expect(onCommit).toHaveBeenCalledWith("Keep titles short");
   });
+
+  it("fades in when the route opens and lets presses through while it fades out", async () => {
+    document.documentElement.style.setProperty("--mc-dur-surface-exit", "600ms");
+    await using _screen = await render(
+      <>
+        <button type="button" style={{ position: "fixed", top: 4, left: 4 }}>
+          Open thread
+        </button>
+        <AppRouteModal label="Settings">
+          <p>Content</p>
+        </AppRouteModal>
+      </>,
+      { router: "/settings/general" },
+    );
+    const popup = document.querySelector<HTMLElement>("[data-app-modal]")!;
+    const entering = popup.getAnimations() as CSSTransition[];
+    expect(entering.map((animation) => animation.transitionProperty).sort()).toEqual([
+      "opacity",
+      "translate",
+    ]);
+    await Promise.all(entering.map((animation) => animation.finished));
+    const button = document.querySelector("button")!.getBoundingClientRect();
+    const atButton = () => document.elementFromPoint(button.x + 8, button.y + 8)?.textContent;
+    expect(atButton()).not.toBe("Open thread");
+
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => expect(popup.hasAttribute("data-ending-style")).toBe(true));
+    expect(atButton()).toBe("Open thread");
+    document.documentElement.removeAttribute("style");
+  });
 });
