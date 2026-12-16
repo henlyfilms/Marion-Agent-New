@@ -265,7 +265,7 @@ function surfaceOf(panel: HTMLElement): Keyframe {
   return { backgroundColor: style.backgroundColor, boxShadow: style.boxShadow, borderRadius: style.borderRadius };
 }
 
-function whenPlaced(panel: HTMLElement, then: () => void, frame = 0): void {
+export function whenPlaced(panel: HTMLElement, then: () => void, frame = 0): void {
   const positioner = positionerOf(panel);
   if ((positioner && positioner.style.transform !== "") || frame >= PLACEMENT_FRAMES) {
     then();

@@ -22,8 +22,25 @@ function withBaseClass(baseClass: string, className: string | undefined): string
   return className ? `${baseClass} ${className}` : baseClass;
 }
 
-function focusRestoreHandler(upstream: () => OpenChangeHandler | undefined): OpenChangeHandler {
+function focusAfterClose(target: HTMLElement, focusAtClose: Element | null): void {
+  window.requestAnimationFrame(() =>
+    window.requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (target.isConnected && (active === null || active === document.body || active === focusAtClose))
+        target.focus();
+    }),
+  );
+}
+
+function focusRestoreHandler(props: { open?: boolean; onOpenChange?: OpenChangeHandler }): OpenChangeHandler {
   let restoreTarget: HTMLElement | null = null;
+  createEffect(
+    () => ({ open: props.open === true, opener: props.open === true ? focusedElement() : null }),
+    ({ open, opener }, previous) => {
+      if (open) restoreTarget = opener ?? restoreTarget;
+      else if (previous?.open && restoreTarget?.isConnected) focusAfterClose(restoreTarget, null);
+    },
+  );
   return (open) => {
     if (open) {
       restoreTarget = focusedElement();
@@ -44,17 +61,9 @@ function focusRestoreHandler(upstream: () => OpenChangeHandler | undefined): Ope
       focusAtClose === restoreTarget ||
       focusAtClose.closest('[role="dialog"], [role="alertdialog"]') !== null;
 
-    upstream()?.(open);
+    props.onOpenChange?.(open);
 
-    if (!open && surfaceOwnedFocus && restoreTarget?.isConnected) {
-      const target = restoreTarget;
-      window.requestAnimationFrame(() =>
-        window.requestAnimationFrame(() => {
-          const active = document.activeElement;
-          if (active === null || active === document.body || active === focusAtClose) target.focus();
-        }),
-      );
-    }
+    if (!open && surfaceOwnedFocus && restoreTarget?.isConnected) focusAfterClose(restoreTarget, focusAtClose);
   };
 }
 
@@ -205,7 +214,10 @@ function countMountedDialog() {
 }
 
 export const Dialog: DialogApi = {
-  Root: (props) => <DialogPrimitive.Root {...props} onOpenChange={focusRestoreHandler(() => props.onOpenChange)} />,
+  Root: (props) => {
+    const changeOpen = focusRestoreHandler(props);
+    return <DialogPrimitive.Root {...props} onOpenChange={changeOpen} />;
+  },
   Portal: (props) => <DialogPrimitive.Portal {...props} />,
   Trigger: (props) => <DialogPrimitive.Trigger data-cuelume-open="" {...props} />,
   Overlay: (props) => {
@@ -251,9 +263,10 @@ interface AlertDialogApi {
 }
 
 export const AlertDialog: AlertDialogApi = {
-  Root: (props) => (
-    <AlertDialogPrimitive.Root {...props} onOpenChange={focusRestoreHandler(() => props.onOpenChange)} />
-  ),
+  Root: (props) => {
+    const changeOpen = focusRestoreHandler(props);
+    return <AlertDialogPrimitive.Root {...props} onOpenChange={changeOpen} />;
+  },
   Portal: (props) => <AlertDialogPrimitive.Portal {...props} />,
   Trigger: (props) => <AlertDialogPrimitive.Trigger data-cuelume-open="" {...props} />,
   Overlay: (props) => {
@@ -435,7 +448,10 @@ interface PopoverApi {
 }
 
 export const Popover: PopoverApi = {
-  Root: (props) => <PopoverPrimitive.Root {...props} onOpenChange={focusRestoreHandler(() => props.onOpenChange)} />,
+  Root: (props) => {
+    const changeOpen = focusRestoreHandler(props);
+    return <PopoverPrimitive.Root {...props} onOpenChange={changeOpen} />;
+  },
   Portal: (props) => <PopoverPrimitive.Portal {...props} />,
   Trigger: (props) => {
     const context = PopoverPrimitive.usePopoverContext();

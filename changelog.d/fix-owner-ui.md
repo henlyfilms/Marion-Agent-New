@@ -11,3 +11,7 @@
 - The letter in the account circle, the unread numbers and the file type labels are in the exact center of their shapes.
   The Usage and Stats icons are also in the center.
 - Simple mode: when the sidebar opens or closes, the text no longer moves over the icons or wraps into single letters.
+- Escape and a click outside close a list also when the pointer stays on its button. Before, the label of the button came
+  over the open list and the list stayed open.
+- When you close What's New and other windows, the focus goes back to the button that opened them.
+- The arrow of a label points at its button also near the edge of the window.

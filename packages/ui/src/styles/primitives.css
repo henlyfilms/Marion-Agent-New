@@ -2439,7 +2439,7 @@ html.ui-textarea-resizing {
 .ui-tooltip::after {
   position: absolute;
   bottom: -4px;
-  left: 50%;
+  left: var(--ui-tooltip-arrow, 50%);
   width: 8px;
   height: 8px;
   background: var(--ui-popover-frost-bg);
@@ -2459,7 +2459,7 @@ html.ui-textarea-resizing {
 }
 
 .ui-tooltip:is([data-placement="left"], [data-placement="right"])::after {
-  top: 50%;
+  top: var(--ui-tooltip-arrow, 50%);
   bottom: auto;
 }
 
