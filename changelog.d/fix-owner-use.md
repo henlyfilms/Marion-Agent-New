@@ -22,3 +22,4 @@
 - Open the Usage page at its top. It sometimes opened scrolled down.
 - Keep the standard model of each provider in the default model list in Settings > Models, also when the account does not
   list it. After a change it was not possible to choose it again.
+- Show the full name of each limit, such as "Weekly · Fable", in the usage card.
