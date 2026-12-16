@@ -12,6 +12,9 @@
 - Show the providers on the Usage page in full rows of equal height, without an empty place.
 - Show one calm message with a "Show tokens" button when the models of a range have no known price.
 - Line up the numbers, small charts, labels, icons and table columns on the Stats page.
+- Save each phone alert switch at once, and each alert text when you leave its field or press Enter. The Save button is
+  gone. A text that is not valid shows its error at the field and stays there.
+- Use the same color for a provider on the Usage page, on the Stats page and in the profile.
 
 ### Fixed
 
@@ -23,3 +26,6 @@
 - Keep the standard model of each provider in the default model list in Settings > Models, also when the account does not
   list it. After a change it was not possible to choose it again.
 - Show the full name of each limit, such as "Weekly · Fable", in the usage card.
+- Highlight an agent row on the Stats page with one rounded shape that has space around the text.
+- Open the Usage page for the first time without a stop of the screen.
+- Keep the agent, the time range and the choice of cost or tokens on the Usage page while the app runs.
