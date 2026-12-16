@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 
-import { readMotionTiming } from "../lib/motionTokens";
+import { readMotionTiming, readMotionToken } from "../lib/motionTokens";
 
 export function useEnterOnChange(ref: RefObject<HTMLElement | null>, key: string | null): void {
   const shownKeyRef = useRef(key);
@@ -11,8 +11,8 @@ export function useEnterOnChange(ref: RefObject<HTMLElement | null>, key: string
     const element = ref.current;
     const timing = element ? readMotionTiming("--mc-dur-popup", "--mc-ease-out") : null;
     if (!element || !timing) return;
-    const from = getComputedStyle(element).getPropertyValue("--mc-enter-opacity");
-    const animation = element.animate([{ opacity: Number(from) }, { opacity: 1 }], timing);
+    const from = Number(readMotionToken("--mc-enter-opacity"));
+    const animation = element.animate([{ opacity: from }, { opacity: 1 }], timing);
     return () => animation.cancel();
   }, [key, ref]);
 }

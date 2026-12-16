@@ -1,11 +1,21 @@
 import type { WindowControlsSpace, WindowDragStrip } from "./marionAgentHostBridge";
 
 const MIN_TITLE_STRIP_HEIGHT = 36;
-const SAMPLE_STEP = 8;
-const GAP_MARGIN = 10;
+const GAP_MARGIN = 8;
+const NARROW_CONTROL_WIDTH = 64;
 const MIN_GAP_WIDTH = 24;
 const SETTLE_MS = 120;
 const NEAR_STRIP_PX = 120;
+
+const POPUPS = [
+  "[role='menu']",
+  "[role='listbox']",
+  "[data-slot='menu-popup']",
+  "[data-slot='select-popup']",
+  "[data-slot='combobox-popup']",
+  "[data-slot='popover-popup']",
+  "[data-slot='toast']",
+].join(", ");
 
 const CONTROLS = [
   "a",
@@ -21,13 +31,7 @@ const CONTROLS = [
   "[role='button']",
   "[role='tab']",
   "[role='separator']",
-  "[role='menu']",
-  "[role='listbox']",
-  "[data-slot='menu-popup']",
-  "[data-slot='select-popup']",
-  "[data-slot='combobox-popup']",
-  "[data-slot='popover-popup']",
-  "[data-slot='toast']",
+  POPUPS,
 ].join(", ");
 
 export function applyWindowControlsSpace(controls: WindowControlsSpace): void {
@@ -44,25 +48,44 @@ export function applyWindowControlsSpace(controls: WindowControlsSpace): void {
   set("--marion-window-controls-height", stripHeight);
 }
 
+interface Span {
+  readonly left: number;
+  readonly right: number;
+}
+
 export function freeTitleStripGaps(
   width: number,
-  isControlAt: (x: number) => boolean,
+  controls: readonly Span[],
 ): WindowDragStrip["gaps"] {
   const gaps: { left: number; width: number }[] = [];
-  let start: number | null = 0;
-  const close = (end: number) => {
-    if (start === null) return;
-    const left = start === 0 ? 0 : start + GAP_MARGIN;
-    const right = end >= width ? width : end - GAP_MARGIN;
-    if (right - left >= MIN_GAP_WIDTH) gaps.push({ left, width: right - left });
-    start = null;
+  let free = 0;
+  const close = (right: number) => {
+    if (right - free >= MIN_GAP_WIDTH) gaps.push({ left: free, width: right - free });
   };
-  for (let x = 0; x < width; x += SAMPLE_STEP) {
-    if (isControlAt(x)) close(x);
-    else start ??= x;
+  for (const control of controls.toSorted((a, b) => a.left - b.left)) {
+    close(Math.floor(control.left) - GAP_MARGIN);
+    free = Math.max(free, Math.ceil(control.right) + GAP_MARGIN);
   }
   close(width);
   return gaps;
+}
+
+function readControls(height: number): Span[] {
+  const controls: Span[] = [];
+  for (const element of document.querySelectorAll<HTMLElement>(CONTROLS)) {
+    const { left, right, top, bottom, width, height: tall } = element.getBoundingClientRect();
+    if (width <= 1 || top >= height || bottom <= 0 || right <= 0 || left >= window.innerWidth)
+      continue;
+    const isSurface = tall > height * 3 && width > NARROW_CONTROL_WIDTH;
+    if (isSurface && !element.matches(POPUPS)) continue;
+    if (!element.matches(":disabled")) {
+      const x = (Math.max(0, left) + Math.min(window.innerWidth, right)) / 2;
+      const y = (Math.max(0, top) + Math.min(height, bottom)) / 2;
+      if (!element.contains(document.elementFromPoint(x, y))) continue;
+    }
+    controls.push({ left, right });
+  }
+  return controls;
 }
 
 function readDragStrip(): WindowDragStrip {
@@ -70,11 +93,7 @@ function readDragStrip(): WindowDragStrip {
     "--workspace-topbar-height",
   );
   const height = Number.parseFloat(probe) || 0;
-  const rows = [height * 0.2, height * 0.5, height * 0.8];
-  const gaps = freeTitleStripGaps(window.innerWidth, (x) =>
-    rows.some((y) => document.elementFromPoint(x, y)?.closest(CONTROLS) != null),
-  );
-  return { height, gaps };
+  return { height, gaps: freeTitleStripGaps(window.innerWidth, readControls(height)) };
 }
 
 export function reportWindowDragGaps(report: (strip: WindowDragStrip) => void): void {

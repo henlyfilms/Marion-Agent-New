@@ -47,13 +47,10 @@ export function SlidingHighlight({
       placedRef.current = true;
     };
 
-    let at = container.getBoundingClientRect();
-    place(true);
+    let first = true;
     const resizes = new ResizeObserver(() => {
-      const next = container.getBoundingClientRect();
-      if (next.width === at.width && next.height === at.height) return;
-      at = next;
-      place(false);
+      place(first);
+      first = false;
     });
     resizes.observe(container);
     const rows = new MutationObserver((records) => {

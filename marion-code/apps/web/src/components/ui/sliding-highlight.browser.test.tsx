@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { SlidingHighlight } from "./sliding-highlight";
@@ -32,11 +32,11 @@ const highlight = () => document.querySelector<HTMLElement>(".sliding-highlight"
 it("marks the active row on the first paint and slides on the first change", async () => {
   await using _screen = await render(<List />);
   const mark = highlight();
-  expect(mark.dataset.visible).toBe("true");
+  await vi.waitFor(() => expect(mark.dataset.visible).toBe("true"));
   expect(mark.dataset.slide).toBe("false");
   expect(mark.style.height).toBe("40px");
   await page.getByRole("button", { name: "three" }).click();
   expect(highlight()).toBe(mark);
-  expect(mark.dataset.slide).toBe("true");
+  await vi.waitFor(() => expect(mark.dataset.slide).toBe("true"));
   expect(mark.style.transform).toContain("80px");
 });
