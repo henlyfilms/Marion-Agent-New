@@ -77,6 +77,7 @@ const settings = linuxComputersStore(join(root, "computers.json"));
 const computers: LinuxComputerService = new LinuxComputerService({
   settings,
   owner,
+  claimsUnmarkedDisks: false,
   runtime,
   cli,
   image: LINUX_COMPUTER_IMAGE,

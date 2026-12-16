@@ -98,6 +98,7 @@ export interface LinuxComputerAgentSource {
 export interface LinuxComputerServiceOptions {
   settings: PreferenceStore<StoredLinuxComputers>;
   owner: string;
+  claimsUnmarkedDisks: boolean;
   runtime: ComputerRuntimeShape;
   cli: DockerCli;
   image: string;
@@ -187,12 +188,13 @@ export class LinuxComputerService {
 
   #ownLeftoverVolumes() {
     const known = new Set(this.#options.agents().map((agent) => agent.id));
+    const deleted = this.#options.settings.get().deleted ?? {};
+    const isOwn = (volume: { agentId: string; owner: string | null }) =>
+      volume.owner === null
+        ? this.#options.claimsUnmarkedDisks || deleted[volume.agentId] !== undefined
+        : volume.owner === this.#options.owner;
     return dockerVolumes(this.#options.cli).pipe(
-      Effect.map((volumes) =>
-        volumes.filter(
-          (volume) => !known.has(volume.agentId) && (volume.owner === null || volume.owner === this.#options.owner),
-        ),
-      ),
+      Effect.map((volumes) => volumes.filter((volume) => !known.has(volume.agentId) && isOwn(volume))),
     );
   }
 

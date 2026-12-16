@@ -35,13 +35,13 @@ const encoded = (text: string) => ({
   timedOut: false,
 });
 
-function volumeCli(foreign: readonly string[] = []): DockerCli {
+function volumeCli(foreign: readonly string[] = [], foreignOwner = OTHER_OWNER): DockerCli {
   return {
     run: (args) =>
       Effect.sync(() => {
         if (args[0] === "volume" && args[1] === "ls") {
           const own = [...runtime.volumes].map((agentId) => `${computerName(agentId)}\t${agentId}\t${OWNER}`);
-          const other = foreign.map((agentId) => `${computerName(agentId)}\t${agentId}\t${OTHER_OWNER}`);
+          const other = foreign.map((agentId) => `${computerName(agentId)}\t${agentId}\t${foreignOwner}`);
           return encoded([...own, ...other].join("\n"));
         }
         if (args[0] === "volume" && args[1] === "inspect")
@@ -56,12 +56,13 @@ function volumeCli(foreign: readonly string[] = []): DockerCli {
   };
 }
 
-async function service(cli: DockerCli = noCli) {
+async function service(cli: DockerCli = noCli, claimsUnmarkedDisks = true) {
   const settings = linuxComputersStore(join(folder, "computers.json"));
   await Effect.runPromise(settings.load());
   return new LinuxComputerService({
     settings,
     owner: OWNER,
+    claimsUnmarkedDisks,
     runtime,
     cli,
     image: "marion-agent-desktop:1",
@@ -173,6 +174,18 @@ describe("LinuxComputerService", () => {
     await Effect.runPromise(computers.removeLeftover(AGENT));
     expect(runtime.volumes.has(AGENT)).toBe(false);
     expect((await service(volumeCli())).settings(AGENT)).toEqual({ enabled: false, alwaysOn: false });
+  });
+
+  it("offers a disk without an owner mark only in the installed app", async () => {
+    const development = await service(volumeCli(["agent-unmarked"], ""), false);
+    expect((await Effect.runPromise(development.overview())).leftovers).toEqual([]);
+    expect(await failed(development.removeLeftover("agent-unmarked"))).toBe(true);
+    expect(runtime.calls.filter((entry) => entry.operation === "remove")).toEqual([]);
+
+    const installed = await service(volumeCli(["agent-unmarked"], ""), true);
+    expect((await Effect.runPromise(installed.overview())).leftovers.map((disk) => disk.agentId)).toEqual([
+      "agent-unmarked",
+    ]);
   });
 
   it("never calls the disk of an agent of another Marion Agent copy deleted", async () => {

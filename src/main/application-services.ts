@@ -1758,6 +1758,7 @@ export async function createApplicationServices({
   const linuxComputers: LinuxComputerService = new LinuxComputerService({
     settings: linuxComputerSettings,
     owner: linuxComputerOwnerId,
+    claimsUnmarkedDisks: app.isPackaged,
     cli: dockerCli,
     image: LINUX_COMPUTER_IMAGE,
     imageSource: app.isPackaged ? join(process.resourcesPath, "desktop") : resolve(__dirname, "../../desktop"),
