@@ -27,29 +27,29 @@ function splitSelectors(prelude: string): string[] {
   return selectors.map((selector) => selector.trim());
 }
 
-function withoutArguments(selector: string): string {
+function subjectStart(selector: string): number {
   let depth = 0;
-  let outer = "";
-  for (const character of selector) {
-    if (character === ")") depth -= 1;
-    if (depth === 0 && character !== ")") outer += character;
-    if (character === "(") depth += 1;
+  for (let index = selector.length - 1; index >= 0; index -= 1) {
+    const character = selector[index] ?? "";
+    if (character === ")" || character === "]") depth += 1;
+    if (character === "(" || character === "[") depth -= 1;
+    if (depth === 0 && /[\s>+~]/.test(character)) return index + 1;
   }
-  return outer;
+  return 0;
 }
 
-function restylesEveryElementOfAType(selector: string): boolean {
-  if (!selector.includes(":has(")) return false;
-  const outer = withoutArguments(selector).trim();
-  if (/:has\($/.test(outer)) return false;
-  return /(^|[\s>+~])([a-z][\w-]*|\*)$/.test(outer);
+function restylesTheWholePage(selector: string): boolean {
+  const start = subjectStart(selector);
+  return selector.slice(0, start).includes(":has(") && !/[.#[]|:(is|where)\(/.test(selector.slice(start));
 }
 
 describe("style recalculation", () => {
-  it("finds a :has() rule that ends in a bare element", () => {
-    expect(restylesEveryElementOfAType(".row:has(> .name) > .badge > span")).toBe(true);
-    expect(restylesEveryElementOfAType(".row:has(> span) > .badge")).toBe(false);
-    expect(restylesEveryElementOfAType(".row > .badge > span")).toBe(false);
+  it("finds a :has() rule that ends without a class", () => {
+    expect(restylesTheWholePage(".row:has(> .name) > .badge > span")).toBe(true);
+    expect(restylesTheWholePage(".row:has(a:focus-visible) > :first-child::before")).toBe(true);
+    expect(restylesTheWholePage(".row:has(> span) > .badge")).toBe(false);
+    expect(restylesTheWholePage(".row > .badge > span")).toBe(false);
+    expect(restylesTheWholePage(".menu > span:not(:has(svg))")).toBe(false);
   });
 
   it("reads each selector of a nested rule", () => {
@@ -57,11 +57,11 @@ describe("style recalculation", () => {
     expect(selectorsOf(css)).toEqual([".a:has(> .b, > .c) > span", ".d"]);
   });
 
-  it("has no :has() rule that ends in a bare element, because each new chat row then restyles the whole page", () => {
+  it("has no :has() rule that ends without a class, because each new chat row then restyles the whole page", () => {
     const slow: string[] = [];
     for (const file of [...styleSheets("src/renderer/src"), ...styleSheets("packages/ui/src")]) {
       for (const selector of selectorsOf(readFileSync(file, "utf8")))
-        if (restylesEveryElementOfAType(selector)) slow.push(`${file.slice(root.length + 1)}: ${selector}`);
+        if (restylesTheWholePage(selector)) slow.push(`${file.slice(root.length + 1)}: ${selector}`);
     }
     expect(slow).toEqual([]);
   });

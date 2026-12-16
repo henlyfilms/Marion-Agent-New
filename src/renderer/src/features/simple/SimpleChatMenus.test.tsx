@@ -1,7 +1,7 @@
 import { ContextMenu } from "@marion/ui";
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
-import { SimpleChannelMenu } from "./SimpleChatMenus";
+import { SimpleChannelItem } from "./SimpleChatMenus";
 
 function renderMenu(options: { pinned?: boolean; deletable?: boolean } = {}) {
   const actions = {
@@ -13,18 +13,20 @@ function renderMenu(options: { pinned?: boolean; deletable?: boolean } = {}) {
     onDelete: vi.fn(),
   };
   render(() => (
-    <ContextMenu.Root modal={false}>
+    <SimpleChannelItem
+      channel={{ id: "launch", name: "Launch room" }}
+      class="simple-bot-item"
+      collapsed={false}
+      pinned={options.pinned ?? false}
+      deletable={options.deletable ?? true}
+      folders={[{ id: "work", label: "Work" }]}
+      folderId="work"
+      {...actions}
+    >
       <ContextMenu.Trigger as="button" type="button">
         Launch room
       </ContextMenu.Trigger>
-      <SimpleChannelMenu
-        pinned={options.pinned ?? false}
-        deletable={options.deletable ?? true}
-        folders={[{ id: "work", label: "Work" }]}
-        folderId="work"
-        {...actions}
-      />
-    </ContextMenu.Root>
+    </SimpleChannelItem>
   ));
   fireEvent.contextMenu(screen.getByRole("button", { name: "Launch room" }));
   return actions;

@@ -24,3 +24,5 @@
 - Marketplace: the Back and Forward buttons work again with the mouse.
 - Simple mode: a long role no longer hides the name of an agent in a narrow window.
 - Advanced mode: the page title on Sessions, Usage and Stats no longer covers the Back and Forward buttons.
+- A label, for example "Switch to Marion Agent", no longer comes up after you press its button. Before, it could stay on
+  top of Marion Code.

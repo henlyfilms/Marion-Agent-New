@@ -78,7 +78,7 @@ import { useWhatsNew } from "../updates/whats-new-context";
 import { RailChangelogButton } from "../window/RailChangelogButton";
 import { ThemeToggleButton } from "../window/ThemeToggleButton";
 import { useWindowPage } from "../window/window-page-context";
-import { SimpleChannelMenu, SimpleMoveToMenu } from "./SimpleChatMenus";
+import { SimpleChannelItem, SimpleMoveToMenu } from "./SimpleChatMenus";
 import { SimpleCreateMenu } from "./SimpleCreateMenu";
 import { type SimpleFolderController, SimpleFolderDraft, SimpleFolderSection } from "./SimpleSidebarFolders";
 import { createDockCrossfade } from "./simple-motion";
@@ -695,41 +695,29 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     </span>
   );
 
-  const channelItem = (channel: ChannelSummary, itemClass: string, button: JSX.Element, pinned: boolean) => (
-    <LabelTooltip content={channel.name} placement="right" disabled={!props.collapsed()}>
-      <LabelTooltipTrigger
-        as="div"
-        class={itemClass}
-        data-reorder-id={`channel:${channel.id}`}
-        data-reorder-static=""
-        data-channel-id={channel.id}
-      >
-        <ContextMenu.Root modal={false}>
-          {button}
-          <SimpleChannelMenu
-            pinned={pinned}
-            deletable={channel.activeTasks === 0}
-            folders={folderChoices()}
-            folderId={layoutSectionOf(channel.id)}
-            onNewChannel={openNewChannel}
-            onTogglePin={() => {
-              const ref = { kind: "channel" as const, id: channel.id };
-              slideAfter(() => (pinned ? unpinSidebarItem(ref) : pinSidebarItem(ref)));
-            }}
-            onMove={(sectionId) => assignChatFolder(channel.id, sectionId)}
-            onNewFolder={() => folderEditor.startCreateSection(channel.id)}
-            onEdit={() => openChannelSettings(channel.id)}
-            onDelete={() => folderEditor.openDelete("channel", channel.id)}
-          />
-        </ContextMenu.Root>
-      </LabelTooltipTrigger>
-    </LabelTooltip>
-  );
+  const channelMenu = (channel: ChannelSummary, pinned: boolean) => ({
+    pinned,
+    deletable: channel.activeTasks === 0,
+    folders: folderChoices(),
+    folderId: layoutSectionOf(channel.id),
+    onNewChannel: openNewChannel,
+    onTogglePin: () => {
+      const ref = { kind: "channel" as const, id: channel.id };
+      slideAfter(() => (pinned ? unpinSidebarItem(ref) : pinSidebarItem(ref)));
+    },
+    onMove: (sectionId: string | null) => assignChatFolder(channel.id, sectionId),
+    onNewFolder: () => folderEditor.startCreateSection(channel.id),
+    onEdit: () => openChannelSettings(channel.id),
+    onDelete: () => folderEditor.openDelete("channel", channel.id),
+  });
 
-  const renderChannel = (channel: ChannelSummary) =>
-    channelItem(
-      channel,
-      "simple-bot-item",
+  const renderChannel = (channel: ChannelSummary) => (
+    <SimpleChannelItem
+      channel={channel}
+      class="simple-bot-item"
+      collapsed={props.collapsed()}
+      {...channelMenu(channel, false)}
+    >
       <ContextMenu.Trigger
         as="button"
         type="button"
@@ -745,14 +733,17 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             {channel.lastMessage ? stripMarkdownPreview(channel.lastMessage.text) : t("app.simple.noMessages")}
           </span>
         </span>
-      </ContextMenu.Trigger>,
-      false,
-    );
+      </ContextMenu.Trigger>
+    </SimpleChannelItem>
+  );
 
-  const renderPinnedChannel = (channel: ChannelSummary) =>
-    channelItem(
-      channel,
-      "simple-pinned-item",
+  const renderPinnedChannel = (channel: ChannelSummary) => (
+    <SimpleChannelItem
+      channel={channel}
+      class="simple-pinned-item"
+      collapsed={props.collapsed()}
+      {...channelMenu(channel, true)}
+    >
       <ContextMenu.Trigger
         as="button"
         type="button"
@@ -769,9 +760,9 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
         <span class="simple-pinned-copy simple-collapse-fade">
           <span class="simple-pinned-name">{channel.name}</span>
         </span>
-      </ContextMenu.Trigger>,
-      true,
-    );
+      </ContextMenu.Trigger>
+    </SimpleChannelItem>
+  );
 
   const hiddenFolderOpen = () => collapsedFolderIds().has(SIDEBAR_HIDDEN_GROUP_OPEN_ID);
 

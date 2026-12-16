@@ -154,6 +154,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   const continueDrawing = (): void => {
     if (drawFrom === 0 || drawFrame !== undefined || drawTimer !== undefined) return;
     if (enoughRowsAbove() && typeof window.requestIdleCallback === "function") {
+      earlierRows = 1;
       drawIdle ??= window.requestIdleCallback(drawEarlierRows);
       return;
     }

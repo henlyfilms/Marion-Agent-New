@@ -638,7 +638,7 @@
 .stats-agents tbody tr[data-open]:hover > :first-child::before {
   opacity: 1;
 }
-.stats-agents tbody tr[data-open]:has(.stats-row-link:focus-visible) > :first-child::before {
+.stats-agents tbody tr[data-open]:has(.stats-row-link:focus-visible) > .stats-table-rank::before {
   opacity: 1;
   box-shadow: var(--marion-focus-ring);
 }

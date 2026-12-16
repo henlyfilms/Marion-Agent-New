@@ -1,8 +1,11 @@
 import { useTabsContext } from "@kobalte/core/tabs";
 import type { ComponentProps, JSX } from "@solidjs/web";
-import { createEffect, omit, onCleanup } from "solid-js";
+import { createEffect, createSignal, omit, onCleanup, onSettled } from "solid-js";
 import { Tabs } from "./complex";
 import { cx } from "./utils";
+
+const TAB_STOP =
+  ":is(a[href], button, input, select, textarea, iframe, [contenteditable='true'], [tabindex]):not([tabindex='-1'], :disabled, [type='hidden'])";
 
 type SlidingTabsRootProps = ComponentProps<typeof Tabs.Root>;
 type SlidingTabsListProps = ComponentProps<typeof Tabs.List>;
@@ -119,16 +122,46 @@ function SlidingTabsContentSlot(props: SlidingTabsContentSlotProps) {
 
 function SlidingTabsContent(props: SlidingTabsContentProps) {
   const context = useTabsContext();
-  const others = omit(props, "class", "forceMount", "aria-hidden", "inert");
+  const others = omit(props, "class", "forceMount", "id", "value", "aria-hidden", "inert", "ref");
+  const [holdsControl, setHoldsControl] = createSignal(false);
+  const id = () => props.id ?? context.generateContentId(props.value);
   const isSelected = () => context.listState().selectedKey() === props.value;
+  let panel: HTMLDivElement | undefined;
+
+  createEffect(
+    () => [props.value, id()] as const,
+    ([value, contentId]) => {
+      context.contentIdsMap().set(value, contentId);
+    },
+  );
+  onSettled(() => {
+    const element = panel;
+    if (!element) return;
+    const check = () => setHoldsControl(element.querySelector(TAB_STOP) !== null);
+    const observer = new MutationObserver(check);
+    observer.observe(element, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["tabindex", "disabled"],
+    });
+    check();
+    return () => observer.disconnect();
+  });
 
   return (
-    <Tabs.Content
+    <div
       {...others}
-      forceMount
+      ref={[props.ref, (element) => (panel = element)]}
+      id={id()}
+      role="tabpanel"
+      tabindex={holdsControl() ? undefined : 0}
       class={cx("ui-sliding-tabs-content", props.class)}
+      aria-labelledby={context.triggerIdsMap().get(props.value)}
       aria-hidden={isSelected() ? undefined : "true"}
       inert={isSelected() ? undefined : true}
+      data-orientation={context.orientation()}
+      data-selected={isSelected() ? "" : undefined}
     />
   );
 }

@@ -666,8 +666,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
           if (!draftSelection || draftSelection.anchor === draftSelection.focus) placeCaretAtEnd(target);
           scheduleCaretScroll();
         };
-        if (draftChanged) queueMicrotask(focusEditor);
-        else focusEditor();
+        const insertsNow =
+          skillPickerRequest > lastSkillPickerRequest ||
+          (quoteRequest !== undefined && quoteRequest.id > lastQuoteRequest);
+        if (insertsNow) focusEditor();
+        else queueMicrotask(focusEditor);
       }
       if (skillPickerRequest > lastSkillPickerRequest) {
         lastSkillPickerRequest = skillPickerRequest;

@@ -1,3 +1,4 @@
+import type { ChannelSummary } from "@marion/contracts/ipc";
 import {
   Check,
   ChevronRight,
@@ -6,13 +7,16 @@ import {
   FolderInput,
   FolderPlus,
   Hash,
+  LabelTooltip,
+  LabelTooltipTrigger,
   Pencil,
   Pin,
   PinOff,
   Trash2,
 } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { For, omit, Show } from "solid-js";
 
 interface SimpleMoveToMenuProps {
   folders: readonly { id: string; label: string }[];
@@ -75,7 +79,7 @@ export function SimpleMoveToMenu(props: SimpleMoveToMenuProps) {
   );
 }
 
-export function SimpleChannelMenu(props: SimpleChannelMenuProps) {
+function SimpleChannelMenu(props: SimpleChannelMenuProps) {
   const { t } = useText();
   return (
     <ContextMenu.Portal>
@@ -111,5 +115,32 @@ export function SimpleChannelMenu(props: SimpleChannelMenuProps) {
         </ContextMenu.Item>
       </ContextMenu.Content>
     </ContextMenu.Portal>
+  );
+}
+
+export function SimpleChannelItem(
+  props: SimpleChannelMenuProps & {
+    channel: Pick<ChannelSummary, "id" | "name">;
+    class: string;
+    collapsed: boolean;
+    children: JSX.Element;
+  },
+) {
+  const menu = omit(props, "channel", "class", "collapsed", "children");
+  return (
+    <LabelTooltip content={props.channel.name} placement="right" disabled={!props.collapsed}>
+      <LabelTooltipTrigger
+        as="div"
+        class={props.class}
+        data-reorder-id={`channel:${props.channel.id}`}
+        data-reorder-static=""
+        data-channel-id={props.channel.id}
+      >
+        <ContextMenu.Root modal={false}>
+          {props.children}
+          <SimpleChannelMenu {...menu} />
+        </ContextMenu.Root>
+      </LabelTooltipTrigger>
+    </LabelTooltip>
   );
 }

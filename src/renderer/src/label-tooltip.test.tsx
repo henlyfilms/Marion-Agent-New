@@ -1,4 +1,4 @@
-import { LabelTooltip, LabelTooltipTrigger } from "@marion/ui";
+import { LabelTooltip, LabelTooltipTrigger, MotionTooltip } from "@marion/ui";
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,5 +41,39 @@ describe("label tooltip", () => {
     flush();
     hover(trigger);
     expect(screen.queryByRole("tooltip")).not.toBeNull();
+  });
+
+  it("stays closed after a press that came before its delay, until the pointer enters again", () => {
+    render(() => (
+      <>
+        <MotionTooltip content="Switch to the agents">
+          <button type="button">Rail</button>
+        </MotionTooltip>
+        <LabelTooltip content="Switch to the code page">
+          <LabelTooltipTrigger as="button" type="button">
+            Sidebar
+          </LabelTooltipTrigger>
+        </LabelTooltip>
+      </>
+    ));
+    const rail = screen.getByRole("button", { name: "Rail" });
+    const sidebar = screen.getByRole("button", { name: "Sidebar" });
+    const matches = sidebar.matches.bind(sidebar);
+    vi.spyOn(sidebar, "matches").mockImplementation((selector) => selector === ":hover" || matches(selector));
+    for (const trigger of [rail, sidebar]) {
+      fireEvent(trigger, new TestPointerEvent("pointerenter", { bubbles: true }));
+      vi.advanceTimersByTime(50);
+      fireEvent.click(trigger);
+      vi.advanceTimersByTime(600);
+      flush();
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      fireEvent(trigger, new TestPointerEvent("pointerleave", { bubbles: true }));
+      vi.advanceTimersByTime(600);
+      hover(trigger);
+      expect(screen.queryByRole("tooltip")).not.toBeNull();
+      fireEvent(trigger, new TestPointerEvent("pointerleave", { bubbles: true }));
+      vi.advanceTimersByTime(600);
+      flush();
+    }
   });
 });
