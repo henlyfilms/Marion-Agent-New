@@ -1,4 +1,8 @@
-import { DEFAULT_SKILL_LEARNING_MODE, isSkillLearningMode, type SkillLearningPreference } from "@marion/contracts/ipc";
+import {
+  DEFAULT_SKILL_LEARNING_MODE,
+  readSkillLearningMode,
+  type SkillLearningPreference,
+} from "@marion/contracts/ipc";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect, Result, Semaphore } from "effect";
 import { isMissingFileError } from "../backend/file-errors";
@@ -17,11 +21,10 @@ export class SkillLearningPreferenceStore {
   load(): Effect.Effect<void, PreferenceFileFailure> {
     return Effect.gen({ self: this }, function* () {
       const loaded = yield* Effect.result(
-        readPreferenceFile(this.#path, (parsed): SkillLearningPreference | null =>
-          isDynamicRecord(parsed) && parsed.version === 1 && isSkillLearningMode(parsed.mode)
-            ? { mode: parsed.mode }
-            : null,
-        ),
+        readPreferenceFile(this.#path, (parsed): SkillLearningPreference | null => {
+          const mode = isDynamicRecord(parsed) && parsed.version === 1 ? readSkillLearningMode(parsed.mode) : null;
+          return mode && { mode };
+        }),
       );
       if (Result.isSuccess(loaded)) {
         if (loaded.success) this.#preference = loaded.success;

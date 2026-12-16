@@ -51,16 +51,7 @@ export function WorkspaceSidebar() {
     () => new Set(chatWindows().flatMap((target) => (target.serverId === activeServerId() ? [target.agentId] : []))),
   );
   const { openServerSettings, serverSettingsOpen } = useServerSettings();
-  const { setSkillsMarketplaceOpen, openAppSettings } = useSettings();
-  const [learningCount, setLearningCount] = createSignal(0);
-  onSettled(() => {
-    const stop = appPort().learning.onChanged((change) => setLearningCount(change.pendingCount));
-    void appPort()
-      .learning.overview()
-      .then((overview) => setLearningCount(overview?.pendingCount ?? 0))
-      .catch(() => undefined);
-    return stop;
-  });
+  const { setSkillsMarketplaceOpen } = useSettings();
   const {
     agentList,
     agentListConnecting,
@@ -182,7 +173,6 @@ export function WorkspaceSidebar() {
         void markAllAgentMessagesRead();
         void channels.markAllRead();
       }}
-      learning={{ count: learningCount(), onOpen: () => openAppSettings(null, "learning") }}
       hasUnread={
         agentList().some((agent) => !userPausedAgentIds().has(agent.id) && (agentUnreadReplies()[agent.id] ?? 0) > 0) ||
         channels.hasUnread()

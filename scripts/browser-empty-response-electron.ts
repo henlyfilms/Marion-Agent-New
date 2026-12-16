@@ -7,6 +7,9 @@ import { redactText } from "@marion/logging";
 import { app, BrowserWindow, session } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { keepInBackground } from "../src/main/background-windows";
+
+keepInBackground();
 
 const argument = (name: string) => {
   const value = process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -39,7 +42,6 @@ void main().catch((error) => {
 async function main(): Promise<void> {
   app.setPath("userData", join(fixtureRoot, "profile"));
   app.setPath("sessionData", join(fixtureRoot, "session"));
-  if (process.platform === "darwin") app.setActivationPolicy("accessory");
   phase("entry-start");
   try {
     const closerPort = await listen(closer);

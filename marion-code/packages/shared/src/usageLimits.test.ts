@@ -1036,12 +1036,19 @@ describe("pooled account columns", () => {
       usageLimits: { checkedAt: "2026-09-03T11:00:00.000Z", windows: interleaved },
     });
     const report = collectProviderUsageLimits(agyInstance.instanceId, [agyInstance], [], now);
-    expect(report?.accounts[0]?.limits.windows.map((row) => row.id)).toEqual([
-      `${firstId}-5h`,
-      `${firstId}-weekly`,
-      `${secondId}-5h`,
-      `${secondId}-weekly`,
-    ]);
+    expect(report?.accounts[0]?.limits.windows.map((row) => [row.id, row.label])).toEqual(
+      unnamed
+        ? [
+            ["alpha-5h", "Antigravity · 5-hour"],
+            ["alpha-weekly", "Antigravity · Weekly"],
+            ["beta-5h", "Antigravity · 5-hour"],
+            ["beta-weekly", "Antigravity · Weekly"],
+          ]
+        : [
+            ["gemini-5h", "5-hour"],
+            ["gemini-weekly", "Weekly"],
+          ],
+    );
   });
 });
 

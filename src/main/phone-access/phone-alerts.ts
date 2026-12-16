@@ -19,9 +19,16 @@ import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect, Schema } from "effect";
 import type { PreferenceStore } from "../preference-file";
 import type { VoiceApiKeyStore } from "../voice-api-key-store";
+import { alertHeaderText, refusedAnswerText } from "./alert-http";
 import { type StoredPhoneAlertSettings, settingsProblem, storedFromInput } from "./phone-alert-settings";
 import { type PushSubscriptionStore, pushEndpointAllowed, pushKeysValid } from "./push-subscriptions";
-import { buildWebPushRequest, generateVapidKeys, isValidVapidKeys, type VapidKeys } from "./web-push";
+import {
+  buildWebPushRequest,
+  generateVapidKeys,
+  isValidVapidKeys,
+  type VapidKeys,
+  type WebPushTarget,
+} from "./web-push";
 
 const logger = createMarionLogger("phone-alerts");
 
@@ -29,6 +36,7 @@ const TITLE_LIMIT = 120;
 const BODY_LIMIT = 240;
 const PUSH_TTL_SECONDS = 24 * 60 * 60;
 const SEND_TIMEOUT_MS = 15_000;
+const SHORTEST_PUSH_SECRET = 8;
 
 const KIND_TITLE = {
   "action-card": "error.connector.phoneAlertKind.actionCard",
@@ -113,6 +121,21 @@ function hostOf(url: string): string {
   } catch {
     return "invalid";
   }
+}
+
+function pushSecrets(target: WebPushTarget, headers: Record<string, string>, keys: VapidKeys): string[] {
+  const token = /^vapid t=([^,]+)/u.exec(headers.Authorization ?? "")?.[1];
+  const url = new URL(target.endpoint);
+  return [
+    target.endpoint,
+    `${url.pathname}${url.search}`,
+    ...url.pathname.split("/"),
+    target.p256dh,
+    target.auth,
+    keys.publicKey,
+    keys.privateKey,
+    ...(token === undefined ? [] : [token]),
+  ].filter((secret) => secret.length >= SHORTEST_PUSH_SECRET);
 }
 
 function decodeVapidKeys(text: string | null): VapidKeys | null {
@@ -324,7 +347,14 @@ export class PhoneAlerts {
             headers: request.headers,
             body: new Uint8Array(request.body),
           });
-          return { target, status: response.status };
+          const { status } = response;
+          if (status >= 200 && status < 300) return { target, status };
+          const answer = yield* Effect.promise(() =>
+            refusedAnswerText(response, pushSecrets(target, request.headers, keys.success)),
+          );
+          if (status !== 404 && status !== 410)
+            logger.warn("The push service refused an alert.", { host: hostOf(target.endpoint), status, answer });
+          return { target, status };
         }).pipe(
           Effect.catch((error: PhoneAlertFailed) =>
             Effect.sync(() => {
@@ -349,14 +379,6 @@ export class PhoneAlerts {
         Effect.mapError(() => phoneAlertRefused(sourceText("error.connector.phoneAlertSettingsFailed"))),
       );
       this.#options.subscriptionsChanged();
-    }
-    for (const result of results) {
-      if (result.status === 0 || (result.status >= 200 && result.status < 300)) continue;
-      if (result.status === 404 || result.status === 410) continue;
-      logger.warn("The push service refused an alert.", {
-        host: hostOf(result.target.endpoint),
-        status: result.status,
-      });
     }
     const sent = results.filter((result) => result.status >= 200 && result.status < 300).length;
     if (sent > 0) return delivery("push", "sent", sent, null);
@@ -385,7 +407,7 @@ export class PhoneAlerts {
     const content = alertContent(alert, showDetails);
     const headers: Record<string, string> = {
       "Content-Type": "text/plain; charset=utf-8",
-      Title: encodeURIComponent(content.title),
+      Title: alertHeaderText(content.title),
       Priority: alert.kind === "done" ? "default" : "high",
       Tags: alert.kind === "done" ? "white_check_mark" : "warning",
     };
@@ -403,7 +425,8 @@ export class PhoneAlerts {
     }
     const status = sent.success.status;
     if (status >= 200 && status < 300) return delivery("ntfy", "sent", 1, null);
-    logger.warn("The ntfy server refused an alert.", { host: hostOf(serverUrl), status });
+    const answer = yield* Effect.promise(() => refusedAnswerText(sent.success, [token, topic]));
+    logger.warn("The ntfy server refused an alert.", { host: hostOf(serverUrl), status, answer });
     return delivery("ntfy", "failed", 0, sourceText("error.connector.phoneAlertRejected", { status: String(status) }));
   });
 

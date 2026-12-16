@@ -1,5 +1,6 @@
 import { resolveLocale, translateFor } from "@marion/i18n";
 import { app, dialog, shell } from "electron";
+import { keepInBackground } from "./background-windows";
 import { DOWNLOAD_URL } from "./download-url";
 
 function isDamagedInstallation(error: unknown): boolean {
@@ -31,6 +32,8 @@ async function showDamagedInstallation(): Promise<void> {
   });
   if (response === 0) await shell.openExternal(DOWNLOAD_URL);
 }
+
+keepInBackground();
 
 if (__MARION_PERF_PROBES__ && !app.isPackaged && process.env.MARION_PERF_PROBES === "1") {
   const { installPerfProbes } = await import("./perf-probes-install");

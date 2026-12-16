@@ -1,3 +1,4 @@
+import { fadeOutRemovedElement } from "./lib/motionTokens";
 import type { ContextMenuItem, ContextMenuSource } from "@marion-code/contracts";
 import { msg } from "gt-react";
 
@@ -322,6 +323,7 @@ export function showContextMenuFallback<T extends string>(
       const shouldRestoreFocus =
         restoreFocus && isNodeWithinMenuStack(document.activeElement, menuStack);
       for (const menu of menuStack) {
+        fadeOutRemovedElement(menu);
         menu.remove();
       }
       if (shouldRestoreFocus && previouslyFocusedElement?.isConnected) {
@@ -430,7 +432,10 @@ export function showContextMenuFallback<T extends string>(
       }
       while (menuStack.length > level) {
         submenuTriggerStack.pop()?.setAttribute("aria-expanded", "false");
-        menuStack.pop()?.remove();
+        const closed = menuStack.pop();
+        if (!closed) break;
+        fadeOutRemovedElement(closed);
+        closed.remove();
       }
     };
 

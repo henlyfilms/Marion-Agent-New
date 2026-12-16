@@ -114,7 +114,6 @@ assert.ok(
 const title = `E2E thread ${crypto.randomUUID().slice(0, 4)}`;
 
 try {
-  await page.bringToFront();
   await openAgent(agent.name);
   const before = new Set((await listTasks()).tasks.map((task) => task.id));
 

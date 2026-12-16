@@ -29,6 +29,12 @@ You have access to the same isolated macOS dev-app automation workflow as Codex.
    bun run dev:stop
    ```
 
+Test windows stay in the background on macOS:
+- Each unpackaged run (`bun run dev`, the Electron scripts, `test:browser`) keeps its windows invisible. They still draw and take input from the automation tools. The run has no Dock icon, takes no focus, and opens no dialog, notification, or other app. `src/main/background-windows.ts` does this.
+- Import `keepInBackground` and call it first in each new Electron test. Do not use `bringToFront`.
+- Use `bun run dev --foreground` or `MARION_DEV_WINDOW_FOCUS=foreground` only after the owner says that the Mac is free. An idle Mac is not permission.
+- To prove a run, start `swift scripts/watch-frontmost-app.swift` at the same time. It logs the front app and writes `FAULT` when a test app takes focus, shows a window, or gets a Dock icon.
+
 Safety rules:
 - Keep all testing inside this worktree's isolated dev profile; never point at or mutate live user data.
 - Never widen permissions or kill unrelated Electron processes (`pkill -f electron` is forbidden; target only the stack/PIDs you started).

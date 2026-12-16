@@ -8,43 +8,55 @@ Learning lets each bot improve its own memories, lessons and skills. The data st
 1. **Observe.** After each counted turn, Marion Agent adds the bot's chat messages, redacted, to
    the bot's search index (`learning_chat_messages` and the FTS5 table `learning_chat_search`) and
    records whether the turn failed (`learning_turn_outcomes`).
-2. **Distill.** A background review reads the new messages and proposes memory, lesson and skill
-   changes. Owner corrections and repeated multi-step work become skill proposals (`SKILL.md`).
+2. **Distill.** A background review reads the new messages after each response (and once when the
+   bot is idle) and writes memory, lesson and skill changes. Owner corrections and repeated
+   multi-step work become skills (`SKILL.md`). Each change applies at once or is dropped.
 3. **Reuse.** The bot calls `marion.session_search` to find its own earlier messages by words. The
    search covers only that bot's chats. Results are data, not instructions.
 4. **Refine.** Each applied change is a revision with the text before and after it. Settings >
-   Learning shows each revision with a one-click Undo. The regression guard below undoes a change
+   Learning shows each revision with a one-click Undo, and each dropped change with its reason. The regression guard below undoes a change
    that makes the bot fail more often.
 
-## Approval rules
+## No questions
 
-These rules did not change:
+Learning asks nothing. There is no list of waiting changes, no approval and no badge. The checks in
+`learning-rules.ts` decide for each change:
 
-- An explicit "remember this" from the owner saves at once.
-- With "Save memories without approval" or "Learn after every response", new and updated memories
-  and lessons save at once. Removals, merges and skills always wait for the owner.
-- A proposal that touches a locked guard always waits for the owner, or is blocked.
+| Check | Result |
+| --- | --- |
+| The text touches a locked guard, or the item is locked | dropped, `locked_rule` |
+| The owner wrote the item, and the change is not a correction by the owner | dropped, `owner_item` |
+| The item is gone | dropped, `unknown_target` |
+| The regression guard undid the same change before | dropped, `regressed` |
+| The list is full | dropped, `full` |
+| The text is the same as a known fact | no new item; the known one counts one more source |
+| All other changes | applied, as a revision with Undo |
 
-## Skills with Full access
+A dropped change is a row with `status = 'blocked'` and a `refusal`. Settings > Learning > History
+shows it as "Not saved" with the reason.
 
-When the owner turns on Full access (the same setting that approvals use, `ownerFullAccess()`),
-a skill change of one bot applies at once, like a memory edit:
+`LearningService.submit` stores each change as `pending` first and then decides it, so a stop in the
+middle loses nothing. `settlePending` runs at each start and after each review. It decides the rows
+that are still `pending`: a skill that found no free background slot, and the changes that waited
+for an approval in version 0.82.0 and older. A row older than 30 days is dropped with `expired`.
 
-- a new skill that Learning writes for that bot, and
-- an update of a skill that Learning created for that bot, when its text is still exactly what
-  Learning last wrote.
+"Learn after every response" and "Weekly cleanup" are on by default. A preference file of an older
+version has no `automatic` field: the first load turns both switches on and writes the field once.
+A later choice of the owner stays (`learning-preference-store.ts`).
 
-Each one is a revision (applied by `auto`), shows in History with Undo, and the regression guard
-checks it like any other automatic change. With Full access off, every skill change waits for the
-owner.
+## Skills
 
-These always wait for the owner, also with Full access: team or universal skills, managed and
-Marketplace skills, a skill that the owner wrote, a learned skill that the owner edited by hand,
-the removal of a skill, and any text that a locked guard refuses.
+Learning saves a new skill for the bot that learned it. It updates or removes a skill only when
+Learning created it for that bot and its text is still exactly what Learning last wrote. A skill
+that the owner wrote or edited, and a managed or Marketplace skill, is an `owner_item`. The text of
+the written skill passes the locked guards again before it is saved.
+
+The server setting "Skill learning" is Automatic or Off. Off stops skills; nothing asks the owner.
 
 ## Locked guards
 
-A learning proposal is blocked, or waits for the owner, when its text touches one of these classes:
+A learned change is dropped, also after an explicit "remember this", when its text touches one of
+these classes:
 
 - security controls (sandbox, firewall, two-factor, encryption, redaction, safety checks)
 - credentials (passwords, secrets, API keys, private keys, access tokens)
@@ -59,8 +71,9 @@ Learning never changes a structured setting: it writes only memories, lessons an
 
 ## Regression guard
 
-The guard checks each change that Learning applied **automatically** for one bot (not a change
-that the owner approved, not an explicit "remember this", not a confirmation).
+The guard checks each change that Learning applied by itself (not an explicit "remember this", not a
+confirmation). A change for one bot uses the turns of that bot. A change for the whole team uses the
+turns of all bots.
 
 - A turn **fails** when a reply of the bot failed, the last tool step of the turn failed, or the
   owner's message for that turn corrects the bot (it starts with "no", "wrong", "stop", "actually"
@@ -70,7 +83,7 @@ that the owner approved, not an explicit "remember this", not a confirmation).
   it, the change is a regression.
 - **Action:** Learning undoes the change once, marks it in `learning_edit_checks`, and shows a
   notice in the bot's chat and a diff card in Settings > Learning ("Undone after more failures").
-  A later proposal with the same fingerprint is blocked, so Learning never makes the same change
+  A later change with the same fingerprint is dropped, so Learning never makes the same change
   again.
 - When there are fewer than 8 turns before the change, or 14 days pass before 8 turns after it,
   the change stays and is not judged again.
@@ -87,9 +100,34 @@ that the owner approved, not an explicit "remember this", not a confirmation).
 The split moves whole sections by their headings. It never deletes owner text: the files together
 hold every line of the original, and the exact original bytes go to
 `.marion/backups/AGENTS.md.<time>.bak` before any write. It runs once per workspace
-(`.marion/living-files.json`), and it does nothing when one of the three files already exists.
+(`.marion/living-files.json`), and it does nothing when one of the three files already has text of
+the owner. A heading is a Markdown heading, a short line that ends with a colon, or a line in capital
+letters, with an empty line before it and text after it. When a file is not split, the log has one
+line, and Settings > Learning names the bot and the reason. A changed `AGENTS.md` is tried again.
 `restoreInstructionsFile` puts the original `AGENTS.md` back. It removes a living file only when
 its text is unchanged since the split; an edited one stays.
+
+### What Learning writes in USER.md and MEMORY.md
+
+SQLite is the source of learned items. After each apply, undo, rollback or edit,
+`learned-files.ts` writes the items between two markers:
+
+```
+<!-- marion:learned:start -->
+...
+<!-- marion:learned:end -->
+```
+
+`USER.md` gets the facts about the owner (6,000 characters at most), `MEMORY.md` gets the other
+memories and lessons (12,000 at most), newest first. Text outside the markers belongs to the owner
+and stays byte for byte. The write uses the lock of the living files, keeps a backup in
+`.marion/backups` when the owner's text is new, and replaces the file in one step. A file with a
+damaged marker, or a symbolic link, is left as it is and the log says so. A file that had only the
+generated block is deleted when the block is empty.
+
+The prompt gets learned items from SQLite. `readLivingFile` removes the generated block, so an item
+is in the prompt one time. Bots are told that Marion Agent writes these files; a Reporter has no
+file tools and does not edit them.
 
 The prompt shows the living files with `livingFilesSection` in `developer-instructions.ts`. Skills
 in the prompt show only their name and trigger; the bot reads the full `SKILL.md` when a task
@@ -99,4 +137,3 @@ needs it.
 
 - The search index starts empty on upgrade. It fills as the bot's chats end turns.
 - Outcomes are kept for 60 days.
-- Without Full access, skill changes wait for the owner, so the regression guard does not see them.

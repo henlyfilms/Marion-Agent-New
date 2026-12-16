@@ -64,7 +64,7 @@
   },
   "scripts": {
     "prepare": "bun scripts/install-git-hooks.ts",
-    "postinstall": "bun scripts/electron-dist-cache.ts restore && bun scripts/install-electron.ts && bun scripts/electron-dist-cache.ts save && bun scripts/stamp-install.ts",
+    "postinstall": "bun scripts/electron-dist-cache.ts restore && bun scripts/install-electron.ts && bun scripts/electron-dist-cache.ts save && bun scripts/electron-without-dock-icon.ts && bun scripts/stamp-install.ts",
     "dev:prepare": "bun scripts/prepare-dev-environment.ts",
     "dev:bootstrap": "bun scripts/prepare-dev-environment.ts",
     "dev:seed": "tsx scripts/seed-dev-state.ts",
@@ -122,6 +122,7 @@
     "test:update-host-takeover": "bun scripts/update-host-takeover-e2e.ts",
     "test:browser-steps": "bun scripts/browser-steps-e2e.ts",
     "test:builder-activity": "bun scripts/builder-activity-e2e.ts",
+    "docker:build": "docker build --pull --no-cache --tag marion-agent-desktop:1 desktop",
     "test:linux-computer": "bun scripts/linux-computer-e2e.ts",
     "test:marion-import": "bun scripts/marion-import-e2e.ts",
     "test:marion-stats-import": "bun scripts/marion-stats-import-e2e.ts",

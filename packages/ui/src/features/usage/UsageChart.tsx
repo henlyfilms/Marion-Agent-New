@@ -1,4 +1,4 @@
-import { analyticsDate, type HostAnalytics } from "@marion/contracts/ipc";
+import { analyticsDate, analyticsTokens, type HostAnalytics } from "@marion/contracts/ipc";
 import type { UsageSeriesRow } from "@marion/team-client/usage-series";
 import {
   Bar,
@@ -12,7 +12,8 @@ import {
   XAxis,
   YAxis,
 } from "@marion/ui/chart";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createMountSteps } from "../../content-motion";
 import { useText } from "../../text";
 import { UsageProviderMark } from "./UsageProviderMark";
 import {
@@ -38,7 +39,9 @@ function rowTotal(row: UsageSeriesRow, series: readonly string[]): number {
 function collectedDays(result: HostAnalytics): HostAnalytics["daily"] {
   const started = new Date(result.collectionStartedAt);
   if (Number.isNaN(started.getTime())) return result.daily;
-  const since = analyticsDate(started, result.timeZone);
+  const firstUse = result.daily.find((day) => analyticsTokens(day) > 0)?.date;
+  const opened = analyticsDate(started, result.timeZone);
+  const since = firstUse !== undefined && firstUse < opened ? firstUse : opened;
   const collected = result.daily.filter((day) => day.date >= since);
   return collected.length > 0 ? collected : result.daily;
 }
@@ -54,6 +57,7 @@ export function UsageChart(props: {
   bucket: UsageBucket;
   label: string;
   seriesColor: (provider: string) => string;
+  mountStep: number;
 }) {
   const text = useText();
   const { t, format } = text;
@@ -95,17 +99,23 @@ export function UsageChart(props: {
         : undefined,
     };
   });
+  const firstStep = untrack(() => props.mountStep);
+  const lastStep = firstStep + untrack(() => chart().series.length) + 1;
+  const mounted = createMountSteps(lastStep);
+  const mountedSeries = () => chart().series.filter((_, index) => mounted(Math.min(firstStep + index + 2, lastStep)));
   return (
     <Show
       when={!chart().empty}
       fallback={
         <p class="ui-chart-empty" role="status">
-          {props.metric === "cost" ? usageCost(props.result.totals.estimatedCostUsd, text) : chart().formatValue(0)}
+          {t("usage.chart.empty")}
         </p>
       }
     >
       <ChartContainer
         label={props.metric === "cost" ? t("usage.chart.costDescription") : t("usage.chart.tokensDescription")}
+        mounted={mounted(firstStep)}
+        pending={!mounted(lastStep)}
       >
         <BarChart
           data={chart().rows}
@@ -141,20 +151,22 @@ export function UsageChart(props: {
             stroke="var(--marion-text-muted)"
             tickFormatter={chart().formatAxis}
           />
-          <ChartTooltip
-            cursor={activeFilled() ? CURSOR : false}
-            content={(contentProps: TooltipContentProps) => (
-              <ChartTooltipContent
-                {...contentProps}
-                formatValue={chart().formatValue}
-                formatLabel={chart().formatLabel}
-                series={chart().seriesInfo}
-                total={chart().named}
-              />
-            )}
-          />
+          <Show when={mounted(firstStep + 1)}>
+            <ChartTooltip
+              cursor={activeFilled() ? CURSOR : false}
+              content={(contentProps: TooltipContentProps) => (
+                <ChartTooltipContent
+                  {...contentProps}
+                  formatValue={chart().formatValue}
+                  formatLabel={chart().formatLabel}
+                  series={chart().seriesInfo}
+                  total={chart().named}
+                />
+              )}
+            />
+          </Show>
           <BarStack stackId="usage" radius={BAR_RADIUS}>
-            <For each={chart().series}>
+            <For each={mountedSeries()}>
               {(provider) => (
                 <Bar dataKey={provider} fill={chart().fill(provider)} maxBarSize={28} isAnimationActive={false} />
               )}

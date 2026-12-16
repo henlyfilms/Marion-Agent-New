@@ -6,6 +6,7 @@ import {
   type AgentModelOption,
   agentProviderDescriptor,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  keepModelWindows,
   MAX_PROVIDER_ACCOUNTS,
   type ProviderAccountCodeLoginStart,
   type ProviderAccountCodeLoginStatus,
@@ -931,7 +932,11 @@ export class ProviderAccounts {
     return Effect.sync(() => {
       const first = usage.limits[0];
       if (!first || (!first.primary && !first.secondary)) return null;
-      const limit = { ...first, id: account.provider, accountId: account.id };
+      const limit = keepModelWindows(
+        this.#usage.get(account.id)?.limit,
+        { ...first, id: account.provider, accountId: account.id },
+        Date.now(),
+      );
       this.#usage.set(account.id, { limit, resetCredits: this.#host.resetCredits(client) });
       this.#usageGate(account.id).succeeded();
       return limit;

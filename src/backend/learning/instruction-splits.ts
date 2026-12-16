@@ -2,11 +2,13 @@ import {
   LEARNING_INSTRUCTION_SPLIT_LIMIT,
   type LearningInstructionSplit,
   type LearningResult,
+  type LearningUnsplitInstructions,
+  type LearningUnsplitReason,
 } from "@marion/contracts/ipc";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Option } from "effect";
 import type { LearningInstructionSplits } from "./learning-service";
-import { readInstructionSplit, restoreInstructionsFile } from "./living-files";
+import { readInstructionSplit, restoreInstructionsFile, unsplitReason } from "./living-files";
 
 const logger = createMarionLogger("instruction-splits");
 
@@ -20,6 +22,25 @@ export function instructionSplits(
   now: () => Date = () => new Date(),
 ): LearningInstructionSplits {
   return {
+    unsplit: () =>
+      Effect.gen(function* () {
+        const found: LearningUnsplitInstructions[] = [];
+        for (const agent of agents()) {
+          const reason = yield* unsplitReason(agent.workspacePath).pipe(
+            Effect.catch((failure) =>
+              Effect.sync((): LearningUnsplitReason | null => {
+                logger.warn("Could not check the instruction file of an agent.", {
+                  agentId: agent.id,
+                  error: failure.cause,
+                });
+                return null;
+              }),
+            ),
+          );
+          if (reason) found.push({ agentId: agent.id, reason });
+        }
+        return found.slice(0, LEARNING_INSTRUCTION_SPLIT_LIMIT);
+      }),
     list: () =>
       Effect.gen(function* () {
         const splits: LearningInstructionSplit[] = [];

@@ -60,8 +60,8 @@ The preview shows these as one checklist, all on. The owner can turn each off.
 - Old app paths: a routine whose prompt reads `server.log`, `marion-agent.db` or the old app folder
   is imported off. It always gets a note.
 
-The plan also marks exact and near-duplicate memories of each agent in the report. The Learning
-queue (Phase 9) will take them.
+The plan also marks exact and near-duplicate memories of each agent in the report. The weekly
+cleanup of Learning merges duplicates that it learned; the owner decides about imported ones.
 
 ## Local only
 

@@ -6,43 +6,59 @@ import {
   type MarionStatsSummary,
   type WorkloadSettings,
 } from "@marion/contracts/ipc";
-import { Button, ErrorReference, IconButton, RefreshCw, SlidingTabs, toast } from "@marion/ui";
+import { Button, ErrorReference, SlidingTabs, toast } from "@marion/ui";
 import { StatsAgentDetail } from "@marion/ui/features/stats/StatsAgentDetail";
 import { StatsDashboard } from "@marion/ui/features/stats/StatsDashboard";
 import { statsCount, statsRangeLabels, statsRanges, statsRangeText } from "@marion/ui/features/stats/stats-view";
+import { UsageRefreshButton } from "@marion/ui/features/usage/UsageRefreshButton";
 import { PageHeader } from "@marion/ui/features/window/PageHeader";
 import { useText } from "@marion/ui/text";
-import { errorReference } from "@marion/user-errors";
 import { createSignal, createStore, flush, onSettled, Show } from "solid-js";
 import { useNavigation } from "../../navigation";
 import { useAgents } from "../agents/agents-context";
 import { useSettings } from "../settings/settings-context";
 import { createBackgroundRefresh } from "../usage/background-refresh";
+import { createLatestLoad } from "../usage/latest-load";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import { createLocalMemory } from "./local-memory";
 import { type StatsPort, statsPort } from "./stats-port";
 
-interface StatsState {
+interface AgentDetailRequest {
+  key: string;
   range: MarionStatsRange;
-  summary: MarionStatsSummary | null;
-  phase: "loading" | "ready" | "error";
-  errorReference: string | null;
 }
 
-interface AgentDetailState {
+interface AgentDetailView {
   agent: MarionStatsAgent | null;
-  detail: MarionStatsAgentDetail | null;
-  phase: "loading" | "ready" | "error";
-  errorReference: string | null;
   leaving: boolean;
 }
 
+const MAX_REMEMBERED_DETAILS = 24;
 const DETAIL_EXIT_MS = 280;
 
-const remembered: { range: MarionStatsRange; summaries: Map<MarionStatsRange, MarionStatsSummary> } = {
+const remembered: {
+  range: MarionStatsRange;
+  summaries: Map<MarionStatsRange, MarionStatsSummary>;
+  details: Map<string, MarionStatsAgentDetail>;
+  workload: WorkloadSettings | null;
+} = {
   range: "30d",
   summaries: new Map(),
+  details: new Map(),
+  workload: null,
 };
+
+function detailKey(request: AgentDetailRequest): string {
+  return JSON.stringify([request.key, request.range]);
+}
+
+function rememberDetail(request: AgentDetailRequest, detail: MarionStatsAgentDetail): void {
+  const key = detailKey(request);
+  remembered.details.delete(key);
+  remembered.details.set(key, detail);
+  const oldest = remembered.details.keys().next().value;
+  if (remembered.details.size > MAX_REMEMBERED_DETAILS && oldest !== undefined) remembered.details.delete(oldest);
+}
 
 function timeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -55,50 +71,27 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
   const { agentList } = useAgents();
   const { selectAgent } = useNavigation();
   const { openAppSettings } = useSettings();
-  const [state, setState] = createStore<StatsState>({
-    range: remembered.range,
-    summary: remembered.summaries.get(remembered.range) ?? null,
-    phase: "loading",
-    errorReference: null,
+  const [range, setRange] = createSignal<MarionStatsRange>(remembered.range);
+  const summaries = createLatestLoad<MarionStatsRange, MarionStatsSummary>({
+    run: (wanted) => port().marionStats.summary({ range: wanted, timeZone: timeZone() }),
+    remembered: (wanted) => remembered.summaries.get(wanted) ?? null,
+    remember: (wanted, summary) => remembered.summaries.set(wanted, summary),
+    initial: remembered.range,
   });
-  let generation = 0;
-  let detailGeneration = 0;
+  let detailFor: string | null = null;
+  const details = createLatestLoad<AgentDetailRequest, MarionStatsAgentDetail>({
+    run: (wanted) => port().marionStats.agentDetail({ range: wanted.range, timeZone: timeZone(), key: wanted.key }),
+    remembered: (wanted) => remembered.details.get(detailKey(wanted)) ?? null,
+    remember: rememberDetail,
+    keepPrevious: (wanted) => wanted.key === detailFor,
+  });
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
   let openedFrom: HTMLElement | null = null;
-  const [agentView, setAgentView] = createStore<AgentDetailState>({
-    agent: null,
-    detail: null,
-    phase: "loading",
-    errorReference: null,
-    leaving: false,
-  });
+  const [agentView, setAgentView] = createStore<AgentDetailView>({ agent: null, leaving: false });
 
-  async function loadDetail(
-    agent: MarionStatsAgent | null,
-    background = false,
-    range: MarionStatsRange = state.range,
-  ): Promise<void> {
-    if (!agent) return;
-    const request = ++detailGeneration;
-    if (!background)
-      setAgentView((draft) => {
-        draft.phase = "loading";
-      });
-    try {
-      const detail = await port().marionStats.agentDetail({ range, timeZone: timeZone(), key: agent.key });
-      if (request !== detailGeneration) return;
-      setAgentView((draft) => {
-        draft.detail = detail;
-        draft.phase = "ready";
-        draft.errorReference = null;
-      });
-    } catch (error) {
-      if (request !== detailGeneration || (background && agentView.detail)) return;
-      setAgentView((draft) => {
-        draft.phase = "error";
-        draft.errorReference = errorReference(error);
-      });
-    }
+  function loadDetail(agent: MarionStatsAgent, wanted: MarionStatsRange): void {
+    void details.load({ key: agent.key, range: wanted });
+    detailFor = agent.key;
   }
 
   function openAgentStats(agent: MarionStatsAgent): void {
@@ -106,25 +99,23 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
     if (!agentView.agent) openedFrom = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setAgentView((draft) => {
       draft.agent = agent;
-      draft.detail = null;
       draft.leaving = false;
-      draft.errorReference = null;
     });
-    void loadDetail(agent);
+    loadDetail(agent, range());
   }
 
   function closeAgentStats(): void {
     if (!agentView.agent || agentView.leaving) return;
-    detailGeneration++;
     setAgentView((draft) => {
       draft.leaving = true;
     });
     leaveTimer = setTimeout(() => {
       setAgentView((draft) => {
         draft.agent = null;
-        draft.detail = null;
         draft.leaving = false;
       });
+      detailFor = null;
+      details.reset();
       flush();
       const origin = openedFrom;
       openedFrom = null;
@@ -140,7 +131,7 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
     closeAgentStats();
   }
   const memory = createLocalMemory(() => port().marionStats);
-  const [workload, setWorkload] = createSignal<WorkloadSettings | null>(null);
+  const [workload, setWorkload] = createSignal<WorkloadSettings | null>(remembered.workload);
   const [savingWorkload, setSavingWorkload] = createSignal(false);
 
   async function saveWorkload(next: WorkloadSettings): Promise<void> {
@@ -148,7 +139,8 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
     setWorkload(next);
     setSavingWorkload(true);
     try {
-      setWorkload(await port().marionStats.setWorkloadSettings(next));
+      remembered.workload = await port().marionStats.setWorkloadSettings(next);
+      setWorkload(remembered.workload);
     } catch {
       setWorkload(previous);
       toast.error(t("stats.memory.saveFailed"));
@@ -157,53 +149,35 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
     }
   }
 
-  async function load(background = false, range = remembered.range): Promise<void> {
-    const request = ++generation;
-    if (!background)
-      setState((draft) => {
-        draft.phase = "loading";
-      });
-    try {
-      const summary = await port().marionStats.summary({ range, timeZone: timeZone() });
-      if (request !== generation) return;
-      remembered.summaries.set(range, summary);
-      setState((draft) => {
-        draft.summary = summary;
-        draft.phase = "ready";
-        draft.errorReference = null;
-      });
-    } catch (error) {
-      if (request !== generation || (background && state.summary)) return;
-      setState((draft) => {
-        draft.phase = "error";
-        draft.errorReference = errorReference(error);
-      });
-    }
-  }
+  const loading = () => summaries.state.phase === "loading";
+  const rangeText = () => {
+    const summary = summaries.state.value;
+    return summary ? statsRangeText(summary, text) : "";
+  };
+  const reload = () => void summaries.load(range());
 
-  function choose(range: MarionStatsRange): void {
-    remembered.range = range;
-    setState((draft) => {
-      draft.range = range;
-      draft.summary = remembered.summaries.get(range) ?? draft.summary;
-    });
-    void load(false, range);
-    if (!agentView.leaving) void loadDetail(agentView.agent, false, range);
+  function choose(wanted: MarionStatsRange): void {
+    remembered.range = wanted;
+    setRange(wanted);
+    void summaries.load(wanted);
+    if (agentView.agent && !agentView.leaving) loadDetail(agentView.agent, wanted);
   }
 
   onSettled(() => {
-    void load();
+    void summaries.load(remembered.range);
     port()
       .marionStats.workloadSettings()
       .then(
         (settings) => {
-          if (!savingWorkload()) setWorkload(settings);
+          if (savingWorkload()) return;
+          remembered.workload = settings;
+          setWorkload(settings);
         },
         () => undefined,
       );
     const refresh = createBackgroundRefresh(() => {
-      if (!agentView.leaving) void loadDetail(agentView.agent, true);
-      return load(true);
+      if (agentView.agent && !agentView.leaving) void details.refresh();
+      return summaries.refresh();
     });
     const unsubscribe = port().agent.onScopedEvent(({ serverId, event }) => {
       if (serverId === LOCAL_SERVER_ID && event.type === "turn-completed") refresh.request();
@@ -211,8 +185,6 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
     window.addEventListener("keydown", closeDetailOnEscape, true);
     return () => {
       window.removeEventListener("keydown", closeDetailOnEscape, true);
-      generation++;
-      detailGeneration++;
       clearTimeout(leaveTimer);
       refresh.dispose();
       unsubscribe();
@@ -231,17 +203,13 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
       <PageHeader class="stats-page-header" title={t("stats.page.title")} onBack={props.onBack} frame={headerFrame()}>
         <div class="stats-page-controls">
           <span class="stats-page-status" role="status">
-            {state.phase === "loading" && state.summary
-              ? t("stats.updating")
-              : state.summary
-                ? statsRangeText(state.summary, text)
-                : ""}
+            {rangeText()}
           </span>
           <SlidingTabs.Root
-            value={state.range}
+            value={range()}
             onChange={(value) => {
-              const range = statsRanges.find((candidate) => candidate === value);
-              if (range && range !== state.range) choose(range);
+              const wanted = statsRanges.find((candidate) => candidate === value);
+              if (wanted && wanted !== range()) choose(wanted);
             }}
           >
             <SlidingTabs.List aria-label={t("stats.range.label")}>
@@ -250,47 +218,35 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
               <SlidingTabs.Trigger value="all">{t(statsRangeLabels.all)}</SlidingTabs.Trigger>
             </SlidingTabs.List>
           </SlidingTabs.Root>
-          <IconButton
-            variant="outline"
-            label={t("stats.refresh")}
-            disabled={state.phase === "loading"}
-            onClick={() => void load()}
-          >
-            <RefreshCw />
-          </IconButton>
+          <UsageRefreshButton label={t("stats.refresh")} busy={loading()} onClick={reload} />
         </div>
       </PageHeader>
       <div class="stats-page-main">
-        <div
-          class="stats-page-body"
-          aria-busy={state.phase === "loading" ? "true" : "false"}
-          inert={agentView.agent !== null}
-        >
-          <Show when={state.phase === "loading" && !state.summary}>
+        <div class="stats-page-body" aria-busy={loading() ? "true" : "false"} inert={agentView.agent !== null}>
+          <Show when={loading() && !summaries.state.value}>
             <div class="stats-page-loading" role="status">
               <span>{t("stats.loading")}</span>
               <div class="stats-page-placeholder" />
               <div class="stats-page-placeholder" />
             </div>
           </Show>
-          <Show when={state.phase === "error" && !state.summary}>
+          <Show when={summaries.state.phase === "error"}>
             <div class="stats-page-notice">
               <p role="alert">
                 {t("stats.loadFailed")}
-                <ErrorReference reference={state.errorReference} />
+                <ErrorReference reference={summaries.state.errorReference} />
               </p>
-              <Button variant="secondary" onClick={() => void load()}>
+              <Button variant="secondary" size="sm" onClick={reload}>
                 {t("common.retry")}
               </Button>
             </div>
           </Show>
-          <Show when={state.summary}>
+          <Show when={summaries.state.value}>
             {(summary) => (
               <>
                 <StatsDashboard
                   summary={summary()}
                   agents={agentList()}
-                  refreshing={state.phase === "loading"}
                   onOpenAgent={openAgentStats}
                   onImport={() => openAppSettings(null, "import")}
                   memory={memory()}
@@ -332,12 +288,12 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
               <StatsAgentDetail
                 agent={agent()}
                 live={agentList().find((candidate) => candidate.id === agent().agentId)}
-                detail={agentView.detail}
-                phase={agentView.phase}
-                errorReference={agentView.errorReference}
+                detail={details.state.value}
+                phase={details.state.phase}
+                errorReference={details.state.errorReference}
                 leaving={agentView.leaving}
                 onClose={closeAgentStats}
-                onRetry={() => void loadDetail(agent())}
+                onRetry={() => loadDetail(agent(), range())}
                 onOpenChat={openChatFor(agent())}
               />
             </div>

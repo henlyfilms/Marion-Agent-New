@@ -8,6 +8,10 @@ export const messages = defineMessages("usage", {
   "usage.period.days90": "90 days",
   "usage.period.year": "1 year",
   "usage.unavailable": "Unavailable",
+  "usage.noValue": "–",
+  "usage.noCost.title": "No cost estimate for this range",
+  "usage.noCost.detail": "The models you used have no known price. Marion Agent still counts their tokens.",
+  "usage.noCost.showTokens": "Show tokens",
   "usage.noCostEstimate": "No cost estimate",
   "usage.exactCost": "{amount} USD",
   "usage.tokensAmount": "{tokens} tokens",
@@ -15,6 +19,7 @@ export const messages = defineMessages("usage", {
   "usage.chart.costDescription": "Estimated cost in USD by provider. Exact values are available with View daily data.",
   "usage.chart.tokensDescription":
     "Tokens without cache reads by provider. Exact values are available with View daily data.",
+  "usage.chart.empty": "Nothing to show in this range.",
   "usage.chart.weekOf": "Week of {date}",
   "usage.column.cost": "Cost",
   "usage.column.share": "Share",

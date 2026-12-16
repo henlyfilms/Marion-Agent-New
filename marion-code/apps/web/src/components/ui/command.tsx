@@ -1,7 +1,8 @@
 import { Dialog as CommandDialogPrimitive } from "@base-ui/react/dialog";
 import { SearchIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type * as React from "react";
+import { keepTallestHeight } from "~/lib/keepTallestHeight";
 import { cn } from "~/lib/utils";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
 import {
@@ -87,6 +88,10 @@ function CommandDialogPopup({
   onBackdropPointerDown?: React.PointerEventHandler<HTMLDivElement>;
 }) {
   const popupRef = useRef<HTMLDivElement>(null);
+  const attachPopup = useCallback((popup: HTMLDivElement | null) => {
+    popupRef.current = popup;
+    return popup ? keepTallestHeight(popup) : undefined;
+  }, []);
   const triggerRef = useRef<HTMLElement | null>(null);
   // A popup open under the palette had focus, and that element is hidden once the popup closes,
   // so fall back to the popup's trigger.
@@ -123,7 +128,7 @@ function CommandDialogPopup({
             ) ?? true
           }
           finalFocus={resolveFinalFocus}
-          ref={popupRef}
+          ref={attachPopup}
           className={cn(
             DIALOG_POPUP_CLASS,
             "pointer-events-auto max-h-105 max-w-xl text-foreground data-ending-style:pointer-events-none",
@@ -213,9 +218,10 @@ function CommandPanel({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "relative min-h-0 overflow-hidden rounded-t-xl not-has-[+[data-slot=command-footer]]:rounded-b-2xl bg-transparent **:data-[slot=scroll-area-scrollbar]:mt-2 [touch-action:pan-y]",
+        "relative min-h-0 grow overflow-hidden rounded-t-xl not-has-[+[data-slot=command-footer]]:rounded-b-2xl bg-transparent **:data-[slot=scroll-area-scrollbar]:mt-2 [touch-action:pan-y]",
         className,
       )}
+      data-slot="command-panel"
       {...props}
     />
   );

@@ -199,6 +199,11 @@ export interface AccountUsageGroup {
   secondary: AccountUsageWindow | null;
 }
 
+interface AccountUsageModelWindow {
+  name: string;
+  window: AccountUsageWindow;
+}
+
 export interface AccountUsageLimit {
   id: string;
   accountId?: string;
@@ -206,6 +211,8 @@ export interface AccountUsageLimit {
   secondary: AccountUsageWindow | null;
   tertiary?: AccountUsageWindow;
   groups?: AccountUsageGroup[];
+  modelWindows?: AccountUsageModelWindow[];
+  modelWindowsPartial?: true;
   sharedQuotaWith?: AgentProviderId;
   creditsAvailable?: boolean;
   readFailed?: true;
@@ -259,6 +266,11 @@ export function isAccountUsage(value: unknown): value is AccountUsage {
           (Array.isArray(limit.groups) &&
             limit.groups.length <= MAX_USAGE_GROUPS &&
             limit.groups.every(isAccountUsageGroup))) &&
+        (limit.modelWindows === undefined ||
+          (Array.isArray(limit.modelWindows) &&
+            limit.modelWindows.length <= MAX_USAGE_GROUPS &&
+            limit.modelWindows.every(isAccountUsageModelWindow))) &&
+        (limit.modelWindowsPartial === undefined || limit.modelWindowsPartial === true) &&
         (limit.sharedQuotaWith === undefined || isAgentProvider(limit.sharedQuotaWith)) &&
         (limit.creditsAvailable === undefined || typeof limit.creditsAvailable === "boolean") &&
         (limit.readFailed === undefined || limit.readFailed === true),
@@ -276,7 +288,32 @@ export function withReadCredits(read: AccountUsageLimit | undefined, limit: Acco
   return read?.creditsAvailable === undefined ? limit : { ...limit, creditsAvailable: read.creditsAvailable };
 }
 
+export function keepModelWindows(
+  previous: AccountUsageLimit | undefined,
+  next: AccountUsageLimit,
+  nowMs: number,
+): AccountUsageLimit {
+  const { modelWindows, modelWindowsPartial, ...limit } = next;
+  const reported = modelWindows ?? [];
+  const kept =
+    modelWindowsPartial || modelWindows === undefined
+      ? (previous?.modelWindows ?? []).filter(
+          ({ name, window }) =>
+            !reported.some((item) => item.name === name) &&
+            (window.resetsAt === null || window.resetsAt * 1_000 > nowMs),
+        )
+      : [];
+  const windows = [...reported, ...kept].slice(0, MAX_USAGE_GROUPS);
+  return windows.length > 0 ? { ...limit, modelWindows: windows } : limit;
+}
+
 export const MAX_USAGE_GROUPS = 16;
+
+function isAccountUsageModelWindow(value: unknown): value is AccountUsageModelWindow {
+  return (
+    isDynamicRecord(value) && isBoundedString(value.name, INPUT_LIMITS.identifier) && isAccountUsageWindow(value.window)
+  );
+}
 
 function isAccountUsageGroup(value: unknown): value is AccountUsageGroup {
   return (

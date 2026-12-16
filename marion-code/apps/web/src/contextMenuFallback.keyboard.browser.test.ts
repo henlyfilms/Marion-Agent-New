@@ -1,4 +1,4 @@
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import {
   dismissContextMenu,
   isContextMenuOpen,
@@ -70,4 +70,18 @@ it("activates the focused action with Space or Enter", async () => {
   const second = showContextMenuFallback(items);
   press("Enter");
   await expect(second).resolves.toBe("rename");
+});
+
+it("fades out a copy that takes no presses, and then removes it", async () => {
+  const root = document.documentElement;
+  root.style.setProperty("--mc-dur-exit", "60ms");
+  root.style.setProperty("--mc-ease-exit", "linear");
+  const result = showContextMenuFallback([{ id: "rename", label: "Rename" }], { x: 20, y: 20 });
+  dismissContextMenu();
+  await expect(result).resolves.toBeNull();
+  expect(document.querySelector("[data-context-menu]")).toBeNull();
+  const copy = document.querySelector<HTMLElement>("[inert][aria-hidden]");
+  expect(copy?.textContent).toContain("Rename");
+  await vi.waitFor(() => expect(copy?.isConnected).toBe(false));
+  root.removeAttribute("style");
 });

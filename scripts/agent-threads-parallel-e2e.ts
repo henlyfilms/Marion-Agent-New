@@ -104,7 +104,6 @@ const agentInNeedsYou = () =>
     .then((count) => count > 0);
 
 try {
-  await page.bringToFront();
   const whatsNew = page.getByRole("dialog", { name: english("update.whatsNew.title") });
   if (await whatsNew.isVisible()) {
     await whatsNew.getByRole("button", { name: english("update.whatsNew.done") }).click();

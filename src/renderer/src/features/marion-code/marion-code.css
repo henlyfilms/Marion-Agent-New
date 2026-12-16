@@ -151,69 +151,56 @@
   margin-top: var(--marion-space-1);
 }
 
-.marion-code-topbar {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  min-height: 44px;
-  padding: var(--marion-space-1) var(--marion-space-2);
-  user-select: none;
-  -webkit-app-region: drag;
+.marion-code-window-buttons {
+  position: absolute;
+  width: 0;
+  height: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 @media not (display-mode: fullscreen) {
-  .marion-code-surface-simple.marion-code-surface-darwin .marion-code-topbar {
-    min-height: calc(var(--window-buttons-bottom) + var(--marion-space-2));
-    padding-block: 0;
-    padding-inline-start: calc(var(--window-buttons-end) + var(--marion-space-2));
+  .marion-code-surface-darwin .marion-code-window-buttons {
+    width: var(--window-buttons-end);
+    height: calc(23px / var(--interface-zoom, 1));
   }
 }
 
-.marion-code-return-button {
-  gap: var(--marion-space-1-5);
-  border-color: var(--marion-border);
-  background: var(--marion-bg-surface);
+.marion-code-drag-strip {
+  position: fixed;
+  z-index: 3;
+  inset: 0 0 auto;
+  height: 0;
+  pointer-events: none;
+}
+
+.marion-code-drag-gap {
+  position: absolute;
+  pointer-events: none;
+  -webkit-app-region: drag;
+}
+
+.marion-code-return {
+  position: absolute;
+  bottom: calc(var(--marion-space-2) + 40px);
+  left: var(--marion-space-2);
+  height: 32px;
+  gap: var(--marion-space-2);
+  padding-inline: 10px;
   color: var(--marion-text-secondary);
-  -webkit-app-region: no-drag;
-  transition:
-    background-color var(--marion-duration-fast) var(--marion-ease-out),
-    border-color var(--marion-duration-fast) var(--marion-ease-out),
-    color var(--marion-duration-fast) var(--marion-ease-out),
-    opacity var(--marion-duration-press) var(--marion-ease-out);
-}
-
-.marion-code-return-button[data-quiet] {
-  border-color: transparent;
-  background: transparent;
-  color: var(--marion-text-muted);
-}
-
-.marion-code-return-button:hover,
-.marion-code-return-button:focus-visible {
-  border-color: var(--marion-border-strong);
-  background: var(--marion-bg-control-hover);
-  color: var(--marion-text-primary);
-}
-
-.marion-code-return-button:active {
-  opacity: 0.86;
 }
 
 .marion-code-return-arrow {
-  width: var(--marion-icon-sm);
-  height: var(--marion-icon-sm);
-  transition: transform var(--marion-duration-normal) var(--marion-ease-out);
-}
-
-.marion-code-return-button:hover .marion-code-return-arrow {
-  transform: translateX(-2px);
+  width: 14px;
+  height: 14px;
+  flex: none;
 }
 
 .marion-code-return-logo {
   display: block;
   width: 16px;
   height: 16px;
-  flex: 0 0 auto;
+  flex: none;
 }
 
 @media (max-width: 720px) {

@@ -47,6 +47,7 @@ import {
   createApplicationServices,
 } from "./application-services";
 import { type BackgroundTray, createBackgroundTray } from "./background-tray";
+import { windowsStayInBackground } from "./background-windows";
 import { removeClaudeCodeSessionEnvironment } from "./claude-session-environment";
 import { guardConsoleOutput } from "./console-output";
 import { APP_URL_SCHEME, type DeepLink, findDeepLink, parseDeepLink } from "./deep-link-router";
@@ -122,7 +123,7 @@ import { vaultIpcHandlers } from "./ipc/vault-handlers";
 import { voiceIpcHandlers } from "./ipc/voice-handlers";
 import { webhookRelayIpcHandlers } from "./ipc/webhook-relay-handlers";
 import { workflowIpcHandlers } from "./ipc/workflow-handlers";
-import { KeepAwake } from "./keep-awake";
+import { AgentWorkWatch, KeepAwake } from "./keep-awake";
 import { releaseKeychain, runSecurity } from "./keychain-release";
 import { stopAppImageCrashpadHandlerAtExit } from "./linux-appimage-crashpad";
 import { relaunchApp } from "./linux-appimage-relaunch";
@@ -256,7 +257,8 @@ removeOrcaPaneEnvironment(process.env);
 const forcedStartFailure = takeForcedStartFailure(process.env, app.isPackaged);
 const forcedRendererStop = takeForcedRendererStop(process.env, app.isPackaged);
 const serverStartGuard = takeServerStartGuardTest(process.env, app.isPackaged);
-if (!app.isPackaged && process.env.MARION_DEV_WINDOW_FOCUS === "background") openWindowsInBackground();
+if (windowsStayInBackground() || (!app.isPackaged && process.env.MARION_DEV_WINDOW_FOCUS === "background"))
+  openWindowsInBackground();
 const developmentRemoteDebuggingPort = !app.isPackaged
   ? readDevelopmentRemoteDebuggingPort(process.env.MARION_DEV_REMOTE_DEBUGGING_PORT)
   : null;
@@ -1439,10 +1441,15 @@ if (!hasSingleInstanceLock) {
         powerMonitor.off("suspend", outageSuspended);
         powerMonitor.off("resume", outageResumed);
       });
-      let agentsWorking = false;
+      const agentWork = new AgentWorkWatch({
+        working: () => service.hasActiveWork().length > 0,
+        changed: () => syncKeepAwake(),
+        checkMs: AGENT_WORK_AWAKE_CHECK_MS,
+        runtimeCheckMs: AGENT_WORK_RUNTIME_CHECK_MS,
+      });
       const keepAwake = new KeepAwake({
         enabled: () => appBehavior.keepAwake,
-        agentsWorking: () => agentsWorking,
+        agentsWorking: () => agentWork.working,
         onBatteryToo: () => appBehavior.keepAwakeOnBattery,
         onBattery: () => powerMonitor.isOnBatteryPower(),
         start: () => powerSaveBlocker.start("prevent-app-suspension"),
@@ -1450,32 +1457,14 @@ if (!hasSingleInstanceLock) {
         log: (message) => logger.info(message),
       });
       const syncKeepAwake = () => keepAwake.sync();
-      const refreshAgentsWorking = () => {
-        const working = service.hasActiveWork().length > 0;
-        if (working === agentsWorking) return;
-        agentsWorking = working;
-        syncKeepAwake();
-      };
-      const agentWorkChecks = setInterval(refreshAgentsWorking, AGENT_WORK_AWAKE_CHECK_MS);
-      agentWorkChecks.unref?.();
-      let runtimeCheck: ReturnType<typeof setTimeout> | null = null;
-      service.on("event", (event) => {
-        if (event.type === "turn-started" || event.type === "turn-completed") refreshAgentsWorking();
-        else if (event.type === "runtime-snapshot" && runtimeCheck === null) {
-          runtimeCheck = setTimeout(() => {
-            runtimeCheck = null;
-            refreshAgentsWorking();
-          }, AGENT_WORK_RUNTIME_CHECK_MS);
-          runtimeCheck.unref?.();
-        }
-      });
+      agentWork.start();
+      service.on("event", (event) => agentWork.observe(event.type));
       syncKeepAwake();
       const unsubscribeKeepAwake = appBehavior.subscribe(syncKeepAwake);
       powerMonitor.on("on-ac", syncKeepAwake);
       powerMonitor.on("on-battery", syncKeepAwake);
       teardown.push(0, "keep awake", () => {
-        clearInterval(agentWorkChecks);
-        if (runtimeCheck !== null) clearTimeout(runtimeCheck);
+        agentWork.dispose();
         unsubscribeKeepAwake();
         powerMonitor.off("on-ac", syncKeepAwake);
         powerMonitor.off("on-battery", syncKeepAwake);

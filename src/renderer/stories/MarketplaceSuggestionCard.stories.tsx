@@ -24,9 +24,6 @@ const PASSWORDS_ICON = tile(
 const LINEAR_ICON = tile(
   '<rect width="80" height="80" rx="18" fill="#2f2f46"/><text x="40" y="43" text-anchor="middle" dominant-baseline="middle" font-size="42">📐</text>',
 );
-const NOTES_ICON = tile(
-  '<rect width="80" height="80" rx="18" fill="#3b2f1a"/><text x="40" y="43" text-anchor="middle" dominant-baseline="middle" font-size="42">📝</text>',
-);
 
 const meta = {
   title: "Conversation/Marketplace suggestion",
@@ -37,7 +34,6 @@ const meta = {
     </main>
   ),
   args: {
-    kind: "app",
     name: "1Password",
     description: "Share a dedicated 1Password vault with your agent through a service account.",
     iconUrl: PASSWORDS_ICON,
@@ -48,7 +44,6 @@ const meta = {
     onRestore: fn(),
   },
   argTypes: {
-    kind: { control: "inline-radio", options: ["app", "skill"] },
     state: { control: "select", options: ["available", "busy", "connected", "attention", "unavailable"] },
   },
   parameters: { layout: "centered", a11y: { test: "error" } },
@@ -65,52 +60,11 @@ export const Connected: Story = { args: { state: "connected" } };
 
 export const NeedsAttention: Story = {
   args: {
-    kind: "app",
     name: "Linear",
     description: "Issues, cycles and project status",
     iconUrl: LINEAR_ICON,
     state: "attention",
   },
-};
-
-export const Skill: Story = {
-  args: {
-    kind: "skill",
-    name: "Release notes",
-    description: "Turns a range of commits into a changelog a reader outside the team can follow.",
-    iconUrl: NOTES_ICON,
-  },
-};
-
-export const SkillInstalled: Story = { args: { ...Skill.args, state: "connected" } };
-
-export const SkillQuestion: Story = {
-  args: {
-    kind: "skill",
-    skillAction: "save",
-    fullDescription: true,
-    name: "Git commit subject writing",
-    description:
-      "You corrected my commit subjects three times: imperative mood, at most 50 characters, and the area in brackets first, as in [auth] Fix login timeout. You said this is the method you want every time, in every repository, also for squash merges and release commits. I can keep it as a skill, so I follow these rules in each new chat, and your other agents can install it too. It would also keep my last check: count the characters and remove filler words such as “update” or “changes”. Should I save this as a new skill named Git commit subject writing?",
-    iconUrl: null,
-    onOpenDetails: undefined,
-  },
-  render: (args) => (
-    <main style={{ width: "min(560px, 100vw)", padding: "var(--marion-space-4)" }}>
-      <CardStage {...args} />
-    </main>
-  ),
-};
-
-export const SkillQuestionSaved: Story = { args: { ...SkillQuestion.args, state: "connected" } };
-
-export const SkillQuestionNarrow: Story = {
-  args: SkillQuestion.args,
-  render: (args) => (
-    <main style={{ width: "320px", padding: "var(--marion-space-4)" }}>
-      <CardStage {...args} />
-    </main>
-  ),
 };
 
 export const Unavailable: Story = {

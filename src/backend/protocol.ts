@@ -118,16 +118,9 @@ export interface AccountRateLimitWindowResult {
   resetsAt?: number | null | undefined;
 }
 
-export function bindingWindow<T extends { usedPercent: number; resetsAt?: number | null | undefined }>(
-  weekly: T,
-  monthly: T,
-): T {
-  if (weekly.usedPercent >= 100 && monthly.usedPercent >= 100) {
-    return (monthly.resetsAt ?? Number.POSITIVE_INFINITY) >= (weekly.resetsAt ?? Number.POSITIVE_INFINITY)
-      ? monthly
-      : weekly;
-  }
-  return monthly.usedPercent > weekly.usedPercent ? monthly : weekly;
+export interface AccountRateLimitModelWindowResult {
+  name: string;
+  window: AccountRateLimitWindowResult;
 }
 
 export interface AccountRateLimitResult {
@@ -136,6 +129,8 @@ export interface AccountRateLimitResult {
   normalModelSlug?: string | null | undefined;
   primary?: AccountRateLimitWindowResult | null | undefined;
   secondary?: AccountRateLimitWindowResult | null | undefined;
+  modelWindows?: AccountRateLimitModelWindowResult[] | undefined;
+  modelWindowsPartial?: true | undefined;
   credits?: { available: boolean } | null | undefined;
 }
 
@@ -436,12 +431,15 @@ function decodeRateLimit(value: unknown): AccountRateLimitResult | null | undefi
   const primary = decodeRateLimitWindow(record.primary);
   const secondary = decodeRateLimitWindow(record.secondary);
   const credits = decodeRateLimitCredits(record.credits);
+  const modelWindows = decodeRateLimitModelWindows(record.modelWindows);
   return {
     ...(limitId === undefined ? {} : { limitId }),
     ...(limitName === undefined ? {} : { limitName }),
     ...(normalModelSlug === undefined ? {} : { normalModelSlug }),
     ...(primary === undefined ? {} : { primary }),
     ...(secondary === undefined ? {} : { secondary }),
+    ...(modelWindows === undefined ? {} : { modelWindows }),
+    ...(record.modelWindowsPartial === true ? { modelWindowsPartial: true } : {}),
     ...(credits === undefined ? {} : { credits }),
   };
 }
@@ -451,6 +449,17 @@ function decodeRateLimitCredits(value: unknown): AccountRateLimitResult["credits
   if (!isDynamicRecord(value) || typeof value.hasCredits !== "boolean" || typeof value.unlimited !== "boolean")
     return null;
   return { available: value.hasCredits || value.unlimited };
+}
+
+function decodeRateLimitModelWindows(value: unknown): AccountRateLimitModelWindowResult[] | undefined {
+  if (value === undefined) return value;
+  if (!Array.isArray(value)) throw new Error("Invalid rate limit model windows.");
+  return value.map((item) => {
+    const record = decodeRecord(item, "rate limit model window");
+    const window = decodeRateLimitWindow(record.window);
+    if (!window) throw new Error("Invalid rate limit model window.");
+    return { name: requiredString(record, "name"), window };
+  });
 }
 
 function decodeRateLimitGroups(value: unknown): AccountRateLimitGroupResult[] | undefined {

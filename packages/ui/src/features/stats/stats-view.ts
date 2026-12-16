@@ -333,28 +333,3 @@ export function statsNiceMax(value: number): number {
   );
   return step ?? 10 * scale;
 }
-
-const STATS_SERIES: Readonly<Record<string, string>> = {
-  claude: "var(--marion-chart-series-claude)",
-  codex: "var(--marion-chart-series-codex)",
-  grok: "var(--marion-chart-series-grok)",
-  antigravity: "var(--marion-chart-series-extra-4)",
-  ollama: "var(--marion-chart-series-extra-1)",
-  local: "var(--marion-chart-series-extra-2)",
-};
-const STATS_EXTRA_SERIES = "var(--marion-chart-series-extra-3)";
-const STATS_OTHER_SERIES = "var(--marion-chart-series-other)";
-
-export function statsSeriesColors(providers: Iterable<string>): (provider: string) => string {
-  const seen = new Set(providers);
-  const extras = [...seen].filter((provider) => !Object.hasOwn(STATS_SERIES, provider)).sort();
-  const free = [
-    STATS_EXTRA_SERIES,
-    ...Object.entries(STATS_SERIES)
-      .filter(([provider, value]) => !seen.has(provider) && value.includes("extra"))
-      .map(([, value]) => value),
-  ];
-  const colors = new Map(extras.map((provider, index) => [provider, free[index] ?? STATS_OTHER_SERIES]));
-  return (provider) =>
-    (Object.hasOwn(STATS_SERIES, provider) ? STATS_SERIES[provider] : colors.get(provider)) ?? STATS_OTHER_SERIES;
-}

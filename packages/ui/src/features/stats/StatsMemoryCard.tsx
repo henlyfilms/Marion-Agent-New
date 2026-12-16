@@ -24,7 +24,6 @@ export interface StatsMemoryCardProps {
   memory: LocalMemorySnapshot | null;
   settings: WorkloadSettings | null;
   saving?: boolean | undefined;
-  order?: number | undefined;
   onSettingsChange?: ((settings: WorkloadSettings) => void) | undefined;
 }
 
@@ -74,12 +73,7 @@ export function StatsMemoryCard(props: StatsMemoryCardProps) {
       ? t("stats.memory.parallelOff")
       : t("stats.memory.parallelCount", { count: Number(value), amount: format.number(Number(value)) });
   return (
-    <section
-      class="stats-card stats-memory stats-rise"
-      data-tone={tone()}
-      style={{ "--stats-order": String(props.order ?? 4) }}
-      aria-label={t("stats.memory.title")}
-    >
+    <section class="stats-card stats-memory" data-tone={tone()} aria-label={t("stats.memory.title")}>
       <header class="stats-card-head">
         <h2>{t("stats.memory.title")}</h2>
         <span class="stats-memory-live">

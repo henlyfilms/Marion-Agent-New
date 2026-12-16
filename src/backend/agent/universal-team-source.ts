@@ -19,6 +19,7 @@ export interface UniversalMemoryActor {
 
 export interface UniversalTeamSource {
   memories(): UniversalMemory[];
+  onMemories?(listener: () => void): () => void;
   changeMemory(
     change: UniversalMemoryChange,
     actor: UniversalMemoryActor,

@@ -14,12 +14,23 @@ function machinePort(): MachinePort {
   return window.marion.storage;
 }
 
+interface MachineReading {
+  serverId: string;
+  metrics: MachineMetrics;
+}
+
+let lastReading: MachineReading | null = null;
+
 export function UsageMachine(props: { serverId: string }) {
   const { servers } = useServers();
   const { openServerSettings } = useServerSettings();
   const server = createMemo(() => servers().find((candidate) => candidate.id === props.serverId));
   const target = createMemo(() => server()?.id ?? null);
-  const [reading, setReading] = createSignal<{ serverId: string; metrics: MachineMetrics } | null>(null);
+  const [reading, setReading] = createSignal<MachineReading | null>(lastReading);
+  const keep = (next: MachineReading | null) => {
+    lastReading = next;
+    setReading(next);
+  };
   let pending: string | null = null;
 
   function refresh(serverId: string): void {
@@ -32,10 +43,10 @@ export function UsageMachine(props: { serverId: string }) {
       })
       .then(
         (metrics) => {
-          if (untrack(target) === serverId) setReading(metrics ? { serverId, metrics } : null);
+          if (untrack(target) === serverId) keep(metrics ? { serverId, metrics } : null);
         },
         () => {
-          if (untrack(target) === serverId) setReading(null);
+          if (untrack(target) === serverId) keep(null);
         },
       );
   }

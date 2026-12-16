@@ -1,3 +1,5 @@
+import { applyWindowControlsSpace, reportWindowDragGaps } from "./windowTitleStrip";
+
 export type MarionAgentHostIncomingMessage =
   | { readonly type: "marion-code:set-theme"; readonly appearance: "light" | "soft" | "dark" }
   | { readonly type: "marion-code:open-workspace"; readonly workspaceRoot: string }
@@ -12,7 +14,19 @@ export type MarionAgentHostIncomingMessage =
       readonly path: string | null;
     }
   | { readonly type: "marion-code:focus" }
+  | { readonly type: "marion-code:set-window-controls"; readonly controls: WindowControlsSpace }
   | { readonly type: "marion-code:set-toggle-shortcut"; readonly shortcut: ToggleShortcut };
+
+export interface WindowControlsSpace {
+  readonly left: number;
+  readonly right: number;
+  readonly height: number;
+}
+
+export interface WindowDragStrip {
+  readonly height: number;
+  readonly gaps: readonly { readonly left: number; readonly width: number }[];
+}
 
 export interface ToggleShortcut {
   readonly code: string;
@@ -25,6 +39,7 @@ export interface ToggleShortcut {
 export type MarionAgentHostOutgoingMessage =
   | { readonly type: "marion-code:ready" }
   | { readonly type: "marion-code:toggle-host" }
+  | { readonly type: "marion-code:drag-gaps"; readonly strip: WindowDragStrip }
   | {
       readonly type: "marion-code:pick-folder";
       readonly requestId: string;
@@ -70,6 +85,16 @@ function parseToggleShortcut(value: unknown): ToggleShortcut | null {
     return null;
   }
   return { code, ctrl, alt, shift, meta };
+}
+
+const MAX_WINDOW_CONTROLS_SPACE = 400;
+
+function parseWindowControlsSpace(value: unknown): WindowControlsSpace | null {
+  if (!isRecord(value)) return null;
+  const { left, right, height } = value;
+  const valid = (distance: unknown): distance is number =>
+    typeof distance === "number" && distance >= 0 && distance <= MAX_WINDOW_CONTROLS_SPACE;
+  return valid(left) && valid(right) && valid(height) ? { left, right, height } : null;
 }
 
 function shortcutCodeOfEvent(event: KeyboardEvent): string {
@@ -169,6 +194,10 @@ export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncom
     case "marion-code:set-toggle-shortcut": {
       const shortcut = parseToggleShortcut(data.shortcut);
       return shortcut === null ? null : { type: "marion-code:set-toggle-shortcut", shortcut };
+    }
+    case "marion-code:set-window-controls": {
+      const controls = parseWindowControlsSpace(data.controls);
+      return controls === null ? null : { type: "marion-code:set-window-controls", controls };
     }
     default:
       return null;
@@ -273,10 +302,17 @@ export function installMarionAgentHostBridge(): void {
         toggleShortcut = message.shortcut;
         return;
       }
+      case "marion-code:set-window-controls": {
+        applyWindowControlsSpace(message.controls);
+        return;
+      }
     }
   });
 
   if (isMarionAgentEmbedded()) {
+    reportWindowDragGaps((strip) =>
+      postToMarionAgentHost({ type: "marion-code:drag-gaps", strip }),
+    );
     window.addEventListener(
       "keydown",
       (event: KeyboardEvent) => {

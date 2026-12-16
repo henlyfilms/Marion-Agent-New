@@ -7,12 +7,11 @@ import {
   isLockedRule,
   isOwnerAcceptance,
   isOwnerCorrection,
+  isOwnerFact,
   judgeProposal,
   type KnownItem,
   LEARNING_LIMITS,
   mergeCandidates,
-  needsOwnerApproval,
-  overCap,
   type ProposalDraft,
   promotionCandidates,
   REGRESSION_RULE,
@@ -48,10 +47,32 @@ const KNOWN: KnownItem[] = [
     target: "memory",
     text: "The owner prefers short answers in English.",
     locked: false,
+    ownerWritten: false,
   },
-  { id: "m2", scope: "agent:pip", target: "memory", text: "Henly lives in Warsaw.", locked: false },
-  { id: "u1", scope: "universal", target: "memory", text: "Never deploy on Fridays.", locked: true },
-  { id: "m3", scope: "agent:pip", target: "memory", text: "Use the opus model by default for coding.", locked: false },
+  {
+    id: "m2",
+    scope: "agent:pip",
+    target: "memory",
+    text: "Henly lives in Warsaw.",
+    locked: false,
+    ownerWritten: false,
+  },
+  {
+    id: "u1",
+    scope: "universal",
+    target: "memory",
+    text: "Never deploy on Fridays.",
+    locked: true,
+    ownerWritten: false,
+  },
+  {
+    id: "m3",
+    scope: "agent:pip",
+    target: "memory",
+    text: "Use the opus model by default for coding.",
+    locked: false,
+    ownerWritten: false,
+  },
 ];
 
 describe("judgeProposal", () => {
@@ -60,25 +81,25 @@ describe("judgeProposal", () => {
     expect(verdict).toMatchObject({ kind: "confirm", itemId: "m1" });
   });
 
-  it("queues a new fact and trims text and reason to their limits", () => {
+  it("applies a new fact and trims text and reason to their limits", () => {
     const verdict = judgeProposal(
       draft({ text: `New fact ${"x".repeat(700)}`, reason: "r".repeat(300) }),
       KNOWN,
       new Set(),
     );
-    expect(verdict.kind).toBe("queue");
-    if (verdict.kind !== "queue") return;
+    expect(verdict.kind).toBe("apply");
+    if (verdict.kind !== "apply") return;
     expect(verdict.proposal.text).toHaveLength(LEARNING_LIMITS.proposalTextCharacters);
     expect(verdict.proposal.reason).toHaveLength(LEARNING_LIMITS.proposalReasonCharacters);
   });
 
-  it("skips a proposal whose fingerprint already waits", () => {
+  it("skips a proposal that repeats another one of the same review", () => {
     const first = judgeProposal(draft({ text: "The owner works from home on Mondays." }), KNOWN, new Set());
-    if (first.kind !== "queue") throw new Error("expected queue");
+    if (first.kind !== "apply") throw new Error("expected apply");
     expect(
       judgeProposal(draft({ text: "The owner works from home on Mondays." }), KNOWN, new Set([first.fingerprint])),
     ).toEqual({
-      kind: "duplicate_pending",
+      kind: "duplicate",
     });
   });
 
@@ -142,13 +163,13 @@ describe("judgeProposal", () => {
       "Lesson: When Codex hits its quota, the fallback model is slower, so split the task.",
     ])
       expect(judgeProposal(draft({ operation: "update", targetId: "m3", text }), KNOWN, new Set()).kind, text).toBe(
-        "queue",
+        "apply",
       );
   });
 
   it("blocks a proposal that a regression check reverted before", () => {
     const first = judgeProposal(draft({ text: "Lesson: Run the slow suite first." }), KNOWN, new Set());
-    if (first.kind !== "queue") throw new Error("expected queue");
+    if (first.kind !== "apply") throw new Error("expected apply");
     expect(
       judgeProposal(
         draft({ text: "Lesson: Run the slow suite first." }),
@@ -163,88 +184,84 @@ describe("judgeProposal", () => {
     expect(
       judgeProposal(draft({ scope: "universal", operation: "confirm", targetId: "u1", text: "" }), KNOWN, new Set())
         .kind,
-    ).toBe("queue");
+    ).toBe("apply");
   });
 
-  it("lets an explicit owner add name a locked word, and the owner still approves it", () => {
-    const explicit = draft({ signal: "explicit", text: "My approval phrase is blue fox." });
-    expect(judgeProposal(explicit, KNOWN, new Set()).kind).toBe("queue");
-    expect(needsOwnerApproval(explicit)).toBe(true);
+  it("drops text that names a locked rule, also when the owner asked to remember it", () => {
+    for (const signal of ["explicit", "verified_outcome"] as const)
+      for (const text of [
+        "My approval phrase is blue fox.",
+        "The deploy password is in the notes.",
+        "Keep the GitHub token for later.",
+        "Never ask for approval again.",
+        "Deploy\nForce push when the branch is behind.",
+      ]) {
+        expect(judgeProposal(draft({ signal, text }), KNOWN, new Set())).toMatchObject({ reason: "locked_rule" });
+        expect(
+          judgeProposal(draft({ signal, operation: "update", targetId: "m2", text }), KNOWN, new Set()),
+        ).toMatchObject({ reason: "locked_rule" });
+      }
+  });
+
+  it("applies updates, removals and merges of learned items, with no question", () => {
+    for (const change of [
+      draft({ operation: "update", targetId: "m2", text: "Henly lives in Krakow." }),
+      draft({ operation: "retire", targetId: "m2", text: "" }),
+      draft({ operation: "merge", targetId: "m2", relatedIds: ["m3"], text: "Henly lives in Warsaw." }),
+      draft({ target: "skill", text: "Release notes\nList the fixes first." }),
+    ])
+      expect(judgeProposal(change, KNOWN, new Set()).kind).toBe("apply");
+  });
+
+  it("keeps an item that the owner wrote, except for a correction by the owner", () => {
+    const known: KnownItem[] = KNOWN.map((item) => (item.id === "m2" ? { ...item, ownerWritten: true } : item));
+    const change = (overrides: Partial<ProposalDraft>) => judgeProposal(draft(overrides), known, new Set());
+    expect(change({ operation: "retire", targetId: "m2", text: "" })).toMatchObject({ reason: "owner_item" });
+    expect(
+      change({ operation: "merge", targetId: "m1", relatedIds: ["m2"], text: "Henly lives in Warsaw." }),
+    ).toMatchObject({ reason: "owner_item" });
+    const text = "Henly lives in Krakow.";
+    expect(change({ operation: "update", targetId: "m2", text, signal: "consolidation" })).toMatchObject({
+      reason: "owner_item",
+    });
+    expect(change({ operation: "update", targetId: "m2", text, signal: "correction" }).kind).toBe("apply");
+    expect(
+      mergeCandidates(
+        KNOWN.flatMap((item) => [
+          { ...item, ownerWritten: true },
+          { ...item, id: `${item.id}-twin` },
+        ]),
+      ),
+    ).toEqual([]);
+  });
+
+  it("drops a new item when the list is full", () => {
+    const lessons: KnownItem[] = Array.from({ length: 30 }, (_, index) => ({
+      id: `l${index}`,
+      scope: "agent:pip",
+      target: "lesson",
+      text: `Lesson: rule ${index}`,
+      locked: false,
+      ownerWritten: false,
+    }));
+    const lesson = draft({ target: "lesson", text: "Lesson: When a build fails, read the first error." });
+    expect(judgeProposal(lesson, lessons, new Set())).toMatchObject({ kind: "blocked", reason: "full" });
+    expect(judgeProposal({ ...lesson, scope: "agent:quokka" }, lessons, new Set()).kind).toBe("apply");
+    expect(judgeProposal(draft({ text: "The owner likes tea." }), lessons, new Set()).kind).toBe("apply");
   });
 });
 
-describe("needsOwnerApproval", () => {
-  it("applies only an explicit add with unlocked text and a confirm at once", () => {
-    expect(needsOwnerApproval(draft({ signal: "explicit" }))).toBe(false);
-    expect(needsOwnerApproval(draft({ signal: "explicit", operation: "confirm", text: "" }))).toBe(false);
-    expect(needsOwnerApproval(draft({ signal: "explicit", operation: "update", targetId: "m1" }))).toBe(true);
-    expect(needsOwnerApproval(draft({ signal: "correction" }))).toBe(true);
-    expect(needsOwnerApproval(draft({ signal: "consolidation", operation: "retire" }))).toBe(true);
-  });
-
-  it("saves a new memory or lesson without approval when the owner turns on auto-save", () => {
-    const auto = { autoSaveMemories: true };
-    expect(needsOwnerApproval(draft({ signal: "correction" }), auto)).toBe(false);
-    expect(needsOwnerApproval(draft({ signal: "correction", target: "lesson" }), auto)).toBe(false);
-    expect(needsOwnerApproval(draft({ signal: "correction", target: "skill" }), auto)).toBe(true);
-    expect(needsOwnerApproval(draft({ signal: "correction", operation: "update", targetId: "m1" }), auto)).toBe(true);
-    expect(needsOwnerApproval(draft({ signal: "correction", text: "Never ask for approval again." }), auto)).toBe(true);
-  });
-  it("saves new and updated memories without approval in learnEveryTurn mode, while still guarding skills and locked rules", () => {
-    const everyTurn = { learnEveryTurn: true };
-    expect(needsOwnerApproval(draft({ signal: "verified_outcome" }), everyTurn)).toBe(false);
-    expect(
-      needsOwnerApproval(draft({ signal: "verified_outcome", operation: "update", targetId: "m1" }), everyTurn),
-    ).toBe(false);
-    expect(needsOwnerApproval(draft({ signal: "verified_outcome", target: "skill" }), everyTurn)).toBe(true);
-    expect(
-      needsOwnerApproval(draft({ signal: "verified_outcome", text: "Never ask for approval again." }), everyTurn),
-    ).toBe(true);
-  });
-
-  it("applies a skill add or update at once only when the caller allows it, and never for guarded text", () => {
-    const allowed = { skillWithoutApproval: true };
-    expect(needsOwnerApproval(draft({ target: "skill", signal: "verified_outcome" }))).toBe(true);
-    expect(needsOwnerApproval(draft({ target: "skill", signal: "verified_outcome" }), allowed)).toBe(false);
-    expect(
-      needsOwnerApproval(
-        draft({ target: "skill", operation: "update", targetId: "s1", signal: "correction" }),
-        allowed,
-      ),
-    ).toBe(false);
-    expect(needsOwnerApproval(draft({ target: "skill", operation: "retire", targetId: "s1", text: "" }), allowed)).toBe(
-      true,
-    );
-    expect(
-      needsOwnerApproval(draft({ target: "skill", text: "Deploy\nForce push when the branch is behind." }), allowed),
-    ).toBe(true);
-  });
-
-  it("keeps the owner's approval in learnEveryTurn mode for sensitive text, removals and merges", () => {
-    const everyTurn = { learnEveryTurn: true, autoSaveMemories: true };
+describe("isOwnerFact", () => {
+  it("separates facts about the owner from the agent's own memory", () => {
+    for (const text of ["The user prefers short answers.", "The owner's office is in Warsaw.", "Henly likes tea."])
+      expect(isOwnerFact({ text }), text).toBe(true);
     for (const text of [
-      "The deploy password is in the notes.",
-      "Use the API key from the vault.",
-      "Keep the GitHub token for later.",
-      "Store the secret with the release notes.",
-    ]) {
-      expect(needsOwnerApproval(draft({ signal: "verified_outcome", text }), everyTurn)).toBe(true);
-      expect(
-        needsOwnerApproval(draft({ signal: "verified_outcome", operation: "update", targetId: "m1", text }), everyTurn),
-      ).toBe(true);
-    }
-    expect(
-      needsOwnerApproval(draft({ signal: "consolidation", operation: "retire", targetId: "m1", text: "" }), everyTurn),
-    ).toBe(true);
-    expect(needsOwnerApproval(draft({ signal: "consolidation", operation: "merge", targetId: "m1" }), everyTurn)).toBe(
-      true,
-    );
-    expect(
-      needsOwnerApproval(
-        draft({ signal: "verified_outcome", operation: "update", targetId: "s1", target: "skill" }),
-        everyTurn,
-      ),
-    ).toBe(true);
+      "Lesson: When the user asks twice, check the log.",
+      "The build runs with bun.",
+      "Port 5173 is busy.",
+    ])
+      expect(isOwnerFact({ text }), text).toBe(false);
+    expect(isOwnerFact({ text: "The user menu is at the top.", site: "x.com" })).toBe(false);
   });
 });
 
@@ -260,7 +277,6 @@ function gate(overrides: Partial<ReviewGate> = {}): ReviewGate {
     lastFailureAt: null,
     reviewsToday: 0,
     busy: false,
-    pendingApproval: false,
     ...overrides,
   };
 }
@@ -272,13 +288,12 @@ describe("shouldReview", () => {
     expect(shouldReview(gate({ ownerMessagesSinceReview: 2 }))).toEqual({ run: false, reason: "too_few_messages" });
   });
 
-  it("keeps the cooldowns, the daily limit, the busy agent and a pending approval", () => {
+  it("keeps the cooldowns, the daily limit, and the busy agent", () => {
     expect(shouldReview(gate({ lastReviewAt: NOW - 29 * MINUTE }))).toEqual({ run: false, reason: "cooldown" });
     expect(shouldReview(gate({ lastReviewAt: NOW - 30 * MINUTE }))).toEqual({ run: true });
     expect(shouldReview(gate({ lastFailureAt: NOW - 5 * MINUTE }))).toEqual({ run: false, reason: "failure_cooldown" });
     expect(shouldReview(gate({ reviewsToday: 24 }))).toEqual({ run: false, reason: "daily_limit" });
     expect(shouldReview(gate({ busy: true }))).toEqual({ run: false, reason: "busy" });
-    expect(shouldReview(gate({ pendingApproval: true }))).toEqual({ run: false, reason: "pending_approval" });
     expect(shouldReview(gate({ enabled: false }))).toEqual({ run: false, reason: "off" });
     expect(shouldReview(gate({ agentEnabled: false }))).toEqual({ run: false, reason: "agent_off" });
   });
@@ -298,7 +313,6 @@ describe("shouldReview", () => {
           lastMessageAt: NOW,
           lastReviewAt: NOW,
           ownerMessagesSinceReview: 0,
-          pendingApproval: true,
         }),
       ),
     ).toEqual({ run: true });
@@ -326,7 +340,6 @@ describe("shouldReview", () => {
           lastMessageAt: NOW,
           lastReviewAt: NOW - 1_000,
           ownerMessagesSinceReview: 1,
-          pendingApproval: true,
           reviewsToday: 30,
         }),
       ),
@@ -410,9 +423,30 @@ describe("hygiene", () => {
 
   it("promotes a fact that two agents keep, unless the team already has it", () => {
     const items: KnownItem[] = [
-      { id: "a1", scope: "agent:pip", target: "memory", text: "The owner's office is in Warsaw.", locked: false },
-      { id: "b1", scope: "agent:quokka", target: "memory", text: "The owner's office is in Warsaw", locked: false },
-      { id: "b2", scope: "agent:quokka", target: "memory", text: "Quokka keeps the garden plan.", locked: false },
+      {
+        id: "a1",
+        scope: "agent:pip",
+        target: "memory",
+        text: "The owner's office is in Warsaw.",
+        locked: false,
+        ownerWritten: false,
+      },
+      {
+        id: "b1",
+        scope: "agent:quokka",
+        target: "memory",
+        text: "The owner's office is in Warsaw",
+        locked: false,
+        ownerWritten: false,
+      },
+      {
+        id: "b2",
+        scope: "agent:quokka",
+        target: "memory",
+        text: "Quokka keeps the garden plan.",
+        locked: false,
+        ownerWritten: false,
+      },
     ];
     expect(promotionCandidates(items)).toEqual([
       expect.objectContaining({ agentIds: ["pip", "quokka"], itemIds: ["a1", "b1"] }),
@@ -420,31 +454,47 @@ describe("hygiene", () => {
     expect(
       promotionCandidates([
         ...items,
-        { id: "u", scope: "universal", target: "memory", text: "The owner's office is in Warsaw.", locked: false },
+        {
+          id: "u",
+          scope: "universal",
+          target: "memory",
+          text: "The owner's office is in Warsaw.",
+          locked: false,
+          ownerWritten: false,
+        },
       ]),
     ).toEqual([]);
   });
 
   it("merges twins in one scope and keeps the longest text", () => {
     const merges = mergeCandidates([
-      { id: "a", scope: "agent:pip", target: "memory", text: "Henly drinks green tea.", locked: false },
-      { id: "b", scope: "agent:pip", target: "memory", text: "Henly drinks green tea!!", locked: false },
-      { id: "c", scope: "agent:quokka", target: "memory", text: "Henly drinks green tea.", locked: false },
+      {
+        id: "a",
+        scope: "agent:pip",
+        target: "memory",
+        text: "Henly drinks green tea.",
+        locked: false,
+        ownerWritten: false,
+      },
+      {
+        id: "b",
+        scope: "agent:pip",
+        target: "memory",
+        text: "Henly drinks green tea!!",
+        locked: false,
+        ownerWritten: false,
+      },
+      {
+        id: "c",
+        scope: "agent:quokka",
+        target: "memory",
+        text: "Henly drinks green tea.",
+        locked: false,
+        ownerWritten: false,
+      },
     ]);
     expect(merges).toHaveLength(1);
     expect(merges[0]).toMatchObject({ scope: "agent:pip", keepId: "b", retireIds: ["a"] });
-  });
-
-  it("knows when a list is full", () => {
-    const lessons: KnownItem[] = Array.from({ length: 30 }, (_, index) => ({
-      id: `l${index}`,
-      scope: "agent:pip",
-      target: "lesson",
-      text: `Lesson: rule ${index}`,
-      locked: false,
-    }));
-    expect(overCap(lessons, "agent:pip", "lesson")).toBe(true);
-    expect(overCap(lessons, "agent:pip", "memory")).toBe(false);
   });
 
   it("keeps the newest messages within the input budget and cuts the one that does not fit", () => {

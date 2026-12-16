@@ -80,7 +80,6 @@ import {
   decodeRemoteChatContentChange,
   decodeRemovableRuntimes,
   decodeSaveAgentProfileResult,
-  decodeSaveSkillSuggestionResult,
   decodeWorkspaceDirectory,
   type EventEndpoint,
   type GroupApi,
@@ -284,7 +283,6 @@ import {
 } from "./dynamic-island-decoding";
 import {
   decodeLearnFromChatResult,
-  decodeLearningChange,
   decodeLearningOverview,
   decodeLearningResult,
   decodeLearningSettings,
@@ -587,7 +585,6 @@ const agentGroup = bridgeGroup(IPC_ENDPOINTS.agent, {
   generateProfile: decodeAgentProfileDraft,
   saveProfile: decodeSaveAgentProfileResult,
   askSideQuestion: decodeSideQuestionAnswer,
-  saveSkillSuggestion: decodeSaveSkillSuggestionResult,
   createAgent: decodeAgent,
   duplicateAgent: decodeDuplicateAgentResultFromMain,
   updateAgent: decodeAgent,
@@ -863,11 +860,10 @@ const marionApi: MarionDesktopApi = {
   }),
   learning: bridgeGroup(IPC_ENDPOINTS.learning, {
     overview: decodeLearningOverview,
-    decide: decodeLearningResult,
     undo: decodeLearningResult,
     setSettings: decodeLearningSettings,
     learnFromChat: decodeLearnFromChatResult,
-    changed: decodeLearningChange,
+    changed: decodeVoid,
   }),
   marionImport: bridgeGroup(IPC_ENDPOINTS.marionImport, {
     choose: decodeMarionImportPreview,

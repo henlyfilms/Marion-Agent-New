@@ -593,6 +593,16 @@ function SingleChatActionMarker(
               />
             )}
           </Show>
+          <Show when={props.marker.kind === "skill-suggestion" && props.marker}>
+            {(marker) => (
+              <span class="chat-action-target">
+                <MarkerIcon>
+                  <Puzzle aria-hidden="true" />
+                </MarkerIcon>
+                <span class="chat-action-target-name">{marker().skillName}</span>
+              </span>
+            )}
+          </Show>
           <Show when={skillInstallCount(props.marker)}>
             {(count) => (
               <span class="chat-action-marker-label chat-action-run-group-count">
@@ -690,6 +700,9 @@ function SingleChatActionMarker(
             </Button>
           </Show>
         </MarkerContent>
+        <Show when={props.marker.kind === "skill-suggestion" && props.marker}>
+          {(marker) => <p class="chat-action-marker-reason chat-action-marker-full-text">{marker().question}</p>}
+        </Show>
         <Show when={failureReason()}>
           {(reason) => (
             <p class="chat-action-marker-reason" title={reason()}>

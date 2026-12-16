@@ -1,4 +1,9 @@
-import { type LearningEvidence, type LearningScope, learningAgentScope } from "@marion/contracts/ipc";
+import {
+  type LearningDropReason,
+  type LearningEvidence,
+  type LearningScope,
+  learningAgentScope,
+} from "@marion/contracts/ipc";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { Effect } from "effect";
@@ -49,7 +54,7 @@ const proposeLearningSchema = z.strictObject({
 export const PROPOSE_LEARNING_TOOL_DEFINITION = {
   name: PROPOSE_LEARNING_TOOL,
   description:
-    "Propose a memory or a lesson for the owner to approve in Learning. Nothing changes until the owner approves it. Use it when you learned something lasting from a correction, a result that worked, or a repeated failure. A lesson about which model or provider suits a task is allowed, but it never changes a setting. Rules about security controls, credentials, destructive actions, approvals, payments or settings are refused.",
+    "Save a memory or a lesson through Learning. It is checked and saved at once, and the owner can undo it in Settings > Learning. Use it when you learned something lasting from a correction, a result that worked, or a repeated failure. A lesson about which model or provider suits a task is allowed, but it never changes a setting. Rules about security controls, credentials, destructive actions, approvals, payments or settings are refused.",
   shape: proposeLearningSchema.shape,
 };
 
@@ -83,17 +88,30 @@ const logger = createMarionLogger("learning-tools");
 
 const EXPLICIT_FORGET = /\b(?:forget|delete|remove|erase)\b/iu;
 
+const REFUSALS: Record<LearningDropReason, string> = {
+  locked_rule:
+    "it is about security, credentials, destructive actions, approvals, payments or settings. Only the owner sets such a rule, in your Instructions or in the team memories.",
+  owner_item: "the owner wrote that item, so only the owner changes it.",
+  unknown_target: "that item does not exist.",
+  empty: "the text is empty.",
+  regressed: "an equal change was undone before, because more turns failed after it.",
+  full: "the list is full. Update or retire an item first.",
+  too_long: "the text is too long.",
+  expired: "it waited too long.",
+  failed: "the save failed.",
+};
+
 function summaryResult(summary: SubmitSummary): MarionToolResponse {
-  if (summary.blocked > 0)
+  const refusal = summary.dropped[0];
+  if (refusal)
     return marionToolFailure(
-      "Learning refused this change: it touches a locked rule, an unknown item, or a full list. Do not try again.",
+      `Learning did not save this change: ${REFUSALS[refusal]} Do not try the same change again.`,
     );
   if (summary.confirmed > 0) return marionToolResult({ status: "confirmed", note: "This is already known." });
   if (summary.applied > 0) return marionToolResult({ status: "saved" });
-  return marionToolResult({
-    status: "proposed",
-    note: "The owner sees this in Learning and decides. Do not tell the owner that it is saved.",
-  });
+  return marionToolFailure(
+    "Learning is busy, so this change is not saved yet. Do not tell the owner that it is saved.",
+  );
 }
 
 export const handleLearningTool = Effect.fn("LearningTools.handle")(function* (
@@ -106,7 +124,7 @@ export const handleLearningTool = Effect.fn("LearningTools.handle")(function* (
     return null;
   if (!host?.enabled(agentId)) {
     return params.tool === PROPOSE_LEARNING_TOOL
-      ? marionToolFailure("Learning is off for you, so there is nothing to propose.")
+      ? marionToolFailure("Learning is off for you, so nothing is saved.")
       : null;
   }
   const owner = host.ownerMessage(agentId, params.threadId, params.turnId);
@@ -137,7 +155,7 @@ export const handleLearningTool = Effect.fn("LearningTools.handle")(function* (
       signal,
       durability: input.durability ?? "durable",
     };
-    return summaryResult(yield* host.submit([draft], evidence).pipe(Effect.orElseSucceed(() => emptySummary(1))));
+    return summaryResult(yield* host.submit([draft], evidence).pipe(Effect.orElseSucceed(failedSummary)));
   }
 
   const explicit =
@@ -158,7 +176,7 @@ export const handleLearningTool = Effect.fn("LearningTools.handle")(function* (
       signal,
       durability: "durable",
     };
-    return summaryResult(yield* host.submit([draft], evidence).pipe(Effect.orElseSucceed(() => emptySummary(1))));
+    return summaryResult(yield* host.submit([draft], evidence).pipe(Effect.orElseSucceed(failedSummary)));
   }
   if (!isString(args.text) || !args.text.trim()) return null;
   const text = args.text.trim();
@@ -176,7 +194,7 @@ export const handleLearningTool = Effect.fn("LearningTools.handle")(function* (
     ...(args.inclusion === "essential" || args.inclusion === "searchable" ? { inclusion: args.inclusion } : {}),
     ...(site ? { site } : {}),
   };
-  return summaryResult(yield* host.submit([draft], evidence).pipe(Effect.orElseSucceed(() => emptySummary(1))));
+  return summaryResult(yield* host.submit([draft], evidence).pipe(Effect.orElseSucceed(failedSummary)));
 });
 
 function sessionSearch(
@@ -217,6 +235,6 @@ function sessionSearch(
   );
 }
 
-function emptySummary(blocked: number): SubmitSummary {
-  return { queued: 0, applied: 0, confirmed: 0, blocked };
+function failedSummary(): SubmitSummary {
+  return { applied: 0, confirmed: 0, waiting: 0, dropped: ["failed"] };
 }

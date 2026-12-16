@@ -57,7 +57,6 @@ import { appendDraftText, EMPTY_DRAFT } from "./composer-draft";
 import { type DraftTransferMode, transferComposerDraft } from "./composer-draft-transfer";
 import { useConversationController } from "./conversation-controller-context";
 import { agentConversationKey, composerDraftKey, promptRequestKey } from "./conversation-keys";
-import { conversationPort } from "./conversation-port";
 import { conversationRuntime } from "./conversation-runtime";
 import type {
   AgentSettingsRequest,
@@ -88,7 +87,6 @@ import {
   workspaceAgentOfPath,
 } from "./quoted-text";
 import { createRecentScreenshotsKeyHandler, screenshotsPlatform } from "./recent-screenshots-shortcut";
-import type { SkillSuggestionSaveResult } from "./SkillSuggestionChatCard";
 import { screenshotsPort } from "./screenshots-port";
 import { createActivityStore } from "./stores/activity-store";
 import { createBrowserStore } from "./stores/browser-store";
@@ -412,18 +410,6 @@ export function createConversationViewScope(props: ConversationProps) {
     askSideQuestion,
     deleteSideQuestion,
   } = sideQuestions;
-  async function saveSkillSuggestion(messageId: string, reply: string): Promise<SkillSuggestionSaveResult> {
-    const target = currentTarget();
-    const agentId = props.agent?.id;
-    if (agentId) {
-      const input = { agentId, messageId };
-      const result = await conversationPort()
-        .agent.saveSkillSuggestion(input, props.server?.id)
-        .catch(() => null);
-      if (result?.saved === true) return "saved";
-    }
-    return sendCardReplyNow(reply, target) ? "sent" : null;
-  }
   const skills = createSkillsStore({ props, settingsOpen });
   const { installedSkills, installedSkillsLoadFailed } = skills;
   const { mcpServers } = createMcpServersStore({ props });
@@ -1594,7 +1580,6 @@ export function createConversationViewScope(props: ConversationProps) {
     composerAnswersPrompt,
     sendSelectionInstruction,
     sendCardMessage,
-    sendCardReplyNow,
     sendCardFile,
     retryPendingSend,
     editPendingSend,
@@ -3242,7 +3227,6 @@ export function createConversationViewScope(props: ConversationProps) {
     sendMessageSelection,
     sendCardMessage,
     sendCardFile,
-    saveSkillSuggestion,
     quoteRequest,
     quoteSelection,
     openQuote,

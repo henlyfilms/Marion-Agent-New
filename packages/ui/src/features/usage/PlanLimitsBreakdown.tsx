@@ -1,6 +1,6 @@
 import { ProviderLogo } from "@marion/brand";
 import { createSignal, For, onCleanup, Show } from "solid-js";
-import { Button, Gauge, RefreshCw } from "../../index";
+import { Gauge } from "../../index";
 import { useText } from "../../text";
 import { formatUsageRefreshedAt } from "../account/AccountUsageDetails";
 import {
@@ -10,6 +10,7 @@ import {
   accountUsageRowLabel,
   formatUsageResetIn,
 } from "../account/account-usage-view";
+import { UsageRefreshButton } from "./UsageRefreshButton";
 import "./plan-limits-breakdown.css";
 
 const RESET_CLOCK_MS = 30_000;
@@ -54,7 +55,6 @@ function WindowMeter(props: { window: AccountUsageWindowRow; now: number }) {
         <span class="plan-limits-window-label">{props.window.group?.window ?? props.window.label}</span>
         <span class="plan-limits-window-values">
           <strong>{t("usage.planLimits.used", { percent: usedLabel() })}</strong>
-          <span class="plan-limits-window-left">{t("usage.planLimits.left", { percent: leftLabel() })}</span>
         </span>
       </div>
       <div
@@ -66,9 +66,12 @@ function WindowMeter(props: { window: AccountUsageWindowRow; now: number }) {
         aria-valuenow={Math.round(used())}
         aria-valuetext={t("usage.planLimits.used", { percent: usedLabel() })}
       >
-        <span class="plan-limits-bar-fill" style={{ width: `${used()}%` }} />
+        <span class="plan-limits-bar-fill" style={{ "--plan-limits-used": String(used() / 100) }} />
       </div>
-      <Show when={footText()}>{(label) => <span class="plan-limits-window-reset">{label()}</span>}</Show>
+      <div class="plan-limits-window-foot">
+        <span class="plan-limits-window-reset">{footText()}</span>
+        <span class="plan-limits-window-left">{t("usage.planLimits.left", { percent: leftLabel() })}</span>
+      </div>
     </div>
   );
 }
@@ -93,16 +96,12 @@ export function PlanLimitsBreakdown(props: PlanLimitsBreakdownProps) {
         </div>
         <Show when={props.onRefresh}>
           {(onRefresh) => (
-            <Button
-              variant="ghost"
-              size="sm"
-              type="button"
-              disabled={props.loading === true}
+            <UsageRefreshButton
+              labelShown
+              label={t("usage.panel.refresh")}
+              busy={props.loading === true}
               onClick={() => onRefresh()()}
-            >
-              <RefreshCw class={props.loading ? "icon-spinning" : ""} aria-hidden="true" />
-              <span>{t("usage.panel.refresh")}</span>
-            </Button>
+            />
           )}
         </Show>
       </div>
@@ -115,7 +114,7 @@ export function PlanLimitsBreakdown(props: PlanLimitsBreakdownProps) {
           </p>
         }
       >
-        <div class="plan-limits-grid">
+        <div class="plan-limits-grid" data-count={visibleRows().length}>
           <For each={visibleRows()} keyed={accountUsageRowKey}>
             {(row) => (
               <article class="plan-limits-card" data-tone={row().tone} aria-label={accountUsageRowLabel(row(), text)}>
@@ -139,7 +138,9 @@ export function PlanLimitsBreakdown(props: PlanLimitsBreakdownProps) {
                   fallback={<p class="plan-limits-card-empty">{t("usage.planLimits.unavailable")}</p>}
                 >
                   <div class="plan-limits-windows">
-                    <For each={row().windows}>{(window) => <WindowMeter window={window} now={now()} />}</For>
+                    <For each={row().windows} keyed={(window) => window.label}>
+                      {(window) => <WindowMeter window={window()} now={now()} />}
+                    </For>
                   </div>
                 </Show>
               </article>

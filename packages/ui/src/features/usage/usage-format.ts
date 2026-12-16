@@ -1,5 +1,5 @@
 import type { AnalyticsModel } from "@marion/contracts/ipc";
-import { AGENT_PROVIDERS, agentProviderName, analyticsTokens, isAgentProvider } from "@marion/contracts/ipc";
+import { agentProviderName, analyticsTokens, isAgentProvider } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import type { UsageSeriesRow } from "@marion/team-client/usage-series";
 import { currentText, type TextValue } from "../../text";
@@ -71,34 +71,6 @@ export function usageProviders(models: AnalyticsModel[]) {
     providers.set(model.provider, row);
   }
   return [...providers.values()];
-}
-
-const seriesColors: Readonly<Record<string, string>> = {
-  codex: "var(--marion-chart-series-codex)",
-  claude: "var(--marion-chart-series-claude)",
-  grok: "var(--marion-chart-series-grok)",
-};
-const extraSeriesColors = [
-  "var(--marion-chart-series-extra-1)",
-  "var(--marion-chart-series-extra-2)",
-  "var(--marion-chart-series-extra-3)",
-  "var(--marion-chart-series-extra-4)",
-] as const;
-const otherSeriesColor = "var(--marion-chart-series-other)";
-
-export function usageSeriesColor(provider: string): string {
-  return seriesColors[provider] ?? otherSeriesColor;
-}
-function providerOrder(provider: string): number {
-  const index = AGENT_PROVIDERS.findIndex((candidate) => candidate === provider);
-  return index === -1 ? AGENT_PROVIDERS.length : index;
-}
-export function usageSeriesColors(providers: Iterable<string>): (provider: string) => string {
-  const extras = [...new Set(providers)]
-    .filter((provider) => !(provider in seriesColors))
-    .sort((a, b) => providerOrder(a) - providerOrder(b) || a.localeCompare(b));
-  const colors = new Map(extras.map((provider, index) => [provider, extraSeriesColors[index] ?? otherSeriesColor]));
-  return (provider) => seriesColors[provider] ?? colors.get(provider) ?? otherSeriesColor;
 }
 
 export type UsageBucket = "day" | "week" | "month";

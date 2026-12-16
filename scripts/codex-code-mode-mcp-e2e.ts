@@ -29,6 +29,7 @@ const DEADLINE_MS = 60_000;
 const MODEL = "code-mode-model";
 const SEARCH_MODEL = "tool-search-model";
 const TOOL = "list_calendars";
+const DEFERRED_TOOLS_TAG = "<tools>";
 const RESULT = "calendar_fixture_result";
 const STRUCTURED = "calendar_fixture_structured";
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -66,7 +67,7 @@ interface ModelTool {
 }
 
 interface ModelRequest {
-  input?: Array<{ type?: string; tools?: ModelTool[] }>;
+  input?: Array<{ type?: string; role?: string; tools?: ModelTool[]; content?: Array<{ text?: string }> }>;
   tools?: ModelTool[];
 }
 
@@ -77,7 +78,8 @@ interface ModelItem {
   call_id?: string;
   name?: string;
   namespace?: string;
-  arguments?: string;
+  arguments?: string | { query: string };
+  execution?: "client";
   input?: string;
   content?: Array<{ type: string; text: string }>;
 }
@@ -97,7 +99,7 @@ interface ModelEvent {
 interface Offer {
   names: string[];
   mentionsTool: boolean;
-  search: string;
+  announced: string;
   hasResult: boolean;
   hasStructured: boolean;
   hasImage: boolean;
@@ -126,13 +128,21 @@ async function startFakeModel() {
       offers.push({
         names: tools.flatMap((tool) => (tool.name ? [tool.name] : [])).sort(),
         mentionsTool: body.includes(TOOL),
-        search: tools.find((tool) => tool.type === "tool_search")?.description ?? "",
+        announced: input
+          .filter((item) => item.role === "developer")
+          .flatMap((item) => item.content ?? [])
+          .map((part) => part.text ?? "")
+          .filter((text) => text.startsWith(DEFERRED_TOOLS_TAG))
+          .join(NL),
         hasResult: JSON.stringify(input).includes(RESULT),
         hasStructured: output.includes(STRUCTURED),
         hasImage: output.includes('"input_image"'),
       });
       const called = input.some((item) => item.type === "function_call" || item.type === "custom_tool_call");
-      const namespace = tools.find(
+      const found = input.filter((item) => item.type === "tool_search_output").flatMap((item) => item.tools ?? []);
+      const canSearch = tools.some((tool) => tool.type === "tool_search");
+      const searched = input.some((item) => item.type === "tool_search_call");
+      const namespace = [...tools, ...found].find(
         (tool) => tool.name?.startsWith("mcp__") && tool.tools?.some((t) => t.name === TOOL),
       );
       const exec = tools.some((tool) => tool.name === "functions" && tool.tools?.some((t) => t.name === "exec"));
@@ -142,7 +152,15 @@ async function startFakeModel() {
           ? { type: "function_call", id: "c", call_id: "c", name: TOOL, namespace: namespace.name, arguments: "{}" }
           : exec
             ? { type: "custom_tool_call", id: "x", call_id: "x", name: "exec", input: EXEC_CALL }
-            : { type: "message", role: "assistant", id: "m", content: [{ type: "output_text", text: "done" }] };
+            : canSearch && !searched
+              ? {
+                  type: "tool_search_call",
+                  id: "s",
+                  call_id: "s",
+                  execution: "client",
+                  arguments: { query: "calendars" },
+                }
+              : { type: "message", role: "assistant", id: "m", content: [{ type: "output_text", text: "done" }] };
       const send = (event: ModelEvent) =>
         response.write(`event: ${event.type}${NL}data: ${JSON.stringify(event)}${NL}${NL}`);
       response.writeHead(200, { "content-type": "text/event-stream" });
@@ -255,7 +273,7 @@ interface Outcome {
   directOnly: string[];
   offered: string[];
   mentionsTool: boolean;
-  search: string;
+  announced: string;
   calls: string[];
   resultReturned: boolean;
   structuredReturned: boolean;
@@ -366,7 +384,7 @@ async function run(test: Case): Promise<Outcome> {
       directOnly: current,
       offered: (offers[0]?.names ?? []).filter((name) => name.startsWith("mcp__")),
       mentionsTool: offers[0]?.mentionsTool ?? false,
-      search: offers[0]?.search ?? "",
+      announced: offers[0]?.announced ?? "",
       calls: http.calls.slice(firstCall),
       resultReturned: offers.some((offer) => offer.hasResult),
       structuredReturned: offers.some((offer) => offer.hasStructured),
@@ -418,12 +436,14 @@ try {
     },
   );
   await step(
-    "issue #4468: for a model that is not code-mode-only, Codex's tool_search names the deferred server",
+    "issue #4468: for a model that is not code-mode-only, Codex names the deferred server and tool_search finds its tool",
     { name: "tool-search", rows: [row("composio")], model: SEARCH_MODEL },
     (o) => {
       assert.deepEqual(o.offered, []);
       assert.equal(o.mentionsTool, false, "the request named the MCP tool");
-      assert.ok(o.search.includes("composio"), `tool_search description: ${o.search}`);
+      assert.ok(o.announced.includes("mcp__marion_composio"), `deferred tools: ${o.announced}`);
+      assert.deepEqual(o.calls, [TOOL]);
+      assert.equal(o.resultReturned, true, "the model did not get the MCP result");
     },
   );
   await step(

@@ -2,6 +2,7 @@ import {
   type AgentReasoningEffort,
   agentProviderName,
   type ClientAgentModelOption,
+  DEFAULT_MODEL_DEFAULTS,
   MODEL_DEFAULT_PROVIDERS,
   type ModelDefaultProvider,
   type ModelDefaults,
@@ -100,7 +101,9 @@ export function ProviderModelDefaultRows(props: {
     const listed = models()
       .filter((model) => model.provider === provider)
       .map((model) => model.id);
-    return listed.includes(current) ? listed : [current, ...listed];
+    const unlisted = new Set([DEFAULT_MODEL_DEFAULTS.providers[provider].model, current]);
+    for (const id of listed) unlisted.delete(id);
+    return [...unlisted, ...listed];
   };
   const modelName = (provider: ModelDefaultProvider, id: string): string =>
     modelLabelOrId(id, models().find((model) => model.provider === provider && model.id === id)?.name);

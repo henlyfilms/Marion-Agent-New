@@ -151,6 +151,7 @@ import { AppearanceService } from "./appearance-service";
 import { ApprovalAutomation, readApprovalAutomation } from "./approval-automation-store";
 import { AttachmentPreviews } from "./attachment-previews";
 import { AutomationServer } from "./automation-server";
+import { windowsStayInBackground } from "./background-windows";
 import { managedBitwardenCli } from "./bitwarden-cli-installer";
 import { BitwardenConnectorService } from "./bitwarden-connector-service";
 import { BitwardenConnectorStore } from "./bitwarden-connector-store";
@@ -770,7 +771,8 @@ export async function createApplicationServices({
         fallback,
       ),
   });
-  const openLink = (url: string) => runCauseEffect(externalLinks.open(url));
+  const openLink = (url: string) =>
+    windowsStayInBackground() ? shell.openExternal(url) : runCauseEffect(externalLinks.open(url));
   let criticalActionTargets: { agents: AgentService; person: LocalPerson } | null = null;
   const windowKind = aboveAppsWindowKind(false);
   const language = new LanguageService({
@@ -907,8 +909,7 @@ export async function createApplicationServices({
   const learningPreference = new LearningPreferenceStore(join(app.getPath("userData"), LEARNING_PREFERENCE_FILE));
   await runCauseEffect(learningPreference.load());
   const learningChanged = () => {
-    const change = { pendingCount: service.learningPendingCount() };
-    for (const window of BrowserWindow.getAllWindows()) sendToRenderer(window, IPC_ENDPOINTS.learning.changed, change);
+    for (const window of BrowserWindow.getAllWindows()) sendToRenderer(window, IPC_ENDPOINTS.learning.changed);
   };
   const store = new AgentStore(
     app.getPath("userData"),
@@ -1758,6 +1759,7 @@ export async function createApplicationServices({
   const linuxComputers: LinuxComputerService = new LinuxComputerService({
     settings: linuxComputerSettings,
     owner: linuxComputerOwnerId,
+    claimsUnmarkedDisks: app.isPackaged,
     cli: dockerCli,
     image: LINUX_COMPUTER_IMAGE,
     imageSource: app.isPackaged ? join(process.resourcesPath, "desktop") : resolve(__dirname, "../../desktop"),
@@ -3326,14 +3328,10 @@ export async function createApplicationServices({
     marionStats,
     learningIpc: {
       overview: () => service.learningOverview(),
-      decide: (input) => service.decideLearning(input),
       undo: (input) => service.undoLearning(input),
       setSettings: (settings) =>
         learningPreference.set(settings).pipe(
           Effect.tap(() => Effect.sync(learningChanged)),
-          Effect.tap((saved) =>
-            saved.autoSaveMemories || saved.learnEveryTurn ? service.saveWaitingMemories() : Effect.void,
-          ),
           Effect.orDie,
         ),
       learnFromChat: (agentId) => service.learnFromChat(agentId),

@@ -2,7 +2,7 @@ import type { AgentSummary, ConversationMessage, SkillConversationEvent } from "
 import { type Effect, Schema } from "effect";
 import type { SkillReviewSuggestion } from "./memory-review-prompt";
 import { chatTranscript, promptJson } from "./side-question";
-import { workSteps } from "./skill-suggestion";
+import { workSteps } from "./work-steps";
 
 const LEARNED_DESCRIPTION_CHARACTERS = 500;
 const LEARNED_INSTRUCTIONS_CHARACTERS = 12_000;

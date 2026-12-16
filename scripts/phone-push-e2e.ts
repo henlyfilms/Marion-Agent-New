@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createECDH, createPublicKey, randomBytes, verify } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -9,12 +9,16 @@ import { runInNewContext } from "node:vm";
 import type { UrgentAlert } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import { createIMessageSender } from "../src/main/phone-access/imessage-sender";
+import { PhoneAccess, phoneAccessPreferenceStore } from "../src/main/phone-access/phone-access";
 import { phoneAlertSettingsStore } from "../src/main/phone-access/phone-alert-settings";
 import { PhoneAlerts, type PushPayload } from "../src/main/phone-access/phone-alerts";
+import { PhoneServer } from "../src/main/phone-access/phone-server";
 import { PushSubscriptionStore } from "../src/main/phone-access/push-subscriptions";
 import { phoneServiceWorkerSource } from "../src/main/phone-access/service-worker-source";
+import { createTailscaleAdapter } from "../src/main/phone-access/tailscale-adapter";
 import { deriveWebPushKeys, encryptWebPushPayload } from "../src/main/phone-access/web-push";
 import { VoiceApiKeyStore } from "../src/main/voice-api-key-store";
+import { FAKE_DNS_NAME, writeFakeTailscale } from "./phone-real-page-harness";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/phone-push-e2e");
 const root = await mkdtemp(join(tmpdir(), "marion-phone-push-"));
@@ -25,6 +29,12 @@ function check(name: string, detail?: unknown): void {
   checks.push(detail === undefined ? { name } : { name, detail });
 }
 
+const cipher = {
+  canPersist: () => true,
+  encrypt: (value: string) => Buffer.from(value, "utf8"),
+  decrypt: (value: Buffer) => value.toString("utf8"),
+};
+const ICON = Buffer.from("iVBORw0KGgo=", "base64");
 const b64 = (text: string) => Buffer.from(text, "base64url");
 
 interface PhoneDevice {
@@ -109,6 +119,125 @@ const address = standIn.address();
 const port = typeof address === "object" && address ? address.port : 0;
 const origin = `http://127.0.0.1:${port}`;
 
+async function phonePathChecks(): Promise<void> {
+  const directory = join(root, "phone");
+  await mkdir(directory, { recursive: true });
+  const renderer = join(directory, "renderer");
+  await mkdir(renderer);
+  await writeFile(join(renderer, "index.html"), "<html><head></head><body></body></html>");
+  const tailscale = await writeFakeTailscale(join(directory, "tailscale"));
+  process.env.MARION_FAKE_TAILSCALE_STATE = tailscale.statePath;
+  const keyPath = join(directory, "push-keys.json");
+  const devicesPath = join(directory, "push-subscriptions.json");
+  const open = async () => {
+    const token = new VoiceApiKeyStore({ path: join(directory, "token.json"), cipher });
+    const vapidKeys = new VoiceApiKeyStore({ path: keyPath, cipher });
+    const settings = phoneAlertSettingsStore(join(directory, "alerts.json"));
+    const subscriptions = new PushSubscriptionStore(devicesPath);
+    const preference = phoneAccessPreferenceStore(join(directory, "access.json"), true);
+    const ntfyToken = new VoiceApiKeyStore({ path: join(directory, "ntfy.json"), cipher });
+    await Effect.runPromise(
+      Effect.all([
+        token.load(),
+        vapidKeys.load(),
+        settings.load(),
+        subscriptions.load(),
+        preference.load(),
+        ntfyToken.load(),
+      ]),
+    );
+    const alerts = new PhoneAlerts({
+      settings,
+      ntfyToken,
+      vapidKeys,
+      subscriptions,
+      fetch: (url, init) => fetch(url, init),
+      imessage: createIMessageSender(join(root, "fake-osascript")),
+      vapidSubject: "https://marionberry.app",
+      pushHostAllowed: (url) => url.origin === origin,
+      now: () => Date.now(),
+      subscriptionsChanged: () => undefined,
+    });
+    const server = new PhoneServer({
+      rendererDirectory: renderer,
+      sessionMatches: (value) => access.sessionMatches(value),
+      pair: (code) => access.pair(code),
+      invoke: (_channel, _payload, reply) => reply.done(null),
+      fetchResource: async () => new Response("", { status: 404 }),
+      clientsChanged: () => undefined,
+      resync: async () => [],
+      image: async (request) => (request.kind === "icon" && request.size === 192 ? ICON : null),
+    });
+    const access: PhoneAccess = new PhoneAccess({
+      preference,
+      token,
+      tailscale: createTailscaleAdapter(tailscale.cli),
+      server,
+      alerts,
+      now: () => Date.now(),
+      localPort: 0,
+      httpsPort: 10_443,
+      changed: () => undefined,
+    });
+    await Effect.runPromise(access.start());
+    return { access, alerts, server };
+  };
+
+  const first = await open();
+  const local = `http://127.0.0.1:${first.server.port}`;
+  const served = (await tailscale.read()).served;
+  assert.deepEqual(served, { "10443": local });
+  const status = await Effect.runPromise(first.access.status());
+  assert.equal(status.tailscale, "linked");
+  assert.equal(status.url, `https://${FAKE_DNS_NAME}:10443/`);
+  check("Tailscale Serve (fake) maps HTTPS port 10443 to the phone server", { served });
+
+  const worker = await fetch(`${local}/sw.js`);
+  assert.equal(worker.status, 200);
+  assert.match(worker.headers.get("content-type") ?? "", /javascript/u);
+  assert.equal(worker.headers.get("service-worker-allowed"), "/");
+  const source = await worker.text();
+  assert.ok(source.includes('addEventListener("push"') && source.includes('addEventListener("notificationclick"'));
+  const manifest = await (await fetch(`${local}/__marion/manifest.webmanifest`)).json();
+  assert.equal(manifest.display, "standalone");
+  assert.ok(manifest.icons.some((icon: { src: string }) => icon.src === "/__marion/icon-192.png"));
+  const icon = await fetch(`${local}/__marion/icon-192.png`);
+  assert.equal(icon.status, 200);
+  assert.equal(icon.headers.get("content-type"), "image/png");
+  check("The phone gets /sw.js, the manifest and the 192 px icon with no session");
+
+  const publicKey = await Effect.runPromise(first.alerts.publicKey());
+  const device = newDevice("path");
+  await Effect.runPromise(
+    first.access.pushSubscribe({
+      endpoint: `${origin}/push/live/path`,
+      keys: { p256dh: device.ecdh.getPublicKey().toString("base64url"), auth: device.auth.toString("base64url") },
+    }),
+  );
+  assert.equal(JSON.parse(await readFile(devicesPath, "utf8")).subscriptions.length, 1);
+  await Effect.runPromise(first.access.dispose());
+
+  const second = await open();
+  assert.equal(await Effect.runPromise(second.alerts.publicKey()), publicKey, "The push key stays after a restart.");
+  assert.equal(second.alerts.pushDevices, 1, "The iPhone stays after a restart.");
+  received.length = 0;
+  const test = await Effect.runPromise(second.alerts.sendTest("push"));
+  assert.deepEqual(test.deliveries, [{ channel: "push", outcome: "sent", devices: 1, detail: null }]);
+  const request = received.find((entry) => entry.path === "/push/live/path");
+  assert.ok(request, "The push service got the test alert.");
+  verifyVapid(String(request.headers.authorization), origin);
+  const payload: PushPayload = JSON.parse(await decryptPush(device, request.body));
+  assert.ok(payload.title.length > 0 && payload.body.length > 0);
+  check("Send test push after a restart: same key, stored iPhone, a valid signature and a readable alert", {
+    title: payload.title,
+  });
+
+  await Effect.runPromise(second.access.setEnabled(false));
+  assert.deepEqual((await tailscale.read()).served, {}, "Phone access off removes the Tailscale mapping.");
+  await assert.rejects(fetch(`${local}/sw.js`));
+  check("Phone access off removes the Tailscale mapping and stops the server");
+}
+
 try {
   const rfcServer = createECDH("prime256v1");
   rfcServer.setPrivateKey(b64("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"));
@@ -140,11 +269,6 @@ try {
   );
   check("RFC 8291 example: ECDH secret, CEK, nonce and a round trip match the RFC");
 
-  const cipher = {
-    canPersist: () => true,
-    encrypt: (value: string) => Buffer.from(value, "utf8"),
-    decrypt: (value: Buffer) => value.toString("utf8"),
-  };
   const ntfyToken = new VoiceApiKeyStore({ path: join(root, "ntfy-token.json"), cipher });
   const vapidKeys = new VoiceApiKeyStore({ path: join(root, "push-keys.json"), cipher });
   const settings = phoneAlertSettingsStore(join(root, "alert-settings.json"));
@@ -254,6 +378,7 @@ try {
   const ntfy = received.find((entry) => entry.path === "/marion-test");
   assert.ok(ntfy, "ntfy got the alert");
   assert.equal(ntfy.headers.authorization, "Bearer tk_secret");
+  assert.ok(!String(ntfy.headers.title).includes("%20"), "The ntfy title has no percent codes.");
   assert.ok(!ntfy.body.toString().includes("Private") && !String(ntfy.headers.title).includes("Scout"));
   assert.equal(quiet.deliveries.find((entry) => entry.channel === "imessage")?.outcome, "skipped");
   check("With details off, push and ntfy carry only the kind of alert; iMessage waits while push works");
@@ -277,6 +402,8 @@ try {
   check("Send test alert works for ntfy and iMessage, and says when no iPhone gets push", {
     push: testPush.deliveries[0]?.detail,
   });
+
+  await phonePathChecks();
 
   const opened: string[] = [];
   const posted: unknown[] = [];

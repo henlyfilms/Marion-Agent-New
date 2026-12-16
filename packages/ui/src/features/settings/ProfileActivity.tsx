@@ -12,8 +12,9 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { DigitRuns } from "../../digit-runs";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { providerSeriesColor } from "../usage/provider-series-color";
 import { UsageProviderMark } from "../usage/UsageProviderMark";
-import { usageCompact, usageCost, usageProviderName, usageSeriesColor } from "../usage/usage-format";
+import { usageCompact, usageCost, usageProviderName } from "../usage/usage-format";
 
 export type ProfileActivityPhase = "loading" | "ready" | "error" | "unsupported";
 
@@ -321,7 +322,7 @@ export function ProfileActivity(props: {
                         <span class="profile-bar-track" aria-hidden="true">
                           <span
                             class="profile-bar-fill"
-                            style={{ width: percent(model().share), background: usageSeriesColor(model().provider) }}
+                            style={{ width: percent(model().share), background: providerSeriesColor(model().provider) }}
                           />
                         </span>
                         <span class="profile-bar-value">{percent(model().share)}</span>

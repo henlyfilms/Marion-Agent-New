@@ -1,4 +1,4 @@
-import { Button, CheckCheck, ContextMenu, EyeOff, Sparkles } from "@marion/ui";
+import { CheckCheck, ContextMenu, EyeOff } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
@@ -9,34 +9,14 @@ import { useSidebarScope } from "./sidebar-scope";
 import type { SidebarChatItem } from "./sidebar-types";
 
 export function SidebarWaitingGroup() {
-  const { props, waitingChats } = useSidebarScope();
+  const { waitingChats } = useSidebarScope();
   const { t } = useText();
-  const learningCount = () => props.learning?.count ?? 0;
   return (
     <SidebarChatGroup
       chats={waitingChats()}
-      count={waitingChats().length + learningCount()}
+      count={waitingChats().length}
       title={t("sidebar.waiting.title")}
       label={t("sidebar.waiting.label", { count: waitingChats().length })}
-      extra={
-        <Show when={learningCount() > 0 ? props.learning : undefined}>
-          {(learning) => (
-            <Button
-              variant="ghost"
-              type="button"
-              class="sidebar-learning-row"
-              aria-label={t("sidebar.learning.label", { count: learning().count })}
-              onClick={() => learning().onOpen()}
-            >
-              <Sparkles class="size-4" aria-hidden="true" />
-              <span class="sidebar-learning-name">{t("sidebar.learning.title")}</span>
-              <span class="sidebar-waiting-group-count cap-centered" aria-hidden="true">
-                {learning().count}
-              </span>
-            </Button>
-          )}
-        </Show>
-      }
     />
   );
 }
@@ -85,7 +65,6 @@ function SidebarChatGroup(props: {
   label: string;
   class?: string;
   heading?: (heading: () => JSX.Element) => JSX.Element;
-  extra?: JSX.Element;
 }) {
   const heading = () => (
     <h2 class="sidebar-waiting-group-name">
@@ -98,10 +77,9 @@ function SidebarChatGroup(props: {
     </h2>
   );
   return (
-    <Show when={props.chats.length > 0 || props.count > 0}>
+    <Show when={props.chats.length > 0}>
       <section class={["sidebar-chat-group sidebar-waiting-group", props.class]} aria-label={props.label}>
         {props.heading ? props.heading(heading) : <header>{heading()}</header>}
-        {props.extra}
         <For each={props.chats}>
           {(chat) => (
             <Switch>

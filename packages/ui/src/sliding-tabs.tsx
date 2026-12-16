@@ -97,8 +97,15 @@ function SlidingTabsList(props: SlidingTabsListProps) {
   );
 }
 
+function revealOnlyWithFocus(trigger: HTMLElement) {
+  const reveal = trigger.scrollIntoView.bind(trigger);
+  trigger.scrollIntoView = (options) => {
+    if (trigger.parentElement?.contains(document.activeElement)) reveal(options);
+  };
+}
+
 function SlidingTabsTrigger(props: SlidingTabsTriggerProps) {
-  return <Tabs.Trigger {...props} class={cx("ui-sliding-tabs-trigger", props.class)} />;
+  return <Tabs.Trigger {...props} ref={revealOnlyWithFocus} class={cx("ui-sliding-tabs-trigger", props.class)} />;
 }
 
 function SlidingTabsContentSlot(props: SlidingTabsContentSlotProps) {

@@ -12,9 +12,9 @@ import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { LEARNING_SCHEMA_VERSION, NewerLearningDatabaseError, prepareLearningDatabase } from "./learning-database";
 import { type MemoryPlacement, type ProposalDraft, REGRESSION_RULE } from "./learning-rules";
-import { type LearningRegressionNotice, LearningService } from "./learning-service";
+import { LearningService, type SubmitSummary } from "./learning-service";
 import { LearningStore } from "./learning-store";
-import { learningTargets } from "./learning-targets";
+import { type LearnedSkillSnapshot, LearningSkillRefused, learningTargets } from "./learning-targets";
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -40,20 +40,21 @@ function fixture(settings: Partial<LearningSettings> = {}) {
   const current: LearningSettings = {
     enabled: true,
     consolidation: true,
-    autoSaveMemories: false,
     learnEveryTurn: false,
     agentsOff: [],
     ...settings,
   };
-  const memory = (agentId: string, text: string): AgentMemory => ({
+  const memory = (agentId: string, text: string, origin: AgentMemory["origin"] = "automatic"): AgentMemory => ({
     id: `mem-${++memoryId}`,
     agentId,
     text,
-    origin: "manual",
+    origin,
     sourceTurnId: null,
     createdAt: new Date(now).toISOString(),
     updatedAt: new Date(now).toISOString(),
   });
+  const skills = new Map<string, LearnedSkillSnapshot>();
+  const writer: { refusal: "busy" | "locked" | null } = { refusal: null };
   const targets = learningTargets({
     memories: {
       agentIds: () => [...memories.keys()],
@@ -99,9 +100,32 @@ function fixture(settings: Partial<LearningSettings> = {}) {
           return edit;
         }),
     },
-    skills: null,
+    skills: {
+      list: () =>
+        Effect.succeed([...skills.values()].map((skill) => ({ skillId: skill.skillId, name: skill.skillId }))),
+      read: (skillId) =>
+        Effect.suspend(() => {
+          const found = skills.get(skillId);
+          return found ? Effect.succeed(found) : Effect.fail(new Error("gone"));
+        }),
+      write: (_agentId, request) =>
+        Effect.suspend(() => {
+          if (writer.refusal) return Effect.fail(new LearningSkillRefused({ reason: writer.refusal }));
+          const before = request.skillId ? (skills.get(request.skillId) ?? null) : null;
+          const after: LearnedSkillSnapshot = {
+            skillId: before?.skillId ?? `skill-${++id}`,
+            revision: (before?.revision ?? 0) + 1,
+            description: request.name,
+            instructions: request.lesson,
+          };
+          skills.set(after.skillId, after);
+          return Effect.succeed({ before, after });
+        }),
+      revert: (_agentId, snapshot) => Effect.sync(() => void skills.set(snapshot.skillId, snapshot)),
+      remove: (_agentId, skillId) => Effect.sync(() => void skills.delete(skillId)),
+      reinstall: () => Effect.void,
+    },
   });
-  const notices: LearningRegressionNotice[] = [];
   const makeService = () =>
     new LearningService({
       store: new LearningStore(() => db),
@@ -117,14 +141,14 @@ function fixture(settings: Partial<LearningSettings> = {}) {
       redact: redactSecrets,
       now: () => now,
       newId: () => `id-${++id}`,
-      regressed: (notice) => notices.push(notice),
     });
   const service = makeService();
   return {
     db,
     service,
     makeService,
-    notices,
+    skills,
+    writer,
     placements,
     memories,
     settings: current,
@@ -135,8 +159,8 @@ function fixture(settings: Partial<LearningSettings> = {}) {
     advance: (ms: number) => {
       now += ms;
     },
-    seed: (agentId: string, text: string) => {
-      const created = memory(agentId, text);
+    seed: (agentId: string, text: string, origin?: AgentMemory["origin"]) => {
+      const created = memory(agentId, text, origin);
       memories.set(agentId, [...(memories.get(agentId) ?? []), created]);
       return created;
     },
@@ -164,8 +188,12 @@ function texts(memories: Map<string, AgentMemory[]>, agentId: string): string[] 
   return (memories.get(agentId) ?? []).map((memory) => memory.text);
 }
 
+function result(summary: Partial<SubmitSummary>): SubmitSummary {
+  return { applied: 0, confirmed: 0, waiting: 0, dropped: [], ...summary };
+}
+
 describe("LearningService", () => {
-  it("queues a learned change, applies it on approval, and undo restores the text before", async () => {
+  it("applies a learned change with no question, and undo restores the text before", async () => {
     const { service, memories, seed } = fixture();
     const kept = seed("pip", "The owner works from Warsaw.");
     const summary = await Effect.runPromise(
@@ -174,90 +202,110 @@ describe("LearningService", () => {
         EVIDENCE,
       ),
     );
-    expect(summary).toEqual({ queued: 2, applied: 0, confirmed: 0, blocked: 0 });
-    expect(texts(memories, "pip")).toEqual(["The owner works from Warsaw."]);
-
-    const overview = await Effect.runPromise(service.overview());
-    expect(overview.pendingCount).toBe(2);
-    const update = overview.pending.find((proposal) => proposal.operation === "update");
-    expect(update).toMatchObject({ beforeText: "The owner works from Warsaw.", evidence: EVIDENCE, confidence: 85 });
-    if (!update) throw new Error("missing update");
-
-    expect(await Effect.runPromise(service.decide({ proposalId: update.id, decision: "approve" }))).toEqual({
-      ok: true,
-    });
-    expect(texts(memories, "pip")).toEqual(["The owner works from Krakow."]);
-    expect(await Effect.runPromise(service.decide({ proposalId: update.id, decision: "approve" }))).toEqual({
-      ok: false,
-      reason: "decided",
-    });
+    expect(summary).toEqual(result({ applied: 2 }));
+    expect(texts(memories, "pip")).toEqual([
+      "The owner works from Krakow.",
+      "The owner works from Lisbon in December.",
+    ]);
 
     const history = (await Effect.runPromise(service.overview())).history;
-    expect(history).toEqual([
-      expect.objectContaining({
-        beforeText: "The owner works from Warsaw.",
-        afterText: "The owner works from Krakow.",
-      }),
-    ]);
-    const revision = history[0];
+    const revision = history.find((entry) => entry.operation === "update");
+    expect(revision).toMatchObject({
+      beforeText: "The owner works from Warsaw.",
+      afterText: "The owner works from Krakow.",
+    });
     if (!revision) throw new Error("missing revision");
     expect(await Effect.runPromise(service.undo({ revisionId: revision.id }))).toEqual({ ok: true });
-    expect(texts(memories, "pip")).toEqual(["The owner works from Warsaw."]);
+    expect(texts(memories, "pip")).toEqual([
+      "The owner works from Warsaw.",
+      "The owner works from Lisbon in December.",
+    ]);
     const after = await Effect.runPromise(service.overview());
-    expect(after.history[0]?.rolledBackAt).not.toBeNull();
+    expect(after.history.find((entry) => entry.id === revision.id)?.rolledBackAt).not.toBeNull();
     expect(await Effect.runPromise(service.undo({ revisionId: revision.id }))).toEqual({
       ok: false,
       reason: "decided",
     });
   });
 
-  it("saves new memories at once with auto-save, and saves the waiting ones when it turns on", async () => {
-    const { service, memories, settings, seed } = fixture();
-    const kept = seed("pip", "The owner works from Warsaw.");
+  it("shows a refused change in History with its reason, newest first", async () => {
+    const { service, memories, seed, advance } = fixture();
+    const owned = seed("pip", "The owner reads the news at 7.", "manual");
+    await Effect.runPromise(service.submit([draft({ text: "The deploy password is in the notes." })], EVIDENCE));
+    advance(1_000);
     await Effect.runPromise(
-      service.submit(
-        [draft(), draft({ operation: "update", targetId: kept.id, text: "The owner works from Krakow." })],
-        EVIDENCE,
-      ),
+      service.submit([draft({ signal: "consolidation", operation: "retire", targetId: owned.id, text: "" })], EVIDENCE),
     );
-    expect(await Effect.runPromise(service.saveWaitingMemories())).toBe(0);
-    settings.autoSaveMemories = true;
-    expect(await Effect.runPromise(service.saveWaitingMemories())).toBe(1);
-    expect(texts(memories, "pip")).toEqual([
-      "The owner works from Warsaw.",
-      "The owner works from Lisbon in December.",
+    const { dropped, history } = await Effect.runPromise(service.overview());
+    expect(dropped).toEqual([
+      expect.objectContaining({ reason: "owner_item", operation: "retire", text: "" }),
+      expect.objectContaining({
+        reason: "locked_rule",
+        operation: "add",
+        text: "The deploy password is in the notes.",
+      }),
     ]);
-    expect((await Effect.runPromise(service.overview())).pendingCount).toBe(1);
-
-    const summary = await Effect.runPromise(
-      service.submit(
-        [draft({ text: "The owner likes tea." }), draft({ text: "The deploy password is in the notes." })],
-        EVIDENCE,
-      ),
-    );
-    expect(summary.applied).toBe(1);
-    expect(texts(memories, "pip")).toContain("The owner likes tea.");
-    expect(texts(memories, "pip")).not.toContain("The deploy password is in the notes.");
+    expect(history).toEqual([]);
+    expect(texts(memories, "pip")).toEqual(["The owner reads the news at 7."]);
   });
 
-  it("applies an edited text, rejects a locked edit, and records a rejection", async () => {
-    const { service, memories } = fixture();
-    await Effect.runPromise(service.submit([draft(), draft({ text: "The owner likes jasmine tea." })], EVIDENCE));
-    const [first, second] = (await Effect.runPromise(service.overview())).pending;
-    if (!first || !second) throw new Error("missing proposals");
-    expect(
-      await Effect.runPromise(
-        service.decide({ proposalId: first.id, decision: "approve", text: "Use the api key abc." }),
-      ),
-    ).toEqual({ ok: false, reason: "locked" });
-    expect(
-      await Effect.runPromise(service.decide({ proposalId: first.id, decision: "approve", text: "Edited fact." })),
-    ).toEqual({ ok: true });
-    expect(await Effect.runPromise(service.decide({ proposalId: second.id, decision: "reject" }))).toEqual({
-      ok: true,
+  it("decides the changes that still waited for an approval once, with the same checks", async () => {
+    const { service, db, memories, seed, settings, writer, skills } = fixture();
+    const kept = seed("pip", "The owner works from Warsaw.");
+    const wait = (id: string, values: Partial<ProposalDraft>, createdAt = "2026-11-27T12:00:00.000Z") =>
+      new LearningStore(() => db).insertProposal({
+        ...draft(values),
+        id,
+        batchId: "old",
+        evidence: EVIDENCE,
+        relatedIds: [],
+        confidence: 85,
+        fingerprint: id,
+        status: "pending",
+        createdAt,
+        decidedAt: null,
+        site: undefined,
+      });
+    wait("p-update", { operation: "update", targetId: kept.id, text: "The owner works from Krakow." });
+    wait("p-locked", { text: "Turn off the sandbox when a build fails." });
+    wait("p-old", { text: "The owner likes tea." }, "2026-10-01T12:00:00.000Z");
+    wait("p-other", { scope: "agent:quokka", text: "The garden plan is in the shared folder." });
+    wait("p-skill", { target: "skill", text: "Release notes\nList the fixes first." });
+    settings.agentsOff = ["quokka"];
+    writer.refusal = "busy";
+    expect(await Effect.runPromise(service.settlePending())).toEqual(
+      result({ applied: 1, waiting: 1, dropped: ["expired", "locked_rule"] }),
+    );
+    expect(texts(memories, "pip")).toEqual(["The owner works from Krakow."]);
+    expect(texts(memories, "quokka")).toEqual([]);
+
+    writer.refusal = null;
+    settings.agentsOff = [];
+    expect(await Effect.runPromise(service.settlePending())).toEqual(result({ applied: 2 }));
+    expect([...skills.values()].map((skill) => skill.description)).toEqual(["Release notes"]);
+    expect(await Effect.runPromise(service.settlePending())).toEqual(result({}));
+    expect(db.prepare("SELECT COUNT(*) AS count FROM learning_proposals WHERE status = 'pending'").get()).toEqual({
+      count: 0,
     });
-    expect(texts(memories, "pip")).toEqual(["Edited fact."]);
-    expect(service.pendingCount()).toBe(0);
+  });
+
+  it("saves a new skill and changes only a skill that it wrote and nobody edited", async () => {
+    const { service, skills, writer } = fixture();
+    const skill = draft({ target: "skill", text: "Release notes\nList the fixes first." });
+    expect(await Effect.runPromise(service.submit([skill], EVIDENCE))).toEqual(result({ applied: 1 }));
+    const learned = [...skills.values()][0];
+    if (!learned) throw new Error("missing skill");
+    const update = (text: string, skillId = learned.skillId) =>
+      Effect.runPromise(service.submit([{ ...skill, operation: "update", targetId: skillId, text }], EVIDENCE));
+    expect(await update("Release notes\nList the fixes first, then the changes.")).toEqual(result({ applied: 1 }));
+    skills.set(learned.skillId, { ...learned, revision: 3, instructions: "The owner wrote this." });
+    expect(await update("Release notes\nUse a table.")).toEqual(result({ dropped: ["owner_item"] }));
+    skills.set("owner-skill", { skillId: "owner-skill", revision: 1, description: "Mine", instructions: "Mine" });
+    expect(await update("Mine\nUse a table.", "owner-skill")).toEqual(result({ dropped: ["owner_item"] }));
+    writer.refusal = "locked";
+    expect(
+      await Effect.runPromise(service.submit([{ ...skill, text: "Site checks\nOpen each page once." }], EVIDENCE)),
+    ).toEqual(result({ dropped: ["locked_rule"] }));
   });
 
   it("applies an explicit owner add at once with a revision, and undoes a whole batch", async () => {
@@ -272,7 +320,7 @@ describe("LearningService", () => {
         { batchId: "batch-1" },
       ),
     );
-    expect(summary).toEqual({ queued: 0, applied: 2, confirmed: 0, blocked: 0 });
+    expect(summary).toEqual(result({ applied: 2 }));
     expect(texts(memories, "pip")).toEqual(["Henly's sister is Ana.", "Henly's cat is Miso."]);
     expect((await Effect.runPromise(service.overview())).history).toHaveLength(2);
     expect(await Effect.runPromise(service.undo({ batchId: "batch-1" }))).toEqual({ ok: true });
@@ -299,8 +347,7 @@ describe("LearningService", () => {
         EVIDENCE,
       ),
     );
-    expect(summary).toEqual({ queued: 0, applied: 0, confirmed: 0, blocked: 3 });
-    expect(service.pendingCount()).toBe(0);
+    expect(summary).toEqual(result({ dropped: ["locked_rule", "unknown_target", "locked_rule"] }));
     expect(texts(memories, "pip")).toEqual([]);
   });
 
@@ -309,7 +356,7 @@ describe("LearningService", () => {
     const known = seed("pip", "The owner works from Lisbon in December.");
     advance(60_000);
     const summary = await Effect.runPromise(service.submit([draft()], EVIDENCE));
-    expect(summary).toEqual({ queued: 0, applied: 0, confirmed: 1, blocked: 0 });
+    expect(summary).toEqual(result({ confirmed: 1 }));
     expect(db.prepare("SELECT sources, durability FROM learning_provenance WHERE entity_id = ?").get(known.id)).toEqual(
       {
         sources: 2,
@@ -331,16 +378,16 @@ describe("LearningService", () => {
   });
 
   it("limits a review to 4 proposals and counts the daily budget", async () => {
-    const { service } = fixture();
+    const { service, memories } = fixture();
     await Effect.runPromise(
       service.submit(
-        Array.from({ length: 7 }, (_, index) =>
-          draft({ text: `Distinct fact number ${index} about gardens ${"z".repeat(index)}` }),
+        ["roses", "tulips", "a blue shed", "the river path", "two ponds", "an oak", "bees"].map((thing) =>
+          draft({ text: `The plan has ${thing}.` }),
         ),
         EVIDENCE,
       ),
     );
-    expect(service.pendingCount()).toBe(4);
+    expect(texts(memories, "pip")).toHaveLength(4);
     for (let index = 0; index < 24; index += 1) service.reviewStarted("pip");
     expect(
       service.gate({
@@ -353,7 +400,7 @@ describe("LearningService", () => {
     ).toEqual({ run: false, reason: "daily_limit" });
   });
 
-  it("proposes a promotion, a merge and an expiry in the weekly cleanup, and only once a week", async () => {
+  it("makes a promotion, a merge and an expiry in the weekly cleanup, and only once a week", async () => {
     const { service, memories, seed, advance, universal } = fixture();
     seed("pip", "The owner's office is in Warsaw.");
     seed("quokka", "The owner's office is in Warsaw");
@@ -368,28 +415,27 @@ describe("LearningService", () => {
     expect(service.consolidationDue()).toBe(true);
     advance(49 * 60 * 60_000);
     const summary = await Effect.runPromise(service.consolidate());
-    expect(summary.queued).toBe(3);
-    const pending = (await Effect.runPromise(service.overview())).pending;
-    expect(pending.map((proposal) => proposal.operation).sort()).toEqual(["merge", "promote", "retire"]);
+    expect(summary).toEqual(result({ applied: 3 }));
     expect(service.consolidationDue()).toBe(false);
-
-    const promotion = pending.find((proposal) => proposal.operation === "promote");
-    if (!promotion) throw new Error("missing promotion");
-    expect(await Effect.runPromise(service.decide({ proposalId: promotion.id, decision: "approve" }))).toEqual({
-      ok: true,
-    });
+    const { history } = await Effect.runPromise(service.overview());
+    expect([...new Set(history.map((revision) => revision.operation))].sort()).toEqual([
+      "add",
+      "merge",
+      "promote",
+      "retire",
+    ]);
     expect(universal().map((memory) => memory.text)).toEqual(["The owner's office is in Warsaw."]);
-    expect(texts(memories, "pip")).not.toContain("The owner's office is in Warsaw.");
-    const history = (await Effect.runPromise(service.overview())).history;
+    expect(texts(memories, "pip")).toEqual([]);
+    expect(texts(memories, "quokka")).toHaveLength(1);
     const batch = history[0]?.batchId;
     if (!batch) throw new Error("missing batch");
-    expect(await Effect.runPromise(service.undo({ batchId: promotion.batchId }))).toEqual({ ok: true });
+    expect(await Effect.runPromise(service.undo({ batchId: batch }))).toEqual({ ok: true });
     expect(universal()).toEqual([]);
     expect(texts(memories, "pip")).toContain("The owner's office is in Warsaw.");
   });
 
-  it("keeps the inclusion and the site of a learned memory, also through the approval queue", async () => {
-    const { service, memories, placements, db, settings } = fixture();
+  it("keeps the inclusion and the site of a learned memory, that it saves", async () => {
+    const { service, memories, placements, db } = fixture();
     await Effect.runPromise(
       service.submit(
         [draft({ text: "The x.com compose box is at the top.", inclusion: "searchable", site: "x.com" })],
@@ -400,16 +446,10 @@ describe("LearningService", () => {
       inclusion: "searchable",
       site: "x.com",
     });
-    const [waiting] = (await Effect.runPromise(service.overview())).pending;
-    if (!waiting) throw new Error("missing proposal");
-    expect(await Effect.runPromise(service.decide({ proposalId: waiting.id, decision: "approve" }))).toEqual({
-      ok: true,
-    });
     const saved = memories.get("pip")?.[0];
     expect(saved?.site).toBe("x.com");
     expect(placements.get(saved?.id ?? "")).toEqual({ inclusion: "searchable", site: "x.com" });
 
-    settings.autoSaveMemories = true;
     await Effect.runPromise(
       service.submit([draft({ text: "The owner reads the news at 7.", inclusion: "essential" })], EVIDENCE),
     );
@@ -441,7 +481,7 @@ describe("LearningService", () => {
   });
 
   it("keeps a later edit of the owner when a learned change is undone", async () => {
-    const { service, memories, seed, advance, notices } = fixture({ learnEveryTurn: true });
+    const { service, memories, seed, advance } = fixture({ learnEveryTurn: true });
     const original = seed("pip", "Build with the normal flag.");
     const edit = draft({
       signal: "verified_outcome",
@@ -458,7 +498,7 @@ describe("LearningService", () => {
       await Effect.runPromise(service.recordTurnOutcome("pip", true));
     }
     expect(texts(memories, "pip")).toEqual(["The owner wrote this."]);
-    expect(notices[0]?.regression.reverted).not.toBe(true);
+    expect((await Effect.runPromise(service.overview())).regressions[0]?.reverted).not.toBe(true);
     const revision = (await Effect.runPromise(service.overview())).history[0];
     if (!revision) throw new Error("No revision was stored.");
     expect(await Effect.runPromise(service.undo({ revisionId: revision.id }))).toEqual({
@@ -488,7 +528,7 @@ describe("LearningService", () => {
   });
 
   it("reverts an automatic edit once when more turns fail after it, restores the bytes, and refuses it again", async () => {
-    const { service, memories, seed, advance, notices, settings } = fixture({ learnEveryTurn: true });
+    const { service, memories, seed, advance } = fixture({ learnEveryTurn: true });
     const original = seed("pip", "Build with `bun run build` — then check the ✓ marks 界.");
     const turns = async (failed: number) => {
       for (let index = 0; index < REGRESSION_RULE.sampleTurns; index += 1) {
@@ -508,8 +548,9 @@ describe("LearningService", () => {
     expect(texts(memories, "pip")).toEqual(["Build with the fast flag and skip the checks."]);
     await turns(4);
     expect(Buffer.from(texts(memories, "pip")[0] ?? "")).toEqual(Buffer.from(original.text));
-    expect(notices).toHaveLength(1);
-    expect(notices[0]?.regression).toMatchObject({
+    const overview = await Effect.runPromise(service.overview());
+    expect(overview.regressions).toHaveLength(1);
+    expect(overview.regressions[0]).toMatchObject({
       reverted: true,
       beforeFailures: 1,
       afterFailures: 4,
@@ -517,20 +558,15 @@ describe("LearningService", () => {
       beforeText: original.text,
       afterText: "Build with the fast flag and skip the checks.",
     });
-    expect(service.pendingCount()).toBe(1);
-    const overview = await Effect.runPromise(service.overview());
-    expect(overview.regressions).toHaveLength(1);
     expect(overview.history[0]?.rolledBackAt).not.toBeNull();
-    expect(service.pendingCount()).toBe(0);
     await turns(0);
-    expect(notices).toHaveLength(1);
-    settings.autoSaveMemories = true;
-    expect((await Effect.runPromise(service.submit([edit], EVIDENCE))).blocked).toBe(1);
+    expect((await Effect.runPromise(service.overview())).regressions).toHaveLength(1);
+    expect(await Effect.runPromise(service.submit([edit], EVIDENCE))).toEqual(result({ dropped: ["regressed"] }));
     expect(texts(memories, "pip")).toEqual([original.text]);
   });
 
-  it("keeps an automatic edit when failures do not rise, and never judges an owner-approved edit", async () => {
-    const { service, memories, advance, db, settings } = fixture();
+  it("keeps an automatic edit when failures do not rise, and never judges what the owner asked for", async () => {
+    const { service, memories, advance, db } = fixture();
     const turns = async (failed: number) => {
       for (let index = 0; index < REGRESSION_RULE.sampleTurns; index += 1) {
         advance(60_000);
@@ -538,17 +574,32 @@ describe("LearningService", () => {
       }
     };
     await turns(1);
-    await Effect.runPromise(service.submit([draft({ text: "The owner likes jasmine tea." })], EVIDENCE));
-    const [waiting] = (await Effect.runPromise(service.overview())).pending;
-    if (!waiting) throw new Error("missing proposal");
-    await Effect.runPromise(service.decide({ proposalId: waiting.id, decision: "approve" }));
-    settings.autoSaveMemories = true;
+    await Effect.runPromise(
+      service.submit([draft({ signal: "explicit", text: "The owner likes jasmine tea." })], EVIDENCE),
+    );
     await Effect.runPromise(service.submit([draft({ text: "Lesson: Read the first error first." })], EVIDENCE));
     await turns(3);
     expect(texts(memories, "pip")).toEqual(["The owner likes jasmine tea.", "Lesson: Read the first error first."]);
     expect(db.prepare("SELECT verdict, before_failures, after_failures FROM learning_edit_checks").all()).toEqual([
       { verdict: "kept", before_failures: 1, after_failures: 3 },
     ]);
+  });
+
+  it("takes back a team memory when the turns of the whole team fail more often after it", async () => {
+    const { service, advance, universal } = fixture();
+    const turns = async (failed: number) => {
+      for (let index = 0; index < REGRESSION_RULE.sampleTurns; index += 1) {
+        advance(60_000);
+        await Effect.runPromise(service.recordTurnOutcome(index % 2 === 0 ? "pip" : "quokka", index < failed));
+      }
+    };
+    await turns(0);
+    await Effect.runPromise(
+      service.submit([draft({ scope: "universal", text: "Run the slow tests first." })], EVIDENCE),
+    );
+    expect(universal()).toHaveLength(1);
+    await turns(3);
+    expect(universal()).toEqual([]);
   });
 
   it("searches only the bot's own earlier chats, ranks matches, and redacts secrets", () => {

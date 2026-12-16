@@ -1,5 +1,6 @@
 import type { AppTranslate } from "@marion/i18n";
 import { Menu, type NativeImage, Tray } from "electron";
+import { windowsStayInBackground } from "./background-windows";
 
 export interface BackgroundTray {
   sync: (keepRunningInBackground: boolean) => void;
@@ -39,7 +40,7 @@ export function createBackgroundTray(options: {
   }
 
   function update(): void {
-    if (!keepRunningInBackground && !hiddenWhileWorking) {
+    if (windowsStayInBackground() || (!keepRunningInBackground && !hiddenWhileWorking)) {
       destroy();
       return;
     }

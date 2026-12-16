@@ -1265,6 +1265,10 @@ button.chat-action-target:active,
   -webkit-line-clamp: 3;
 }
 
+.chat-action-marker-full-text {
+  display: block;
+}
+
 .chat-action-message-text {
   align-self: stretch;
   margin-block: var(--marion-space-2);

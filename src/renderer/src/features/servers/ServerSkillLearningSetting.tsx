@@ -65,7 +65,6 @@ export function ServerSkillLearningSetting(
     if (mode === null) return "";
     if (!isSkillLearningMode(mode)) return mode;
     if (mode === "automatic") return t("server.settings.skillLearningAutomatic");
-    if (mode === "ask") return t("server.settings.skillLearningAsk");
     return t("server.settings.skillLearningOff");
   }
 

@@ -13,6 +13,12 @@ import type { MissionTurnKind } from "./mission-store";
 const MISSION_TURNS_WITHOUT_PROGRESS_LIMIT = 3;
 const MISSION_BACKOFF_MS = [0, 2 * 60_000, 10 * 60_000] as const;
 
+const MISSION_SEND_RETRY_MS = [15_000, 45_000, 120_000] as const;
+
+export function missionSendRetryMs(earlierRetries: number): number | null {
+  return MISSION_SEND_RETRY_MS[earlierRetries] ?? null;
+}
+
 export type MissionStep =
   | { kind: "end"; state: MissionEndedState }
   | { kind: "turn"; turn: MissionTurnKind; delayMs: number; ending?: MissionEnding }

@@ -3,10 +3,13 @@ import { join } from "node:path";
 import { createMarionLogger } from "@marion/logging";
 import { Effect } from "effect";
 import { app, BrowserWindow, crashReporter } from "electron";
+import { keepInBackground } from "../src/main/background-windows";
 import { startMainLog } from "../src/main/provider-log";
 import { ResourceMonitor } from "../src/main/resource-monitor";
 import { StatementTimings } from "../src/main/resource-summary";
 import { TraceFile } from "../src/main/trace-file";
+
+keepInBackground();
 
 function argument(name: string): string {
   const value = process.argv.find((item) => item.startsWith(`--${name}=`));

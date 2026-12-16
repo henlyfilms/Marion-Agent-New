@@ -1,14 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { bindingUsageWindow } from "@marion/contracts/agent-providers";
 import { Effect, Option, Schema } from "effect";
 import { kimiCodeHomeDirectory, kimiHomeDirectory } from "./process-confinement";
-import {
-  type AccountRateLimitsReadResult,
-  type AccountRateLimitWindowResult,
-  bindingWindow,
-  getArray,
-  getRecord,
-} from "./protocol";
+import { type AccountRateLimitsReadResult, type AccountRateLimitWindowResult, getArray, getRecord } from "./protocol";
 
 const KIMI_CODE_BASE_URL = "https://api.kimi.com/coding/v1";
 const KIMI_USAGE_TIMEOUT_MS = 10_000;
@@ -209,7 +204,7 @@ function kimiRateLimits(value: unknown): AccountRateLimitsReadResult {
     detailWindow(getRecord(value, "usage"), WEEKLY_WINDOW_MINS) ??
     ratioWindow(getRecord(usages, "limit_7d"), WEEKLY_WINDOW_MINS);
   const monthly = ratioWindow(getRecord(usages, "limit_month_total"), MONTHLY_WINDOW_MINS);
-  const secondary = weekly && monthly ? bindingWindow(weekly, monthly) : (weekly ?? monthly);
+  const secondary = weekly && monthly ? bindingUsageWindow(weekly, monthly) : (weekly ?? monthly);
   if (!primary && !secondary) return NO_USAGE;
   const tertiary = weekly && monthly ? (secondary === weekly ? monthly : weekly) : undefined;
   return {

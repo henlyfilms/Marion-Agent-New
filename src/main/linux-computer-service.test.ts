@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Result } from "effect";
@@ -35,13 +35,13 @@ const encoded = (text: string) => ({
   timedOut: false,
 });
 
-function volumeCli(foreign: readonly string[] = []): DockerCli {
+function volumeCli(foreign: readonly string[] = [], foreignOwner = OTHER_OWNER): DockerCli {
   return {
     run: (args) =>
       Effect.sync(() => {
         if (args[0] === "volume" && args[1] === "ls") {
           const own = [...runtime.volumes].map((agentId) => `${computerName(agentId)}\t${agentId}\t${OWNER}`);
-          const other = foreign.map((agentId) => `${computerName(agentId)}\t${agentId}\t${OTHER_OWNER}`);
+          const other = foreign.map((agentId) => `${computerName(agentId)}\t${agentId}\t${foreignOwner}`);
           return encoded([...own, ...other].join("\n"));
         }
         if (args[0] === "volume" && args[1] === "inspect")
@@ -56,12 +56,13 @@ function volumeCli(foreign: readonly string[] = []): DockerCli {
   };
 }
 
-async function service(cli: DockerCli = noCli) {
+async function service(cli: DockerCli = noCli, claimsUnmarkedDisks = true) {
   const settings = linuxComputersStore(join(folder, "computers.json"));
   await Effect.runPromise(settings.load());
   return new LinuxComputerService({
     settings,
     owner: OWNER,
+    claimsUnmarkedDisks,
     runtime,
     cli,
     image: "marion-agent-desktop:1",
@@ -175,12 +176,45 @@ describe("LinuxComputerService", () => {
     expect((await service(volumeCli())).settings(AGENT)).toEqual({ enabled: false, alwaysOn: false });
   });
 
+  it("offers a disk without an owner mark only in the installed app", async () => {
+    const development = await service(volumeCli(["agent-unmarked"], ""), false);
+    expect((await Effect.runPromise(development.overview())).leftovers).toEqual([]);
+    expect(await failed(development.removeLeftover("agent-unmarked"))).toBe(true);
+    expect(runtime.calls.filter((entry) => entry.operation === "remove")).toEqual([]);
+
+    const installed = await service(volumeCli(["agent-unmarked"], ""), true);
+    expect((await Effect.runPromise(installed.overview())).leftovers.map((disk) => disk.agentId)).toEqual([
+      "agent-unmarked",
+    ]);
+  });
+
   it("never calls the disk of an agent of another Marion Agent copy deleted", async () => {
     const computers = await service(volumeCli(["agent-of-live-copy"]));
     const overview = await Effect.runPromise(computers.overview());
     expect(overview.leftovers).toEqual([]);
     expect(await failed(computers.removeLeftover("agent-of-live-copy"))).toBe(true);
     expect(runtime.calls.filter((entry) => entry.operation === "remove")).toEqual([]);
+  });
+
+  it("builds the image with a Docker CLI that has no BuildKit component", async () => {
+    await writeFile(join(folder, "Dockerfile"), "FROM scratch\n");
+    const classicOptions = ["--pull", "--no-cache", "--tag"];
+    const builds: (readonly string[])[] = [];
+    const computers = await service({
+      run: (args) =>
+        Effect.sync(() => {
+          if (args[0] !== "build") return encoded("");
+          builds.push(args);
+          const unknown = args.find((arg) => arg.startsWith("--") && !classicOptions.includes(arg));
+          return unknown ? { ...encoded(""), exitCode: 125, stderr: `unknown flag: ${unknown}` } : encoded("");
+        }),
+    });
+    await Effect.runPromise(computers.buildImage());
+    await expect.poll(async () => (await Effect.runPromise(computers.overview())).image).not.toBe("building");
+    const overview = await Effect.runPromise(computers.overview());
+    expect(overview.error).toBeNull();
+    expect(overview.image).toBe("ready");
+    expect(builds).toEqual([["build", "--pull", "--tag", "marion-agent-desktop:1", folder]]);
   });
 
   it("stops every running computer on quit", async () => {

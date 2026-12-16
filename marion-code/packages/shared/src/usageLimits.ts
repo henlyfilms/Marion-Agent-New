@@ -407,7 +407,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         environments: [{ environmentId, label }],
         sourceLabel: null,
         redeem: { environmentId, input: { instanceId: provider.instanceId } },
-        limits: provider.usageLimits,
+        limits: shownUsageLimits(provider.driver, provider.usageLimits),
       });
     }
   }
@@ -442,7 +442,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
                 },
               }
             : null,
-          limits: account.usageLimits,
+          limits: shownUsageLimits(account.driver, account.usageLimits),
         });
       }
     }
@@ -575,11 +575,21 @@ export function sortUsageWindows<
   return [...windows].sort((left, right) => compareUsageWindows(driver, left, right));
 }
 
-function withOrderedWindows(
+export function shownUsageLimits(
   driver: ServerProvider["driver"],
   limits: ServerProviderUsageLimits,
 ): ServerProviderUsageLimits {
-  const windows = sortUsageWindows(driver, limits.windows);
+  if (driver !== "antigravity") return limits;
+  const sorted = sortUsageWindows(driver, limits.windows);
+  const gemini = sorted.filter((window) => antigravityWindowGroup(window).rank === 0);
+  const windows = gemini.length
+    ? gemini.map((window) => {
+        const [group, ...name] = window.label.split(" · ");
+        return name.length && group?.toLowerCase().startsWith("gemini")
+          ? { ...window, label: name.join(" · ") }
+          : window;
+      })
+    : sorted;
   return windows === limits.windows ? limits : { ...limits, windows };
 }
 
@@ -1069,7 +1079,7 @@ export function collectProviderUsageLimits(
     const shownCredits = showHubCredits
       ? hubCredits.account.usageLimits.resetCredits
       : credits?.limits.resetCredits;
-    const orderedLimits = withOrderedWindows(provider.driver, limits);
+    const orderedLimits = shownUsageLimits(provider.driver, limits);
     accounts.push({
       id: provider.instanceId,
       driver: provider.driver,
@@ -1111,7 +1121,7 @@ export function collectProviderUsageLimits(
           : {}),
         ...(account.plan ? { plan: account.plan } : {}),
         ...(account.email ? { email: account.email } : {}),
-        limits: withOrderedWindows(account.driver, account.usageLimits),
+        limits: shownUsageLimits(account.driver, account.usageLimits),
       });
     }
     if (source.error && (matching.length > 0 || source.accounts.length === 0)) {

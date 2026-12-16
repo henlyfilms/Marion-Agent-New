@@ -89,7 +89,6 @@ async function connect(record: DevInstanceRecord) {
 async function showPage(page: Page): Promise<CDPSession> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await cdp.send("Page.bringToFront");
   return cdp;
 }
 

@@ -76,7 +76,6 @@ const agent = await page.evaluate(async (id) => {
 }, agentId);
 
 try {
-  await page.bringToFront();
   const whatsNew = page.getByRole("dialog", { name: english("update.whatsNew.title") });
   if (await whatsNew.isVisible()) {
     await whatsNew.getByRole("button", { name: english("update.whatsNew.done") }).click();
@@ -95,7 +94,7 @@ try {
     });
     if ((await chooser.getAttribute("aria-label")) !== chosen) {
       await chooser.click();
-      await page.getByRole("menuitemradio", { name: agent.name, exact: true }).click();
+      await page.getByRole("option", { name: agent.name, exact: true }).click();
       await button(chosen).waitFor({ timeout: UI_WAIT_MS });
     }
     await tasksPage.locator(".tasks-page-composer").getByRole("textbox").first().click();

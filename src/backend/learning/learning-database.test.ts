@@ -98,7 +98,7 @@ describe("learning database upgrade", () => {
     expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: LEARNING_SCHEMA_VERSION });
     const proposals = db.prepare("SELECT * FROM learning_proposals ORDER BY proposal_id").all();
     expect(proposals).toEqual(
-      before.proposals.map((row) => ({ ...row, inclusion: null, site: null, applied_by: null })),
+      before.proposals.map((row) => ({ ...row, inclusion: null, site: null, applied_by: null, refusal: null })),
     );
     expect(db.prepare("SELECT * FROM learning_revisions").all()).toEqual(before.revisions);
     expect(db.prepare("SELECT * FROM learning_provenance").all()).toEqual(before.provenance);
@@ -107,7 +107,8 @@ describe("learning database upgrade", () => {
     expect(store.proposal("p1")).toMatchObject({ text: "Fact 界 ✓", status: "applied" });
     expect(store.proposal("p1")?.inclusion).toBeUndefined();
     expect(store.uncheckedAutoEdits("agent:pip")).toEqual([]);
-    expect(store.pendingCount()).toBe(1);
+    expect(store.pending()).toHaveLength(1);
+    expect(store.dropped(10)).toEqual([]);
     store.recordTurnOutcome("pip", 1, true);
     expect(store.outcomesBefore("pip", 2, 0, 8)).toEqual([true]);
     expect(() => db.prepare("UPDATE learning_proposals SET inclusion = 'always'").run()).toThrow();

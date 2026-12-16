@@ -2,17 +2,12 @@ import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { bindingUsageWindow } from "@marion/contracts/agent-providers";
 import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect, Option, Schema } from "effect";
 import { OPENCODE_GO_PROVIDER } from "./opencode-config";
 import { openCodeDataDirectory } from "./process-confinement";
-import {
-  type AccountRateLimitsReadResult,
-  type AccountRateLimitWindowResult,
-  bindingWindow,
-  getRecord,
-  getString,
-} from "./protocol";
+import { type AccountRateLimitsReadResult, type AccountRateLimitWindowResult, getRecord, getString } from "./protocol";
 
 const OPENCODE_GO_USAGE_URL = "https://opencode.ai/zen/go/v1/usage";
 
@@ -257,7 +252,7 @@ function openCodeGoRateLimits(value: unknown): AccountRateLimitsReadResult {
   const rolling = usageWindow(getRecord(usage, "rolling"), ROLLING_WINDOW_MINS);
   const weekly = usageWindow(getRecord(usage, "weekly"), WEEKLY_WINDOW_MINS);
   const monthly = usageWindow(getRecord(usage, "monthly"), MONTHLY_WINDOW_MINS);
-  const secondary = weekly && monthly ? bindingWindow(weekly, monthly) : (weekly ?? monthly);
+  const secondary = weekly && monthly ? bindingUsageWindow(weekly, monthly) : (weekly ?? monthly);
   if (!rolling && !secondary) return NO_USAGE;
   const tertiary = weekly && monthly ? (secondary === weekly ? monthly : weekly) : undefined;
   return {

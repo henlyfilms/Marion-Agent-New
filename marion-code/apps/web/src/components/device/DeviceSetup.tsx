@@ -6,6 +6,7 @@ import { useAtomMount } from "@effect/atom-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useState } from "react";
 
+import { SteadyLabel } from "../ui/steady-label";
 import { Button } from "~/components/ui/button";
 import { DialogClose } from "~/components/ui/dialog";
 import { WizardHeader, WizardPanel, WizardSteps, WizardFooter } from "~/components/ui/wizard";
@@ -377,7 +378,7 @@ function DevicePlatformSetup(props: {
       </p>
       <Button size="compact" variant="outline" disabled={props.disabled} onClick={props.onCheck}>
         {props.checking ? <Spinner size="xs" /> : null}
-        {props.checking ? gt`Checking…` : gt`Check again`}
+        <SteadyLabel busy={props.checking} idleLabel={gt`Check again`} busyLabel={gt`Checking…`} />
       </Button>
     </div>
   );

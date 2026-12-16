@@ -23,9 +23,12 @@ import { CONSENT_WORLD } from "../src/backend/browser-consent";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type DynamicToolResult, getString } from "../src/backend/protocol";
+import { keepInBackground, windowsStayInBackground } from "../src/main/background-windows";
 import { runSecretHandoffScenario } from "./browser-secret-smoke";
 import { waitForPresentedFrame } from "./browser-smoke-frames";
 import { parseBrowserToolText } from "./browser-snapshot-text";
+
+keepInBackground();
 
 let cachedPageVersion = 1;
 let slowDocumentVersion = 0;
@@ -557,9 +560,7 @@ async function main(): Promise<void> {
     process.stdout.write("BrowserHost: Electron ready.\n");
     const window = new BrowserWindow({ show: false, opacity: 0 });
     window.show();
-    app.focus({ steal: true });
-    window.focus();
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await focusWindow(window);
     const downloadsRoot = join(temporaryRoot, "downloads");
     const statePath = join(temporaryRoot, "browser-tabs.json");
     const browser = new BrowserHost(window, downloadsRoot, statePath, {
@@ -647,6 +648,7 @@ async function main(): Promise<void> {
       } else if (controlPhases.length > 0) controlPhases.push("ended");
     });
 
+    await focusWindow(window);
     const openingTab = runCauseEffect(browser.open(origin, "smoke-thread", "smoke-bot", true));
     window.webContents.focus();
     const tab = await openingTab;
@@ -3327,7 +3329,8 @@ async function runDoubleClickScenario(browser: BrowserHost, origin: string): Pro
       "document.getElementById('double-click-item').dataset.activated === 'true'",
       true,
     );
-    if (!doubleClicked.success || !activated) throw new Error("V2 double-click did not select before activation.");
+    if (!doubleClicked.success) throw new Error(`V2 double-click failed: ${toolError(doubleClicked)}`);
+    if (!activated) throw new Error("V2 double-click did not select before activation.");
     await doubleContents.executeJavaScript("document.getElementById('double-click-item').remove()", true);
   } finally {
     await runCauseEffect(browser.close(doubleTab.id));
@@ -4727,6 +4730,16 @@ async function expectDownloadedFile(download: FinishedDownload, expectedPath: st
   if ((await readFile(expectedPath, "utf8")) !== "local download") {
     throw new Error(`The ${step} browser download saved the wrong content.`);
   }
+}
+
+async function focusWindow(window: BrowserWindow): Promise<void> {
+  if (process.platform === "darwin" && !windowsStayInBackground()) {
+    app.focus({ steal: true });
+    window.focus();
+    await waitFor(async () => window.isFocused(), "the test window to get focus");
+    return;
+  }
+  window.focus();
 }
 
 async function waitFor(check: () => Promise<boolean>, waitedFor: string): Promise<void> {

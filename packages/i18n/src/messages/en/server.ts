@@ -173,7 +173,6 @@ export const messages = defineMessages("server", {
   "server.settings.skillLearningDescription":
     "How agents keep the skills that they learn. Memories are in Your settings › Learning.",
   "server.settings.skillLearningAutomatic": "Automatic",
-  "server.settings.skillLearningAsk": "Ask first",
   "server.settings.skillLearningOff": "Off",
   "server.settings.skillLearningLoadFailed": "Could not load the skill learning setting.",
   "server.settings.browsingMemory": "Learn from my browsing",

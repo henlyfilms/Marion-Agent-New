@@ -77,6 +77,7 @@ import {
 import { ScrollArea } from "../ui/scroll-area";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { AppRouteModal, AppRouteModalClose } from "../AppRouteModal";
+import { MarionAgentReturnCompact } from "../sidebar/MarionAgentReturn";
 import { Skeleton } from "../ui/skeleton";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -620,6 +621,7 @@ export function UsagePage() {
           }}
         />
       ) : null}
+      <MarionAgentReturnCompact className="absolute bottom-2 left-1 z-10" />
     </AppRouteModal>
   );
 }

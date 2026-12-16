@@ -231,3 +231,23 @@ describe("resolveMarionAgentHostOrigin", () => {
     expect(isAllowedMarionAgentHostOrigin("http://[::1]:5173")).toBe(true);
   });
 });
+
+describe("the space for the window buttons", () => {
+  const parse = (controls: unknown) =>
+    parseMarionAgentHostMessage({ type: "marion-code:set-window-controls", controls });
+
+  it("accepts sane distances", () => {
+    expect(parse({ left: 76, right: 0, height: 36 })).toEqual({
+      type: "marion-code:set-window-controls",
+      controls: { left: 76, right: 0, height: 36 },
+    });
+  });
+
+  it("refuses everything else", () => {
+    expect(parse(undefined)).toBeNull();
+    expect(parse({ left: -1, right: 0, height: 36 })).toBeNull();
+    expect(parse({ left: 5000, right: 0, height: 36 })).toBeNull();
+    expect(parse({ left: Number.NaN, right: 0, height: 36 })).toBeNull();
+    expect(parse({ left: "76px", right: 0, height: 36 })).toBeNull();
+  });
+});
