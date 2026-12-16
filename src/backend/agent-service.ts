@@ -167,7 +167,6 @@ import {
   customProviderHarnessOf,
   DEFAULT_BUSY_MESSAGE_MODE,
   DEFAULT_PROVIDER_ACCOUNT_ID,
-  type DecideLearningInput,
   effortWithin,
   GITHUB_CONNECTOR_MCP_SERVER_NAME,
   isContextResetMarker,
@@ -430,6 +429,7 @@ import { reportOriginalFailure } from "./effect-boundary";
 import type { HostMemory } from "./host-memory";
 import type { SignInRegion } from "./kimi-region";
 import { instructionSplits } from "./learning/instruction-splits";
+import { LearnedFiles } from "./learning/learned-files";
 import { LEARNING_DATABASE_FILE, openLearningDatabase } from "./learning/learning-database";
 import { LearningService, type LearningSettingsSource } from "./learning/learning-service";
 import { LearningStore } from "./learning/learning-store";
@@ -686,6 +686,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #instructionChanges = new InstructionsChanges();
   readonly #memoryReview: MemoryReview;
   readonly #learning: LearningService | null;
+  readonly #learnedFiles: LearnedFiles | null;
   #learningDatabase: DatabaseSync | null = null;
   readonly #waits: AgentWaits;
   readonly #tasks: AgentTasks;
@@ -926,6 +927,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       committed: (agentId, turnId, changes) => this.#learningCommitted(agentId, turnId, changes),
     });
     this.#learning = this.#createLearning(options);
+    this.#learnedFiles = this.#learning ? this.#createLearnedFiles(options) : null;
     this.#quotaFloor = options.quotaFloor ?? null;
     this.#missions = this.#createMissions(store, options.missionClock);
     this.addActiveWork("overnight-mission", { active: () => this.#missions.hasRunning(), blocksRestart: false });
@@ -2580,9 +2582,43 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       instructionSplits: instructionSplits(() => this.listAgents()),
       settings: learning.settings,
       redact: (text) => this.#mcp.redact(text),
-      fullAccess: ownerFullAccess,
       ...(learning.changed ? { changed: learning.changed } : {}),
     });
+  }
+
+  #createLearnedFiles(options: AgentServiceOptions): LearnedFiles {
+    const files = new LearnedFiles({
+      agents: () => this.listAgents(),
+      items: (agentId) => {
+        const agent = this.#store.get(agentId);
+        if (!agent || !agentMemoryEnabled(agent)) return [];
+        return [
+          ...this.#memories.listFor(agentId),
+          ...(options.universalTeam?.memories() ?? []).filter((memory) => !memory.locked),
+        ].map((memory) => ({
+          text: this.#mcp.redact(memory.text),
+          updatedAt: memory.updatedAt,
+          ...("site" in memory && memory.site ? { site: memory.site } : {}),
+        }));
+      },
+    });
+    options.universalTeam?.onMemories?.(() => files.refreshAll());
+    return files;
+  }
+
+  #settleLearning(): void {
+    const learning = this.#learning;
+    if (!learning) return;
+    this.#learnedFiles?.refreshAll();
+    Effect.runFork(
+      learning
+        .settlePending()
+        .pipe(
+          Effect.catchCause((cause) =>
+            Effect.sync(() => logger.warn("Could not decide the open learned changes.", { error: cause })),
+          ),
+        ),
+    );
   }
 
   #quotaFloorChanged(): void {
@@ -2647,20 +2683,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   learningOverview() {
     return this.#learning ? this.#learning.overview() : Effect.succeed(null);
-  }
-
-  learningPendingCount(): number {
-    return this.#learning?.pendingCount() ?? 0;
-  }
-
-  saveWaitingMemories() {
-    return this.#learning ? this.#learning.saveWaitingMemories() : Effect.succeed(0);
-  }
-
-  decideLearning(input: DecideLearningInput) {
-    return this.#learning
-      ? this.#learning.decide(input)
-      : Effect.succeed({ ok: false as const, reason: "missing" as const });
   }
 
   undoLearning(input: UndoLearningInput) {
@@ -6265,6 +6287,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#routineTimer.arm();
     });
     yield* lifecycleStep("resume missions", () => this.#missions.initialize());
+    yield* lifecycleStep("decide open learned changes", () => this.#settleLearning());
   }).bind(this);
 
   setPreferredProvider(
@@ -6977,6 +7000,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly stop = Effect.fn("AgentService.stop")(function* (this: AgentService) {
     this.#stopping = true;
     yield* this.#memoryReview.dispose();
+    this.#learnedFiles?.dispose();
     this.#learningDatabase?.close();
     this.#learningDatabase = null;
     const channelStop = yield* Effect.forkChild(
@@ -8972,6 +8996,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     this.#liveVoice?.observe(event);
     this.#missions?.observe(event);
+    if (event.type === "memories-changed") this.#learnedFiles?.refresh(event.agentId);
+    if (event.type === "agents-changed") this.#learnedFiles?.refreshAll();
     if (event.type === "turn-started") this.#steerAfterTurnStart(event.agentId, event.threadId);
     if (this.channels?.event(event) || this.#tasks?.event(event)) return;
     this.emit("event", event, memberId);

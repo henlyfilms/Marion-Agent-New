@@ -99,7 +99,7 @@ const APP_KEYWORDS: Partial<Record<AppTextKey, readonly AppTextKey[]>> = {
   "settings.connections.phoneAccess.title": [KEYWORDS.phone],
   "settings.tab.phone.title": [KEYWORDS.phone],
   "settings.learning.enabled.title": [KEYWORDS.learning],
-  "settings.learning.autoSave.title": [KEYWORDS.learning],
+  "settings.learning.learnEveryTurn.title": [KEYWORDS.learning],
 };
 
 const APP_ENTRIES: ReadonlyArray<SettingsSearchEntry> = navItems.flatMap((item) => [

@@ -2,37 +2,31 @@ import {
   isLearningScope,
   LEARN_FROM_CHAT_RESULTS,
   LEARNING_AGENT_LIST_LIMIT,
-  LEARNING_DURABILITIES,
+  LEARNING_DROP_REASONS,
   LEARNING_ENTITY_KINDS,
-  LEARNING_EVIDENCE_LIMIT,
   LEARNING_HISTORY_LIMIT,
   LEARNING_INSTRUCTION_SPLIT_LIMIT,
-  LEARNING_LIST_LIMIT,
   LEARNING_LIVING_FILES,
   LEARNING_OPERATIONS,
-  LEARNING_REASON_LIMIT,
   LEARNING_REFUSALS,
   LEARNING_REGRESSION_LIMIT,
-  LEARNING_SIGNALS,
-  LEARNING_STATUSES,
   LEARNING_TARGETS,
   LEARNING_TEXT_LIMIT,
+  LEARNING_UNSPLIT_REASONS,
   type LearnFromChatResult,
-  type LearningChange,
-  type LearningEvidence,
+  type LearningDroppedChange,
   type LearningInstructionSplit,
   type LearningOverview,
-  type LearningProposal,
   type LearningRegression,
   type LearningResult,
   type LearningRevision,
   type LearningSettings,
+  type LearningUnsplitInstructions,
 } from "@marion/contracts/ipc";
 import { isDynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 
 const ID_LIMIT = 200;
 const TIME_LIMIT = 64;
-const RELATED_LIMIT = 20;
 const SKILL_TEXT_LIMIT = 13_000;
 const PATH_LIMIT = 4_096;
 
@@ -64,43 +58,27 @@ function oneOf<const T extends string>(values: readonly T[], value: unknown): T 
   return value;
 }
 
-function decodeEvidence(value: unknown): LearningEvidence {
-  if (!isDynamicRecord(value)) invalid();
-  return {
-    agentId: text(value.agentId, ID_LIMIT),
-    threadId: nullableText(value.threadId, ID_LIMIT),
-    messageId: text(value.messageId, ID_LIMIT),
-  };
-}
-
 function scope(value: unknown) {
   if (!isLearningScope(value)) invalid();
   return value;
 }
 
-function decodeProposal(value: unknown): LearningProposal {
+function decodeDropped(value: unknown): LearningDroppedChange {
   if (!isDynamicRecord(value)) invalid();
-  const confidence = count(value.confidence);
-  if (confidence > 100) invalid();
   return {
-    id: text(value.id, ID_LIMIT),
-    batchId: text(value.batchId, ID_LIMIT),
+    proposalId: text(value.proposalId, ID_LIMIT),
     scope: scope(value.scope),
     target: oneOf(LEARNING_TARGETS, value.target),
     operation: oneOf(LEARNING_OPERATIONS, value.operation),
-    targetId: nullableText(value.targetId, ID_LIMIT),
     text: text(value.text, LEARNING_TEXT_LIMIT),
-    beforeText: nullableText(value.beforeText, SKILL_TEXT_LIMIT),
-    reason: text(value.reason, LEARNING_REASON_LIMIT),
-    evidence: list(value.evidence, LEARNING_EVIDENCE_LIMIT, decodeEvidence),
-    relatedIds: list(value.relatedIds, RELATED_LIMIT, (entry) => text(entry, ID_LIMIT)),
-    signal: oneOf(LEARNING_SIGNALS, value.signal),
-    durability: oneOf(LEARNING_DURABILITIES, value.durability),
-    confidence,
-    status: oneOf(LEARNING_STATUSES, value.status),
-    createdAt: text(value.createdAt, TIME_LIMIT),
-    decidedAt: nullableText(value.decidedAt, TIME_LIMIT),
+    reason: oneOf(LEARNING_DROP_REASONS, value.reason),
+    droppedAt: text(value.droppedAt, TIME_LIMIT),
   };
+}
+
+function decodeUnsplit(value: unknown): LearningUnsplitInstructions {
+  if (!isDynamicRecord(value)) invalid();
+  return { agentId: text(value.agentId, ID_LIMIT), reason: oneOf(LEARNING_UNSPLIT_REASONS, value.reason) };
 }
 
 function decodeRevision(value: unknown): LearningRevision {
@@ -158,15 +136,13 @@ export function decodeLearningSettings(value: unknown): LearningSettings {
     !isDynamicRecord(value) ||
     typeof value.enabled !== "boolean" ||
     typeof value.consolidation !== "boolean" ||
-    typeof value.autoSaveMemories !== "boolean" ||
-    (value.learnEveryTurn !== undefined && typeof value.learnEveryTurn !== "boolean")
+    typeof value.learnEveryTurn !== "boolean"
   )
     invalid();
   return {
     enabled: value.enabled,
     consolidation: value.consolidation,
-    autoSaveMemories: value.autoSaveMemories,
-    learnEveryTurn: value.learnEveryTurn ?? false,
+    learnEveryTurn: value.learnEveryTurn,
     agentsOff: list(value.agentsOff, LEARNING_AGENT_LIST_LIMIT, (entry) => text(entry, ID_LIMIT)),
   };
 }
@@ -176,11 +152,11 @@ export function decodeLearningOverview(value: unknown): LearningOverview | null 
   if (!isDynamicRecord(value)) invalid();
   return {
     settings: decodeLearningSettings(value.settings),
-    pending: list(value.pending, LEARNING_LIST_LIMIT, decodeProposal),
     history: list(value.history, LEARNING_HISTORY_LIMIT, decodeRevision),
+    dropped: list(value.dropped, LEARNING_HISTORY_LIMIT, decodeDropped),
     instructionSplits: list(value.instructionSplits, LEARNING_INSTRUCTION_SPLIT_LIMIT, decodeInstructionSplit),
+    unsplitInstructions: list(value.unsplitInstructions, LEARNING_INSTRUCTION_SPLIT_LIMIT, decodeUnsplit),
     regressions: list(value.regressions, LEARNING_REGRESSION_LIMIT, decodeRegression),
-    pendingCount: count(value.pendingCount),
   };
 }
 
@@ -193,9 +169,4 @@ export function decodeLearningResult(value: unknown): LearningResult {
 
 export function decodeLearnFromChatResult(value: unknown): LearnFromChatResult {
   return oneOf(LEARN_FROM_CHAT_RESULTS, value);
-}
-
-export function decodeLearningChange(value: unknown): LearningChange {
-  if (!isDynamicRecord(value)) invalid();
-  return { pendingCount: count(value.pendingCount) };
 }

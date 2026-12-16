@@ -364,10 +364,8 @@ import type {
   InstanceTransferSummary,
 } from "./ipc-instance-transfer";
 import type {
-  DecideLearningInput,
   LearnFromChatInput,
   LearnFromChatResult,
-  LearningChange,
   LearningOverview,
   LearningResult,
   LearningSettings,
@@ -926,11 +924,10 @@ export const IPC_ENDPOINTS = {
   },
   learning: {
     overview: request<undefined, LearningOverview | null>()("learning:overview"),
-    decide: request<DecideLearningInput, LearningResult>()("learning:decide"),
     undo: request<UndoLearningInput, LearningResult>()("learning:undo"),
     setSettings: request<LearningSettings, LearningSettings>()("learning:set-settings"),
     learnFromChat: request<LearnFromChatInput, LearnFromChatResult>()("learning:learn-from-chat"),
-    changed: event<LearningChange>()("learning:changed"),
+    changed: event<undefined>()("learning:changed"),
   },
   marionImport: {
     choose: request<undefined, MarionImportPreview | null>()("marion-import:choose"),

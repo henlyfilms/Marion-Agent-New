@@ -20,6 +20,7 @@ import {
 import { type SourceMessages, sourceText } from "@marion/i18n/source";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Schema } from "effect";
+import { transientFailure } from "../transient-failure";
 import { missionToolSummary, missionTurnPrompt } from "./mission-prompts";
 import {
   missionSendRetryMs,
@@ -27,7 +28,6 @@ import {
   missionTimeUsed,
   nextPlanSpent,
   planWindowPercent,
-  transientSendFailure,
 } from "./mission-rules";
 import { emptyMissionRuntime, type MissionStore, type MissionTurnKind, type StoredMission } from "./mission-store";
 
@@ -685,7 +685,7 @@ export class MissionRunner {
       return;
     }
     const retryMs =
-      this.#hooks.agentExists(mission.agentId) && transientSendFailure(failure.cause)
+      this.#hooks.agentExists(mission.agentId) && transientFailure(failure.cause)
         ? missionSendRetryMs(runtime.sendAttempts)
         : null;
     if (retryMs !== null) {

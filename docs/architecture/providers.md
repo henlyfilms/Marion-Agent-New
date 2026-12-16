@@ -264,8 +264,9 @@ revision is installed for the agent only; when the install fails, the revision i
 chat then shows a "Created skill" or "Revised skill" line with the review's turn id, and a later
 review reads it as an earlier skill line, so it does not save the same lesson again. The review
 does not rewrite a skill whose text the redaction changes. When that is the case, when no
-profile-client slot is free, or when the writer, the save or the install fails, the review shows
-the question instead, so the lesson is not lost.
+profile-client slot is free, or when the writer, the save or the install fails, the review drops the
+skill, logs the reason and asks nothing. With Learning on, the skill is a learned change: see
+[Learning](../learning.md) for how it waits for a free slot and where a dropped one shows.
 
 The answer's optional `skill` field is decoded apart from the operations, so a bad suggestion is
 dropped and the memory changes still apply. The review also drops an update of a skill that is not

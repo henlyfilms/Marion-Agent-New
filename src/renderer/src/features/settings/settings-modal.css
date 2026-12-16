@@ -173,13 +173,6 @@
   text-decoration: none;
 }
 
-.learning-evidence {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--marion-space-2);
-  margin-top: var(--marion-space-1);
-}
-
 .settings-voice-language {
   display: inline-flex;
   align-items: center;

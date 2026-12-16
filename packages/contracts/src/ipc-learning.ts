@@ -27,8 +27,6 @@ export type LearningScope = "universal" | `agent:${string}`;
 
 export const LEARNING_TEXT_LIMIT = 600;
 export const LEARNING_REASON_LIMIT = 200;
-export const LEARNING_EVIDENCE_LIMIT = 12;
-export const LEARNING_LIST_LIMIT = 200;
 export const LEARNING_HISTORY_LIMIT = 100;
 export const LEARNING_AGENT_LIST_LIMIT = 500;
 
@@ -38,24 +36,27 @@ export interface LearningEvidence {
   messageId: string;
 }
 
-export interface LearningProposal {
-  id: string;
-  batchId: string;
+export const LEARNING_DROP_REASONS = [
+  "locked_rule",
+  "owner_item",
+  "unknown_target",
+  "empty",
+  "regressed",
+  "full",
+  "too_long",
+  "expired",
+  "failed",
+] as const;
+export type LearningDropReason = (typeof LEARNING_DROP_REASONS)[number];
+
+export interface LearningDroppedChange {
+  proposalId: string;
   scope: LearningScope;
   target: LearningTarget;
   operation: LearningOperation;
-  targetId: string | null;
   text: string;
-  beforeText: string | null;
-  reason: string;
-  evidence: LearningEvidence[];
-  relatedIds: string[];
-  signal: LearningSignal;
-  durability: LearningDurability;
-  confidence: number;
-  status: LearningStatus;
-  createdAt: string;
-  decidedAt: string | null;
+  reason: LearningDropReason;
+  droppedAt: string;
 }
 
 export interface LearningRevision {
@@ -93,7 +94,6 @@ export const LEARNING_REGRESSION_LIMIT = 50;
 export interface LearningSettings {
   enabled: boolean;
   consolidation: boolean;
-  autoSaveMemories: boolean;
   learnEveryTurn: boolean;
   agentsOff: string[];
 }
@@ -112,25 +112,21 @@ export interface LearningInstructionSplit {
   editedCopy: string | null;
 }
 
+export const LEARNING_UNSPLIT_REASONS = ["no-sections", "kept-existing", "read-only", "too-large"] as const;
+export type LearningUnsplitReason = (typeof LEARNING_UNSPLIT_REASONS)[number];
+
+export interface LearningUnsplitInstructions {
+  agentId: string;
+  reason: LearningUnsplitReason;
+}
+
 export interface LearningOverview {
   settings: LearningSettings;
-  pending: LearningProposal[];
   history: LearningRevision[];
+  dropped: LearningDroppedChange[];
   instructionSplits: LearningInstructionSplit[];
+  unsplitInstructions: LearningUnsplitInstructions[];
   regressions: LearningRegression[];
-  pendingCount: number;
-}
-
-export interface LearningChange {
-  pendingCount: number;
-}
-
-type LearningDecision = "approve" | "reject";
-
-export interface DecideLearningInput {
-  proposalId: string;
-  decision: LearningDecision;
-  text?: string;
 }
 
 export type UndoLearningInput = { revisionId: string } | { batchId: string } | { instructionSplitAgentId: string };

@@ -284,7 +284,6 @@ import {
 } from "./dynamic-island-decoding";
 import {
   decodeLearnFromChatResult,
-  decodeLearningChange,
   decodeLearningOverview,
   decodeLearningResult,
   decodeLearningSettings,
@@ -863,11 +862,10 @@ const marionApi: MarionDesktopApi = {
   }),
   learning: bridgeGroup(IPC_ENDPOINTS.learning, {
     overview: decodeLearningOverview,
-    decide: decodeLearningResult,
     undo: decodeLearningResult,
     setSettings: decodeLearningSettings,
     learnFromChat: decodeLearnFromChatResult,
-    changed: decodeLearningChange,
+    changed: decodeVoid,
   }),
   marionImport: bridgeGroup(IPC_ENDPOINTS.marionImport, {
     choose: decodeMarionImportPreview,

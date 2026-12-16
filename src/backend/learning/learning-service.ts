@@ -1,22 +1,22 @@
 import { randomUUID } from "node:crypto";
 import type {
   ConversationMemoryChange,
-  DecideLearningInput,
+  LearningDroppedChange,
+  LearningDropReason,
   LearningEntityKind,
   LearningEvidence,
   LearningInstructionSplit,
   LearningOverview,
-  LearningProposal,
   LearningRefusal,
   LearningRegression,
   LearningResult,
   LearningRevision,
   LearningSettings,
+  LearningUnsplitInstructions,
   UndoLearningInput,
 } from "@marion/contracts/ipc";
 import {
   LEARNING_HISTORY_LIMIT,
-  LEARNING_LIST_LIMIT,
   LEARNING_REFUSALS,
   learningAgentScope,
   learningScopeAgentId,
@@ -29,13 +29,10 @@ import {
   dayKey,
   expiresAt,
   isLessonText,
-  isLockedRule,
   judgeProposal,
   type KnownItem,
   LEARNING_LIMITS,
   mergeCandidates,
-  needsOwnerApproval,
-  overCap,
   type ProposalDraft,
   promotionCandidates,
   REGRESSION_RULE,
@@ -48,7 +45,6 @@ import {
 import type {
   ChatSearchHit,
   IndexedChatMessage,
-  LearningAppliedBy,
   LearningStore,
   StoredProposal,
   StoredRevision,
@@ -57,7 +53,7 @@ import type {
 const logger = createMarionLogger("learning");
 
 export class LearningApplyFailed extends Schema.TaggedError<LearningApplyFailed>()("LearningApplyFailed", {
-  reason: Schema.Literals(LEARNING_REFUSALS),
+  reason: Schema.Literals([...LEARNING_REFUSALS, "busy"]),
   cause: Schema.optional(Schema.Defect()),
 }) {}
 
@@ -91,6 +87,7 @@ export interface LearningSettingsSource {
 }
 
 export interface LearningInstructionSplits {
+  unsplit(): Effect.Effect<readonly LearningUnsplitInstructions[]>;
   list(): Effect.Effect<readonly LearningInstructionSplit[]>;
   undo(agentId: string): Effect.Effect<LearningResult>;
 }
@@ -104,26 +101,19 @@ export interface LearningServiceOptions {
   now?: () => number;
   newId?: () => string;
   changed?: () => void;
-  regressed?: (notice: LearningRegressionNotice) => void;
-  fullAccess?: () => boolean;
 }
 
 export interface SubmitSummary {
-  queued: number;
   applied: number;
   confirmed: number;
-  blocked: number;
+  waiting: number;
+  dropped: LearningDropReason[];
 }
 
 export interface ChatSearchInput {
   readonly agentId: string;
   readonly query: string;
   readonly limit: number;
-}
-
-export interface LearningRegressionNotice {
-  readonly agentId: string;
-  readonly regression: LearningRegression;
 }
 
 export interface ReviewGateInput {
@@ -148,9 +138,24 @@ function entityKindFor(proposal: Pick<StoredProposal, "scope" | "target">): Lear
   return proposal.scope === "universal" ? "universal-memory" : "agent-memory";
 }
 
+const DROP_REASONS = {
+  missing: "unknown_target",
+  decided: "failed",
+  locked: "locked_rule",
+  conflict: "failed",
+  failed: "failed",
+  empty: "empty",
+  full: "full",
+  "too-long": "too_long",
+} as const satisfies Record<LearningRefusal, LearningDropReason>;
+
+function emptySummary(): SubmitSummary {
+  return { applied: 0, confirmed: 0, waiting: 0, dropped: [] };
+}
+
 export class LearningService {
   readonly #options: LearningServiceOptions;
-  readonly #deciding = new Set<string>();
+  readonly #settling = new Set<string>();
 
   constructor(options: LearningServiceOptions) {
     this.#options = options;
@@ -172,7 +177,7 @@ export class LearningService {
     try {
       this.#options.changed?.();
     } catch (error) {
-      logger.warn("Could not tell the windows that the learning queue changed.", { error });
+      logger.warn("Could not tell the windows that Learning changed.", { error });
     }
   }
 
@@ -202,7 +207,6 @@ export class LearningService {
       lastFailureAt: state.lastFailureAt,
       reviewsToday: this.#options.store.reviewsOn(dayKey(now)),
       busy: input.busy,
-      pendingApproval: this.#options.store.pendingCount(input.agentId) > 0,
     });
   }
 
@@ -270,16 +274,20 @@ export class LearningService {
     const store = this.#options.store;
     const now = this.#now();
     const reverted: LearningRegression[] = [];
-    for (const proposal of store.uncheckedAutoEdits(learningAgentScope(agentId))) {
+    const edits = [
+      ...store.uncheckedAutoEdits(learningAgentScope(agentId)).map((proposal) => ({ proposal, sampled: agentId })),
+      ...store.uncheckedAutoEdits("universal").map((proposal) => ({ proposal, sampled: null })),
+    ];
+    for (const { proposal, sampled } of edits) {
       const editedAt = Date.parse(proposal.decidedAt ?? proposal.createdAt);
       if (!Number.isFinite(editedAt)) continue;
       const before = store.outcomesBefore(
-        agentId,
+        sampled,
         editedAt,
         editedAt - REGRESSION_RULE.baselineWindowMs,
         REGRESSION_RULE.sampleTurns,
       );
-      const after = store.outcomesAfter(agentId, editedAt, REGRESSION_RULE.sampleTurns);
+      const after = store.outcomesAfter(sampled, editedAt, REGRESSION_RULE.sampleTurns);
       const verdict = regressionVerdict({ before, after, ageMs: now - editedAt });
       if (verdict === "wait") continue;
       const counts = {
@@ -310,22 +318,11 @@ export class LearningService {
           agentId,
         });
       const regression = this.#regressionView(proposal, store.editCheck(proposal.id));
-      if (regression) {
-        reverted.push(regression);
-        this.#notifyRegression({ agentId, regression });
-      }
+      if (regression) reverted.push(regression);
     }
     if (reverted.length > 0) this.#changed();
     return reverted;
   }).bind(this);
-
-  #notifyRegression(notice: LearningRegressionNotice): void {
-    try {
-      this.#options.regressed?.(notice);
-    } catch (error) {
-      logger.warn("Could not show the reverted learned change.", { error });
-    }
-  }
 
   #regressionView(proposal: StoredProposal, check: ReturnType<LearningStore["editCheck"]>): LearningRegression | null {
     if (!check || (check.verdict !== "reverted" && check.verdict !== "revert_failed")) return null;
@@ -367,23 +364,13 @@ export class LearningService {
       store.markRolledBack(revision.id, at);
       if (revision.before === null) store.forgetProvenance(revision.entityKind, revision.entityId);
       if (store.revisionsOfProposal(revision.proposalId).every((each) => each.rolledBackAt !== null))
-        store.decide(revision.proposalId, "rolled_back", at);
+        store.markRolledBackProposal(revision.proposalId, at);
     }
     return true;
   }).bind(this);
 
-  pendingCount(): number {
-    return this.#options.store.pendingCount() + this.#options.store.unseenRegressions();
-  }
-
   readonly overview = Effect.fn("Learning.overview")(function* (this: LearningService) {
     const store = this.#options.store;
-    const known = yield* this.#options.targets.known();
-    const texts = new Map(known.map((item) => [item.id, item.text]));
-    const pending: LearningProposal[] = store.pending(LEARNING_LIST_LIMIT).map((proposal) => ({
-      ...this.#view(proposal),
-      beforeText: proposal.targetId === null ? null : (texts.get(proposal.targetId) ?? null),
-    }));
     const history: LearningRevision[] = store.history(LEARNING_HISTORY_LIMIT).map(({ revision, proposal }) => ({
       id: revision.id,
       proposalId: proposal.id,
@@ -402,44 +389,28 @@ export class LearningService {
       const view = this.#regressionView(proposal, check);
       return view ? [view] : [];
     });
-    const unseen = store.unseenRegressions();
-    if (unseen > 0) store.markRegressionsSeen();
-    const instructionSplits = this.#options.instructionSplits
-      ? [...(yield* this.#options.instructionSplits.list())]
-      : [];
+    const dropped = store.dropped(LEARNING_HISTORY_LIMIT).map(
+      ({ proposal, reason, at }): LearningDroppedChange => ({
+        proposalId: proposal.id,
+        scope: proposal.scope,
+        target: proposal.target,
+        operation: proposal.operation,
+        text: proposal.text,
+        reason,
+        droppedAt: at,
+      }),
+    );
+    const splits = this.#options.instructionSplits;
     const overview: LearningOverview = {
       settings: this.#options.settings.settings(),
-      pending,
       history,
-      instructionSplits,
+      dropped,
+      instructionSplits: splits ? [...(yield* splits.list())] : [],
+      unsplitInstructions: splits ? [...(yield* splits.unsplit())] : [],
       regressions,
-      pendingCount: store.pendingCount(),
     };
-    if (unseen > 0) this.#changed();
     return overview;
   }).bind(this);
-
-  #view(proposal: StoredProposal): LearningProposal {
-    return {
-      id: proposal.id,
-      batchId: proposal.batchId,
-      scope: proposal.scope,
-      target: proposal.target,
-      operation: proposal.operation,
-      targetId: proposal.targetId,
-      text: proposal.text,
-      beforeText: null,
-      reason: proposal.reason,
-      evidence: proposal.evidence,
-      relatedIds: proposal.relatedIds,
-      signal: proposal.signal,
-      durability: proposal.durability,
-      confidence: proposal.confidence,
-      status: proposal.status,
-      createdAt: proposal.createdAt,
-      decidedAt: proposal.decidedAt,
-    };
-  }
 
   readonly submit = Effect.fn("Learning.submit")(function* (
     this: LearningService,
@@ -447,24 +418,19 @@ export class LearningService {
     evidence: readonly LearningEvidence[],
     options: { readonly batchId?: string; readonly limit?: number } = {},
   ) {
-    const summary: SubmitSummary = { queued: 0, applied: 0, confirmed: 0, blocked: 0 };
+    const summary = emptySummary();
     if (drafts.length === 0) return summary;
     const batchId = options.batchId ?? this.#id();
-    const store = this.#options.store;
     const redact = this.#options.redact;
-    let known = yield* this.#options.targets.known();
-    const pending = store.pendingFingerprints();
-    const regressed = store.regressedFingerprints();
+    const batch = new Set<string>();
     for (const raw of drafts.slice(0, options.limit ?? LEARNING_LIMITS.proposalsPerReview)) {
       const draft: ProposalDraft = { ...raw, text: redact(raw.text), reason: redact(raw.reason) };
-      const verdict = judgeProposal(draft, known, pending, regressed);
-      if (verdict.kind === "duplicate_pending") continue;
-      const createdAt = this.#iso();
-      const base = {
+      const proposal: StoredProposal = {
         id: this.#id(),
         batchId,
         scope: draft.scope,
         target: draft.target,
+        operation: draft.operation,
         targetId: draft.targetId,
         text: draft.text.trim().slice(0, LEARNING_LIMITS.proposalTextCharacters),
         reason: draft.reason.trim().slice(0, LEARNING_LIMITS.proposalReasonCharacters),
@@ -473,84 +439,128 @@ export class LearningService {
         signal: draft.signal,
         durability: draft.durability,
         confidence: confidenceFor(draft.signal),
-        fingerprint: "fingerprint" in verdict ? verdict.fingerprint : "",
-        createdAt,
+        fingerprint: "",
+        status: "pending",
+        createdAt: this.#iso(),
+        decidedAt: null,
         ...(draft.inclusion === undefined ? {} : { inclusion: draft.inclusion }),
         ...(draft.site === undefined || draft.site === null ? {} : { site: draft.site }),
       };
-      if (verdict.kind === "blocked") {
-        store.insertProposal({ ...base, operation: draft.operation, status: "blocked", decidedAt: createdAt });
-        summary.blocked += 1;
-        continue;
-      }
-      if (verdict.kind === "confirm") {
-        const item = known.find((candidate) => candidate.id === verdict.itemId);
-        if (!item) continue;
-        const proposal: StoredProposal = {
-          ...base,
-          operation: "confirm",
-          targetId: item.id,
-          text: item.text.slice(0, LEARNING_LIMITS.proposalTextCharacters),
-          status: "applied",
-          decidedAt: createdAt,
-        };
-        store.insertProposal(proposal);
-        yield* this.#confirm(proposal, item);
-        summary.confirmed += 1;
-        continue;
-      }
-      const proposal: StoredProposal = {
-        ...base,
-        operation: verdict.proposal.operation,
-        text: verdict.proposal.text,
-        reason: verdict.proposal.reason,
-        status: "pending",
-        decidedAt: null,
-      };
-      if (
-        (proposal.operation === "add" || proposal.operation === "promote") &&
-        overCap(known, proposal.scope, proposal.target)
-      ) {
-        store.insertProposal({ ...proposal, status: "blocked", decidedAt: createdAt });
-        summary.blocked += 1;
-        continue;
-      }
-      pending.add(proposal.fingerprint);
-      const skillWithoutApproval = proposal.target === "skill" && (yield* this.#skillMayChange(proposal));
-      if (!needsOwnerApproval(proposal, { ...this.#options.settings.settings(), skillWithoutApproval })) {
-        store.insertProposal({ ...proposal, status: "applied", decidedAt: createdAt, appliedBy: "auto" });
-        const applied = yield* this.#apply(proposal, known).pipe(
-          Effect.as(true),
-          Effect.catch((failure) =>
-            Effect.sync(() => {
-              store.decide(proposal.id, "blocked", this.#iso());
-              logger.warn("Could not apply an explicit learning.", { reason: failure.reason });
-              return false;
-            }),
-          ),
-        );
-        if (applied) {
-          summary.applied += 1;
-          known = yield* this.#options.targets.known();
-        } else summary.blocked += 1;
-        continue;
-      }
-      store.insertProposal(proposal);
-      summary.queued += 1;
+      yield* this.#settle(proposal, batch, summary, true);
     }
     this.#changed();
     return summary;
   }).bind(this);
 
-  readonly #skillMayChange = Effect.fn("Learning.skillMayChange")(function* (
+  readonly settlePending = Effect.fn("Learning.settlePending")(function* (this: LearningService) {
+    const summary = emptySummary();
+    const store = this.#options.store;
+    if (!this.enabled()) return summary;
+    const pending = store.pending().filter((proposal) => {
+      const agentId = learningScopeAgentId(proposal.scope);
+      return !this.#settling.has(proposal.id) && (agentId === null || this.enabled(agentId));
+    });
+    if (pending.length === 0) return summary;
+    const batch = new Set<string>();
+    const oldest = this.#now() - PENDING_EXPIRY_MS;
+    for (const proposal of pending) {
+      if (this.#settling.has(proposal.id)) continue;
+      if (Date.parse(proposal.createdAt) < oldest) {
+        this.#drop(proposal, "expired", summary);
+        continue;
+      }
+      if (proposal.target === "skill" && summary.waiting > 0) {
+        summary.waiting += 1;
+        continue;
+      }
+      yield* this.#settle(proposal, batch, summary, false);
+    }
+    logger.info("Decided the learned changes that were open.", {
+      applied: summary.applied,
+      confirmed: summary.confirmed,
+      dropped: summary.dropped.length,
+      waiting: summary.waiting,
+    });
+    this.#changed();
+    return summary;
+  }).bind(this);
+
+  #drop(proposal: StoredProposal, reason: LearningDropReason, summary: SubmitSummary): void {
+    this.#options.store.drop(proposal.id, reason, this.#iso());
+    summary.dropped.push(reason);
+  }
+
+  #settle(draft: StoredProposal, batch: Set<string>, summary: SubmitSummary, isNew: boolean): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      this.#settling.add(draft.id);
+      return this.#decide(draft, batch, summary, isNew);
+    }).pipe(Effect.ensuring(Effect.sync(() => this.#settling.delete(draft.id))));
+  }
+
+  readonly #decide = Effect.fn("Learning.decide")(function* (
+    this: LearningService,
+    draft: StoredProposal,
+    batch: Set<string>,
+    summary: SubmitSummary,
+    isNew: boolean,
+  ) {
+    const store = this.#options.store;
+    const known = yield* this.#options.targets.known();
+    const verdict = judgeProposal(draft, known, batch, store.regressedFingerprints());
+    if (verdict.kind === "duplicate") {
+      if (!isNew) store.forgetProposal(draft.id);
+      return;
+    }
+    batch.add(verdict.fingerprint);
+    const item = verdict.kind === "confirm" ? known.find((candidate) => candidate.id === verdict.itemId) : undefined;
+    const proposal: StoredProposal = {
+      ...draft,
+      fingerprint: verdict.fingerprint,
+      ...(item
+        ? {
+            operation: "confirm",
+            targetId: item.id,
+            text: item.text.slice(0, LEARNING_LIMITS.proposalTextCharacters),
+          }
+        : {}),
+    };
+    if (isNew) store.insertProposal(proposal);
+    else store.reviseProposal(proposal);
+    if (verdict.kind === "blocked") return this.#drop(proposal, verdict.reason, summary);
+    if (item) {
+      store.markApplied(proposal.id, this.#iso());
+      yield* this.#confirm(proposal, item);
+      summary.confirmed += 1;
+      return;
+    }
+    if (proposal.target === "skill") {
+      const refusal = yield* this.#skillRefusal(proposal);
+      if (refusal) return this.#drop(proposal, refusal, summary);
+    }
+    const failure = yield* this.#apply(proposal, known).pipe(
+      Effect.as(null),
+      Effect.catch((error) => Effect.succeed(error)),
+    );
+    if (failure === null) {
+      store.markApplied(proposal.id, this.#iso());
+      summary.applied += 1;
+      return;
+    }
+    if (failure.reason === "busy") {
+      summary.waiting += 1;
+      return;
+    }
+    logger.warn("Could not apply a learned change.", { reason: failure.reason, error: failure.cause });
+    this.#drop(proposal, DROP_REASONS[failure.reason], summary);
+  }).bind(this);
+
+  readonly #skillRefusal = Effect.fn("Learning.skillRefusal")(function* (
     this: LearningService,
     proposal: StoredProposal,
-  ) {
-    if (this.#options.fullAccess?.() !== true) return false;
-    if (learningScopeAgentId(proposal.scope) === null) return false;
-    if (proposal.operation === "add") return proposal.targetId === null;
-    if (proposal.operation !== "update" || proposal.targetId === null) return false;
-    return yield* this.#learningOwnsSkill(proposal.targetId);
+  ): Effect.fn.Return<LearningDropReason | null> {
+    if (learningScopeAgentId(proposal.scope) === null) return "locked_rule";
+    if (proposal.targetId === null) return proposal.operation === "add" ? null : "unknown_target";
+    return (yield* this.#learningOwnsSkill(proposal.targetId)) ? null : "owner_item";
   }).bind(this);
 
   readonly #learningOwnsSkill = Effect.fn("Learning.ownsSkill")(function* (this: LearningService, skillId: string) {
@@ -643,58 +653,6 @@ export class LearningService {
       });
     }
     return changes;
-  }).bind(this);
-
-  readonly decide = Effect.fn("Learning.decide")(function* (
-    this: LearningService,
-    input: DecideLearningInput,
-    appliedBy: LearningAppliedBy = "owner",
-  ) {
-    const store = this.#options.store;
-    const refuse = (reason: LearningRefusal): LearningResult => ({ ok: false, reason });
-    const proposal = store.proposal(input.proposalId);
-    if (!proposal) return refuse("missing");
-    if (proposal.status !== "pending" || this.#deciding.has(proposal.id)) return refuse("decided");
-    if (input.decision === "reject") {
-      store.decide(proposal.id, "rejected", this.#iso());
-      this.#changed();
-      return { ok: true } satisfies LearningResult;
-    }
-    let edited = proposal;
-    if (input.text !== undefined) {
-      const text = this.#options.redact(input.text).trim().slice(0, LEARNING_LIMITS.proposalTextCharacters);
-      if (!text && proposal.operation !== "retire") return refuse("empty");
-      if (isLockedRule(text)) return refuse("locked");
-      edited = { ...proposal, text };
-    }
-    this.#deciding.add(proposal.id);
-    return yield* Effect.gen({ self: this }, function* () {
-      const known = yield* this.#options.targets.known();
-      const result = yield* this.#apply(edited, known).pipe(
-        Effect.as<LearningResult>({ ok: true }),
-        Effect.catch((failure) => Effect.succeed(refuse(failure.reason))),
-      );
-      if (result.ok) {
-        store.decide(proposal.id, "applied", this.#iso(), edited.text === proposal.text ? undefined : edited.text);
-        store.markAppliedBy(proposal.id, appliedBy);
-      }
-      this.#changed();
-      return result;
-    }).pipe(Effect.ensuring(Effect.sync(() => this.#deciding.delete(proposal.id))));
-  }).bind(this);
-
-  readonly saveWaitingMemories = Effect.fn("Learning.saveWaitingMemories")(function* (this: LearningService) {
-    const settings = this.#options.settings.settings();
-    if (!settings.autoSaveMemories && !settings.learnEveryTurn) return 0;
-    const waiting = this.#options.store
-      .pending(LEARNING_LIST_LIMIT)
-      .filter((proposal) => !needsOwnerApproval(proposal, settings));
-    let saved = 0;
-    for (const proposal of waiting) {
-      const result = yield* this.decide({ proposalId: proposal.id, decision: "approve" }, "auto");
-      if (result.ok) saved += 1;
-    }
-    return saved;
   }).bind(this);
 
   readonly undo = Effect.fn("Learning.undo")(function* (this: LearningService, input: UndoLearningInput) {
@@ -792,8 +750,6 @@ export class LearningService {
   readonly consolidate = Effect.fn("Learning.consolidate")(function* (this: LearningService) {
     const store = this.#options.store;
     const now = this.#now();
-    for (const stale of store.pendingOlderThan(this.#iso(now - PENDING_EXPIRY_MS)))
-      store.decide(stale.id, "expired", this.#iso(now));
     const known = (yield* this.#options.targets.known()).filter((item) => {
       const agentId = learningScopeAgentId(item.scope);
       return agentId === null || this.enabled(agentId);

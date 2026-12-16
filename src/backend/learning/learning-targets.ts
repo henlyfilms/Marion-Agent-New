@@ -10,7 +10,8 @@ import {
 } from "@marion/contracts/ipc";
 import { type DynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
+import { transientFailure } from "../transient-failure";
 import { isLessonText, type KnownItem, lessonText, type MemoryPlacement } from "./learning-rules";
 import { LearningApplyFailed, type LearningEntityChange, type LearningTargets } from "./learning-service";
 import type { StoredProposal, StoredRevision } from "./learning-store";
@@ -61,6 +62,15 @@ export interface LearningTargetsOptions {
   memories: LearningMemoryHost;
   universal: LearningUniversalHost | null;
   skills: LearningSkillHost | null;
+}
+
+export class LearningSkillRefused extends Schema.TaggedError<LearningSkillRefused>()("LearningSkillRefused", {
+  reason: Schema.Literals(["busy", "locked"]),
+}) {}
+
+function skillFailure(cause: unknown): LearningApplyFailed {
+  if (cause instanceof LearningSkillRefused) return refused(cause.reason);
+  return transientFailure(cause) ? new LearningApplyFailed({ reason: "busy", cause }) : failed(cause);
 }
 
 function failed(cause: unknown): LearningApplyFailed {
@@ -280,7 +290,7 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
     const { name, lesson } = skillProposalParts(proposal.text);
     const written = yield* skills
       .write(agentId, { skillId: proposal.targetId, name, lesson, evidence: proposal.evidence })
-      .pipe(Effect.mapError(failed));
+      .pipe(Effect.mapError(skillFailure));
     const change: LearningEntityChange = {
       entityKind: "skill",
       entityId: written.after.skillId,
@@ -303,6 +313,7 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
               target: isLessonText(memory.text) ? "lesson" : "memory",
               text: memory.text,
               locked: false,
+              ownerWritten: memory.origin === "manual",
             });
           if (skills) {
             const listed = yield* skills.list(agentId).pipe(Effect.orElseSucceed(() => []));
@@ -313,6 +324,7 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
                 target: "skill",
                 text: [skill.name, skill.description].filter(Boolean).join(": "),
                 locked: false,
+                ownerWritten: false,
               });
           }
         }
@@ -323,6 +335,7 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
             target: isLessonText(memory.text) ? "lesson" : "memory",
             text: memory.text,
             locked: memory.locked,
+            ownerWritten: memory.source === "owner",
           });
         return items;
       }),

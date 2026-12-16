@@ -1555,28 +1555,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     })(),
     learning: {
       overview: async () => ({
-        settings: { enabled: true, consolidation: false, autoSaveMemories: true, learnEveryTurn: false, agentsOff: [] },
-        pending: [
-          {
-            id: "preview-learning-1",
-            batchId: "preview-batch-1",
-            scope: "agent:preview-agent",
-            target: "memory",
-            operation: "update",
-            targetId: "preview-memory-1",
-            text: "The owner prefers dates written as 28 Nov 2026.",
-            beforeText: "The owner prefers ISO dates.",
-            reason: "The owner corrected the date format twice.",
-            evidence: [{ agentId: "preview-agent", threadId: null, messageId: "preview-message-1" }],
-            relatedIds: [],
-            signal: "correction",
-            durability: "durable",
-            confidence: 85,
-            status: "pending",
-            createdAt: "2030-01-02T03:04:05.000Z",
-            decidedAt: null,
-          },
-        ],
+        settings: { enabled: true, consolidation: true, learnEveryTurn: true, agentsOff: [] },
         history: [
           {
             id: "preview-revision-1",
@@ -1593,6 +1572,18 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
             rolledBackAt: null,
           },
         ],
+        dropped: [
+          {
+            proposalId: "preview-learning-1",
+            scope: "agent:preview-agent",
+            target: "memory",
+            operation: "add",
+            text: "The deploy password is in the notes.",
+            reason: "locked_rule",
+            droppedAt: "2030-01-02T03:04:05.000Z",
+          },
+        ],
+        unsplitInstructions: [{ agentId: "preview-agent-2", reason: "no-sections" }],
         instructionSplits: [
           {
             agentId: "preview-agent",
@@ -1619,9 +1610,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
             checkedAt: "2030-01-02T03:04:05.000Z",
           },
         ],
-        pendingCount: 1,
       }),
-      decide: async () => ({ ok: true }),
       undo: async () => ({ ok: true }),
       setSettings: async (settings) => settings,
       learnFromChat: async () => "started",

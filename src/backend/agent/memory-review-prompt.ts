@@ -50,7 +50,7 @@ export type MemoryReviewOperation = typeof MemoryReviewOperationSchema.Type;
 
 export function learningReviewRules(limit: number): string {
   return [
-    "Learning rules: the owner approves each change that you return before it is saved, so return only changes worth that review.",
+    "Learning rules: each change that you return is saved at once, with no question to the owner, so return only changes that the chat clearly shows.",
     `- Return at most ${limit} operations in total. Return none when the chat shows nothing new.`,
     '- Give each operation a "reason" of at most 200 characters that says what in the chat shows it, such as "The owner corrected the date format."',
     '- Give each add and update a "durability": "durable" for a fact that stays true, "semi" for a fact that can change within weeks, "ephemeral" for a fact that ends within two days.',

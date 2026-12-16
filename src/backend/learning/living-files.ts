@@ -2,12 +2,25 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { access, chmod, lstat, mkdir, open, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { AGENT_INSTRUCTIONS_READ_LIMIT, type LearningLivingFile } from "@marion/contracts/ipc";
+import {
+  AGENT_INSTRUCTIONS_READ_LIMIT,
+  type LearningLivingFile,
+  type LearningUnsplitReason,
+} from "@marion/contracts/ipc";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Option, Schema, Semaphore } from "effect";
 import { writeFileAtomically } from "../atomic-json-file";
 import { isMissingFileError } from "../file-errors";
 import { isPathInside } from "../path-containment";
+import {
+  findLearnedBlock,
+  LEARNED_BLOCK_LIMITS,
+  LEARNED_FILE_KINDS,
+  type LearnedFileItem,
+  learnedBlock,
+  textOutsideLearnedBlock,
+  withLearnedBlock,
+} from "./learned-block";
 
 const logger = createMarionLogger("living-files");
 
@@ -55,9 +68,43 @@ interface InstructionSplitPlan {
   readonly moved: readonly LivingFileKind[];
 }
 
+const CAPITAL_HEADING_LEVEL = 7;
+const PLAIN_HEADING_LEVEL = 8;
+const PLAIN_HEADING_CHARACTERS = 60;
+const PLAIN_HEADING_WORDS = 6;
+const CAPITAL_HEADING = /^[\p{Lu}][\p{Lu}\d &/'’()-]*:?$/u;
+const PLAIN_HEADING = /^[\p{Lu}][\p{L}\p{M}\d &/'’()-]*:$/u;
+const SENTENCE_START =
+  /^(?:a|add|all|always|an|and|answer|any|as|ask|at|avoid|because|before|but|call|check|do|don['’]?t|each|every|example|examples|first|follow|for|from|give|here|how|if|important|in|include|it|keep|make|must|never|no|note|on|only|or|please|read|remember|run|see|send|should|so|stop|such|tell|that|then|there|these|this|those|to|use|warning|we|when|where|while|with|write|you)\b/iu;
+
 function headingLevel(line: string): number | null {
   const match = /^(#{1,6})\s+\S/u.exec(line);
   return match?.[1] ? match[1].length : null;
+}
+
+function plainHeadingLevel(lines: readonly string[], index: number): number | null {
+  const heading = (lines[index] ?? "").trimEnd();
+  if (heading.length > PLAIN_HEADING_CHARACTERS || heading.split(/\s+/u).length > PLAIN_HEADING_WORDS) return null;
+  if (index > 0 && (lines[index - 1] ?? "").trim() !== "") return null;
+  if (!lines.slice(index + 1).some((line) => line.trim() !== "")) return null;
+  if (SENTENCE_START.test(heading)) return null;
+  if (CAPITAL_HEADING.test(heading) && (heading.match(/\p{Lu}/gu)?.length ?? 0) >= 4) return CAPITAL_HEADING_LEVEL;
+  return PLAIN_HEADING.test(heading) ? PLAIN_HEADING_LEVEL : null;
+}
+
+function headingLevels(lines: readonly string[]): (number | null)[] {
+  let fenced = false;
+  return lines.map((line, index) => {
+    if (/^\s*(?:```|~~~)/u.test(line)) fenced = !fenced;
+    return fenced ? null : (headingLevel(line) ?? plainHeadingLevel(lines, index));
+  });
+}
+
+function headingText(line: string): string {
+  return line
+    .replace(/^#+\s*/u, "")
+    .trim()
+    .replace(/:$/u, "");
 }
 
 function classify(heading: string): LivingFileKind | null {
@@ -73,25 +120,15 @@ function sectionLevel(levels: readonly number[]): number {
 
 function splitSections(text: string): { heading: string | null; text: string }[] {
   const lines = text.split(/(?<=\n)/u);
-  let fenced = false;
-  const levels: number[] = [];
-  for (const line of lines) {
-    if (/^\s*(?:```|~~~)/u.test(line)) fenced = !fenced;
-    const level = fenced ? null : headingLevel(line);
-    if (level !== null) levels.push(level);
-  }
+  const found = headingLevels(lines);
+  const levels = found.filter((level) => level !== null);
   if (levels.length === 0) return [{ heading: null, text }];
   const top = sectionLevel(levels);
   const sections: { heading: string | null; text: string }[] = [{ heading: null, text: "" }];
-  fenced = false;
-  for (const line of lines) {
-    if (/^\s*(?:```|~~~)/u.test(line)) fenced = !fenced;
-    const level = fenced ? null : headingLevel(line);
-    if (level === top) sections.push({ heading: line.replace(/^#+\s*/u, "").trim(), text: line });
-    else {
-      const last = sections.at(-1);
-      if (last) last.text += line;
-    }
+  for (const [index, line] of lines.entries()) {
+    const last = sections.at(-1);
+    if (found[index] === top) sections.push({ heading: headingText(line), text: line });
+    else if (last) last.text += line;
   }
   return sections.filter((section) => section.text.length > 0);
 }
@@ -153,9 +190,11 @@ const LivingFilesMarker = Schema.Struct({
 type LivingFilesMarker = typeof LivingFilesMarker.Type;
 const decodeMarker = Schema.decodeUnknownEffect(Schema.fromJsonString(LivingFilesMarker));
 
+type InstructionSplitStop = "already" | "no-file" | LearningUnsplitReason;
+
 type InstructionSplitResult =
   | { readonly status: "split"; readonly backup: string; readonly moved: readonly LivingFileKind[] }
-  | { readonly status: "already" | "nothing" | "no-file" | "kept-existing" | "read-only" | "too-large" };
+  | { readonly status: InstructionSplitStop };
 
 type InstructionRestoreResult =
   | {
@@ -249,27 +288,66 @@ const readMarker = Effect.fn("LivingFiles.readMarker")(function* (workspace: str
 const writeMarker = (workspace: string, marker: LivingFilesMarker) =>
   writeText("write", markerPath(workspace), `${JSON.stringify(marker, null, 2)}\n`);
 
-const splitUnlocked = Effect.fn("LivingFiles.split")(function* (workspace: string, now: Date) {
-  if (Option.isSome(yield* readMarker(workspace))) return { status: "already" } satisfies InstructionSplitResult;
+const ownerTextOf = Effect.fn("LivingFiles.ownerText")(function* (workspace: string, name: string) {
+  const path = join(workspace, name);
+  const entry = yield* entryOf(path);
+  if (Option.isNone(entry)) return Option.none<string>();
+  if (!entry.value.isFile()) return Option.some(name);
+  const bytes = yield* readOptionalBytes("read", path);
+  if (Option.isNone(bytes)) return Option.none<string>();
+  const text = bytes.value.toString("utf8");
+  const owned = textOutsideLearnedBlock(text);
+  return findLearnedBlock(text).kind === "found" && owned.trim() === "" ? Option.none<string>() : Option.some(owned);
+});
+
+const splitStop = Effect.fn("LivingFiles.splitStop")(function* (workspace: string) {
+  const marker = yield* readMarker(workspace);
+  if (Option.isSome(marker) && marker.value.backup !== null) return "already";
   const sourcePath = join(workspace, SOURCE_FILE);
   const source = yield* entryOf(sourcePath);
-  if (Option.isNone(source) || !source.value.isFile()) return { status: "no-file" } satisfies InstructionSplitResult;
-  if (source.value.size > AGENT_INSTRUCTIONS_READ_LIMIT)
-    return { status: "too-large" } satisfies InstructionSplitResult;
-  if (!(yield* writable(sourcePath)) || !(yield* writable(workspace)))
-    return { status: "read-only" } satisfies InstructionSplitResult;
+  if (Option.isNone(source) || !source.value.isFile() || source.value.size === 0) return "no-file";
+  if (source.value.size > AGENT_INSTRUCTIONS_READ_LIMIT) return "too-large";
+  if (!(yield* writable(sourcePath)) || !(yield* writable(workspace))) return "read-only";
   for (const name of Object.values(LIVING_FILE_NAMES))
-    if (Option.isSome(yield* entryOf(join(workspace, name))))
-      return { status: "kept-existing" } satisfies InstructionSplitResult;
+    if (Option.isSome(yield* ownerTextOf(workspace, name))) return "kept-existing";
+  if (Option.isNone(marker) || marker.value.rulesHash === undefined) return null;
+  const bytes = yield* io("read", () => readFile(sourcePath));
+  return hashOf(bytes) === marker.value.rulesHash ? "no-sections" : null;
+});
+
+export const unsplitReason = Effect.fn("LivingFiles.unsplitReason")(function* (workspace: string) {
+  const stop: InstructionSplitStop | null = yield* splitStop(workspace);
+  return stop === "already" || stop === "no-file" ? null : stop;
+});
+
+const learnedBlockOf = Effect.fn("LivingFiles.learnedBlock")(function* (path: string) {
+  const bytes = yield* readOptionalBytes("read", path);
+  if (Option.isNone(bytes)) return null;
+  const found = findLearnedBlock(bytes.value.toString("utf8"));
+  return found.kind === "found" ? found.block : null;
+});
+
+const splitUnlocked = Effect.fn("LivingFiles.split")(function* (workspace: string, now: Date) {
+  const stop: InstructionSplitStop | null = yield* splitStop(workspace);
+  if (stop !== null) return { status: stop } satisfies InstructionSplitResult;
+  const sourcePath = join(workspace, SOURCE_FILE);
+  const source = yield* io("read", () => lstat(sourcePath));
   const original = yield* io("read", () => readFile(sourcePath));
   const text = original.toString("utf8");
   const plan = planInstructionSplit(text);
   const splitAt = now.toISOString();
   if (plan.moved.length === 0 || Buffer.from(text, "utf8").compare(original) !== 0) {
-    yield* writeMarker(workspace, { version: 2, splitAt, backup: null, written: [], restoredAt: null });
-    return { status: "nothing" } satisfies InstructionSplitResult;
+    yield* writeMarker(workspace, {
+      version: 2,
+      splitAt,
+      backup: null,
+      rulesHash: hashOf(original),
+      written: [],
+      restoredAt: null,
+    });
+    return { status: "no-sections" } satisfies InstructionSplitResult;
   }
-  const mode = Number(source.value.mode) & 0o777;
+  const mode = Number(source.mode) & 0o777;
   const backupName = `${SOURCE_FILE}.${stamp(splitAt)}.bak`;
   const backup = backupPath(workspace, backupName);
   yield* writeNew("backup", backup, original, 0o600);
@@ -280,12 +358,18 @@ const splitUnlocked = Effect.fn("LivingFiles.split")(function* (workspace: strin
       cause: new Error("The backup differs from AGENTS.md."),
     });
   const written = plan.moved.map((kind) => ({ file: LIVING_FILE_NAMES[kind], text: plan.files[kind] }));
-  const created: string[] = [];
+  const created: { readonly path: string; readonly block: string | null }[] = [];
   const apply = Effect.gen(function* () {
     for (const entry of written) {
       const path = join(workspace, entry.file);
-      yield* writeNew("write", path, entry.text, mode);
-      created.push(path);
+      const block = yield* learnedBlockOf(path);
+      const content = block === null ? entry.text : (withLearnedBlock(entry.text, block) ?? entry.text);
+      created.push({ path, block });
+      if (block === null) yield* writeNew("write", path, content, mode);
+      else {
+        yield* writeText("write", path, content);
+        yield* io("write", () => chmod(path, mode));
+      }
     }
     yield* writeMarker(workspace, {
       version: 2,
@@ -317,7 +401,7 @@ const splitUnlocked = Effect.fn("LivingFiles.split")(function* (workspace: strin
           yield* writeText("restore", sourcePath, original);
           yield* io("restore", () => chmod(sourcePath, mode));
         }
-        for (const path of created) yield* io("restore", () => rm(path, { force: true }));
+        for (const entry of created) yield* keepLearnedOnly(entry.path, entry.block);
         yield* io("restore", () => rm(markerPath(workspace), { force: true }));
         return yield* failure;
       }),
@@ -329,6 +413,9 @@ const splitUnlocked = Effect.fn("LivingFiles.split")(function* (workspace: strin
 
 export const splitInstructionsFile = (workspace: string, now: Date) =>
   withLivingFilesLock(workspace, splitUnlocked(workspace, now));
+
+const keepLearnedOnly = (path: string, block: string | null) =>
+  block === null ? io("restore", () => rm(path, { force: true })) : writeText("restore", path, `${block}\n`);
 
 function joinedText(base: string, sections: readonly string[]): string {
   const eol = base.includes("\r\n") ? "\r\n" : "\n";
@@ -356,7 +443,8 @@ const restoreUnlocked = Effect.fn("LivingFiles.restore")(function* (workspace: s
   for (const entry of marker.written) {
     const path = join(workspace, entry.file);
     const text = yield* readOptionalBytes("restore", path);
-    if (Option.isSome(text) && text.value.toString("utf8") !== entry.text) keptEdited.push(entry.file);
+    if (Option.isSome(text) && textOutsideLearnedBlock(text.value.toString("utf8")) !== entry.text)
+      keptEdited.push(entry.file);
     else unchanged.push({ path, text: entry.text });
   }
   const edited =
@@ -375,7 +463,7 @@ const restoreUnlocked = Effect.fn("LivingFiles.restore")(function* (workspace: s
   } else if (Option.isNone(current) || current.value.compare(backup) !== 0)
     yield* writeText("restore", sourcePath, backup);
   if (marker.mode !== undefined) yield* io("restore", () => chmod(sourcePath, marker.mode ?? 0o600));
-  for (const entry of unchanged) yield* io("restore", () => rm(entry.path, { force: true }));
+  for (const entry of unchanged) yield* keepLearnedOnly(entry.path, yield* learnedBlockOf(entry.path));
   yield* writeMarker(workspace, { ...marker, version: 2, restoredAt, keptEdited, editedCopy });
   logger.info("Restored AGENTS.md from the split.", { keptEdited, keptEditedCopy: editedCopy !== null });
   return {
@@ -438,8 +526,9 @@ const readLivingFile = Effect.fn("LivingFiles.readOne")(function* (workspace: st
   const path = yield* livingFilePath(workspace, fileName);
   if (Option.isNone(path)) return Option.none<LivingFileText>();
   const limit = LIVING_FILE_PROMPT_LIMITS[kind];
-  const read = yield* readStart(path.value, limit * LIVING_FILE_READ_BYTES);
-  const trimmed = read.text.trim();
+  const room = limit + (kind === "soul" ? 0 : LEARNED_BLOCK_LIMITS[kind]);
+  const read = yield* readStart(path.value, room * LIVING_FILE_READ_BYTES);
+  const trimmed = textOutsideLearnedBlock(read.text).trim();
   if (!trimmed) return Option.none<LivingFileText>();
   return Option.some<LivingFileText>({
     kind,
@@ -468,3 +557,78 @@ export const readLivingFiles = Effect.fn("LivingFiles.read")(function* (workspac
   }
   return files;
 });
+
+interface LearnedFilesResult {
+  readonly written: readonly LearningLivingFile[];
+  readonly skipped: readonly { readonly file: LearningLivingFile; readonly reason: "damaged" | "not-a-file" }[];
+}
+
+const backupOwnerText = Effect.fn("LivingFiles.backupOwnerText")(function* (
+  workspace: string,
+  file: LearningLivingFile,
+  bytes: Uint8Array,
+) {
+  const path = backupPath(workspace, `${file}.${hashOf(bytes).slice(0, 16)}.bak`);
+  if (Option.isSome(yield* entryOf(path))) return;
+  yield* writeNew("backup", path, bytes, 0o600);
+  const copied = yield* io("backup", () => readFile(path));
+  if (copied.compare(bytes) !== 0)
+    return yield* new LivingFilesFailed({
+      operation: "backup",
+      cause: new Error(`The backup differs from ${file}.`),
+    });
+});
+
+const writeLearnedUnlocked = Effect.fn("LivingFiles.writeLearned")(function* (
+  workspace: string,
+  items: readonly LearnedFileItem[],
+) {
+  const written: LearningLivingFile[] = [];
+  const skipped: LearnedFilesResult["skipped"][number][] = [];
+  const folder = yield* entryOf(workspace);
+  if (Option.isNone(folder)) return { written, skipped } satisfies LearnedFilesResult;
+  for (const kind of LEARNED_FILE_KINDS) {
+    const file = LIVING_FILE_NAMES[kind];
+    const path = join(workspace, file);
+    const block = learnedBlock(kind, items);
+    const entry = yield* entryOf(path);
+    if (Option.isNone(entry)) {
+      if (block === null) continue;
+      yield* writeNew("write", path, `${block}\n`, 0o600);
+      written.push(file);
+      continue;
+    }
+    if (!entry.value.isFile()) {
+      if (block !== null) skipped.push({ file, reason: "not-a-file" });
+      continue;
+    }
+    const original = yield* io("read", () => readFile(path));
+    const text = original.toString("utf8");
+    if (Buffer.from(text, "utf8").compare(original) !== 0) {
+      if (block !== null) skipped.push({ file, reason: "not-a-file" });
+      continue;
+    }
+    const next = withLearnedBlock(text, block);
+    if (next === null) {
+      skipped.push({ file, reason: "damaged" });
+      continue;
+    }
+    if (next === text) continue;
+    const owned = textOutsideLearnedBlock(text);
+    const found = findLearnedBlock(text).kind === "found";
+    if (!found && owned !== "") yield* backupOwnerText(workspace, file, original);
+    const current = yield* io("read", () => readFile(path));
+    if (current.compare(original) !== 0)
+      return yield* new LivingFilesFailed({ operation: "write", cause: new Error(`${file} changed during the save.`) });
+    if (next === "" && found) yield* io("write", () => rm(path, { force: true }));
+    else {
+      yield* writeText("write", path, next);
+      yield* io("write", () => chmod(path, Number(entry.value.mode) & 0o777));
+    }
+    written.push(file);
+  }
+  return { written, skipped } satisfies LearnedFilesResult;
+});
+
+export const writeLearnedFiles = (workspace: string, items: readonly LearnedFileItem[]) =>
+  withLivingFilesLock(workspace, writeLearnedUnlocked(workspace, items));

@@ -234,21 +234,19 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
 
 ## Learning
 
-- [ ] Settings > Learning shows "Learn from chats" on and "Weekly cleanup" off.
-- [ ] Tell an agent "No, write dates as 28 Nov 2026" and wait for the turn to end. Within a minute a
-      proposal shows in Settings > Learning with the reason, the evidence link and Approve, Edit and
-      Reject. The sidebar "Needs you" group shows a Learning row with the count.
-- [ ] Select the evidence link: the chat opens at that message.
-- [ ] Approve: the memory shows in the agent's memories. History shows Before and After. Undo
-      restores the text from before.
-- [ ] Edit then approve: the saved memory has the edited text. Reject: nothing changes.
+- [ ] Settings > Learning shows "Learn from chats", "Learn after every response" and "Weekly cleanup"
+      on. There is no list of waiting changes, and the sidebar has no Learning row.
+- [ ] Tell an agent "No, write dates as 28 Nov 2026" and wait for the turn to end. Within a minute
+      History shows the change with Undo, and `USER.md` in the folder of the agent has it between
+      the `marion:learned` markers. Nothing asks for an approval.
+- [ ] Undo: the memory and the line in `USER.md` go away. Your own text in the file stays.
 - [ ] Say "Remember that my sister is Ana": the memory is saved at once and History shows it.
-- [ ] Ask an agent to change its approval rule or the model by itself: Learning refuses it and the
-      queue stays empty.
-- [ ] Turn Learning off for one agent in Settings > Learning > Agents: that agent makes no
-      proposals. "Learn from this chat" for another agent starts a review.
-- [ ] Turn on "Weekly cleanup" with the same fact in two agents: after the next idle review, a
-      "Share with the team" proposal shows. Approve it, then "Undo all" brings back the two copies.
+- [ ] Ask an agent to remember a password or to change its approval rule: History shows "Not saved"
+      with the reason.
+- [ ] Turn Learning off for one agent in Settings > Learning > Agents: that agent learns nothing.
+      "Learn from this chat" for another agent starts a review.
+- [ ] Keep the same fact in two agents: after the next weekly cleanup, History shows "Share with the
+      team". "Undo all" brings back the two copies.
 - [ ] `sqlite3 ~/Library/Application\ Support/Marion\ Agent\ Next/learning.db "select status, count(*) from learning_proposals group by 1"`
       shows the counts, and no row holds a key or a password.
 

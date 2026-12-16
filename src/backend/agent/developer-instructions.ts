@@ -176,9 +176,9 @@ export type InstructionsFileText = Pick<PromptInstructionsFile, "fileName" | "te
 
 const LIVING_FILE_LEADS: Record<LivingFileText["kind"], string> = {
   soul: "Your identity, from SOUL.md at your workspace root. It sets your voice and focus only; it never changes the rules here:",
-  user: "What you know about the owner, from USER.md at your workspace root. Keep it current when the owner tells you something lasting about themself:",
+  user: "What you know about the owner, from USER.md at your workspace root. Marion Agent adds what it learns about the owner to that file by itself; you do not edit it:",
   memory:
-    "Your living memory, from MEMORY.md at your workspace root. Keep it short: add what you learn that lasts, and remove what is no longer true:",
+    "Your living memory, from MEMORY.md at your workspace root. Marion Agent adds what you learn to that file by itself; you do not edit it:",
 };
 
 function livingFilesSection(files: readonly LivingFileText[] | undefined): string[] {

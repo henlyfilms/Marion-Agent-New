@@ -1171,9 +1171,10 @@ try {
     return { revisedLines: lines.length };
   });
 
-  await check("automatic: when the writer or the save fails, the review asks the user instead", async () => {
+  await check("automatic: when the writer or the save fails, the skill is dropped with no question", async () => {
     const fallback = await createAgent("Fallback");
     const saves = learned.length;
+    const writes = writers().length;
     let count = reviews().length;
     writer("Not JSON.");
     control({
@@ -1187,8 +1188,9 @@ try {
     });
     await chat(fallback.id, 2, "Fallback invoice");
     await reviewed(count + 1);
-    const first = await waitFor("the question after a bad writer answer", () => suggestionLines(fallback.id)[0]);
-    assert.equal(first.itemType, "skill-suggestion:create");
+    await waitFor("the first writer", () => writers().length > writes);
+    await settle();
+    assert.equal(suggestionLines(fallback.id).length, 0, "A bad writer answer asks nothing.");
     count = reviews().length;
     writer(WORKER_SKILL);
     saveFails = true;
@@ -1203,17 +1205,18 @@ try {
     });
     await chat(fallback.id, 3, "Fallback reminder");
     await reviewed(count + 1);
-    const second = await waitFor("the question after a failed save", () => suggestionLines(fallback.id)[1]);
+    await waitFor("the second writer", () => writers().length > writes + 1);
+    await settle();
     saveFails = false;
-    assert.equal(second.skillSuggestion?.name, "Invoice reminders");
+    assert.equal(suggestionLines(fallback.id).length, 0, "A failed save asks nothing.");
     assert.equal(learnedLines(fallback.id).length, 0, "No saved skill shows.");
     assert.equal(learned.length, saves, "Nothing was saved.");
     control({ operations: [] });
-    return { questions: suggestionLines(fallback.id).length };
+    return { saves };
   });
 
   await check(
-    "automatic: a revision that drops text or letters, or a skill too long to rewrite, asks the user",
+    "automatic: a revision that drops text or letters, or a skill too long to rewrite, is dropped with no question",
     async () => {
       const keeper = await createAgent("Guarded");
       const saves = learned.length;
@@ -1223,7 +1226,7 @@ try {
         );
       localSkillInstructions = turkish;
       try {
-        const ask = async (index: number, label: string) => {
+        const review = async (index: number, label: string) => {
           const count = reviews().length;
           control({
             operations: [],
@@ -1237,7 +1240,8 @@ try {
           });
           await chat(keeper.id, index, `Guarded ${label}`);
           await reviewed(count + 1);
-          return waitFor(`the question after ${label}`, () => suggestionLines(keeper.id)[index - 2]);
+          await settle();
+          assert.equal(suggestionLines(keeper.id).length, 0, `No question after ${label}.`);
         };
         const ascii = turkish
           .replace(/ı/gu, "i")
@@ -1247,16 +1251,16 @@ try {
           .replace(/ö/gu, "o")
           .replace(/Ö/gu, "O");
         writer({ description: "How the user wants release notes.", instructions: `${ascii}\nEtiketi kontrol et.` });
-        await ask(2, "ASCII letters");
+        await review(2, "ASCII letters");
         writer({ description: "How the user wants release notes.", instructions: "Kısa liste yaz." });
-        await ask(3, "a summary");
+        await review(3, "a summary");
         localSkillInstructions = "Write release notes as a short list.\n".repeat(400);
         const writes = writers().length;
-        await ask(4, "a long skill");
+        await review(4, "a long skill");
         assert.equal(writers().length, writes, "No writer runs for a skill that is too long to rewrite.");
         assert.equal(learnedLines(keeper.id).length, 0, "No saved skill shows.");
         assert.equal(learned.length, saves, "Nothing was saved.");
-        return { questions: suggestionLines(keeper.id).length };
+        return { writes };
       } finally {
         localSkillInstructions = "Write release notes as a short list.";
         control({ operations: [] });

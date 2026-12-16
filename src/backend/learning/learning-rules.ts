@@ -1,4 +1,5 @@
 import type {
+  LearningDropReason,
   LearningDurability,
   LearningOperation,
   LearningScope,
@@ -43,6 +44,7 @@ export interface KnownItem {
   readonly target: LearningTarget;
   readonly text: string;
   readonly locked: boolean;
+  readonly ownerWritten: boolean;
 }
 
 export type MemoryInclusion = "essential" | "searchable";
@@ -64,13 +66,16 @@ export interface ProposalDraft extends MemoryPlacement {
   readonly durability: LearningDurability;
 }
 
-type BlockReason = "locked_rule" | "unknown_target" | "empty" | "regressed";
+type BlockReason = Extract<
+  LearningDropReason,
+  "locked_rule" | "owner_item" | "unknown_target" | "empty" | "regressed" | "full"
+>;
 
 export type ProposalVerdict =
-  | { readonly kind: "queue"; readonly proposal: ProposalDraft; readonly fingerprint: string }
+  | { readonly kind: "apply"; readonly proposal: ProposalDraft; readonly fingerprint: string }
   | { readonly kind: "confirm"; readonly itemId: string; readonly fingerprint: string }
   | { readonly kind: "blocked"; readonly reason: BlockReason; readonly fingerprint: string }
-  | { readonly kind: "duplicate_pending" };
+  | { readonly kind: "duplicate" };
 
 const STOP_WORDS = new Set([
   "a",
@@ -167,17 +172,21 @@ function proposalFingerprint(draft: Pick<ProposalDraft, "scope" | "target" | "op
   return `${draft.scope}|${draft.target}|${draft.operation}|${fingerprint(text) || draft.targetId || ""}`;
 }
 
+function mayChangeOwnerItem(draft: Pick<ProposalDraft, "operation" | "signal">): boolean {
+  return draft.operation === "confirm" || (draft.operation === "update" && draft.signal === "correction");
+}
+
 export function judgeProposal(
   draft: ProposalDraft,
   known: readonly KnownItem[],
-  pendingFingerprints: ReadonlySet<string>,
+  batchFingerprints: ReadonlySet<string>,
   regressedFingerprints: ReadonlySet<string> = new Set(),
 ): ProposalVerdict {
   const text = draft.text.trim().slice(0, LEARNING_LIMITS.proposalTextCharacters);
   const print = proposalFingerprint(draft);
   if (!text && !TEXTLESS_OPERATIONS.has(draft.operation))
     return { kind: "blocked", reason: "empty", fingerprint: print };
-  if (pendingFingerprints.has(print)) return { kind: "duplicate_pending" };
+  if (batchFingerprints.has(print)) return { kind: "duplicate" };
   if (regressedFingerprints.has(print)) return { kind: "blocked", reason: "regressed", fingerprint: print };
 
   const touched = [draft.targetId, ...draft.relatedIds].filter((id): id is string => id !== null);
@@ -186,50 +195,25 @@ export function judgeProposal(
     if (!item) return { kind: "blocked", reason: "unknown_target", fingerprint: print };
     if (draft.operation !== "confirm" && (item.locked || isLockedRule(item.text)))
       return { kind: "blocked", reason: "locked_rule", fingerprint: print };
+    if (item.ownerWritten && !mayChangeOwnerItem(draft))
+      return { kind: "blocked", reason: "owner_item", fingerprint: print };
   }
   if (draft.operation !== "add" && draft.operation !== "promote" && draft.targetId === null)
     return { kind: "blocked", reason: "unknown_target", fingerprint: print };
-  if (text && isLockedRule(text) && !(draft.signal === "explicit" && draft.operation === "add"))
-    return { kind: "blocked", reason: "locked_rule", fingerprint: print };
+  if (text && isLockedRule(text)) return { kind: "blocked", reason: "locked_rule", fingerprint: print };
 
   if (draft.operation === "add" || draft.operation === "promote") {
     const match = known.find(
       (item) => item.target === draft.target && item.scope === draft.scope && sameFact(item.text, text),
     );
     if (match) return { kind: "confirm", itemId: match.id, fingerprint: print };
+    if (overCap(known, draft.scope, draft.target)) return { kind: "blocked", reason: "full", fingerprint: print };
   }
   return {
-    kind: "queue",
+    kind: "apply",
     proposal: { ...draft, text, reason: draft.reason.trim().slice(0, LEARNING_LIMITS.proposalReasonCharacters) },
     fingerprint: print,
   };
-}
-
-export function needsOwnerApproval(
-  draft: Pick<ProposalDraft, "signal" | "operation" | "text" | "target">,
-  options: {
-    readonly autoSaveMemories?: boolean;
-    readonly learnEveryTurn?: boolean;
-    readonly skillWithoutApproval?: boolean;
-  } = {},
-): boolean {
-  if (draft.operation === "confirm") return false;
-  if (isLockedRule(draft.text)) return true;
-  if (
-    draft.target === "skill" &&
-    options.skillWithoutApproval === true &&
-    (draft.operation === "add" || draft.operation === "update")
-  )
-    return false;
-  if (
-    options.learnEveryTurn === true &&
-    draft.target !== "skill" &&
-    (draft.operation === "add" || draft.operation === "update")
-  )
-    return false;
-  if (draft.operation !== "add") return true;
-  if (draft.signal === "explicit") return false;
-  return !(options.autoSaveMemories === true && draft.target !== "skill");
 }
 
 export function expiresAt(durability: LearningDurability, lastConfirmedAt: number): number | null {
@@ -251,6 +235,10 @@ export function confidenceFor(signal: LearningSignal) {
   return CONFIDENCE[signal];
 }
 
+function fixedItem(item: KnownItem): boolean {
+  return item.locked || item.ownerWritten;
+}
+
 export interface PromotionCandidate {
   readonly fingerprint: string;
   readonly agentIds: string[];
@@ -261,7 +249,7 @@ export interface PromotionCandidate {
 export function promotionCandidates(items: readonly KnownItem[]): PromotionCandidate[] {
   const groups = new Map<string, { agentIds: Set<string>; itemIds: string[]; text: string }>();
   for (const item of items) {
-    if (item.scope === "universal" || item.target === "skill" || item.locked || isLockedRule(item.text)) continue;
+    if (item.scope === "universal" || item.target === "skill" || fixedItem(item) || isLockedRule(item.text)) continue;
     const print = `${item.target}|${fingerprint(item.text)}`;
     const group = groups.get(print) ?? { agentIds: new Set<string>(), itemIds: [], text: item.text };
     group.agentIds.add(item.scope);
@@ -291,12 +279,12 @@ export function mergeCandidates(items: readonly KnownItem[]): MergeCandidate[] {
   const used = new Set<string>();
   const merges: MergeCandidate[] = [];
   for (const item of items) {
-    if (used.has(item.id) || item.locked || item.target === "skill" || isLockedRule(item.text)) continue;
+    if (used.has(item.id) || fixedItem(item) || item.target === "skill" || isLockedRule(item.text)) continue;
     const twins = items.filter(
       (other) =>
         other.id !== item.id &&
         !used.has(other.id) &&
-        !other.locked &&
+        !fixedItem(other) &&
         other.scope === item.scope &&
         other.target === item.target &&
         sameFact(other.text, item.text),
@@ -322,7 +310,7 @@ function capFor(scope: LearningScope, target: LearningTarget) {
   return scope === "universal" ? LEARNING_LIMITS.universalMemories : LEARNING_LIMITS.agentMemories;
 }
 
-export function overCap(items: readonly KnownItem[], scope: LearningScope, target: LearningTarget): boolean {
+function overCap(items: readonly KnownItem[], scope: LearningScope, target: LearningTarget): boolean {
   return items.filter((item) => item.scope === scope && item.target === target).length >= capFor(scope, target);
 }
 
@@ -340,14 +328,12 @@ export interface ReviewGate {
   readonly lastFailureAt: number | null;
   readonly reviewsToday: number;
   readonly busy: boolean;
-  readonly pendingApproval: boolean;
 }
 
 type ReviewSkipReason =
   | "off"
   | "agent_off"
   | "busy"
-  | "pending_approval"
   | "not_idle"
   | "too_few_messages"
   | "cooldown"
@@ -366,7 +352,6 @@ export function shouldReview(gate: ReviewGate): ReviewDecision {
   if (gate.lastFailureAt !== null && gate.now - gate.lastFailureAt < LEARNING_LIMITS.failureCooldownMs)
     return { run: false, reason: "failure_cooldown" };
   if (gate.learnEveryTurn && gate.trigger !== "idle") return { run: true };
-  if (gate.pendingApproval) return { run: false, reason: "pending_approval" };
   if (gate.lastReviewAt !== null && gate.now - gate.lastReviewAt < LEARNING_LIMITS.reviewCooldownMs)
     return { run: false, reason: "cooldown" };
   if (gate.trigger !== "idle") return { run: true };
@@ -472,6 +457,16 @@ export function regressionVerdict(sample: RegressionSample): RegressionVerdict {
   const before = failed(sample.before.slice(-size));
   const after = failed(sample.after);
   return after >= before + REGRESSION_RULE.extraFailedTurns ? "regressed" : "kept";
+}
+
+const OWNER_SUBJECT = /\b(?:user|owner)(?:'s)?\b/iu;
+const OWNER_TASTE =
+  /\b(?:prefer(?:s|red|ence|ences)?|likes|dislikes|loves|hates|favou?rite|birthday|lives in|works (?:at|as)|is called)\b/iu;
+const OWNER_SUBJECT_REACH = 60;
+
+export function isOwnerFact(item: { readonly text: string; readonly site?: string | null | undefined }): boolean {
+  if (item.site || isLessonText(item.text)) return false;
+  return OWNER_SUBJECT.test(item.text.slice(0, OWNER_SUBJECT_REACH)) || OWNER_TASTE.test(item.text);
 }
 
 export function lessonText(text: string): string {

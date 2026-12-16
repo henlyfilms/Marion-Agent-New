@@ -217,6 +217,7 @@ export interface ThreadLifecycleOptions {
 }
 
 export class ThreadLifecycle {
+  readonly #unsplit = new Map<string, string>();
   readonly #sessionStarts = new Map<string, number>();
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
@@ -1341,6 +1342,7 @@ export class ThreadLifecycle {
   });
 
   readonly #instructionsFile = Effect.fn("ThreadLifecycle.instructionsFile")(function* (
+    this: ThreadLifecycle,
     agent: AgentSummary,
     client: AgentClient,
   ) {
@@ -1350,6 +1352,7 @@ export class ThreadLifecycle {
         ? []
         : agentProviderDescriptor(client.provider).workspaceInstructionFiles;
     yield* splitInstructionsFile(agent.workspacePath, new Date()).pipe(
+      Effect.tap((result) => Effect.sync(() => this.#noteUnsplit(agent, result.status))),
       Effect.catch((failure) =>
         Effect.sync(() =>
           logger.warn("Could not split the instruction file of an agent.", {
@@ -1382,6 +1385,19 @@ export class ThreadLifecycle {
         : [],
     } satisfies InstructionsFileInPrompt;
   });
+
+  #noteUnsplit(agent: AgentSummary, status: string): void {
+    if (status === "split" || status === "already" || status === "no-file") {
+      this.#unsplit.delete(agent.id);
+      return;
+    }
+    if (this.#unsplit.get(agent.id) === status) return;
+    this.#unsplit.set(agent.id, status);
+    logger.info("The instruction file of an agent stays in one file. Settings > Learning shows the reason.", {
+      agentId: agent.id,
+      reason: status,
+    });
+  }
 
   #compactionWindowParam(
     agent: AgentSummary,

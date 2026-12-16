@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { withTransaction } from "../database/sqlite-transaction";
 
 export const LEARNING_DATABASE_FILE = "learning.db";
-export const LEARNING_SCHEMA_VERSION = 2;
+export const LEARNING_SCHEMA_VERSION = 3;
 
 const LEARNING_SCHEMA_V1_SQL = `
   CREATE TABLE IF NOT EXISTS learning_proposals (
@@ -109,9 +109,15 @@ const LEARNING_SCHEMA_V2_SQL = `
   END;
 `;
 
+const LEARNING_SCHEMA_V3_SQL = `
+  ALTER TABLE learning_proposals ADD COLUMN refusal TEXT CHECK(refusal IS NULL OR length(refusal) <= 40);
+  CREATE INDEX IF NOT EXISTS learning_proposals_refusal ON learning_proposals(decided_at) WHERE refusal IS NOT NULL;
+`;
+
 const LEARNING_SCHEMA_STEPS: readonly { readonly version: number; readonly sql: string }[] = [
   { version: 1, sql: LEARNING_SCHEMA_V1_SQL },
   { version: 2, sql: LEARNING_SCHEMA_V2_SQL },
+  { version: 3, sql: LEARNING_SCHEMA_V3_SQL },
 ];
 
 export class NewerLearningDatabaseError extends Error {
