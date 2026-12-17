@@ -101,7 +101,7 @@ import { describeBrowserTarget, stopLoadingAndWait, waitForLoading } from "./bro
 import { guardedPress } from "./browser-press-guard";
 import { createFramePacer } from "./browser-screencast-pacing";
 import { probeSettle, SETTLE_BUSY_WAIT_MS, SETTLE_RESERVE_MS, waitForSettle } from "./browser-settle";
-import { readTeachFocus, readTeachState } from "./browser-teach-capture";
+import { readTeachFocus, readTeachScroll, readTeachState } from "./browser-teach-capture";
 import { CLICK_READ_TIMEOUT_MS, readClickTarget } from "./browser-user-click";
 import { BROWSER_VALUE_TOO_LARGE } from "./model-text-limit";
 import type { VaultCardSecret } from "./vault-items";
@@ -2808,6 +2808,14 @@ export class BrowserCdpEngine {
 
   readonly teachState = Effect.fn("BrowserCdp.teachState")(function* (this: BrowserCdpEngine, css: string) {
     return yield* this.#leaseEffect((send) => readTeachState(send, css)).pipe(
+      Effect.timeoutOption(CLICK_READ_TIMEOUT_MS),
+      Effect.map(Option.getOrNull),
+      Effect.catch(() => Effect.succeed(null)),
+    );
+  });
+
+  readonly teachScroll = Effect.fn("BrowserCdp.teachScroll")(function* (this: BrowserCdpEngine) {
+    return yield* this.#leaseEffect((send) => readTeachScroll(send)).pipe(
       Effect.timeoutOption(CLICK_READ_TIMEOUT_MS),
       Effect.map(Option.getOrNull),
       Effect.catch(() => Effect.succeed(null)),

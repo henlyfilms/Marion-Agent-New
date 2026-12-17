@@ -237,9 +237,11 @@ export class TaskTeachRecorder {
         if (!url) return false;
         const title = observed.title ? scrubTeachText(observed.title) : "";
         const step: TaskTeachStep = { id: "", kind: "open", ...place, url: url.url, ...(title ? { title } : {}) };
-        if (last?.kind === "open" && sameTab(last, step) && last.url === step.url) {
-          if (!title || last.title === title) return false;
-          steps[steps.length - 1] = { ...step, id: last.id };
+        const latest = steps.findLastIndex((entry) => entry.kind !== "tab" && sameTab(entry, step));
+        const previous = steps[latest];
+        if (previous?.kind === "open" && previous.url === step.url) {
+          if (!title || previous.title === title) return false;
+          steps[latest] = { ...step, id: previous.id };
           return true;
         }
         if (last?.kind === "click" && sameTab(last, step))
@@ -260,8 +262,24 @@ export class TaskTeachRecorder {
       case "click": {
         const target = scrubTeachTarget(observed.target);
         if (Object.keys(target).length === 0) return false;
+        if (
+          (last?.kind === "type" || last?.kind === "select" || (last?.kind === "click" && target.role === "textbox")) &&
+          sameTab(last, place) &&
+          sameTarget(last.target, target)
+        )
+          return false;
         const approval = teachPressApproval(target);
-        steps.push({ id: this.#id(active), kind: "click", ...place, target, ...(approval ? { approval } : {}) });
+        const step: TaskTeachStep = {
+          id: this.#id(active),
+          kind: "click",
+          ...place,
+          target,
+          ...(approval ? { approval } : {}),
+        };
+        const opened = steps.findLastIndex((entry) => entry.kind === "tab" && entry.action === "popup");
+        if (opened >= 0 && opened >= steps.length - 2 && steps[opened]?.tab !== observed.tab)
+          steps.splice(opened, 0, step);
+        else steps.push(step);
         return true;
       }
       case "scroll": {

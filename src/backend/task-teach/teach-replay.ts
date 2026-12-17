@@ -29,7 +29,7 @@ export interface TaskTeachDriver {
   key(step: Extract<TaskTeachStep, { kind: "key" }>): Effect.Effect<boolean>;
   scroll(step: Extract<TaskTeachStep, { kind: "scroll" }>): Effect.Effect<boolean>;
   reached(tab: number | undefined, path: string): Effect.Effect<boolean>;
-  recapture(step: TaskTeachActStep): Effect.Effect<TaskTeachTarget | null>;
+  recapture(step: TaskTeachActStep, since: number): Effect.Effect<TaskTeachTarget | null>;
   place(tab: number | undefined): string | null;
 }
 
@@ -103,11 +103,12 @@ export const replayTaskTeach = Effect.fn("TaskTeach.replay")(function* (
     const value = step.kind === "type" ? (values[step.parameter] ?? "") : null;
     const fallback = Effect.fn("TaskTeach.fallback")(function* () {
       if (step.kind === "type" && secrets.has(step.parameter)) return false;
+      const since = Date.now();
       const done = yield* hooks.askAgent(step, driver?.place(step.tab) ?? null, value);
       if (!done) return false;
       runs.push({ id: step.id, status: "fallback" });
       if (driver && isActStep(step)) {
-        const target = yield* driver.recapture(step);
+        const target = yield* driver.recapture(step, since);
         if (target) repairs.push({ id: step.id, target });
       }
       return true;

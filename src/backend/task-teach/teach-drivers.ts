@@ -10,6 +10,7 @@ const FIND_TIMEOUT_MS = 1_500;
 const ACT_TIMEOUT_MS = 10_000;
 const LOAD_TIMEOUT_MS = 20_000;
 const REACH_TIMEOUT_MS = 10_000;
+const RECAPTURE_TIMEOUT_MS = 1_500;
 const POPUP_TIMEOUT_MS = 5_000;
 const POLL_MS = 100;
 const BROWSER_NAMESPACE = "marion_browser";
@@ -24,7 +25,7 @@ export interface TeachBrowserHost {
   shareTab(tabId: string, target: { agentId: string; threadId: string }): void;
   handleDynamicTool(params: DynamicToolCallParams): Effect.Effect<DynamicToolResult, BrowserOperationError>;
   listTabs(): BrowserTab[];
-  teachTargetAtPointer(tabId: string): Effect.Effect<TaskTeachTarget | null>;
+  teachTargetUsed(tabId: string, since: number): TaskTeachTarget | null;
 }
 
 export function browserTargetOf(selector: TaskTeachSelector): BrowserTarget {
@@ -53,6 +54,7 @@ function pathOf(url: string): string | null {
 export interface TeachBrowserSession {
   readonly threadId: string;
   readonly tabs: Map<number, string>;
+  before?: ReadonlySet<string>;
 }
 
 export function teachBrowserDriver(
@@ -119,17 +121,11 @@ export function teachBrowserDriver(
         if (step.action === "switch") return session.tabs.has(index);
         if (session.tabs.has(index)) return true;
         const known = new Set(session.tabs.values());
+        const before = session.before ?? known;
         const popup = yield* waitFor(
           () =>
-            host
-              .listTabs()
-              .find(
-                (tab) =>
-                  tab.ownerAgentId === agentId &&
-                  tab.openerTabId !== undefined &&
-                  known.has(tab.openerTabId) &&
-                  !known.has(tab.id),
-              ) ?? null,
+            host.listTabs().find((tab) => tab.ownerAgentId === agentId && !before.has(tab.id) && !known.has(tab.id)) ??
+            null,
           POPUP_TIMEOUT_MS,
         );
         if (!popup) return false;
@@ -146,6 +142,7 @@ export function teachBrowserDriver(
       const tabId = tabOf(step.tab);
       if (!tabId) return Effect.succeed(false);
       const { tool, args } = actArguments(step, browserTargetOf(selector), value, tabId);
+      session.before = new Set(host.listTabs().map((tab) => tab.id));
       return call(tool, args);
     },
     key: (step) => {
@@ -169,9 +166,9 @@ export function teachBrowserDriver(
         }, REACH_TIMEOUT_MS);
         return found === true;
       }),
-    recapture: (step) => {
+    recapture: (step, since) => {
       const tabId = tabOf(step.tab);
-      return tabId ? host.teachTargetAtPointer(tabId) : Effect.succeed(null);
+      return tabId ? waitFor(() => host.teachTargetUsed(tabId, since), RECAPTURE_TIMEOUT_MS) : Effect.succeed(null);
     },
   };
 }

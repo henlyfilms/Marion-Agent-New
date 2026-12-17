@@ -1,5 +1,5 @@
 import type { TaskTeachTarget } from "@marion/contracts/ipc";
-import { isBoolean, isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
 import { Effect } from "effect";
 import { automationContextId, recordValue, type SendCommand } from "./browser-cdp-values";
 import type { TaskTeachFieldInfo } from "./task-teach/teach-fields";
@@ -118,6 +118,11 @@ export const readTeachFocus = Effect.fn("Browser.readTeachFocus")(function* (sen
 
 export const readTeachState = Effect.fn("Browser.readTeachState")(function* (send: SendCommand, css: string) {
   return yield* evaluate(send, stateScript(css));
+});
+
+export const readTeachScroll = Effect.fn("Browser.readTeachScroll")(function* (send: SendCommand) {
+  const value = yield* evaluate(send, "({ x: Math.round(scrollX), y: Math.round(scrollY) })");
+  return isDynamicRecord(value) && isNumber(value.x) && isNumber(value.y) ? { x: value.x, y: value.y } : null;
 });
 
 function roleOf(value: unknown): "textbox" | "combobox" | "checkbox" | undefined {
