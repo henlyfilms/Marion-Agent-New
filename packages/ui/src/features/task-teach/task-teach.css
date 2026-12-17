@@ -117,6 +117,22 @@
   overflow-wrap: anywhere;
 }
 
+.task-teach-step:has(.task-teach-step-ask) {
+  flex-wrap: wrap;
+  padding-block: var(--marion-space-1);
+}
+
+.task-teach-step-ask {
+  flex-basis: 100%;
+  padding-inline-start: var(--marion-space-4);
+}
+
+.task-teach-ask-all {
+  border-radius: var(--marion-radius-lg);
+  background: var(--marion-bg-control-hover);
+  padding: var(--marion-space-2) var(--marion-space-3);
+}
+
 .task-teach-step[data-current] {
   background: color-mix(in srgb, var(--marion-accent) 14%, transparent);
 }
@@ -155,6 +171,12 @@
   flex: none;
   color: var(--marion-text-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.browser-teach-gap {
+  min-width: 0;
+  color: var(--marion-danger-text);
+  font-size: var(--marion-text-sm);
 }
 
 .browser-teach-note {

@@ -313,6 +313,7 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                 startedAt={teach().startedAt}
                 pending={teach().pending}
                 steps={teach().steps}
+                gaps={teach().gaps}
                 macUnavailable={teach().macUnavailable}
                 paused={teach().paused}
                 pausedMs={teach().pausedMs}

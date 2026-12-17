@@ -60,6 +60,11 @@ export function BrowserTeachBar(props: BrowserTeachBarProps) {
             <Show when={props.steps !== undefined}>
               <span class="browser-teach-count">{t("browser.teach.stepCount", { count: props.steps ?? 0 })}</span>
             </Show>
+            <Show when={(props.gaps ?? 0) > 0}>
+              <span class="browser-teach-gap" role="alert">
+                {t("browser.teach.gap")}
+              </span>
+            </Show>
             <Show when={props.onUndo}>
               {(undo) => (
                 <Button

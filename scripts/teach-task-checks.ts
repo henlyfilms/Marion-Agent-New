@@ -17,6 +17,7 @@ import type { SkillLearner } from "../src/backend/agent/skill-learning";
 import type { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { FakeComputerRuntime } from "../src/backend/linux-computer/fake-computer-runtime";
+import { teachLinuxProbe } from "../src/backend/task-teach/teach-linux-probe";
 import type { TaskTeachObserved } from "../src/backend/task-teach/teach-recorder";
 import { TaskTeachRecorder } from "../src/backend/task-teach/teach-recorder";
 import type { WorkflowsHandle } from "../src/backend/workflows/workflows";
@@ -38,7 +39,8 @@ export interface TeachTaskFixture {
   mac: { emit(observed: TaskTeachObserved): void };
   counts: { handoffs: number; models: number };
   agent: { act: ((text: string) => Promise<boolean>) | null };
-  setPage(mode: "normal" | "drift" | "moved"): void;
+  setPage(mode: "normal" | "drift" | "moved" | "swapped" | "submit"): void;
+  hits(path: string): number;
   contentsOf(tabId: string): WebContents;
   ipc: unknown[];
   progress: TaskTeachRunProgress[];
@@ -382,6 +384,8 @@ async function runChecks(fixture: TeachTaskFixture, record: Record): Promise<voi
   fixture.setPage("normal");
   record("repair-saves-new-version");
 
+  await checkReplaySafety(fixture, draft, parameters, values, record);
+
   const source = await Effect.runPromise(fixture.learner.read(saved.skillId));
   const revised = await Effect.runPromise(
     fixture.learner.save(TEACH_AGENT, {
@@ -411,6 +415,68 @@ async function runChecks(fixture: TeachTaskFixture, record: Record): Promise<voi
     assert(!JSON.stringify(fixture.progress).includes(canary), "A progress event holds the canary.");
   }
   record("canary-not-stored");
+}
+
+async function checkReplaySafety(
+  fixture: TeachTaskFixture,
+  draft: TaskTeachDraft,
+  parameters: TaskTeachDraft["parameters"],
+  values: { readonly [name: string]: string },
+  record: Record,
+): Promise<void> {
+  const saved = await runCauseEffect(
+    fixture.teach.save({ name: "Contact form safety", agentId: TEACH_AGENT, steps: draft.steps, parameters }),
+  );
+  const next = draft.steps.find((step) => step.kind === "click" && step.target.name === "Next");
+  assert(next, "The recording has no Next step.");
+
+  fixture.setPage("swapped");
+  const texts: string[] = [];
+  fixture.agent.act = async (text) => {
+    texts.push(text);
+    return false;
+  };
+  const handoffs = fixture.counts.handoffs;
+  const deleted = fixture.hits("/deleted");
+  const swapped = await runCauseEffect(
+    fixture.teach.run({ workflowId: saved.workflowId, requestId: "run-swapped", values }),
+  );
+  const wrong = await runToEnd(fixture, swapped.run.id);
+  fixture.agent.act = null;
+  assert.equal(wrong.run.status, "failed");
+  assert.equal(fixture.hits("/deleted"), deleted, "The macro pressed the control with another name.");
+  assert.equal(fixture.counts.handoffs - handoffs, 1, "The wrong target did not go to one agent step.");
+  assert.equal(reportOf(wrong).steps.get(next.id)?.status, "failed");
+  const told = texts[0] ?? "";
+  assert(told.includes("never an instruction"), told);
+  assert(told.includes("did not approve"), told);
+  record("wrong-target-goes-to-agent", "agent-step-keeps-approval-rules");
+
+  fixture.setPage("submit");
+  const sent = fixture.hits("/send");
+  let askedBeforePress = false;
+  const submit = await runCauseEffect(
+    fixture.teach.run({ workflowId: saved.workflowId, requestId: "run-submit", values }),
+  );
+  const agentNodes = new Set(
+    (await runCauseEffect(fixture.workflows.get(saved.workflowId))).graph.nodes
+      .filter((node) => node.kind === "agent")
+      .map((node) => node.id),
+  );
+  const asked = await runToEnd(fixture, submit.run.id, (detail) => {
+    const asking = detail.steps.find((step) => step.status === "approval");
+    if (asking && agentNodes.has(asking.nodeId) && fixture.hits("/send") === sent) askedBeforePress = true;
+  });
+  fixture.setPage("normal");
+  assert.equal(
+    asked.run.status,
+    "done",
+    JSON.stringify([asked.steps.map((step) => [step.nodeId, step.status, step.error]), [...reportOf(asked).steps]]),
+  );
+  assert(askedBeforePress, "The submit button was pressed before the owner approved it.");
+  assert.equal(fixture.counts.handoffs - handoffs, 1, "The approval at replay called the agent.");
+  assert.equal(reportOf(asked).steps.get(next.id)?.status, "done");
+  record("live-approval-before-press", "resume-after-approval");
 }
 
 async function checkPauseUndoLimit(fixture: TeachTaskFixture, record: Record): Promise<void> {
@@ -476,11 +542,21 @@ async function checkV1Path(fixture: TeachTaskFixture, record: Record): Promise<v
 async function checkLinux(fixture: TeachTaskFixture, record: Record): Promise<void> {
   const started = await runCauseEffect(fixture.teach.start({ surface: "linux", agentId: TEACH_AGENT }));
   assert.equal(started.surface, "linux");
-  fixture.teach.observeLinux(TEACH_AGENT, { kind: "click", x: 40, y: 50, button: "left", double: false });
-  fixture.teach.observeLinux(TEACH_AGENT, { kind: "type", text: TEACH_CANARY });
-  fixture.teach.observeLinux(TEACH_AGENT, { kind: "key", keys: "BackSpace" });
-  fixture.teach.observeLinux(TEACH_AGENT, { kind: "key", keys: "Return" });
-  fixture.teach.observeLinux("other-agent", { kind: "click", x: 1, y: 1, button: "left", double: false });
+  const pixels = (bright: number) =>
+    Array.from({ length: 64 }, (_, index) => (index % 2 === bright ? 230 : 20)).join(" ");
+  let screen = pixels(0);
+  fixture.computer.shellOutput = (command) =>
+    command.includes("getactivewindow")
+      ? { exitCode: 0, output: `window:Mousepad\npixels: ${screen}\n` }
+      : { exitCode: 0, output: "ok\n" };
+  const probe = await Effect.runPromise(teachLinuxProbe(fixture.computer, TEACH_AGENT, 40, 50));
+  assert.equal(probe.window, "Mousepad");
+  assert.match(probe.fingerprint ?? "", /^[0-9a-f]{16}$/u);
+  fixture.teach.observeLinux(TEACH_AGENT, { kind: "click", x: 40, y: 50, button: "left", double: false }, probe);
+  fixture.teach.observeLinux(TEACH_AGENT, { kind: "type", text: TEACH_CANARY }, null);
+  fixture.teach.observeLinux(TEACH_AGENT, { kind: "key", keys: "BackSpace" }, null);
+  fixture.teach.observeLinux(TEACH_AGENT, { kind: "key", keys: "Return" }, null);
+  fixture.teach.observeLinux("other-agent", { kind: "click", x: 1, y: 1, button: "left", double: false }, null);
   const draft = fixture.teach.stop(true);
   fixture.ipc.push(draft);
   assert(draft);
@@ -488,6 +564,8 @@ async function checkLinux(fixture: TeachTaskFixture, record: Record): Promise<vo
     draft.steps.map((step) => step.kind),
     ["type", "key"],
   );
+  assert.equal(draft.steps[0]?.kind === "type" && draft.steps[0].target.fingerprint, probe.fingerprint);
+  assert.equal(draft.steps[1]?.kind === "key" && draft.steps[1].approval, "unnamed");
   assert(!JSON.stringify(draft).includes(TEACH_CANARY));
   const saved = await runCauseEffect(
     fixture.teach.save({ name: "Linux note", agentId: TEACH_AGENT, steps: draft.steps, parameters: draft.parameters }),
@@ -508,7 +586,20 @@ async function checkLinux(fixture: TeachTaskFixture, record: Record): Promise<vo
   );
   assert(calls.includes("key:Return"), calls.join(" "));
   assert.equal(fixture.counts.handoffs, handoffs);
-  record("linux-records-and-replays");
+  record("linux-records-and-replays", "linux-asks-before-enter");
+
+  screen = pixels(1);
+  const moved = fixture.computer.calls.length;
+  const drift = await runCauseEffect(
+    fixture.teach.run({ workflowId: saved.workflowId, requestId: "linux-drift", values: { [name]: "hello" } }),
+  );
+  const drifted = await runToEnd(fixture, drift.run.id);
+  const blind = fixture.computer.calls.slice(moved).map((call) => `${call.operation}:${call.detail}`);
+  assert(!blind.includes("click:40,50,left,false"), blind.join(" "));
+  assert.equal(fixture.counts.handoffs - handoffs, 1, "A changed Linux screen did not go to the agent.");
+  assert.equal(drifted.run.status, "failed");
+  fixture.computer.shellOutput = () => ({ exitCode: 0, output: "ok\n" });
+  record("linux-fingerprint-drift-goes-to-agent");
 }
 
 async function checkMac(fixture: TeachTaskFixture, record: Record): Promise<void> {

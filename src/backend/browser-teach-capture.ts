@@ -3,6 +3,7 @@ import { isBoolean, isDynamicRecord, isNumber, isString } from "@marion/contract
 import { Effect } from "effect";
 import { automationContextId, recordValue, type SendCommand } from "./browser-cdp-values";
 import type { TaskTeachFieldInfo } from "./task-teach/teach-fields";
+import { teachClickApproval } from "./task-teach/teach-safety";
 
 const TEACH_TEXT_CHARACTERS = 160;
 
@@ -44,6 +45,8 @@ export const TEACH_DESCRIBE_SOURCE = `(element) => {
     checked: ["checkbox", "radio"].includes(type) ? Boolean(element.checked) : element.getAttribute("aria-checked") === "true",
     option: choice ? text(choice.textContent) : "",
     submits: Boolean(form) && !search,
+    submitControl: Boolean(form) && !search && ((tag === "button" && (type === "" || type === "submit")) || (tag === "input" && ["submit", "image"].includes(type))),
+    secure: tag === "input" && type === "password",
   };
 }`;
 
@@ -68,6 +71,8 @@ export interface TeachElement {
   checked: boolean;
   option: string;
   submits: boolean;
+  submitControl: boolean;
+  secure: boolean;
 }
 
 function cleanText(value: unknown): string | undefined {
@@ -103,6 +108,8 @@ export function teachElementFrom(value: unknown, role?: string, name?: string): 
     checked: isBoolean(value.checked) && value.checked,
     option: cleanText(value.option) ?? "",
     submits: value.submits === true,
+    submitControl: value.submitControl === true,
+    secure: value.secure === true,
   };
 }
 
@@ -135,4 +142,11 @@ function roleOf(value: unknown): "textbox" | "combobox" | "checkbox" | undefined
 
 export function teachFocusElement(value: unknown): TeachElement | null {
   return teachElementFrom(value, roleOf(value), isDynamicRecord(value) ? cleanText(value.label) : undefined);
+}
+
+export function teachEnterSubmits(focus: TeachElement | null): boolean {
+  if (!focus) return false;
+  if (focus.kind === "text") return focus.submits;
+  if (focus.kind !== "other") return false;
+  return focus.submitControl || teachClickApproval(focus.target, false) !== null;
 }

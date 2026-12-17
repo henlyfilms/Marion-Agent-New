@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { scrubTeachTarget, teachParameter, teachPathMatches, teachUrl } from "./teach-fields";
-import { TaskTeachRecorder, teachPressApproval } from "./teach-recorder";
+import { linuxTeachKey } from "./teach-observers";
+import { TaskTeachRecorder } from "./teach-recorder";
+import { teachClickApproval, teachKeepLockedApprovals } from "./teach-safety";
 
 const CANARY = "CANARY-7d1f9c";
 
@@ -35,7 +37,7 @@ describe("task teach recorder", () => {
       field: { label: "Password", inputType: "password" },
     });
     teach.record({ kind: "key", surface: "browser", tab: 0, key: "Enter", submits: true });
-    teach.record({ kind: "key", surface: "browser", tab: 0, key: "a" });
+    teach.record({ kind: "key", surface: "browser", tab: 0, key: "a", inField: true });
     teach.record({ kind: "tab", surface: "browser", tab: 1, action: "new" });
     teach.record({ kind: "open", surface: "browser", tab: 1, url: "https://shop.test/help" });
     const draft = teach.stop(true);
@@ -106,12 +108,65 @@ describe("task teach recorder", () => {
   });
 });
 
+describe("task teach keys", () => {
+  it("records named keys and shortcuts, and marks keys that cannot be repeated", () => {
+    const { recorder: teach } = recorder();
+    teach.start("browser", "agent-1");
+    const key = (value: string, inField = false, submits: boolean | null = false) =>
+      teach.record({ kind: "key", surface: "browser", tab: 0, key: value, inField, submits });
+    key("ArrowDown");
+    key("Control+s");
+    key("Meta+Shift+z");
+    key("Backspace");
+    key("Backspace", true);
+    key("Control+a", true);
+    key("Control+Enter", true);
+    key("x");
+    key("y");
+    key("Unidentified");
+    key("Shift");
+    const steps = teach.stop(true)?.steps ?? [];
+    expect(
+      steps.map((step) => (step.kind === "key" ? step.key : step.kind === "gap" ? `gap:${step.reason}` : "")),
+    ).toEqual(["ArrowDown", "Control+s", "Meta+Shift+z", "Backspace", "Control+Enter", "gap:typing", "gap:key"]);
+    expect(steps[3]).toMatchObject({ approval: "deletion" });
+    expect(steps[4]).toMatchObject({ approval: "submit" });
+  });
+
+  it("asks before a Linux press and a Linux Enter by default", () => {
+    const { recorder: teach } = recorder();
+    teach.start("linux", "agent-1");
+    teach.record({ kind: "click", surface: "linux", target: { x: 4, y: 5, fingerprint: "00ff00ff00ff00ff" } });
+    teach.record({ kind: "key", surface: "linux", key: linuxTeachKey("Return") });
+    teach.record({ kind: "key", surface: "linux", key: linuxTeachKey("ctrl+s") });
+    const steps = teach.stop(true)?.steps ?? [];
+    expect(steps).toMatchObject([
+      { kind: "click", approval: "unnamed" },
+      { kind: "key", key: "Enter", approval: "unnamed" },
+      { kind: "key", key: "Control+s" },
+    ]);
+  });
+});
+
 describe("task teach fields", () => {
   it("marks spending, sending and submit presses for approval", () => {
-    expect(teachPressApproval({ name: "Place order" })).toBe("spending");
-    expect(teachPressApproval({ name: "Delete file" })).toBe("deletion");
-    expect(teachPressApproval({ name: "Send message" })).toBe("external-send");
-    expect(teachPressApproval({ name: "Next" })).toBeNull();
+    expect(teachClickApproval({ name: "Place order" }, false)).toBe("spending");
+    expect(teachClickApproval({ name: "Delete file" }, false)).toBe("deletion");
+    expect(teachClickApproval({ name: "Send message" }, false)).toBe("external-send");
+    expect(teachClickApproval({ name: "Next" }, false)).toBeNull();
+    expect(teachClickApproval({ name: "Next" }, true)).toBe("submit");
+    expect(teachClickApproval({ text: "Senden" }, false)).toBe("external-send");
+    expect(teachClickApproval({}, false)).toBe("unnamed");
+    expect(teachClickApproval({}, false, true)).toBeNull();
+  });
+
+  it("keeps the approval of a delete or send step when the review takes it away", () => {
+    expect(
+      teachKeepLockedApprovals({ id: "s1", surface: "browser", kind: "click", target: { name: "Delete file" } }),
+    ).toMatchObject({ approval: "deletion" });
+    expect(
+      teachKeepLockedApprovals({ id: "s2", surface: "browser", kind: "click", target: { name: "Next" } }),
+    ).not.toHaveProperty("approval");
   });
 
   it("finds secret fields from type, autocomplete and words", () => {

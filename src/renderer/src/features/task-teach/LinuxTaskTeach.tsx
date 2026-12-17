@@ -65,6 +65,7 @@ export function LinuxTaskTeach(props: { agentId: string; agentName: string }) {
             startedAt={recording().startedAt}
             pending={pending()}
             steps={recording().steps.length}
+            gaps={recording().steps.filter((step) => step.kind === "gap").length}
             paused={recording().phase === "paused"}
             pausedMs={recording().pausedMs}
             limit={recording().limit}

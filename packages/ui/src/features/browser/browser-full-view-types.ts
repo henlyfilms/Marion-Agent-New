@@ -12,6 +12,7 @@ export interface BrowserTeachBarProps {
   startedAt: number | null;
   pending: boolean;
   steps?: number | undefined;
+  gaps?: number | undefined;
   macUnavailable?: boolean | undefined;
   paused?: boolean | undefined;
   pausedMs?: number | undefined;

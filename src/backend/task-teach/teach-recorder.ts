@@ -2,8 +2,8 @@ import {
   TASK_TEACH_IDLE_STATE,
   TASK_TEACH_MAX_DURATION_MS,
   TASK_TEACH_MAX_STEPS,
-  type TaskTeachApproval,
   type TaskTeachDraft,
+  type TaskTeachGap,
   type TaskTeachLimit,
   type TaskTeachParameter,
   type TaskTeachState,
@@ -13,11 +13,20 @@ import {
   type TaskTeachTarget,
 } from "@marion/contracts/ipc";
 import { scrubTeachTarget, scrubTeachText, type TaskTeachFieldInfo, teachParameter, teachUrl } from "./teach-fields";
+import { teachKeyAction } from "./teach-keys";
+import { teachClickApproval, teachKeyApproval } from "./teach-safety";
 
 export type TaskTeachObserved =
   | { kind: "open"; surface: TaskTeachSurface; tab?: number; url: string; title?: string | undefined }
   | { kind: "tab"; surface: TaskTeachSurface; tab: number; action: TaskTeachTabAction }
-  | { kind: "click"; surface: TaskTeachSurface; tab?: number; target: TaskTeachTarget }
+  | {
+      kind: "click";
+      surface: TaskTeachSurface;
+      tab?: number;
+      target: TaskTeachTarget;
+      submitControl?: boolean;
+      field?: boolean;
+    }
   | {
       kind: "scroll";
       surface: TaskTeachSurface;
@@ -28,28 +37,17 @@ export type TaskTeachObserved =
     }
   | { kind: "select"; surface: TaskTeachSurface; tab?: number; target: TaskTeachTarget; option: string }
   | { kind: "check"; surface: TaskTeachSurface; tab?: number; target: TaskTeachTarget; checked: boolean }
-  | { kind: "key"; surface: TaskTeachSurface; tab?: number; key: string; submits?: boolean }
-  | { kind: "type"; surface: TaskTeachSurface; tab?: number; target: TaskTeachTarget; field: TaskTeachFieldInfo };
-
-const RECORDED_KEYS = new Set(["Enter", "Tab", "Escape", "Return"]);
-
-const APPROVAL_WORDS: ReadonlyArray<readonly [RegExp, TaskTeachApproval]> = [
-  [
-    /\b(?:pay|buy|purchase|checkout|check out|place order|order now|donate|subscribe|transfer|book now)\b/iu,
-    "spending",
-  ],
-  [/\b(?:delete|remove|erase|trash|destroy|discard|cancel (?:account|subscription|order))\b/iu, "deletion"],
-  [/\b(?:publish|post|tweet|deploy|go live|upload)\b/iu, "publishing"],
-  [/\b(?:send|reply|forward|invite|share|message)\b/iu, "external-send"],
-  [/\b(?:submit|confirm|apply|sign|accept|agree|approve|finish|complete)\b/iu, "submit"],
-];
-
-export function teachPressApproval(target: TaskTeachTarget): TaskTeachApproval | null {
-  const label = [target.name, target.text].filter(Boolean).join(" ");
-  if (!label) return null;
-  for (const [pattern, approval] of APPROVAL_WORDS) if (pattern.test(label)) return approval;
-  return null;
-}
+  | {
+      kind: "key";
+      surface: TaskTeachSurface;
+      tab?: number;
+      key: string;
+      inField?: boolean;
+      submits?: boolean | null;
+    }
+  | { kind: "type"; surface: TaskTeachSurface; tab?: number; target: TaskTeachTarget; field: TaskTeachFieldInfo }
+  | { kind: "app"; surface: TaskTeachSurface; tab?: number; app: string; window?: string | undefined }
+  | { kind: "gap"; surface: TaskTeachSurface; tab?: number; reason: TaskTeachGap };
 
 function sameTarget(left: TaskTeachTarget, right: TaskTeachTarget): boolean {
   if (left.css && right.css) return left.css === right.css;
@@ -268,7 +266,7 @@ export class TaskTeachRecorder {
           sameTarget(last.target, target)
         )
           return false;
-        const approval = teachPressApproval(target);
+        const approval = teachClickApproval(target, observed.submitControl === true, observed.field === true);
         const step: TaskTeachStep = {
           id: this.#id(active),
           kind: "click",
@@ -322,17 +320,31 @@ export class TaskTeachRecorder {
         return true;
       }
       case "key": {
-        const key = observed.key === "Return" ? "Enter" : observed.key;
-        if (!RECORDED_KEYS.has(key)) return false;
+        const key = observed.key.replace(/(^|\+)Return$/u, "$1Enter");
+        const action = teachKeyAction(key, observed.inField === true);
+        if (action === "ignore" || action === "typing") return false;
+        if (action === "gap-key" || action === "gap-typing")
+          return this.#gap(active, place, action === "gap-key" ? "key" : "typing");
+        const approval = teachKeyApproval(key, observed.submits ?? null);
+        steps.push({ id: this.#id(active), kind: "key", ...place, key, ...(approval ? { approval } : {}) });
+        return true;
+      }
+      case "app": {
+        const app = scrubTeachText(observed.app);
+        const window = observed.window ? scrubTeachText(observed.window) : "";
+        if (!app) return false;
+        if (last?.kind === "app" && last.app === app && (last.window ?? "") === window) return false;
         steps.push({
           id: this.#id(active),
-          kind: "key",
-          ...place,
-          key,
-          ...(observed.submits && key === "Enter" ? { approval: "submit" as const } : {}),
+          kind: "app",
+          surface: observed.surface,
+          app,
+          ...(window ? { window } : {}),
         });
         return true;
       }
+      case "gap":
+        return this.#gap(active, place, observed.reason);
       case "type": {
         const target = scrubTeachTarget(observed.target);
         if (last?.kind === "type" && sameTab(last, place) && sameTarget(last.target, target)) return false;
@@ -356,6 +368,13 @@ export class TaskTeachRecorder {
         return true;
       }
     }
+  }
+
+  #gap(active: ActiveRecording, place: { surface: TaskTeachSurface; tab?: number }, reason: TaskTeachGap): boolean {
+    const last = active.steps.at(-1);
+    if (last?.kind === "gap" && last.reason === reason && sameTab(last, place)) return false;
+    active.steps.push({ id: this.#id(active), kind: "gap", ...place, reason });
+    return true;
   }
 
   #replaceable(active: ActiveRecording, target: TaskTeachTarget, place: { surface: TaskTeachSurface; tab?: number }) {

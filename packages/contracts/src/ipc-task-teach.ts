@@ -20,8 +20,26 @@ const MAX_TABS = 20;
 const TASK_TEACH_FIELD_TYPES = ["text", "email", "number", "date", "phone", "url", "secret"] as const;
 export type TaskTeachFieldType = (typeof TASK_TEACH_FIELD_TYPES)[number];
 
-const TASK_TEACH_APPROVALS = ["external-send", "spending", "deletion", "publishing", "submit"] as const;
+const TASK_TEACH_APPROVALS = [
+  "external-send",
+  "spending",
+  "deletion",
+  "publishing",
+  "submit",
+  "unnamed",
+  "owner",
+] as const;
 export type TaskTeachApproval = (typeof TASK_TEACH_APPROVALS)[number];
+export const TASK_TEACH_WAIVABLE = ["submit", "unnamed"] as const;
+export type TaskTeachWaivable = (typeof TASK_TEACH_WAIVABLE)[number];
+
+export function isTaskTeachWaivable(approval: TaskTeachApproval): approval is TaskTeachWaivable {
+  return approval === "submit" || approval === "unnamed";
+}
+
+const TASK_TEACH_GAPS = ["key", "typing", "hidden"] as const;
+export type TaskTeachGap = (typeof TASK_TEACH_GAPS)[number];
+const FINGERPRINT = /^[0-9a-f]{16}$/u;
 
 const TASK_TEACH_TAB_ACTIONS = ["new", "switch", "popup"] as const;
 export type TaskTeachTabAction = (typeof TASK_TEACH_TAB_ACTIONS)[number];
@@ -40,6 +58,7 @@ export interface TaskTeachTarget {
   y?: number;
   app?: string;
   window?: string;
+  fingerprint?: string;
 }
 
 interface TaskTeachExpect {
@@ -59,12 +78,15 @@ export type TaskTeachStep =
       kind: "click";
       target: TaskTeachTarget;
       approval?: TaskTeachApproval;
+      waived?: TaskTeachWaivable[];
       expect?: TaskTeachExpect;
     })
   | (TaskTeachStepBase & { kind: "scroll"; deltaX: number; deltaY: number; target?: TaskTeachTarget })
   | (TaskTeachStepBase & { kind: "select"; target: TaskTeachTarget; option: string })
   | (TaskTeachStepBase & { kind: "check"; target: TaskTeachTarget; checked: boolean })
-  | (TaskTeachStepBase & { kind: "key"; key: string; approval?: TaskTeachApproval })
+  | (TaskTeachStepBase & { kind: "key"; key: string; approval?: TaskTeachApproval; waived?: TaskTeachWaivable[] })
+  | (TaskTeachStepBase & { kind: "app"; app: string; window?: string })
+  | (TaskTeachStepBase & { kind: "gap"; reason: TaskTeachGap })
   | (TaskTeachStepBase & { kind: "type"; target: TaskTeachTarget; parameter: string });
 
 export interface TaskTeachParameter {
@@ -190,12 +212,25 @@ function taskTeachTargetFrom(value: unknown): TaskTeachTarget | null {
     target.x = value.x;
     target.y = value.y;
   }
+  if (value.fingerprint !== undefined) {
+    if (!isString(value.fingerprint) || !FINGERPRINT.test(value.fingerprint)) return null;
+    target.fingerprint = value.fingerprint;
+  }
   return Object.keys(target).length > 0 ? target : null;
 }
 
-function approvalFrom(value: unknown): { approval?: TaskTeachApproval } | null {
-  if (value === undefined) return {};
-  return isOneOf(TASK_TEACH_APPROVALS, value) ? { approval: value } : null;
+function approvalFrom(
+  value: unknown,
+  waived: unknown,
+): { approval?: TaskTeachApproval; waived?: TaskTeachWaivable[] } | null {
+  if (value !== undefined && !isOneOf(TASK_TEACH_APPROVALS, value)) return null;
+  if (waived !== undefined && (!Array.isArray(waived) || !waived.every((entry) => isOneOf(TASK_TEACH_WAIVABLE, entry))))
+    return null;
+  const list = Array.isArray(waived) ? [...new Set(waived.filter((entry) => isOneOf(TASK_TEACH_WAIVABLE, entry)))] : [];
+  return {
+    ...(value === undefined ? {} : { approval: value }),
+    ...(list.length > 0 ? { waived: list } : {}),
+  };
 }
 
 function taskTeachStepFrom(value: unknown): TaskTeachStep | null {
@@ -211,7 +246,7 @@ function taskTeachStepFrom(value: unknown): TaskTeachStep | null {
       return isOneOf(TASK_TEACH_TAB_ACTIONS, value.action) ? { ...base, kind: "tab", action: value.action } : null;
     case "click": {
       const target = taskTeachTargetFrom(value.target);
-      const approval = approvalFrom(value.approval);
+      const approval = approvalFrom(value.approval, value.waived);
       if (!target || !approval) return null;
       let expect: TaskTeachExpect | undefined;
       if (value.expect !== undefined) {
@@ -235,9 +270,14 @@ function taskTeachStepFrom(value: unknown): TaskTeachStep | null {
       return target && isBoolean(value.checked) ? { ...base, kind: "check", target, checked: value.checked } : null;
     }
     case "key": {
-      const approval = approvalFrom(value.approval);
+      const approval = approvalFrom(value.approval, value.waived);
       return text(value.key, KEY_CHARACTERS) && approval ? { ...base, kind: "key", key: value.key, ...approval } : null;
     }
+    case "app":
+      if (!text(value.app) || !optionalText(value, "window")) return null;
+      return { ...base, kind: "app", app: value.app, ...(isString(value.window) ? { window: value.window } : {}) };
+    case "gap":
+      return isOneOf(TASK_TEACH_GAPS, value.reason) ? { ...base, kind: "gap", reason: value.reason } : null;
     case "type": {
       const target = taskTeachTargetFrom(value.target);
       return target && isTaskTeachParameterName(value.parameter)

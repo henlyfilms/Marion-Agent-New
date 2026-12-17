@@ -124,6 +124,7 @@ import { nodeTimezone } from "./workflow-graph";
 import {
   runWorkflowMacro,
   type WorkflowMacroNode,
+  type WorkflowMacroResume,
   type WorkflowMacroRunner,
   workflowMacroNode,
 } from "./workflow-macro";
@@ -405,6 +406,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("marion/bac
         const { store, runs, github, changed, rearm } = dependencies;
         const now = () => (dependencies.now ?? (() => new Date()))();
         const working = new Map<string, Fiber.Fiber<void>>();
+        const macroResumes = new Map<string, WorkflowMacroResume>();
         const paidMedia = new Set<string>();
 
         const attempt = <A>(work: () => A) =>
@@ -499,9 +501,28 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("marion/bac
 
         const startMacro = (step: StoredWorkflowStep, found: WorkflowMacroNode | "invalid"): Effect.Effect<void> => {
           const run = step.runId ? runs.run(step.runId) : null;
+          const resume = macroResumes.get(step.id) ?? null;
+          macroResumes.delete(step.id);
+          const gates = new Set(
+            (run?.graph.nodes ?? []).filter((node) => node.kind === "approval").map((node) => node.id),
+          );
           const work = runWorkflowMacro(
             {
               runner: dependencies.runMacro,
+              title: titleOf(step.workflowId),
+              gateApproved: (run?.graph.edges ?? []).some((edge) => edge.to === step.nodeId && gates.has(edge.from)),
+              resume,
+              awaitApproval: (current, question, next) => {
+                if (!runs.awaitApproval(current.id, now())) return;
+                macroResumes.set(current.id, next);
+                changed(current.workflowId);
+                dependencies.notify({
+                  kind: "approval",
+                  workflowId: current.workflowId,
+                  workflowTitle: titleOf(current.workflowId),
+                  text: question,
+                });
+              },
               settle,
               sendHandoff: (current, agentId, text, key) =>
                 dependencies
@@ -2029,6 +2050,28 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("marion/bac
               const step = runs.step(input.stepId);
               if (!step) return yield* refuse("missing", sourceText("error.workflow.stepMissing"));
               if (step.status !== "approval") return yield* refuse("refused", sourceText("error.workflow.noDecision"));
+              const macro = step.kind === "agent" ? macroNodeOf(step) : null;
+              if (macro) {
+                const resume = macroResumes.get(step.id);
+                const run = step.runId ? runs.run(step.runId) : null;
+                if (input.approved && resume && runs.resumeApproval(step.id, now())) {
+                  const current = runs.step(step.id) ?? step;
+                  yield* startMacro(current, macro);
+                  if (run) yield* advance(run.id);
+                  return;
+                }
+                macroResumes.delete(step.id);
+                settle(
+                  step,
+                  input.approved
+                    ? { status: "failed", error: sourceText("error.workflow.interrupted") }
+                    : { status: "stopped" },
+                );
+                if (!run) return;
+                if (input.approved) yield* advance(run.id);
+                else yield* stopRunNow(run);
+                return;
+              }
               settle(step, input.approved ? { status: "done", output: step.input } : { status: "stopped" });
               const run = step.runId ? runs.run(step.runId) : null;
               if (!run) return;

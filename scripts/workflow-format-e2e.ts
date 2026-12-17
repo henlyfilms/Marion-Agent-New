@@ -445,7 +445,7 @@ async function openHost(name: string): Promise<Host> {
           modelPrompts.push(request.prompt);
           return modelReplies.shift() ?? "Done.";
         }),
-      runMacro: () => Effect.succeed({ ok: true, failedStep: null, report: { steps: [], repairs: [] } }),
+      runMacro: () => Effect.succeed({ ok: true, failedStep: null, report: { steps: [], repairs: [] }, ask: null }),
       generateMedia: () => Effect.succeed("file-media"),
       mediaProviders: () => ({ sunra: false, higgsfield: false, accounts: null }),
       notify: () => {},

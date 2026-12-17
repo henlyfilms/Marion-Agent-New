@@ -4,7 +4,10 @@ import type { BrowserOperationError } from "../browser-effects";
 import type { ComputerFailed, ComputerRuntimeShape } from "../linux-computer/computer-runtime";
 import type { DynamicToolCallParams, DynamicToolResult } from "../protocol";
 import { teachPathMatches } from "./teach-fields";
+import { teachLinuxProbe } from "./teach-linux-probe";
+import { xdotoolKey } from "./teach-observers";
 import type { TaskTeachActStep, TaskTeachDriver, TaskTeachSelector } from "./teach-replay";
+import type { TaskTeachLive } from "./teach-safety";
 
 const FIND_TIMEOUT_MS = 1_500;
 const ACT_TIMEOUT_MS = 10_000;
@@ -26,6 +29,8 @@ export interface TeachBrowserHost {
   handleDynamicTool(params: DynamicToolCallParams): Effect.Effect<DynamicToolResult, BrowserOperationError>;
   listTabs(): BrowserTab[];
   teachTargetUsed(tabId: string, since: number): TaskTeachTarget | null;
+  teachIdentity(tabId: string, target: BrowserTarget, timeoutMs: number): Effect.Effect<TaskTeachLive | null>;
+  teachEnterSubmits(tabId: string): Effect.Effect<boolean | null>;
 }
 
 function browserTargetOf(selector: TaskTeachSelector): BrowserTarget {
@@ -133,11 +138,19 @@ export function teachBrowserDriver(
         host.shareTab(popup.id, { agentId, threadId: session.threadId });
         return true;
       }),
-    find: (step, selector) => {
+    find: (step, selector) =>
+      Effect.gen(function* () {
+        const tabId = tabOf(step.tab);
+        if (!tabId || selector.kind === "point") return null;
+        const target = browserTargetOf(selector);
+        if (!(yield* call("wait_for", { tabId, target, timeoutMs: FIND_TIMEOUT_MS }))) return null;
+        return yield* host.teachIdentity(tabId, target, FIND_TIMEOUT_MS);
+      }),
+    submits: (step) => {
       const tabId = tabOf(step.tab);
-      if (!tabId || selector.kind === "point") return Effect.succeed(false);
-      return call("wait_for", { tabId, target: browserTargetOf(selector), timeoutMs: FIND_TIMEOUT_MS });
+      return tabId ? host.teachEnterSubmits(tabId) : Effect.succeed(null);
     },
+    app: () => Effect.succeed(false),
     act: (step, selector, value) => {
       const tabId = tabOf(step.tab);
       if (!tabId) return Effect.succeed(false);
@@ -173,10 +186,6 @@ export function teachBrowserDriver(
   };
 }
 
-function keySymbol(key: string): string {
-  return key === "Enter" ? "Return" : key;
-}
-
 export function teachLinuxDriver(runtime: ComputerRuntimeShape, agentId: string): TaskTeachDriver {
   const done = <E>(effect: Effect.Effect<void, E>) =>
     effect.pipe(
@@ -193,7 +202,16 @@ export function teachLinuxDriver(runtime: ComputerRuntimeShape, agentId: string)
     place: () => null,
     open: () => Effect.succeed(false),
     tab: () => Effect.succeed(true),
-    find: (_step, selector) => Effect.succeed(selector.kind === "point"),
+    find: (_step, selector) =>
+      selector.kind === "point"
+        ? ready.pipe(
+            Effect.andThen(teachLinuxProbe(runtime, agentId, selector.x, selector.y)),
+            Effect.map((probe): TaskTeachLive => probe),
+            Effect.orElseSucceed(() => null),
+          )
+        : Effect.succeed(null),
+    submits: () => Effect.succeed(null),
+    app: () => Effect.succeed(false),
     act: (step, selector, value) => {
       if (selector.kind !== "point") return Effect.succeed(false);
       const press = runtime.click(agentId, { x: selector.x, y: selector.y, button: "left", double: false });
@@ -201,7 +219,7 @@ export function teachLinuxDriver(runtime: ComputerRuntimeShape, agentId: string)
         step.kind === "type" ? press.pipe(Effect.andThen(runtime.type(agentId, value ?? ""))) : press;
       return done(ready.pipe(Effect.andThen(work)));
     },
-    key: (step) => done(ready.pipe(Effect.andThen(runtime.key(agentId, keySymbol(step.key))))),
+    key: (step) => done(ready.pipe(Effect.andThen(runtime.key(agentId, xdotoolKey(step.key))))),
     scroll: (step) => {
       const at = point(step) ?? { x: 0, y: 0 };
       return done(

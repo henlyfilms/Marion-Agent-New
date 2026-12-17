@@ -181,7 +181,7 @@ import {
   runTabFillFields,
   skipActionResult,
 } from "./browser-tab-operations";
-import { type TeachElement, teachElementFrom, teachFocusElement } from "./browser-teach-capture";
+import { type TeachElement, teachElementFrom, teachEnterSubmits, teachFocusElement } from "./browser-teach-capture";
 import {
   type BrowserCardVault,
   type BrowserDynamicToolHooks,
@@ -214,7 +214,9 @@ import { allowPinchZoom, blockPinchZoom } from "./pinch-zoom";
 import type { DynamicToolCallParams, DynamicToolResult } from "./protocol";
 import { isRecord } from "./protocol";
 import { scrubTeachTarget } from "./task-teach/teach-fields";
+import { teachKeyAction, teachKeyName } from "./task-teach/teach-keys";
 import { type TaskTeachObserved, TaskTeachRecorder } from "./task-teach/teach-recorder";
+import type { TaskTeachLive } from "./task-teach/teach-safety";
 import { stepPlace, stepText, type UserBrowsingStep } from "./user-browsing-log";
 import type { VaultCardSecret } from "./vault-items";
 
@@ -1673,6 +1675,35 @@ export class BrowserHost {
     return this.#teach?.tabs.has(tabId) === true;
   }
 
+  teachIdentity(tabId: string, target: BrowserTarget, timeoutMs: number): Effect.Effect<TaskTeachLive | null> {
+    const tab = this.#tabs.get(tabId);
+    if (!tab || tab.closing || tab.contents.isDestroyed()) return Effect.succeed(null);
+    return Effect.map(tab.engine.teachIdentity(target, timeoutMs), (found) => {
+      const element = found ? teachElementFrom(found.detail, found.role, found.name) : null;
+      if (!found || !element) return null;
+      const scrub = (value: string | undefined) => (value === undefined ? undefined : tab.engine.scrubText(value));
+      return {
+        role: found.role,
+        ...(found.name ? { name: scrub(found.name) } : {}),
+        ...(element.target.text ? { text: scrub(element.target.text) } : {}),
+        ...(element.target.testId ? { testId: element.target.testId } : {}),
+        ...(element.target.id ? { id: element.target.id } : {}),
+        kind: element.kind,
+        secure: element.secure,
+        submitControl: element.submitControl,
+      };
+    });
+  }
+
+  teachEnterSubmits(tabId: string): Effect.Effect<boolean | null> {
+    const tab = this.#tabs.get(tabId);
+    if (!tab || tab.closing || tab.contents.isDestroyed()) return Effect.succeed(null);
+    return Effect.map(tab.engine.teachFocus(), (value) => {
+      const read = teachFocusElement(value);
+      return teachEnterSubmits(read ? this.#scrubTeachElement(tab, read) : null);
+    });
+  }
+
   teachTargetUsed(tabId: string, since: number): TaskTeachTarget | null {
     const used = this.#agentTargets.get(tabId);
     return used && used.at >= since ? used.target : null;
@@ -1788,7 +1819,12 @@ export class BrowserHost {
     const read = teachElementFrom(detail, role, name);
     if (!read) return;
     const element = this.#scrubTeachElement(tab, read);
-    this.#teachRecord(tab, { kind: "click", target: element.target });
+    this.#teachRecord(tab, {
+      kind: "click",
+      target: element.target,
+      submitControl: element.submitControl,
+      field: element.kind !== "other",
+    });
     if (element.kind === "check") this.#teachReadCheck(tab, element);
     if (element.kind === "select") this.#teachWatchSelect(tab, element);
   }
@@ -1843,15 +1879,18 @@ export class BrowserHost {
         const read = teachFocusElement(yield* tab.engine.teachFocus());
         if (key === null) teach.reading.delete(tab.id);
         const focus = read ? this.#scrubTeachElement(tab, read) : null;
+        const inField = focus !== null && focus.kind !== "other";
         if (key !== null) {
-          this.#teachRecord(tab, {
-            kind: "key",
-            key,
-            submits: key === "Enter" && focus?.kind === "text" && focus.submits,
-          });
+          const action = teachKeyAction(key, inField);
+          if (action !== "typing") {
+            this.#teachRecord(tab, { kind: "key", key, inField, submits: teachEnterSubmits(focus) });
+            return;
+          }
+        }
+        if (!focus || !inField) {
+          if (key === null) this.#teachRecord(tab, { kind: "gap", reason: "typing" });
           return;
         }
-        if (!focus) return;
         if (focus.kind === "text") this.#teachRecord(tab, { kind: "type", target: focus.target, field: focus.field });
         else if (focus.kind === "select") {
           const option = focus.option ? tab.engine.scrubText(focus.option) : "";
@@ -5189,15 +5228,10 @@ export class BrowserHost {
     });
     contents.on("before-input-event", (_event, input) => {
       if (input.type !== "keyDown" || this.#teachIndex(tab) === null) return;
-      const named = input.key === "Enter" || input.key === "Tab" || input.key === "Escape";
-      const paste = (input.meta || input.control) && input.key.toLowerCase() === "v";
-      const typing =
-        paste ||
-        (!input.meta &&
-          !input.control &&
-          (input.key.length === 1 || input.key === "Backspace" || input.key === "Delete"));
-      if (named) this.#teachKey(tab, input.key);
-      else if (typing) this.#teachKey(tab, null);
+      const key = teachKeyName(input.key, input);
+      if (teachKeyAction(key, false) === "ignore") return;
+      const typing = !input.meta && !input.control && !input.alt && input.key.length === 1;
+      this.#teachKey(tab, typing ? null : key);
     });
   }
 

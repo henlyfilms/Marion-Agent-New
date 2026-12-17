@@ -51,13 +51,18 @@ for (const stream of [process.stdout, process.stderr]) {
   };
 }
 
-let pageMode: "normal" | "drift" | "moved" = "normal";
+let pageMode: "normal" | "drift" | "moved" | "swapped" | "submit" = "normal";
+const hits = new Map<string, number>();
 const formPage = () => {
   const testId = pageMode === "drift" ? "" : ' data-testid="name-field"';
   const next =
     pageMode === "moved"
       ? `<button id="go-on" type="button" style="top:520px" onclick="location.href='/send'">Continue</button>`
-      : `<button id="next" type="button" style="top:520px" onclick="location.href='/send'">Next</button>`;
+      : pageMode === "swapped"
+        ? `<button id="next" type="button" style="top:520px" onclick="location.href='/deleted'">Delete</button>`
+        : pageMode === "submit"
+          ? `<form onsubmit="location.href='/send';return false"><button id="next" type="submit" style="top:520px">Next</button></form>`
+          : `<button id="next" type="button" style="top:520px" onclick="location.href='/send'">Next</button>`;
   return `<!doctype html><meta charset="utf-8"><title>Contact owner@example.com</title>
 <style>body{margin:0;height:2400px}input,textarea,select,button,a,label{position:absolute;left:20px;width:260px;height:30px;margin:0}</style>
 <input id="name"${testId} aria-label="Name" style="top:20px">
@@ -80,6 +85,7 @@ const helpPage = `<!doctype html><meta charset="utf-8"><title>Help</title><p>Hel
 const server = createServer((request, response) => {
   response.setHeader("Content-Type", "text/html; charset=utf-8");
   const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+  hits.set(path, (hits.get(path) ?? 0) + 1);
   if (path === "/form") return response.end(formPage());
   if (path === "/send") return response.end(sendPage);
   if (path === "/help") return response.end(helpPage);
@@ -232,6 +238,7 @@ async function main(): Promise<void> {
     setPage: (mode) => {
       pageMode = mode;
     },
+    hits: (path) => hits.get(path) ?? 0,
     contentsOf: (tabId) => {
       const url = host.listTabs().find((tab) => tab.id === tabId)?.url;
       const contents = webContents.getAllWebContents().find((item) => item.getURL() === url);

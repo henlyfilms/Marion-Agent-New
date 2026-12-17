@@ -9,7 +9,14 @@ import { TASK_TEACH_NAME_CHARACTERS } from "@marion/contracts/ipc";
 import { Badge, Button, Dialog, Field, Input, NativeSelect, SwitchField, X } from "@marion/ui";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
-import { taskTeachStepAsks, taskTeachStepText } from "./task-teach-words";
+import {
+  isTaskTeachPress,
+  taskTeachAskLocked,
+  taskTeachAskReason,
+  taskTeachStepAsks,
+  taskTeachStepText,
+  taskTeachWithAsk,
+} from "./task-teach-words";
 
 export interface TaskTeachSheetAgent {
   id: string;
@@ -56,6 +63,27 @@ export function TaskTeachSheet(props: TaskTeachSheetProps) {
   };
   const current = (id: string) => props.run.phase === "running" && props.run.current === id;
   const hasRepairs = () => props.run.phase !== "idle" && props.run.report.repairs.length > 0;
+  const hasGaps = () => steps().some((step) => step.kind === "gap");
+  const computerPresses = () =>
+    steps().filter((step) => step.surface === "linux" && isTaskTeachPress(step) && step.approval === "unnamed");
+  const computerAsks = () => computerPresses().every((step) => taskTeachStepAsks(step, parameters()));
+  const setAsk = (id: string, asks: boolean) =>
+    setSteps((list) => list.map((step) => (step.id === id ? taskTeachWithAsk(step, asks) : step)));
+  const setComputerAsk = (asks: boolean) =>
+    setSteps((list) =>
+      list.map((step) =>
+        step.surface === "linux" && isTaskTeachPress(step) && step.approval === "unnamed"
+          ? taskTeachWithAsk(step, asks)
+          : step,
+      ),
+    );
+  const askNote = (step: TaskTeachStep) => {
+    if (taskTeachAskLocked(step)) return t("browser.teach.review.askAlways");
+    const reason = taskTeachAskReason(step);
+    if (reason === "submit") return t("browser.teach.review.askSubmit");
+    if (reason === "unnamed") return t("browser.teach.review.askUnnamed");
+    return "";
+  };
 
   const update = (index: number, change: Partial<TaskTeachParameter>) =>
     setParameters((list) =>
@@ -205,6 +233,16 @@ export function TaskTeachSheet(props: TaskTeachSheetProps) {
 
             <section class="task-teach-section">
               <h3 class="task-teach-section-title">{t("browser.teach.review.steps")}</h3>
+              <Show when={!props.saved && computerPresses().length > 0}>
+                <div class="task-teach-ask-all">
+                  <SwitchField
+                    label={t("browser.teach.review.askComputer")}
+                    description={t("browser.teach.review.askComputerHint")}
+                    checked={computerAsks()}
+                    onChange={(asks: boolean) => setComputerAsk(asks)}
+                  />
+                </div>
+              </Show>
               <ol class="task-teach-steps">
                 <For each={steps()}>
                   {(step, index) => (
@@ -214,8 +252,22 @@ export function TaskTeachSheet(props: TaskTeachSheetProps) {
                       data-current={current(step.id) ? "" : undefined}
                     >
                       <span class="task-teach-step-text">{taskTeachStepText(t, step, index() + 1, parameters())}</span>
-                      <Show when={taskTeachStepAsks(step, parameters())}>
+                      <Show when={step.kind === "gap"}>
+                        <Badge variant="destructive">{t("browser.teach.review.gapStep")}</Badge>
+                      </Show>
+                      <Show when={(props.saved || !isTaskTeachPress(step)) && taskTeachStepAsks(step, parameters())}>
                         <Badge variant="secondary">{t("browser.teach.step.asks")}</Badge>
+                      </Show>
+                      <Show when={!props.saved && isTaskTeachPress(step)}>
+                        <div class="task-teach-step-ask">
+                          <SwitchField
+                            label={t("browser.teach.review.askFirst")}
+                            description={askNote(step) || undefined}
+                            checked={taskTeachStepAsks(step, parameters())}
+                            disabled={taskTeachAskLocked(step)}
+                            onChange={(asks: boolean) => setAsk(step.id, asks)}
+                          />
+                        </div>
                       </Show>
                       <Show when={statusOf(step.id)?.status === "done"}>
                         <Badge variant="outline">{t("browser.teach.run.stepDone")}</Badge>
@@ -246,6 +298,12 @@ export function TaskTeachSheet(props: TaskTeachSheetProps) {
               </ol>
             </section>
 
+            <Show when={!props.saved && hasGaps()}>
+              <p class="task-teach-status" role="alert" data-phase="failed">
+                {t("browser.teach.review.gapNote")}
+              </p>
+            </Show>
+
             <Show when={statusText()}>
               <p class="task-teach-status" role="status" data-phase={props.run.phase}>
                 {statusText()}
@@ -270,7 +328,7 @@ export function TaskTeachSheet(props: TaskTeachSheetProps) {
                     </Show>
                     <Button
                       loading={pending()}
-                      disabled={!name().trim() || steps().length === 0 || !agentId()}
+                      disabled={!name().trim() || steps().length === 0 || !agentId() || hasGaps()}
                       onClick={() => void save()}
                     >
                       {t("browser.teach.review.save")}

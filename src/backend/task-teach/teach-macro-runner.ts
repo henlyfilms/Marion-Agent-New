@@ -37,14 +37,18 @@ export function taskTeachMacroRunner(options: TaskTeachMacroRunnerOptions): Work
         request.values,
         {
           driver: (surface) => drivers[surface],
-          askAgent: (step, place, value) =>
-            request.askAgent(teachAgentStepText(step, teachStepWords(step, parameters), place, value), step.id),
+          askAgent: (step, place, value, approved) =>
+            request.askAgent(
+              teachAgentStepText(step, teachStepWords(step, parameters), place, value, approved),
+              step.id,
+            ),
+          approved: request.approved,
           progress: (report, current) =>
             options.progress({ workflowId: request.workflowId, runId: request.runId, report, current }),
         },
         { from: request.from, to: request.to },
       );
-      if (!result.ok || request.to >= steps.length) sessions.delete(request.runId);
+      if ((!result.ok && !result.ask) || request.to >= steps.length) sessions.delete(request.runId);
       return result;
     });
 }

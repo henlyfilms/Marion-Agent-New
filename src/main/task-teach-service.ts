@@ -30,8 +30,10 @@ import type { LearnedSkillDraft } from "../backend/agent/skill-learning";
 import type { BrowserOperationError } from "../backend/browser-effects";
 import type { BrowserUserControlHolder } from "../backend/browser-host";
 import { compileTaskTeachGraph, compileTaskTeachSkill } from "../backend/task-teach/teach-compile";
+import type { TeachLinuxProbe } from "../backend/task-teach/teach-linux-probe";
 import { LinuxTeachObserver, type TaskTeachObserverSource } from "../backend/task-teach/teach-observers";
 import type { TaskTeachRecorder } from "../backend/task-teach/teach-recorder";
+import { teachKeepLockedApprovals } from "../backend/task-teach/teach-safety";
 
 const logger = createMarionLogger("task-teach");
 const TIME_CHECK_MS = 1_000;
@@ -142,10 +144,14 @@ export class TaskTeachService {
     return this.#options.recorder.stop(save);
   }
 
-  observeLinux(agentId: string, control: LinuxComputerControl): void {
+  recordsFor(agentId: string): boolean {
+    return this.#options.recorder.recordsFor(agentId);
+  }
+
+  observeLinux(agentId: string, control: LinuxComputerControl, probe: TeachLinuxProbe | null): void {
     const { recorder } = this.#options;
     if (!recorder.recordsFor(agentId)) return;
-    const observed = this.#linux.observe(control);
+    const observed = this.#linux.observe(control, probe);
     if (observed) recorder.record(observed);
   }
 
@@ -155,7 +161,7 @@ export class TaskTeachService {
     if (input.steps.length === 0) return yield* refused(sourceText("error.backend.taskTeachEmpty"));
     const agentName = this.#options.agentName(input.agentId);
     if (agentName === null) return yield* refused(sourceText("error.backend.taskTeachAgentMissing"));
-    const macro = { steps: input.steps, parameters: input.parameters };
+    const macro = { steps: input.steps.map(teachKeepLockedApprovals), parameters: input.parameters };
     const graph = compileTaskTeachGraph({ title, agentId: input.agentId, agentName, macro });
     const created = yield* this.#options.workflows
       .create({ title, graph }, input.agentId)

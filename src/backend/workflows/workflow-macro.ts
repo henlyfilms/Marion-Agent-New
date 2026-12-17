@@ -1,6 +1,7 @@
 import {
   readTaskTeachMacro,
   TASK_TEACH_MACRO_FIELD,
+  type TaskTeachApproval,
   type TaskTeachMacro,
   type TaskTeachRunReport,
   taskTeachStepOutput,
@@ -9,7 +10,9 @@ import {
 } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { Duration, Effect, Exit } from "effect";
-import { TASK_TEACH_FROM_FIELD, TASK_TEACH_TO_FIELD } from "../task-teach/teach-compile";
+import { TASK_TEACH_FROM_FIELD, TASK_TEACH_TO_FIELD, teachStepWords } from "../task-teach/teach-compile";
+import type { TaskTeachAsk } from "../task-teach/teach-replay";
+import { teachRecordedApprovals } from "../task-teach/teach-safety";
 import type { StoredWorkflowStep, WorkflowStepEnd } from "./workflow-run-store";
 
 const AGENT_POLL = Duration.millis(500);
@@ -25,12 +28,20 @@ interface WorkflowMacroRequest {
   from: number;
   to: number;
   values: Readonly<Record<string, string>>;
+  approved: ReadonlyMap<string, ReadonlySet<TaskTeachApproval>>;
   askAgent: (text: string, stepKey: string) => Effect.Effect<boolean>;
 }
 
 interface WorkflowMacroOutcome {
   ok: boolean;
   failedStep: string | null;
+  report: TaskTeachRunReport;
+  ask: TaskTeachAsk | null;
+}
+
+export interface WorkflowMacroResume {
+  from: number;
+  approved: ReadonlyMap<string, ReadonlySet<TaskTeachApproval>>;
   report: TaskTeachRunReport;
 }
 
@@ -55,6 +66,10 @@ export function workflowMacroNode(node: WorkflowNode | undefined): WorkflowMacro
 
 export interface WorkflowMacroContext {
   runner: WorkflowMacroRunner | undefined;
+  title: string;
+  gateApproved: boolean;
+  resume: WorkflowMacroResume | null;
+  awaitApproval(step: StoredWorkflowStep, question: string, resume: WorkflowMacroResume): void;
   settle(step: StoredWorkflowStep, end: WorkflowStepEnd): void;
   sendHandoff(step: StoredWorkflowStep, agentId: string, text: string, key: string): Effect.Effect<string | null>;
   delivery(deliveryId: string): { status: string; turnId: string | null; error: string | null } | null;
@@ -111,6 +126,13 @@ export const runWorkflowMacro = Effect.fn("Workflows.runMacro")(function* (
     });
     return yield* waited.pipe(Effect.onInterrupt(() => context.stopDelivery(agentId, deliveryId)));
   });
+  const approved = new Map<string, ReadonlySet<TaskTeachApproval>>(context.resume?.approved ?? []);
+  const gate = found.macro.steps[found.from];
+  if (context.gateApproved && gate && !context.resume) {
+    const recorded = teachRecordedApprovals(gate);
+    if (recorded.length > 0) approved.set(gate.id, new Set(recorded));
+  }
+  const from = context.resume?.from ?? found.from;
   const outcome = yield* context
     .runner({
       workflowId: step.workflowId,
@@ -118,9 +140,10 @@ export const runWorkflowMacro = Effect.fn("Workflows.runMacro")(function* (
       stepId: step.id,
       agentId,
       macro: found.macro,
-      from: found.from,
+      from,
       to: found.to,
       values,
+      approved,
       askAgent,
     })
     .pipe(Effect.exit);
@@ -128,7 +151,27 @@ export const runWorkflowMacro = Effect.fn("Workflows.runMacro")(function* (
     context.settle(step, { status: "failed", error: sourceText("error.workflow.taskMacroUnavailable") });
     return;
   }
-  const output = taskTeachStepOutput(values, outcome.value.report);
+  const before = context.resume?.report ?? { steps: [], repairs: [] };
+  const report: TaskTeachRunReport = {
+    steps: [...before.steps, ...outcome.value.report.steps],
+    repairs: [...before.repairs, ...outcome.value.report.repairs],
+  };
+  const ask = outcome.value.ask;
+  const asked = ask ? found.macro.steps[ask.index] : undefined;
+  if (ask && asked) {
+    const given = new Map(approved);
+    given.set(ask.stepId, new Set([...(approved.get(ask.stepId) ?? []), ...ask.approvals]));
+    context.awaitApproval(
+      step,
+      sourceText("error.workflow.taskTeachApprove", {
+        task: context.title,
+        step: teachStepWords(asked, found.macro.parameters),
+      }),
+      { from: ask.index, approved: given, report },
+    );
+    return;
+  }
+  const output = taskTeachStepOutput(values, report);
   if (outcome.value.ok) {
     context.settle(step, { status: "done", output });
     return;

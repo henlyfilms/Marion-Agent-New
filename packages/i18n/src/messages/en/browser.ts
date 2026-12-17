@@ -133,6 +133,22 @@ export const messages = defineMessages("browser", {
   "browser.teach.step.key": "{number}. Press the {key} key",
   "browser.teach.step.type": "{number}. Type the {field} as {value}",
   "browser.teach.step.asks": "Asks you first",
+  "browser.teach.step.app": "{number}. Go to the app “{app}”",
+  "browser.teach.step.appWindow": "{number}. Go to “{window}” in the app “{app}”",
+  "browser.teach.step.gap": "{number}. A step that Marion Agent could not record",
+  "browser.teach.step.point": "{number}. Press a point on the screen",
+  "browser.teach.gap": "A step cannot be repeated. Undo it or do it another way.",
+  "browser.teach.review.askFirst": "Ask me before this step",
+  "browser.teach.review.askAlways": "This step always asks you first, because it sends, pays, deletes or publishes.",
+  "browser.teach.review.askSubmit": "This step sends a form.",
+  "browser.teach.review.askUnnamed":
+    "This control has no name, so Marion Agent cannot make sure that it is the same control.",
+  "browser.teach.review.askComputer": "Ask before each step on this computer",
+  "browser.teach.review.askComputerHint":
+    "Marion Agent cannot read the names of controls on this computer. It only compares a small part of the screen round each point.",
+  "browser.teach.review.gapStep": "Cannot be repeated",
+  "browser.teach.review.gapNote":
+    "Some steps cannot be repeated. Delete them, or record the task again, before you save.",
   "browser.teach.stepCount": {
     one: "{count} step",
     other: "{count} steps",

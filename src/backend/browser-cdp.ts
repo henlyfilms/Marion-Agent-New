@@ -2856,6 +2856,32 @@ export class BrowserCdpEngine {
     return Option.getOrNull(target);
   });
 
+  readonly teachIdentity = Effect.fn("BrowserCdp.teachIdentity")(function* (
+    this: BrowserCdpEngine,
+    target: BrowserTarget,
+    timeoutMs: number,
+  ) {
+    const deadline = Date.now() + timeoutMs;
+    const read = this.#leaseEffect((send) =>
+      Effect.gen({ self: this }, function* () {
+        const point = yield* this.#targetPointEffect(send, target, true, true, deadline);
+        if (point.sessionId !== undefined) return null;
+        return yield* readClickTarget(
+          send,
+          (frameId) => this.#targetSessions.get(frameId)?.sessionId,
+          point.x,
+          point.y,
+          true,
+        );
+      }),
+    );
+    const found = yield* read.pipe(
+      Effect.timeoutOption(timeoutMs + CLICK_READ_TIMEOUT_MS),
+      Effect.catch(() => Effect.succeed(Option.none())),
+    );
+    return Option.getOrNull(found);
+  });
+
   readonly #focusedWorld = Effect.fn("BrowserCdp.focusedWorld")(function* (this: BrowserCdpEngine, send: SendCommand) {
     let sessionId: string | undefined;
     let contextId = yield* automationContextId(send);

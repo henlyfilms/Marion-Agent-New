@@ -1804,7 +1804,8 @@ export async function createApplicationServices({
       },
     }),
     agents: () => service.listAgents(),
-    observeControl: (agentId, control) => taskTeach?.observeLinux(agentId, control),
+    observeControl: (agentId, control, probe) => taskTeach?.observeLinux(agentId, control, probe),
+    teachProbe: (agentId) => taskTeach?.recordsFor(agentId) === true,
     changed: (overview) => {
       for (const window of BrowserWindow.getAllWindows())
         sendToRenderer(window, IPC_ENDPOINTS.linuxComputer.changed, overview);

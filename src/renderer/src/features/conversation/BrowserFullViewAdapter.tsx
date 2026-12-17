@@ -51,6 +51,7 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
       pending: current.pending,
       startedAt: current.phase === "recording" ? (recording?.startedAt ?? current.startedAt) : null,
       steps: recording?.steps.length,
+      gaps: recording?.steps.filter((step) => step.kind === "gap").length,
       paused: recording?.phase === "paused",
       pausedMs: recording?.pausedMs,
       limit: recording?.limit,
