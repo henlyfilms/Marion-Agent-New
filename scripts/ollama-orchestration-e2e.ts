@@ -25,6 +25,7 @@ process.env.MARION_CODEX_PATH = fakeCodex;
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
+const { modelWorkload } = await import("../src/backend/agent/local-model-load");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { withAutomaticOllama } = await import("../src/backend/automatic-ollama");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
@@ -437,6 +438,40 @@ async function clientPhase(): Promise<void> {
   }
 }
 
+function savedEndpointPhase(): void {
+  const saved = (id: string, baseUrl: string, harness: "ollama" | "opencode"): CustomProviderConfig => ({
+    id,
+    name: id,
+    baseUrl,
+    apiKey: null,
+    headers: [],
+    models: [{ id: CHAT_MODEL, name: CHAT_MODEL }],
+    harness,
+  });
+  const idsWith = (...endpoints: CustomProviderConfig[]) =>
+    withAutomaticOllama(
+      () => endpoints,
+      () => address,
+    )()
+      .map((endpoint) => endpoint.id)
+      .join();
+  const remote = saved("studio", "http://192.0.2.10:11434/v1", "ollama");
+  const routed = saved("routed", `http://localhost:${port}/v1`, "opencode");
+  const hosted = saved("hosted", "https://models.example.com/v1", "opencode");
+  check("a saved Ollama endpoint wins over the found server", idsWith(remote) === "studio");
+  check("a saved endpoint for the same server wins", idsWith(routed) === "routed");
+  check("another saved endpoint keeps the found server", idsWith(hosted) === "hosted,ollama");
+  const workload = (model: string, ...endpoints: CustomProviderConfig[]) => modelWorkload(model, endpoints);
+  check(
+    "a model is local only when its server is on this Mac",
+    workload(`studio/${CHAT_MODEL}`, remote) === "cloud" &&
+      workload(`routed/${CHAT_MODEL}`, routed) === "local" &&
+      workload(`ollama/${CHAT_MODEL}`, ...automatic()) === "local" &&
+      workload("ollama/gpt-oss:120b-cloud", ...automatic()) === "cloud" &&
+      workload("gpt-5.5", ...automatic()) === "cloud",
+  );
+}
+
 async function otherAppPhase(): Promise<void> {
   if (process.platform !== "darwin") return;
   const others = otherOllamaClients(address, process.platform);
@@ -667,6 +702,7 @@ await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 try {
   await servicePhase();
   await clientPhase();
+  savedEndpointPhase();
   await otherAppPhase();
 } catch (error) {
   failure = error instanceof Error ? (error.stack ?? error.message) : String(error);
