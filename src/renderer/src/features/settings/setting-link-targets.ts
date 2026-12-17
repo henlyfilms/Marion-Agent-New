@@ -42,6 +42,7 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "app.restore-workspace": { tab: "app-behavior", row: "settings.restoreWorkspace.title" },
   "app.keep-awake": { tab: "app-behavior", row: "settings.keepAwake.title" },
   "app.keep-awake-on-battery": { tab: "app-behavior", row: "settings.keepAwakeOnBattery.title" },
+  "app.wake-for-routines": { tab: "app-behavior", row: "settings.wakeForRoutines.title" },
   "dock.show": { tab: "agent-dock", row: "settings.agentDock.show.title" },
   "dock.agents": { tab: "agent-dock", row: "settings.agentDock.agents.title" },
   "computer-use.permissions": { tab: "computer-use", row: "computerUse.permissions.title" },

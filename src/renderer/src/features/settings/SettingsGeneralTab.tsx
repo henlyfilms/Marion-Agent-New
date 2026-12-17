@@ -51,6 +51,7 @@ import { MacAccessRow } from "./MacAccessRow";
 import { LocalSigningCard, MacPermissionsHealthPanel } from "./MacPermissionsHealthPanel";
 import { MemoryPauseSwitch } from "./MemoryPauseSwitch";
 import { MotionSwitches } from "./MotionSwitches";
+import { RoutineWakeRow } from "./RoutineWakeRow";
 
 const interfaceSizeOptions = [...APP_INTERFACE_SIZES];
 const quitGuardOptions = [...QUIT_GUARDS];
@@ -239,11 +240,22 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
                 <SwitchField
                   data-settings-row="settings.keepAwakeOnBattery.title"
                   checked={props.value.keepAwakeOnBattery === true}
-                  disabled={props.value.keepAwake !== true}
                   onChange={(checked) => props.onUpdateSetting("keepAwakeOnBattery", checked)}
                   label={i18n.t("settings.keepAwakeOnBattery.title")}
                   description={i18n.t("settings.keepAwakeOnBattery.description")}
                 />
+              </Show>
+              <Show when={props.value.wakeForRoutines !== null}>
+                <SwitchField
+                  data-settings-row="settings.wakeForRoutines.title"
+                  checked={props.value.wakeForRoutines === true}
+                  onChange={(checked) => props.onUpdateSetting("wakeForRoutines", checked)}
+                  label={i18n.t("settings.wakeForRoutines.title")}
+                  description={i18n.t("settings.wakeForRoutines.description")}
+                />
+                <Show when={props.value.wakeForRoutines === true && props.value.routineWakeStatus}>
+                  {(status) => <RoutineWakeRow status={status()} />}
+                </Show>
               </Show>
             </ItemGroup>
           </SettingsSection>

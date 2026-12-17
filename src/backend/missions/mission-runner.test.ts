@@ -38,6 +38,8 @@ async function runningMission() {
           return id;
         }),
       delivery: (id) => deliveries.get(id) ?? null,
+      withdraw: () => Effect.void,
+      expireRequests: () => undefined,
       turnTokens: () => TURN_TOKENS,
       agentPlan: () => null,
       agentExists: () => true,
@@ -100,6 +102,8 @@ it("counts a turn that ended while the mission was paused, one time", async () =
 
 const START = Date.parse("2026-12-15T10:00:00.000Z");
 const SECOND = 1_000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
 
 function testClock() {
   let now = START;
@@ -136,21 +140,33 @@ function sendingHost() {
   const delivered = new Map<string, MissionDeliveryState>();
   const running: Promise<void>[] = [];
   const events: string[] = [];
+  const withdrawn: string[] = [];
+  const kinds: string[] = [];
+  const expiries: number[] = [];
   let agentExists = true;
   const newRunner = () =>
     new MissionRunner({
       store: new MissionStore({ database }),
       clock: time.clock,
       hooks: {
-        send: (_agentId, _text, idempotencyKey) =>
+        send: (_agentId, _text, idempotencyKey, mark) =>
           Effect.suspend(() => {
             attempts.push(idempotencyKey);
             const failure = failures.shift();
             if (failure) return Effect.fail(failure);
             delivered.set(idempotencyKey, { status: "running", turnIds: [], currentTurnId: `turn-${idempotencyKey}` });
+            kinds.push(mark.kind);
             return Effect.succeed(idempotencyKey);
           }),
         delivery: (id) => delivered.get(id) ?? null,
+        withdraw: (_agentId, id) =>
+          Effect.sync(() => {
+            withdrawn.push(id);
+            delivered.set(id, { status: "cancelled", turnIds: [], currentTurnId: null });
+          }),
+        expireRequests: () => {
+          expiries.push(time.clock.now() - START);
+        },
         turnTokens: () => TURN_TOKENS,
         agentPlan: () => null,
         agentExists: () => agentExists,
@@ -170,6 +186,9 @@ function sendingHost() {
     attempts,
     delivered,
     events,
+    withdrawn,
+    kinds,
+    expiries,
     newRunner,
     settle: async () => {
       while (running.length > 0) await Promise.all(running.splice(0));
@@ -212,7 +231,7 @@ it("sends a mission turn again after 15, 45 and 120 seconds, and delivers it onc
   expect(host.attempts).toHaveLength(4);
   expect(host.delivered.size).toBe(1);
   expect(runner.list(AGENT_ID)[0]).toMatchObject({ state: "running", nextTurnAt: null });
-  expect(host.waits()).toEqual([]);
+  expect(host.waits()).toEqual([2 * HOUR - 180 * SECOND]);
   expect(host.events).not.toContain("alert:blocked");
 });
 
@@ -314,4 +333,201 @@ it("keeps the wait when the owner edits the mission", async () => {
   host.advance(15 * SECOND);
   await host.settle();
   expect(host.delivered.size).toBe(1);
+});
+
+type Host = ReturnType<typeof sendingHost>;
+
+async function endTurn(
+  host: Host,
+  runner: MissionRunner,
+  result: Partial<MissionDeliveryState> & { status: MissionDeliveryState["status"] },
+) {
+  const [id, delivery] = [...host.delivered].at(-1) ?? [];
+  if (!id || !delivery) throw new Error("No mission turn runs.");
+  const turnIds = delivery.currentTurnId === null ? delivery.turnIds : [delivery.currentTurnId];
+  host.delivered.set(id, { turnIds, currentTurnId: null, ...result });
+  runner.observe({ type: "turn-completed", agentId: AGENT_ID, threadId: "thread", turnId: id, status: result.status });
+  await host.settle();
+}
+
+function only(runner: MissionRunner) {
+  const [found] = runner.list(AGENT_ID);
+  if (!found) throw new Error("The mission is gone.");
+  return found;
+}
+
+it("retries temporary failures 30, 60 and 120 seconds apart, without a strike, also over a restart", async () => {
+  const host = sendingHost();
+  let runner = host.newRunner();
+  await startMission(runner);
+  await endTurn(host, runner, { status: "failed", error: "fetch failed" });
+  expect(only(runner)).toMatchObject({ state: "running", turnsWithoutProgress: 0 });
+  expect(host.waits()).toEqual([30 * SECOND]);
+  runner.dispose();
+  runner = host.newRunner();
+  runner.initialize();
+  host.advance(30 * SECOND);
+  await host.settle();
+  await endTurn(host, runner, { status: "failed", error: "503 Service Unavailable" });
+  expect(host.waits()).toEqual([60 * SECOND]);
+  host.advance(60 * SECOND);
+  await host.settle();
+  await endTurn(host, runner, { status: "interrupted" });
+  expect(host.waits()).toEqual([120 * SECOND]);
+  host.advance(120 * SECOND);
+  await host.settle();
+  const criterion = only(runner).criteria[0]?.id ?? "";
+  await Effect.runPromise(runner.toolCloseCriterion(AGENT_ID, criterion, "All tests pass."));
+  await endTurn(host, runner, { status: "completed" });
+  expect(only(runner)).toMatchObject({ state: "done", turnsWithoutProgress: 0 });
+  expect(host.delivered.size).toBe(4);
+});
+
+it("blocks with the provider's message when a lasting failure comes back", async () => {
+  const host = sendingHost();
+  const runner = host.newRunner();
+  await startMission(runner);
+  for (const wait of [30, 60]) {
+    await endTurn(host, runner, { status: "failed", error: "401 Unauthorized" });
+    expect(only(runner).state).toBe("running");
+    host.advance(wait * SECOND);
+    await host.settle();
+  }
+  await endTurn(host, runner, { status: "failed", error: "401 Unauthorized" });
+  expect(only(runner)).toMatchObject({ state: "blocked", turnsWithoutProgress: 0 });
+  expect(only(runner).blockedReason).toContain("401 Unauthorized");
+});
+
+it("pauses and never retries when the owner stops a turn", async () => {
+  const host = sendingHost();
+  const runner = host.newRunner();
+  await startMission(runner);
+  await endTurn(host, runner, { status: "interrupted", stoppedByOwner: true });
+  expect(only(runner)).toMatchObject({ state: "paused", nextTurnAt: null });
+  expect(host.waits()).toEqual([]);
+  host.advance(HOUR);
+  await host.settle();
+  expect(host.delivered.size).toBe(1);
+});
+
+it("lets a running turn finish after the deadline, closes its requests, and writes one report", async () => {
+  const host = sendingHost();
+  let runner = host.newRunner();
+  await startMission(runner);
+  const turnId = [...host.delivered.values()][0]?.currentTurnId ?? "";
+  expect(runner.holdsRequests(AGENT_ID, turnId)).toBe(true);
+  host.advance(2 * HOUR);
+  await host.settle();
+  expect(host.expiries).toEqual([2 * HOUR]);
+  expect(host.withdrawn).toEqual([]);
+  expect(host.delivered.size).toBe(1);
+  expect(only(runner).state).toBe("running");
+  expect(runner.requestsClosed(AGENT_ID, turnId)).toBe(true);
+  expect(runner.holdsRequests(AGENT_ID, turnId)).toBe(false);
+  await endTurn(host, runner, { status: "completed" });
+  expect(host.kinds).toEqual(["start", "report"]);
+  runner.dispose();
+  runner = host.newRunner();
+  runner.initialize();
+  await host.settle();
+  expect(host.delivered.size).toBe(2);
+  await endTurn(host, runner, { status: "completed" });
+  expect(only(runner)).toMatchObject({ state: "out-of-time", turns: 2 });
+  expect(only(runner).reportMissing).toBeUndefined();
+  runner.dispose();
+  runner = host.newRunner();
+  runner.initialize();
+  host.advance(HOUR);
+  await host.settle();
+  expect(host.delivered.size).toBe(2);
+});
+
+it("does not send a failed work turn again after the deadline, only the report", async () => {
+  const host = sendingHost();
+  const runner = host.newRunner();
+  await startMission(runner);
+  host.advance(2 * HOUR);
+  await host.settle();
+  await endTurn(host, runner, { status: "failed", error: "fetch failed" });
+  expect(host.kinds).toEqual(["start", "report"]);
+});
+
+it("takes back a work turn that still waits in the queue at the deadline", async () => {
+  const host = sendingHost();
+  const runner = host.newRunner();
+  await startMission(runner);
+  const [id] = [...host.delivered.keys()];
+  host.delivered.set(id ?? "", { status: "queued", turnIds: [], currentTurnId: null });
+  host.advance(2 * HOUR);
+  await host.settle();
+  expect(host.withdrawn).toEqual([id]);
+  expect(host.kinds).toEqual(["start", "report"]);
+  expect(only(runner).state).toBe("running");
+});
+
+it("closes without a report after two more failed tries, and keeps that fact after a restart", async () => {
+  const host = sendingHost();
+  const runner = host.newRunner();
+  await startMission(runner);
+  host.advance(2 * HOUR);
+  await host.settle();
+  await endTurn(host, runner, { status: "completed" });
+  for (const wait of [30, 120]) {
+    await endTurn(host, runner, { status: "failed", error: "fetch failed" });
+    expect(only(runner).state).toBe("running");
+    expect(host.waits()).toEqual([wait * SECOND]);
+    host.advance(wait * SECOND);
+    await host.settle();
+  }
+  await endTurn(host, runner, { status: "failed", error: "fetch failed" });
+  expect(host.kinds).toEqual(["start", "report", "report", "report"]);
+  expect(only(host.newRunner())).toMatchObject({ state: "out-of-time", reportMissing: true });
+  expect(host.waits()).toEqual([]);
+});
+
+it("closes without a report when the report cannot start within six hours", async () => {
+  const host = sendingHost();
+  const runner = host.newRunner();
+  await startMission(runner);
+  host.advance(2 * HOUR);
+  await host.settle();
+  await endTurn(host, runner, { status: "completed" });
+  const id = [...host.delivered.keys()].at(-1) ?? "";
+  host.delivered.set(id, { status: "queued", turnIds: [], currentTurnId: null });
+  host.advance(6 * HOUR);
+  await host.settle();
+  expect(host.withdrawn).toEqual([id]);
+  expect(only(runner)).toMatchObject({ state: "out-of-time", reportMissing: true });
+});
+
+it("starts one report, and no work, after a long sleep over the deadline", async () => {
+  const host = sendingHost();
+  let runner = host.newRunner();
+  await startMission(runner);
+  await endTurn(host, runner, { status: "completed" });
+  expect(host.waits()).toEqual([2 * MINUTE]);
+  runner.dispose();
+  host.advance(8 * HOUR);
+  runner = host.newRunner();
+  runner.initialize();
+  host.advance(0);
+  await host.settle();
+  expect(host.kinds).toEqual(["start", "report"]);
+  await endTurn(host, runner, { status: "completed" });
+  expect(only(runner)).toMatchObject({ state: "out-of-time", turns: 2 });
+});
+
+it("asks for a reason and blocks when three turns end without progress", async () => {
+  const host = sendingHost();
+  const runner = host.newRunner();
+  await startMission(runner);
+  for (const wait of [2, 10]) {
+    await endTurn(host, runner, { status: "completed" });
+    host.advance(wait * MINUTE);
+    await host.settle();
+  }
+  await endTurn(host, runner, { status: "completed" });
+  expect(host.kinds).toEqual(["start", "continue", "continue", "reason"]);
+  await endTurn(host, runner, { status: "completed" });
+  expect(only(runner)).toMatchObject({ state: "blocked", turnsWithoutProgress: 4 });
 });

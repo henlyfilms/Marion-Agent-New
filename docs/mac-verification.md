@@ -462,3 +462,18 @@ restarts and is replaced. These checks stay for the owner's Mac:
 - [ ] In Simple mode, collapse and expand the sidebar, then open the side panel. The message box
       fills the chat column each time.
 
+## Sleep, wake and night work
+
+Never run `pmset schedule`, `pmset repeat` or `sudo` from a test. The owner runs the command.
+
+- [ ] On battery, with Settings > App behavior > Also on battery off, the Mac sleeps while a bot works
+      (`pmset -g assertions` lists no assertion from Marion Agent). With the setting on, or on power,
+      the assertion is there.
+- [ ] Sleep the Mac over the time of a routine with the skip rule and of one with the run-once rule.
+      After the wake, the first one is missed in its history and the second one runs one time.
+- [ ] A mission that waited for its next turn before the sleep starts that turn after the wake, one time.
+- [ ] Settings > App behavior > Wake this Mac for night routines is off in a new profile. With a night
+      routine and the Mac on power, it shows a `sudo pmset repeat wakeorpoweron` command that wakes the
+      Mac 5 minutes before the routine.
+- [ ] After the owner runs that command in Terminal, Check again says that this Mac wakes before the
+      routine, and the Mac wakes at that time with the lid open and on power.

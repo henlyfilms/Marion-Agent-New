@@ -21,9 +21,14 @@ import { type SourceMessages, sourceText } from "@marion/i18n/source";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Schema } from "effect";
 import { transientFailure } from "../transient-failure";
+import { type SleepSafeClock, WakeClock } from "../wake-clock";
 import { missionToolSummary, missionTurnPrompt } from "./mission-prompts";
 import {
+  MISSION_REPORT_START_LIMIT_MS,
+  type MissionStep,
+  missionFailureKind,
   missionSendRetryMs,
+  missionStepAfterFailure,
   missionStepAfterTurn,
   missionTimeUsed,
   nextPlanSpent,
@@ -39,7 +44,9 @@ export class MissionOperationFailed extends Schema.TaggedError<MissionOperationF
   cause: Schema.Defect(),
 }) {}
 
-function refused(key: Exclude<MissionErrorKey, "error.mission.sendFailed">): MissionOperationFailed {
+function refused(
+  key: Exclude<MissionErrorKey, "error.mission.sendFailed" | "error.mission.turnFailed">,
+): MissionOperationFailed {
   return new MissionOperationFailed({ cause: new Error(sourceText(key)) });
 }
 
@@ -47,23 +54,12 @@ const ACTIVE_STATES: ReadonlySet<Mission["state"]> = new Set(["running", "paused
 const USAGE_CLOCK_SLACK_MS = 60_000;
 const BUSY_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["queued", "starting", "running"]);
 
-export interface MissionClock {
-  now(): number;
-  schedule(at: number, run: () => void): () => void;
-}
-
-const systemMissionClock: MissionClock = {
-  now: () => Date.now(),
-  schedule: (at, run) => {
-    const timer = setTimeout(run, Math.max(0, at - Date.now()));
-    return () => clearTimeout(timer);
-  },
-};
-
 export interface MissionDeliveryState {
   status: QueueDeliveryStatus;
   turnIds: readonly string[];
   currentTurnId: string | null;
+  error?: string | null;
+  stoppedByOwner?: boolean;
 }
 
 export interface MissionRunnerHooks {
@@ -74,6 +70,8 @@ export interface MissionRunnerHooks {
     mark: MissionMessageMark,
   ): Effect.Effect<string, MissionOperationFailed>;
   delivery(deliveryId: string): MissionDeliveryState | null;
+  withdraw(agentId: string, deliveryId: string): Effect.Effect<void, MissionOperationFailed>;
+  expireRequests(): void;
   turnTokens(agentId: string, turnId: string, since: string): number;
   agentPlan(agentId: string): { provider: AgentProviderId; accountId?: string | undefined } | null;
   agentExists(agentId: string): boolean;
@@ -86,7 +84,7 @@ export interface MissionRunnerHooks {
 export interface MissionRunnerOptions {
   store: MissionStore;
   hooks: MissionRunnerHooks;
-  clock?: MissionClock | undefined;
+  clock?: SleepSafeClock | undefined;
 }
 
 function withDeliveryTurns(turnIds: readonly string[], delivery: MissionDeliveryState | null): string[] {
@@ -102,10 +100,11 @@ function withDeliveryTurns(turnIds: readonly string[], delivery: MissionDelivery
 export class MissionRunner {
   readonly #store: MissionStore;
   readonly #hooks: MissionRunnerHooks;
-  readonly #clock: MissionClock;
+  readonly #clock: SleepSafeClock;
   readonly #timers = new Map<string, () => void>();
   readonly #settling = new Set<string>();
   readonly #sending = new Set<string>();
+  readonly #withdrawing = new Set<string>();
   #disposed = false;
   #usage: AccountUsage | null = null;
   #marks: Map<string, MissionMessageMark> | null = null;
@@ -113,7 +112,7 @@ export class MissionRunner {
   constructor(options: MissionRunnerOptions) {
     this.#store = options.store;
     this.#hooks = options.hooks;
-    this.#clock = options.clock ?? systemMissionClock;
+    this.#clock = options.clock ?? new WakeClock();
   }
 
   list(agentId: string): Mission[] {
@@ -171,12 +170,43 @@ export class MissionRunner {
     });
   }
 
+  holdsRequests(agentId: string, turnId: string): boolean {
+    return this.ownsTurn(agentId, turnId) && !this.requestsClosed(agentId, turnId);
+  }
+
+  requestsClosed(agentId: string, turnId: string): boolean {
+    const now = this.#clock.now();
+    return this.#store.list(agentId).some(({ mission, runtime }) => {
+      if (!ACTIVE_STATES.has(mission.state) || !missionTimeUsed(mission, now)) return false;
+      const delivery = runtime.deliveryId === null ? null : this.#hooks.delivery(runtime.deliveryId);
+      return withDeliveryTurns(runtime.turnIds, delivery).includes(turnId);
+    });
+  }
+
+  retriesTurn(deliveryId: string): boolean {
+    const now = this.#clock.now();
+    return this.#store
+      .list()
+      .some(
+        ({ mission, runtime }) =>
+          mission.state === "running" &&
+          runtime.deliveryId === deliveryId &&
+          runtime.turnKind !== null &&
+          runtime.turnKind !== "report" &&
+          !missionTimeUsed(mission, now),
+      );
+  }
+
   initialize(): void {
     this.#disposed = false;
     for (const stored of this.#store.list()) {
-      if (stored.mission.state !== "running") continue;
+      if (stored.mission.state !== "running") {
+        this.#armWait(stored);
+        continue;
+      }
       if (sendPending(stored)) {
         if (stored.runtime.sendAttempts > 0) this.#armWait(stored);
+        else if (this.#workOverdue(stored) && !this.#lastMessageOpen(stored)) this.#startTurn(stored);
         else this.#runSend(stored.mission.id);
         continue;
       }
@@ -184,8 +214,20 @@ export class MissionRunner {
         this.#armWait(stored);
         continue;
       }
+      this.#armWait(stored);
       this.#settleMission(stored.mission.id);
     }
+  }
+
+  #workOverdue({ mission, runtime }: StoredMission): boolean {
+    return runtime.turnKind !== "report" && missionTimeUsed(mission, this.#clock.now());
+  }
+
+  #lastMessageOpen({ runtime }: StoredMission): boolean {
+    const last = runtime.messages.at(-1);
+    if (!last || last.kind !== runtime.turnKind) return false;
+    const status = this.#hooks.delivery(last.deliveryId)?.status;
+    return status !== undefined && BUSY_STATUSES.has(status);
   }
 
   dispose(): void {
@@ -254,8 +296,7 @@ export class MissionRunner {
     };
     const next = { mission, runtime: stored.runtime };
     yield* this.#save(next);
-    if (mission.state === "running" && stored.runtime.deliveryId === stored.runtime.evaluatedDeliveryId)
-      this.#armWait(next);
+    this.#armWait(next);
     return mission;
   });
 
@@ -287,9 +328,10 @@ export class MissionRunner {
       case "pause": {
         if (mission.state !== "running" && mission.state !== "blocked")
           return yield* refused("error.mission.cannotPause");
-        this.#cancelTimer(mission.id);
         const paused: Mission = { ...mission, state: "paused", nextTurnAt: null, updatedAt: this.#nowIso() };
-        yield* this.#save({ mission: paused, runtime: stored.runtime });
+        const held: StoredMission = { mission: paused, runtime: stored.runtime };
+        yield* this.#save(held);
+        this.#armWait(held);
         logger.info("A mission paused.", { missionId: mission.id });
         return paused;
       }
@@ -304,13 +346,16 @@ export class MissionRunner {
             turnsWithoutProgress: 0,
             updatedAt: this.#nowIso(),
           },
-          runtime: { ...stored.runtime, sendAttempts: 0 },
+          runtime: { ...stored.runtime, sendAttempts: 0, failedTurns: 0 },
         };
-        if (sendPending(resumed)) {
+        if (sendPending(resumed) && !this.#workOverdue(resumed)) {
           yield* this.#save(resumed);
           if (!this.#sending.has(mission.id)) yield* this.#send(resumed);
-        } else if (this.#turnInFlight(resumed)) yield* this.#save(resumed);
-        else yield* this.#beginTurn(resumed, "continue");
+        } else if (this.#turnInFlight(resumed) || this.#reportToRead(resumed)) {
+          yield* this.#save(resumed);
+          this.#armWait(resumed);
+          this.#settleMission(mission.id);
+        } else yield* this.#beginTurn(resumed, "continue");
         logger.info("A mission resumed.", { missionId: mission.id });
         return (yield* this.#require(mission.id)).mission;
       }
@@ -337,7 +382,7 @@ export class MissionRunner {
         turnsWithoutProgress: 0,
         updatedAt: this.#nowIso(),
       },
-      runtime: { ...stored.runtime, answer },
+      runtime: { ...stored.runtime, answer, failedTurns: 0 },
     };
     yield* this.#beginTurn(resumed, "answer");
     return (yield* this.#require(missionId)).mission;
@@ -419,6 +464,10 @@ export class MissionRunner {
   ) {
     const stored = this.#activeMission(agentId);
     if (stored?.mission.state !== "running") return yield* toolRefused("You have no running mission.");
+    if (missionTimeUsed(stored.mission, this.#clock.now()))
+      return yield* toolRefused(
+        "The mission deadline has passed, so the mission cannot be blocked now. Write what is open in your answer and end your turn.",
+      );
     yield* this.#block(stored, reason.slice(0, MISSION_LIMITS.reason));
     return "The mission is blocked. The owner gets an urgent card and a notification. End your turn now.";
   });
@@ -444,12 +493,42 @@ export class MissionRunner {
     const { deliveryId } = stored.runtime;
     if (deliveryId === null || stored.runtime.evaluatedDeliveryId === deliveryId) return;
     const delivery = this.#hooks.delivery(deliveryId);
-    if ((delivery && BUSY_STATUSES.has(delivery.status)) || this.#settling.has(deliveryId)) return;
+    if (delivery && BUSY_STATUSES.has(delivery.status)) {
+      if (delivery.status === "queued" && this.#workOverdue(stored)) this.#withdraw(stored, deliveryId);
+      return;
+    }
+    if (this.#settling.has(deliveryId)) return;
     this.#settling.add(deliveryId);
     this.#hooks.run(
       this.#afterTurn(stored, delivery).pipe(
         Effect.catch((failure) => Effect.sync(() => this.#reportFailure(stored.mission, failure))),
         Effect.ensuring(Effect.sync(() => this.#settling.delete(deliveryId))),
+      ),
+    );
+  }
+
+  #withdraw(stored: StoredMission, deliveryId: string): void {
+    const { mission } = stored;
+    if (this.#withdrawing.has(deliveryId)) return;
+    this.#withdrawing.add(deliveryId);
+    this.#hooks.run(
+      this.#save({ ...stored, runtime: { ...stored.runtime, withdrawnDeliveryId: deliveryId } }).pipe(
+        Effect.andThen(this.#hooks.withdraw(mission.agentId, deliveryId)),
+        Effect.tap(() =>
+          Effect.sync(() => {
+            logger.info("A mission turn that did not start was taken back.", { missionId: mission.id });
+            this.#settleMission(mission.id);
+          }),
+        ),
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.info("A mission turn could not be taken back. It ends by itself.", {
+              missionId: mission.id,
+              error: failure.cause,
+            }),
+          ),
+        ),
+        Effect.ensuring(Effect.sync(() => this.#withdrawing.delete(deliveryId))),
       ),
     );
   }
@@ -472,8 +551,13 @@ export class MissionRunner {
       this.#planPercent(stored.mission.agentId),
     );
     const progressed = stored.runtime.progressMarks > stored.runtime.progressAtTurnStart;
-    if (delivery?.status === "cancelled") {
-      const ran = delivery.turnIds.length > 0 || delivery.currentTurnId !== null;
+    const ran = delivery === null || delivery.turnIds.length > 0 || delivery.currentTurnId !== null;
+    const failed = delivery?.status === "failed" || delivery?.status === "interrupted";
+    const withdrawn =
+      delivery?.status === "cancelled" && stored.runtime.withdrawnDeliveryId === stored.runtime.deliveryId;
+    const lateReport = stored.runtime.turnKind === "report" && stored.mission.ending === "out-of-time";
+    const stopped = (delivery?.status === "cancelled" && !withdrawn) || (failed && delivery?.stoppedByOwner === true);
+    if (stopped && !lateReport) {
       const paused: StoredMission = {
         mission: {
           ...stored.mission,
@@ -494,42 +578,106 @@ export class MissionRunner {
       };
       this.#cancelTimer(stored.mission.id);
       yield* this.#save(paused);
-      logger.info("A mission paused because its turn was cancelled.", { missionId: stored.mission.id });
+      logger.info("A mission paused because its turn was stopped.", { missionId: stored.mission.id });
       return;
     }
-    const measured: Mission = { ...stored.mission, spent: plan.spent, turns: stored.mission.turns + 1 };
+    const measured: Mission = {
+      ...stored.mission,
+      spent: plan.spent,
+      turns: stored.mission.turns + (ran ? 1 : 0),
+    };
+    const runtime = {
+      ...stored.runtime,
+      turnIds,
+      planBaseline: plan.baseline,
+      evaluatedDeliveryId: stored.runtime.deliveryId,
+    };
+    if (failed || withdrawn || stopped) {
+      const failure =
+        stopped || (withdrawn && lateReport)
+          ? "lasting"
+          : withdrawn
+            ? "temporary"
+            : missionFailureKind(delivery?.error ?? null);
+      const { step, failedTurns, failedReports } = missionStepAfterFailure({
+        mission: measured,
+        turnKind: stored.runtime.turnKind,
+        failure,
+        ran,
+        progressed,
+        failedTurns: stored.runtime.failedTurns,
+        failedReports: stored.runtime.failedReports,
+        now,
+      });
+      const retry = step.kind === "turn" ? step.turn : null;
+      const next: StoredMission = {
+        mission: {
+          ...measured,
+          turnsWithoutProgress: progressed ? 0 : measured.turnsWithoutProgress,
+          updatedAt: new Date(now).toISOString(),
+        },
+        runtime: {
+          ...runtime,
+          retryKind: retry,
+          answer: retry === "answer" ? stored.runtime.answer : null,
+          failedTurns,
+          failedReports,
+        },
+      };
+      logger.warn("A mission turn did not end.", {
+        missionId: next.mission.id,
+        turn: stored.runtime.turnKind,
+        status: delivery?.status,
+        failure,
+        failedTurns,
+        failedReports,
+        step: step.kind,
+      });
+      yield* this.#takeStep(
+        next,
+        step,
+        sourceText("error.mission.turnFailed", { detail: delivery?.error ?? sourceText("error.mission.turnLost") }),
+      );
+      return;
+    }
     const { step, turnsWithoutProgress } = missionStepAfterTurn({
       mission: measured,
       turnKind: stored.runtime.turnKind,
       progressed,
       now,
     });
-    const next: StoredMission = {
-      mission: { ...measured, turnsWithoutProgress, updatedAt: new Date(now).toISOString() },
-      runtime: {
-        ...stored.runtime,
-        turnIds,
-        planBaseline: plan.baseline,
-        evaluatedDeliveryId: stored.runtime.deliveryId,
-        answer: null,
-      },
-    };
     logger.info("A mission turn ended.", {
-      missionId: next.mission.id,
+      missionId: measured.id,
       turn: stored.runtime.turnKind,
       progressed,
       turnsWithoutProgress,
       step: step.kind,
     });
+    yield* this.#takeStep(
+      {
+        mission: { ...measured, turnsWithoutProgress, updatedAt: new Date(now).toISOString() },
+        runtime: { ...runtime, retryKind: null, answer: null, failedTurns: 0 },
+      },
+      step,
+      sourceText("error.mission.noProgress"),
+    );
+  });
+
+  readonly #takeStep = Effect.fn("MissionRunner.takeStep")(function* (
+    this: MissionRunner,
+    next: StoredMission,
+    step: MissionStep,
+    blockReason: string,
+  ) {
     switch (step.kind) {
       case "none":
         yield* this.#save(next);
         return;
       case "end":
-        yield* this.#end(next, step.state);
+        yield* this.#end(next, step.state, step.reportMissing);
         return;
       case "block":
-        yield* this.#block(next, sourceText("error.mission.noProgress"));
+        yield* this.#block(next, blockReason.slice(0, MISSION_LIMITS.reason));
         return;
       case "turn": {
         const ending: MissionEnding | null = step.ending ?? next.mission.ending;
@@ -540,7 +688,10 @@ export class MissionRunner {
         }
         const waiting: StoredMission = {
           ...withEnding,
-          mission: { ...withEnding.mission, nextTurnAt: new Date(now + step.delayMs).toISOString() },
+          mission: {
+            ...withEnding.mission,
+            nextTurnAt: new Date(this.#clock.now() + step.delayMs).toISOString(),
+          },
         };
         yield* this.#save(waiting);
         this.#armWait(waiting);
@@ -551,12 +702,16 @@ export class MissionRunner {
 
   #armWait(stored: StoredMission): void {
     this.#cancelTimer(stored.mission.id);
-    if (this.#disposed || stored.mission.state !== "running") return;
-    const retriesSend = sendPending(stored) && stored.runtime.sendAttempts > 0;
-    if (!retriesSend && this.#turnInFlight(stored)) return;
+    if (this.#disposed || !ACTIVE_STATES.has(stored.mission.state)) return;
+    const running = stored.mission.state === "running";
+    const retriesSend = running && sendPending(stored) && stored.runtime.sendAttempts > 0;
+    if (!running || (!retriesSend && this.#turnInFlight(stored))) {
+      if (stored.runtime.deliveryId !== null && this.#turnInFlight(stored)) this.#armDeadline(stored);
+      return;
+    }
     const deadline = Date.parse(stored.mission.deadline);
     const nextTurnAt = stored.mission.nextTurnAt === null ? this.#clock.now() : Date.parse(stored.mission.nextTurnAt);
-    const at = Math.min(nextTurnAt, deadline);
+    const at = stored.mission.ending === "out-of-time" ? nextTurnAt : Math.min(nextTurnAt, deadline);
     const missionId = stored.mission.id;
     this.#timers.set(
       missionId,
@@ -566,6 +721,37 @@ export class MissionRunner {
         else this.#wake(missionId);
       }),
     );
+  }
+
+  #armDeadline({ mission, runtime }: StoredMission): void {
+    const late = runtime.turnKind === "report" && mission.ending === "out-of-time";
+    const queuedAt = Date.parse(runtime.turnQueuedAt ?? mission.deadline);
+    const at = late ? queuedAt + MISSION_REPORT_START_LIMIT_MS : Date.parse(mission.deadline);
+    this.#timers.set(
+      mission.id,
+      this.#clock.schedule(at, () => {
+        this.#timers.delete(mission.id);
+        if (late) this.#reportOverdue(mission.id);
+        else this.#deadlineReached(mission.id);
+      }),
+    );
+  }
+
+  #deadlineReached(missionId: string): void {
+    const stored = this.#store.get(missionId);
+    if (!stored || !ACTIVE_STATES.has(stored.mission.state)) return;
+    this.#hooks.expireRequests();
+    const { deliveryId } = stored.runtime;
+    if (deliveryId !== null && this.#workOverdue(stored) && this.#hooks.delivery(deliveryId)?.status === "queued")
+      this.#withdraw(stored, deliveryId);
+    else this.#settleMission(missionId);
+  }
+
+  #reportOverdue(missionId: string): void {
+    const stored = this.#store.get(missionId);
+    const deliveryId = stored?.runtime.deliveryId;
+    if (!stored || !deliveryId || stored.mission.state !== "running" || stored.runtime.turnKind !== "report") return;
+    if (this.#hooks.delivery(deliveryId)?.status === "queued") this.#withdraw(stored, deliveryId);
   }
 
   #retrySend(missionId: string): void {
@@ -583,13 +769,9 @@ export class MissionRunner {
   }
 
   #startTurn(stored: StoredMission): void {
-    const timeUsed = missionTimeUsed(stored.mission, this.#clock.now());
-    const ready: StoredMission = timeUsed
-      ? { ...stored, mission: { ...stored.mission, ending: stored.mission.ending ?? "out-of-time" } }
-      : stored;
-    const kind: MissionTurnKind = timeUsed ? "report" : "continue";
+    const retry = stored.runtime.retryKind;
     this.#hooks.run(
-      this.#beginTurn(ready, kind).pipe(
+      this.#beginTurn(stored, retry === null || retry === "report" ? "continue" : retry).pipe(
         Effect.catch((failure) => Effect.sync(() => this.#reportFailure(stored.mission, failure))),
       ),
     );
@@ -603,12 +785,26 @@ export class MissionRunner {
     return delivery !== null && BUSY_STATUSES.has(delivery.status);
   }
 
+  #reportToRead({ mission, runtime }: StoredMission): boolean {
+    return (
+      runtime.turnKind === "report" &&
+      mission.ending !== null &&
+      runtime.deliveryId !== null &&
+      runtime.evaluatedDeliveryId !== runtime.deliveryId
+    );
+  }
+
   readonly #beginTurn = Effect.fn("MissionRunner.beginTurn")(function* (
     this: MissionRunner,
     stored: StoredMission,
-    kind: MissionTurnKind,
+    asked: MissionTurnKind,
   ) {
+    const timeUsed = missionTimeUsed(stored.mission, this.#clock.now());
+    const kind: MissionTurnKind = timeUsed ? "report" : asked;
+    const ending: MissionEnding | null =
+      kind === "report" ? (stored.mission.ending ?? (timeUsed ? "out-of-time" : null)) : null;
     this.#cancelTimer(stored.mission.id);
+    if (timeUsed) this.#hooks.expireRequests();
     const { deliveryId, evaluatedDeliveryId } = stored.runtime;
     const replaced =
       deliveryId !== null && evaluatedDeliveryId !== deliveryId ? this.#hooks.delivery(deliveryId) : null;
@@ -618,6 +814,7 @@ export class MissionRunner {
         ...stored.mission,
         turns: stored.mission.turns + (turnIds.length > stored.runtime.turnIds.length ? 1 : 0),
         nextTurnAt: null,
+        ending,
         updatedAt: this.#nowIso(),
       },
       runtime: {
@@ -628,6 +825,9 @@ export class MissionRunner {
         turnKind: kind,
         sequence: stored.runtime.sequence + 1,
         sendAttempts: 0,
+        retryKind: null,
+        turnQueuedAt: this.#nowIso(),
+        withdrawnDeliveryId: null,
         progressAtTurnStart: stored.runtime.progressMarks,
       },
     };
@@ -663,10 +863,12 @@ export class MissionRunner {
       yield* this.#sendFailed(current, sent.failure);
       return;
     }
-    yield* this.#save({
+    const delivered: StoredMission = {
       mission: current.runtime.sendAttempts > 0 ? { ...current.mission, nextTurnAt: null } : current.mission,
       runtime: { ...current.runtime, deliveryId: sent.deliveryId, sendAttempts: 0 },
-    });
+    };
+    yield* this.#save(delivered);
+    this.#armWait(delivered);
     this.#settleMission(stored.mission.id);
   });
 
@@ -712,6 +914,10 @@ export class MissionRunner {
       attempts: runtime.sendAttempts,
       error: failure.cause,
     });
+    if (runtime.turnKind === "report" && mission.ending === "out-of-time") {
+      yield* this.#end({ mission, runtime: { ...runtime, sendAttempts: 0 } }, "out-of-time", true);
+      return;
+    }
     yield* this.#block(
       { mission, runtime: { ...runtime, turnKind: null, sendAttempts: 0 } },
       sourceText("error.mission.sendFailed", { detail: failureText(failure) }),
@@ -723,7 +929,6 @@ export class MissionRunner {
     stored: StoredMission,
     reason: string,
   ) {
-    this.#cancelTimer(stored.mission.id);
     const mission: Mission = {
       ...stored.mission,
       state: "blocked",
@@ -731,7 +936,9 @@ export class MissionRunner {
       nextTurnAt: null,
       updatedAt: this.#nowIso(),
     };
-    yield* this.#save({ mission, runtime: stored.runtime });
+    const blocked: StoredMission = { mission, runtime: stored.runtime };
+    yield* this.#save(blocked);
+    this.#armWait(blocked);
     logger.warn("A mission is blocked.", { missionId: mission.id, agentId: mission.agentId });
     this.#alert("blocked", mission);
   });
@@ -740,10 +947,18 @@ export class MissionRunner {
     this: MissionRunner,
     stored: StoredMission,
     state: MissionEndedState,
+    reportMissing?: true,
   ) {
     this.#cancelTimer(stored.mission.id);
     const now = this.#nowIso();
-    const mission: Mission = { ...stored.mission, state, nextTurnAt: null, endedAt: now, updatedAt: now };
+    const mission: Mission = {
+      ...stored.mission,
+      state,
+      nextTurnAt: null,
+      endedAt: now,
+      updatedAt: now,
+      ...(reportMissing ? { reportMissing } : {}),
+    };
     yield* this.#save({ mission, runtime: stored.runtime });
     logger.info("A mission ended.", { missionId: mission.id, state, turns: mission.turns });
     if (state !== "stopped") this.#alert("done", mission);

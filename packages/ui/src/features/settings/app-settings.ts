@@ -8,6 +8,7 @@ import {
   DEFAULT_EXTERNAL_LINK_PREFERENCE,
   type ExternalLinkTarget,
   type QuitGuard,
+  type RoutineWakeStatus,
 } from "@marion/contracts/ipc";
 import type { SendShortcutMode } from "../conversation/send-shortcut";
 
@@ -23,6 +24,8 @@ export interface GeneralSettingsValue {
   keepRunningInBackground: boolean | null;
   keepAwake: boolean | null;
   keepAwakeOnBattery: boolean | null;
+  wakeForRoutines: boolean | null;
+  routineWakeStatus: RoutineWakeStatus | null;
   restoreLastWorkspace: boolean;
   quitGuard: QuitGuard | null;
   externalLinkTarget: ExternalLinkTarget;
@@ -56,6 +59,8 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsValue = {
   keepRunningInBackground: null,
   keepAwake: null,
   keepAwakeOnBattery: null,
+  wakeForRoutines: null,
+  routineWakeStatus: null,
   restoreLastWorkspace: true,
   quitGuard: null,
   externalLinkTarget: DEFAULT_EXTERNAL_LINK_PREFERENCE.target,

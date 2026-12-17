@@ -190,8 +190,14 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "app.keep-awake-on-battery": {
     title: "Also on battery",
     place: `${APP} > App behavior`,
-    about: "Keep the computer awake also when it is not plugged in.",
+    about: "Keep the computer awake also when it is not plugged in, also while agents work.",
     words: "battery power sleep",
+  },
+  "app.wake-for-routines": {
+    title: "Wake this Mac for night routines",
+    place: `${APP} > App behavior`,
+    about: "Check if the Mac wakes from sleep before the next night routine, and show the command that sets it.",
+    words: "wake sleep pmset schedule night overnight routine",
   },
   "island.show": {
     title: "Dynamic Island",

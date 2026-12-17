@@ -567,6 +567,7 @@ export interface AttentionRegistryOptions {
   codexSubagentParent?(childThreadId: string): CodexSubagentParent | undefined;
   lateAnswerTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
   promptNeverExpires?(agentId: string, publicThreadId: string, turnId: string): boolean;
+  requestsClosed?(agentId: string, turnId: string): boolean;
   ownerDecisions?: OwnerDecisionStore | null;
   sendLateAnswer?(
     agentId: string,
@@ -617,6 +618,7 @@ export class AttentionRegistry {
   readonly #codexSubagentParent: (childThreadId: string) => CodexSubagentParent | undefined;
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
   readonly #promptNeverExpires: (agentId: string, publicThreadId: string, turnId: string) => boolean;
+  readonly #requestsClosed: (agentId: string, turnId: string) => boolean;
   readonly #ownerDecisions: OwnerDecisionStore | null;
   readonly #sendLateAnswer: NonNullable<AttentionRegistryOptions["sendLateAnswer"]>;
   readonly #userAnswerLimitMs: number;
@@ -648,6 +650,7 @@ export class AttentionRegistry {
     this.#apiKeys = options.apiKeys ?? null;
     this.#lateAnswerTarget = options.lateAnswerTarget ?? (() => null);
     this.#promptNeverExpires = options.promptNeverExpires ?? (() => false);
+    this.#requestsClosed = options.requestsClosed ?? (() => false);
     this.#ownerDecisions = options.ownerDecisions ?? null;
     this.#sendLateAnswer = options.sendLateAnswer ?? (() => undefined);
     this.#userAnswerLimitMs = options.userAnswerLimitMs ?? USER_ANSWER_LIMIT_MS;
@@ -1118,6 +1121,11 @@ export class AttentionRegistry {
     choice?: MediaApprovalChoice,
   ) {
     const held = this.#approvals.get(input.requestId);
+    if (held && this.#turnRequestsClosed(held.params, held.approval.agentId, held.approval.turnId))
+      yield* attentionStep(() => {
+        this.expireClosedRequests();
+        throw new InactiveAttentionRequest(sourceText("error.backend.approvalInactive"));
+      });
     if (held?.creditsHold) {
       const still = yield* this.respondToCreditsHold(
         {
@@ -1334,7 +1342,45 @@ export class AttentionRegistry {
     return !pending.alwaysAsk && this.#answersForAgent(pending.approval.agentId);
   }
 
+  #turnRequestsClosed(params: unknown, agentId: string, turnId: string): boolean {
+    if (this.#requestsClosed(agentId, turnId)) return true;
+    const threadId = getString(params, "threadId") ?? getString(params, "conversationId");
+    const parent = threadId ? this.#codexSubagentParent(threadId) : undefined;
+    return parent !== undefined && this.#requestsClosed(parent.agentId, parent.turnId);
+  }
+
+  expireClosedRequests(): void {
+    let changed = false;
+    for (const [requestId, pending] of this.#prompts) {
+      if (pending.saving || !this.#turnRequestsClosed(pending.params, pending.agentId, pending.turnId)) continue;
+      this.#expirePrompt(requestId, pending);
+      changed = true;
+    }
+    for (const [requestId, pending] of this.#approvals) {
+      const { agentId, turnId } = pending.approval;
+      if (!this.#turnRequestsClosed(pending.params, agentId, turnId)) continue;
+      this.#approvals.delete(requestId);
+      this.#cancelApproval(pending);
+      if (!this.approvalPendingForTurn(agentId, turnId)) this.#noteApprovalWait(agentId, turnId, false);
+      changed = true;
+    }
+    for (const [requestId, pending] of this.#takeovers) {
+      const { agentId, turnId } = pending.request;
+      if (pending.submitting || !this.#turnRequestsClosed(pending.params, agentId, turnId)) continue;
+      this.#resolveBrowserTakeover(requestId, pending, "cancel");
+    }
+    if (changed) this.#emitRuntimeSnapshot();
+  }
+
+  #closeLateRequest(params: unknown, agentId: string, turnId: string): void {
+    if (this.#turnRequestsClosed(params, agentId, turnId)) queueMicrotask(() => this.expireClosedRequests());
+  }
+
   #holdApproval(pending: Omit<PendingApproval, "executionThreadId">): void {
+    if (this.#turnRequestsClosed(pending.params, pending.approval.agentId, pending.approval.turnId)) {
+      this.#cancelApproval(pending);
+      return;
+    }
     const executionThreadId = pending.approval.threadId;
     const approval = {
       ...pending.approval,
@@ -1620,6 +1666,7 @@ export class AttentionRegistry {
       ...(request.subagent ? { subagent: true as const } : {}),
     };
     this.#takeovers.set(requestId, pending);
+    this.#closeLateRequest(params, agentId, turnId);
     const show = Effect.gen({ self: this }, function* () {
       const prepare = Effect.gen({ self: this }, function* () {
         if (params.tool === "submit_secret") {
@@ -2168,6 +2215,7 @@ export class AttentionRegistry {
       ...(request.subagent ? { detached: true as const } : {}),
       questions,
     });
+    this.#closeLateRequest(request.params, agentId, turnId);
   }
 
   surfaceUiBlock(
@@ -2252,6 +2300,7 @@ export class AttentionRegistry {
       ...(request.subagent ? { detached: true as const } : {}),
       questions,
     });
+    this.#closeLateRequest(request.params, agentId, turnId);
   }
 
   #answerAutomatically(requestId: RequestId): void {
@@ -2312,6 +2361,7 @@ export class AttentionRegistry {
       turnId,
       questions,
     });
+    this.#closeLateRequest(request.params, agentId, turnId);
   }
 
   #answerMcpToolConsentWithoutAsking(client: AgentClient, request: AppServerRequest, agentId: string): boolean {
@@ -2384,6 +2434,7 @@ export class AttentionRegistry {
       turnId,
       questions,
     });
+    this.#closeLateRequest(request.params, agentId, turnId);
   }
 
   clearForTurn(threadId: string, turnId: string, completed: boolean): void {
@@ -2760,7 +2811,7 @@ export class AttentionRegistry {
     }
   }
 
-  #cancelApproval(pending: PendingApproval): void {
+  #cancelApproval(pending: Omit<PendingApproval, "executionThreadId">): void {
     this.#emitInputResolved("approval", pending.id, pending.approval.agentId);
     pending.decide?.("cancel");
     if (pending.decide || !pending.client.running) return;

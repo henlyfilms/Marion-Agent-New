@@ -31,6 +31,7 @@ export const messages = defineMessages("mission", {
   "mission.ended.done": "All criteria closed with evidence.",
   "mission.ended.stopped": "You stopped this mission.",
   "mission.ended.outOfTime": "The deadline passed. The bot wrote a final report.",
+  "mission.ended.reportMissing": "The deadline passed. The bot could not write its final report.",
   "mission.ended.outOfBudget": "The budget is used. The bot wrote a final report.",
   "mission.evidence": "Evidence: {text}",
   "mission.action.start": "Start",

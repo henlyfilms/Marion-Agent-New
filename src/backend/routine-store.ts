@@ -13,6 +13,7 @@ import type {
 } from "@marion/contracts/ipc";
 import {
   defaultRoutineMissedPolicy,
+  isNightTimeRoutineSchedule,
   isRoutinePausedByRun,
   isRoutineSchedule,
   ROUTINE_LIMIT_POLICIES,
@@ -160,6 +161,13 @@ export type WebhookReceiveResult<Run = OwnedRoutineRun> =
   | { kind: "duplicate" }
   | { kind: "gone" }
   | { kind: "too-large" };
+
+export interface SleepWindow {
+  since: Date;
+  until: Date;
+}
+
+const LATE_TIMER_GRACE_MS = 60_000;
 
 export interface RoutineHoldWindow {
   since: Date;
@@ -782,6 +790,35 @@ export class RoutineStore {
         this.#recordMissed(routine, { first, until: missed.last, count: missed.count }, missed.next);
       }
     }
+  }
+
+  nextNightRun(after: Date): Date | null {
+    let next: Date | null = null;
+    for (const { timezone, trigger } of this.#allActive()) {
+      if (!isNightTimeRoutineSchedule(trigger.schedule)) continue;
+      const due = new Date(trigger.nextRunAt);
+      if (due <= after && trigger.schedule.kind === "once") continue;
+      const run = due > after ? due : nextRoutineOccurrence(trigger.schedule, timezone, after);
+      if (next === null || run < next) next = run;
+    }
+    return next;
+  }
+
+  skipMissedInSleep(slept: SleepWindow): OwnedRoutine[] {
+    const until = new Date(slept.until.getTime() - LATE_TIMER_GRACE_MS);
+    const skipped: OwnedRoutine[] = [];
+    for (const routine of this.#allActive()) {
+      const { missedPolicy, trigger } = routine;
+      const first = new Date(trigger.nextRunAt);
+      if (missedPolicy !== "skip" || first < slept.since || first > until) continue;
+      if (trigger.schedule.kind === "once") this.#settleMissedOnce(routine, until, missedPolicy);
+      else {
+        const missed = missedOccurrences(trigger.schedule, routine.timezone, first, until);
+        this.#recordMissed(routine, { first, until: missed.last, count: missed.count }, missed.next);
+      }
+      skipped.push(routine);
+    }
+    return skipped;
   }
 
   #settleMissedOnce(routine: OwnedRoutine, now: Date, missedPolicy: RoutineMissedPolicy | undefined): void {

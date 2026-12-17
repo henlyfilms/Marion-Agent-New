@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentEvent, ConversationMessage, Mission, MissionAlert } from "@marion/contracts/ipc";
-import type { MissionClock } from "../src/backend/missions/mission-runner";
-import { browser, OFF_PROVIDERS, PRIMARY, prepareFolders, waitFor } from "./teammate-reply-fakes";
+import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
+import type { SleepSafeClock } from "../src/backend/wake-clock";
+import { type MissionCall, type MissionStep, missionCodexSource } from "./mission-fake-codex";
+import { browser, OFF_PROVIDERS, prepareFolders, waitFor } from "./teammate-reply-fakes";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/mission-e2e");
 const root = await mkdtemp(join(tmpdir(), "marion-mission-"));
@@ -15,154 +17,7 @@ process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.MARION_CODEX_PATH = fakeCodex;
 
-interface MissionCall {
-  tool: "mission_get" | "mission_close_criterion" | "mission_progress" | "mission_block" | "ask";
-  arguments: Record<string, string>;
-}
-
-interface MissionStep {
-  calls?: MissionCall[];
-  reply?: string;
-  limitOnce?: boolean;
-  planBump?: number;
-}
-
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync, readFileSync, writeFileSync } = require("node:fs");
-if (process.argv.includes("--version")) { process.stdout.write("codex-cli 0.160.1\\n"); process.exit(0); }
-const DIR = ${JSON.stringify(fakes)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-const waiting = new Map();
-process.stdout.on("error", (error) => { if (error.code === "EPIPE") process.exit(0); throw error; });
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const log = (entry) => appendFileSync(DIR + "/codex.jsonl", JSON.stringify(entry) + "\\n");
-const step = (text) => {
-  const key = [...text.matchAll(/SCRIPT:([a-z0-9-]+)/g)].map((match) => match[1]).at(-1);
-  if (!key) return { key: null, reply: "Hello." };
-  const counts = existsSync(DIR + "/counts.json") ? JSON.parse(readFileSync(DIR + "/counts.json", "utf8")) : {};
-  const index = counts[key] ?? 0;
-  counts[key] = index + 1;
-  writeFileSync(DIR + "/counts.json", JSON.stringify(counts));
-  const steps = JSON.parse(readFileSync(DIR + "/script.json", "utf8"))[key] ?? [];
-  const chosen = steps[Math.min(index, steps.length - 1)] ?? { reply: "Working." };
-  const limitFlag = DIR + "/limited-" + key + "-" + index;
-  if (chosen.limitOnce && !existsSync(limitFlag)) {
-    writeFileSync(limitFlag, "1");
-    counts[key] = index;
-    writeFileSync(DIR + "/counts.json", JSON.stringify(counts));
-    writeFileSync(DIR + "/limited-until", String(Date.now() + 2500));
-    return { key, index, limited: true };
-  }
-  const open = [...text.matchAll(/- \\[open\\] (c-[0-9a-f]+):/g)].map((match) => match[1]);
-  const calls = (chosen.calls ?? []).map((call) => ({
-    ...call,
-    arguments: Object.fromEntries(Object.entries(call.arguments || {}).map(([name, value]) => [name, value === "$OPEN" ? open[0] : value])),
-  }));
-  return { key, index, reply: chosen.reply, calls, planBump: chosen.planBump ?? 0 };
-};
-const limitedUntil = () => existsSync(DIR + "/limited-until") ? Number(readFileSync(DIR + "/limited-until", "utf8")) : 0;
-const planUsed = () => existsSync(DIR + "/plan-used") ? Number(readFileSync(DIR + "/plan-used", "utf8")) : 10;
-const rateLimits = () => {
-  const until = limitedUntil();
-  const spent = until > Date.now();
-  const primary = { usedPercent: spent ? 100 : planUsed(), windowDurationMins: 300, resetsAt: Math.ceil((spent ? until : Date.now() + 3600000) / 1000) };
-  return { rateLimits: { limitId: "codex", primary, secondary: null }, rateLimitsByLimitId: null };
-};
-const finish = (turn) => {
-  const { threadId, turnId } = turn;
-  const saved = existsSync(DIR + "/totals.json") ? JSON.parse(readFileSync(DIR + "/totals.json", "utf8")) : {};
-  const total = (saved[threadId] ?? 0) + 1500;
-  saved[threadId] = total;
-  writeFileSync(DIR + "/totals.json", JSON.stringify(saved));
-  write({ method: "thread/tokenUsage/updated", params: { threadId, turnId, tokenUsage: { total: { inputTokens: total - total / 5, cachedInputTokens: 0, outputTokens: total / 5, totalTokens: total }, last: { inputTokens: 1200, cachedInputTokens: 0, outputTokens: 300, totalTokens: 1500 }, modelContextWindow: 200000 } } });
-  if (turn.planBump) {
-    writeFileSync(DIR + "/plan-used", String(planUsed() + turn.planBump));
-    write({ method: "account/rateLimits/updated", params: rateLimits() });
-  }
-  const item = { type: "agentMessage", id: "message-" + turnId, text: turn.reply ?? "Working.", phase: "final_answer" };
-  write({ method: "item/completed", params: { threadId, turnId, item } });
-  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-  log({ turnId, key: turn.key, index: turn.index, ended: true });
-};
-const callNext = (turn) => {
-  const call = (turn.calls ?? []).shift();
-  if (!call) return setTimeout(() => finish(turn), 20);
-  const id = "tool-" + turn.turnId + "-" + turn.calls.length;
-  waiting.set(id, turn);
-  if (call.tool === "ask") {
-    log({ turnId: turn.turnId, asked: id });
-    const questions = [{ id: "pick", header: "Pick", question: call.arguments.question || "Which one?", options: [{ label: "Yes", description: "Do it" }, { label: "No", description: "Do not do it" }] }];
-    return write({ id, method: "item/tool/call", params: { threadId: turn.threadId, turnId: turn.turnId, callId: "call-" + id, namespace: "marion", tool: "ask_user", arguments: { questions } } });
-  }
-  write({ id, method: "item/tool/call", params: { threadId: turn.threadId, turnId: turn.turnId, callId: "call-" + id, namespace: "marion", tool: call.tool, arguments: call.arguments || {} } });
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: rateLimits() });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: ${JSON.stringify(PRIMARY)}, displayName: "Primary" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "turn/start": {
-      const turnId = "turn-" + process.pid + "-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      const turn = { threadId: params.threadId, turnId, ...step(text) };
-      log({ turnId, key: turn.key, index: turn.index, started: true, text });
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      if (turn.planBump) write({ method: "account/rateLimits/updated", params: rateLimits() });
-      if (turn.limited) {
-        const error = { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" };
-        log({ turnId, key: turn.key, limited: true });
-        return setTimeout(() => {
-          write({ method: "error", params: { threadId: params.threadId, turnId, error, willRetry: false } });
-          write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error } } });
-        }, 20);
-      }
-      return callNext(turn);
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default: return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method && waiting.has(message.id)) {
-        const turn = waiting.get(message.id);
-        waiting.delete(message.id);
-        log({ turnId: turn.turnId, toolResult: message.result ?? message.error ?? null });
-        callNext(turn);
-      }
-    }
-    newline = buffer.indexOf("\\n");
-  }
-});
-`;
-
-await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+await writeFile(fakeCodex, missionCodexSource(fakes), { mode: 0o755 });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -170,7 +25,7 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { MarionDatabase } = await import("../src/backend/marion-database");
 
-class FakeClock implements MissionClock {
+class FakeClock implements SleepSafeClock {
   offset = 0;
   readonly #timers = new Set<{ at: number; run: () => void }>();
 
@@ -259,8 +114,9 @@ function waitMission(agentId: string, missionId: string, label: string, test: (i
   });
 }
 
-async function restart(): Promise<void> {
+async function restart(whileStopped?: () => void): Promise<void> {
   await runCauseEffect(agents.stop());
+  whileStopped?.();
   opened.database.close();
   opened = open();
   agents = opened.agents;
@@ -695,6 +551,271 @@ try {
   check("A question in a mission turn never expires; the owner answers it later", {
     waitedMs: PROMPT_LIMIT_MS * 3,
     detached: stillOpen.detached === true,
+  });
+
+  const codexLog = (): DynamicRecord[] =>
+    readFileSync(join(fakes, "codex.jsonl"), "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+      .filter(isDynamicRecord);
+  const started = (key: string) => codexLog().filter((entry) => entry.key === key && entry.started === true);
+  const promptsOf = (key: string) =>
+    started(key).map((entry) =>
+      typeof entry.text === "string" && /final report/iu.test(entry.text) ? "report" : "work",
+    );
+
+  const rough = await runCauseEffect(
+    agents.createAgent({
+      name: "Rough",
+      description: "Works on a bad connection.",
+      avatarSeed: "rough",
+      avatarHue: null,
+      initialMessage: "Hello.",
+    }),
+  );
+  await waitFor("the Rough chat turn to end", () => idle(rough.id));
+  script.flaky = [
+    { fail: "stream disconnected before completion: 503 Service Unavailable" },
+    { fail: "fetch failed" },
+    { fail: "Connection reset by peer" },
+    { hang: true },
+    {
+      calls: [
+        { tool: "mission_close_criterion", arguments: { criterionId: "$OPEN", evidence: "The backup is complete." } },
+      ],
+      reply: "The backup is complete.",
+    },
+  ];
+  writeScript();
+  const flaky = await runCauseEffect(
+    agents.missions.create({
+      agentId: rough.id,
+      objective: "Copy the backup. SCRIPT:flaky",
+      criteria: ["The backup is complete"],
+      deadline: new Date(clock.now() + 8 * hour).toISOString(),
+      budget: { kind: "tokens", limit: 10_000_000 },
+    }),
+  );
+  await runCauseEffect(agents.missions.act({ missionId: flaky.id, action: "start" }));
+  const waits: number[] = [];
+  for (const failure of [1, 2, 3]) {
+    const waiting = await waitMission(
+      rough.id,
+      flaky.id,
+      `failure ${failure} to wait for a retry`,
+      (item) => item.turns >= failure && item.nextTurnAt !== null,
+    );
+    assert.equal(waiting.state, "running", "A network failure does not end or block the mission.");
+    assert.equal(waiting.turnsWithoutProgress, 0, "A network failure is not a turn without progress.");
+    waits.push(Math.round((Date.parse(waiting.nextTurnAt ?? "") - clock.now()) / 1_000));
+    clock.advance(Date.parse(waiting.nextTurnAt ?? "") - clock.now() + 10);
+  }
+  for (const [index, limit] of [30, 60, 120].entries()) {
+    const wait = waits[index] ?? 0;
+    assert.ok(wait > limit - 10 && wait <= limit, `Retry ${index + 1} waits ${wait} of ${limit} seconds.`);
+  }
+  await waitFor("the fourth turn to run", () =>
+    codexLog().some((entry) => entry.key === "flaky" && entry.hangs) ? true : null,
+  );
+  await restart();
+  const recovered = await waitMission(rough.id, flaky.id, "the mission to finish after the restart", (item) => {
+    if (item.state === "running" && item.nextTurnAt !== null)
+      clock.advance(Math.max(0, Date.parse(item.nextTurnAt) - clock.now()) + 10);
+    return item.state !== "running";
+  });
+  assert.equal(recovered.state, "done");
+  assert.equal(recovered.turnsWithoutProgress, 0);
+  assert.equal(started("flaky").length, 5, "Each turn starts one time.");
+  check("A mission survives 3 network failures and a restart in the middle of a turn, and then finishes", {
+    waits,
+    providerTurns: started("flaky").length,
+  });
+
+  await waitFor("the Rough bot to be idle before its deadline", () => idle(rough.id));
+  script.cutoff = [
+    { calls: [{ tool: "approval", arguments: { command: "rm -rf build" } }], reply: "The turn ended." },
+    {
+      calls: [{ tool: "approval", arguments: { command: "rm -rf dist" } }],
+      reply: "Final report: the build folder is still there.",
+    },
+  ];
+  writeScript();
+  const cutoff = await runCauseEffect(
+    agents.missions.create({
+      agentId: rough.id,
+      objective: "Clean the build. SCRIPT:cutoff",
+      criteria: ["The build folder is gone"],
+      deadline: new Date(clock.now() + hour).toISOString(),
+      budget: { kind: "tokens", limit: 10_000_000 },
+    }),
+  );
+  await runCauseEffect(agents.missions.act({ missionId: cutoff.id, action: "start" }));
+  const approval = await waitFor(
+    "the approval of the mission turn",
+    () => agents.getRuntimeSnapshot().pendingApprovals.find((item) => item.agentId === rough.id) ?? null,
+  );
+  await sleep(PROMPT_LIMIT_MS + 500);
+  assert.equal(mission(rough.id, cutoff.id).turns, 0, "The turn waits for the approval before the deadline.");
+  clock.advance(hour + 1_000);
+  const closed = await waitMission(
+    rough.id,
+    cutoff.id,
+    "the mission to close at its deadline",
+    (item) => item.state !== "running",
+  );
+  assert.equal(closed.state, "out-of-time");
+  assert.equal(closed.reportMissing, undefined, "The report arrived.");
+  assert.deepEqual(promptsOf("cutoff"), ["work", "report"], "The running turn ends, then one report turn runs.");
+  assert.equal(agents.getRuntimeSnapshot().pendingApprovals.filter((item) => item.agentId === rough.id).length, 0);
+  const lateAnswer = await runCauseEffect(
+    agents.respondToApproval({ requestId: approval.requestId, decision: "accept" }),
+  ).then(
+    () => null,
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  );
+  assert.ok(lateAnswer, "An answer to an expired approval is refused.");
+  const decisions = codexLog().flatMap((entry) =>
+    isDynamicRecord(entry.toolResult) && typeof entry.toolResult.decision === "string"
+      ? [entry.toolResult.decision]
+      : [],
+  );
+  assert.equal(decisions.length, 2, "The provider gets one answer for each approval.");
+  assert.ok(
+    decisions.every((decision) => !decision.startsWith("accept")),
+    `An expired approval never runs: ${decisions.join(", ")}`,
+  );
+  check("The deadline passes during a turn: its approval expires and never runs, and one report closes the mission", {
+    turns: closed.turns,
+    decisions,
+    lateAnswer,
+  });
+
+  await waitFor("the Rough bot to be idle before the failed report", () => idle(rough.id));
+  script.silent = [{ reply: "Looked around." }, { fail: "fetch failed" }];
+  writeScript();
+  const silent = await runCauseEffect(
+    agents.missions.create({
+      agentId: rough.id,
+      objective: "Watch the server. SCRIPT:silent",
+      criteria: ["The server is fixed"],
+      deadline: new Date(clock.now() + hour).toISOString(),
+      budget: { kind: "tokens", limit: 10_000_000 },
+    }),
+  );
+  await runCauseEffect(agents.missions.act({ missionId: silent.id, action: "start" }));
+  await waitMission(
+    rough.id,
+    silent.id,
+    "the first silent turn",
+    (item) => item.turns >= 1 && item.nextTurnAt !== null,
+  );
+  clock.advance(hour + 1_000);
+  for (const turns of [2, 3]) {
+    const waiting = await waitMission(
+      rough.id,
+      silent.id,
+      `report try ${turns - 1} to wait`,
+      (item) => item.turns >= turns && item.nextTurnAt !== null,
+    );
+    clock.advance(Date.parse(waiting.nextTurnAt ?? "") - clock.now() + 10);
+  }
+  const noReport = await waitMission(
+    rough.id,
+    silent.id,
+    "the mission to close without a report",
+    (item) => item.state !== "running",
+  );
+  assert.equal(noReport.state, "out-of-time");
+  assert.equal(noReport.reportMissing, true);
+  assert.deepEqual(promptsOf("silent"), ["work", "report", "report", "report"]);
+  await restart();
+  assert.equal(mission(rough.id, silent.id).reportMissing, true, "The card still says that the report is missing.");
+  clock.advance(hour);
+  await sleep(300);
+  assert.equal(started("silent").length, 4, "No report turn runs after the mission closed.");
+  check("A report that fails 3 times closes the mission as out of time without a report, and it says so", {
+    turns: noReport.turns,
+  });
+
+  await waitFor("the Rough bot to be idle before the owner stop", () => idle(rough.id));
+  script.halt = [{ hang: true }, { reply: "This turn must not run." }];
+  writeScript();
+  const halted = await runCauseEffect(
+    agents.missions.create({
+      agentId: rough.id,
+      objective: "Sort the logs. SCRIPT:halt",
+      criteria: ["The logs are sorted"],
+      deadline: new Date(clock.now() + 4 * hour).toISOString(),
+      budget: { kind: "tokens", limit: 10_000_000 },
+    }),
+  );
+  await runCauseEffect(agents.missions.act({ missionId: halted.id, action: "start" }));
+  const haltedTurn = await waitFor("the halted turn to run", () => {
+    const entry = codexLog().find((item) => item.key === "halt" && item.hangs === true);
+    return typeof entry?.turnId === "string" ? entry.turnId : null;
+  });
+  await runCauseEffect(agents.interrupt(rough.id, haltedTurn));
+  const afterStop = await waitMission(
+    rough.id,
+    halted.id,
+    "the stopped turn to pause",
+    (item) => item.state !== "running",
+  );
+  assert.equal(afterStop.state, "paused", "An owner Stop pauses the mission.");
+  clock.advance(hour);
+  await sleep(300);
+  assert.equal(started("halt").length, 1, "An owner Stop is never retried.");
+  await runCauseEffect(agents.missions.act({ missionId: halted.id, action: "stop" }));
+  check("An owner Stop pauses the mission and is never retried");
+
+  await waitFor("the Rough bot to be idle before the old record", () => idle(rough.id));
+  script.legacy = [
+    { hang: true },
+    {
+      calls: [
+        { tool: "mission_close_criterion", arguments: { criterionId: "$OPEN", evidence: "The list is sorted." } },
+      ],
+      reply: "Sorted.",
+    },
+  ];
+  writeScript();
+  const legacy = await runCauseEffect(
+    agents.missions.create({
+      agentId: rough.id,
+      objective: "Sort the list. SCRIPT:legacy",
+      criteria: ["The list is sorted"],
+      deadline: new Date(clock.now() + 4 * hour).toISOString(),
+      budget: { kind: "tokens", limit: 10_000_000 },
+    }),
+  );
+  await runCauseEffect(agents.missions.act({ missionId: legacy.id, action: "start" }));
+  await waitFor("the old turn to run", () =>
+    codexLog().some((entry) => entry.key === "legacy" && entry.hangs) ? true : null,
+  );
+  const senderKinds = () =>
+    opened.database.connection
+      .prepare("SELECT DISTINCT sender_kind FROM projection_mailbox_messages WHERE text LIKE '%SCRIPT:legacy%'")
+      .all()
+      .map((row) => row.sender_kind);
+  await restart(() => {
+    assert.deepEqual(senderKinds(), ["mission"], "A mission turn is stored with its own sender kind.");
+    opened.database.connection
+      .prepare(
+        "UPDATE projection_mailbox_messages SET sender_kind = 'user', message_json = json_set(message_json, '$.sender', json('{\"kind\":\"user\"}')) WHERE text LIKE '%SCRIPT:legacy%'",
+      )
+      .run();
+  });
+  const oldTurns = (await missionTurnMessages(rough.id)).filter((message) => message.mission?.missionId === legacy.id);
+  assert.equal(oldTurns.length, 1, "The old record still loads as a mission message.");
+  const legacyDone = await waitMission(rough.id, legacy.id, "the old mission to finish", (item) => {
+    if (item.state === "running" && item.nextTurnAt !== null)
+      clock.advance(Math.max(0, Date.parse(item.nextTurnAt) - clock.now()) + 10);
+    return item.state !== "running";
+  });
+  assert.equal(legacyDone.state, "done");
+  check("A mission turn that an older version stored as an owner message still loads, and the mission goes on", {
+    turns: legacyDone.turns,
   });
 
   report.passed = true;
