@@ -1,5 +1,5 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { constants, existsSync } from "node:fs";
 import { access, lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -8,6 +8,7 @@ import { FuseV1Options, getCurrentFuseWire } from "@electron/fuses";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { isMissingFileError } from "../src/backend/file-errors";
+import { BACKGROUND_SERVICE_PLIST, backgroundServicePlist } from "../src/main/background-service";
 
 const logger = createMarionLogger("verify-macos-package");
 
@@ -45,6 +46,7 @@ const voiceRuntimePath = resolve(resourcesPath, "voice/runtime");
 const voiceRuntimeLibraries = ["sherpa-onnx.node", "libsherpa-onnx-c-api.dylib", "libonnxruntime.dylib"];
 const voiceSessionSettingsPath = resolve(voiceRuntimePath, "no-arena.cfg");
 const cuaDriverPath = resolve(resourcesPath, "cua-driver/darwin", architecture);
+const teachMonitorPath = resolve(resourcesPath, "teach-monitor/darwin", architecture, "marion-teach-monitor");
 const databaseHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/agent-database-host.js");
 const voiceHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/voice-transcription-host.js");
 const speechHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/voice-speech-host.js");
@@ -91,6 +93,8 @@ await Promise.all(["win32", "linux"].map((name) => assertAbsent(resolve(resource
 const otherArchitecture = architecture === "arm64" ? "x64" : "arm64";
 await assertAbsent(resolve(resourcesPath, "cua-driver", "darwin", otherArchitecture));
 assertCuaDriverSignature(resolve(cuaDriverPath, "cua-driver"));
+await verifyTeachMonitor(teachMonitorPath);
+await assertAbsent(resolve(resourcesPath, "teach-monitor", "darwin", otherArchitecture));
 await verifyPackagedIcon(packagedIconPath, sourceIconPath);
 await Promise.all(["codex", "claude", "grok"].map((name) => assertAbsent(resolve(resourcesPath, name))));
 await assertAbsent(resolve(resourcesPath, "cloudflared"));
@@ -139,6 +143,13 @@ if (!helperEntitlements.includes("com.apple.security.automation.apple-events")) 
     "The helper app has no Automation entitlement, so commands that agents run cannot control other apps.",
   );
 }
+
+const launchAgentPath = resolve(appPath, "Contents/Library/LaunchAgents", BACKGROUND_SERVICE_PLIST);
+expectEqual(
+  await readFile(launchAgentPath, "utf8"),
+  backgroundServicePlist({ executableName: "Marion Agent", bundleId: "app.marion.agent.next" }),
+  "background service plist",
+);
 
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
 if (!isDynamicRecord(packageJson)) throw new Error("package.json is not a JSON object.");
@@ -236,6 +247,24 @@ async function verifyPackagedIcon(packagedPath: string, sourcePath: string): Pro
     await Promise.all(EXPECTED_MACOS_ICON_FILES.map((name) => access(join(iconSetPath, name))));
   } finally {
     await rm(iconRoot, { recursive: true, force: true });
+  }
+}
+
+async function verifyTeachMonitor(binary: string): Promise<void> {
+  await access(binary, constants.X_OK);
+  const kind = run("file", [binary]);
+  if (!kind.includes(machOArchitecture)) {
+    throw new Error(`Expected a ${machOArchitecture} Mac recording helper: ${kind}`);
+  }
+  run("codesign", ["--verify", "--strict", binary], true);
+  const team = (path: string) => /^TeamIdentifier=(.+)$/mu.exec(run("codesign", ["-dvvv", path], true))?.[1] ?? "";
+  const appTeam = team(appPath);
+  if (team(binary) !== appTeam) {
+    throw new Error(`The Mac recording helper is not signed like the app (team ${appTeam}).`);
+  }
+  const lines = execFileSync(binary, ["--self-test"], { encoding: "utf8", timeout: 10_000 }).trim().split("\n");
+  if (lines[0] !== '{"key":"Enter","type":"key"}' || !lines.some((line) => line.includes('"type":"click"'))) {
+    throw new Error("The Mac recording helper did not answer its self-test.");
   }
 }
 

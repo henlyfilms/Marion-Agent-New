@@ -175,6 +175,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     about: "Open Marion Agent when the user signs in to the computer.",
     words: "startup autostart boot login items",
   },
+  "app.background-service": {
+    title: "Always run in the background",
+    place: `${APP} > App behavior`,
+    about:
+      "On a Mac, start Marion Agent at login with no window and keep routines, missions, webhooks, the phone link and messaging running when all windows are closed.",
+    words: "daemon background service login item launch agent always on headless menu bar",
+  },
   "app.restore-workspace": {
     title: "Restore the last workspace on launch",
     place: `${APP} > App behavior`,

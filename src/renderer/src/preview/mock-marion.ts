@@ -268,6 +268,7 @@ import { createMockSkills, type MockSkillsOptions } from "./mock-skills";
 import { mockMarionStats } from "./mock-stats";
 import { createMockStorage } from "./mock-storage";
 import { clone, type Listener, type MockRuntime } from "./mock-support";
+import { mockTaskTeach } from "./mock-task-teach";
 import { createMockVault } from "./mock-vault";
 import { createMockVoice, type MockVoiceOptions } from "./mock-voice";
 import { type MockWorkflowSeed, mockWorkflows } from "./mock-workflows";
@@ -515,7 +516,8 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     command: "sudo pmset repeat wakeorpoweron MTWRFSU 02:55:00",
   });
   let appBehavior: AppBehaviorPreference = {
-    launchAtLogin: false,
+    launchAtLogin: null,
+    backgroundService: "off",
     keepRunningInBackground: false,
     keepAwake: false,
     keepAwakeOnBattery: false,
@@ -1349,8 +1351,10 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     },
     getBusyMessageModePreference: async () => clone(busyMessageMode),
     getAppBehaviorPreference: async () => clone(appBehavior),
-    setAppBehaviorPreference: async (change) => {
+    openLoginItemsSettings: async () => {},
+    setAppBehaviorPreference: async ({ backgroundService, ...change }) => {
       appBehavior = { ...appBehavior, ...change };
+      if (backgroundService !== undefined) appBehavior.backgroundService = backgroundService ? "on" : "off";
       appBehavior.routineWakeStatus = appBehavior.wakeForRoutines ? routineWakeStatus() : null;
       return clone(appBehavior);
     },
@@ -1566,6 +1570,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         onChanged: () => () => undefined,
       };
     })(),
+    taskTeach: mockTaskTeach(),
     learning: {
       overview: async () => ({
         settings: {

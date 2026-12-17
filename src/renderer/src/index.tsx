@@ -11,6 +11,7 @@ import { createRemoteChatContent, RemoteChatContentProvider } from "./features/s
 import { WindowBackdropBubbles } from "./features/window/backdrop-bubbles";
 import { readChatWindowTarget } from "./features/window/chat-window";
 import { syncLogoColor } from "./logo-color";
+import { installPageBusy } from "./page-busy";
 import { startRendererTiming } from "./renderer-timing";
 import "./styles.css";
 
@@ -26,6 +27,7 @@ if (__MARION_PERF_PROBES__) {
   installRendererPerfProbes();
 }
 installPointerFocusGuard();
+installPageBusy();
 syncAppearance({ windowGlass: true });
 syncLogoColor();
 startActionSounds();

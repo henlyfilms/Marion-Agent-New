@@ -135,6 +135,7 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     decodeAppBehaviorPreference,
     {
       launchAtLogin: true,
+      backgroundService: "needs-approval",
       keepRunningInBackground: false,
       keepAwake: null,
       keepAwakeOnBattery: null,
@@ -148,6 +149,7 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     decodeAppBehaviorPreference,
     {
       launchAtLogin: true,
+      backgroundService: "on",
       keepRunningInBackground: false,
       keepAwake: null,
       keepAwakeOnBattery: null,
@@ -421,6 +423,7 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
     decodeAppBehaviorPreference,
     {
       launchAtLogin: true,
+      backgroundService: null,
       keepRunningInBackground: false,
       keepAwake: null,
       keepAwakeOnBattery: null,
@@ -434,6 +437,7 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
     decodeAppBehaviorPreference,
     {
       launchAtLogin: true,
+      backgroundService: null,
       keepRunningInBackground: false,
       keepAwake: null,
       keepAwakeOnBattery: null,
@@ -442,10 +446,25 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
     },
   ],
   [
+    "an unknown background service state",
+    decodeAppBehaviorPreference,
+    {
+      launchAtLogin: null,
+      backgroundService: "maybe",
+      keepRunningInBackground: false,
+      keepAwake: null,
+      keepAwakeOnBattery: null,
+      wakeForRoutines: null,
+      routineWakeStatus: null,
+      quitGuard: null,
+    },
+  ],
+  [
     "a routine wake command without its text",
     decodeAppBehaviorPreference,
     {
       launchAtLogin: true,
+      backgroundService: null,
       keepRunningInBackground: false,
       keepAwake: null,
       keepAwakeOnBattery: null,

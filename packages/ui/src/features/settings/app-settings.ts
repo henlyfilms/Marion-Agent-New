@@ -1,6 +1,7 @@
 import {
   type AgentDefaults,
   type AgentMemoryLimit,
+  type BackgroundServiceState,
   type BusyMessageMode,
   DEFAULT_AGENT_DEFAULTS,
   DEFAULT_AGENT_MEMORY_LIMIT,
@@ -21,6 +22,7 @@ export const ACTION_SOUND_CHOICES = ["off", ...SOUND_THEMES] as const satisfies 
 
 export interface GeneralSettingsValue {
   launchAtLogin: boolean | null;
+  backgroundService: BackgroundServiceState | null;
   keepRunningInBackground: boolean | null;
   keepAwake: boolean | null;
   keepAwakeOnBattery: boolean | null;
@@ -56,6 +58,7 @@ export interface GeneralSettingsValue {
 
 export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsValue = {
   launchAtLogin: null,
+  backgroundService: null,
   keepRunningInBackground: null,
   keepAwake: null,
   keepAwakeOnBattery: null,

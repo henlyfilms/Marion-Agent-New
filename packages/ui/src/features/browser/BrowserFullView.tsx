@@ -312,7 +312,17 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                 agentName={teach().agentName}
                 startedAt={teach().startedAt}
                 pending={teach().pending}
+                steps={teach().steps}
+                gaps={teach().gaps}
+                macUnavailable={teach().macUnavailable}
+                paused={teach().paused}
+                pausedMs={teach().pausedMs}
+                limit={teach().limit}
+                onPause={teach().onPause}
+                onResume={teach().onResume}
+                onUndo={teach().onUndo}
                 onStart={() => teach().onStart()}
+                onStartMac={teach().onStartMac}
                 onSave={() => teach().onSave()}
                 onClose={() => teach().onClose()}
               />

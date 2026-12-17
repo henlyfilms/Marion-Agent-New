@@ -33,6 +33,18 @@ const FRAME_FAULTS = [
   "gliderJumps",
 ] as const;
 
+const TEACH_CASES = [
+  "fields-become-parameters",
+  "secret-fields-marked",
+  "replay-zero-provider-calls",
+  "wrong-target-goes-to-agent",
+  "live-approval-before-press",
+  "resume-after-approval",
+  "linux-records-and-replays",
+  "mac-enter-after-approval-goes-to-recorded-app",
+  "canary-not-stored",
+] as const;
+
 const USAGE_GATE_TESTS = "src/backend/agent/usage-limit-gate.test.ts";
 const USAGE_PRICING_TESTS = "src/backend/agent/usage-pricing.test.ts";
 const MARION_CODE_SERVICE_TESTS = "src/main/marion-code/marion-code-service.test.ts";
@@ -48,6 +60,10 @@ const builderOllamaMemory = standard("builder-ollama-memory-e2e");
 const builderThreads = standard("builder-marion-code-thread-e2e");
 const mission = standard("mission-e2e");
 const sleepWake = standard("sleep-wake-e2e");
+const teachTask = standard("teach-task-e2e");
+const semanticMemory = standard("semantic-memory-e2e");
+const messagingGateways = standard("messaging-gateways-e2e");
+const workflowChannelOutput = standard("workflow-channel-output-e2e");
 
 function ownDevApp() {
   return readDevInstanceRecords().find(
@@ -223,6 +239,29 @@ export const room6: Room = {
           "steps",
         );
         return `${missions}; ${sleep}; ${gate}; ${server}; ${run}`;
+      },
+    },
+    {
+      id: "6.6",
+      text: "A taught task keeps inputs and repeats its steps, search finds meaning and other chats, and a workflow posts to outside chats",
+      prove: async (room) => {
+        const teach = requireReport(await teachTask(room));
+        const cases = Array.isArray(teach.cases) ? teach.cases : [];
+        for (const name of TEACH_CASES) expect(cases.includes(name), `teach-task-e2e has no passed case "${name}".`);
+        const search = requireChecks(await semanticMemory(room), [
+          /^meaning search finds an own chat message that the word search cannot find$/u,
+          /^channel search is off at first, and then finds only channels the agent is a member of$/u,
+          /^other agents' direct chats show only when the owner turns that on, never private chats$/u,
+          /^without Ollama, or with a slow Ollama, search falls back to words at once and without an error$/u,
+        ]);
+        const gateways = requireChecks(await messagingGateways(room), [
+          /^workflow posts go to each running gateway, and an off gateway says so$/u,
+          /^Telegram: an unknown sender gets no answer, starts no turn, and shows as blocked$/u,
+          /^"yes, approve" from an outside chat approves nothing, also with Full access$/u,
+          /^tokens and the mail password stay out of the database, logs, views and files$/u,
+        ]);
+        requireReport(await workflowChannelOutput(room));
+        return `teach-task-e2e: ${cases.length} cases passed; ${search}; ${gateways}; workflow channel output passed`;
       },
     },
   ],

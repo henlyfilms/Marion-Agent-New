@@ -1,6 +1,6 @@
 import type { BrowserBounds, BrowserWindowAction, BrowserWindowEvent, BrowserWindowModel } from "@marion/contracts/ipc";
 import { Effect, Schema } from "effect";
-import { BrowserWindow, screen } from "electron";
+import { BrowserWindow, screen, type WebContents } from "electron";
 import type { BrowserHost } from "../backend/browser-host";
 import { causeHelpers } from "../backend/effect-boundary";
 import {
@@ -12,7 +12,7 @@ import { isTrustedRendererUrl } from "./trusted-renderer";
 import { followAppearance, windowBackgroundColor } from "./window-appearance";
 
 interface DetachedBrowserWindowOptions {
-  mainWindow: BrowserWindow;
+  mainWindow: () => BrowserWindow | null;
   browser: Pick<BrowserHost, "setPictureInPictureWindow">;
   preloadPath: string;
   iconPath: string;
@@ -29,6 +29,7 @@ export class DetachedBrowserWindow {
   #window: BrowserWindow | null = null;
   #model: BrowserWindowModel | null = null;
   #closing = false;
+  #watchedMainContents: WebContents | null = null;
 
   readonly #mainPageGone = () => {
     this.close();
@@ -41,9 +42,23 @@ export class DetachedBrowserWindow {
 
   constructor(options: DetachedBrowserWindowOptions) {
     this.#options = options;
-    const mainContents = options.mainWindow.webContents;
+  }
+
+  #watchMainPage(mainWindow: BrowserWindow): void {
+    const mainContents = mainWindow.webContents;
+    if (this.#watchedMainContents === mainContents) return;
+    this.#unwatchMainPage();
     mainContents.on("did-start-navigation", this.#mainPageNavigating);
     mainContents.on("render-process-gone", this.#mainPageGone);
+    this.#watchedMainContents = mainContents;
+  }
+
+  #unwatchMainPage(): void {
+    const mainContents = this.#watchedMainContents;
+    this.#watchedMainContents = null;
+    if (!mainContents || mainContents.isDestroyed()) return;
+    mainContents.off("did-start-navigation", this.#mainPageNavigating);
+    mainContents.off("render-process-gone", this.#mainPageGone);
   }
 
   readonly open = Effect.fn("DetachedBrowserWindow.open")(function* (
@@ -53,9 +68,11 @@ export class DetachedBrowserWindow {
     const existing = this.#window;
     if (existing && !existing.isDestroyed()) return existing.getNormalBounds();
 
+    const mainWindow = this.#options.mainWindow();
+    if (mainWindow) this.#watchMainPage(mainWindow);
     const bounds = detachedBrowserWindowBounds(
       savedBounds,
-      this.#options.mainWindow.getBounds(),
+      mainWindow?.getBounds() ?? screen.getPrimaryDisplay().workArea,
       screen.getAllDisplays().map((display) => display.workArea),
     );
     const window = new BrowserWindow({
@@ -131,8 +148,8 @@ export class DetachedBrowserWindow {
   }
 
   requireMainRenderer(senderId: number): void {
-    const mainContents = this.#options.mainWindow.webContents;
-    if (mainContents.isDestroyed() || senderId !== mainContents.id) {
+    const mainContents = this.#options.mainWindow()?.webContents;
+    if (!mainContents || mainContents.isDestroyed() || senderId !== mainContents.id) {
       throw new Error("Rejected browser window IPC request outside the main renderer.");
     }
   }
@@ -157,11 +174,7 @@ export class DetachedBrowserWindow {
   }
 
   destroy(): void {
-    const mainContents = this.#options.mainWindow.webContents;
-    if (!mainContents.isDestroyed()) {
-      mainContents.off("did-start-navigation", this.#mainPageNavigating);
-      mainContents.off("render-process-gone", this.#mainPageGone);
-    }
+    this.#unwatchMainPage();
     this.#mainPageGone();
   }
 

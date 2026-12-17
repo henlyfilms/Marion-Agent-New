@@ -1,10 +1,16 @@
-import type { BrowserPreview, BrowserTab, BrowserTeachStep } from "@marion/contracts/ipc";
+import {
+  type BrowserPreview,
+  type BrowserTab,
+  TASK_TEACH_IDLE_STATE,
+  type TaskTeachDraft,
+  type TaskTeachState,
+} from "@marion/contracts/ipc";
 import { toast } from "@marion/ui";
 import type { AgentProfile } from "@marion/ui/data";
 import { BROWSER_NEW_TAB_URL, browserAddressUrl } from "@marion/ui/features/browser/browser-suggestions";
 import { MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
 import { currentText } from "@marion/ui/text";
-import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../../action-toast";
 import {
   newestBrowserControlSession,
@@ -599,6 +605,23 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
         pending: boolean;
       };
   const [teach, setTeach] = createSignal<BrowserTeachState | null>(null);
+  const [teachDraft, setTeachDraft] = createSignal<TaskTeachDraft | null>(null);
+  const [teachState, setTeachState] = createSignal<TaskTeachState>(TASK_TEACH_IDLE_STATE);
+  const taskTeach = conversationRuntime().taskTeach;
+  onCleanup(taskTeach.onChanged(setTeachState));
+  void taskTeach
+    .state()
+    .then(setTeachState)
+    .catch(() => undefined);
+  const browserTeachRecording = () => {
+    const state = teachState();
+    return state.phase === "idle" || state.surface !== "browser" ? null : state;
+  };
+  function changeBrowserTeach(action: "pause" | "resume" | "undo") {
+    void taskTeach[action]()
+      .then(setTeachState)
+      .catch(() => undefined);
+  }
   createEffect(
     () => {
       const current = teach();
@@ -673,7 +696,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     }
   }
 
-  async function stopBrowserTeach(save: boolean): Promise<BrowserTeachStep[] | undefined> {
+  async function stopBrowserTeach(save: boolean): Promise<TaskTeachDraft | undefined> {
     const current = teach();
     if (current?.phase !== "recording" || current.pending) return undefined;
     const { tabId } = current;
@@ -681,12 +704,17 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     setTeach({ ...current, pending: true });
     try {
-      const steps = await conversationRuntime().browser.stopTeach({ tabId, save });
+      let draft: TaskTeachDraft | null = null;
+      if (save) draft = await taskTeach.stop({ save });
+      else await conversationRuntime().browser.stopTeach({ tabId, save });
       takenBrowserTabIds.delete(tabId);
       setTeach(null);
       if (!save) return undefined;
       deps.panels.setActiveRightPanel("none");
-      if (steps.length > 1) return steps;
+      if (draft && draft.steps.length > 1) {
+        setTeachDraft(draft);
+        return draft;
+      }
       toast(currentText().t("browser.error.teachEmpty"));
       return undefined;
     } catch (error) {
@@ -698,6 +726,10 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
 
   return {
     browserTeach,
+    browserTeachRecording,
+    changeBrowserTeach,
+    teachDraft,
+    closeTeachDraft: () => setTeachDraft(null),
     canTeachBrowserTask,
     openBrowserTeach,
     closeBrowserTeach,

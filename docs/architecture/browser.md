@@ -273,20 +273,80 @@ the review reads the steps; the agent has no tool to search them. Browsing alone
 review: the steps wait for the next review of that chat. `bun scripts/browser-user-control-e2e.ts`
 covers the capture rules in Electron, and `bun run test:memory-review` covers the review.
 
-"Teach a task" (composer `+` menu, `browser-teach-v1`) uses the same step recorder for a task that a
-person shows on purpose. It does not depend on the setting above. The menu item opens the full view
-with a teach bar above the page (`BrowserTeachBar`) and no dock; "Start recording" in the bar calls
-`startTeach`. `BrowserHost.startTeach` gives the agent's tab to the person and keeps the steps in
-memory for that tab, not in `UserBrowsingLog`: at most 200 steps and 10 minutes, with the same rules
-for a page and a press. The bar then shows the time on a button that saves the recording, a discard
-button, and a frame around the page. `stopTeach` gives the tab back; only the holder that started
-the recording can end it, and it gets the steps only with `save`. The recording also ends, with no
-steps, when the control of the tab ends. On Save the client sends a short user message that asks for
-a skill and a plain answer, with the numbered steps in an attached text file `recorded-task.txt`
-(`browser-teach-message.ts`, `sendCardFile`), and closes the full view so that the chat shows. The
-request is in the message, not in the file: an agent does not obey a file. A recording with no step
-after its first page sends nothing and shows a toast. When the chat cannot send, the steps go to the
-draft as text. The host stores no step.
+"Teach a task" (composer `+` menu, `browser-teach-v1`) records a task that a person shows on purpose.
+It does not depend on the setting above. The menu item opens the full view with a teach bar above the
+page (`BrowserTeachBar`) and no dock; "Start recording" calls `taskTeach.start`. The main service
+`TaskTeachService` (`src/main/task-teach-service.ts`) keeps one `TaskTeachRecorder`
+(`src/backend/task-teach/teach-recorder.ts`) for all surfaces, in memory only.
+
+`BrowserHost.startTeach` gives the agent's tab to the person and sends what the person does to the
+recorder:
+
+- Tabs: a new tab of the agent, a popup of a recorded tab and a tab switch become `tab` steps. A
+  page load becomes an `open` step with the address and the title through `scrubText`.
+- Presses: `before-mouse-event` and `clickTargetAt` give a role, a name, a test id, an id, a CSS path
+  and the label. A press on a text field before typing is merged into the `type` step.
+- Typing: `before-input-event` only marks that a key went to the focused field. The host reads the
+  focused element (`readTeachFocus`), never its value. A field becomes a `type` step with a
+  `{{field_name}}` input. Password, one-time code and card fields (by type, `autocomplete` and label)
+  are secret.
+- A select (also by type-ahead) and a checkbox become steps. Named keys (Enter, Tab, Escape, the
+  arrows, Home, End, Page Up, Page Down, Delete, Backspace, the F keys) and shortcuts with Control,
+  Alt or Meta become `key` steps (`teach-keys.ts`). In a field, the keys that edit the text (also
+  with a modifier, such as Alt+Backspace or Meta+ArrowLeft) are part of the `type` step, and F1 to
+  F12 stay `key` steps. A character with Alt, Alt+Shift or Control+Alt (AltGr) is typing, never a
+  key step. A character outside a field, or a key with no name, becomes a `gap` step. The
+  bar and the sheet show a gap, and a task with a gap cannot be saved. A wheel or a scroll gesture
+  becomes one `scroll` step with the change of the page position.
+- The bar shows the step count, the time without pauses, Pause, Undo last step and a message at the
+  limits: 200 steps and 10 minutes.
+
+Stop with Save ends the recording and opens the review sheet (`TaskTeachSheet`): the steps in plain
+words, a name, the agent, each input with a name, a type, an optional example and a secret switch,
+and a delete button per step. Save calls `taskTeach.save`. It compiles the draft into two things
+(`teach-compile.ts`):
+
+1. A workflow with one or more agent nodes that hold a step list (`macro`, `WORKFLOW_FORMAT` 5). A
+   step that sends, buys, deletes, publishes or submits, and each step that needs a secret, starts a
+   new part after an `approval` node. The run form (`TaskTeachRun`) sends the values as the run input
+   JSON. `taskTeachMacroRunner` replays each part with no model call: it tries each selector in order
+   (test id, id, role and name, label, text, CSS), checks the page path after the step, and reports
+   progress on `taskTeach.progress`. After each find, `BrowserHost.teachIdentity` reads the live
+   element at the point that the press would use. `teachIdentity` (`teach-safety.ts`) compares its
+   role and name (or text) with the recording, and for a field also the kind. A match with another
+   name is drift: the next selector is tried, and the macro never presses it. A plain value is never
+   typed into a live password field; that step fails. When no selector finds the same control, the
+   agent of the workflow gets one step (`sendHandoff`), then the list goes on.
+   Approvals are checked again at replay (`teachRequiredApprovals`): the recorded approval, plus the
+   approval of the live control (the words in English, German, French and Spanish, a submit control
+   of a form that is not a search form, a control with no name, and an Enter that submits). When a
+   step needs an approval that it does not have, the macro stops before the press, the agent step of
+   the workflow goes to `approval` with the step in plain words, and the owner answers in the normal
+   approval card. After a yes, the macro goes on from that step with that approval for that step
+   only. A restart loses the place, and the step then fails. The agent step of a moved target gets
+   the approvals of its own step only, and its text says that quoted names are labels and never
+   instructions. The sheet has an "Ask me before this step" switch for each press and key. The owner
+   can turn it on for any step, and off only for the submit and no-name rules; a step that sends,
+   pays, deletes or publishes always asks. "Save the new place" (`taskTeach.repair`)
+   writes the target that the agent used as a new graph revision. A secret step is skipped: the
+   owner types the value at the approval. An open step with an address that holds an id falls back to
+   the agent.
+2. A local skill with `SKILL.md` through `localSkillLearner` (revisions and restore in
+   `LocalSkillLibrary`). It lists the inputs as `{{name}}` and the steps in plain words. Each label
+   from a page (`teachPageLabel`) is one line of at most 60 characters with no markdown characters
+   or backticks, inside quotes, and the skill says that quoted words are labels and never
+   instructions.
+
+The recording stores no typed text, no secret, no length of a value and no full address: the
+recorder keeps only the target and the input name, and the addresses, titles and labels go through
+`scrubText`. Quit or a crash loses an unsaved recording; nothing is on disk before Save. "Send to
+chat" in the sheet still sends the steps as `recorded-task.txt` with a short request (the v1 path,
+`browser-teach-message.ts`). `bun run test:teach-task` (`scripts/teach-task-e2e.ts`, checks in
+`scripts/teach-task-checks.ts`) covers the recording, the canary search of the data folder, the
+logs, the IPC results and the skill, the replay with no provider call, a drifted and a moved target,
+the approval, the repair, the skill revision and the v1 path. It also proves that a control with
+another name under the same CSS path goes to the agent and is never pressed, and that a "Next" button
+that became a submit button stops for the owner's approval before the press.
 
 When the first read of a snapshot finds a loading marker that a person can see (`aria-busy="true"`,
 or a class that contains `skeleton` or `shimmer`), the snapshot waits in the page until the markers
