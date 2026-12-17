@@ -6,21 +6,10 @@ import {
   type ServerSettings,
 } from "@marion-code/contracts";
 
-const DRIVER_DEPENDENCIES: Readonly<Record<string, ReadonlyArray<string>>> = {
-  ollama: ["opencode"],
-};
-
 export function effectiveHostDisabledDrivers(
   switchedOff: ReadonlySet<string>,
 ): ReadonlySet<ProviderDriverKind> {
-  const disabled = new Set<ProviderDriverKind>();
-  for (const driver of switchedOff) disabled.add(ProviderDriverKind.make(driver));
-  for (const [driver, dependencies] of Object.entries(DRIVER_DEPENDENCIES)) {
-    if (dependencies.some((dependency) => switchedOff.has(dependency))) {
-      disabled.add(ProviderDriverKind.make(driver));
-    }
-  }
-  return disabled;
+  return new Set(Array.from(switchedOff, (driver) => ProviderDriverKind.make(driver)));
 }
 
 const driverOf = (

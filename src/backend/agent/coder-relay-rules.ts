@@ -30,13 +30,12 @@ export function coderRunnerProvider(provider: CoderProvider): CoderRunnerProvide
 }
 
 export function builderEngineProviders(provider: CoderProvider): readonly CoderRunnerProvider[] {
-  const runner = coderRunnerProvider(provider);
-  return runner === "ollama" ? ["ollama", "opencode"] : [runner];
+  return [coderRunnerProvider(provider)];
 }
 
 export interface MarionCodeProviderRoute {
   instanceId: string;
-  command: string;
+  command: string | null;
   effortOption: string | null;
 }
 
@@ -45,7 +44,7 @@ export const MARION_CODE_PROVIDERS: Readonly<Record<CoderRunnerProvider, MarionC
   codex: { instanceId: "codex", command: "codex", effortOption: "reasoningEffort" },
   antigravity: { instanceId: "antigravity", command: "agy", effortOption: "thought_level" },
   opencode: { instanceId: "opencode", command: "opencode", effortOption: "variant" },
-  ollama: { instanceId: "ollama", command: "opencode", effortOption: null },
+  ollama: { instanceId: "ollama", command: null, effortOption: null },
 };
 
 export interface MarionCodeBuilderModel {

@@ -383,25 +383,16 @@ export class CoderRelay implements CoderHost {
     const off = builderEngineProviders(run.provider).find((engine) => this.#offProviders().includes(engine));
     if (off !== undefined)
       return yield* new ToolOperationFailed({
-        cause: new Error(
-          off === coderRunnerProvider(run.provider)
-            ? sourceText("error.provider.off", { provider: CODER_DEFAULTS[off].label })
-            : sourceText("error.agent.coderEngineOff", {
-                label: CODER_DEFAULTS[run.provider].label,
-                engine: CODER_DEFAULTS[off].label,
-              }),
-        ),
+        cause: new Error(sourceText("error.provider.off", { provider: CODER_DEFAULTS[off].label })),
       });
     const ollama = coderRunnerProvider(run.provider) === "ollama";
-    if (!(yield* this.#commandAvailable(route.command)))
+    if (route.command !== null && !(yield* this.#commandAvailable(route.command)))
       return yield* new ToolOperationFailed({
         cause: new Error(
-          ollama
-            ? sourceText("error.agent.coderOllamaNeedsOpenCode")
-            : sourceText("error.agent.coderProviderMissing", {
-                label: CODER_DEFAULTS[run.provider].label,
-                command: route.command,
-              }),
+          sourceText("error.agent.coderProviderMissing", {
+            label: CODER_DEFAULTS[run.provider].label,
+            command: route.command,
+          }),
         ),
       });
     const ollamaServer = ollama && this.#ollamaServer ? yield* this.#ollamaServer() : null;
