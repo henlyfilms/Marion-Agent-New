@@ -74,6 +74,7 @@ export type {
   ProviderHistoryTurnCursor,
 } from "./database/provider-history-store";
 
+import { marionCodeUsageDirectory, UsagePriceCatalog } from "./agent/usage-price-catalog";
 import { perfTimed } from "./perf-probe-hooks";
 
 export type { ProviderSession } from "./database/provider-sessions";
@@ -111,7 +112,9 @@ export class MarionDatabase {
     checkIntegrity?: DatabaseCoreOptions["checkIntegrity"],
   ) {
     this.#core = new DatabaseCore({ userDataPath, checkIntegrity });
-    this.usage = new AgentUsage(this.#core);
+    const prices = new UsagePriceCatalog(marionCodeUsageDirectory(userDataPath));
+    prices.sources();
+    this.usage = new AgentUsage(this.#core, prices);
     this.#conversations = new ConversationQueries({ core: this.#core });
     this.#roster = new AgentRoster({ core: this.#core });
     this.#conversationWrites = new ConversationWriter({ core: this.#core, roster: this.#roster });

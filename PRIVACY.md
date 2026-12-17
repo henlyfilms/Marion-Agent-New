@@ -53,6 +53,10 @@ Marion Agent connects only to these destinations:
   Webhook requests from senders pass through it to the Mac: their headers, signature and body. The
   relay does not store bodies, does not get the signing secrets, and answers for the Mac. The token
   is kept encrypted on the Mac.
+- **The model price list** (`raw.githubusercontent.com` and `api.github.com`, the public LiteLLM
+  price file). Marion Code downloads it when it reads usage and its saved copy is more than 24 hours
+  old. The request sends no usage, prompt or key. Marion Agent sends no request for prices: it reads
+  the copy that Marion Code saved, and uses its own short price list when no copy exists.
 - **The app update feed**, to find and download new versions of Marion Agent.
 
 **Phone access** (Settings > Phone, on by default in the installed app; turn it off there) is not an

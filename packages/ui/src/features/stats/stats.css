@@ -65,18 +65,18 @@
   letter-spacing: 0;
 }
 .stats-figure-detail {
-  overflow: hidden;
   color: var(--marion-text-muted);
   font-size: var(--marion-text-sm);
   line-height: var(--marion-leading-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .stats-figure-visual {
   display: flex;
   align-items: flex-end;
   height: 1.75rem;
-  margin-block-start: var(--marion-space-3);
+  margin-block-start: auto;
+  padding-block-start: var(--marion-space-3);
+  box-sizing: content-box;
 }
 .stats-figure-visual:empty {
   display: none;

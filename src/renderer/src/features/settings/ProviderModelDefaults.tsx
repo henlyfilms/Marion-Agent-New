@@ -22,9 +22,10 @@ import {
   SelectValue,
 } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { createStore, For, onSettled, Show } from "solid-js";
+import { createStore, For, Show } from "solid-js";
 import { builderTakesEffort, EFFORT_LABEL } from "./model-defaults-view";
 import { settingsPort } from "./settings-port";
+import { whileSettingsTabActive } from "./settings-tab-activity";
 
 const FALLBACK_EFFORTS: readonly AgentReasoningEffort[] = ["low", "medium", "high"];
 
@@ -41,7 +42,7 @@ export interface ModelDefaultsEditor {
 
 export function createModelDefaultsEditor(): ModelDefaultsEditor {
   const [state, setState] = createStore<ModelDefaultsEditorState>({ defaults: null, models: [], saveFailed: false });
-  onSettled(() => {
+  whileSettingsTabActive(() => {
     let active = true;
     const port = settingsPort();
     void port

@@ -23,6 +23,7 @@ import {
   SettingsNavGroupLabel,
   type SettingsPagePlacement,
 } from "@marion/ui/features/settings/SettingsDialogShell";
+import { createSidebarSelectionGlide } from "@marion/ui/features/sidebar/sidebar-selection-glide";
 import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -156,6 +157,17 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   };
   const [busy, setBusy] = createSignal<string | null>(null);
   const [modalElement, setModalElement] = createSignal<HTMLElement | undefined>();
+  const menuMount = () => {
+    const element = modalElement();
+    return element?.closest<HTMLElement>("[data-settings-menu-layer]") ?? element;
+  };
+  const [navElement, setNavElement] = createSignal<HTMLElement | undefined>();
+  createSidebarSelectionGlide(navElement, section, {
+    activeSelector: "[data-selected]",
+    rowOf: (container, key) =>
+      container.querySelector<HTMLElement>(`.settings-modal-nav-item[data-key="${CSS.escape(key)}"]`),
+    handoff: "instant",
+  });
   const [toastHeight, setToastHeight] = createSignal(0);
   let syncedServerId = "";
 
@@ -238,7 +250,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     configured,
     published,
     actionsAvailable,
-    menuMount: modalElement,
+    menuMount,
     busy,
     run,
     showCopyError() {
@@ -358,8 +370,9 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       return section();
     },
     orientation: "vertical" as const,
-    activationMode: "automatic" as const,
+    activationMode: "manual" as const,
     onChange(value: string) {
+      if (value === section()) return;
       if (
         value === "general" ||
         value === "personality" ||
@@ -455,7 +468,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
           </SaveBarDock>
         }
         sidebar={
-          <Tabs.List class="settings-modal-nav" aria-label={t("server.settings.sections")}>
+          <Tabs.List ref={setNavElement} class="settings-modal-nav" aria-label={t("server.settings.sections")}>
             <For each={navSections()}>
               {(item, index) => {
                 const Icon = item.icon;
@@ -496,7 +509,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                     {...options()}
                     serverId={props.server.id}
                     disabled={Boolean(busy())}
-                    menuMount={modalElement()}
+                    menuMount={menuMount()}
                     run={run}
                   />
                 </ItemGroup>
@@ -512,7 +525,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         <Show when={props.vault}>
           {(vault) => (
             <Tabs.Content value="vault" class="settings-modal-tab-panel server-settings-panel" data-tab="vault">
-              <ServerVaultPanel {...vault()} menuMount={modalElement()} onDetailChange={setVaultDetail} />
+              <ServerVaultPanel {...vault()} menuMount={menuMount()} onDetailChange={setVaultDetail} />
             </Tabs.Content>
           )}
         </Show>
@@ -549,7 +562,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                 <HostProviderSettingsPanel
                   {...providers()}
                   hostName={hostName()}
-                  selectMount={modalElement()}
+                  selectMount={menuMount()}
                   onDetailChange={setProviderDetail}
                   promptCache={promptCacheSource()}
                   claudeUserSetup={claudeUserSetupSource()}
@@ -597,7 +610,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                 {...routineFeed()}
                 busy={busy}
                 run={run}
-                menuMount={modalElement}
+                menuMount={menuMount}
                 showCopyError={host.showCopyError}
               />
             </Tabs.Content>
@@ -610,7 +623,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
               class="settings-modal-tab-panel server-settings-panel"
               data-tab="browser-profiles"
             >
-              <ServerBrowserProfilesPanel {...browserProfiles()} menuMount={modalElement()} />
+              <ServerBrowserProfilesPanel {...browserProfiles()} menuMount={menuMount()} />
             </Tabs.Content>
           )}
         </Show>

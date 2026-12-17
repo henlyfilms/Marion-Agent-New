@@ -42,9 +42,11 @@ export function SettingsPageFrame(props: {
       root.querySelector<HTMLElement>(".settings-page-title")?.focus({ preventScroll: true });
     }
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape") return;
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]")) return;
+      if (event.defaultPrevented && !target?.closest(".settings-modal-nav")) return;
+      const layer = target?.closest("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]");
+      if (layer && !layer.contains(root)) return;
       if (target && !root.contains(target) && target.closest("input, textarea, select, [contenteditable]")) return;
       event.preventDefault();
       props.onEscape();

@@ -8,6 +8,13 @@ import {
   type UsageSummary,
   type UsageTokenTotals,
 } from "@marion-code/contracts";
+import {
+  billedUsagePrice,
+  FREE_USAGE_PRICE,
+  type UsageBillingKind,
+  usageBillingKindOfModel,
+  usageTokenBreakdown,
+} from "./usagePricing.ts";
 
 export interface EnvironmentUsage {
   readonly environmentId: EnvironmentId;
@@ -86,6 +93,13 @@ export interface UsageContractMismatch {
   readonly contractVersion: number;
 }
 
+export interface BillingTotals {
+  readonly costUsd: number;
+  readonly totalTokens: number;
+  readonly records: number;
+  readonly unpricedRecords: number;
+}
+
 export interface MergedUsage {
   readonly costUsd: number;
   readonly uncachedInputTokens: number;
@@ -94,6 +108,8 @@ export interface MergedUsage {
   readonly outputTokens: number;
   readonly reasoningTokens: number;
   readonly totalTokens: number;
+  readonly uncachedTokens: number;
+  readonly billing: Readonly<Record<UsageBillingKind, BillingTotals>>;
   readonly records: number;
   readonly sessions: number;
   readonly providers: readonly ProviderTotals[];
@@ -285,14 +301,42 @@ function ownedContribution(
   };
 }
 
+export function chargedUsageBucket(bucket: UsageBucket): UsageBucket {
+  const billingKind = bucket.billingKind ?? usageBillingKindOfModel(bucket.provider, bucket.model);
+  const price = billedUsagePrice(billingKind, {
+    costUsd: bucket.costUsd,
+    categories: bucket.categoryCostUsd ?? null,
+    cacheSavingsUsd: bucket.cacheSavingsUsd,
+    estimated: false,
+  });
+  if (price !== FREE_USAGE_PRICE) return { ...bucket, billingKind };
+  const {
+    fastCostUsd: _fast,
+    ultrafastCostUsd: _ultrafast,
+    speedPremiumUsd: _premium,
+    categoryCostUsd: _categories,
+    ...rest
+  } = bucket;
+  return {
+    ...rest,
+    billingKind,
+    costUsd: 0,
+    cacheSavingsUsd: 0,
+    ...(price.categories === null ? {} : { categoryCostUsd: price.categories }),
+    costSource: "modelPriced",
+    unpricedRecords: 0,
+    unpricedTokens: 0,
+  };
+}
+
 function bucketTokens(bucket: UsageBucket): number {
-  // reasoningTokens is a subset of outputTokens and must not be added again.
-  return (
-    bucket.totals.uncachedInputTokens +
-    bucket.totals.cachedInputTokens +
-    bucket.totals.cacheCreationTokens +
-    bucket.totals.outputTokens
-  );
+  return usageTokenBreakdown(bucket.totals).processed;
+}
+
+const NO_BILLING: BillingTotals = { costUsd: 0, totalTokens: 0, records: 0, unpricedRecords: 0 };
+
+function emptyBilling(): Record<UsageBillingKind, BillingTotals> {
+  return { api: NO_BILLING, subscription: NO_BILLING, free: NO_BILLING, unknown: NO_BILLING };
 }
 
 export function isCompatibleUsageContractVersion(version: number, expected: number): boolean {
@@ -307,6 +351,8 @@ const EMPTY_MERGED: MergedUsage = {
   outputTokens: 0,
   reasoningTokens: 0,
   totalTokens: 0,
+  uncachedTokens: 0,
+  billing: emptyBilling(),
   records: 0,
   sessions: 0,
   providers: [],
@@ -369,6 +415,7 @@ export function mergeUsage(
   let cacheCreationTokens = 0;
   let outputTokens = 0;
   let reasoningTokens = 0;
+  const billing = emptyBilling();
   let records = 0;
   let sessions = 0;
   let cacheSavingsUsd = 0;
@@ -436,7 +483,8 @@ export function mergeUsage(
       providerAccumulator.set(providerKind, provider);
     }
 
-    for (const bucket of buckets) {
+    for (const listed of buckets) {
+      const bucket = chargedUsageBucket(listed);
       const tokens = bucketTokens(bucket);
 
       costUsd += bucket.costUsd;
@@ -446,6 +494,14 @@ export function mergeUsage(
       cacheCreationTokens += bucket.totals.cacheCreationTokens;
       outputTokens += bucket.totals.outputTokens;
       reasoningTokens += bucket.totals.reasoningTokens;
+      const kind = bucket.billingKind ?? "unknown";
+      const spend = billing[kind];
+      billing[kind] = {
+        costUsd: spend.costUsd + bucket.costUsd,
+        totalTokens: spend.totalTokens + tokens,
+        records: spend.records + bucket.records,
+        unpricedRecords: spend.unpricedRecords + bucket.unpricedRecords,
+      };
       records += bucket.records;
       unpricedRecords += bucket.unpricedRecords;
       if (bucket.costSource === "providerReported") providerReportedRecords += bucket.records;
@@ -539,7 +595,13 @@ export function mergeUsage(
     }
   }
 
-  const totalTokens = uncachedInputTokens + cachedInputTokens + cacheCreationTokens + outputTokens;
+  const breakdown = usageTokenBreakdown({
+    uncachedInputTokens,
+    cachedInputTokens,
+    cacheCreationTokens,
+    outputTokens,
+  });
+  const totalTokens = breakdown.processed;
 
   const providers: ProviderTotals[] = [...providerAccumulator.entries()]
     .map(([provider, totals]) => ({
@@ -589,6 +651,8 @@ export function mergeUsage(
     outputTokens,
     reasoningTokens,
     totalTokens,
+    uncachedTokens: breakdown.uncached,
+    billing,
     records,
     sessions,
     providers,

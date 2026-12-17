@@ -5,6 +5,7 @@ import { Effect, Schema, Semaphore } from "effect";
 export interface UsageReportWorkerSource {
   readonly databasePath: string;
   readonly workerPath: string;
+  readonly priceDirectory?: string | null;
 }
 
 class UsageReportWorkerFailed extends Schema.TaggedError<UsageReportWorkerFailed>()("UsageReportWorkerFailed", {
@@ -18,7 +19,9 @@ export const readUsageReportInWorker = (source: UsageReportWorkerSource, input: 
     Effect.callback<HostAnalytics, UsageReportWorkerFailed>((resume) => {
       let worker: Worker;
       try {
-        worker = new Worker(source.workerPath, { workerData: { databasePath: source.databasePath, input } });
+        worker = new Worker(source.workerPath, {
+          workerData: { databasePath: source.databasePath, priceDirectory: source.priceDirectory ?? null, input },
+        });
       } catch (cause) {
         resume(Effect.fail(new UsageReportWorkerFailed({ cause })));
         return;

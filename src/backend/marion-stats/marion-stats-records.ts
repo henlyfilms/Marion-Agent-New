@@ -147,6 +147,7 @@ export function marionStatsRecords(input: StatsRecordsInput): StatsRecords {
         role: turn.role,
         status: turn.status,
         durationMs: turn.durationMs,
+        spend: turn.spend,
       });
 
   for (const run of input.local.workRuns)

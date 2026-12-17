@@ -12,10 +12,11 @@ import {
   ItemTitle,
   SettingsSection,
 } from "@marion/ui";
-import { createStore, onSettled, Show } from "solid-js";
+import { createStore, Show } from "solid-js";
 import { appPort } from "../../app-port";
 import { useI18n } from "../../i18n-context";
 import { settingsPort } from "./settings-port";
+import { whileSettingsTabActive } from "./settings-tab-activity";
 
 const CONNECTION_TEXT = {
   "not-set-up": "settings.connections.webhookRelay.status.notSetUp",
@@ -43,7 +44,7 @@ export function WebhookRelaySection(props: { onError: (message: string | null) =
     });
   }
 
-  onSettled(() => {
+  whileSettingsTabActive(() => {
     let active = true;
     const relay = settingsPort().webhookRelay;
     void relay.getStatus().then((status) => {

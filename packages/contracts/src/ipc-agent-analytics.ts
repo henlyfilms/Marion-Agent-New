@@ -1,4 +1,5 @@
 import { isDynamicRecord, isString } from "./runtime-values";
+import { type UsageTokenBreakdown, usageTokenBreakdown } from "./usage-pricing";
 
 export interface AgentAnalyticsInput {
   agentId: string;
@@ -47,8 +48,20 @@ export interface AnalyticsProviderDay {
   cachedInput?: number | null;
   estimatedCostUsd: number | null;
 }
+export function analyticsTokenBreakdown(row: {
+  processedTokens: number;
+  cachedInput?: number | null;
+}): UsageTokenBreakdown {
+  const cached = Math.min(row.processedTokens, row.cachedInput ?? 0);
+  return usageTokenBreakdown({
+    uncachedInputTokens: row.processedTokens - cached,
+    cachedInputTokens: cached,
+    cacheCreationTokens: 0,
+    outputTokens: 0,
+  });
+}
 export function analyticsTokens(row: { processedTokens: number; cachedInput?: number | null }): number {
-  return Math.max(0, row.processedTokens - (row.cachedInput ?? 0));
+  return analyticsTokenBreakdown(row).processed;
 }
 export interface AgentAnalytics {
   agentId: string;

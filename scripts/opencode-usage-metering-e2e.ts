@@ -33,8 +33,8 @@ if (process.argv.includes("--version")) { process.stdout.write("1.19.3" + NL); p
 const log = (entry) => fs.appendFileSync(process.env.FAKE_OPENCODE_LOG, JSON.stringify({ pid: process.pid, ...entry }) + NL);
 log({ start: true });
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
-const MODEL = "opencode/big-pickle";
-const setup = (sessionId) => ({ sessionId, models: { availableModels: [{ modelId: MODEL, name: "Big Pickle" }], currentModelId: MODEL } });
+const MODEL = "opencode/zen-coder";
+const setup = (sessionId) => ({ sessionId, models: { availableModels: [{ modelId: MODEL, name: "Zen Coder" }], currentModelId: MODEL } });
 let sessions = 0;
 function handle(message) {
   const params = message.params ?? {};

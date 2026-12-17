@@ -2,21 +2,32 @@ import { DatabaseSync } from "node:sqlite";
 import { parentPort, workerData } from "node:worker_threads";
 import { type HostAnalyticsInput, parseHostAnalyticsInput } from "@marion/contracts/ipc";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import { UsagePriceCatalog } from "../agent/usage-price-catalog";
 import { readUsageReport } from "./usage-report";
 
 const BUSY_TIMEOUT_MS = 5_000;
 
-function readRequest(value: unknown): { databasePath: string; input: HostAnalyticsInput } {
+function readRequest(value: unknown): {
+  databasePath: string;
+  priceDirectory: string | null;
+  input: HostAnalyticsInput;
+} {
   if (!isDynamicRecord(value) || typeof value.databasePath !== "string")
     throw new Error("The usage report worker received no database path.");
-  return { databasePath: value.databasePath, input: parseHostAnalyticsInput(value.input) };
+  return {
+    databasePath: value.databasePath,
+    priceDirectory: typeof value.priceDirectory === "string" ? value.priceDirectory : null,
+    input: parseHostAnalyticsInput(value.input),
+  };
 }
 
 const request = readRequest(workerData);
 const connection = new DatabaseSync(request.databasePath, { readOnly: true });
 try {
   connection.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
-  parentPort?.postMessage(readUsageReport(connection, request.input));
+  parentPort?.postMessage(
+    readUsageReport(connection, request.input, new UsagePriceCatalog(request.priceDirectory).readNow()),
+  );
 } finally {
   connection.close();
 }

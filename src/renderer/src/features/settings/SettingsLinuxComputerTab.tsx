@@ -17,9 +17,10 @@ import {
   TriangleAlert,
 } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { settingsPort } from "./settings-port";
+import { whileSettingsTabActive } from "./settings-tab-activity";
 
 const DOCKER_KEYS = {
   found: "settings.linuxComputer.docker.found",
@@ -54,7 +55,7 @@ export function SettingsLinuxComputerTab() {
   const [busy, setBusy] = createSignal(false);
   const [removing, setRemoving] = createSignal<LinuxComputerLeftover | null>(null);
 
-  onSettled(() => {
+  whileSettingsTabActive(() => {
     let active = true;
     const port = settingsPort();
     void port.linuxComputer
