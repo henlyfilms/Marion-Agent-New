@@ -34,7 +34,11 @@ describe("Self invocation", () => {
         Effect.provideService(HostProcess.IsExecutable, true),
         Effect.provideService(HostProcess.Arguments, ["/packaged/t3", "/packaged/t3", "serve"]),
       );
-      expect(invocation).toEqual({ command: "/packaged/t3", entrypoint: undefined });
+      expect(invocation).toEqual({
+        command: "/packaged/t3",
+        entrypoint: undefined,
+        runnable: true,
+      });
       expect(selfInvocationArgs(invocation, ["acp-mcp-bridge"])).toEqual(["acp-mcp-bridge"]);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
@@ -52,6 +56,46 @@ describe("Node runtime selection", () => {
         ).toBe(executable);
       }
     }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "marks the self invocation as not runnable in an Electron host without run-as-node",
+    () =>
+      Effect.gen(function* () {
+        const invocation = yield* resolveSelfInvocation().pipe(
+          Effect.provideService(
+            HostProcess.ExecutablePath,
+            "/Applications/Marion Agent.app/Helper",
+          ),
+          Effect.provideService(HostProcess.IsExecutable, false),
+          Effect.provideService(HostProcess.CanRunSelf, false),
+          Effect.provideService(HostProcess.Arguments, [
+            "/Applications/Marion Agent.app/Helper",
+            "dist/bin.mjs",
+          ]),
+        );
+        expect(invocation.runnable).toBe(false);
+      }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("uses installed Node instead of an Electron host that cannot run itself as Node", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      expect(
+        yield* resolveNodeExecutable("Device automation", {
+          PATH: path.dirname(process.execPath),
+        }),
+      ).toBe(process.execPath);
+      const missing = yield* resolveNodeExecutable("Device automation", { PATH: "" }).pipe(
+        Effect.flip,
+      );
+      expect(missing._tag).toBe("NodeRuntimeUnavailableError");
+    }).pipe(
+      Effect.provideService(HostProcess.ExecutablePath, "/Applications/Marion Agent.app/Helper"),
+      Effect.provideService(HostProcess.IsExecutable, false),
+      Effect.provideService(HostProcess.CanRunSelf, false),
+      Effect.provide(NodeServices.layer),
+    ),
   );
 
   it.effect("uses installed Node instead of the standalone Marion Code executable", () =>
