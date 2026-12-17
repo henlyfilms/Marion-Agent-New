@@ -288,6 +288,7 @@ const make = Effect.gen(function* () {
       Effect.all({
         executable: HostProcess.ExecutablePath,
         isExecutable: HostProcess.IsExecutable,
+        canRunSelf: HostProcess.CanRunSelf,
         environment: HostProcess.Environment,
       }).pipe(Effect.map(PeerNameLookup.makeWorkerResolver)),
       (resolver) => Effect.sync(resolver.close),

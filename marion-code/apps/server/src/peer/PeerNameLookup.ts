@@ -47,6 +47,7 @@ export const WORKER_CONCURRENT = WORKER_THREADS / 2;
 export const makeWorkerResolver = (host: {
   readonly executable: string;
   readonly isExecutable: boolean;
+  readonly canRunSelf: boolean;
   readonly environment: NodeJS.ProcessEnv;
 }) => {
   // In a bundle import.meta.url is bin.mjs; development and tests use this source module.
@@ -62,7 +63,7 @@ export const makeWorkerResolver = (host: {
   >();
   let worker: NodeChildProcess.ChildProcess | undefined;
   // Without a worker, names resolve in this process, as they did before there was one.
-  let cannotStart = false;
+  let cannotStart = !host.isExecutable && !host.canRunSelf;
   let nextId = 0;
 
   const start = () => {
