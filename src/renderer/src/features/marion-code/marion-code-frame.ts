@@ -31,8 +31,8 @@ export interface FrameShortcutChord {
   readonly meta: boolean;
 }
 
-export const HOST_SHORTCUT_COMMANDS = ["openSettings", "showShortcuts", "newAgent"] as const;
-export type HostShortcutCommand = (typeof HOST_SHORTCUT_COMMANDS)[number];
+const HOST_SHORTCUT_COMMANDS = ["openSettings", "showShortcuts", "newAgent"] as const;
+type HostShortcutCommand = (typeof HOST_SHORTCUT_COMMANDS)[number];
 
 export type HostToMarionCodeMessage =
   | { readonly type: "marion-code:set-theme"; readonly appearance: HostAppearance }
