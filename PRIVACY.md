@@ -29,6 +29,17 @@ Stats that the owner imports from the old Marion Agent app (message times, token
 records, agent names and avatars, no message text) stay in the local database. The copy of those
 stats goes only to the Downloads folder.
 
+## When the window is closed
+
+On a Mac, the switch "Always run in the background" (Settings > App behavior) is off at first. When
+it is on, macOS starts Marion Agent at sign-in with no window, and the app keeps running after you
+close its window or press Cmd+Q. It is the same signed app, not a second program, and it opens the
+same data. While no window is open, these parts keep working: routines, missions, webhook events
+through the relay, the phone page, messaging gateways, the Marion Code server and update checks. They
+use the same connections as when a window is open, and nothing new leaves the Mac. To stop all of it,
+choose Quit Marion Agent Completely in the Marion Agent menu or in the menu bar. Turn the switch off
+to remove the background start from macOS.
+
 ## Outbound connections
 
 Marion Agent connects only to these destinations:

@@ -295,6 +295,45 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
 - [ ] Turn Wi-Fi off for a minute, then on: one "offline" notice and one "back online" notice.
       Close the lid for 2 minutes: one "woke" notice, then "back online" after the next finished turn.
 
+## Always run in the background
+
+Do these checks with the installed, signed app. The tests use a fake for the macOS calls and never
+register a real service.
+
+- [ ] Settings > App behavior shows "Always run in the background" off, and no "Launch Marion Agent at
+      login" switch (it shows only if it was on before). Turn the switch on: macOS shows the "Background
+      Items Added" notice, and System Settings > General > Login Items lists Marion Agent under "Allow
+      in the Background".
+- [ ] If macOS asks for approval, Settings shows the status line and "Open Login Items". The button
+      opens the Login Items pane. Allow Marion Agent there and go back: the status line goes away.
+- [ ] `launchctl print gui/$(id -u)/app.marion.agent.next.background` shows the service with
+      `BundleProgram` in `Marion Agent.app` and the `--marion-background` argument.
+- [ ] Sign out and in again (or restart the Mac): Marion Agent starts with no window, no Dock icon and
+      no focus change. The menu bar icon shows. A routine that was due while the Mac was off runs once.
+- [ ] With no window open: a routine runs at its time, a mission takes its next step, a webhook test
+      gets `202` and a run, the phone page answers, and a messaging gateway starts.
+- [ ] Activity Monitor shows one Marion Agent process and no "Marion Agent Helper (Renderer)" process
+      before the first window opens.
+- [ ] Click the Dock or Finder icon, open a `marion-agent://` link and click a notification: each one
+      opens the window in the same process (same PID in Activity Monitor), with the Dock icon.
+- [ ] Close the window, then press Cmd+Q: the Dock icon goes away and the menu bar icon stays. The
+      menu item says "Close and Keep Running". "Quit Marion Agent Completely" (Option-Cmd-Q) stops the
+      process, and macOS does not start it again until the next sign-in.
+- [ ] Force quit the background process in Activity Monitor: macOS starts it again after about 60
+      seconds, once. A crash loop at start stops after three tries with a notification, and macOS does
+      not start it again.
+- [ ] Install an update while only the background process runs and no mission or turn is active:
+      the app reopens in the background (no window). Move the app to another folder, then back: the
+      next start registers the service again. Delete the app: Login Items no longer lists it after
+      the next sign-in.
+- [ ] Start in Safe Mode: the service does not start, and the next normal start works.
+- [ ] Fast user switching to another account and back: the background process of the first user
+      keeps running, and the second user has none.
+- [ ] Sign in with a locked login keychain (for example after a password change): the background
+      start waits, and the saved provider keys still work after the keychain unlocks. No key is lost.
+- [ ] Turn the switch off: Login Items no longer lists Marion Agent, and `launchctl print` finds no
+      service.
+
 ## Webhook relay
 
 - [ ] Deploy the relay with `bunx wrangler deploy` (see [webhooks](webhooks.md)), add its URL and token

@@ -57,6 +57,33 @@ A similar lifetime issue applies to windows: a constructor needs the current win
 that runs later must obtain it again. macOS can close and rebuild the main window without ending
 the application.
 
+## Background mode
+
+"Always run in the background" registers a per-user LaunchAgent through `SMAppService`
+(`app.setLoginItemSettings` with `type: "agentService"`). The plist ships in
+`Contents/Library/LaunchAgents` (`build/launch-agent`, written by `backgroundServicePlist` and checked
+by a unit test). It starts the same signed app with `--marion-background`, so one process owns
+`marion.db` and `learning.db`. There is no helper program and `runAsNode` stays off. `KeepAlive`
+restarts the app only after a crash (`SuccessfulExit` false), with `ThrottleInterval` 60. A start
+loop in background mode ends with a notification and exit code 0, so launchd stops.
+
+The OS calls sit behind `BackgroundServiceRegistrar` (`src/main/background-service.ts`). Unpackaged
+runs have no registrar, except with `MARION_TEST_BACKGROUND_SERVICE_FILE`, which selects a file fake.
+Tests never register a real service.
+
+A background start makes no main window. A `BrowserWindow` with no page still starts a renderer
+process (about 64 MB in a measurement), so services take the main window through getters, and the
+browser host makes a page-less host window only on first use. `showMainWindow` loads the page of a
+page-less window before it shows it. A second start, the Dock, a link or a notification opens the
+window in the same process (`BackgroundMode.enterForeground` sets the regular activation policy and
+shows the Dock icon). Closing the window or Cmd+Q goes back to the accessory policy and closes
+the main window. When the browser host uses the window for its tabs, the window stays hidden with
+`about:blank` instead. The Dynamic Island and agent dock windows stay open. A signal or Quit Marion Agent Completely quits. An update install
+in background mode writes `background-relaunch.json`, so the relaunch starts in the background.
+
+Known limits: saved browser tabs make the host window at start; renderer events that loop over
+`BrowserWindow.getAllWindows()` reach the phone only after the main window exists once.
+
 ## MCP sign-in redirect address
 
 An MCP server that asks its users to sign in sends the grant back to a redirect address. Marion Agent
