@@ -87,9 +87,44 @@ export function SettingsLinuxComputerTab() {
 
   const reload = () => run(() => settingsPort().linuxComputer.overview());
 
+  const checking = () => (
+    <SettingsSection title={i18n.t("settings.linuxComputer.title")}>
+      <ItemGroup class="settings-modal-card" aria-busy={error() === null ? "true" : undefined}>
+        <Item class="settings-modal-row">
+          <ItemContent>
+            <ItemTitle>{i18n.t("settings.linuxComputer.docker.title")}</ItemTitle>
+            <ItemDescription>{i18n.t("settings.linuxComputer.checking")}</ItemDescription>
+          </ItemContent>
+          <ItemActions>
+            <Button variant="outline" size="sm" type="button" disabled>
+              {i18n.t("settings.linuxComputer.docker.check")}
+            </Button>
+          </ItemActions>
+        </Item>
+        <Item class="settings-modal-row">
+          <ItemContent>
+            <ItemTitle>{i18n.t("settings.linuxComputer.image.title")}</ItemTitle>
+            <ItemDescription>{i18n.t("settings.linuxComputer.checking")}</ItemDescription>
+          </ItemContent>
+          <ItemActions>
+            <Button variant="outline" size="sm" type="button" disabled>
+              {i18n.t("settings.linuxComputer.image.build")}
+            </Button>
+          </ItemActions>
+        </Item>
+        <Item class="settings-modal-row">
+          <ItemContent>
+            <ItemTitle>{i18n.t("settings.linuxComputer.about.title")}</ItemTitle>
+            <ItemDescription>{i18n.t("settings.linuxComputer.about.description")}</ItemDescription>
+          </ItemContent>
+        </Item>
+      </ItemGroup>
+    </SettingsSection>
+  );
+
   return (
     <>
-      <Show when={overview()}>
+      <Show when={overview()} fallback={checking()}>
         {(current) => (
           <>
             <SettingsSection title={i18n.t("settings.linuxComputer.title")}>
