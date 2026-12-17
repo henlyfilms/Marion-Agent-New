@@ -124,6 +124,13 @@ export class MissionRunner {
       .some(({ mission }) => mission.state === "running" && this.#hooks.agentExists(mission.agentId));
   }
 
+  runningAgentIds(): string[] {
+    const ids = new Set<string>();
+    for (const { mission } of this.#store.list())
+      if (mission.state === "running" && this.#hooks.agentExists(mission.agentId)) ids.add(mission.agentId);
+    return [...ids];
+  }
+
   ownsDelivery(deliveryId: string): boolean {
     return this.#store
       .list()
