@@ -82,6 +82,40 @@ function environment(id: string, usageSummary: UsageSummary): EnvironmentUsage {
 }
 
 describe("mergeUsage", () => {
+  it("splits spend by billing kind and counts cache reads in processed tokens", () => {
+    const opencode = { provider: "opencode" as const, hostId: "mac", homePath: "/home/theo/.opencode" };
+    const merged = mergeUsage(
+      [
+        environment(
+          "env-a",
+          summary(
+            [
+              bucket({ provider: "opencode", model: "opencode-go/kimi-k2", costUsd: 3 }),
+              bucket({ provider: "opencode", model: "opencode/claude-sonnet", costUsd: 4 }),
+              bucket({ provider: "opencode", model: "opencode/beam-free", costUsd: 0 }),
+              bucket({ provider: "opencode", model: "lab/model", costUsd: 1, billingKind: "api" }),
+            ],
+            [opencode],
+          ),
+        ),
+      ],
+      USAGE_CONTRACT_VERSION,
+    );
+
+    expect(merged.totalTokens).toBe(4 * 1160);
+    expect(merged.cachedInputTokens).toBe(4 * 1000);
+    expect(merged.uncachedTokens).toBe(4 * 160);
+    expect(merged.billing.subscription).toEqual({
+      costUsd: 3,
+      totalTokens: 1160,
+      records: 5,
+      unpricedRecords: 0,
+    });
+    expect(merged.billing.api.costUsd).toBe(5);
+    expect(merged.billing.free.totalTokens).toBe(1160);
+    expect(merged.billing.unknown.records).toBe(0);
+  });
+
   it("counts a shared transcript directory once", () => {
     const shared = { provider: "claude" as const, hostId: "mac", homePath: "/home/theo/.claude" };
     const merged = mergeUsage(

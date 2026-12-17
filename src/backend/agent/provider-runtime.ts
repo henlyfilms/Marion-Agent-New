@@ -34,6 +34,7 @@ import {
   CUSTOM_AGENT_DEFAULT_MODEL,
   CUSTOM_AGENT_LIMITS,
   customProviderHarnessOf,
+  customProviderOfModel,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   isAgentProvider,
@@ -111,6 +112,7 @@ import { CodexLoginFlow, toCodexLoginFailed } from "./codex-login";
 import { readCodexRoutesToOpenai } from "./codex-model-source";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { FailureContext } from "./failure-signal";
+import { modelWorkload, ollamaCloudModel } from "./local-model-load";
 import { ModelCatalog } from "./model-catalog";
 import { startMuseDeviceLogin } from "./muse-login";
 import { routesToOllama } from "./ollama-route";
@@ -147,6 +149,7 @@ import {
 } from "./provider-status";
 import { hasZeroRealtimeLimit } from "./realtime-limit";
 import { providerForAgent, providerLabel } from "./thread-items";
+import { type UsageBilling, usageBillingMode } from "./usage-billing";
 import { UsageReadGate } from "./usage-read-gate";
 import {
   checkAgentFolders,
@@ -647,6 +650,29 @@ export class ProviderRuntime implements ProviderPort {
   accountKind(provider: AgentProvider): { type: string; planType: string | null } | null {
     const account = this.#accounts.get(provider);
     return account ? { type: account.type, planType: account.planType ?? null } : null;
+  }
+
+  usageBilling(provider: AgentProvider, model: string, client?: AgentClient): UsageBilling {
+    const confined = client ? [...this.#confined.values()].find((entry) => entry.client === client) : undefined;
+    const added = confined?.accountId ? this.#providerAccounts?.account(provider, confined.accountId) : null;
+    const endpoint = customProviderOfModel(model, this.#credentials.customProviders());
+    return {
+      mode: usageBillingMode({
+        provider,
+        model,
+        accountType: this.#accounts.get(provider)?.type ?? null,
+        addedAccount: Boolean(added),
+        ownApiKey: (provider === "antigravity" || provider === "muse") && this.#credentials.apiKey(provider) !== null,
+        endpoint: !endpoint
+          ? null
+          : modelWorkload(model, [endpoint]) === "local"
+            ? "local"
+            : customProviderHarnessOf(endpoint) === "ollama" && ollamaCloudModel(model)
+              ? "ollama-cloud"
+              : "remote",
+      }),
+      accountId: added ? added.id : DEFAULT_PROVIDER_ACCOUNT_ID,
+    };
   }
 
   status(): AgentStatus {

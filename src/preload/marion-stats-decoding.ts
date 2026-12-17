@@ -21,6 +21,7 @@ import {
   type MarionStatsModel,
   type MarionStatsProvider,
   type MarionStatsSources,
+  type MarionStatsSpend,
   type MarionStatsStreak,
   type MarionStatsSummary,
   type MarionStatsTokens,
@@ -187,6 +188,20 @@ function decodeTotals(value: unknown): MarionStatsTotals {
     agentTimeMs: amount(row.agentTimeMs),
     activeDays: amount(row.activeDays),
     activeAgents: amount(row.activeAgents),
+    ...(row.spend === undefined ? {} : { spend: decodeSpend(row.spend) }),
+  };
+}
+
+function decodeSpend(value: unknown): MarionStatsSpend {
+  const row = record(value);
+  return {
+    apiCostUsd: amount(row.apiCostUsd),
+    subscriptionValueUsd: amount(row.subscriptionValueUsd),
+    unknownCostUsd: amount(row.unknownCostUsd),
+    estimatedCostUsd: amount(row.estimatedCostUsd),
+    freeTokens: amount(row.freeTokens),
+    cachedTokens: amount(row.cachedTokens),
+    unpricedTokens: amount(row.unpricedTokens),
   };
 }
 

@@ -127,7 +127,9 @@ async function buildFixture(): Promise<{ folder: string; megabytes: number }> {
       (thread_id, message_id, turn_id, author, status, item_type, created_at, ordinal, message_json, last_event_sequence)
       VALUES (?, ?, ?, ?, 'completed', NULL, ?, ?, ?, 0)`,
   );
-  const usage = db.prepare("INSERT INTO agent_usage_records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  const usage = db.prepare(
+    `INSERT INTO agent_usage_records (agent_id, record_id, session_id, turn_id, provider, model, occurred_at, tokens_json, estimated_cost_usd, rate_basis, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
   const start = realNow() - 20 * 86_400_000;
   const tokens = JSON.stringify({ uncachedInput: 1200, cachedInput: 40000, cacheCreation: 300, output: 800 });
   const text = "This line is part of a large generated chat. ".repeat(20);
