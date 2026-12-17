@@ -15,9 +15,13 @@ import {
   usagePanelPeriodDays,
 } from "@marion/contracts/usage-panel";
 import { USAGE_BILLING_KINDS } from "@marion/contracts/usage-pricing";
-import { type UsageBucket, usageBucket } from "./usage-format";
 
 export type UsagePanelMetric = "cost" | "tokens";
+export type UsageBucket = "day" | "week" | "month";
+function usageBucket(days: number): UsageBucket {
+  if (days <= 45) return "day";
+  return days <= 120 ? "week" : "month";
+}
 
 interface UsagePanelProvider {
   provider: string;

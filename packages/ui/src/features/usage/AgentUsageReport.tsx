@@ -15,7 +15,6 @@ import { USAGE_TYPE_COLORS, UsageShareBar } from "./UsageShareBar";
 import { UsageTabs } from "./UsageTabs";
 import {
   type UsageAgentLabel,
-  type UsageBucket,
   type UsageMetric,
   usageCompact,
   usageCost,
@@ -25,7 +24,13 @@ import {
   usageNumber,
   usageProviderName,
 } from "./usage-format";
-import { type UsagePanelModel, type UsagePanelReport, usagePanelHourKeys, usagePanelReport } from "./usage-panel-model";
+import {
+  type UsageBucket,
+  type UsagePanelModel,
+  type UsagePanelReport,
+  usagePanelHourKeys,
+  usagePanelReport,
+} from "./usage-panel-model";
 
 const TREND_TITLES = {
   cost: {

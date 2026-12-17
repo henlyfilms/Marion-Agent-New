@@ -72,8 +72,3 @@ export function usageProviderName(provider: string): string {
   if (provider === OTHER_PROVIDERS_KEY) return currentText().t("usage.provider.hiddenOrOff");
   return isAgentProvider(provider) ? agentProviderName(provider) : provider;
 }
-export type UsageBucket = "day" | "week" | "month";
-export function usageBucket(days: number): UsageBucket {
-  if (days <= 45) return "day";
-  return days <= 120 ? "week" : "month";
-}
