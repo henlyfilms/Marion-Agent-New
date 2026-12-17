@@ -163,7 +163,10 @@ function teachRunInputExample(parameters: readonly TaskTeachParameter[]): string
   const example = Object.fromEntries(
     parameters
       .filter((parameter) => parameter.type !== "secret")
-      .map((parameter) => [parameter.name, parameter.example ?? `<${parameter.label}>`]),
+      .map((parameter) => [
+        parameter.name,
+        parameter.example ? teachPageLabel(parameter.example) : `${teachPageLabel(parameter.label)}`,
+      ]),
   );
   return JSON.stringify(example);
 }
@@ -193,7 +196,7 @@ export function compileTaskTeachSkill(input: { title: string; workflowId: string
     ...(inputs.length > 0 ? inputs : ["- None."]),
     "",
     "## How to run the macro",
-    `Call run_workflow with workflowId \`${input.workflowId}\` and input as one JSON object, for example \`${teachRunInputExample(macro.parameters)}\`.`,
+    `Call run_workflow with workflowId ${input.workflowId} and input as one JSON object, for example ${teachRunInputExample(macro.parameters)}.`,
     "The macro runs each step deterministically. When a step cannot find its target, you get a request to do only that one step with the browser or computer tools. Do only that step, then stop.",
     "Steps that send, pay, delete or submit, and presses on controls with no name, wait for the owner's approval. Never try to go around an approval.",
     "If the macro is not available, do the steps below yourself and ask the owner for each input.",
