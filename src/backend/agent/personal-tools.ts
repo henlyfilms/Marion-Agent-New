@@ -94,15 +94,13 @@ export const coderRequestSchema = z.strictObject({
     .boolean()
     .optional()
     .describe(
-      "True to work in a separate copy of the repository (a git worktree on a new branch from the current branch). The run then does not wait for other runs in the folder, and the folder itself does not change. A later worktree run continues the thread and branch of the last worktree run that ended there, so a follow-up fixes the same branch. While that thread still runs, or with new_session, the run gets its own new thread and branch. Leave unset to edit the folder directly.",
+      "True to work in a separate git worktree on a new branch from the current branch. The run does not wait for other runs, and the folder itself does not change. A later worktree run continues the thread and branch of the last one that ended. While that one runs, or with new_session, it gets a new thread and branch. Leave unset to edit the folder directly.",
     ),
   follow_run_id: z
     .string()
     .regex(/^[a-f0-9]{16}$/u)
     .optional()
-    .describe(
-      "With worktree: the runId of an earlier worktree run. The run continues the thread and branch of that run. Set it when several worktree runs worked in the folder.",
-    ),
+    .describe("runId of the worktree run to continue, if several ran in the folder."),
 });
 
 const continuationToolSchema = z.strictObject({
