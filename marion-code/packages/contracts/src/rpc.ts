@@ -2491,6 +2491,15 @@ const WsOrchestrationV2LaunchThreadRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.la
   error: Schema.Union([OrchestrationV2ThreadLaunchError, EnvironmentAuthorizationError]),
 });
 
+const WsOrchestrationV2SetThreadHostOptionsRpc = Rpc.make(
+  ORCHESTRATION_V2_WS_METHODS.setThreadHostOptions,
+  {
+    payload: OrchestrationV2RpcSchemas.setThreadHostOptions.input,
+    success: OrchestrationV2RpcSchemas.setThreadHostOptions.output,
+    error: Schema.Union([HostControlError, EnvironmentAuthorizationError]),
+  },
+);
+
 export const WsOrchestrationV2SubscribeShellRpc = Rpc.make(
   ORCHESTRATION_V2_WS_METHODS.subscribeShell,
   {
@@ -3013,6 +3022,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2GetOlderSettledThreadsRpc,
   WsOrchestrationV2GetThreadProjectionRpc,
   WsOrchestrationV2LaunchThreadRpc,
+  WsOrchestrationV2SetThreadHostOptionsRpc,
   WsOrchestrationV2SubscribeShellRpc,
   WsOrchestrationV2SubscribeThreadRpc,
   WsOrchestrationV2SubscribeCommandOutputRpc,

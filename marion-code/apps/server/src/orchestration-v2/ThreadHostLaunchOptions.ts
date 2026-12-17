@@ -198,6 +198,40 @@ const make = Effect.gen(function* () {
 
 export const layer = Layer.effect(ThreadHostLaunchOptionsStore, make);
 
+const withSortedFields = (_key: string, value: unknown): unknown =>
+  value === null || typeof value !== "object" || Array.isArray(value)
+    ? value
+    : Object.fromEntries(
+        Object.entries(value)
+          .filter(([name]) => name !== "valueRedacted")
+          .toSorted(([left], [right]) => left.localeCompare(right)),
+      );
+
+export const hostLaunchOptionsFingerprint = (options: HostOptions | undefined): string =>
+  JSON.stringify(
+    [
+      options?.mcpServers ?? {},
+      options?.additionalDirectories ?? [],
+      options?.compactionWindowTokens ?? null,
+    ],
+    withSortedFields,
+  );
+
+export const updateHostLaunchOptions = Effect.fn("ThreadHostLaunchOptions.update")(function* (
+  store: ThreadHostLaunchOptionsStore["Service"],
+  threadId: ThreadId,
+  options: OrchestrationV2ThreadHostLaunchOptions,
+) {
+  const previous = yield* store.get(threadId);
+  if (hostLaunchOptionsFingerprint(previous) === hostLaunchOptionsFingerprint(options)) return;
+  yield* store.set(threadId, {
+    ...options,
+    ...(previous?.sessionDirectory === undefined
+      ? {}
+      : { sessionDirectory: previous.sessionDirectory }),
+  });
+});
+
 export function hostMcpServers(options: HostOptions | undefined): ReadonlyArray<ResolvedMcpServer> {
   return Object.entries(options?.mcpServers ?? {})
     .filter(([, server]) => server.enabled)

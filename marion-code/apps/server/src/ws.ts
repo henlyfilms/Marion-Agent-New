@@ -160,6 +160,7 @@ import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
 import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
 import * as McpSignIn from "./mcpApps/McpSignIn.ts";
 import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
+import * as ThreadHostLaunchOptions from "./orchestration-v2/ThreadHostLaunchOptions.ts";
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
@@ -2076,6 +2077,9 @@ export const layerWsRpc = (
         ).pipe(Effect.ignore);
       };
       const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
+      const hostLaunchOptions = yield* Effect.serviceOption(
+        ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore,
+      );
       const commandOutputHub = yield* CommandOutputHub.CommandOutputHub;
       const threadViewers = yield* ThreadViewers.ThreadViewers;
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
@@ -3729,6 +3733,35 @@ export const layerWsRpc = (
           Effect.map(serverSettings.getSettings, (settings) =>
             ServerSettings.redactServerSettingsForClient(settings, settingsClient),
           ),
+        [ORCHESTRATION_V2_WS_METHODS.setThreadHostOptions]: (input) =>
+          Effect.gen(function* () {
+            yield* requireTrustedHost;
+            if (Option.isNone(hostLaunchOptions)) {
+              return yield* new HostControlError({
+                reason: "failed",
+                message: "This server cannot keep host launch options.",
+              });
+            }
+            const store = hostLaunchOptions.value;
+            return yield* Effect.gen(function* () {
+              const { thread } = yield* threadManagement.getThreadRecords(input.threadId, []);
+              const settings = yield* serverSettings.getSettings;
+              const driver =
+                settings.providerInstances[thread.providerInstanceId]?.driver ??
+                ProviderDriverKind.make(thread.providerInstanceId);
+              yield* ThreadHostLaunchOptions.updateHostLaunchOptions(
+                store,
+                input.threadId,
+                input.hostOptions,
+              );
+              return ThreadHostLaunchOptions.planHostLaunchOptions(driver, input.hostOptions);
+            }).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new HostControlError({ reason: "failed", message: cause.message, cause }),
+              ),
+            );
+          }),
         [WS_METHODS.serverSetHostDefaultRuntimeMode]: (input) =>
           Effect.gen(function* () {
             yield* requireTrustedHost;
