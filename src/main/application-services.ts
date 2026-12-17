@@ -1672,7 +1672,9 @@ export async function createApplicationServices({
       cause: new Error(sourceText("error.agent.coderMarionCodeUnavailable", { detail })),
     });
   const marionCodeClient = new MarionCodeClient({
-    connect: () => marionCodeForBuilders?.connection() ?? Effect.succeed(null),
+    connect: (mode) =>
+      (mode === "start" ? marionCodeForBuilders?.startedConnection() : marionCodeForBuilders?.connection()) ??
+      Effect.succeed(null),
   });
   const selfBuildSessions = new SelfBuildSessions({
     connection: () => marionCodeForBuilders?.connection() ?? Effect.succeed(null),
@@ -1716,6 +1718,7 @@ export async function createApplicationServices({
     commandAvailable: (command) => marionCodeForBuilders?.commandAvailable(command) ?? Effect.succeed(false),
     ollamaServer: () =>
       checkOllamaServer(ollamaServerAddress({ ...process.env, ...githubConnector.agentEnvironment() })),
+    localMemory: () => localMemory,
     providerInstance: (agentId, provider) => builderProviderInstances.instanceFor(agentId, provider),
     compactionWindowTokens: () => claudeCompactWindow.get().tokens,
     agentCompaction: (agentId) => service.listAgents().find((agent) => agent.id === agentId)?.compaction,
@@ -1728,6 +1731,7 @@ export async function createApplicationServices({
         ),
       ),
     report: (agentId, recovery) => service.reportBuilderThreadRun(agentId, recovery),
+    resume: (agentId, recovery) => service.resumeCoderRun(agentId, recovery),
     fullAccess: () => fullAccess.enabled(),
     builderSkillsDirectory: join(dirname(store.sharedRoot), BUILDER_SKILLS_FOLDER),
     finished: (run, report, startedAt) => {
@@ -1805,7 +1809,7 @@ export async function createApplicationServices({
     unloading: {
       inUse: () =>
         Effect.suspend(() =>
-          ollamaInUse() || service.runsLocalModel() || coderRelay.running().some((run) => run.provider === "ollama")
+          ollamaInUse() || service.runsLocalModel() || coderRelay.usesLocalModel()
             ? Effect.succeed(true)
             : otherOllamaClient(),
         ),

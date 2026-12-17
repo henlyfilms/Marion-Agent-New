@@ -33,7 +33,7 @@ export function ollamaApiRoot(baseUrl: string): string | null {
   return path.endsWith("/v1") ? `${url.origin}${path.slice(0, -"/v1".length)}` : null;
 }
 
-function isLoopback(root: string): boolean {
+export function isLoopback(root: string): boolean {
   const url = URL.parse(root);
   return url !== null && LOOPBACK_HOSTS.has(url.hostname);
 }
@@ -57,13 +57,17 @@ export function localModelTarget(
 
 const OLLAMA_CLOUD_MODEL = /[:-]cloud$/iu;
 
+export function ollamaCloudModel(model: string): boolean {
+  return OLLAMA_CLOUD_MODEL.test(model);
+}
+
 export function modelWorkload(
   modelId: string | null | undefined,
   providers: readonly CustomProviderConfig[],
 ): MemoryWorkload {
   const endpoint = customProviderOfModel(modelId, providers);
   if (!modelId || !endpoint || !isLoopback(endpoint.baseUrl)) return "cloud";
-  return customProviderHarnessOf(endpoint) === "ollama" && OLLAMA_CLOUD_MODEL.test(modelId) ? "cloud" : "local";
+  return customProviderHarnessOf(endpoint) === "ollama" && ollamaCloudModel(modelId) ? "cloud" : "local";
 }
 
 function ollamaModelName(name: string): string {

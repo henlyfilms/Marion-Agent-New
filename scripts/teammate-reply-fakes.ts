@@ -196,6 +196,11 @@ interface FakeRun {
 
 export class FakeBuilders {
   readonly runs = new Map<string, FakeRun>();
+  readonly unsettled: Set<string>;
+
+  constructor(unsettled: Iterable<string> = []) {
+    this.unsettled = new Set(unsettled);
+  }
 
   readonly host: PersonalToolsHost = {
     coder: {
@@ -208,6 +213,7 @@ export class FakeBuilders {
           folder: run.folder,
           provider: run.provider,
         })),
+      unsettled: (_agentId, runId) => this.unsettled.has(runId),
       stop: (agentId, runId) => {
         let stopped = 0;
         for (const [id, entry] of this.runs)
@@ -220,6 +226,7 @@ export class FakeBuilders {
       start: (run, finished, _progress, terminal) =>
         Effect.sync(() => {
           this.runs.set(run.runId, { run, finished, terminal });
+          this.unsettled.add(run.runId);
         }),
     },
     cloud: {
@@ -245,6 +252,7 @@ export class FakeBuilders {
     };
     const result = entry.finished(report, (_completion: CoderCompletion) => Effect.void);
     if (result) await Effect.runPromise(result);
+    this.unsettled.delete(runId);
     entry.terminal?.();
   }
 }

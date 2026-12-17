@@ -3,7 +3,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { ConversationWorkRun, QueueDelivery } from "@marion/contracts/ipc";
+import {
+  CONVERSATION_SNAPSHOT_MESSAGE_LIMIT,
+  type ConversationWorkRun,
+  type QueueDelivery,
+} from "@marion/contracts/ipc";
+import { Effect } from "effect";
 import { endWorkRun } from "../src/backend/agent/work-run-cards";
 import {
   browser,
@@ -31,6 +36,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
+const { StoredStateFailure } = await import("../src/backend/stored-state-effects");
 const { MarionDatabase } = await import("../src/backend/marion-database");
 
 type Service = InstanceType<typeof AgentService>;
@@ -56,7 +62,7 @@ function open(builders: FakeBuilders) {
     offProviders: OFF_PROVIDERS,
     personalTools: builders.host,
   });
-  return { database, agents };
+  return { database, mailbox, agents };
 }
 
 let builders = new FakeBuilders();
@@ -152,7 +158,7 @@ function builderRunsOf(agentId: string): string[] {
 async function restart(): Promise<void> {
   await runCauseEffect(agents.stop());
   opened.database.close();
-  builders = new FakeBuilders();
+  builders = new FakeBuilders(builders.unsettled);
   opened = open(builders);
   agents = opened.agents;
   await runCauseEffect(agents.initialize());
@@ -451,6 +457,122 @@ try {
     check(
       "A hold whose report turn a restart cut off ends in one failure note at boot",
       "HEAD answers with the start note. The round 1 hold code kept the hold open.",
+    );
+  }
+
+  if (selected("p")) {
+    const request = await ask(lead.id, team.id, "p", [
+      {
+        calls: [askCoder(folder, "Fix part P one."), askCoder(folder, "Fix part P two.")],
+        reply: "Started two Builders.",
+      },
+      { reply: "The first part failed at the build." },
+      { reply: "REPORT P TWO is done." },
+    ]);
+    const runIds = await waitFor(
+      "both P Builders to start",
+      () => builderRunsOf(team.id).length === 2 && builderRunsOf(team.id),
+    );
+    await settled(lead.id, team.id);
+    await builders.finish(runIds[0] ?? "", "failed", "The first P Builder failed. SCRIPT:team-p");
+    await settled(lead.id, team.id);
+    assert.equal(answersTo(lead.id, request.messageId, team.id).length, 0, "The answer waits for the running sibling.");
+    await builders.finish(runIds[1] ?? "", "completed", "Part P two done. SCRIPT:team-p");
+    const answer = await exactlyOneAnswer(lead.id, team.id, request.messageId, "the request with one failed sibling");
+    assert.match(answer.text, /REPORT P TWO is done/u);
+    assert.match(answer.text, /The first part failed at the build/u);
+    assert.match(answer.text, /1 of 2 Builders for this request did not finish/u);
+    check(
+      "One failed Builder does not end its running sibling, and one answer tells both outcomes",
+      "Old code sent the failure note at once and dropped the report of the sibling.",
+    );
+  }
+
+  if (selected("q")) {
+    const request = await ask(lead.id, team.id, "q", [
+      { calls: [askCoder(folder, "Fix bug Q.")], reply: "Started a Builder." },
+    ]);
+    const [runId] = await waitFor(
+      "the Q Builder to start",
+      () => builderRunsOf(team.id).length === 1 && builderRunsOf(team.id),
+    );
+    await settled(lead.id, team.id);
+    const conversation = await runCauseEffect(agents.readConversation(team.id));
+    const card = conversation.messages.find((message) => message.workRun?.id === runId);
+    const { threadId } = conversation;
+    assert.ok(card?.workRun && threadId, "The running Q card is saved.");
+    const stoppedCard = { ...card, workRun: endWorkRun(card.workRun, { status: "stopped", error: null }) };
+    const later = Array.from({ length: 130 }, (_, index) => ({
+      id: `later-${index}`,
+      author: "assistant" as const,
+      status: "completed" as const,
+      createdAt: new Date(Date.now() + index).toISOString(),
+      text: `Later message ${index}`,
+    }));
+    opened.database.persistConversationChanges({
+      agentId: team.id,
+      threadId,
+      activeTurnId: null,
+      changedMessages: [stoppedCard, ...later],
+      eventType: "test.later-messages",
+    });
+    builders.runs.clear();
+    builders.unsettled.clear();
+    await restart();
+    const { messages } = await runCauseEffect(agents.readConversation(team.id));
+    const newer = messages.length - 1 - messages.findIndex((message) => message.id === card.id);
+    assert.ok(newer > CONVERSATION_SNAPSHOT_MESSAGE_LIMIT, `Only ${newer} messages are newer than the card.`);
+    const note = await exactlyOneAnswer(lead.id, team.id, request.messageId, "the stopped Builder behind 130 messages");
+    assert.match(note.text, /was stopped before it finished/u);
+    check(
+      "After a restart, a stopped Builder whose card is older than the loaded messages still gives one answer",
+      "Old code ignored stopped cards and looked only at the loaded messages, so the request stayed open.",
+    );
+  }
+
+  for (const [key, failure] of [
+    ["r", "before"],
+    ["s", "after"],
+    ["t", "restart"],
+  ] as const) {
+    if (!selected(key)) continue;
+    const request = await ask(lead.id, team.id, key, [
+      { calls: [askCoder(folder, `Fix bug ${key}.`)], reply: "Started a Builder." },
+      { reply: `REPORT ${key.toUpperCase()}` },
+    ]);
+    const [runId] = await waitFor(
+      `the ${key} Builder to start`,
+      () => builderRunsOf(team.id).length === 1 && builderRunsOf(team.id),
+    );
+    await settled(lead.id, team.id);
+    const { mailbox } = opened;
+    const enqueue = mailbox.enqueue;
+    let failures = 0;
+    mailbox.enqueue = (input) => {
+      if (input.replyToMessageId !== request.messageId || (failure !== "restart" && failures > 0))
+        return enqueue(input);
+      failures += 1;
+      const refused = Effect.fail(new StoredStateFailure({ cause: new Error("The disk is full.") }));
+      return failure === "after" ? enqueue(input).pipe(Effect.andThen(refused)) : refused;
+    };
+    await builders.finish(runId ?? "", "completed", `Bug ${key} fixed. SCRIPT:team-${key}`);
+    await waitFor("the failed send", () => failures > 0);
+    if (failure === "restart") {
+      await settled(lead.id, team.id);
+      assert.equal(answersTo(lead.id, request.messageId, team.id).length, 0, "Nothing was sent before the restart.");
+      await restart();
+    }
+    const answer = await exactlyOneAnswer(lead.id, team.id, request.messageId, `the answer after a failed send ${key}`);
+    assert.match(answer.text, new RegExp(`REPORT ${key.toUpperCase()}`, "u"));
+    await new Promise((done) => setTimeout(done, 3_000));
+    assert.equal(answersTo(lead.id, request.messageId, team.id).length, 1, "A retry sent the answer again.");
+    check(
+      failure === "before"
+        ? "A held answer whose send failed is sent again and arrives once"
+        : failure === "after"
+          ? "A send that failed after the message was saved is not repeated"
+          : "A held answer whose send failed arrives once after a restart",
+      "Old code removed the hold before the send, so a failed send lost the answer.",
     );
   }
 

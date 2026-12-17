@@ -94,8 +94,13 @@ export const coderRequestSchema = z.strictObject({
     .boolean()
     .optional()
     .describe(
-      "True to work in a separate copy of the repository (a git worktree on a new branch from the current branch). The run then does not wait for other runs in the folder, and the folder itself does not change. A later worktree run continues the thread and branch of the last worktree run that ended there, so a follow-up fixes the same branch. While that thread still runs, or with new_session, the run gets its own new thread and branch. Leave unset to edit the folder directly.",
+      "True to work in a separate git worktree on a new branch from the current branch. The run does not wait for other runs, and the folder itself does not change. A later worktree run continues the thread and branch of the last one that ended. While that one runs, or with new_session, it gets a new thread and branch. Leave unset to edit the folder directly.",
     ),
+  follow_run_id: z
+    .string()
+    .regex(/^[a-f0-9]{16}$/u)
+    .optional()
+    .describe("runId of the worktree run to continue, if several ran in the folder."),
 });
 
 const continuationToolSchema = z.strictObject({
@@ -287,6 +292,7 @@ export interface CoderRunStart {
   mcpServers: Record<string, ClaudeMcpServer>;
   addDirs: readonly string[];
   worktree?: boolean | undefined;
+  followRunId?: string | undefined;
   recovery?: CoderRecovery | undefined;
   continuation?: { runId: string; evidence: CoderFileEvidence };
 }
@@ -322,6 +328,7 @@ export interface CoderHost {
   folderApproved(agentId: string, folder: string): boolean;
   approveFolder(agentId: string, folder: string): Effect.Effect<void>;
   running(): ReadonlyArray<{ runId: string; agentId: string; folder: string; provider?: CoderProvider }>;
+  unsettled?(agentId: string, runId: string): boolean;
   folderBusy?(folder: string): boolean;
   stop?(agentId: string, runId?: string): number;
   start(
@@ -657,7 +664,8 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
       if (!alwaysAsk) yield* host.coder.approveFolder(context.agent.id, folder);
     }
     const { label, sameFolder } = coderRunLabel(provider, folder, host.coder.running());
-    const worktree = !continuation && "worktree" in input && input.worktree === true;
+    const followRunId = "follow_run_id" in input ? input.follow_run_id : undefined;
+    const worktree = !continuation && (("worktree" in input && input.worktree === true) || followRunId !== undefined);
     const waitsForFolder = !worktree && (host.coder.folderBusy?.(folder) ?? false);
     const newSession = handedOff || input.new_session === true;
     const card = startWorkRun({
@@ -731,27 +739,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
                     : { provider: candidate, ...coderCandidateRoute(candidate, input, coderDefaults) },
                 )
               : undefined;
-          const completion = {
-            card: endWorkRun(
-              withRunActivity(
-                {
-                  ...withThread(card, report.usage?.marionCodeThreadId ?? latest?.marionCodeThreadId),
-                  ...withRunPlan(report.usage?.plan ?? latest?.plan, context.redact),
-                },
-                endActivity(report.usage, latest, report.status),
-                context.redact,
-              ),
-              {
-                status: report.status,
-                error: report.status === "failed" && report.error ? context.redact(report.error) : null,
-                model: shownCoderModel(decision.model, report.usage?.model ?? latest?.model ?? null),
-                context: report.usage?.context ?? latest?.context ?? null,
-                usage: report.usage?.usage ?? latest?.usage ?? null,
-              },
-            ),
-            text: context.redact(coderReportText(report, handoff, continuationRoutes !== undefined)),
-            ...(continuationRoutes ? { continuationRoutes } : {}),
-          };
+          const completion = coderCompletion(recovery, report, latest, continuationRoutes, context.redact);
           return checkpoint(completion).pipe(Effect.andThen(context.settleCoderRun({ ...recovery, completion })));
         };
         const existing = context.existingWorkRun?.(runId);
@@ -784,6 +772,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
                   prompt: input.prompt,
                   newSession,
                   worktree,
+                  ...(followRunId ? { followRunId } : {}),
                   label,
                   mcpServers,
                   addDirs: continuation
@@ -861,6 +850,74 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   if (parked) yield* discard();
   return marionToolFailure(lastRefusal ?? "No approved coder has verified capacity for this request.");
 });
+
+function coderCompletion(
+  { card, handoff }: CoderRecovery,
+  report: CoderRunReport,
+  latest: CoderRunUsage | null,
+  continuationRoutes: CoderContinuation["routes"] | undefined,
+  redact: (text: string) => string,
+): CoderCompletion {
+  return {
+    card: endWorkRun(
+      withRunActivity(
+        {
+          ...withThread(card, report.usage?.marionCodeThreadId ?? latest?.marionCodeThreadId),
+          ...withRunPlan(report.usage?.plan ?? latest?.plan, redact),
+        },
+        endActivity(report.usage, latest, report.status),
+        redact,
+      ),
+      {
+        status: report.status,
+        error: report.status === "failed" && report.error ? redact(report.error) : null,
+        model: shownCoderModel(report.model, report.usage?.model ?? latest?.model ?? null),
+        context: report.usage?.context ?? latest?.context ?? null,
+        usage: report.usage?.usage ?? latest?.usage ?? null,
+      },
+    ),
+    text: redact(coderReportText(report, handoff, continuationRoutes !== undefined)),
+    ...(continuationRoutes ? { continuationRoutes } : {}),
+  };
+}
+
+export interface ResumedCoderRun {
+  progress: (usage: CoderRunUsage) => void;
+  finished: CoderFinished;
+  changed: () => void;
+}
+
+export function resumedCoderRun(
+  recovery: CoderRecovery,
+  host: {
+    redact: (text: string) => string;
+    showWorkRun: (run: ConversationWorkRun) => void;
+    settleCoderRun: (recovery: CoderRecovery) => Effect.Effect<void, ToolOperationFailed>;
+    builderRunsChanged: () => void;
+  },
+): ResumedCoderRun {
+  const { card } = recovery;
+  let done = false;
+  let latest: CoderRunUsage | null = null;
+  return {
+    progress: (usage) => {
+      if (done) return;
+      latest = usage;
+      host.showWorkRun(withRunUsage(card, usage, card.model ?? "", host.redact));
+    },
+    finished: (report, checkpoint) => {
+      done = true;
+      const routes = reachedUsageLimit(report)
+        ? coderContinuationRoutesSchema.safeParse([
+            { provider: report.provider, model: report.model, effort: card.effort },
+          ])
+        : null;
+      const completion = coderCompletion(recovery, report, latest, routes?.data, host.redact);
+      return checkpoint(completion).pipe(Effect.andThen(host.settleCoderRun({ ...recovery, completion })));
+    },
+    changed: host.builderRunsChanged,
+  };
+}
 
 function withRunUsage(
   card: ConversationWorkRun,

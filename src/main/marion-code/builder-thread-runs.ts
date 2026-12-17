@@ -11,6 +11,7 @@ import {
   WORK_RUN_ACTIVITY_LIMIT,
   workRunText,
 } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect } from "effect";
 import { tokenIntensity } from "../../backend/agent/coder-usage-meter";
@@ -44,11 +45,57 @@ const PROGRESS_INTERVAL_MS = 1_500;
 const INTERRUPT_GRACE_MS = 15_000;
 const STOP_GRACE_MS = 10_000;
 const RUN_START_LIMIT_MS = 120_000;
+const CONNECTION_LOST_LIMIT_MS = 5 * 60_000;
+const CONTINUATION_LIMIT_MS = 60_000;
+const CONTINUATION_RETRY_LIMIT_MS = 200_000;
+const MESSAGE_RESEND_LIMIT = 3;
+const IDLE_CHECK_LIMIT_MS = 30_000;
+const SLEEP_GAP_MS = 5_000;
+const SERVER_RECOVERY_ITEM = ":server-recovery";
 const NOT_STARTED_RUN_STATUSES: ReadonlySet<string> = new Set(["preparing", "queued"]);
 
 export function builderStallTimeoutMs(environment: Readonly<Record<string, string | undefined>> = process.env): number {
   const minutes = Number(environment[BUILDER_STALL_MINUTES_ENV]);
   return Number.isFinite(minutes) && minutes > 0 ? Math.round(minutes * 60_000) : BUILDER_STALL_TIMEOUT_MS;
+}
+
+export interface BuilderClock {
+  now(): number;
+  every(ms: number, run: () => void): () => void;
+  after(ms: number, run: () => void): () => void;
+}
+
+const SYSTEM_CLOCK: BuilderClock = {
+  now: Date.now,
+  every: (ms, run) => {
+    const timer = setInterval(run, ms);
+    return () => clearInterval(timer);
+  },
+  after: (ms, run) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
+};
+
+class AwakeTime {
+  readonly #clock: BuilderClock;
+  readonly #tickMs: number;
+  #last: number;
+  #awakeMs = 0;
+
+  constructor(clock: BuilderClock, tickMs: number) {
+    this.#clock = clock;
+    this.#tickMs = tickMs;
+    this.#last = clock.now();
+  }
+
+  read(): number {
+    const now = this.#clock.now();
+    const passed = Math.max(0, now - this.#last);
+    this.#last = now;
+    this.#awakeMs += passed > this.#tickMs * 2 + SLEEP_GAP_MS ? this.#tickMs : passed;
+    return this.#awakeMs;
+  }
 }
 
 function isHostBuilderMessage(messageId: string): boolean {
@@ -163,6 +210,8 @@ class BuilderRunTracker {
   readonly #items = new Map<string, MarionCodeTurnItem>();
   readonly #turnTokens = new Map<string, ConversationWorkRunTokens>();
   readonly #turnCosts = new Map<string, number>();
+  readonly #followed = new Set<string>();
+  readonly #withTurn = new Set<string>();
   #context: { used: number; window: number } | null = null;
   #model: string | null = null;
   #run: MarionCodeRun | null = null;
@@ -186,10 +235,10 @@ class BuilderRunTracker {
       for (const turnItem of item.snapshot.turnItems) this.#items.set(turnItem.id, turnItem);
       for (const providerThread of item.snapshot.providerThreads) this.#seeContext(providerThread.contextUsage);
       const runOfAttempt = new Map(item.snapshot.attempts.map((attempt) => [attempt.id, attempt.runId]));
-      const runId = this.#run?.id;
-      if (runId === undefined) return;
-      for (const turn of item.snapshot.providerTurns)
-        if (turn.runAttemptId != null && runOfAttempt.get(turn.runAttemptId) === runId) this.#seeTurn(turn);
+      for (const turn of item.snapshot.providerTurns) {
+        const runId = turn.runAttemptId == null ? undefined : runOfAttempt.get(turn.runAttemptId);
+        if (runId !== undefined && this.#followed.has(runId)) this.#seeTurn(runId, turn);
+      }
       return;
     }
     const event = item.event;
@@ -207,8 +256,8 @@ class BuilderRunTracker {
         this.#seeContext(event.providerThread.contextUsage);
         return;
       case "provider-turn": {
-        const mine = event.runId === null ? this.#active() : event.runId === this.#run?.id;
-        if (mine) this.#seeTurn(event.turn);
+        const runId = event.runId ?? (this.#active() ? this.#run?.id : undefined);
+        if (runId !== undefined && this.#followed.has(runId)) this.#seeTurn(runId, event.turn);
         return;
       }
       default:
@@ -218,7 +267,10 @@ class BuilderRunTracker {
 
   view(): BuilderRunView {
     const run = this.#run;
-    const items = run ? [...this.#items.values()].filter((item) => item.runId === run.id) : [];
+    const items = run ? this.#itemsOf(run.id) : [];
+    const followedItems = [...this.#items.values()].filter(
+      (item) => item.runId !== null && this.#followed.has(item.runId),
+    );
     const waitingItem = items.findLast(waitsForOwner);
     const failed = items.findLast((item) => item.type === "error" && item.failure !== undefined);
     return {
@@ -229,8 +281,37 @@ class BuilderRunTracker {
       waiting: waitingItem
         ? { requestId: waitingItem.requestId ?? waitingItem.id, detail: ownerRequestText(waitingItem) }
         : null,
-      usage: this.#usage(items),
+      usage: this.#usage(followedItems),
     };
+  }
+
+  cutByServer(): boolean {
+    const run = this.#run;
+    return run?.status === "cancelled" && this.#itemsOf(run.id).some((item) => item.id.endsWith(SERVER_RECOVERY_ITEM));
+  }
+
+  continuationCanRetry(): boolean {
+    const run = this.#run;
+    return run?.status === "failed" && run.restartContinuationOfRunId !== undefined && !this.#withTurn.has(run.id);
+  }
+
+  neverStarted(): boolean {
+    return this.#run?.startedAt === null;
+  }
+
+  forgetRun(): void {
+    this.#run = null;
+  }
+
+  continuesHostRun(run: MarionCodeRun): boolean {
+    let current = run;
+    for (let hops = 0; hops < this.#runs.size; hops += 1) {
+      if (current.restartContinuationOfRunId === undefined) return isHostBuilderMessage(current.userMessageId);
+      const source = this.#runs.get(current.restartContinuationOfRunId);
+      if (!source) return false;
+      current = source;
+    }
+    return false;
   }
 
   toolOpen(): boolean {
@@ -243,10 +324,7 @@ class BuilderRunTracker {
   }
 
   textOf(runId: string): string {
-    return this.#finalText(
-      runId,
-      [...this.#items.values()].filter((item) => item.runId === runId),
-    );
+    return this.#finalText(runId, this.#itemsOf(runId));
   }
 
   waitsBehindAnotherRun(): boolean {
@@ -258,6 +336,10 @@ class BuilderRunTracker {
     return false;
   }
 
+  #itemsOf(runId: string): MarionCodeTurnItem[] {
+    return [...this.#items.values()].filter((item) => item.runId === runId);
+  }
+
   #active(): boolean {
     return this.#run !== null && !isTerminalRunStatus(this.#run.status);
   }
@@ -265,9 +347,19 @@ class BuilderRunTracker {
   #seeRun(run: MarionCodeRun): void {
     this.#runs.set(run.id, run);
     if (this.#run?.id === run.id || (this.#run === null && this.#owns(run))) this.#run = run;
+    if (this.#run === null) return;
+    this.#followed.add(this.#run.id);
+    for (;;) {
+      const currentId: string = this.#run.id;
+      const next = this.runs().find((candidate) => candidate.restartContinuationOfRunId === currentId);
+      if (!next || this.#followed.has(next.id)) return;
+      this.#run = next;
+      this.#followed.add(next.id);
+    }
   }
 
-  #seeTurn(turn: MarionCodeProviderTurn): void {
+  #seeTurn(runId: string, turn: MarionCodeProviderTurn): void {
+    this.#withTurn.add(runId);
     if (turn.model) this.#model = turn.model;
     this.#seeContext(turn.tokenUsage);
     const usage = turn.turnTokenUsage;
@@ -335,7 +427,13 @@ class BuilderRunTracker {
   }
 }
 
-export interface BuilderThreadStart {
+interface BuilderRunObserver {
+  signal: AbortSignal;
+  stallTimeoutMs: number;
+  progress: (usage: CoderRunUsage) => void;
+}
+
+export interface BuilderThreadStart extends BuilderRunObserver {
   runId: string;
   folder: string;
   title: string;
@@ -346,10 +444,12 @@ export interface BuilderThreadStart {
   runtimeMode: MarionCodeRuntimeMode;
   worktree: { baseRef: string; branch: string } | null;
   hostOptions?: MarionCodeHostOptions | undefined;
-  signal: AbortSignal;
-  stallTimeoutMs: number;
   threadReady: (thread: { threadId: string; resumed: boolean }) => void;
-  progress: (usage: CoderRunUsage) => void;
+}
+
+export interface BuilderThreadFollow extends BuilderRunObserver {
+  runId: string;
+  threadId: string;
 }
 
 export interface BuilderThreadOutcome {
@@ -361,6 +461,7 @@ export interface BuilderThreadOutcome {
   usage: CoderRunUsage | null;
   silentMs?: number | undefined;
   usageLimited?: boolean | undefined;
+  cutByRestart?: boolean | undefined;
 }
 
 export interface ForeignBuilderRun {
@@ -374,7 +475,9 @@ export interface ForeignBuilderRun {
 
 export interface BuilderThreadRunner {
   run(start: BuilderThreadStart): Effect.Effect<BuilderThreadOutcome, MarionCodeRequestFailed>;
+  follow(start: BuilderThreadFollow): Effect.Effect<BuilderThreadOutcome | null, MarionCodeRequestFailed>;
   watch(threadId: string, afterOrdinal: number, ended: (run: ForeignBuilderRun) => void): { close(): void };
+  idle(threadId: string): Effect.Effect<boolean>;
 }
 
 const FOREIGN_RUN_STATUS: Readonly<Record<string, ForeignBuilderRun["status"]>> = {
@@ -383,24 +486,51 @@ const FOREIGN_RUN_STATUS: Readonly<Record<string, ForeignBuilderRun["status"]>> 
   interrupted: "stopped",
 };
 
+interface TrackedRun extends BuilderRunObserver {
+  threadId: string;
+  resumed: boolean;
+  owns: (run: MarionCodeRun) => boolean;
+  sendWhenMissing: boolean;
+  send: (() => Promise<void>) | null;
+}
+
+function runFailure(error: unknown): MarionCodeRequestFailed {
+  return error instanceof MarionCodeRequestFailed
+    ? error
+    : new MarionCodeRequestFailed({
+        operation: "run the Builder",
+        detail: error instanceof Error ? error.message : String(error),
+        retryable: false,
+      });
+}
+
 export class BuilderThreadRuns implements BuilderThreadRunner {
   readonly #threads: MarionCodeThreads;
+  readonly #clock: BuilderClock;
 
-  constructor(threads: MarionCodeThreads) {
+  constructor(threads: MarionCodeThreads, clock: BuilderClock = SYSTEM_CLOCK) {
     this.#threads = threads;
+    this.#clock = clock;
   }
 
   run(start: BuilderThreadStart): Effect.Effect<BuilderThreadOutcome, MarionCodeRequestFailed> {
+    return Effect.tryPromise({ try: () => this.#run(start), catch: runFailure });
+  }
+
+  follow(start: BuilderThreadFollow): Effect.Effect<BuilderThreadOutcome | null, MarionCodeRequestFailed> {
     return Effect.tryPromise({
-      try: () => this.#run(start),
-      catch: (error) =>
-        error instanceof MarionCodeRequestFailed
-          ? error
-          : new MarionCodeRequestFailed({
-              operation: "run the Builder",
-              detail: error instanceof Error ? error.message : String(error),
-              retryable: false,
-            }),
+      try: async () => {
+        if (!(await Effect.runPromise(this.#threads.threadExists(start.threadId)))) return null;
+        const prefix = `${BUILDER_MESSAGE_PREFIX}${start.runId}:`;
+        return this.#track({
+          ...start,
+          resumed: true,
+          owns: (run) => run.userMessageId.startsWith(prefix),
+          sendWhenMissing: false,
+          send: null,
+        });
+      },
+      catch: runFailure,
     });
   }
 
@@ -410,10 +540,7 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
     const sweep = () => {
       const finished = tracker
         .runs()
-        .filter(
-          (run) =>
-            run.ordinal > reported && isTerminalRunStatus(run.status) && !isHostBuilderMessage(run.userMessageId),
-        )
+        .filter((run) => run.ordinal > reported && isTerminalRunStatus(run.status) && !tracker.continuesHostRun(run))
         .sort((left, right) => left.ordinal - right.ordinal);
       for (const run of finished) {
         reported = run.ordinal;
@@ -429,18 +556,50 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
         });
       }
     };
-    return this.#threads.subscribeThread(threadId, {
-      item: (item) => {
-        tracker.apply(item);
-        if (item.kind === "snapshot" || item.event.type === "run") sweep();
+    return this.#threads.subscribeThread(
+      threadId,
+      {
+        item: (item) => {
+          tracker.apply(item);
+          if (item.kind === "snapshot" || item.event.type === "run") sweep();
+        },
+        ended: (detail) => logger.warn("Stopped watching a Builder thread.", { threadId, detail }),
       },
-      ended: (detail) => logger.warn("Stopped watching a Builder thread.", { threadId, detail }),
+      "running",
+    );
+  }
+
+  idle(threadId: string): Effect.Effect<boolean> {
+    return Effect.callback<boolean>((resume) => {
+      let answered = false;
+      const answer = (idle: boolean) => {
+        if (answered) return;
+        answered = true;
+        cancel();
+        subscription?.close();
+        resume(Effect.succeed(idle));
+      };
+      const cancel = this.#clock.after(IDLE_CHECK_LIMIT_MS, () => answer(false));
+      let subscription: MarionCodeThreadSubscription | null = null;
+      subscription = this.#threads.subscribeThread(
+        threadId,
+        {
+          item: (item) => {
+            if (item.kind === "snapshot") answer(item.snapshot.runs.every((run) => isTerminalRunStatus(run.status)));
+          },
+          ended: () => answer(false),
+        },
+        "running",
+      );
+      if (answered) subscription.close();
+      return Effect.sync(() => answer(false));
     });
   }
 
   async #run(start: BuilderThreadStart): Promise<BuilderThreadOutcome> {
     const threads = this.#threads;
-    const messageId = `${BUILDER_MESSAGE_PREFIX}${start.runId}:${randomUUID()}`;
+    const newMessageId = () => `${BUILDER_MESSAGE_PREFIX}${start.runId}:${randomUUID()}`;
+    let messageId = newMessageId();
     const stoppedEarly = (threadId: string | null, resumed: boolean): BuilderThreadOutcome => ({
       threadId,
       resumed,
@@ -473,46 +632,87 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
         );
     const threadId = launched?.threadId ?? resumeId;
     if (!threadId) throw new Error("Marion Code gave no thread.");
-    for (const { option, reason } of launched?.notApplied ?? [])
-      logger.warn("The provider cannot use an option of this Builder run.", { threadId, option, reason });
     if (resumed) await Effect.runPromise(threads.setRuntimeMode(threadId, start.runtimeMode));
+    const notApplied =
+      launched?.notApplied ?? (await Effect.runPromise(threads.setHostOptions(threadId, start.hostOptions ?? {})));
+    for (const { option, reason } of notApplied)
+      logger.warn("The provider cannot use an option of this Builder run.", { threadId, option, reason });
     start.threadReady({ threadId, resumed });
-    const tracker = new BuilderRunTracker((run) => run.userMessageId === messageId);
-    return new Promise<BuilderThreadOutcome>((resolve, reject) => {
+    let sent = !resumed;
+    const outcome = await this.#track({
+      signal: start.signal,
+      stallTimeoutMs: start.stallTimeoutMs,
+      progress: start.progress,
+      threadId,
+      resumed,
+      owns: (run) => run.userMessageId === messageId,
+      sendWhenMissing: resumed,
+      send: () => {
+        if (sent) messageId = newMessageId();
+        const text = resumed ? start.prompt : start.newThreadPrompt;
+        sent = true;
+        return Effect.runPromise(
+          threads.dispatchMessage({
+            threadId,
+            messageId,
+            text,
+            dispatchMode: { type: "queue_after_active" },
+            modelSelection: start.modelSelection,
+          }),
+        );
+      },
+    });
+    if (outcome === null) throw new Error("The thread did not start the run.");
+    return outcome;
+  }
+
+  #track(tracked: TrackedRun): Promise<BuilderThreadOutcome | null> {
+    const threads = this.#threads;
+    const clock = this.#clock;
+    const { threadId } = tracked;
+    const tracker = new BuilderRunTracker(tracked.owns);
+    return new Promise((resolve, reject) => {
+      const tickMs = Math.max(250, Math.min(15_000, Math.floor(tracked.stallTimeoutMs / 4)));
+      const awake = new AwakeTime(clock, tickMs);
       let settled = false;
-      let dispatched = !resumed;
+      let dispatched = !tracked.sendWhenMissing;
       let ending: "stopped" | "stalled" | null = null;
       let silentMs: number | undefined;
-      let interruptSent = false;
-      let lastEventAt = Date.now();
+      let lastEventAt = 0;
+      let lostAt: number | null = 0;
+      let reconnected = tracked.send === null;
+      let cut: { runId: string; at: number; limitMs: number; error: string; byRestart: boolean } | null = null;
+      let resends = 0;
+      let startingRunId: string | null = null;
       let waitingId: string | null = null;
-      let progressTimer: ReturnType<typeof setTimeout> | undefined;
-      let progressAt = 0;
-      let graceTimer: ReturnType<typeof setTimeout> | undefined;
+      let progressAt = Number.NEGATIVE_INFINITY;
+      let cancelProgress: (() => void) | null = null;
+      let cancelGrace: (() => void) | null = null;
       let subscription: MarionCodeThreadSubscription | null = null;
-      const startedAt = Date.now();
+      const interrupted = new Set<string>();
 
       const cleanup = () => {
         settled = true;
-        clearInterval(watchdog);
-        if (progressTimer !== undefined) clearTimeout(progressTimer);
-        if (graceTimer !== undefined) clearTimeout(graceTimer);
-        start.signal.removeEventListener("abort", onAbort);
+        stopWatchdog();
+        cancelProgress?.();
+        cancelGrace?.();
+        tracked.signal.removeEventListener("abort", onAbort);
         subscription?.close();
       };
-      const finish = (status: BuilderThreadOutcome["status"], error: string | null) => {
+      const finish = (status: BuilderThreadOutcome["status"], error: string | null, cutByRestart = false) => {
         if (settled) return;
         cleanup();
         const view = tracker.view();
         resolve({
           threadId,
-          resumed,
+          resumed: tracked.resumed,
           status,
           text: view.text,
           error,
           usage: view.usage,
           silentMs,
           usageLimited: view.usageLimited,
+          ...(cutByRestart ? { cutByRestart } : {}),
         });
       };
       const fail = (error: unknown) => {
@@ -521,46 +721,52 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
         reject(error);
       };
       const emit = () => {
-        progressTimer = undefined;
+        cancelProgress = null;
         if (settled) return;
-        progressAt = Date.now();
+        progressAt = clock.now();
         const view = tracker.view();
-        start.progress({ ...view.usage, waitingForOwner: view.waiting?.detail ?? null });
+        tracked.progress({ ...view.usage, waitingForOwner: view.waiting?.detail ?? null });
       };
       const schedule = (now: boolean) => {
         if (settled) return;
-        const wait = now ? 0 : Math.max(0, PROGRESS_INTERVAL_MS - (Date.now() - progressAt));
+        const wait = now ? 0 : Math.max(0, PROGRESS_INTERVAL_MS - (clock.now() - progressAt));
         if (wait === 0) {
-          if (progressTimer !== undefined) clearTimeout(progressTimer);
+          cancelProgress?.();
           emit();
           return;
         }
-        if (progressTimer === undefined) progressTimer = setTimeout(emit, wait);
+        cancelProgress ??= clock.after(wait, emit);
       };
       const interrupt = () => {
         const run = tracker.run;
-        if (settled || interruptSent || ending === null || !run || isTerminalRunStatus(run.status)) return;
-        interruptSent = true;
-        if (run.status === "queued") {
-          Effect.runPromise(threads.cancelQueuedRun(threadId, run.id)).catch((error: unknown) =>
-            logger.warn("Could not cancel a queued Builder run in Marion Code.", {
-              threadId,
-              error: toLogValue(error),
-            }),
+        if (settled || ending === null || !run || interrupted.has(run.id)) return;
+        const cutRun = tracker.cutByServer();
+        if (isTerminalRunStatus(run.status) && !cutRun) return;
+        const kind = ending;
+        interrupted.add(run.id);
+        const stopping =
+          run.status === "queued"
+            ? threads.cancelQueuedRun(threadId, run.id)
+            : threads.interruptRun(
+                threadId,
+                run.id,
+                kind === "stalled"
+                  ? "Marion Agent saw no progress for too long."
+                  : "The owner stopped the Builder run.",
+              );
+        Effect.runPromise(stopping)
+          .then(() => {
+            if (cutRun) finish(kind, null);
+          })
+          .catch((error: unknown) =>
+            logger.warn("Could not interrupt a Builder run in Marion Code.", { threadId, error: toLogValue(error) }),
           );
-          return;
-        }
-        const reason =
-          ending === "stalled" ? "Marion Agent saw no progress for too long." : "The owner stopped the Builder run.";
-        Effect.runPromise(threads.interruptRun(threadId, run.id, reason)).catch((error: unknown) =>
-          logger.warn("Could not interrupt a Builder run in Marion Code.", { threadId, error: toLogValue(error) }),
-        );
       };
       const end = (kind: "stopped" | "stalled") => {
         if (settled || ending !== null) return;
         ending = kind;
         interrupt();
-        graceTimer = setTimeout(() => {
+        cancelGrace = clock.after(INTERRUPT_GRACE_MS, () => {
           if (settled) return;
           if (tracker.waitsBehindAnotherRun()) {
             finish(kind, null);
@@ -569,22 +775,28 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
           Effect.runPromise(threads.stopThread(threadId, "The Builder run did not stop.")).catch((error: unknown) =>
             logger.warn("Could not stop a Builder thread in Marion Code.", { threadId, error: toLogValue(error) }),
           );
-          graceTimer = setTimeout(() => finish(kind, null), STOP_GRACE_MS);
-        }, INTERRUPT_GRACE_MS);
+          cancelGrace = clock.after(STOP_GRACE_MS, () => finish(kind, null));
+        });
       };
       const onAbort = () => end("stopped");
-      const dispatch = () => {
-        if (dispatched) return;
+      const send = () => {
         dispatched = true;
-        Effect.runPromise(
-          threads.dispatchMessage({
-            threadId,
-            messageId,
-            text: start.prompt,
-            dispatchMode: { type: "queue_after_active" },
-            modelSelection: start.modelSelection,
-          }),
-        ).catch(fail);
+        lastEventAt = awake.read();
+        tracked.send?.().catch(fail);
+      };
+      const startHeldRun = () => {
+        const run = tracker.run;
+        if (!reconnected || ending !== null || run?.status !== "queued" || run.queueHeld !== true) return;
+        if (startingRunId === run.id || tracker.waitsBehindAnotherRun()) return;
+        startingRunId = run.id;
+        Effect.runPromise(threads.startQueuedRun(threadId, run.id)).catch((error: unknown) => {
+          startingRunId = null;
+          logger.warn("Could not start a held Builder run in Marion Code.", { threadId, error: toLogValue(error) });
+        });
+      };
+      const waitForContinuation = (run: MarionCodeRun, limitMs: number, error: string, byRestart: boolean) => {
+        if (cut?.runId !== run.id) cut = { runId: run.id, at: awake.read(), limitMs, error, byRestart };
+        schedule(false);
       };
       const review = () => {
         const view = tracker.view();
@@ -593,62 +805,105 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
         const waitingChanged = waiting !== waitingId;
         waitingId = waiting;
         if (run && ending !== null) interrupt();
-        if (run && isTerminalRunStatus(run.status)) {
-          if (run.status === "completed") finish("completed", null);
-          else if (run.status === "failed") finish("failed", view.error ?? "The provider run failed.");
-          else finish(ending ?? "stopped", null);
+        if (!run || !isTerminalRunStatus(run.status)) {
+          cut = null;
+          startHeldRun();
+          schedule(waitingChanged);
           return;
         }
-        schedule(waitingChanged);
+        if (tracker.cutByServer()) {
+          if (ending === null && tracker.neverStarted() && tracked.send && resends < MESSAGE_RESEND_LIMIT) {
+            resends += 1;
+            tracker.forgetRun();
+            send();
+            return;
+          }
+          waitForContinuation(run, CONTINUATION_LIMIT_MS, sourceText("error.agent.coderServerRestarted"), true);
+          return;
+        }
+        if (run.status === "completed") {
+          finish("completed", null);
+          return;
+        }
+        if (run.status !== "failed") {
+          finish(ending ?? "stopped", null);
+          return;
+        }
+        const error = view.error ?? "The provider run failed.";
+        if (ending === null && !view.usageLimited && tracker.continuationCanRetry()) {
+          waitForContinuation(run, CONTINUATION_RETRY_LIMIT_MS, error, false);
+          return;
+        }
+        finish("failed", error);
       };
-      const watchdog = setInterval(
-        () => {
-          if (settled || ending !== null) return;
-          const now = Date.now();
-          if (tracker.waitsBehindAnotherRun()) {
-            lastEventAt = now;
-            return;
-          }
-          if (
-            !tracker.run &&
-            dispatched &&
-            now - startedAt > RUN_START_LIMIT_MS &&
-            now - lastEventAt > RUN_START_LIMIT_MS
-          ) {
-            fail(
-              new MarionCodeRequestFailed({
-                operation: "run the Builder",
-                detail: "The thread did not start the run.",
-                retryable: false,
-              }),
-            );
-            return;
-          }
-          if (waitingId !== null) {
-            lastEventAt = now;
-            return;
-          }
-          const limit = tracker.toolOpen() ? start.stallTimeoutMs * OPEN_TOOL_STALL_FACTOR : start.stallTimeoutMs;
-          if (now - lastEventAt < limit) return;
-          silentMs ??= now - lastEventAt;
-          end("stalled");
-        },
-        Math.max(250, Math.min(15_000, Math.floor(start.stallTimeoutMs / 4))),
-      );
-      start.signal.addEventListener("abort", onAbort, { once: true });
+      const stopWatchdog = clock.every(tickMs, () => {
+        if (settled || ending !== null) return;
+        const now = awake.read();
+        if (lostAt !== null) {
+          lastEventAt = now;
+          if (now - lostAt < CONNECTION_LOST_LIMIT_MS) return;
+          finish(
+            "failed",
+            sourceText("error.agent.coderConnectionLost", { minutes: Math.round(CONNECTION_LOST_LIMIT_MS / 60_000) }),
+          );
+          return;
+        }
+        if (cut !== null) {
+          lastEventAt = now;
+          if (now - cut.at >= cut.limitMs) finish("failed", cut.error, cut.byRestart);
+          return;
+        }
+        startHeldRun();
+        if (tracker.waitsBehindAnotherRun() || waitingId !== null) {
+          lastEventAt = now;
+          return;
+        }
+        if (!tracker.run && dispatched && now - lastEventAt > RUN_START_LIMIT_MS) {
+          fail(
+            new MarionCodeRequestFailed({
+              operation: "run the Builder",
+              detail: "The thread did not start the run.",
+              retryable: false,
+            }),
+          );
+          return;
+        }
+        const limit = tracker.toolOpen() ? tracked.stallTimeoutMs * OPEN_TOOL_STALL_FACTOR : tracked.stallTimeoutMs;
+        if (now - lastEventAt < limit) return;
+        silentMs ??= now - lastEventAt;
+        end("stalled");
+      });
+      tracked.signal.addEventListener("abort", onAbort, { once: true });
       subscription = threads.subscribeThread(threadId, {
+        connection: (state) => {
+          const now = awake.read();
+          if (state === "lost") {
+            lostAt ??= now;
+            reconnected = true;
+            return;
+          }
+          lostAt = null;
+          lastEventAt = now;
+        },
         item: (item) => {
           if (settled) return;
-          if (item.kind === "event") lastEventAt = Date.now();
+          if (item.kind === "event") lastEventAt = awake.read();
           tracker.apply(item);
-          if (item.kind === "snapshot") dispatch();
+          if (item.kind === "snapshot" && !dispatched) send();
+          if (item.kind === "snapshot" && tracked.send === null && tracker.run === null) {
+            cleanup();
+            resolve(null);
+            return;
+          }
           review();
         },
-        ended: (detail) =>
-          fail(new MarionCodeRequestFailed({ operation: "follow the thread", detail, retryable: false })),
+        ended: (detail) => {
+          if (ending !== null) finish(ending, null);
+          else finish("failed", sourceText("error.agent.coderThreadLost", { detail }));
+        },
       });
       if (settled) subscription.close();
-      if (start.signal.aborted) onAbort();
+      if (tracked.signal.aborted) onAbort();
     });
   }
 }

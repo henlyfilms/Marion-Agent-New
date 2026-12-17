@@ -187,7 +187,8 @@ process.stdin.on("data", (chunk) => {
     if (!line) continue;
     const message = JSON.parse(line);
     if (message.type === "control_request") {
-      log({ control: message.request?.subtype });
+      const servers = message.request?.servers;
+      log({ control: message.request?.subtype, ...(servers ? { mcpServers: Object.keys(servers) } : {}) });
       const response = message.request?.subtype === "mcp_set_servers" ? { added: [], removed: [], errors: {} } : {};
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response } });
     } else if (message.type === "user") turn(message);

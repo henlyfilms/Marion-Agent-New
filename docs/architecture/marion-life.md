@@ -67,7 +67,21 @@ usage limit makes the call fail. The first run in a folder needs an approval car
 has full access; a prompt that the always-ask rules match always needs one. Approved folders are in
 `marion-coder-folders-v1.json`. A run with no progress for 20 minutes
 (3 hours while a command or tool still runs) stops (`MARION_BUILDER_STALL_MINUTES` changes this time). Its answer comes back to the agent's chat
-as a coder report through the mailbox.
+as a coder report through the mailbox. Time asleep and time that waits for the owner do not count.
+
+Marion Code starts again after a crash, with waits of 1 to 16 seconds and at most five tries
+(`marion-code-service.ts`). Its server continues the cut run as a new run in the same thread, and
+`BuilderThreadRuns` follows it. After Marion Agent itself starts again, `CoderRelay.recoverInterrupted`
+follows the run in its saved thread; a run that cannot continue gives a report that says so.
+
+`marion-coder-threads-v1.json` has one entry for each folder thread and one for each worktree run
+(`builder-thread-index.ts`). `follow_run_id` names the worktree run to continue. After a worktree run
+and at the start, `builder-worktree-cleanup.ts` removes a `marion/builder-<runId>` worktree and branch
+only when the index recorded it, its commits are in the base branch or the open branch, and nothing in it is
+uncommitted.
+
+A teammate's answer waits in `builder-reply-holds.json` until every Builder of the request ends. The hold
+stays in the file until the answer is sent.
 
 `start_cloud_session` checks that `claude --help` lists `--cloud`, checks the clone's origin when a
 repository is named, asks the owner, and runs `claude --cloud <goal>` in the folder until it prints a

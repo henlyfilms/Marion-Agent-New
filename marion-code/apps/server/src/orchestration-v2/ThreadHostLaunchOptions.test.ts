@@ -61,6 +61,38 @@ it.layer(layer)("ThreadHostLaunchOptionsStore", (it) => {
     }),
   );
 
+  it.effect("replaces the options of a saved thread and keeps its session folder", () =>
+    Effect.gen(function* () {
+      const store = yield* ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore;
+      const threadId = ThreadId.make("thread:host-options-updated");
+      secrets.clear();
+      writes = 0;
+      failWriteNumber = 0;
+      yield* ThreadHostLaunchOptions.updateHostLaunchOptions(store, threadId, {
+        compactionWindowTokens: 100_000,
+      });
+      yield* store.set(threadId, { compactionWindowTokens: 100_000, sessionDirectory: "/tmp/s" });
+      yield* ThreadHostLaunchOptions.updateHostLaunchOptions(store, threadId, {
+        mcpServers: { first: server("one") },
+        additionalDirectories: ["/tmp/a"],
+      });
+      assert.equal(writes, 1);
+      const updated = yield* store.get(threadId);
+      assert.deepStrictEqual(Object.keys(updated?.mcpServers ?? {}), ["first"]);
+      assert.deepStrictEqual(updated?.additionalDirectories, ["/tmp/a"]);
+      assert.isUndefined(updated?.compactionWindowTokens);
+      assert.equal(updated?.sessionDirectory, "/tmp/s");
+      yield* ThreadHostLaunchOptions.updateHostLaunchOptions(store, threadId, {
+        additionalDirectories: ["/tmp/a"],
+        mcpServers: { first: server("one") },
+      });
+      assert.equal(writes, 1);
+      yield* ThreadHostLaunchOptions.updateHostLaunchOptions(store, threadId, {});
+      assert.deepStrictEqual(yield* store.get(threadId), { sessionDirectory: "/tmp/s" });
+      assert.deepStrictEqual([...secrets.keys()], []);
+    }),
+  );
+
   it.effect("keeps the secrets of options it saved before", () =>
     Effect.gen(function* () {
       const store = yield* ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore;
