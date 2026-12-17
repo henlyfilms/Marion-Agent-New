@@ -242,6 +242,23 @@
     visibility 0ms linear;
 }
 
+:root[data-marion-agent-phone] {
+  --workspace-controls-left-inset: calc(
+    var(--sidebar-content-inset) + 0.5rem - (var(--workspace-titlebar-control-size) - 1rem) / 2 +
+      2.75rem
+  );
+}
+
+:root[data-marion-agent-phone] .marion-agent-return-collapsed {
+  top: calc(var(--workspace-controls-top) + (var(--workspace-topbar-height) - 2.75rem) / 2);
+  bottom: auto;
+}
+
+:root[data-marion-agent-phone] .marion-agent-return-compact {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .marion-agent-return-arrow,
   .marion-agent-return-collapsed,

@@ -68,6 +68,13 @@ export type MarionAgentOpenRequest =
   | { readonly kind: "usage-prices"; readonly model: string | null };
 
 export const MARION_AGENT_HOST_ORIGIN_PARAM = "hostOrigin";
+export const MARION_AGENT_HOST_SURFACE_PARAM = "hostSurface";
+
+export interface MarionAgentPageAddress {
+  readonly protocol: string;
+  readonly hostname: string;
+  readonly port: string;
+}
 
 const MAX_WORKSPACE_ROOT_LENGTH = 4096;
 const MAX_THREAD_ID_LENGTH = 512;
@@ -186,7 +193,21 @@ function boundedText(value: unknown, maxLength: number): string | null {
   return trimmed.length === 0 || trimmed.length > maxLength ? null : trimmed;
 }
 
-export function isAllowedMarionAgentHostOrigin(origin: string): boolean {
+function isPhoneAppOrigin(parsed: URL, page: MarionAgentPageAddress | undefined): boolean {
+  return (
+    page !== undefined &&
+    page.protocol === "https:" &&
+    parsed.protocol === "https:" &&
+    parsed.hostname === page.hostname &&
+    parsed.port !== "" &&
+    parsed.port !== page.port
+  );
+}
+
+export function isAllowedMarionAgentHostOrigin(
+  origin: string,
+  page?: MarionAgentPageAddress,
+): boolean {
   if (origin === MARION_AGENT_APP_ORIGIN) return true;
   let parsed: URL;
   try {
@@ -194,23 +215,41 @@ export function isAllowedMarionAgentHostOrigin(origin: string): boolean {
   } catch {
     return false;
   }
-  return (
-    parsed.protocol === "http:" &&
-    LOOPBACK_HOSTNAMES.has(parsed.hostname) &&
-    parsed.origin === origin
-  );
+  if (parsed.origin !== origin) return false;
+  if (parsed.protocol === "http:" && LOOPBACK_HOSTNAMES.has(parsed.hostname)) return true;
+  return isPhoneAppOrigin(parsed, page);
+}
+
+let phoneSurface = false;
+
+export function isMarionAgentPhoneSurface(): boolean {
+  return phoneSurface;
+}
+
+function readPhoneSurface(): boolean {
+  if (window.parent === window) return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return (
+      params.get("embedded") === "marion-agent" &&
+      params.get(MARION_AGENT_HOST_SURFACE_PARAM) === "phone"
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function resolveMarionAgentHostOrigin(input: {
   readonly ancestorOrigins: ArrayLike<string> | undefined;
   readonly search: string;
+  readonly page?: MarionAgentPageAddress;
 }): string | null {
   const declared = new URLSearchParams(input.search).get(MARION_AGENT_HOST_ORIGIN_PARAM);
   const parent = input.ancestorOrigins === undefined ? undefined : input.ancestorOrigins[0];
   if (input.ancestorOrigins !== undefined && parent === undefined) return null;
   if (parent !== undefined && declared !== null && declared !== parent) return null;
   const origin = parent ?? declared;
-  return origin !== null && isAllowedMarionAgentHostOrigin(origin) ? origin : null;
+  return origin !== null && isAllowedMarionAgentHostOrigin(origin, input.page) ? origin : null;
 }
 
 export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncomingMessage | null {
@@ -232,8 +271,12 @@ export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncom
       return { type: "marion-code:open-thread", workspaceRoot, threadId };
     }
     case "marion-code:open-usage-prices": {
-      if (data.model !== null && data.model !== undefined && typeof data.model !== "string") return null;
-      return { type: "marion-code:open-usage-prices", model: boundedText(data.model, MAX_MODEL_LENGTH) };
+      if (data.model !== null && data.model !== undefined && typeof data.model !== "string")
+        return null;
+      return {
+        type: "marion-code:open-usage-prices",
+        model: boundedText(data.model, MAX_MODEL_LENGTH),
+      };
     }
     case "marion-code:pick-folder-result": {
       if (typeof data.requestId !== "string" || data.requestId.length === 0) return null;
@@ -270,7 +313,10 @@ export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncom
 export function parseMarionAgentStartupOpenRequest(search: string): MarionAgentOpenRequest | null {
   const params = new URLSearchParams(search);
   if (params.get("openUsagePrices") === "1") {
-    return { kind: "usage-prices", model: boundedText(params.get("usagePriceModel"), MAX_MODEL_LENGTH) };
+    return {
+      kind: "usage-prices",
+      model: boundedText(params.get("usagePriceModel"), MAX_MODEL_LENGTH),
+    };
   }
   const workspaceRoot = boundedText(params.get("openWorkspace"), MAX_WORKSPACE_ROOT_LENGTH);
   if (workspaceRoot === null) return null;
@@ -289,6 +335,11 @@ function marionAgentHostOrigin(): string | null {
   resolvedHostOrigin = resolveMarionAgentHostOrigin({
     ancestorOrigins,
     search: window.location.search,
+    page: {
+      protocol: window.location.protocol,
+      hostname: window.location.hostname,
+      port: window.location.port,
+    },
   });
   return resolvedHostOrigin;
 }
@@ -341,6 +392,8 @@ export function installMarionAgentHostBridge(): void {
   hiddenByHost =
     window.parent !== window &&
     new URLSearchParams(window.location.search).get("embedded") === "marion-agent";
+  phoneSurface = readPhoneSurface();
+  if (phoneSurface) document.documentElement.dataset.marionAgentPhone = "true";
   const startupRequest = parseMarionAgentStartupOpenRequest(window.location.search);
   if (startupRequest !== null) queuedOpenRequests.push(startupRequest);
 

@@ -310,7 +310,7 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
           "marion-code-surface",
           {
             "marion-code-surface-simple": props.simpleMode === true,
-            "marion-code-surface-darwin": platform.appInfo()?.platform === "darwin",
+            "marion-code-surface-darwin": phoneHost === null && platform.appInfo()?.platform === "darwin",
             "marion-code-surface-phone": phoneHost !== null,
           },
         ]}
