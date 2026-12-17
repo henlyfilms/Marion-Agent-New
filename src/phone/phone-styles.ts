@@ -303,7 +303,7 @@ const APP = `
     position: absolute;
     inset: min(0px, calc((100% - 44px) / 2));
   }
-  :root[data-marion-phone] :is([role="menu"], [role="listbox"], [role="dialog"]) {
+  :root[data-marion-phone] :is([role="menu"], [role="listbox"], [role="dialog"]:not(.simple-settings-modal)) {
     max-width: calc(100vw - 16px);
   }
 }
