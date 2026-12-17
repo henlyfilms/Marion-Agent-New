@@ -1137,6 +1137,39 @@ export const messages = defineMessages("settings", {
   "settings.learning.consolidation.title": "Weekly cleanup",
   "settings.learning.consolidation.description":
     "Once a week, merge duplicate facts, share facts that two or more agents keep with the team, and remove facts that expired.",
+  "settings.learning.search.title": "What agents can search",
+  "settings.learning.search.description":
+    "Agents always search their own chats. Search finds words and, when a local Ollama embedding model is installed, also meaning. Nothing leaves this Mac.",
+  "settings.learning.channelSearch.title": "Search channel chats",
+  "settings.learning.channelSearch.description":
+    "An agent also finds messages of the channels that it is a member of. Isolated channels stay out.",
+  "settings.learning.otherChatsSearch.title": "Search the chats of other agents",
+  "settings.learning.otherChatsSearch.description":
+    "An agent also finds your direct chats with other agents. Private chats stay out.",
+  "settings.learning.skillProposals.title": "Suggest changes to your skills",
+  "settings.learning.skillProposals.description":
+    "Learning shows a change to a skill that you or the team own. Nothing changes until you accept it.",
+  "settings.learning.skillProposals.sectionTitle": "Skill changes to check",
+  "settings.learning.skillProposals.sectionDescription":
+    "If more turns fail after a change that you accepted, learning undoes it.",
+  "settings.learning.skillProposals.teamSkill": "{skill} · Team skill",
+  "settings.learning.skillProposals.added": "Adds",
+  "settings.learning.skillProposals.accept": "Accept",
+  "settings.learning.skillProposals.decline": "Decline",
+  "settings.learning.skillProposals.acceptLabel": "Accept the change to {skill}",
+  "settings.learning.skillProposals.declineLabel": "Decline the change to {skill}",
+  "settings.learning.conflicts.title": "Memories that do not agree",
+  "settings.learning.conflicts.description":
+    "When a newer statement does not agree with an older one, the newer one stays. Learning never deletes in silence.",
+  "settings.learning.conflicts.memory": "Two memories do not agree",
+  "settings.learning.conflicts.skill": "A memory does not agree with a skill",
+  "settings.learning.conflicts.setting": "A memory does not agree with a setting",
+  "settings.learning.conflicts.retired": "The older one is put away on {date}. You can put it back.",
+  "settings.learning.conflicts.restored": "Put back on {date}.",
+  "settings.learning.conflicts.flagged": "Marked on {date}. Nothing changed.",
+  "settings.learning.conflicts.kept": "Kept",
+  "settings.learning.conflicts.marked": "Marked",
+  "settings.learning.conflicts.restore": "Put back",
   "settings.learning.change.title": "{operation} {target} · {scope}",
   "settings.learning.operation.add": "Add",
   "settings.learning.operation.update": "Change",

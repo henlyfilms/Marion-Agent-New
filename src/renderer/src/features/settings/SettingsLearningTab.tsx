@@ -1,6 +1,8 @@
 import type {
   ClientAgentSummary,
   LearnFromChatResult,
+  LearningConflict,
+  LearningConflictKind,
   LearningDroppedChange,
   LearningDropReason,
   LearningInstructionSplit,
@@ -10,6 +12,7 @@ import type {
   LearningRevision,
   LearningScope,
   LearningSettings,
+  LearningSkillProposal,
   LearningTarget,
   LearningUnsplitReason,
   UndoLearningInput,
@@ -88,6 +91,115 @@ const LEARN_NOW_KEYS = {
   limit: "settings.learning.learnNow.limit",
   nothing: "settings.learning.learnNow.nothing",
 } as const satisfies Record<LearnFromChatResult, AppTextKey>;
+
+const CONFLICT_KEYS = {
+  memory: "settings.learning.conflicts.memory",
+  skill: "settings.learning.conflicts.skill",
+  setting: "settings.learning.conflicts.setting",
+} as const satisfies Record<LearningConflictKind, AppTextKey>;
+
+function addedLines(before: string, after: string): string {
+  const kept = new Set(before.split("\n").map((line) => line.trim()));
+  return after
+    .split("\n")
+    .filter((line) => line.trim() && !kept.has(line.trim()))
+    .join("\n");
+}
+
+function SkillProposalCard(props: {
+  proposal: LearningSkillProposal;
+  agent: string;
+  running: string | null;
+  onDecide: (proposalId: string, accept: boolean) => Promise<void>;
+}) {
+  const { t } = useText();
+  const busy = () => props.running === `skill:${props.proposal.proposalId}`;
+  return (
+    <Item class="settings-modal-row">
+      <ItemContent>
+        <ItemTitle>
+          {props.proposal.universal
+            ? t("settings.learning.skillProposals.teamSkill", { skill: props.proposal.skillName })
+            : props.proposal.skillName}
+        </ItemTitle>
+        <ItemDescription>{props.agent}</ItemDescription>
+        <p class="learning-diff learning-diff-after">
+          <span class="learning-diff-label">{t("settings.learning.skillProposals.added")}</span>
+          {addedLines(props.proposal.beforeText, props.proposal.afterText)}
+        </p>
+      </ItemContent>
+      <ItemActions>
+        <Button
+          variant="outline"
+          size="sm"
+          type="button"
+          disabled={busy()}
+          aria-label={t("settings.learning.skillProposals.declineLabel", { skill: props.proposal.skillName })}
+          onClick={() => void props.onDecide(props.proposal.proposalId, false)}
+        >
+          {t("settings.learning.skillProposals.decline")}
+        </Button>
+        <Button
+          size="sm"
+          type="button"
+          disabled={busy()}
+          aria-label={t("settings.learning.skillProposals.acceptLabel", { skill: props.proposal.skillName })}
+          onClick={() => void props.onDecide(props.proposal.proposalId, true)}
+        >
+          {t("settings.learning.skillProposals.accept")}
+        </Button>
+      </ItemActions>
+    </Item>
+  );
+}
+
+function ConflictRow(props: {
+  conflict: LearningConflict;
+  when: (iso: string) => string;
+  running: string | null;
+  onRestore: (revisionId: string) => Promise<void>;
+}) {
+  const { t } = useText();
+  const status = () => {
+    const conflict = props.conflict;
+    if (conflict.restoredAt)
+      return t("settings.learning.conflicts.restored", { date: props.when(conflict.restoredAt) });
+    return t(conflict.retired ? "settings.learning.conflicts.retired" : "settings.learning.conflicts.flagged", {
+      date: props.when(conflict.detectedAt),
+    });
+  };
+  return (
+    <Item class="settings-modal-row">
+      <ItemContent>
+        <ItemTitle>{t(CONFLICT_KEYS[props.conflict.kind])}</ItemTitle>
+        <ItemDescription>{status()}</ItemDescription>
+        <p class="learning-diff learning-diff-after">
+          <span class="learning-diff-label">{t("settings.learning.conflicts.kept")}</span>
+          {props.conflict.keptText}
+        </p>
+        <p class="learning-diff learning-diff-before">
+          <span class="learning-diff-label">{t("settings.learning.conflicts.marked")}</span>
+          {props.conflict.markedText}
+        </p>
+      </ItemContent>
+      <Show when={props.conflict.retired && !props.conflict.restoredAt ? props.conflict.revisionId : null}>
+        {(revisionId) => (
+          <ItemActions>
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              disabled={props.running === `revision:${revisionId()}`}
+              onClick={() => void props.onRestore(revisionId())}
+            >
+              {t("settings.learning.conflicts.restore")}
+            </Button>
+          </ItemActions>
+        )}
+      </Show>
+    </Item>
+  );
+}
 
 type HistoryEntry =
   | { kind: "batch"; id: string; at: string; revisions: LearningRevision[] }
@@ -287,6 +399,12 @@ export function SettingsLearningTab() {
     return saving;
   }
 
+  function decideSkillProposal(proposalId: string, accept: boolean): Promise<void> {
+    return run(`skill:${proposalId}`, async () =>
+      refused(await settingsPort().learning.decideSkillProposal({ proposalId, accept })),
+    );
+  }
+
   function setAgentOn(agentId: string, on: boolean): Promise<void> {
     const current = overview()?.settings.agentsOff ?? [];
     const agentsOff = on ? current.filter((id) => id !== agentId) : [...new Set([...current, agentId])];
@@ -322,6 +440,8 @@ export function SettingsLearningTab() {
 
   const entries = () => historyEntries(overview()?.history ?? [], overview()?.dropped ?? []);
   const regressions = () => overview()?.regressions ?? [];
+  const conflicts = () => overview()?.conflicts ?? [];
+  const skillProposals = () => overview()?.skillProposals ?? [];
   const splits = () => overview()?.instructionSplits ?? [];
   const unsplit = () => {
     const agentsByReason = new Map<LearningUnsplitReason, string[]>();
@@ -364,8 +484,80 @@ export function SettingsLearningTab() {
             label={t("settings.learning.consolidation.title")}
             description={t("settings.learning.consolidation.description")}
           />
+          <SwitchField
+            data-settings-row="settings.learning.skillProposals.title"
+            checked={overview()?.settings.skillProposals ?? false}
+            disabled={!overview() || overview()?.settings.enabled === false}
+            onChange={(checked) => void saveSettings({ skillProposals: checked })}
+            label={t("settings.learning.skillProposals.title")}
+            description={t("settings.learning.skillProposals.description")}
+          />
         </ItemGroup>
       </SettingsSection>
+
+      <SettingsSection
+        title={t("settings.learning.search.title")}
+        description={t("settings.learning.search.description")}
+      >
+        <ItemGroup class="settings-modal-card">
+          <SwitchField
+            data-settings-row="settings.learning.channelSearch.title"
+            checked={overview()?.settings.channelSearch ?? false}
+            disabled={!overview()}
+            onChange={(checked) => void saveSettings({ channelSearch: checked })}
+            label={t("settings.learning.channelSearch.title")}
+            description={t("settings.learning.channelSearch.description")}
+          />
+          <SwitchField
+            data-settings-row="settings.learning.otherChatsSearch.title"
+            checked={overview()?.settings.otherChatsSearch ?? false}
+            disabled={!overview()}
+            onChange={(checked) => void saveSettings({ otherChatsSearch: checked })}
+            label={t("settings.learning.otherChatsSearch.title")}
+            description={t("settings.learning.otherChatsSearch.description")}
+          />
+        </ItemGroup>
+      </SettingsSection>
+
+      <Show when={skillProposals().length > 0}>
+        <SettingsSection
+          title={t("settings.learning.skillProposals.sectionTitle")}
+          description={t("settings.learning.skillProposals.sectionDescription")}
+        >
+          <ItemGroup class="settings-modal-card">
+            <For each={skillProposals()} keyed={(proposal) => proposal.proposalId}>
+              {(proposal) => (
+                <SkillProposalCard
+                  proposal={proposal()}
+                  agent={agentName(proposal().agentId)}
+                  running={running()}
+                  onDecide={decideSkillProposal}
+                />
+              )}
+            </For>
+          </ItemGroup>
+        </SettingsSection>
+      </Show>
+
+      <Show when={conflicts().length > 0}>
+        <SettingsSection
+          title={t("settings.learning.conflicts.title")}
+          description={t("settings.learning.conflicts.description")}
+        >
+          <ItemGroup class="settings-modal-card">
+            <For each={conflicts()} keyed={(conflict) => conflict.id}>
+              {(conflict) => (
+                <ConflictRow
+                  conflict={conflict()}
+                  when={when}
+                  running={running()}
+                  onRestore={(revisionId) => undo({ revisionId })}
+                />
+              )}
+            </For>
+          </ItemGroup>
+        </SettingsSection>
+      </Show>
 
       <Show when={regressions().length > 0}>
         <SettingsSection

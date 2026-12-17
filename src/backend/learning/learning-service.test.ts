@@ -42,6 +42,9 @@ function fixture(settings: Partial<LearningSettings> = {}) {
     consolidation: true,
     learnEveryTurn: false,
     agentsOff: [],
+    channelSearch: false,
+    otherChatsSearch: false,
+    skillProposals: false,
     ...settings,
   };
   const memory = (agentId: string, text: string, origin: AgentMemory["origin"] = "automatic"): AgentMemory => ({
@@ -602,7 +605,7 @@ describe("LearningService", () => {
     expect(universal()).toEqual([]);
   });
 
-  it("searches only the bot's own earlier chats, ranks matches, and redacts secrets", () => {
+  it("searches only the bot's own earlier chats, ranks matches, and redacts secrets", async () => {
     const { service } = fixture();
     const message = (agentId: string, messageId: string, text: string) => ({
       agentId,
@@ -624,13 +627,14 @@ describe("LearningService", () => {
         message("pip", "m1", "The deploy failed because the cache was stale; clearing the cache fixed the deploy."),
       ]),
     ).toBe(0);
-    const hits = service.searchChat({ agentId: "pip", query: "deploy cache", limit: 5 });
+    const search = (query: string) => Effect.runPromise(service.searchChat({ agentId: "pip", query, limit: 5 }));
+    const hits = await search("deploy cache");
     expect(hits.map((hit) => hit.messageId)).toEqual(["m1"]);
-    const all = service.searchChat({ agentId: "pip", query: "deploy", limit: 5 });
+    const all = await search("deploy");
     expect(all.map((hit) => hit.messageId).sort()).toEqual(["m1", "m2"]);
     expect(JSON.stringify(all)).not.toContain("ghp_");
-    expect(service.searchChat({ agentId: "pip", query: "garden", limit: 5 })).toEqual([]);
-    expect(service.searchChat({ agentId: "pip", query: '"*:()', limit: 5 })).toEqual([]);
+    expect(await search("garden")).toEqual([]);
+    expect(await search('"*:()')).toEqual([]);
   });
 
   it("builds the learning database once, keeps rows on a second open, and refuses a newer file", () => {

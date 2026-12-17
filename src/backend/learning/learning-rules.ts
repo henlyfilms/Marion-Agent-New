@@ -129,7 +129,7 @@ function stem(word: string): string {
   return word;
 }
 
-function normalizedWords(text: string): string[] {
+export function normalizedWords(text: string): string[] {
   return text
     .toLocaleLowerCase("en-US")
     .normalize("NFKD")
@@ -476,4 +476,27 @@ export function lessonText(text: string): string {
 
 export function isLessonText(text: string): boolean {
   return text.trimStart().startsWith(LESSON_PREFIX);
+}
+
+const LEARNED_NOTES_HEADING = "## Learned notes";
+
+export function skillProposalLesson(text: string): string {
+  const [first = "", ...rest] = text.split("\n");
+  return (rest.join(" ").trim() || first.trim()).replace(/\s+/gu, " ").slice(0, LEARNING_LIMITS.proposalTextCharacters);
+}
+
+export function refinedSkillInstructions(instructions: string, lesson: string): string | null {
+  const clean = lesson.trim();
+  if (!clean) return null;
+  const line = `- ${clean}`;
+  const text = instructions.trimEnd();
+  if (text.split("\n").some((existing) => existing.trim() === line)) return null;
+  const heading = text.startsWith(LEARNED_NOTES_HEADING)
+    ? 0
+    : text.indexOf(`\n${LEARNED_NOTES_HEADING}\n`) + (text.includes(`\n${LEARNED_NOTES_HEADING}\n`) ? 1 : 0);
+  const hasHeading = text.startsWith(`${LEARNED_NOTES_HEADING}\n`) || text.includes(`\n${LEARNED_NOTES_HEADING}\n`);
+  if (!hasHeading) return `${text}\n\n${LEARNED_NOTES_HEADING}\n\n${line}\n`;
+  const next = text.indexOf("\n## ", heading + LEARNED_NOTES_HEADING.length);
+  if (next === -1) return `${text}\n${line}\n`;
+  return `${text.slice(0, next).trimEnd()}\n${line}\n${text.slice(next)}\n`;
 }

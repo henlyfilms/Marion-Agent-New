@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { withTransaction } from "../database/sqlite-transaction";
 
 export const LEARNING_DATABASE_FILE = "learning.db";
-export const LEARNING_SCHEMA_VERSION = 3;
+export const LEARNING_SCHEMA_VERSION = 4;
 
 const LEARNING_SCHEMA_V1_SQL = `
   CREATE TABLE IF NOT EXISTS learning_proposals (
@@ -114,10 +114,59 @@ const LEARNING_SCHEMA_V3_SQL = `
   CREATE INDEX IF NOT EXISTS learning_proposals_refusal ON learning_proposals(decided_at) WHERE refusal IS NOT NULL;
 `;
 
+const LEARNING_SCHEMA_V4_SQL = `
+  CREATE TABLE IF NOT EXISTS learning_vectors (
+    entity_kind TEXT NOT NULL CHECK(entity_kind IN ('agent-memory', 'universal-memory', 'skill', 'chat')),
+    entity_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    model TEXT NOT NULL CHECK(length(model) BETWEEN 1 AND 300),
+    dimensions INTEGER NOT NULL CHECK(dimensions BETWEEN 1 AND 8192),
+    content_hash TEXT NOT NULL,
+    vector BLOB NOT NULL CHECK(length(vector) = dimensions * 4),
+    embedded_at TEXT NOT NULL,
+    PRIMARY KEY(entity_kind, entity_id, model)
+  );
+  CREATE INDEX IF NOT EXISTS learning_vectors_owner ON learning_vectors(model, entity_kind, owner_id);
+  CREATE TABLE IF NOT EXISTS learning_contradictions (
+    contradiction_id TEXT PRIMARY KEY,
+    scope TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('memory', 'skill', 'setting')),
+    method TEXT NOT NULL CHECK(method IN ('rule', 'meaning')),
+    kept_id TEXT NOT NULL,
+    kept_text TEXT NOT NULL CHECK(length(kept_text) <= 600),
+    marked_id TEXT NOT NULL,
+    marked_text TEXT NOT NULL CHECK(length(marked_text) <= 600),
+    action TEXT NOT NULL CHECK(action IN ('retired', 'flagged')),
+    proposal_id TEXT REFERENCES learning_proposals(proposal_id) ON DELETE SET NULL,
+    detected_at TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS learning_contradictions_pair ON learning_contradictions(kept_id, marked_id);
+  CREATE INDEX IF NOT EXISTS learning_contradictions_detected ON learning_contradictions(detected_at);
+  CREATE TABLE IF NOT EXISTS learning_skill_refinements (
+    proposal_id TEXT PRIMARY KEY REFERENCES learning_proposals(proposal_id) ON DELETE CASCADE,
+    agent_id TEXT NOT NULL,
+    skill_id TEXT NOT NULL,
+    skill_name TEXT NOT NULL,
+    universal INTEGER NOT NULL CHECK(universal IN (0, 1)),
+    base_revision INTEGER NOT NULL CHECK(base_revision >= 0),
+    description TEXT NOT NULL,
+    before_instructions TEXT NOT NULL,
+    after_instructions TEXT NOT NULL,
+    decision TEXT NOT NULL CHECK(decision IN ('waiting', 'accepted', 'declined', 'stale')),
+    decided_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS learning_skill_refinements_decision ON learning_skill_refinements(decision);
+  CREATE TABLE IF NOT EXISTS learning_channel_cursors (
+    channel_id TEXT PRIMARY KEY,
+    through_sequence INTEGER NOT NULL CHECK(through_sequence >= 0)
+  );
+`;
+
 const LEARNING_SCHEMA_STEPS: readonly { readonly version: number; readonly sql: string }[] = [
   { version: 1, sql: LEARNING_SCHEMA_V1_SQL },
   { version: 2, sql: LEARNING_SCHEMA_V2_SQL },
   { version: 3, sql: LEARNING_SCHEMA_V3_SQL },
+  { version: 4, sql: LEARNING_SCHEMA_V4_SQL },
 ];
 
 export class NewerLearningDatabaseError extends Error {
@@ -132,12 +181,12 @@ function schemaVersion(db: DatabaseSync): number {
   return typeof version === "number" ? version : 0;
 }
 
-export function prepareLearningDatabase(db: DatabaseSync): DatabaseSync {
+export function prepareLearningDatabase(db: DatabaseSync, targetVersion = LEARNING_SCHEMA_VERSION): DatabaseSync {
   db.exec("PRAGMA foreign_keys = ON");
   const version = schemaVersion(db);
   if (version > LEARNING_SCHEMA_VERSION) throw new NewerLearningDatabaseError(version);
   for (const step of LEARNING_SCHEMA_STEPS) {
-    if (step.version <= version) continue;
+    if (step.version <= version || step.version > targetVersion) continue;
     withTransaction(db, () => {
       db.exec(step.sql);
       db.exec(`PRAGMA user_version = ${step.version}`);

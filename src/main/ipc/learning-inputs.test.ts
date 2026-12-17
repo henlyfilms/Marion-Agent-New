@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { parseLearnFromChatInput, parseLearningSettings, parseUndoLearningInput } from "./learning-inputs";
+import {
+  parseDecideSkillProposalInput,
+  parseLearnFromChatInput,
+  parseLearningSettings,
+  parseUndoLearningInput,
+} from "./learning-inputs";
+
+const SWITCHES = { channelSearch: false, otherChatsSearch: true, skillProposals: false };
 
 describe("learning inputs", () => {
   it("accepts undo by change or batch, settings and a chat review", () => {
@@ -12,14 +19,20 @@ describe("learning inputs", () => {
         consolidation: false,
         learnEveryTurn: true,
         agentsOff: ["a", "a"],
+        ...SWITCHES,
       }),
     ).toEqual({
       enabled: true,
       consolidation: false,
       learnEveryTurn: true,
       agentsOff: ["a"],
+      ...SWITCHES,
     });
     expect(parseLearnFromChatInput({ agentId: "pip" })).toEqual({ agentId: "pip" });
+    expect(parseDecideSkillProposalInput({ proposalId: "p1", accept: true })).toEqual({
+      proposalId: "p1",
+      accept: true,
+    });
   });
 
   it("refuses extra keys, missing switches and bad settings", () => {
@@ -29,5 +42,11 @@ describe("learning inputs", () => {
     expect(() => parseLearningSettings({ enabled: true, consolidation: false, agentsOff: [] })).toThrow();
     expect(() => parseLearningSettings({ enabled: true, consolidation: false, agentsOff: [1] })).toThrow();
     expect(() => parseLearnFromChatInput({ agentId: "" })).toThrow();
+    const valid = { enabled: true, consolidation: false, learnEveryTurn: true, agentsOff: [], ...SWITCHES };
+    expect(() => parseLearningSettings({ ...valid, channelSearch: "yes" })).toThrow();
+    expect(() => parseLearningSettings({ ...valid, skillProposals: undefined })).toThrow();
+    expect(() => parseLearningSettings({ ...valid, scope: "all" })).toThrow();
+    expect(() => parseDecideSkillProposalInput({ proposalId: "p1", accept: "yes" })).toThrow();
+    expect(() => parseDecideSkillProposalInput({ proposalId: "p1", accept: true, agentId: "x" })).toThrow();
   });
 });
