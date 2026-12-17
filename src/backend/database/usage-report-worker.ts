@@ -26,7 +26,7 @@ const connection = new DatabaseSync(request.databasePath, { readOnly: true });
 try {
   connection.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
   parentPort?.postMessage(
-    readUsageReport(connection, request.input, new UsagePriceCatalog(request.priceDirectory).sources()),
+    readUsageReport(connection, request.input, new UsagePriceCatalog(request.priceDirectory).readNow()),
   );
 } finally {
   connection.close();
