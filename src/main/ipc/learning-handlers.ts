@@ -1,4 +1,5 @@
 import type {
+  DecideSkillProposalInput,
   LearnFromChatResult,
   LearningOverview,
   LearningResult,
@@ -7,13 +8,19 @@ import type {
 } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
-import { parseLearnFromChatInput, parseLearningSettings, parseUndoLearningInput } from "./learning-inputs";
+import {
+  parseDecideSkillProposalInput,
+  parseLearnFromChatInput,
+  parseLearningSettings,
+  parseUndoLearningInput,
+} from "./learning-inputs";
 
 export interface LearningIpcDependencies {
   overview(): Effect.Effect<LearningOverview | null>;
   undo(input: UndoLearningInput): Effect.Effect<LearningResult>;
   setSettings(settings: LearningSettings): Effect.Effect<LearningSettings>;
   learnFromChat(agentId: string): Effect.Effect<LearnFromChatResult>;
+  decideSkillProposal(input: DecideSkillProposalInput): Effect.Effect<LearningResult>;
 }
 
 export function learningIpcHandlers(learning: LearningIpcDependencies): Pick<IpcGroupHandlers, "learning"> {
@@ -26,6 +33,9 @@ export function learningIpcHandlers(learning: LearningIpcDependencies): Pick<Ipc
       ),
       learnFromChat: payloadHandler(parseLearnFromChatInput, (input) =>
         Effect.runPromise(learning.learnFromChat(input.agentId)),
+      ),
+      decideSkillProposal: payloadHandler(parseDecideSkillProposalInput, (input) =>
+        Effect.runPromise(learning.decideSkillProposal(input)),
       ),
     },
   };

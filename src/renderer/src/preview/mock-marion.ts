@@ -1564,7 +1564,15 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     })(),
     learning: {
       overview: async () => ({
-        settings: { enabled: true, consolidation: true, learnEveryTurn: true, agentsOff: [] },
+        settings: {
+          enabled: true,
+          consolidation: true,
+          learnEveryTurn: true,
+          agentsOff: [],
+          channelSearch: false,
+          otherChatsSearch: false,
+          skillProposals: true,
+        },
         history: [
           {
             id: "preview-revision-1",
@@ -1619,10 +1627,38 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
             checkedAt: "2030-01-02T03:04:05.000Z",
           },
         ],
+        conflicts: [
+          {
+            id: "preview-conflict-1",
+            scope: "agent:preview-agent",
+            kind: "memory",
+            method: "rule",
+            keptText: "Never use tabs for indentation.",
+            markedText: "Always use tabs for indentation.",
+            retired: true,
+            revisionId: "preview-revision-1",
+            restoredAt: null,
+            detectedAt: "2030-01-02T03:04:05.000Z",
+          },
+        ],
+        skillProposals: [
+          {
+            proposalId: "preview-skill-proposal-1",
+            agentId: "preview-agent",
+            skillId: "local-skill-preview",
+            skillName: "Release check",
+            universal: true,
+            beforeText: "Run the release checks in order.",
+            afterText:
+              "Run the release checks in order.\n\n## Learned notes\n\n- Check the disk space before a build.\n",
+            createdAt: "2030-01-02T03:04:05.000Z",
+          },
+        ],
       }),
       undo: async () => ({ ok: true }),
       setSettings: async (settings) => settings,
       learnFromChat: async () => "started",
+      decideSkillProposal: async () => ({ ok: true }),
       onChanged: () => () => undefined,
     },
     marionImport: {

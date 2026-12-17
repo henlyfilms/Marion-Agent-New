@@ -348,7 +348,11 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
     skill: (skillId) =>
       skills
         ? skills.read(skillId).pipe(
-            Effect.map((snapshot) => ({ description: snapshot.description, instructions: snapshot.instructions })),
+            Effect.map((snapshot) => ({
+              revision: snapshot.revision,
+              description: snapshot.description,
+              instructions: snapshot.instructions,
+            })),
             Effect.catchCause((cause) =>
               Effect.sync(() => {
                 logger.warn("Could not read a skill for Learning.", { error: cause });
@@ -357,6 +361,28 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
             ),
           )
         : Effect.succeed(null),
+    refineSkill: (agentId, skillId, content) =>
+      Effect.gen(function* () {
+        if (!skills) return yield* refused("missing");
+        const before = yield* skills.read(skillId).pipe(Effect.mapError(failed));
+        if (before.revision !== content.revision) return yield* refused("conflict");
+        yield* skills
+          .revert(agentId, {
+            skillId,
+            revision: content.revision,
+            description: content.description,
+            instructions: content.instructions,
+          })
+          .pipe(Effect.mapError(skillFailure));
+        const after = yield* skills.read(skillId).pipe(Effect.mapError(failed));
+        const change: LearningEntityChange = {
+          entityKind: "skill",
+          entityId: skillId,
+          before: skillRecord(before, agentId),
+          after: skillRecord(after, agentId),
+        };
+        return change;
+      }),
   };
 
   function restore(revision: StoredRevision): Effect.Effect<void, LearningApplyFailed> {

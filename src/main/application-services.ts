@@ -68,6 +68,7 @@ import { antigravityGeminiHome } from "../backend/acp-flavor-antigravity";
 import { toAgentRemovalFailed } from "../backend/agent/agent-removal";
 import { BUILDER_SKILLS_FOLDER } from "../backend/agent/builder-skills";
 import { builderEngineProviders, CODER_DEFAULTS } from "../backend/agent/coder-relay-rules";
+import { namesSameOllamaModel } from "../backend/agent/local-model-load";
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
 import { QuotaFloorGuard } from "../backend/agent/quota-floor-guard";
@@ -90,6 +91,8 @@ import { CrmError } from "../backend/crm/crm-handle";
 import { stripeSource } from "../backend/crm/crm-stripe";
 import { diskRestoreEnded, diskRestoring } from "../backend/disk-restore";
 import { runCauseEffect } from "../backend/effect-boundary";
+import { embeddingRefusal } from "../backend/learning/embedder";
+import { OllamaEmbedder } from "../backend/learning/ollama-embedder";
 import { LIBRARY_FOLDERS_FILE, LibraryFoldersStore } from "../backend/library-folders-store";
 import { spawnDockerCli } from "../backend/linux-computer/docker-cli";
 import { makeDockerRuntime } from "../backend/linux-computer/docker-runtime";
@@ -2043,6 +2046,21 @@ export async function createApplicationServices({
     learning: {
       settings: learningPreference,
       changed: () => learningChanged(),
+      embedder: new OllamaEmbedder({
+        origin: ollamaAddress,
+        mayEmbed: (modelName) =>
+          Effect.sync(() => {
+            const snapshot = localMemory.snapshot();
+            return (
+              embeddingRefusal({
+                snapshot,
+                modelLoaded: snapshot.models.some(({ name }) => namesSameOllamaModel(name, modelName)),
+                localChatBusy: ollamaInUse() || service.runsLocalModel() || coderRelay.usesLocalModel(),
+              }) === null
+            );
+          }),
+      }),
+      universalSkillIds: () => universalTeam.skillIds(),
       skills: {
         list: (agentId) =>
           skills
@@ -3379,6 +3397,7 @@ export async function createApplicationServices({
           Effect.orDie,
         ),
       learnFromChat: (agentId) => service.learnFromChat(agentId),
+      decideSkillProposal: (input) => service.decideSkillProposal(input),
     },
     instanceTransfer,
     voice,

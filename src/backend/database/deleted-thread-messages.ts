@@ -19,6 +19,19 @@ export function threadMessageIds(db: DatabaseSync, threadId: string): string[] {
   ).map((row) => requiredStringColumn(row, "message_id"));
 }
 
+export function agentThreadHasMessage(db: DatabaseSync, agentId: string, messageId: string): boolean {
+  return (
+    databaseRow(
+      cachedStatement(
+        db,
+        `SELECT 1 AS present FROM projection_threads t
+         JOIN projection_thread_messages m ON m.thread_id = t.thread_id AND m.message_id = ?
+         WHERE t.agent_id = ? LIMIT 1`,
+      ).get(messageId, agentId),
+    ) !== null
+  );
+}
+
 export function isDeletedThreadMessage(db: DatabaseSync, threadId: string, messageId: string): boolean {
   return (
     databaseRow(

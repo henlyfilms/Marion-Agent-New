@@ -365,6 +365,7 @@ import type {
   InstanceTransferSummary,
 } from "./ipc-instance-transfer";
 import type {
+  DecideSkillProposalInput,
   LearnFromChatInput,
   LearnFromChatResult,
   LearningOverview,
@@ -930,6 +931,7 @@ export const IPC_ENDPOINTS = {
     undo: request<UndoLearningInput, LearningResult>()("learning:undo"),
     setSettings: request<LearningSettings, LearningSettings>()("learning:set-settings"),
     learnFromChat: request<LearnFromChatInput, LearnFromChatResult>()("learning:learn-from-chat"),
+    decideSkillProposal: request<DecideSkillProposalInput, LearningResult>()("learning:decide-skill-proposal"),
     changed: event<undefined>()("learning:changed"),
   },
   marionImport: {

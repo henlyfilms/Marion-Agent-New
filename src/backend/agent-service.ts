@@ -167,6 +167,7 @@ import {
   customProviderHarnessOf,
   DEFAULT_BUSY_MESSAGE_MODE,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  type DecideSkillProposalInput,
   effortWithin,
   GITHUB_CONNECTOR_MCP_SERVER_NAME,
   isContextResetMarker,
@@ -283,7 +284,7 @@ import {
 } from "./agent/image-generation";
 import type { ImageFitter } from "./agent/image-reader";
 import { InstructionsChanges } from "./agent/instructions-changes";
-import type { LearningToolHost } from "./agent/learning-tools";
+import type { LearningToolHost, SessionSearchHit } from "./agent/learning-tools";
 import type { AgentLibraryFolders } from "./agent/library-folder-tools";
 import type { LinuxComputerToolsHost } from "./agent/linux-computer-tools";
 import { LiveVoice, type LiveVoiceOwner, type LiveVoiceRelayed, type LiveVoiceReply } from "./agent/live-voice";
@@ -426,17 +427,25 @@ import { ChannelService, channelLeadFailureText } from "./channel-service";
 import type { BundledProviderExecutables } from "./cli";
 import type { ConversationMarkerExclusions } from "./conversation-read-store";
 import type { CrmHandle } from "./crm/crm";
+import { agentThreadHasMessage } from "./database/deleted-thread-messages";
 import type { ProviderSession } from "./database/provider-sessions";
 import { readUsageReportInWorker } from "./database/usage-report-reader";
 import { reportOriginalFailure } from "./effect-boundary";
 import type { HostMemory } from "./host-memory";
 import type { SignInRegion } from "./kimi-region";
+import type { Embedder } from "./learning/embedder";
 import { instructionSplits } from "./learning/instruction-splits";
 import { LearnedFiles } from "./learning/learned-files";
 import { LEARNING_DATABASE_FILE, openLearningDatabase } from "./learning/learning-database";
+import type { KnownItem } from "./learning/learning-rules";
 import { LearningService, type LearningSettingsSource } from "./learning/learning-service";
-import { LearningStore } from "./learning/learning-store";
+import { channelIndexOwner, indexedChannelId, LearningStore } from "./learning/learning-store";
 import { type LearningSkillHost, learningTargets } from "./learning/learning-targets";
+import { LearningVectorStore } from "./learning/learning-vector-store";
+import { type SemanticItem, SemanticRecall } from "./learning/semantic-recall";
+import { fusedRanking } from "./learning/semantic-vectors";
+import { sessionSearchScope } from "./learning/session-search-scope";
+import { rankSkills } from "./learning/skill-ranking";
 import type { LinkWallet } from "./link-wallet";
 import type { DeliveryContext, MailboxStore } from "./mailbox-store";
 import { toMcpOperationError } from "./mcp-effects";
@@ -545,6 +554,8 @@ export interface AgentServiceOptions {
         settings: LearningSettingsSource;
         skills?: Omit<LearningSkillHost, "write"> | undefined;
         changed?: () => void;
+        embedder?: Embedder | undefined;
+        universalSkillIds?: (() => readonly string[]) | undefined;
       }
     | undefined;
   finishCheck?: boolean;
@@ -675,6 +686,23 @@ interface WorkflowModelInput {
   effort: AgentReasoningEffort | null;
 }
 
+const CHANNEL_INDEX_BATCH = 400;
+const INDEXED_CHANNEL_AUTHORS: ReadonlySet<string> = new Set(["user", "assistant", "agent"]);
+
+function semanticItems(known: readonly KnownItem[]): SemanticItem[] {
+  const items = new Map<string, SemanticItem>();
+  for (const item of known) {
+    const kind = item.target === "skill" ? "skill" : item.scope === "universal" ? "universal-memory" : "agent-memory";
+    items.set(`${kind}\u0000${item.id}`, {
+      kind,
+      id: item.id,
+      ownerId: kind === "agent-memory" ? item.scope.slice("agent:".length) : "",
+      text: item.text,
+    });
+  }
+  return [...items.values()];
+}
+
 export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly channels: ChannelService;
   readonly #profileSave: ProfileSave;
@@ -699,6 +727,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #learning: LearningService | null;
   readonly #learnedFiles: LearnedFiles | null;
   #learningDatabase: DatabaseSync | null = null;
+  #semantic: SemanticRecall | null = null;
+  #learningSettingsSource: LearningSettingsSource | null = null;
   readonly #waits: AgentWaits;
   readonly #tasks: AgentTasks;
   readonly #history: AgentHistoryTransfer;
@@ -942,6 +972,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
       ...(options.agentMemoryLimit ? { limit: options.agentMemoryLimit } : {}),
       committed: (agentId, turnId, changes) => this.#learningCommitted(agentId, turnId, changes),
+      rankByMeaning: (agentId, query, ranked, limit) => this.#semanticMemories(agentId, query, ranked, limit),
     });
     this.#learning = this.#createLearning(options);
     this.#learnedFiles = this.#learning ? this.#createLearnedFiles(options) : null;
@@ -2633,14 +2664,123 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           }
         : null,
     });
+    const vectors = new LearningVectorStore(() => this.#learningConnection());
+    const recall = learning.embedder
+      ? new SemanticRecall({
+          vectors,
+          embedder: learning.embedder,
+          items: () => targets.known().pipe(Effect.map(semanticItems)),
+          redact: (text) => this.#mcp.redact(text),
+          lastModel: () => vectors.latestModel(),
+        })
+      : null;
+    this.#semantic = recall;
+    this.#learningSettingsSource = learning.settings;
     return new LearningService({
       store: new LearningStore(() => this.#learningConnection()),
       targets,
       instructionSplits: instructionSplits(() => this.listAgents()),
       settings: learning.settings,
       redact: (text) => this.#mcp.redact(text),
+      ...(recall ? { recall } : {}),
+      settingFacts: (agentId) => {
+        const agent = this.#store.get(agentId);
+        return agent ? { model: agent.model, effort: agent.reasoningEffort ?? null } : null;
+      },
+      ...(learning.universalSkillIds ? { universalSkillIds: learning.universalSkillIds } : {}),
       ...(learning.changed ? { changed: learning.changed } : {}),
     });
+  }
+
+  #sessionSearch(agentId: string, query: string, limit: number) {
+    const learning = this.#learning;
+    if (!learning) return Effect.succeed<readonly SessionSearchHit[]>([]);
+    const agents = this.listAgents();
+    const channels = this.channels.store;
+    const scope = sessionSearchScope({
+      agentId,
+      settings: this.#learningSettings(),
+      agents,
+      channels: channels.ids().map((channelId) => channels.get(channelId)),
+    });
+    for (const channelId of learning.indexedChannels())
+      if (!channels.exists(channelId)) learning.forgetChannel(channelId);
+    for (const channelId of scope.channelIds) this.#indexChannel(channelId);
+    const names = new Map(agents.map((agent) => [agent.id, agent.name]));
+    return learning
+      .searchChat({
+        agentId,
+        query,
+        limit,
+        scope,
+        visible: (hit) => {
+          if (hit.agentId === agentId) return true;
+          const channelId = indexedChannelId(hit.agentId);
+          if (channelId !== null)
+            return scope.channelIds.includes(channelId) && channels.message(channelId, hit.messageId) !== null;
+          return (
+            hit.threadId === null &&
+            scope.directAgentIds.includes(hit.agentId) &&
+            agentThreadHasMessage(this.#store.database.connection, hit.agentId, hit.messageId)
+          );
+        },
+      })
+      .pipe(
+        Effect.map((hits) =>
+          hits.map((hit): SessionSearchHit => {
+            if (hit.agentId === agentId) return { ...hit, source: { kind: "own", name: names.get(agentId) ?? "" } };
+            if (hit.channelId !== null)
+              return {
+                ...hit,
+                threadId: null,
+                source: {
+                  kind: "channel",
+                  name: channels.exists(hit.channelId) ? channels.get(hit.channelId).name : "",
+                },
+              };
+            return { ...hit, threadId: null, source: { kind: "agent", name: names.get(hit.agentId) ?? "" } };
+          }),
+        ),
+      );
+  }
+
+  #learningSettings() {
+    return this.#learningSettingsSource?.settings() ?? { channelSearch: false, otherChatsSearch: false, agentsOff: [] };
+  }
+
+  #indexChannel(channelId: string): void {
+    const learning = this.#learning;
+    if (!learning) return;
+    const channels = this.channels.store;
+    if (!channels.exists(channelId)) {
+      learning.forgetChannel(channelId);
+      return;
+    }
+    const after = learning.channelCursor(channelId);
+    const fresh = channels
+      .messages(channelId, Number.MAX_SAFE_INTEGER, CHANNEL_INDEX_BATCH)
+      .filter((entry) => entry.sequence > after);
+    const through = fresh.reduce((highest, entry) => Math.max(highest, entry.sequence), after);
+    if (through === after) return;
+    learning.indexChannel(
+      channelId,
+      fresh
+        .filter(
+          (entry) =>
+            !entry.superseded &&
+            entry.message.status === "completed" &&
+            INDEXED_CHANNEL_AUTHORS.has(entry.message.author),
+        )
+        .map((entry) => ({
+          agentId: channelIndexOwner(channelId),
+          threadId: channelId,
+          messageId: entry.id,
+          author: entry.message.author,
+          createdAt: entry.message.createdAt,
+          text: entry.message.text,
+        })),
+      through,
+    );
   }
 
   #createLearnedFiles(options: AgentServiceOptions): LearnedFiles {
@@ -2734,8 +2874,30 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return owner ? { id: owner.id, text: owner.text } : null;
       },
       submit: (drafts, evidence) => learning.submit(drafts, evidence),
-      searchChat: (input) => learning.searchChat(input),
+      searchChat: (agentId, query, limit) => this.#sessionSearch(agentId, query, limit),
+      prepareQuery: (query) => (this.#semantic ? Effect.asVoid(this.#semantic.queryVector(query)) : Effect.void),
+      rankSkills: (query, skills) =>
+        Effect.gen({ self: this }, function* () {
+          const recall = this.#semantic;
+          const vector = recall ? yield* recall.queryVector(query) : null;
+          const near = recall && vector ? recall.nearestItems("skill", null, vector, 20).map((hit) => hit.id) : [];
+          return rankSkills(query, skills, near);
+        }),
     };
+  }
+
+  decideSkillProposal(input: DecideSkillProposalInput) {
+    return this.#learning
+      ? this.#learning.decideSkillProposal(input.proposalId, input.accept)
+      : Effect.succeed({ ok: false as const, reason: "missing" as const });
+  }
+
+  #semanticMemories(agentId: string, query: string, ranked: readonly string[], limit: number): string[] {
+    const recall = this.#semantic;
+    const vector = recall?.cachedQuery(query);
+    if (!recall || !vector) return [...ranked];
+    const near = recall.nearestItems("agent-memory", [agentId], vector, limit * 4).map((hit) => hit.id);
+    return fusedRanking([ranked, near], Math.max(ranked.length, limit + 1));
   }
 
   learningOverview() {
@@ -6397,6 +6559,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     yield* lifecycleStep("resume missions", () => this.#missions.initialize());
     yield* lifecycleStep("decide open learned changes", () => this.#settleLearning());
+    yield* lifecycleStep("start meaning search", () => this.#semantic?.start());
   }).bind(this);
 
   setPreferredProvider(
@@ -7129,6 +7292,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#stopping = true;
     yield* this.#memoryReview.dispose();
     this.#learnedFiles?.dispose();
+    if (this.#semantic) yield* this.#semantic.stop();
     this.#learningDatabase?.close();
     this.#learningDatabase = null;
     const channelStop = yield* Effect.forkChild(

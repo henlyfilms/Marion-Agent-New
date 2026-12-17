@@ -52,6 +52,9 @@ const overview = {
     consolidation: false,
     learnEveryTurn: false,
     agentsOff: ["quokka"],
+    channelSearch: true,
+    otherChatsSearch: false,
+    skillProposals: true,
   },
   history: [revision],
   dropped: [dropped],
@@ -67,6 +70,32 @@ const overview = {
   ],
   unsplitInstructions: [{ agentId: "pip", reason: "no-sections" }],
   regressions: [regression],
+  conflicts: [
+    {
+      id: "c1",
+      scope: "agent:pip",
+      kind: "memory",
+      method: "rule",
+      keptText: "Never use tabs.",
+      markedText: "Always use tabs.",
+      retired: true,
+      revisionId: "r9",
+      restoredAt: null,
+      detectedAt: "2026-11-29T12:00:00.000Z",
+    },
+  ],
+  skillProposals: [
+    {
+      proposalId: "p9",
+      agentId: "pip",
+      skillId: "local-skill-1",
+      skillName: "Deploy",
+      universal: true,
+      beforeText: "Run the deploy.",
+      afterText: "Run the deploy.\n\n## Learned notes\n\n- Check the cache first.\n",
+      createdAt: "2026-11-29T12:00:00.000Z",
+    },
+  ],
 };
 
 describe("learning decoders", () => {
@@ -103,5 +132,14 @@ describe("learning decoders", () => {
     expect(() => decodeLearningResult({ ok: false, reason: "nope" })).toThrow();
     expect(() => decodeLearnFromChatResult("later")).toThrow();
     expect(() => decodeLearningSettings({ enabled: "yes", consolidation: false, agentsOff: [] })).toThrow();
+    expect(() => decodeLearningSettings({ ...overview.settings, channelSearch: undefined })).toThrow();
+    expect(() => decodeLearningSettings({ ...overview.settings, skillProposals: "on" })).toThrow();
+    expect(() =>
+      decodeLearningOverview({ ...overview, conflicts: [{ ...overview.conflicts[0], kind: "file" }] }),
+    ).toThrow();
+    expect(() =>
+      decodeLearningOverview({ ...overview, skillProposals: [{ ...overview.skillProposals[0], universal: 1 }] }),
+    ).toThrow();
+    expect(() => decodeLearningOverview({ ...overview, conflicts: undefined })).toThrow();
   });
 });

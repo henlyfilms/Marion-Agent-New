@@ -1,4 +1,5 @@
 import {
+  type DecideSkillProposalInput,
   LEARNING_AGENT_LIST_LIMIT,
   type LearnFromChatInput,
   type LearningSettings,
@@ -27,11 +28,18 @@ export function parseUndoLearningInput(value: unknown): UndoLearningInput {
 
 export function parseLearningSettings(value: unknown): LearningSettings {
   if (!isObject(value)) throw new Error("The learning settings are required.");
-  onlyKeys(value, ["enabled", "consolidation", "learnEveryTurn", "agentsOff"], "The learning settings are invalid.");
+  onlyKeys(
+    value,
+    ["enabled", "consolidation", "learnEveryTurn", "agentsOff", "channelSearch", "otherChatsSearch", "skillProposals"],
+    "The learning settings are invalid.",
+  );
   if (
     typeof value.enabled !== "boolean" ||
     typeof value.consolidation !== "boolean" ||
-    typeof value.learnEveryTurn !== "boolean"
+    typeof value.learnEveryTurn !== "boolean" ||
+    typeof value.channelSearch !== "boolean" ||
+    typeof value.otherChatsSearch !== "boolean" ||
+    typeof value.skillProposals !== "boolean"
   )
     throw new Error("The learning settings are invalid.");
   if (!Array.isArray(value.agentsOff) || value.agentsOff.length > LEARNING_AGENT_LIST_LIMIT)
@@ -42,7 +50,17 @@ export function parseLearningSettings(value: unknown): LearningSettings {
     consolidation: value.consolidation,
     learnEveryTurn: value.learnEveryTurn,
     agentsOff: [...new Set(agentsOff)],
+    channelSearch: value.channelSearch,
+    otherChatsSearch: value.otherChatsSearch,
+    skillProposals: value.skillProposals,
   };
+}
+
+export function parseDecideSkillProposalInput(value: unknown): DecideSkillProposalInput {
+  if (!isObject(value)) throw new Error("The skill change is required.");
+  onlyKeys(value, ["proposalId", "accept"], "The skill change is invalid.");
+  if (typeof value.accept !== "boolean") throw new Error("The skill change is invalid.");
+  return { proposalId: requireString(value.proposalId, "proposalId"), accept: value.accept };
 }
 
 export function parseLearnFromChatInput(value: unknown): LearnFromChatInput {

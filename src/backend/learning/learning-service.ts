@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type {
   ConversationMemoryChange,
+  LearningConflict,
   LearningDroppedChange,
   LearningDropReason,
   LearningEntityKind,
@@ -12,6 +13,7 @@ import type {
   LearningResult,
   LearningRevision,
   LearningSettings,
+  LearningSkillProposal,
   LearningUnsplitInstructions,
   UndoLearningInput,
 } from "@marion/contracts/ipc";
@@ -24,11 +26,13 @@ import {
 import { type DynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Schema } from "effect";
+import { type AgentSettingFacts, oppositeRules, settingConflict, textsContradict } from "./learning-contradictions";
 import {
   confidenceFor,
   dayKey,
   expiresAt,
   isLessonText,
+  isLockedRule,
   judgeProposal,
   type KnownItem,
   LEARNING_LIMITS,
@@ -38,17 +42,25 @@ import {
   REGRESSION_RULE,
   type ReviewDecision,
   type ReviewTrigger,
+  refinedSkillInstructions,
   regressionVerdict,
   repeatedFailure,
   shouldReview,
+  skillProposalLesson,
 } from "./learning-rules";
-import type {
-  ChatSearchHit,
-  IndexedChatMessage,
-  LearningStore,
-  StoredProposal,
-  StoredRevision,
+import {
+  type ChatSearchHit,
+  type ChatSearchScope,
+  chatScopeFilter,
+  type IndexedChatMessage,
+  indexedChannelId,
+  type LearningStore,
+  type StoredConflict,
+  type StoredProposal,
+  type StoredRevision,
 } from "./learning-store";
+import type { ItemVectorKind, SemanticRecall } from "./semantic-recall";
+import { fusedRanking } from "./semantic-vectors";
 
 const logger = createMarionLogger("learning");
 
@@ -73,9 +85,15 @@ export interface LearningTargets {
   restore(revision: StoredRevision): Effect.Effect<void, LearningApplyFailed>;
   confirm(item: KnownItem): Effect.Effect<LearningEntityChange | null, LearningApplyFailed>;
   skill(skillId: string): Effect.Effect<LearnedSkillContent | null>;
+  refineSkill(
+    agentId: string,
+    skillId: string,
+    content: LearnedSkillContent,
+  ): Effect.Effect<LearningEntityChange, LearningApplyFailed>;
 }
 
-interface LearnedSkillContent {
+export interface LearnedSkillContent {
+  readonly revision: number;
   readonly description: string;
   readonly instructions: string;
 }
@@ -98,6 +116,9 @@ export interface LearningServiceOptions {
   instructionSplits?: LearningInstructionSplits;
   settings: LearningSettingsSource;
   redact(text: string): string;
+  recall?: SemanticRecall;
+  settingFacts?: (agentId: string) => AgentSettingFacts | null;
+  universalSkillIds?: () => readonly string[];
   now?: () => number;
   newId?: () => string;
   changed?: () => void;
@@ -114,6 +135,12 @@ export interface ChatSearchInput {
   readonly agentId: string;
   readonly query: string;
   readonly limit: number;
+  readonly scope?: ChatSearchScope;
+  readonly visible?: (hit: IndexedChatMessage) => boolean;
+}
+
+export interface ChatSearchResult extends ChatSearchHit {
+  readonly channelId: string | null;
 }
 
 export interface ReviewGateInput {
@@ -125,6 +152,11 @@ export interface ReviewGateInput {
 }
 
 const PENDING_EXPIRY_MS = 30 * 24 * 60 * 60_000;
+const CHAT_CANDIDATES = 40;
+const SNIPPET_CHARACTERS = 160;
+const CONFLICT_LIST_LIMIT = 50;
+const MEMORY_TARGETS: ReadonlySet<KnownItem["target"]> = new Set(["memory", "lesson"]);
+const MEANING_SIMILARITY = 0.9;
 const OUTCOME_RETENTION_MS = 60 * 24 * 60 * 60_000;
 const REGRESSION_LIST_LIMIT = 50;
 
@@ -240,20 +272,74 @@ export class LearningService {
   }
 
   indexChat(messages: readonly IndexedChatMessage[]): number {
-    const redact = this.#options.redact;
-    return this.#options.store.indexChatMessages(
-      messages
-        .filter((message) => message.text.trim().length > 0)
-        .map((message) => ({ ...message, text: redact(message.text) })),
-    );
+    const changed = this.#options.store.indexChatMessages(this.#redactedMessages(messages));
+    if (changed > 0) this.#options.recall?.nudge();
+    return changed;
   }
 
-  searchChat(input: ChatSearchInput): ChatSearchHit[] {
-    const redact = this.#options.redact;
-    return this.#options.store
-      .searchChat(input.agentId, input.query, input.limit)
-      .map((hit) => ({ ...hit, text: redact(hit.text), snippet: redact(hit.snippet) }));
+  indexChannel(channelId: string, messages: readonly IndexedChatMessage[], throughSequence: number): number {
+    const changed = this.#options.store.indexChannelMessages(
+      channelId,
+      this.#redactedMessages(messages),
+      throughSequence,
+    );
+    if (changed > 0) this.#options.recall?.nudge();
+    return changed;
   }
+
+  channelCursor(channelId: string): number {
+    return this.#options.store.channelCursor(channelId);
+  }
+
+  forgetChannel(channelId: string): void {
+    this.#options.store.forgetChannel(channelId);
+  }
+
+  indexedChannels(): string[] {
+    return this.#options.store.indexedChannels();
+  }
+
+  #redactedMessages(messages: readonly IndexedChatMessage[]): IndexedChatMessage[] {
+    const redact = this.#options.redact;
+    return messages
+      .filter((message) => message.text.trim().length > 0)
+      .map((message) => ({ ...message, text: redact(message.text) }));
+  }
+
+  readonly searchChat = Effect.fn("Learning.searchChat")(function* (this: LearningService, input: ChatSearchInput) {
+    const store = this.#options.store;
+    const redact = this.#options.redact;
+    const scope = input.scope ?? { agentId: input.agentId, channelIds: [], directAgentIds: [] };
+    const words = store.searchChat(scope, input.query, CHAT_CANDIDATES);
+    const recall = this.#options.recall;
+    const query = recall ? yield* recall.queryVector(input.query) : null;
+    const near = recall && query ? recall.nearestChat(chatScopeFilter(scope), query, CHAT_CANDIDATES) : [];
+    const ranked = fusedRanking([words.map((hit) => hit.key), near.map((hit) => hit.id)], CHAT_CANDIDATES);
+    const found = new Map(words.map((hit) => [hit.key, hit]));
+    const extra = store.chatMessages(
+      scope,
+      ranked.filter((key) => !found.has(key)),
+    );
+    const results: ChatSearchResult[] = [];
+    for (const key of ranked) {
+      if (results.length >= input.limit) break;
+      const hit = found.get(key);
+      const message = hit ?? extra.get(key);
+      if (!message) continue;
+      if (input.visible && !input.visible(message)) {
+        if (indexedChannelId(message.agentId) !== null) store.forgetChatMessage(key);
+        continue;
+      }
+      const snippet = hit?.snippet ?? message.text.slice(0, SNIPPET_CHARACTERS);
+      results.push({
+        ...message,
+        text: redact(message.text),
+        snippet: redact(snippet),
+        channelId: indexedChannelId(message.agentId),
+      });
+    }
+    return results;
+  }).bind(this);
 
   readonly recordTurnOutcome = Effect.fn("Learning.recordTurnOutcome")(function* (
     this: LearningService,
@@ -408,9 +494,38 @@ export class LearningService {
       instructionSplits: splits ? [...(yield* splits.list())] : [],
       unsplitInstructions: splits ? [...(yield* splits.unsplit())] : [],
       regressions,
+      conflicts: store.conflicts(CONFLICT_LIST_LIMIT).map((conflict) => this.#conflictView(conflict)),
+      skillProposals: store.waitingSkillRefinements().map(
+        (refinement): LearningSkillProposal => ({
+          proposalId: refinement.proposalId,
+          agentId: refinement.agentId,
+          skillId: refinement.skillId,
+          skillName: refinement.skillName,
+          universal: refinement.universal,
+          beforeText: refinement.beforeInstructions,
+          afterText: refinement.afterInstructions,
+          createdAt: refinement.createdAt,
+        }),
+      ),
     };
     return overview;
   }).bind(this);
+
+  #conflictView(conflict: StoredConflict): LearningConflict {
+    const revision = conflict.proposalId ? this.#options.store.revisionsOfProposal(conflict.proposalId)[0] : undefined;
+    return {
+      id: conflict.id,
+      scope: conflict.scope,
+      kind: conflict.kind,
+      method: conflict.method,
+      keptText: conflict.keptText,
+      markedText: conflict.markedText,
+      retired: conflict.action === "retired",
+      revisionId: revision?.id ?? null,
+      restoredAt: revision?.rolledBackAt ?? null,
+      detectedAt: conflict.detectedAt,
+    };
+  }
 
   readonly submit = Effect.fn("Learning.submit")(function* (
     this: LearningService,
@@ -535,15 +650,20 @@ export class LearningService {
     }
     if (proposal.target === "skill") {
       const refusal = yield* this.#skillRefusal(proposal);
+      if (refusal === "owner_item" && (yield* this.#proposeSkillChange(proposal))) {
+        summary.waiting += 1;
+        return;
+      }
       if (refusal) return this.#drop(proposal, refusal, summary);
     }
     const failure = yield* this.#apply(proposal, known).pipe(
-      Effect.as(null),
+      Effect.map((changes) => ({ changes })),
       Effect.catch((error) => Effect.succeed(error)),
     );
-    if (failure === null) {
+    if ("changes" in failure) {
       store.markApplied(proposal.id, this.#iso());
       summary.applied += 1;
+      yield* this.#resolveConflicts(failure.changes, proposal.signal);
       return;
     }
     if (failure.reason === "busy") {
@@ -552,6 +672,243 @@ export class LearningService {
     }
     logger.warn("Could not apply a learned change.", { reason: failure.reason, error: failure.cause });
     this.#drop(proposal, DROP_REASONS[failure.reason], summary);
+  }).bind(this);
+
+  readonly #proposeSkillChange = Effect.fn("Learning.proposeSkillChange")(function* (
+    this: LearningService,
+    proposal: StoredProposal,
+  ) {
+    const agentId = learningScopeAgentId(proposal.scope);
+    const settings = this.#options.settings.settings();
+    if (!settings.skillProposals || agentId === null || proposal.targetId === null || proposal.operation !== "update")
+      return false;
+    const lesson = skillProposalLesson(proposal.text);
+    if (!lesson || isLockedRule(lesson)) return false;
+    const current = yield* this.#options.targets.skill(proposal.targetId);
+    if (!current) return false;
+    const after = refinedSkillInstructions(current.instructions, lesson);
+    if (after === null) return false;
+    this.#options.store.saveSkillRefinement({
+      proposalId: proposal.id,
+      agentId,
+      skillId: proposal.targetId,
+      skillName: proposal.text.split("\n")[0]?.trim().slice(0, 200) || proposal.targetId,
+      universal: this.#options.universalSkillIds?.().includes(proposal.targetId) ?? false,
+      baseRevision: current.revision,
+      description: current.description,
+      beforeInstructions: current.instructions,
+      afterInstructions: after,
+      decision: "waiting",
+      decidedAt: null,
+      createdAt: proposal.createdAt,
+    });
+    logger.info("Kept a skill change for the owner to check.", { proposalId: proposal.id });
+    return true;
+  }).bind(this);
+
+  readonly decideSkillProposal = Effect.fn("Learning.decideSkillProposal")(function* (
+    this: LearningService,
+    proposalId: string,
+    accept: boolean,
+  ) {
+    const store = this.#options.store;
+    const refinement = store.skillRefinement(proposalId);
+    if (!refinement) return { ok: false, reason: "missing" } satisfies LearningResult;
+    if (refinement.decision !== "waiting") return { ok: false, reason: "decided" } satisfies LearningResult;
+    const at = this.#iso();
+    if (!accept) {
+      store.decideSkillRefinement(proposalId, "declined", "rejected", at);
+      this.#changed();
+      return { ok: true } satisfies LearningResult;
+    }
+    if (isLockedRule(refinement.afterInstructions.slice(refinement.beforeInstructions.length))) {
+      store.decideSkillRefinement(proposalId, "declined", "blocked", at);
+      this.#changed();
+      return { ok: false, reason: "locked" } satisfies LearningResult;
+    }
+    const current = yield* this.#options.targets.skill(refinement.skillId);
+    if (
+      !current ||
+      current.revision !== refinement.baseRevision ||
+      current.instructions !== refinement.beforeInstructions
+    ) {
+      store.decideSkillRefinement(proposalId, "stale", "expired", at);
+      this.#changed();
+      return { ok: false, reason: "conflict" } satisfies LearningResult;
+    }
+    const change = yield* this.#options.targets
+      .refineSkill(refinement.agentId, refinement.skillId, {
+        revision: current.revision,
+        description: current.description,
+        instructions: refinement.afterInstructions,
+      })
+      .pipe(Effect.result);
+    if (change._tag === "Failure") {
+      logger.warn("Could not save an accepted skill change.", { reason: change.failure.reason });
+      return { ok: false, reason: "failed" } satisfies LearningResult;
+    }
+    store.insertRevisions([
+      {
+        id: this.#id(),
+        proposalId,
+        entityKind: "skill",
+        entityId: refinement.skillId,
+        before: change.success.before,
+        after: change.success.after,
+        appliedAt: at,
+        rolledBackAt: null,
+      },
+    ]);
+    store.decideSkillRefinement(proposalId, "accepted", "applied", at);
+    this.#changed();
+    return { ok: true } satisfies LearningResult;
+  }).bind(this);
+
+  readonly #resolveConflicts = Effect.fn("Learning.resolveConflicts")(function* (
+    this: LearningService,
+    changes: readonly LearningEntityChange[],
+    signal: StoredProposal["signal"],
+  ) {
+    const changed = changes.filter(
+      (change) => change.after !== null && change.entityKind !== "skill" && isString(change.after.text),
+    );
+    if (changed.length === 0) return;
+    const known = yield* this.#options.targets.known();
+    for (const change of changed) {
+      const item = known.find((candidate) => candidate.id === change.entityId);
+      if (!item || !MEMORY_TARGETS.has(item.target)) continue;
+      yield* this.#conflictsOf(item, known, { ownerStatement: signal === "explicit" || signal === "correction" });
+    }
+  }).bind(this);
+
+  readonly #conflictsOf = Effect.fn("Learning.conflictsOf")(function* (
+    this: LearningService,
+    item: KnownItem,
+    known: readonly KnownItem[],
+    mode: { readonly ownerStatement: boolean } | "flag-only",
+  ) {
+    const store = this.#options.store;
+    for (const other of known) {
+      if (other.id === item.id || !MEMORY_TARGETS.has(other.target)) continue;
+      if (other.scope !== item.scope && other.scope !== "universal" && item.scope !== "universal") continue;
+      const method = textsContradict(item.text, other.text)
+        ? "rule"
+        : this.#similar(item, other) && oppositeRules(item.text, other.text)
+          ? "meaning"
+          : null;
+      if (!method || store.knowsConflict(item.id, other.id)) continue;
+      const newerWins = mode !== "flag-only" && (item.ownerWritten || mode.ownerStatement || !other.ownerWritten);
+      const kept = newerWins ? item : other;
+      const marked = newerWins ? other : item;
+      const retire =
+        mode !== "flag-only" &&
+        method === "rule" &&
+        kept.scope === marked.scope &&
+        !marked.locked &&
+        !isLockedRule(marked.text) &&
+        !isLockedRule(kept.text);
+      const proposalId = retire ? yield* this.#retireConflicting(marked, kept) : null;
+      store.saveConflict({
+        id: this.#id(),
+        scope: item.scope,
+        kind: "memory",
+        method,
+        keptId: kept.id,
+        keptText: kept.text,
+        markedId: marked.id,
+        markedText: marked.text,
+        action: proposalId ? "retired" : "flagged",
+        proposalId,
+        detectedAt: this.#iso(),
+      });
+      logger.info("Found two memories that do not agree.", { method, retired: proposalId !== null });
+    }
+    const agentId = learningScopeAgentId(item.scope);
+    if (agentId === null) return;
+    const facts = this.#options.settingFacts?.(agentId) ?? null;
+    const setting = facts ? settingConflict(item.text, facts) : null;
+    if (facts && setting && !store.knowsConflict(`setting:${agentId}:${setting}`, item.id))
+      store.saveConflict({
+        id: this.#id(),
+        scope: item.scope,
+        kind: "setting",
+        method: "rule",
+        keptId: `setting:${agentId}:${setting}`,
+        keptText: (setting === "model" ? facts.model : facts.effort) ?? "",
+        markedId: item.id,
+        markedText: item.text,
+        action: "flagged",
+        proposalId: null,
+        detectedAt: this.#iso(),
+      });
+    for (const skill of known) {
+      if (skill.target !== "skill" || skill.scope !== item.scope) continue;
+      if (store.knowsConflict(skill.id, item.id)) continue;
+      const content = yield* this.#options.targets.skill(skill.id);
+      const text = [skill.text, content?.instructions ?? ""].join("\n");
+      if (!textsContradict(item.text, text)) continue;
+      store.saveConflict({
+        id: this.#id(),
+        scope: item.scope,
+        kind: "skill",
+        method: "rule",
+        keptId: skill.id,
+        keptText: skill.text,
+        markedId: item.id,
+        markedText: item.text,
+        action: "flagged",
+        proposalId: null,
+        detectedAt: this.#iso(),
+      });
+    }
+  }).bind(this);
+
+  #similar(left: KnownItem, right: KnownItem): boolean {
+    const recall = this.#options.recall;
+    if (!recall) return false;
+    const kindOf = (item: KnownItem): ItemVectorKind =>
+      item.scope === "universal" ? "universal-memory" : "agent-memory";
+    const score = recall.similarity(kindOf(left), left.id, kindOf(right), right.id);
+    return score !== null && score >= MEANING_SIMILARITY;
+  }
+
+  readonly #retireConflicting = Effect.fn("Learning.retireConflicting")(function* (
+    this: LearningService,
+    marked: KnownItem,
+    kept: KnownItem,
+  ) {
+    const store = this.#options.store;
+    const at = this.#iso();
+    const proposal: StoredProposal = {
+      id: this.#id(),
+      batchId: this.#id(),
+      scope: marked.scope,
+      target: marked.target,
+      operation: "retire",
+      targetId: marked.id,
+      text: "",
+      reason: this.#options
+        .redact(`It does not agree with: ${kept.text}`)
+        .slice(0, LEARNING_LIMITS.proposalReasonCharacters),
+      evidence: [],
+      relatedIds: [kept.id],
+      signal: "correction",
+      durability: "durable",
+      confidence: confidenceFor("correction"),
+      fingerprint: `conflict|${marked.id}|${kept.id}`,
+      status: "pending",
+      createdAt: at,
+      decidedAt: null,
+    };
+    store.insertProposal(proposal);
+    const known = yield* this.#options.targets.known();
+    const applied = yield* this.#apply(proposal, known).pipe(Effect.result);
+    if (applied._tag === "Failure") {
+      store.drop(proposal.id, DROP_REASONS[applied.failure.reason === "busy" ? "failed" : applied.failure.reason], at);
+      return null;
+    }
+    store.markApplied(proposal.id, at);
+    return proposal.id;
   }).bind(this);
 
   readonly #skillRefusal = Effect.fn("Learning.skillRefusal")(function* (
@@ -737,6 +1094,17 @@ export class LearningService {
           expiresAt: null,
         });
     }
+    yield* this.#resolveConflicts(
+      recorded
+        .filter((change) => change.action !== "forgotten")
+        .map((change) => ({
+          entityKind: "agent-memory" as const,
+          entityId: change.memoryId,
+          before: null,
+          after: { text: change.text },
+        })),
+      "explicit",
+    );
     this.#changed();
   }).bind(this);
 
@@ -799,6 +1167,8 @@ export class LearningService {
       });
     }
     const summary = yield* this.submit(drafts, [], { limit: LEARNING_LIMITS.proposalsPerReview * 5 });
+    const current = (yield* this.#options.targets.known()).filter((item) => MEMORY_TARGETS.has(item.target));
+    for (const item of current) yield* this.#conflictsOf(item, current, "flag-only");
     yield* this.#options.settings.consolidated(now);
     return summary;
   }).bind(this);

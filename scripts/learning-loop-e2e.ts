@@ -219,6 +219,9 @@ const learningSettings: LearningSettings = {
   consolidation: false,
   learnEveryTurn: true,
   agentsOff: [],
+  channelSearch: false,
+  otherChatsSearch: false,
+  skillProposals: false,
 };
 const events: AgentEvent[] = [];
 

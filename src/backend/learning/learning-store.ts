@@ -30,6 +30,7 @@ import {
 } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
 import type { MemoryInclusion } from "./learning-rules";
+import type { ChatScopeFilter } from "./learning-vector-store";
 
 export interface StoredProposal {
   readonly id: string;
@@ -84,6 +85,109 @@ export interface IndexedChatMessage {
 
 export interface ChatSearchHit extends IndexedChatMessage {
   readonly snippet: string;
+}
+
+export interface ChatSearchScope {
+  readonly agentId: string;
+  readonly channelIds: readonly string[];
+  readonly directAgentIds: readonly string[];
+}
+
+const CHANNEL_OWNER_PREFIX = "channel:";
+
+export function channelIndexOwner(channelId: string): string {
+  return `${CHANNEL_OWNER_PREFIX}${channelId}`;
+}
+
+export function indexedChannelId(ownerId: string): string | null {
+  return ownerId.startsWith(CHANNEL_OWNER_PREFIX) ? ownerId.slice(CHANNEL_OWNER_PREFIX.length) : null;
+}
+
+export function chatScopeFilter(scope: ChatSearchScope): ChatScopeFilter {
+  const channels = scope.channelIds.map(channelIndexOwner);
+  const others = scope.directAgentIds.filter(
+    (agentId) => agentId !== scope.agentId && indexedChannelId(agentId) === null,
+  );
+  return {
+    sql: `(m.agent_id = ? OR m.agent_id IN (SELECT value FROM json_each(?))
+      OR (m.thread_id IS NULL AND m.agent_id IN (SELECT value FROM json_each(?))))`,
+    params: [scope.agentId, JSON.stringify(channels), JSON.stringify(others)],
+  };
+}
+
+export type ConflictKind = "memory" | "skill" | "setting";
+export type ConflictMethod = "rule" | "meaning";
+
+export interface StoredConflict {
+  readonly id: string;
+  readonly scope: LearningScope;
+  readonly kind: ConflictKind;
+  readonly method: ConflictMethod;
+  readonly keptId: string;
+  readonly keptText: string;
+  readonly markedId: string;
+  readonly markedText: string;
+  readonly action: "retired" | "flagged";
+  readonly proposalId: string | null;
+  readonly detectedAt: string;
+}
+
+type RefinementDecision = "waiting" | "accepted" | "declined" | "stale";
+
+export interface StoredSkillRefinement {
+  readonly proposalId: string;
+  readonly agentId: string;
+  readonly skillId: string;
+  readonly skillName: string;
+  readonly universal: boolean;
+  readonly baseRevision: number;
+  readonly description: string;
+  readonly beforeInstructions: string;
+  readonly afterInstructions: string;
+  readonly decision: RefinementDecision;
+  readonly decidedAt: string | null;
+  readonly createdAt: string;
+}
+
+const CONFLICT_KINDS = ["memory", "skill", "setting"] as const;
+const CONFLICT_METHODS = ["rule", "meaning"] as const;
+const CONFLICT_ACTIONS = ["retired", "flagged"] as const;
+const REFINEMENT_DECISIONS = ["waiting", "accepted", "declined", "stale"] as const;
+const STORED_TEXT_LIMIT = 600;
+
+function conflictFromRow(row: DynamicRecord): StoredConflict {
+  const scope = requiredStringColumn(row, "scope");
+  if (!isLearningScope(scope)) throw new Error("Invalid SQLite column scope.");
+  return {
+    id: requiredStringColumn(row, "contradiction_id"),
+    scope,
+    kind: checkedColumn(row, "kind", CONFLICT_KINDS),
+    method: checkedColumn(row, "method", CONFLICT_METHODS),
+    keptId: requiredStringColumn(row, "kept_id"),
+    keptText: requiredStringColumn(row, "kept_text"),
+    markedId: requiredStringColumn(row, "marked_id"),
+    markedText: requiredStringColumn(row, "marked_text"),
+    action: checkedColumn(row, "action", CONFLICT_ACTIONS),
+    proposalId: optionalStringColumn(row, "proposal_id"),
+    detectedAt: requiredStringColumn(row, "detected_at"),
+  };
+}
+
+function refinementFromRow(row: DynamicRecord): StoredSkillRefinement {
+  return {
+    proposalId: requiredStringColumn(row, "proposal_id"),
+    agentId: requiredStringColumn(row, "agent_id"),
+    skillId: requiredStringColumn(row, "skill_id"),
+    skillName: requiredStringColumn(row, "skill_name"),
+    universal: requiredNumberColumn(row, "universal") === 1,
+    baseRevision: requiredNumberColumn(row, "base_revision"),
+    description: requiredStringColumn(row, "description"),
+    beforeInstructions: requiredStringColumn(row, "before_instructions"),
+    afterInstructions: requiredStringColumn(row, "after_instructions"),
+    decision: checkedColumn(row, "decision", REFINEMENT_DECISIONS),
+    decidedAt: optionalStringColumn(row, "decided_at"),
+    createdAt: requiredStringColumn(row, "created_at"),
+  };
 }
 
 export interface StoredRevision {
@@ -293,9 +397,129 @@ export class LearningStore {
   pending(): StoredProposal[] {
     return databaseRows(
       this.#connection()
-        .prepare("SELECT * FROM learning_proposals WHERE status = 'pending' ORDER BY created_at, rowid")
+        .prepare(
+          `SELECT * FROM learning_proposals WHERE status = 'pending'
+             AND proposal_id NOT IN (SELECT proposal_id FROM learning_skill_refinements)
+           ORDER BY created_at, rowid`,
+        )
         .all(),
     ).map(proposalFromRow);
+  }
+
+  saveConflict(conflict: StoredConflict): void {
+    this.#connection()
+      .prepare(
+        `INSERT OR IGNORE INTO learning_contradictions
+          (contradiction_id, scope, kind, method, kept_id, kept_text, marked_id, marked_text, action, proposal_id,
+           detected_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        conflict.id,
+        conflict.scope,
+        conflict.kind,
+        conflict.method,
+        conflict.keptId,
+        conflict.keptText.slice(0, STORED_TEXT_LIMIT),
+        conflict.markedId,
+        conflict.markedText.slice(0, STORED_TEXT_LIMIT),
+        conflict.action,
+        conflict.proposalId,
+        conflict.detectedAt,
+      );
+  }
+
+  knowsConflict(leftId: string, rightId: string): boolean {
+    return (
+      databaseRow(
+        this.#connection()
+          .prepare(
+            `SELECT 1 AS known FROM learning_contradictions
+             WHERE (kept_id = ? AND marked_id = ?) OR (kept_id = ? AND marked_id = ?) LIMIT 1`,
+          )
+          .get(leftId, rightId, rightId, leftId),
+      ) !== null
+    );
+  }
+
+  conflicts(limit: number): StoredConflict[] {
+    return databaseRows(
+      this.#connection()
+        .prepare("SELECT * FROM learning_contradictions ORDER BY detected_at DESC, rowid DESC LIMIT ?")
+        .all(limit),
+    ).map(conflictFromRow);
+  }
+
+  saveSkillRefinement(refinement: StoredSkillRefinement): void {
+    const connection = this.#connection();
+    withTransaction(connection, () => {
+      connection
+        .prepare(
+          `INSERT INTO learning_skill_refinements
+            (proposal_id, agent_id, skill_id, skill_name, universal, base_revision, description, before_instructions,
+             after_instructions, decision, decided_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          refinement.proposalId,
+          refinement.agentId,
+          refinement.skillId,
+          refinement.skillName,
+          refinement.universal ? 1 : 0,
+          refinement.baseRevision,
+          refinement.description,
+          refinement.beforeInstructions,
+          refinement.afterInstructions,
+          refinement.decision,
+          refinement.decidedAt,
+        );
+    });
+  }
+
+  skillRefinement(proposalId: string): StoredSkillRefinement | null {
+    const row = databaseRow(
+      this.#connection()
+        .prepare(
+          `SELECT r.*, p.created_at FROM learning_skill_refinements r
+           JOIN learning_proposals p ON p.proposal_id = r.proposal_id WHERE r.proposal_id = ?`,
+        )
+        .get(proposalId),
+    );
+    return row ? refinementFromRow(row) : null;
+  }
+
+  waitingSkillRefinements(): StoredSkillRefinement[] {
+    return databaseRows(
+      this.#connection()
+        .prepare(
+          `SELECT r.*, p.created_at FROM learning_skill_refinements r
+           JOIN learning_proposals p ON p.proposal_id = r.proposal_id
+           WHERE r.decision = 'waiting' ORDER BY p.created_at DESC, p.rowid DESC`,
+        )
+        .all(),
+    ).map(refinementFromRow);
+  }
+
+  decideSkillRefinement(
+    proposalId: string,
+    decision: Exclude<RefinementDecision, "waiting">,
+    status: "applied" | "rejected" | "expired" | "blocked",
+    at: string,
+  ): void {
+    const connection = this.#connection();
+    withTransaction(connection, () => {
+      connection
+        .prepare("UPDATE learning_skill_refinements SET decision = ?, decided_at = ? WHERE proposal_id = ?")
+        .run(decision, at, proposalId);
+      connection
+        .prepare(
+          `UPDATE learning_proposals SET status = ?, decided_at = ?,
+             applied_by = CASE WHEN ? = 'applied' THEN 'owner' ELSE applied_by END,
+             refusal = CASE WHEN ? = 'blocked' THEN 'locked_rule' ELSE refusal END
+           WHERE proposal_id = ?`,
+        )
+        .run(status, at, status, status, proposalId);
+    });
   }
 
   reviseProposal(proposal: StoredProposal): void {
@@ -578,7 +802,9 @@ export class LearningStore {
         .prepare(
           `SELECT p.* FROM learning_proposals p
            LEFT JOIN learning_edit_checks c ON c.proposal_id = p.proposal_id
-           WHERE c.proposal_id IS NULL AND p.scope = ? AND p.status = 'applied' AND p.applied_by = 'auto'
+           WHERE c.proposal_id IS NULL AND p.scope = ? AND p.status = 'applied'
+             AND (p.applied_by = 'auto' OR p.proposal_id IN (
+               SELECT proposal_id FROM learning_skill_refinements WHERE decision = 'accepted'))
              AND p.operation <> 'confirm' AND p.signal <> 'explicit'
            ORDER BY p.decided_at, p.rowid`,
         )
@@ -652,10 +878,14 @@ export class LearningStore {
          ON CONFLICT(message_key) DO UPDATE SET text = excluded.text, author = excluded.author
          WHERE learning_chat_messages.text <> excluded.text OR learning_chat_messages.author <> excluded.author`,
       );
+      const forgetVector = connection.prepare(
+        "DELETE FROM learning_vectors WHERE entity_kind = 'chat' AND entity_id = ?",
+      );
       let changed = 0;
       for (const message of messages) {
+        const key = chatMessageKey(message.agentId, message.threadId, message.messageId);
         const result = upsert.run(
-          chatMessageKey(message.agentId, message.threadId, message.messageId),
+          key,
           message.agentId,
           message.threadId,
           message.messageId,
@@ -663,25 +893,95 @@ export class LearningStore {
           message.createdAt,
           message.text,
         );
+        if (Number(result.changes) > 0) forgetVector.run(key);
         changed += Number(result.changes);
       }
       return changed;
     });
   }
 
-  searchChat(agentId: string, query: string, limit: number): ChatSearchHit[] {
+  searchChat(scope: ChatSearchScope | string, query: string, limit: number): (ChatSearchHit & { key: string })[] {
     const match = ftsQuery(query);
     if (match === null) return [];
+    const filter = chatScopeFilter(
+      typeof scope === "string" ? { agentId: scope, channelIds: [], directAgentIds: [] } : scope,
+    );
     return databaseRows(
       this.#connection()
         .prepare(
           `SELECT m.*, snippet(learning_chat_search, 0, '[', ']', ' … ', 24) AS hit
            FROM learning_chat_search JOIN learning_chat_messages m ON m.rowid = learning_chat_search.rowid
-           WHERE learning_chat_search MATCH ? AND m.agent_id = ?
+           WHERE learning_chat_search MATCH ? AND ${filter.sql}
            ORDER BY bm25(learning_chat_search), m.created_at DESC LIMIT ?`,
         )
-        .all(match, agentId, limit),
-    ).map((row) => ({ ...chatMessageFromRow(row), snippet: requiredStringColumn(row, "hit") }));
+        .all(match, ...filter.params, limit),
+    ).map((row) => ({
+      ...chatMessageFromRow(row),
+      key: requiredStringColumn(row, "message_key"),
+      snippet: requiredStringColumn(row, "hit"),
+    }));
+  }
+
+  chatMessages(scope: ChatSearchScope, keys: readonly string[]): Map<string, IndexedChatMessage> {
+    if (keys.length === 0) return new Map();
+    const filter = chatScopeFilter(scope);
+    return new Map(
+      databaseRows(
+        this.#connection()
+          .prepare(
+            `SELECT m.* FROM learning_chat_messages m
+             WHERE m.message_key IN (SELECT value FROM json_each(?)) AND ${filter.sql}`,
+          )
+          .all(JSON.stringify(keys), ...filter.params),
+      ).map((row) => [requiredStringColumn(row, "message_key"), chatMessageFromRow(row)]),
+    );
+  }
+
+  channelCursor(channelId: string): number {
+    const row = databaseRow(
+      this.#connection()
+        .prepare("SELECT through_sequence FROM learning_channel_cursors WHERE channel_id = ?")
+        .get(channelId),
+    );
+    return row ? requiredNumberColumn(row, "through_sequence") : 0;
+  }
+
+  indexChannelMessages(channelId: string, messages: readonly IndexedChatMessage[], throughSequence: number): number {
+    const connection = this.#connection();
+    return withTransaction(connection, () => {
+      const changed = this.indexChatMessages(messages);
+      connection
+        .prepare(
+          `INSERT INTO learning_channel_cursors (channel_id, through_sequence) VALUES (?, ?)
+           ON CONFLICT(channel_id) DO UPDATE SET through_sequence = MAX(through_sequence, excluded.through_sequence)`,
+        )
+        .run(channelId, Math.max(0, Math.floor(throughSequence)));
+      return changed;
+    });
+  }
+
+  forgetChatMessage(key: string): void {
+    const connection = this.#connection();
+    withTransaction(connection, () => {
+      connection.prepare("DELETE FROM learning_chat_messages WHERE message_key = ?").run(key);
+      connection.prepare("DELETE FROM learning_vectors WHERE entity_kind = 'chat' AND entity_id = ?").run(key);
+    });
+  }
+
+  forgetChannel(channelId: string): void {
+    const connection = this.#connection();
+    const owner = channelIndexOwner(channelId);
+    withTransaction(connection, () => {
+      connection.prepare("DELETE FROM learning_chat_messages WHERE agent_id = ?").run(owner);
+      connection.prepare("DELETE FROM learning_vectors WHERE owner_id = ?").run(owner);
+      connection.prepare("DELETE FROM learning_channel_cursors WHERE channel_id = ?").run(channelId);
+    });
+  }
+
+  indexedChannels(): string[] {
+    return databaseRows(
+      this.#connection().prepare("SELECT channel_id FROM learning_channel_cursors ORDER BY channel_id").all(),
+    ).map((row) => requiredStringColumn(row, "channel_id"));
   }
 
   forgetAgent(agentId: string): void {
@@ -691,6 +991,7 @@ export class LearningStore {
       connection.prepare("DELETE FROM learning_failures WHERE agent_id = ?").run(agentId);
       connection.prepare("DELETE FROM learning_turn_outcomes WHERE agent_id = ?").run(agentId);
       connection.prepare("DELETE FROM learning_chat_messages WHERE agent_id = ?").run(agentId);
+      connection.prepare("DELETE FROM learning_vectors WHERE owner_id = ?").run(agentId);
     });
   }
 }

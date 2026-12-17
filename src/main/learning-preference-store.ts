@@ -13,6 +13,9 @@ interface LearningPreferenceFile {
   agentsOff: string[];
   lastConsolidationAt: number | null;
   automatic: boolean;
+  channelSearch: boolean;
+  otherChatsSearch: boolean;
+  skillProposals: boolean;
 }
 
 const logger = createMarionLogger("learning-preferences");
@@ -24,6 +27,9 @@ const DEFAULT_FILE: LearningPreferenceFile = {
   agentsOff: [],
   lastConsolidationAt: null,
   automatic: true,
+  channelSearch: false,
+  otherChatsSearch: false,
+  skillProposals: false,
 };
 
 function decodeLearningPreference(parsed: unknown): LearningPreferenceFile | null {
@@ -40,6 +46,9 @@ function decodeLearningPreference(parsed: unknown): LearningPreferenceFile | nul
       : [],
     lastConsolidationAt: isNumber(parsed.lastConsolidationAt) ? parsed.lastConsolidationAt : null,
     automatic: chosen,
+    channelSearch: parsed.channelSearch === true,
+    otherChatsSearch: parsed.otherChatsSearch === true,
+    skillProposals: parsed.skillProposals === true,
   };
 }
 
@@ -65,8 +74,17 @@ export class LearningPreferenceStore implements LearningSettingsSource {
   });
 
   settings(): LearningSettings {
-    const { enabled, consolidation, learnEveryTurn, agentsOff } = this.#store.get();
-    return { enabled, consolidation, learnEveryTurn, agentsOff: [...agentsOff] };
+    const { enabled, consolidation, learnEveryTurn, agentsOff, channelSearch, otherChatsSearch, skillProposals } =
+      this.#store.get();
+    return {
+      enabled,
+      consolidation,
+      learnEveryTurn,
+      agentsOff: [...agentsOff],
+      channelSearch,
+      otherChatsSearch,
+      skillProposals,
+    };
   }
 
   lastConsolidationAt(): number | null {
@@ -94,6 +112,9 @@ export class LearningPreferenceStore implements LearningSettingsSource {
       consolidation: settings.consolidation,
       learnEveryTurn: settings.learnEveryTurn,
       agentsOff: [...new Set(settings.agentsOff)].slice(0, LEARNING_AGENT_LIST_LIMIT),
+      channelSearch: settings.channelSearch,
+      otherChatsSearch: settings.otherChatsSearch,
+      skillProposals: settings.skillProposals,
     }));
     const current = this.settings();
     for (const listener of this.#listeners) listener(current);
