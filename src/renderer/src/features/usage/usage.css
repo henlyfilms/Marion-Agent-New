@@ -156,6 +156,9 @@
   }
 }
 
+.page-header.agent-usage-header {
+  justify-content: flex-start;
+}
 .usage-crumbs {
   display: flex;
   min-width: 0;

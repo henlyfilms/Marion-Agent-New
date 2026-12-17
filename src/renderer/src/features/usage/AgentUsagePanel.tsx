@@ -282,6 +282,9 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
     const result = shownResult();
     return result ? [...new Set(usageSpendOf(result).providers.map((row) => row.provider))] : [];
   };
+  const filterOptions = () => [
+    ...new Set([...providerOptions(), ...(props.limits?.rows ?? []).map((row) => row.provider)]),
+  ];
   const hidden = () => new Set(state.hiddenProviders);
   const shownLimitRows = (rows: readonly AccountUsageProviderRow[]) =>
     rows.filter((row) => !hidden().has(row.provider));
@@ -350,20 +353,20 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
               </Select>
             )}
           </Show>
+          <span class="usage-crumb-separator" aria-hidden="true">
+            /
+          </span>
+          <UsageProviderFilter
+            providers={filterOptions()}
+            hidden={hidden()}
+            onChange={(next) => {
+              keep({ hiddenProviders: next });
+              setState((draft) => {
+                draft.hiddenProviders = next;
+              });
+            }}
+          />
           <Show when={state.view === "overview"}>
-            <span class="usage-crumb-separator" aria-hidden="true">
-              /
-            </span>
-            <UsageProviderFilter
-              providers={providerOptions()}
-              hidden={hidden()}
-              onChange={(next) => {
-                keep({ hiddenProviders: next });
-                setState((draft) => {
-                  draft.hiddenProviders = next;
-                });
-              }}
-            />
             <span class="usage-crumb-separator" aria-hidden="true">
               /
             </span>

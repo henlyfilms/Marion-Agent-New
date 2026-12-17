@@ -411,7 +411,9 @@ export function AgentUsageReport(props: {
                         style={{ background: providerSeriesColor(provider.provider) }}
                         aria-hidden="true"
                       />
-                      <UsageProviderMark provider={provider.provider} />
+                      <span class="usage-provider-icon-slot" aria-hidden="true">
+                        <UsageProviderMark provider={provider.provider} />
+                      </span>
                       <span class="usage-provider-name">
                         <span>{usageProviderName(provider.provider)}</span>
                         <Show when={!hourly()}>
@@ -424,14 +426,19 @@ export function AgentUsageReport(props: {
                         </Show>
                       </span>
                       <span class="usage-provider-amount">
-                        <strong>
-                          <Amount value={cost() ? provider.costUsd : provider.tokens} cost={cost()} />
-                        </strong>
-                        <small>
-                          {format.percent(cost() ? provider.costShare : provider.tokenShare, {
-                            maximumFractionDigits: 1,
-                          })}
-                        </small>
+                        <Show
+                          when={!(cost() && provider.costUsd <= 0 && provider.unpricedTokens >= provider.tokens)}
+                          fallback={<UnpricedBadge />}
+                        >
+                          <strong>
+                            <Amount value={cost() ? provider.costUsd : provider.tokens} cost={cost()} />
+                          </strong>
+                          <small>
+                            {format.percent(cost() ? provider.costShare : provider.tokenShare, {
+                              maximumFractionDigits: 1,
+                            })}
+                          </small>
+                        </Show>
                       </span>
                     </Button>
                   </li>
