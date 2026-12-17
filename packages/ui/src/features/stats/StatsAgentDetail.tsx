@@ -1,4 +1,5 @@
 import type { MarionStatsAgent, MarionStatsAgentDetail, MarionStatsRole } from "@marion/contracts/ipc";
+import type { ProviderVisibilityRow } from "@marion/contracts/provider-visibility";
 import type { AppTextKey } from "@marion/i18n";
 import { ArrowLeft, Button, Code, ErrorReference, IconButton, ListChecks, MessageCircle } from "@marion/ui";
 import { createMemo, Match, onSettled, Show, Switch } from "solid-js";
@@ -28,9 +29,9 @@ import {
   statsColumns,
   statsCount,
   statsDuration,
-  statsProviderShown,
   statsShares,
   statsSharesOf,
+  statsShownAgentDetail,
   statsTokens,
 } from "./stats-view";
 
@@ -44,6 +45,7 @@ export interface StatsAgentDetailProps {
   onClose: () => void;
   onRetry: () => void;
   onOpenChat?: (() => void) | undefined;
+  providerVisibility?: readonly ProviderVisibilityRow[] | undefined;
 }
 
 const ROLE_LABELS = {
@@ -86,15 +88,14 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
   const name = () => props.live?.name ?? props.agent.name;
   const tokens = (value: number) => statsTokens(value, text);
   const local = () => t("stats.providers.local");
-  const providers = createMemo(() =>
-    (props.detail?.providers ?? []).filter((provider) =>
-      statsProviderShown(provider.provider, provider.tokens.total, provider.turns),
-    ),
+  const shownDetail = createMemo(() =>
+    props.detail ? statsShownAgentDetail(props.detail, props.providerVisibility) : undefined,
   );
+  const providers = createMemo(() => shownDetail()?.providers ?? []);
   const providerShares = createMemo(() => statsShares(providers().map((provider) => provider.tokens.total)));
   const roles = createMemo(() => props.detail?.roles ?? []);
   const roleShares = createMemo(() => statsShares(roles().map((role) => role.turns)));
-  const models = createMemo(() => (props.detail?.models ?? []).slice(0, 8));
+  const models = createMemo(() => (shownDetail()?.models ?? []).slice(0, 8));
   const modelShares = createMemo(() =>
     statsSharesOf(
       models().map((model) => model.tokens.total),
@@ -138,7 +139,7 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
     })),
   );
   const sparkColumns = createMemo(() => {
-    const days = props.detail?.days ?? [];
+    const days = shownDetail()?.days ?? [];
     return statsColumns(days, statsBucket(days.length));
   });
   let panel: HTMLElement | undefined;
@@ -239,7 +240,7 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
 
             <StatsChartCard
               title={t("stats.agent.daily")}
-              days={detail().days}
+              days={shownDetail()?.days ?? []}
               range={detail().range}
               color={providerSeriesColor}
             />

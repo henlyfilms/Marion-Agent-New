@@ -514,6 +514,7 @@ export const messages = defineMessages("error.provider", {
   "error.provider.customAgentTooMany": "You can save at most {count} custom agents.",
   "error.provider.customAgentEnvValueMissing": "Enter a value for {name}.",
   "error.provider.off": "{provider} is off in Marion Agent. Turn it on in provider settings first.",
+  "error.provider.hidden": "{provider} is hidden in Marion Agent. Show it in provider settings first.",
   "error.provider.inUse": "An agent uses {provider}. Change its model before you turn this provider off.",
   "error.provider.useBusy": "Wait for the provider check or sign-in to finish, then try again.",
   "error.provider.useSettingsReadOnly":

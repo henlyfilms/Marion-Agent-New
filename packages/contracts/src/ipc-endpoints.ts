@@ -735,6 +735,10 @@ export const IPC_ENDPOINTS = {
   },
   providers: {
     setProviderOn: request<{ provider: AgentProviderId; on: boolean }, AgentStatus>()("app:set-provider-on"),
+    setProviderHidden: request<
+      { provider: AgentProviderId; hidden: boolean; firstChoiceOnly?: boolean },
+      AgentStatus
+    >()("app:set-provider-hidden"),
     connectProvider: request<AgentProviderId, AgentStatus>()("app:connect-provider"),
     connectProviderInMainlandChina: request<AgentProviderId, AgentStatus>()("app:connect-provider-mainland-china"),
     cancelProviderSignIn: request<AgentProviderId, AgentStatus>()("app:cancel-provider-sign-in"),

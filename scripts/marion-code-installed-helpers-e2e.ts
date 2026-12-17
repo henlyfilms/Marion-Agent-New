@@ -403,8 +403,11 @@ function rpc(connection: MarionCodeConnection, tag: string, payload: unknown): P
 
 async function runServerChecks(executable: string, scratch: string, distDir: string): Promise<void> {
   const harness = await startBuilderThreadHarness("installed-helpers", "127.0.0.1:9", {
-    entryPath: join(distDir, "bin.mjs"),
-    spawner: (environment) => installedAppSpawner(executable, scratch, join(scratch, "user-data-server"), environment),
+    server: {
+      entryPath: join(distDir, "bin.mjs"),
+      spawner: (environment) =>
+        installedAppSpawner(executable, scratch, join(scratch, "user-data-server"), environment),
+    },
   });
   try {
     await check("Antigravity Builder starts in the fuse-off app", async () => {

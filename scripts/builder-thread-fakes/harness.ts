@@ -17,6 +17,7 @@ import { MarionCodeClient } from "../../src/main/marion-code/marion-code-client"
 import {
   type MarionCodeProcessHandle,
   MarionCodeService,
+  type MarionCodeServiceOptions,
   type MarionCodeSpawner,
   nodeMarionCodeSpawner,
 } from "../../src/main/marion-code/marion-code-service";
@@ -77,15 +78,19 @@ function serverEntry(): string {
   return entry;
 }
 
-export interface BuilderThreadHarnessServer {
+interface BuilderThreadHarnessServer {
   readonly entryPath: string;
   readonly spawner: (environment: NodeJS.ProcessEnv) => MarionCodeSpawner;
+}
+
+interface BuilderThreadHarnessOptions extends Pick<MarionCodeServiceOptions, "changed" | "providerCommandLinked"> {
+  readonly server?: BuilderThreadHarnessServer;
 }
 
 export async function startBuilderThreadHarness(
   name: string,
   ollamaHost = "127.0.0.1:9",
-  server?: BuilderThreadHarnessServer,
+  { server, ...serviceOptions }: BuilderThreadHarnessOptions = {},
 ): Promise<BuilderThreadHarness> {
   const root = mkdtempSync(join(tmpdir(), `${name}-`));
   const bin = join(root, "bin");
@@ -123,6 +128,7 @@ export async function startBuilderThreadHarness(
     },
     workingDirectory: root,
     readinessTimeoutMs: 60_000,
+    ...serviceOptions,
   });
   const status = await Effect.runPromise(service.ensureStarted());
   if (status.state !== "ready") throw new Error(`Marion Code did not start: ${status.error ?? status.state}`);

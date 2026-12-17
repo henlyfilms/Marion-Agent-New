@@ -434,6 +434,11 @@ export class ProviderRuntime implements ProviderPort {
   #disposals = 0;
   readonly #modelCatalog: ModelCatalog;
   readonly #off: Set<AgentProvider>;
+  readonly #hidden: Set<AgentProvider>;
+  readonly #saveProviderHidden: (
+    provider: AgentProvider,
+    hidden: boolean,
+  ) => Effect.Effect<void, ProviderOperationFailed>;
   readonly #saveProviderUse: (provider: AgentProvider, on: boolean) => Effect.Effect<void, ProviderOperationFailed>;
   readonly #installedChosen: Set<AgentProvider>;
   readonly #installedFallback = new Set<AgentProvider>();
@@ -445,6 +450,8 @@ export class ProviderRuntime implements ProviderPort {
 
   constructor(options: {
     offProviders?: readonly AgentProvider[];
+    hiddenProviders?: readonly AgentProvider[];
+    saveProviderHidden?: (provider: AgentProvider, hidden: boolean) => Effect.Effect<void, ProviderOperationFailed>;
     saveProviderUse?: (provider: AgentProvider, on: boolean) => Effect.Effect<void, ProviderOperationFailed>;
     installedCliProviders?: readonly AgentProvider[];
     saveInstalledCliChoice?: (
@@ -469,6 +476,8 @@ export class ProviderRuntime implements ProviderPort {
     accounts?: ProviderAccountStore;
   }) {
     this.#off = new Set(options.offProviders);
+    this.#hidden = new Set(options.hiddenProviders);
+    this.#saveProviderHidden = options.saveProviderHidden ?? (() => Effect.void);
     this.#saveProviderUse = options.saveProviderUse ?? (() => Effect.void);
     this.#installedChosen = new Set(options.installedCliProviders);
     this.#saveInstalledChoice = options.saveInstalledCliChoice ?? (() => Effect.void);
@@ -646,7 +655,9 @@ export class ProviderRuntime implements ProviderPort {
     return {
       ...status,
       providers: status.providers.map((row) => {
-        if (this.#off.has(row.id)) return { id: row.id, state: "not-started", version: null, message: null, off: true };
+        const hidden = this.#hidden.has(row.id) ? { hidden: true } : {};
+        if (this.#off.has(row.id))
+          return { id: row.id, state: "not-started", version: null, message: null, off: true, ...hidden };
         const resolved = this.#cli.get(row.id) ?? this.#cliSources.get(row.id);
         const source = resolved?.source ?? this.#cliSources.get(row.id)?.source;
         const passedOver = this.#passedOverClis.get(row.id);
@@ -667,6 +678,7 @@ export class ProviderRuntime implements ProviderPort {
           ...(row.id === "codex" && this.#accounts.get("codex")?.type === "apiKey" ? { apiKeyInUse: true } : {}),
           ...(row.id === "muse" && this.#credentials.apiKey("muse") ? { apiKeyInUse: true } : {}),
           ...(modelSource ? { modelSource } : {}),
+          ...hidden,
         };
         const accounts =
           row.state === "available" && row.id !== "acp"
@@ -698,6 +710,23 @@ export class ProviderRuntime implements ProviderPort {
   lastError(provider: AgentProvider): string | null {
     return this.#lastErrors.get(provider)?.message ?? null;
   }
+
+  hiddenProviders(): readonly AgentProvider[] {
+    return [...this.#hidden];
+  }
+
+  readonly setProviderHidden = Effect.fn("ProviderRuntime.setProviderHidden")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+    hidden: boolean,
+  ) {
+    if (hidden === this.#hidden.has(provider)) return this.status();
+    yield* this.#saveProviderHidden(provider, hidden);
+    if (hidden) this.#hidden.add(provider);
+    else this.#hidden.delete(provider);
+    this.#setStatus({});
+    return this.status();
+  }).bind(this);
 
   requireProviderOn(provider: AgentProvider): void {
     if (this.#off.has(provider))

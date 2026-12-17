@@ -721,6 +721,7 @@ const marionApi: MarionDesktopApi = {
     cancelProviderSignIn: decodeAgentStatusFromMain,
     refreshAgentProviders: decodeAgentStatusFromMain,
     setProviderOn: decodeAgentStatusFromMain,
+    setProviderHidden: decodeAgentStatusFromMain,
     restartProvider: decodeAgentStatusFromMain,
     cancelProviderRestart: decodeAgentStatusFromMain,
     chooseInstalledCli: decodeAgentStatusFromMain,

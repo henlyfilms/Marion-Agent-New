@@ -1,5 +1,6 @@
 import type { AnalyticsModel } from "@marion/contracts/ipc";
 import { agentProviderName, analyticsTokens, isAgentProvider } from "@marion/contracts/ipc";
+import { OTHER_PROVIDERS_KEY } from "@marion/contracts/provider-visibility";
 import type { AppTextKey } from "@marion/i18n";
 import type { UsageSeriesRow } from "@marion/team-client/usage-series";
 import { currentText, type TextValue } from "../../text";
@@ -60,6 +61,7 @@ export function usageExactCost(value: number | null, text: UsageText = currentTe
     : text.t("usage.exactCost", { amount: text.format.number(value, { maximumFractionDigits: 12 }) });
 }
 export function usageProviderName(provider: string): string {
+  if (provider === OTHER_PROVIDERS_KEY) return currentText().t("usage.provider.hiddenOrOff");
   return isAgentProvider(provider) ? agentProviderName(provider) : provider;
 }
 export function usageProviders(models: AnalyticsModel[]) {

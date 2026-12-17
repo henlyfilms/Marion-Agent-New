@@ -273,8 +273,9 @@ export const messages = defineMessages("provider", {
   "provider.settings.connected": "Connected",
   "provider.settings.other": "Other providers",
   "provider.settings.showOpenCode": "Show OpenCode",
-  "provider.settings.showOpenCodeHint":
-    "Show OpenCode in provider lists, model pickers, setup and Stats. Agents that use OpenCode keep working when it is hidden.",
+  "provider.settings.showProvider": "Show {name}",
+  "provider.settings.showProviderHint":
+    "A hidden provider stays out of provider lists, model pickers, setup, usage, Stats and Marion Code. Chat agents that use it keep working.",
   "provider.settings.search": "Search providers",
   "provider.settings.open": "Open {name}",
   "provider.settings.noneConnected": "No provider is connected.",

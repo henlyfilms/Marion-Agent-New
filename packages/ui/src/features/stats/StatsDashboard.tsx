@@ -8,6 +8,7 @@ import {
   type MarionStatsSummary,
   type WorkloadSettings,
 } from "@marion/contracts/ipc";
+import type { ProviderVisibilityRow } from "@marion/contracts/provider-visibility";
 import { Badge, Button, ChartNoAxesColumnIncreasing, Cpu, SlidingTabs } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Match, onSettled, Show, Switch } from "solid-js";
@@ -41,10 +42,10 @@ import {
   statsNiceMax,
   statsProviderOrder,
   statsProviderRows,
-  statsProviderShown,
   statsShareParts,
   statsShares,
   statsSharesOf,
+  statsShownSummary,
   statsSparkPath,
   statsTokens,
   statsWeekday,
@@ -59,6 +60,7 @@ export interface StatsDashboardProps {
   workloadSettings?: WorkloadSettings | null | undefined;
   savingWorkload?: boolean | undefined;
   onWorkloadSettingsChange?: ((settings: WorkloadSettings) => void) | undefined;
+  providerVisibility?: readonly ProviderVisibilityRow[] | undefined;
 }
 
 const DAY_LONG: Intl.DateTimeFormatOptions = { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" };
@@ -809,18 +811,16 @@ function AgentRow(props: {
 export function StatsDashboard(props: StatsDashboardProps) {
   const text = useText();
   const { t, format } = text;
-  const summary = () => props.summary;
+  const summary = createMemo(() => statsShownSummary(props.summary, props.providerVisibility));
   const liveAgent = (agentId: string | null) =>
     agentId === null ? undefined : props.agents.find((agent) => agent.id === agentId);
   const work = (agent: MarionStatsAgent) => agent.totalMessages + agent.runs;
   const maxWork = createMemo(() => Math.max(1, ...summary().agents.map(work)));
   const agentShares = createMemo(() => statsShares(summary().agents.map(work)));
-  const providers = createMemo(() => statsProviderRows(summary().providers));
+  const providers = createMemo(() => statsProviderRows(summary().providers, props.providerVisibility));
   const providerShares = createMemo(() => statsShares(providers().map((provider) => provider.tokens.total)));
   const providerTotal = createMemo(() => providers().reduce((sum, provider) => sum + provider.tokens.total, 0));
-  const models = createMemo(() =>
-    summary().models.filter((model) => statsProviderShown(model.provider, model.tokens.total, model.runs)),
-  );
+  const models = createMemo(() => summary().models);
   const modelShares = createMemo(() =>
     statsSharesOf(
       models().map((model) => model.tokens.total),

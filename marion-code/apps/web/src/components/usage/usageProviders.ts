@@ -1,4 +1,4 @@
-import type { UsageProviderKind } from "@marion-code/contracts";
+import type { ServerProvider, UsageBucket, UsageProviderKind } from "@marion-code/contracts";
 
 import { PROVIDER_DISPLAY_NAMES, ProviderDriverKind } from "@marion-code/contracts";
 
@@ -63,6 +63,35 @@ export function providersWithUsage(
       .map((entry) => entry.provider),
   );
   return PROVIDER_ORDER.filter((provider) => active.has(provider));
+}
+
+export function enabledProviderDrivers(
+  providers: readonly Pick<ServerProvider, "driver" | "enabled">[],
+): ReadonlySet<ProviderDriverKind> {
+  return new Set(
+    providers.filter((provider) => provider.enabled).map((provider) => provider.driver),
+  );
+}
+
+const bucketTokens = (bucket: Pick<UsageBucket, "totals">) =>
+  bucket.totals.uncachedInputTokens +
+  bucket.totals.cachedInputTokens +
+  bucket.totals.cacheCreationTokens +
+  bucket.totals.outputTokens;
+
+export function offeredUsageProviders(
+  enabledDrivers: ReadonlySet<ProviderDriverKind>,
+  buckets: readonly Pick<UsageBucket, "provider" | "totals" | "costUsd">[],
+): readonly UsageProviderKind[] {
+  const used = new Set(
+    buckets
+      .filter((bucket) => bucketTokens(bucket) > 0 || bucket.costUsd > 0)
+      .map((bucket) => bucket.provider),
+  );
+  return PROVIDER_ORDER.filter(
+    (provider) =>
+      enabledDrivers.has(PROVIDER_PRESENTATION[provider].driverKind) || used.has(provider),
+  );
 }
 
 export function rankProvidersByMetric(

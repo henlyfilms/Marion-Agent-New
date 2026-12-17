@@ -1871,6 +1871,15 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
       emitAgentEvent({ type: "status", status: clone(agentStatus) });
       return clone(agentStatus);
     },
+    setProviderHidden: async ({ provider, hidden }) => {
+      if (agentStatus.providers)
+        agentStatus = {
+          ...agentStatus,
+          providers: agentStatus.providers.map((row) => (row.id === provider ? { ...row, hidden } : row)),
+        };
+      emitAgentEvent({ type: "status", status: clone(agentStatus) });
+      return clone(agentStatus);
+    },
     restartProvider: async () => clone(agentStatus),
     cancelProviderRestart: async () => clone(agentStatus),
     chooseInstalledCli: async ({ provider, installed }) => {

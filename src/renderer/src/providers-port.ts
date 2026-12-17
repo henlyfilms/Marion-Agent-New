@@ -7,6 +7,7 @@ export interface ProvidersPort {
   cancelProviderSignIn: MarionDesktopApi["cancelProviderSignIn"];
   refreshAgentProviders: MarionDesktopApi["refreshAgentProviders"];
   setProviderOn: MarionDesktopApi["setProviderOn"];
+  setProviderHidden: MarionDesktopApi["setProviderHidden"];
   restartProvider: MarionDesktopApi["restartProvider"];
   cancelProviderRestart: MarionDesktopApi["cancelProviderRestart"];
   chooseInstalledCli: MarionDesktopApi["chooseInstalledCli"];

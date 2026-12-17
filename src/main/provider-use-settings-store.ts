@@ -5,6 +5,7 @@ import {
   MANAGED_RUNTIME_PROVIDERS,
   type ManagedProviderId,
 } from "@marion/contracts/agent-providers";
+import { HIDDEN_BY_DEFAULT_PROVIDERS } from "@marion/contracts/provider-visibility";
 import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { Effect, Result, Schema, Semaphore } from "effect";
@@ -15,11 +16,20 @@ const ProviderUseFile = Schema.Struct({
   version: Schema.Literal(1),
   off: Schema.Array(Schema.Literals(AGENT_PROVIDERS.filter((provider) => provider !== "acp"))),
   installed: Schema.optional(Schema.Array(Schema.String)),
+  hidden: Schema.optional(Schema.Array(Schema.String)),
 });
 const decodeProviderUseFile = Schema.decodeUnknownResult(ProviderUseFile);
 
 function withKnownOffProviders(value: DynamicRecord): DynamicRecord {
   return Array.isArray(value.off) ? { ...value, off: value.off.filter(isAgentProvider) } : value;
+}
+
+const DEFAULT_HIDDEN: readonly AgentProviderId[] = HIDDEN_BY_DEFAULT_PROVIDERS;
+
+interface ProviderUseState {
+  off: readonly AgentProviderId[];
+  installed: readonly ManagedProviderId[];
+  hidden: readonly AgentProviderId[] | null;
 }
 
 function isManagedProviderId(value: string): value is ManagedProviderId {
@@ -31,6 +41,7 @@ export class ProviderUseSettingsStore {
   readonly #writes = Semaphore.makeUnsafe(1);
   #off: AgentProviderId[] = [];
   #installed: ManagedProviderId[] = [];
+  #hidden: AgentProviderId[] | null = null;
   #readOnly = false;
 
   constructor(path: string) {
@@ -45,6 +56,7 @@ export class ProviderUseSettingsStore {
           ? {
               off: [...decoded.success.off],
               installed: (decoded.success.installed ?? []).filter(isManagedProviderId),
+              hidden: decoded.success.hidden?.filter(isAgentProvider) ?? null,
             }
           : null;
       }),
@@ -55,6 +67,7 @@ export class ProviderUseSettingsStore {
     } else if (result.success) {
       this.#off = result.success.off;
       this.#installed = result.success.installed;
+      this.#hidden = result.success.hidden;
       return;
     }
     this.#readOnly = true;
@@ -68,6 +81,18 @@ export class ProviderUseSettingsStore {
     return [...this.#installed];
   }
 
+  hidden(): readonly AgentProviderId[] {
+    return [...(this.#hidden ?? DEFAULT_HIDDEN)];
+  }
+
+  hiddenSaved(): boolean {
+    return this.#hidden !== null;
+  }
+
+  notShown(): readonly AgentProviderId[] {
+    return [...new Set([...this.#off, ...this.hidden()])];
+  }
+
   readonly set = Effect.fn("ProviderUseSettings.set")(function* (
     this: ProviderUseSettingsStore,
     provider: AgentProviderId,
@@ -77,7 +102,7 @@ export class ProviderUseSettingsStore {
       Effect.gen({ self: this }, function* () {
         const off = this.#off.filter((id) => id !== provider);
         if (!on) off.push(provider);
-        yield* this.#write(off, this.#installed);
+        yield* this.#write({ off, installed: this.#installed, hidden: this.#hidden });
         this.#off = off;
       }).pipe(Effect.uninterruptible),
     );
@@ -92,18 +117,38 @@ export class ProviderUseSettingsStore {
       Effect.gen({ self: this }, function* () {
         const installed = this.#installed.filter((id) => id !== provider);
         if (chosen) installed.push(provider);
-        yield* this.#write(this.#off, installed);
+        yield* this.#write({ off: this.#off, installed, hidden: this.#hidden });
         this.#installed = installed;
       }).pipe(Effect.uninterruptible),
     );
   }).bind(this);
 
-  #write(off: readonly AgentProviderId[], installed: readonly ManagedProviderId[]) {
+  readonly setHidden = Effect.fn("ProviderUseSettings.setHidden")(function* (
+    this: ProviderUseSettingsStore,
+    provider: AgentProviderId,
+    hidden: boolean,
+  ) {
+    return yield* this.#writes.withPermit(
+      Effect.gen({ self: this }, function* () {
+        const next = this.hidden().filter((id) => id !== provider);
+        if (hidden) next.push(provider);
+        yield* this.#write({ off: this.#off, installed: this.#installed, hidden: next });
+        this.#hidden = next;
+      }).pipe(Effect.uninterruptible),
+    );
+  }).bind(this);
+
+  #write({ off, installed, hidden }: ProviderUseState) {
     if (this.#readOnly)
       return Effect.fail(
         new PreferenceFileFailure({ cause: new Error(sourceText("error.provider.useSettingsReadOnly")) }),
       );
-    const file = installed.length > 0 ? { version: 1, off, installed } : { version: 1, off };
+    const file = {
+      version: 1,
+      off,
+      ...(installed.length > 0 ? { installed } : {}),
+      ...(hidden === null ? {} : { hidden }),
+    };
     return writePreferenceFile(this.#path, file, { createDirectory: true });
   }
 }

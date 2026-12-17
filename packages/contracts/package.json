@@ -9,6 +9,7 @@
     "./agent-mention-rank": "./src/agent-mention-rank.ts",
     "./agent-berry-avatar": "./src/agent-berry-avatar.ts",
     "./agent-providers": "./src/agent-providers.ts",
+    "./provider-visibility": "./src/provider-visibility.ts",
     "./feedback": "./src/feedback.ts",
     "./agent-welcome": "./src/agent-welcome.ts",
     "./development-defaults": "./src/development-defaults.ts",

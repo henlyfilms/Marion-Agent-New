@@ -263,6 +263,19 @@ export interface MarionCodeProviderInstance {
   environment: readonly MarionCodeVariable[];
 }
 
+const SavedProviderInstances = Schema.Struct({
+  providerInstances: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      driver: Schema.String,
+      displayName: Schema.optional(Schema.String),
+      enabled: Schema.optional(Schema.Boolean),
+    }),
+  ),
+});
+export type MarionCodeSavedProviderInstances = (typeof SavedProviderInstances.Type)["providerInstances"];
+const decodeSavedProviderInstances = Schema.decodeUnknownEffect(SavedProviderInstances);
+
 const HOST_MCP_SERVER_LIMIT = 32;
 const HOST_DIRECTORY_LIMIT = 16;
 const HOST_MCP_NAME_LIMIT = 45;
@@ -479,6 +492,23 @@ export class MarionCodeClient implements MarionCodeThreads {
         patch: {},
         providerInstanceMutation: { operation: "remove", instanceId },
       }),
+    );
+  }
+
+  providerInstances(): Effect.Effect<MarionCodeSavedProviderInstances, MarionCodeRequestFailed> {
+    const operation = "read the provider settings";
+    return this.#call(operation, "server.getSettings", {}, "running").pipe(
+      Effect.flatMap(decodeSavedProviderInstances),
+      Effect.map((settings) => settings.providerInstances),
+      Effect.mapError((error) =>
+        error instanceof MarionCodeRequestFailed
+          ? error
+          : new MarionCodeRequestFailed({
+              operation,
+              detail: "The answer has no provider settings.",
+              retryable: false,
+            }),
+      ),
     );
   }
 
