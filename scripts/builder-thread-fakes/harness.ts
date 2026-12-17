@@ -67,7 +67,10 @@ function serverEntry(): string {
   return entry;
 }
 
-export async function startBuilderThreadHarness(name: string): Promise<BuilderThreadHarness> {
+export async function startBuilderThreadHarness(
+  name: string,
+  ollamaHost = "127.0.0.1:9",
+): Promise<BuilderThreadHarness> {
   const root = mkdtempSync(join(tmpdir(), `${name}-`));
   const bin = join(root, "bin");
   const home = join(root, "home");
@@ -88,7 +91,7 @@ export async function startBuilderThreadHarness(name: string): Promise<BuilderTh
   const service = new MarionCodeService({
     dataDir: join(root, "marion-code"),
     serverEntryPath: serverEntry(),
-    spawner: nodeMarionCodeSpawner(node, { HOME: home }),
+    spawner: nodeMarionCodeSpawner(node, { HOME: home, OLLAMA_HOST: ollamaHost }),
     launchPath: async () => searchPath,
     providerExecutable: (runtime) => {
       const command = join(bin, runtime === "antigravity" ? "agy" : runtime);
