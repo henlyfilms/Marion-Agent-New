@@ -6,6 +6,7 @@ import {
   modelLabelOrId,
   WORKFLOWS_USAGE_ID,
 } from "@marion/contracts/ipc";
+import { OTHER_PROVIDERS_KEY } from "@marion/contracts/provider-visibility";
 import type { AppTextKey } from "@marion/i18n";
 import {
   Button,
@@ -30,7 +31,9 @@ import {
   usagePeriodDays,
   usagePeriodLabels,
   usagePeriods,
+  usageProviderName,
 } from "@marion/ui/features/usage/usage-format";
+import { usageShownResult } from "@marion/ui/features/usage/usage-visibility";
 import { PageHeader } from "@marion/ui/features/window/PageHeader";
 import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
@@ -191,9 +194,14 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
       provider: agent?.provider ?? "",
     };
   };
-  const { modelOptions } = useAgents();
+  const { modelOptions, agentStatus } = useAgents();
   const modelName = (provider: string, model: string) =>
-    modelLabelOrId(model, modelOptions().find((option) => option.provider === provider && option.id === model)?.name);
+    provider === OTHER_PROVIDERS_KEY
+      ? usageProviderName(provider)
+      : modelLabelOrId(
+          model,
+          modelOptions().find((option) => option.provider === provider && option.id === model)?.name,
+        );
   const showMetric = (metric: UsageMetric) => {
     keep({ metric });
     setState((draft) => {
@@ -315,7 +323,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
               >
                 {(result) => (
                   <AgentUsageReport
-                    result={result()}
+                    result={usageShownResult(result(), agentStatus().providers)}
                     metric={state.metric}
                     agentLabel={agentLabel}
                     modelName={modelName}

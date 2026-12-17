@@ -11,6 +11,7 @@ import {
   modelLabelOrId,
   sameAgentModelChoice,
 } from "@marion/contracts/ipc";
+import { providerShown } from "@marion/contracts/provider-visibility";
 import {
   ArrowLeftRight,
   Button,
@@ -84,7 +85,7 @@ function backupModelOptions(source: BackupModelSource, exclude: readonly AgentMo
   const shared = source.modelOptions.flatMap((model) => {
     if (model.listing === "kept") return [];
     const modelProvider = model.provider;
-    if (!isKnownAgentProvider(modelProvider)) return [];
+    if (!isKnownAgentProvider(modelProvider) || !providerShown(source.providers, modelProvider)) return [];
     const provider = source.providers?.find((status) => status.id === modelProvider);
     const accountIds = provider?.accounts?.map((account) => account.id) ?? [DEFAULT_PROVIDER_ACCOUNT_ID];
     return accountIds.flatMap((accountId) =>
@@ -97,7 +98,7 @@ function backupModelOptions(source: BackupModelSource, exclude: readonly AgentMo
   });
   const own = (source.providers ?? []).flatMap((provider) => {
     const providerId = provider.id;
-    if (!isKnownAgentProvider(providerId)) return [];
+    if (!isKnownAgentProvider(providerId) || !providerShown(source.providers, providerId)) return [];
     return (provider.accounts ?? []).flatMap((account) =>
       account.id === DEFAULT_PROVIDER_ACCOUNT_ID
         ? []

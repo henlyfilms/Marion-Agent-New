@@ -33,6 +33,7 @@ export const messages = defineMessages("usage", {
   "usage.sessions": { one: "{sessions} session", other: "{sessions} sessions" },
   "usage.costEstimate": "API estimate · USD",
   "usage.knownTokens": "Known tokens without cache reads",
+  "usage.provider.hiddenOrOff": "Hidden or off providers",
   "usage.provider.shareOfCost": "{share} of known cost",
   "usage.provider.shareOfTokens": "{share} of known tokens",
   "usage.dailyCost": "Daily cost",

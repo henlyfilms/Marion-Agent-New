@@ -1,10 +1,10 @@
-import type { MarionStatsProvider } from "@marion/contracts/ipc";
+import type { MarionStatsProvider, MarionStatsSummary } from "@marion/contracts/ipc";
 import {
   statsBarIndex,
   statsBarLayout,
   statsProviderRows,
-  statsProviderShown,
   statsShares,
+  statsShownSummary,
 } from "@marion/ui/features/stats/stats-view";
 import { describe, expect, it } from "vitest";
 
@@ -70,10 +70,78 @@ describe("stats provider rows", () => {
     ]);
   });
 
-  it("shows Ollama, not OpenCode, when OpenCode has no usage", () => {
-    expect(statsProviderRows([provider("opencode", 0)]).map((row) => row.provider)).toEqual(["ollama"]);
-    expect(statsProviderShown("opencode", 0, 0)).toBe(false);
-    expect(statsProviderShown("opencode", 0, 1)).toBe(true);
-    expect(statsProviderShown("claude", 0, 0)).toBe(true);
+  it("leaves out an empty Ollama row when Ollama is hidden or off", () => {
+    expect(
+      statsProviderRows([provider("claude", 1)], [{ id: "ollama", hidden: true }]).map((row) => row.provider),
+    ).toEqual(["claude"]);
+    expect(
+      statsProviderRows([provider("claude", 1)], [{ id: "ollama", off: true }]).map((row) => row.provider),
+    ).toEqual(["claude"]);
+  });
+
+  it("folds hidden and off providers into one unnamed row and keeps the totals", () => {
+    const summary: MarionStatsSummary = {
+      range: "7d",
+      generatedAt: 0,
+      from: "2026-12-01",
+      to: "2026-12-01",
+      since: null,
+      streak: { current: 1, longest: 1, activeDays: 1, activeToday: false, lastActiveDate: "2026-12-01" },
+      totals: {
+        userMessages: 1,
+        totalMessages: 1,
+        chats: 1,
+        runs: 1,
+        completedRuns: 0,
+        tokens: { input: 22, output: 0, total: 22 },
+        agentTimeMs: 0,
+        activeDays: 1,
+        activeAgents: 1,
+      },
+      agents: [],
+      providers: [provider("claude", 10), provider("opencode", 5), provider("ollama", 7)],
+      models: [
+        { provider: "claude", model: "opus", label: "Opus", runs: 1, tokens: { input: 10, output: 0, total: 10 } },
+        { provider: "ollama", model: "qwen", label: "Qwen", runs: 1, tokens: { input: 7, output: 0, total: 7 } },
+      ],
+      days: [
+        {
+          date: "2026-12-01",
+          messages: 1,
+          runs: 1,
+          tokens: 22,
+          providers: [
+            { provider: "claude", tokens: 10 },
+            { provider: "opencode", tokens: 5 },
+            { provider: "ollama", tokens: 7 },
+          ],
+        },
+      ],
+      insights: {
+        busiestWeekday: null,
+        peakHour: null,
+        weekdayCounts: [],
+        hourCounts: [],
+        avgMessagesPerActiveDay: 0,
+        agentSuccessRate: null,
+        topFolders: [],
+      },
+      sources: { importedAt: null, importedMessages: 0, importedRuns: 0, localSince: null },
+    };
+    const shown = statsShownSummary(summary, [
+      { id: "opencode", hidden: true },
+      { id: "ollama", off: true },
+    ]);
+    expect(shown.providers.map((row) => [row.provider, row.tokens.total])).toEqual([
+      ["claude", 10],
+      ["other", 12],
+    ]);
+    expect(shown.models.map((model) => model.provider)).toEqual(["claude"]);
+    expect(shown.days[0]?.providers).toEqual([
+      { provider: "claude", tokens: 10 },
+      { provider: "other", tokens: 12 },
+    ]);
+    expect(shown.days[0]?.tokens).toBe(22);
+    expect(shown.totals.tokens.total).toBe(22);
   });
 });

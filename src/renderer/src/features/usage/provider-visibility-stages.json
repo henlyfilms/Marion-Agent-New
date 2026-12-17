@@ -1,0 +1,14 @@
+{
+  "start": [{ "id": "claude", "off": true }, { "id": "opencode" }, { "id": "ollama" }],
+  "opencodeOff": [{ "id": "claude", "off": true }, { "id": "opencode", "off": true }, { "id": "ollama" }],
+  "opencodeHidden": [
+    { "id": "claude", "off": true },
+    { "id": "opencode", "off": true, "hidden": true },
+    { "id": "ollama" }
+  ],
+  "bothHidden": [
+    { "id": "claude", "off": true },
+    { "id": "opencode", "off": true, "hidden": true },
+    { "id": "ollama", "off": true, "hidden": true }
+  ]
+}

@@ -68,7 +68,7 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
   const text = useText();
   const { t, format } = text;
   const port = () => props.port ?? statsPort();
-  const { agentList } = useAgents();
+  const { agentList, agentStatus } = useAgents();
   const { selectAgent } = useNavigation();
   const { openAppSettings } = useSettings();
   const [range, setRange] = createSignal<MarionStatsRange>(remembered.range);
@@ -253,6 +253,7 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
                   workloadSettings={workload()}
                   savingWorkload={savingWorkload()}
                   onWorkloadSettingsChange={(next) => void saveWorkload(next)}
+                  providerVisibility={agentStatus().providers}
                 />
                 <footer class="stats-page-footer">
                   <span>{t("stats.footer.clock")}</span>
@@ -295,6 +296,7 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
                 onClose={closeAgentStats}
                 onRetry={() => loadDetail(agent(), range())}
                 onOpenChat={openChatFor(agent())}
+                providerVisibility={agentStatus().providers}
               />
             </div>
           )}
