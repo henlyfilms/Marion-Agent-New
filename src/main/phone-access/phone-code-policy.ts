@@ -19,12 +19,11 @@ const API_PATHS = new Set([
   "/api/auth/session",
   "/api/auth/websocket-ticket",
   "/api/auth/websocket-ticket/rpc",
-  "/api/attachments/upload",
   "/api/environment",
   "/.well-known/t3/environment",
 ]);
 
-const API_PREFIXES = ["/api/assets/", "/api/fs/read/", "/attachments/"] as const;
+const API_PREFIXES = ["/api/assets/", "/api/attachments/upload/", "/api/fs/read/", "/attachments/"] as const;
 
 const SERVER_ONLY_ROOTS = ["/api", "/ws", "/oauth", "/mcp", "/.well-known"] as const;
 
@@ -96,7 +95,7 @@ export function phoneCodePathAllowed(method: string, path: string): boolean {
   return !isServerOnlyPath(path) && READ_METHODS.has(method);
 }
 
-export function phoneCodeRpcRefused(tag: string, terminal: boolean): boolean {
+function phoneCodeRpcRefused(tag: string, terminal: boolean): boolean {
   if (TERMINAL_RPC_TAGS.has(tag)) return !terminal;
   return MAC_ONLY_RPC_PREFIXES.some((prefix) => tag === prefix || tag.startsWith(prefix));
 }

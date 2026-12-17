@@ -66,7 +66,7 @@ export interface PhoneServicesOptions {
   changed: (status: PhoneAccessStatus) => void;
 }
 
-export interface PhoneMarionCode extends PhoneCodeService {
+interface PhoneMarionCode extends PhoneCodeService {
   readonly startedConnection: () => Effect.Effect<PhoneCodeConnection | null, unknown>;
 }
 
@@ -230,7 +230,7 @@ export async function createPhoneServices(options: PhoneServicesOptions): Promis
     resync: phoneResync(options),
     image: phoneImageRenderer(options.iconFile),
     localChannel: codeChannels,
-    frameOrigin: (phoneHost) => (codeSettings().marionCode ? (codeSite(phoneHost)?.codeOrigin ?? null) : null),
+    frameOrigin: (phoneHost) => codeSite(phoneHost)?.codeOrigin ?? null,
     clientEvents: statusEvents,
   });
   access = new PhoneAccess({

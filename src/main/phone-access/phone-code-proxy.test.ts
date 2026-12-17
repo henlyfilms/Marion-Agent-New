@@ -28,6 +28,7 @@ let upstreamFrames: string[] = [];
 let proxy: PhoneCodeProxy;
 let settings: PhoneCodeSettings;
 let sessionValid = true;
+let connections = 0;
 let base = "";
 let host = "";
 
@@ -46,6 +47,7 @@ beforeEach(async () => {
   upstreamFrames = [];
   settings = { marionCode: true, terminal: false };
   sessionValid = true;
+  connections = 0;
   upstream = createServer((request, response) => {
     seen.push({ url: request.url ?? "", method: request.method ?? "", headers: request.headers });
     response.writeHead(200, {
@@ -75,7 +77,10 @@ beforeEach(async () => {
     sessionMatches: (value) => sessionValid && value === SESSION,
     settings: () => settings,
     ports,
-    connection: async () => ({ baseUrl: `http://127.0.0.1:${upstreamPort}`, token: TOKEN }),
+    connection: async () => {
+      connections += 1;
+      return { baseUrl: `http://127.0.0.1:${upstreamPort}`, token: TOKEN };
+    },
   });
   const port = await proxy.start(0);
   base = `http://127.0.0.1:${port}`;
@@ -148,6 +153,7 @@ describe("the Marion Code proxy for a paired phone", () => {
     expect((await get("/", {})).status).toBe(401);
     expect((await get("/", { cookie: `${PHONE_SESSION_COOKIE}=wrong` })).status).toBe(401);
     expect(seen).toEqual([]);
+    expect(connections).toBe(0);
   });
 
   it("refuses a request for another host name", async () => {
@@ -160,7 +166,7 @@ describe("the Marion Code proxy for a paired phone", () => {
 
   it("refuses changes from another origin and changes with no origin", async () => {
     const send = (origin: string | null) =>
-      fetch(`${base}/api/attachments/upload`, {
+      fetch(`${base}/api/attachments/upload/ticket-1`, {
         method: "POST",
         headers: { ...paired(), ...(origin === null ? {} : { origin }) },
         body: "data",
@@ -199,6 +205,7 @@ describe("the Marion Code proxy for a paired phone", () => {
     expect((await get("/")).status).toBe(404);
     expect(await openSocket({ ...paired(), origin: base })).toBe(404);
     expect(seen).toEqual([]);
+    expect(connections).toBe(0);
   });
 
   it("opens a socket only for a paired phone from its own origin", async () => {
