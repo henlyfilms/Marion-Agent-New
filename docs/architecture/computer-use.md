@@ -268,6 +268,100 @@ disk of a deleted agent until the owner deletes it after a confirmation.
 
 The feature is local only: it needs the Docker engine of the computer that runs Marion Agent.
 
+### Teach a task on a Linux computer
+
+When the owner has control of the viewer, `LinuxTaskTeach` in the viewer can start a recording.
+`LinuxComputerService.control` sends each owner input to `observeControl`, and
+`LinuxTeachObserver` (`src/backend/task-teach/teach-observers.ts`) makes steps from it: a click at a
+point, a scroll, typing at the last click point (as a `{{field_name}}` input, never the text), named
+keys and shortcuts. The recording needs an open viewer. Before each recorded click,
+`teachLinuxProbe` (`teach-linux-probe.ts`) runs one shell command in the computer: it reads the class
+(or else the title) of the active window and makes a 64-bit average hash of a 48 by 48 pixel area
+round the point (scaled to 8 by 8 grey pixels). Only the hash is kept, never the picture, so nothing
+readable stays. The replay does the same probe before the press. A different window, or a hash
+that differs in more than 10 bits, goes to the agent step with the screen. A Linux click and an Enter
+have no readable name, so they ask the owner first. The sheet shows "Ask before each step on this
+computer", on by default. Linux has no `open` step.
+
+### Teach a task on the Mac
+
+The cua-driver (0.52.9) cannot see what the owner does, so a small Swift helper does it:
+`native/teach-monitor/main.swift`. `bun run prepare:teach-monitor` compiles it with `swiftc` into
+`build/teach-monitor/darwin/<arch>/marion-teach-monitor`. `bun run dev` builds it, and `package` and
+`dist:mac` build it before `electron-builder`, which copies it to
+`Contents/Resources/teach-monitor` and signs it with the app. `scripts/verify-macos-package.ts`
+checks that the helper is in the app, can run, has the architecture of the app, has the signature
+team of the app, and answers `--self-test`.
+
+A Mac recording starts only when Computer Use is on for the agent. The helper runs only while a
+Mac recording is on. `macTeachMonitor`
+(`src/backend/task-teach/teach-mac-monitor.ts`) starts it after
+`isTrustedAccessibilityClient(false)` says yes; when Accessibility is missing, it opens the
+existing permission help and does not start. The helper stops when its standard input closes or its
+parent process ends. It has no Dock icon and takes no focus. It uses listen-only global event
+monitors. It writes one JSON line for each event:
+
+- a left click: the app, the window title, the Accessibility role and name of the control under the
+  pointer, and its frame;
+- a scroll, and a switch to another app;
+- a named key, or a shortcut with Command or Control (the key name only); F1 to F12 also in a field;
+- "text was typed in this field", with the Accessibility label and role of the field.
+
+It never sends typed characters and never reads the value of a control. A key with Option, or with
+Option and Shift, and no Command or Control types a character on many keyboards (Option+L is "@"
+on a German keyboard), so it counts as typing: in a field it is part of the typed text, and outside
+a field it gives a step that cannot be repeated. In a field, the keys that edit the text (Backspace,
+Delete, the arrows, Home, End, Page Up, Page Down), also with a modifier, are part of the typing.
+The browser applies the same rules (`teachKeyAction`, `teach-keys.ts`), and treats Control+Alt with
+a character as AltGr typing. In a secure field (or when secure input is on) the helper sends only
+that a secret was typed. Marion Agent's own windows (the parent process, and the bundle ids that
+start with `app.marion.`, `com.marion.` or `ai.marion.`) give nothing at all, so a visit to press
+Pause or Stop leaves no trace. Password managers send only "hidden", which becomes a `gap` step.
+
+The replay uses the cua-driver through `cuaMacTeachPort`. It refuses a task with Mac steps when
+Computer Use is off for the agent, and the run says so. The actions go through the action tap of
+the driver, like the actions of an agent, on their own connection with the session `marion-teach`
+and a 30 second limit, so the highlight connection is never dropped. Marion Agent never answers an
+access question of the driver for the owner.
+
+- The app and window of each step come from the recorded steps before it (the last `app` step or
+  the last target with an app), not from an earlier request. With no app, the step fails and
+  nothing is pressed.
+- `list_windows` filters by app, but the filter also matches part of a name. So each window must
+  have an `app_name` equal to the recorded app; a window with no name or another name is no match.
+  When the step has a window title, the title must match too. More than one window goes to the
+  agent step.
+- `get_window_state` with a query finds the one element with the recorded label. `click`,
+  `type_text`, `press_key`, `hotkey` and `scroll` act on it with the `pid` and `window_id` of that
+  window.
+- `type_text` inserts the text at the selection, so a field must be empty (its `value` is the
+  empty text). A field with text, or one whose `value` is not given, goes to the agent step.
+- An answer with `isError`, or with the effect `refused` or `suspected_noop`, fails the step. A
+  press with no answer in time has an unknown result: the step fails and is never sent again.
+
+The identity check and the approvals are the same as in the browser. More than one match, or
+another name, goes to the agent step. The field names `pid`, `window_id`, `app_name` and `title` of
+`list_windows` are the ones that `computer-use-target-window.ts` already reads; the arguments of
+the other tools and the `value` of an element come from the tool descriptions of cua-driver 0.52.9.
+No test checks the answers of a live driver.
+
+`bun run test:teach-monitor` compiles the helper into a temporary folder and runs `--self-test`,
+which encodes made-up events and never starts a monitor. The unit tests and `test:teach-task` use a
+fake helper and a fake driver. `cua-driver-daemon-client.test.ts` sends the replay through a real
+action tap to a fake driver socket.
+
+Manual check on an installed app (never in a test run):
+
+1. Allow Accessibility for Marion Agent in System Settings, and turn on Computer Use for the agent.
+2. Open the browser, choose `+` > Teach a task, then "Record in Mac apps".
+3. In Notes, press "New note", type a title, press Command+S, then open a password manager.
+4. Go back to Marion Agent and press Stop. The sheet shows a step for the note, a `{{title}}` input
+   with no text, a Command+S key step and one step that cannot be repeated (the password manager),
+   and no step for Marion Agent. Delete that step and save.
+5. Run the task. The note button is pressed through Computer Use. Rename the button's app window
+   or close Notes: the run goes to one agent step.
+6. Search the Marion Agent data folder for the title that you typed. It is not there.
+
 `bun run test:linux-computer` (`scripts/linux-computer-e2e.ts`) starts a computer from the image,
 runs `echo ok`, takes a screenshot, checks the approval card, hibernates, wakes and stops it. It
 skips with a message when Docker or the image is missing; `--build` builds the image first.

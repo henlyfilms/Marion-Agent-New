@@ -1,25 +1,13 @@
-import type { BrowserTeachStep } from "@marion/contracts/ipc";
+import type { TaskTeachParameter, TaskTeachStep } from "@marion/contracts/ipc";
 import type { AppTranslate } from "@marion/i18n";
+import { taskTeachStepsText } from "@marion/ui/features/task-teach/task-teach-words";
 
 const TEACH_FILE_NAME = "recorded-task.txt";
 
-export function browserTeachFile(t: AppTranslate, steps: readonly BrowserTeachStep[]): File {
-  return new File([browserTeachSteps(t, steps)], TEACH_FILE_NAME, { type: "text/plain" });
-}
-
-export function browserTeachSteps(t: AppTranslate, steps: readonly BrowserTeachStep[]): string {
-  const lines = steps.map((step, index) => {
-    const number = index + 1;
-    const page = `\`${step.host}${step.path}\``;
-    if (step.kind === "page") {
-      return step.title
-        ? t("browser.teach.step.pageTitled", { number, page, title: step.title })
-        : t("browser.teach.step.page", { number, page });
-    }
-    const role = step.role ?? "";
-    return step.name
-      ? t("browser.teach.step.click", { number, role, name: step.name })
-      : t("browser.teach.step.clickUnnamed", { number, role, page });
-  });
-  return [t("browser.teach.steps"), ...lines].join("\n");
+export function browserTeachFile(
+  t: AppTranslate,
+  steps: readonly TaskTeachStep[],
+  parameters: readonly TaskTeachParameter[],
+): File {
+  return new File([taskTeachStepsText(t, steps, parameters)], TEACH_FILE_NAME, { type: "text/plain" });
 }

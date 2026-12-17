@@ -104,6 +104,7 @@ import { selectableDictationModels } from "./dictation-model-picker";
 import { ScreenshotPicker } from "./ScreenshotPicker";
 import { screenshotsPort } from "./screenshots-port";
 import { conversationOwnerId, currentConversationTarget } from "./stores/composer-store";
+import { TaskTeachSheetAdapter } from "./TaskTeachSheetAdapter";
 import { VoiceFailureCard } from "./VoiceFailureCard";
 import {
   connectedVoiceInputDeviceId,
@@ -854,6 +855,7 @@ export function ConversationComposer() {
             {(notice) => <ComposerNotice title={notice().title} body={notice().body} />}
           </ComposerStackCard>
           <ConversationBrowserTabNotice />
+          <TaskTeachSheetAdapter />
           <ComposerStackCard when={textOnlyCustomModel()}>
             {(shown) => (
               <ComposerNotice

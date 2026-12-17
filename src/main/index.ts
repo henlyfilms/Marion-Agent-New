@@ -119,6 +119,7 @@ import { sessionsIpcHandlers } from "./ipc/sessions-handlers";
 import { sharedTableIpcHandlers } from "./ipc/shared-table-handlers";
 import { skillIpcHandlers } from "./ipc/skill-handlers";
 import { storageIpcHandlers } from "./ipc/storage-handlers";
+import { taskTeachIpcHandlers } from "./ipc/task-teach-handlers";
 import { updateIpcHandlers } from "./ipc/update-handlers";
 import { vaultIpcHandlers } from "./ipc/vault-handlers";
 import { voiceIpcHandlers } from "./ipc/voice-handlers";
@@ -706,6 +707,7 @@ function registerIpcHandlers({
   universalTeam,
   marionLife,
   linuxComputers,
+  taskTeach,
   webhookRelaySettings,
   messagingGateways,
   phoneAccess,
@@ -908,6 +910,7 @@ function registerIpcHandlers({
     ...missionIpcHandlers(() => service.missions),
     ...marionCodeIpcHandlers({ marionCode, getMainWindow: getDialogParent }),
     ...linuxComputerIpcHandlers(linuxComputers),
+    ...taskTeachIpcHandlers(taskTeach),
     ...marionImportIpcHandlers({ marionImport, getMainWindow: getDialogParent, translate: language.translate }),
     ...marionStatsIpcHandlers({
       marionStats,

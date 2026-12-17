@@ -11,7 +11,17 @@ export interface BrowserTeachBarProps {
   agentName: string;
   startedAt: number | null;
   pending: boolean;
+  steps?: number | undefined;
+  gaps?: number | undefined;
+  macUnavailable?: boolean | undefined;
+  paused?: boolean | undefined;
+  pausedMs?: number | undefined;
+  limit?: "steps" | "time" | null | undefined;
+  onPause?: (() => void) | undefined;
+  onResume?: (() => void) | undefined;
+  onUndo?: (() => void) | undefined;
   onStart: () => void;
+  onStartMac?: (() => void) | undefined;
   onSave: () => void;
   onClose: () => void;
 }

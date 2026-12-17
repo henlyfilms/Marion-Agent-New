@@ -469,6 +469,16 @@ export class WorkflowRunStore {
     );
   }
 
+  resumeApproval(stepId: string, now = new Date()): boolean {
+    return (
+      this.#database.connection
+        .prepare(
+          "UPDATE workflow_steps SET status = 'running', updated_at = ? WHERE step_id = ? AND status = 'approval'",
+        )
+        .run(now.toISOString(), stepId).changes > 0
+    );
+  }
+
   settleStep(stepId: string, end: WorkflowStepEnd, now = new Date()): boolean {
     const at = now.toISOString();
     return (

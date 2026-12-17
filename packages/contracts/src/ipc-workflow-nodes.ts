@@ -75,6 +75,9 @@ const WORKFLOW_NODE_REGISTRY: Readonly<Record<WorkflowNodeKind, WorkflowNodeSpec
     agentId: { runtime: true, id: "agent" },
     task: TEMPLATE,
     answer: RUNTIME,
+    macro: RUNTIME,
+    macroFrom: RUNTIME,
+    macroTo: RUNTIME,
   },
   llm: {
     provider: RUNTIME,

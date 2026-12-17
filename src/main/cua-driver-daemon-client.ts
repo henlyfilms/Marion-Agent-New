@@ -21,14 +21,23 @@ interface PendingRequest {
   reject: (error: Error) => void;
 }
 
+export interface CuaDriverDaemonClientOptions {
+  sessionId?: string;
+  timeoutMs?: number;
+}
+
 export class CuaDriverDaemonClient {
   readonly #socketPath: () => string | null;
+  readonly #sessionId: string;
+  readonly #timeoutMs: number;
   #socket: Socket | null = null;
   #pending: PendingRequest[] = [];
   #buffer = "";
 
-  constructor(socketPath: () => string | null) {
+  constructor(socketPath: () => string | null, options: CuaDriverDaemonClientOptions = {}) {
     this.#socketPath = socketPath;
+    this.#sessionId = options.sessionId ?? SESSION_ID;
+    this.#timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
   }
 
   listWindows(): Effect.Effect<unknown, CuaDriverFailure> {
@@ -36,9 +45,19 @@ export class CuaDriverDaemonClient {
       method: "call",
       name: "list_windows",
       args: { on_screen_only: true },
-      session_id: SESSION_ID,
+      session_id: this.#sessionId,
       client_kind: "cli",
     }).pipe(Effect.map((result) => (isDynamicRecord(result) ? result.structuredContent : null)));
+  }
+
+  call(name: string, args: DynamicRecord): Effect.Effect<unknown, CuaDriverFailure> {
+    return this.#request({ method: "call", name, args, session_id: this.#sessionId, client_kind: "cli" }).pipe(
+      Effect.map((result) =>
+        isDynamicRecord(result)
+          ? { ...result, ...(isDynamicRecord(result.structuredContent) ? result.structuredContent : {}) }
+          : null,
+      ),
+    );
   }
 
   sessions(): Effect.Effect<unknown, CuaDriverFailure> {
@@ -48,7 +67,7 @@ export class CuaDriverDaemonClient {
   close(): Effect.Effect<void, CuaDriverFailure> {
     return Effect.gen({ self: this }, function* () {
       if (this.#socket)
-        yield* this.#request({ method: "session_end", session_id: SESSION_ID, client_kind: "cli" }).pipe(
+        yield* this.#request({ method: "session_end", session_id: this.#sessionId, client_kind: "cli" }).pipe(
           Effect.catch(() => Effect.void),
         );
     }).pipe(
@@ -74,7 +93,7 @@ export class CuaDriverDaemonClient {
       });
     }).pipe(
       Effect.timeoutOrElse({
-        duration: REQUEST_TIMEOUT_MS,
+        duration: this.#timeoutMs,
         orElse: () =>
           Effect.fail(new CuaDriverFailure({ cause: new Error("The Computer Use driver did not answer in time.") })),
       }),
