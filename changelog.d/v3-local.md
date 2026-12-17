@@ -15,3 +15,9 @@
 - End an Ollama turn with a clear error when Ollama stops responding. Before, the turn waited
   forever.
 - Keep the tool results of an Ollama chat after Marion Agent restarts.
+- An agent on Ollama can answer a request of another agent. Before, it asked for the send tool by its
+  full name, and Marion Agent did not find it.
+- An agent is deleted or restarted also when its provider process does not end. Before, the delete
+  could wait forever.
+- An Ollama Builder puts its files in its own folder. Before, it could write them in the folder of the
+  bot that asked.

@@ -15,6 +15,7 @@ export class WorkspaceAccessError extends Schema.TaggedError<WorkspaceAccessErro
   {
     path: Schema.String,
     reason: Schema.Literals(["invalid", "outside", "unreadable", "git"]),
+    cwd: Schema.optional(Schema.String),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
@@ -23,7 +24,11 @@ export class WorkspaceAccessError extends Schema.TaggedError<WorkspaceAccessErro
       case "invalid":
         return `The path ${JSON.stringify(this.path)} is not valid. Use a path in the working directory or a full path.`;
       case "outside":
-        return `The path ${JSON.stringify(this.path)} is outside the folders of this thread. Access is refused.`;
+        return `The path ${JSON.stringify(this.path)} is outside the folders of this thread. Access is refused.${
+          this.cwd === undefined
+            ? ""
+            : ` The working directory is ${this.cwd}. Give a path that starts there, such as src/app.ts.`
+        }`;
       case "unreadable":
         return `The path ${JSON.stringify(this.path)} cannot be checked. Access is refused.`;
       case "git":
@@ -108,7 +113,11 @@ export const resolveWorkspacePath = Effect.fn("OllamaWorkspace.resolveWorkspaceP
     );
   });
   if (root === undefined) {
-    return yield* new WorkspaceAccessError({ path: requested, reason: "outside" });
+    return yield* new WorkspaceAccessError({
+      path: requested,
+      reason: "outside",
+      cwd: access.cwd,
+    });
   }
   if (intent === "write" && namesGitData(path.relative(root, canonical))) {
     return yield* new WorkspaceAccessError({ path: requested, reason: "git" });

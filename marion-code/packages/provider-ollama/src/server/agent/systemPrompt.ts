@@ -8,6 +8,7 @@ const RULE_FILES = ["AGENTS.md", "CLAUDE.md"] as const;
 
 const BUILD_RULES = [
   "Do the task that the user gives. Use the tools to look at the code, to change files and to run commands. Do not only describe the change.",
+  "Put the files of the task in the working directory. Give a path that starts there, such as src/app.ts, not a full path.",
   "Before you edit a file, read it. Use edit_file for a small change and write_file for a new file.",
   "After a change, check it: run the tests or the build when the project has them.",
   "For a task with more than one step, show the steps with update_plan and keep them correct.",
@@ -56,7 +57,9 @@ export const buildSystemPrompt = Effect.fn("OllamaPrompt.buildSystemPrompt")(fun
   const folders =
     access.additionalDirectories.length === 0
       ? []
-      : [`You can also use these folders: ${access.additionalDirectories.join(", ")}`];
+      : [
+          `You can also use these folders, only when the task names a file there: ${access.additionalDirectories.join(", ")}`,
+        ];
   const rules = yield* readRules(access, input.rulesCharacters);
   return [
     "You are a coding agent in Marion Code. You work on the files of the user with tools.",
