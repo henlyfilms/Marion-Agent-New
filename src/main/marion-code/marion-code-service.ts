@@ -78,6 +78,7 @@ export interface MarionCodeServiceOptions {
   readonly workingDirectory?: string | undefined;
   readonly stopTimeoutMs?: number | undefined;
   readonly providerExecutable?: ((runtime: MarionCodeProviderRuntime) => string | null) | undefined;
+  readonly providerCommandLinked?: ((runtime: MarionCodeProviderRuntime) => boolean) | undefined;
   readonly geminiHome?: string | undefined;
   readonly environment?: (() => Readonly<Record<string, string>>) | undefined;
   readonly defaultRuntimeMode?: (() => "full-access" | "auto") | undefined;
@@ -98,12 +99,13 @@ function isExecutableFile(path: string): boolean {
 async function linkMarionCodeProviderCommands(
   directory: string,
   executable: (runtime: MarionCodeProviderRuntime) => string | null,
+  linked: (runtime: MarionCodeProviderRuntime) => boolean,
 ): Promise<string | null> {
   if (process.platform === "win32") return null;
   await mkdir(directory, { recursive: true, mode: 0o700 });
   for (const [command, runtime] of Object.entries(PROVIDER_COMMANDS)) {
     const link = join(directory, command);
-    const target = executable(runtime);
+    const target = linked(runtime) ? executable(runtime) : null;
     const usable = target !== null && existsSync(target) ? target : null;
     const current = await readlink(link).catch(() => null);
     if (current === usable && usable !== null) continue;
@@ -356,7 +358,11 @@ export class MarionCodeService {
     const executable = this.#options.providerExecutable;
     if (!executable) return null;
     try {
-      return await linkMarionCodeProviderCommands(join(this.#options.dataDir, "provider-bin"), executable);
+      return await linkMarionCodeProviderCommands(
+        join(this.#options.dataDir, "provider-bin"),
+        executable,
+        this.#options.providerCommandLinked ?? (() => true),
+      );
     } catch (error) {
       logger.warn("Could not link the Marion Agent provider runtimes for Marion Code.", toLogValue(error));
       return null;

@@ -119,6 +119,8 @@ export interface CoderRelayOptions {
   compactionWindowTokens?: (() => number | null) | undefined;
   agentCompaction?: ((agentId: string) => AgentCompaction | undefined) | undefined;
   offProviders?: (() => readonly AgentProviderId[]) | undefined;
+  hiddenProviders?: (() => readonly AgentProviderId[]) | undefined;
+  runEnded?: (() => void) | undefined;
   planUsage?: ((provider: AgentProviderId) => Effect.Effect<AccountSessionUsage | null>) | undefined;
   stallTimeoutMs?: (() => number) | undefined;
   report?: BuilderReport | undefined;
@@ -183,6 +185,8 @@ export class CoderRelay implements CoderHost {
   readonly #compactionWindowTokens: () => number | null;
   readonly #agentCompaction: (agentId: string) => AgentCompaction | undefined;
   readonly #offProviders: () => readonly AgentProviderId[];
+  readonly #hiddenProviders: () => readonly AgentProviderId[];
+  readonly #runEnded: () => void;
   readonly #planUsage: (provider: AgentProviderId) => Effect.Effect<AccountSessionUsage | null>;
   readonly #stallTimeoutMs: () => number;
   readonly #report: BuilderReport | undefined;
@@ -228,6 +232,8 @@ export class CoderRelay implements CoderHost {
     this.#compactionWindowTokens = options.compactionWindowTokens ?? (() => null);
     this.#agentCompaction = options.agentCompaction ?? (() => undefined);
     this.#offProviders = options.offProviders ?? (() => []);
+    this.#hiddenProviders = options.hiddenProviders ?? (() => []);
+    this.#runEnded = options.runEnded ?? (() => undefined);
     this.#planUsage = options.planUsage ?? (() => Effect.succeed(null));
     this.#stallTimeoutMs = options.stallTimeoutMs ?? (() => builderStallTimeoutMs());
     this.#report = options.report;
@@ -420,6 +426,11 @@ export class CoderRelay implements CoderHost {
     if (off !== undefined)
       return yield* new ToolOperationFailed({
         cause: new Error(sourceText("error.provider.off", { provider: CODER_DEFAULTS[off].label })),
+      });
+    const hidden = builderEngineProviders(run.provider).find((engine) => this.#hiddenProviders().includes(engine));
+    if (hidden !== undefined)
+      return yield* new ToolOperationFailed({
+        cause: new Error(sourceText("error.provider.hidden", { provider: CODER_DEFAULTS[hidden].label })),
       });
     const followed = worktree && !run.newSession && run.followRunId ? this.#followedThread(run, run.followRunId) : null;
     if (followed === null && worktree && !run.newSession && run.followRunId)
@@ -656,6 +667,7 @@ export class CoderRelay implements CoderHost {
       Effect.ensuring(
         Effect.sync(() => {
           this.#runs.delete(runId);
+          this.#runEnded();
           terminal?.();
         }),
       ),
@@ -754,6 +766,7 @@ export class CoderRelay implements CoderHost {
       Effect.ensuring(
         Effect.sync(() => {
           this.#runs.delete(runId);
+          this.#runEnded();
           resumed.changed();
         }),
       ),

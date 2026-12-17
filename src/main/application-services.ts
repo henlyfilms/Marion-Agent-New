@@ -67,12 +67,7 @@ import {
 import { antigravityGeminiHome } from "../backend/acp-flavor-antigravity";
 import { toAgentRemovalFailed } from "../backend/agent/agent-removal";
 import { BUILDER_SKILLS_FOLDER } from "../backend/agent/builder-skills";
-import {
-  BUILDER_PROVIDERS,
-  builderEngineProviders,
-  CODER_DEFAULTS,
-  MARION_CODE_PROVIDERS,
-} from "../backend/agent/coder-relay-rules";
+import { builderEngineProviders, CODER_DEFAULTS } from "../backend/agent/coder-relay-rules";
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
 import { QuotaFloorGuard } from "../backend/agent/quota-floor-guard";
@@ -308,6 +303,7 @@ import { MarionCodeClient } from "./marion-code/marion-code-client";
 import { removeStaleMarionCodeCookies } from "./marion-code/marion-code-cookies";
 import { spawnElectronMarionCodeServer } from "./marion-code/marion-code-electron-spawner";
 import { rememberMarionCodeOrigin } from "./marion-code/marion-code-origin";
+import { sendMarionCodeProviderSwitches, switchedOffForMarionCode } from "./marion-code/marion-code-provider-switches";
 import { MarionCodeService, resolveMarionCodeServerEntry } from "./marion-code/marion-code-service";
 import { SELF_BUILD_SESSIONS_FILE, SelfBuildSessions } from "./marion-code/self-build-sessions";
 import { MARION_IMPORT_LEDGER_FILE, MarionImportLedger } from "./marion-import/import-ledger";
@@ -1723,6 +1719,8 @@ export async function createApplicationServices({
     compactionWindowTokens: () => claudeCompactWindow.get().tokens,
     agentCompaction: (agentId) => service.listAgents().find((agent) => agent.id === agentId)?.compaction,
     offProviders: () => providerUse.off(),
+    hiddenProviders: () => providerUse.hidden(),
+    runEnded: () => syncMarionCodeSettings(),
     planUsage: (provider) =>
       service.getProviderAccountUsage().pipe(
         Effect.map((usage) => accountSessionUsage(usage, provider)),
@@ -1763,6 +1761,11 @@ export async function createApplicationServices({
     },
   });
   await runCauseEffect(coderRelay.load());
+  const marionCodeSwitchedOff = () =>
+    switchedOffForMarionCode(
+      providerUse.notShown(),
+      coderRelay.running().flatMap((run) => (run.provider === undefined ? [] : builderEngineProviders(run.provider))),
+    );
   teardown.push(TEARDOWN_ORDER.coderRelay, "coder relays", () => {
     coderRelay.dispose();
     marionCodeClient.dispose();
@@ -1921,6 +1924,13 @@ export async function createApplicationServices({
     computerUseMissingPermissions: () => cuaDriver.missingPermissions(),
     requestTimeoutMs: 30_000,
     offProviders: providerUse.off(),
+    hiddenProviders: providerUse.hidden(),
+    hiddenProvidersSaved: () => providerUse.hiddenSaved(),
+    saveProviderHidden: (provider, hidden) =>
+      providerUse.setHidden(provider, hidden).pipe(
+        Effect.tap(() => Effect.sync(() => syncMarionCodeSettings())),
+        Effect.mapError((error) => new AgentLifecycleFailed({ operation: "saveProviderHidden", cause: error.cause })),
+      ),
     providerAccounts,
     saveProviderUse: (provider, on) =>
       providerUse.set(provider, on).pipe(
@@ -2607,6 +2617,7 @@ export async function createApplicationServices({
     spawner: spawnElectronMarionCodeServer,
     launchPath: () => Effect.runPromise(agentLaunchPath()),
     providerExecutable: (runtime) => providerRuntimes.executablePath(runtime),
+    providerCommandLinked: (runtime) => !marionCodeSwitchedOff().some((provider) => provider === runtime),
     geminiHome: antigravityGeminiHome(process.env),
     environment: () => githubConnector.agentEnvironment(),
     defaultRuntimeMode: () => (fullAccess.enabled() ? "full-access" : "auto"),
@@ -2631,16 +2642,8 @@ export async function createApplicationServices({
   const syncMarionCode = Effect.gen(function* () {
     if ((yield* marionCode.connection()) === null) return;
     yield* marionCodeClient.setDefaultRuntimeMode(fullAccess.enabled() ? "full-access" : "auto");
-    const off = providerUse.off();
-    yield* Effect.forEach(
-      BUILDER_PROVIDERS,
-      (provider) =>
-        marionCodeClient.setProviderEnabled(
-          MARION_CODE_PROVIDERS[provider].instanceId,
-          !builderEngineProviders(provider).some((engine) => off.includes(engine)),
-        ),
-      { discard: true },
-    );
+    yield* marionCode.refreshProviderCommands();
+    yield* sendMarionCodeProviderSwitches(marionCodeClient, marionCodeSwitchedOff());
   }).pipe(
     Effect.catch((failure) =>
       Effect.sync(() =>
