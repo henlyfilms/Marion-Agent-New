@@ -109,6 +109,21 @@ const context = createSimpleContext({
       }
     }
 
+    function openMarionCodeUsagePrices(model?: string | null): void {
+      if (!available) return;
+      if (!untrack(() => state.open)) opener = focusOutsideSurface();
+      setState((draft) => {
+        draft.open = true;
+        draft.everOpened = true;
+        draft.targetSeq += 1;
+        draft.pendingTarget = { seq: draft.targetSeq, usagePrices: { model: model?.trim() || null } };
+      });
+      const current = untrack(() => state.status.state);
+      if (current === "stopped" || current === "error") {
+        void ensureStarted();
+      }
+    }
+
     function closeMarionCode(): void {
       if (!untrack(() => state.open)) return;
       setState((draft) => {
@@ -149,7 +164,10 @@ const context = createSimpleContext({
 
     function pendingTarget(): MarionCodeOpenTarget | null {
       const target = state.pendingTarget;
-      return target ? { seq: target.seq, workspaceRoot: target.workspaceRoot, threadId: target.threadId } : null;
+      if (!target) return null;
+      return "usagePrices" in target
+        ? { seq: target.seq, usagePrices: { model: target.usagePrices.model } }
+        : { seq: target.seq, workspaceRoot: target.workspaceRoot, threadId: target.threadId };
     }
 
     function consumePendingTarget(): MarionCodeOpenTarget | null {
@@ -169,6 +187,7 @@ const context = createSimpleContext({
       status: () => state.status,
       pendingTarget,
       openMarionCode,
+      openMarionCodeUsagePrices,
       closeMarionCode,
       toggleMarionCode,
       restartMarionCode,

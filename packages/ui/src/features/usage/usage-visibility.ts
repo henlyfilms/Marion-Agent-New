@@ -1,9 +1,17 @@
-import type { AnalyticsModel, AnalyticsProviderDay, HostAnalytics } from "@marion/contracts/ipc";
+import {
+  type AnalyticsModel,
+  type AnalyticsProviderDay,
+  emptyUsageSpendTotals,
+  type HostAnalytics,
+  type UsageSpend,
+  type UsageSpendTotals,
+} from "@marion/contracts/ipc";
 import {
   OTHER_PROVIDERS_KEY,
   type ProviderVisibilityRow,
   shownProviderKey,
 } from "@marion/contracts/provider-visibility";
+import { addUsageSpendTotals } from "./usage-panel-model";
 
 function sumKnown(left: number | null | undefined, right: number | null | undefined): number | null {
   if (left === null || left === undefined) return right ?? null;
@@ -50,6 +58,51 @@ function mergeBy<T>(entries: readonly T[], key: (entry: T) => string, merge: (le
   return [...merged.values()];
 }
 
+function mergeSpendRows<T extends UsageSpendTotals>(rows: readonly T[], key: (row: T) => string): T[] {
+  return mergeBy(rows, key, (left, right) => {
+    const merged = { ...left, ...copyTotals(left) };
+    addUsageSpendTotals(merged, right);
+    return merged;
+  });
+}
+
+function copyTotals(row: UsageSpendTotals): UsageSpendTotals {
+  const copy = emptyUsageSpendTotals();
+  return addUsageSpendTotals(copy, row);
+}
+
+function shownSpend(spend: UsageSpend, rows: readonly ProviderVisibilityRow[] | undefined): UsageSpend {
+  const hidden = (provider: string) => shownProviderKey(rows, provider) === OTHER_PROVIDERS_KEY;
+  return {
+    ...spend,
+    providers: mergeSpendRows(
+      spend.providers.map((row) => (hidden(row.provider) ? { ...row, provider: OTHER_PROVIDERS_KEY } : row)),
+      (row) => row.provider,
+    ),
+    models: mergeSpendRows(
+      spend.models.map((row) =>
+        hidden(row.provider) ? { ...row, provider: OTHER_PROVIDERS_KEY, model: OTHER_PROVIDERS_KEY } : row,
+      ),
+      (row) => `${row.provider}\n${row.model}`,
+    ),
+    hours: mergeSpendRows(
+      spend.hours.map((row) => (hidden(row.provider) ? { ...row, provider: OTHER_PROVIDERS_KEY } : row)),
+      (row) => `${row.hour}\n${row.provider}`,
+    ),
+    unpriced: mergeBy(
+      spend.unpriced.map((row) =>
+        hidden(row.provider) ? { ...row, provider: OTHER_PROVIDERS_KEY, model: OTHER_PROVIDERS_KEY } : row,
+      ),
+      (row) => `${row.provider}\n${row.model}`,
+      (left, right) => ({
+        ...left,
+        processedTokens: left.processedTokens + right.processedTokens,
+        records: left.records + right.records,
+      }),
+    ),
+  };
+}
+
 export function usageShownResult(
   result: HostAnalytics,
   rows: readonly ProviderVisibilityRow[] | undefined,
@@ -67,5 +120,6 @@ export function usageShownResult(
     ...result,
     models: mergeBy(models, (model) => `${model.provider}\n${model.model}`, mergeModels),
     providerDaily: mergeBy(providerDaily, (day) => `${day.date}\n${day.provider}`, mergeProviderDays),
+    ...(result.spend ? { spend: shownSpend(result.spend, rows) } : {}),
   };
 }

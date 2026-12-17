@@ -223,6 +223,29 @@ describe("host shortcuts", () => {
   });
 });
 
+describe("the request to open model prices", () => {
+  it("accepts a model or no model", () => {
+    expect(
+      parseMarionAgentHostMessage({
+        type: "marion-code:open-usage-prices",
+        model: " acme-coder-1 ",
+      }),
+    ).toEqual({ type: "marion-code:open-usage-prices", model: "acme-coder-1" });
+    expect(
+      parseMarionAgentHostMessage({ type: "marion-code:open-usage-prices", model: null }),
+    ).toEqual({
+      type: "marion-code:open-usage-prices",
+      model: null,
+    });
+  });
+
+  it("refuses a model that is not text", () => {
+    expect(
+      parseMarionAgentHostMessage({ type: "marion-code:open-usage-prices", model: 42 }),
+    ).toBeNull();
+  });
+});
+
 describe("parseMarionAgentStartupOpenRequest", () => {
   it("reads a thread deep link from the embed URL", () => {
     expect(
@@ -240,6 +263,16 @@ describe("parseMarionAgentStartupOpenRequest", () => {
     expect(parseMarionAgentStartupOpenRequest("?openWorkspace=%2Fwork&openThread=")).toEqual({
       kind: "workspace",
       workspaceRoot: "/work",
+    });
+  });
+
+  it("opens the model price editor from the embed URL", () => {
+    expect(
+      parseMarionAgentStartupOpenRequest("?openUsagePrices=1&usagePriceModel=%20acme-coder-1%20"),
+    ).toEqual({ kind: "usage-prices", model: "acme-coder-1" });
+    expect(parseMarionAgentStartupOpenRequest("?openUsagePrices=1")).toEqual({
+      kind: "usage-prices",
+      model: null,
     });
   });
 

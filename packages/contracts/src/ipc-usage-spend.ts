@@ -7,14 +7,14 @@ import {
   usageTokenBreakdown,
 } from "./usage-pricing";
 
-export interface UsageSpendTokens {
+interface UsageSpendTokens {
   uncachedInput: number;
   cachedInput: number;
   cacheCreation: number;
   output: number;
 }
 
-export interface UsageSpendCost {
+interface UsageSpendCost {
   input: number;
   cacheRead: number;
   cacheWrite: number;
@@ -22,7 +22,7 @@ export interface UsageSpendCost {
   unsplit: number;
 }
 
-export interface UsageSpendBilling {
+interface UsageSpendBilling {
   costUsd: number;
   processedTokens: number;
   records: number;
@@ -43,7 +43,7 @@ export interface UsageSpendTotals {
   records: number;
 }
 
-export interface UsageSpendUnpricedModel {
+interface UsageSpendUnpricedModel {
   provider: string;
   model: string;
   processedTokens: number;
@@ -58,7 +58,7 @@ export interface UsageSpend {
   agents: (UsageSpendTotals & { agentId: string })[];
   skills: (UsageSpendTotals & { skill: string })[];
   days: (UsageSpendTotals & { date: string })[];
-  hours: (UsageSpendTotals & { hour: string })[];
+  hours: (UsageSpendTotals & { hour: string; provider: string })[];
 }
 
 export interface UsageSpendEntry {
@@ -75,7 +75,7 @@ export interface UsageSpendEntry {
   billing: UsageBillingKind;
 }
 
-export function usageSpendBreakdown(tokens: UsageSpendEntry["tokens"]): UsageTokenBreakdown {
+function usageSpendBreakdown(tokens: UsageSpendEntry["tokens"]): UsageTokenBreakdown {
   return usageTokenBreakdown({
     uncachedInputTokens: tokens.uncachedInput ?? 0,
     cachedInputTokens: tokens.cachedInput ?? 0,
@@ -222,6 +222,10 @@ export function decodeUsageSpend(value: unknown): UsageSpend {
     agents: rows(spend.agents).map((row) => ({ ...decodeTotals(row), agentId: name(row.agentId) })),
     skills: rows(spend.skills).map((row) => ({ ...decodeTotals(row), skill: name(row.skill) })),
     days: rows(spend.days).map((row) => ({ ...decodeTotals(row), date: name(row.date) })),
-    hours: rows(spend.hours).map((row) => ({ ...decodeTotals(row), hour: name(row.hour) })),
+    hours: rows(spend.hours).map((row) => ({
+      ...decodeTotals(row),
+      hour: name(row.hour),
+      provider: row.provider === undefined ? "" : name(row.provider),
+    })),
   };
 }

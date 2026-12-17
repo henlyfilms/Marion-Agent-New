@@ -1,8 +1,12 @@
-import type { AnalyticsModel } from "@marion/contracts/ipc";
-import { agentProviderName, analyticsTokens, isAgentProvider } from "@marion/contracts/ipc";
+import { agentProviderName, isAgentProvider } from "@marion/contracts/ipc";
 import { OTHER_PROVIDERS_KEY } from "@marion/contracts/provider-visibility";
+import {
+  USAGE_PANEL_VIEWS,
+  type UsagePanelPeriod,
+  type UsagePanelView,
+  usagePanelPeriodDays,
+} from "@marion/contracts/usage-panel";
 import type { AppTextKey } from "@marion/i18n";
-import type { UsageSeriesRow } from "@marion/team-client/usage-series";
 import { currentText, type TextValue } from "../../text";
 
 type UsageText = Pick<TextValue, "t" | "format">;
@@ -13,20 +17,24 @@ export const usageMetricLabels = {
   cost: "usage.metric.cost",
   tokens: "usage.metric.tokens",
 } as const satisfies Record<UsageMetric, AppTextKey>;
-export const usagePeriods = ["7d", "30d", "90d", "1y"] as const;
+export const usagePeriods = ["24h", "7d", "30d", "90d", "1y"] as const satisfies readonly UsagePanelPeriod[];
 export type UsagePeriod = (typeof usagePeriods)[number];
 export const usagePeriodLabels = {
+  "24h": "usage.period.hours24",
   "7d": "usage.period.days7",
   "30d": "usage.period.days30",
   "90d": "usage.period.days90",
   "1y": "usage.period.year",
 } as const satisfies Record<UsagePeriod, AppTextKey>;
-export const usagePeriodDays: Record<UsagePeriod, number> = {
-  "7d": 7,
-  "30d": 30,
-  "90d": 90,
-  "1y": 365,
-};
+export const usageViews = USAGE_PANEL_VIEWS;
+export type UsageView = UsagePanelView;
+export const usageViewLabels = {
+  overview: "usage.view.overview",
+  limits: "usage.view.limits",
+} as const satisfies Record<UsageView, AppTextKey>;
+export function usageRequestDays(period: UsagePeriod): number {
+  return period === "24h" ? 2 : usagePanelPeriodDays(period);
+}
 export interface UsageAgentLabel {
   name: string;
   provider: string;
@@ -64,49 +72,3 @@ export function usageProviderName(provider: string): string {
   if (provider === OTHER_PROVIDERS_KEY) return currentText().t("usage.provider.hiddenOrOff");
   return isAgentProvider(provider) ? agentProviderName(provider) : provider;
 }
-export function usageProviders(models: AnalyticsModel[]) {
-  const providers = new Map<string, { provider: string; tokens: number; cost: number | null }>();
-  for (const model of models) {
-    const row = providers.get(model.provider) ?? { provider: model.provider, tokens: 0, cost: null };
-    row.tokens += analyticsTokens(model);
-    if (model.estimatedCostUsd !== null) row.cost = (row.cost ?? 0) + model.estimatedCostUsd;
-    providers.set(model.provider, row);
-  }
-  return [...providers.values()];
-}
-
-export type UsageBucket = "day" | "week" | "month";
-export function usageBucket(days: number): UsageBucket {
-  if (days <= 45) return "day";
-  return days <= 120 ? "week" : "month";
-}
-function bucketStart(date: string, bucket: UsageBucket): string {
-  if (bucket === "day") return date;
-  if (bucket === "month") return `${date.slice(0, 7)}-01`;
-  const day = new Date(`${date}T12:00:00Z`);
-  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
-  return day.toISOString().slice(0, 10);
-}
-export function usageBucketRows(rows: UsageSeriesRow[], series: string[], bucket: UsageBucket): UsageSeriesRow[] {
-  if (bucket === "day") return rows;
-  const buckets = new Map<string, UsageSeriesRow>();
-  for (const row of rows) {
-    const date = bucketStart(row.date, bucket);
-    let target = buckets.get(date);
-    if (!target) {
-      target = { date };
-      for (const key of series) target[key] = null;
-      buckets.set(date, target);
-    }
-    for (const key of series) {
-      const value = row[key];
-      if (typeof value === "number") {
-        const current = target[key];
-        target[key] = (typeof current === "number" ? current : 0) + value;
-      }
-    }
-  }
-  return [...buckets.values()];
-}
-
-export { type UsageSeriesRow, usageSeries, usageTotalSeries } from "@marion/team-client/usage-series";

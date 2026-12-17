@@ -14,9 +14,11 @@ import { isDynamicRecord, isString } from "./runtime-values";
 
 export interface HostAnalyticsInput extends Omit<AgentAnalyticsInput, "agentId"> {
   agentId?: string | undefined;
+  since?: string | undefined;
 }
 export interface HostAnalytics extends Omit<AgentAnalytics, "agentId"> {
   agentId?: string | undefined;
+  since?: string | undefined;
   agents: AnalyticsAgent[];
   providerDaily: AnalyticsProviderDay[];
   skills?: AnalyticsSkill[] | undefined;
@@ -60,13 +62,28 @@ function decodeAnalyticsSkills(value: unknown): AnalyticsSkill[] {
 function count(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
+const SINCE_SLACK_MS = 2 * 86_400_000;
+
+function sinceOf(value: unknown, startDate: string, endDate: string): string {
+  if (!isString(value) || value.length > 40) throw new AnalyticsInputError("Invalid analytics start time.");
+  const time = Date.parse(value);
+  if (
+    !Number.isFinite(time) ||
+    time < Date.parse(startDate) - SINCE_SLACK_MS ||
+    time > Date.parse(endDate) + SINCE_SLACK_MS
+  )
+    throw new AnalyticsInputError("Invalid analytics start time.");
+  return new Date(time).toISOString();
+}
+
 export function parseHostAnalyticsInput(value: unknown): HostAnalyticsInput {
   const range = parseAnalyticsRange(value);
   if (!isDynamicRecord(value)) throw new AnalyticsInputError("Invalid analytics request.");
-  if (value.agentId === undefined) return range;
+  const since = value.since === undefined ? {} : { since: sinceOf(value.since, range.startDate, range.endDate) };
+  if (value.agentId === undefined) return { ...range, ...since };
   if (!isString(value.agentId) || !value.agentId || value.agentId.length > 256)
     throw new AnalyticsInputError("Invalid analytics agent filter.");
-  return { ...range, agentId: value.agentId };
+  return { ...range, ...since, agentId: value.agentId };
 }
 export function decodeHostAnalytics(value: unknown): HostAnalytics {
   if (!isDynamicRecord(value)) throw new AnalyticsInputError("Invalid analytics request.");
