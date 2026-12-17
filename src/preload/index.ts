@@ -311,6 +311,7 @@ import {
   decodeMarionStatsSummary,
   decodeMarionStatsWrapped,
 } from "./marion-stats-decoding";
+import { decodeGatewayPlaces, decodeGatewayTestResult, decodeGatewayViews } from "./messaging-gateways-decoding";
 import { decodeMission, decodeMissionList } from "./mission-decoding";
 import {
   decodePasswordManagerChange,
@@ -846,6 +847,16 @@ const marionApi: MarionDesktopApi = {
     remove: decodeWebhookRelayStatus,
     test: decodeWebhookRelayStatus,
     changed: decodeWebhookRelayStatus,
+  }),
+  messagingGateways: bridgeGroup(IPC_ENDPOINTS.messagingGateways, {
+    list: decodeGatewayViews,
+    save: decodeGatewayViews,
+    test: decodeGatewayTestResult,
+    forget: decodeGatewayViews,
+    allow: decodeGatewayViews,
+    removeSender: decodeGatewayViews,
+    places: decodeGatewayPlaces,
+    changed: decodeGatewayViews,
   }),
   linuxComputer: bridgeGroup(IPC_ENDPOINTS.linuxComputer, {
     overview: decodeLinuxComputerOverview,
