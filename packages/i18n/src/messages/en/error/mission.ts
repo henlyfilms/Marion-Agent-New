@@ -15,5 +15,7 @@ export const messages = defineMessages("error.mission", {
   "error.mission.sendFailed": "Could not give the bot its next mission turn: {detail}",
   "error.mission.saveFailed": "Could not save the mission. Try again.",
   "error.mission.invalid": "The mission details are not valid. Check them and try again.",
+  "error.mission.turnFailed": "The bot could not finish its mission turn: {detail}",
+  "error.mission.turnLost": "The turn stopped before it ended.",
   "error.mission.noProgress": "The mission made no progress in 3 turns, and the bot gave no reason.",
 });

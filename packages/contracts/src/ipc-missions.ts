@@ -99,6 +99,7 @@ export interface Mission {
   ending: MissionEnding | null;
   blockedReason: string | null;
   lastNote: string | null;
+  reportMissing?: true;
 }
 
 export interface MissionCriterionInput {
@@ -217,7 +218,8 @@ export function isMission(value: unknown): value is Mission {
     isNullableIsoTime(value.nextTurnAt) &&
     (value.ending === null || value.ending === "out-of-time" || value.ending === "out-of-budget") &&
     isNullableText(value.blockedReason, MISSION_LIMITS.reason) &&
-    isNullableText(value.lastNote, MISSION_LIMITS.note)
+    isNullableText(value.lastNote, MISSION_LIMITS.note) &&
+    (value.reportMissing === undefined || value.reportMissing === true)
   );
 }
 

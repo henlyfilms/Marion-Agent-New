@@ -46,6 +46,7 @@ import type {
   ReceivedWebhookEvent,
   RoutineHoldWindow,
   RoutineRecordInput,
+  SleepWindow,
 } from "../routine-store";
 import type { RoutineDueSource, RoutineTimer } from "../routine-timer";
 import { WorkflowRunStore } from "../workflows/workflow-run-store";
@@ -328,6 +329,15 @@ export class RoutineScheduler implements RoutineDueSource {
 
   skipMissed(now: Date, held?: RoutineHoldWindow): void {
     this.#routines.skipMissed(now, held);
+  }
+
+  nextNightRun(after: Date): Date | null {
+    return this.#routines.nextNightRun(after);
+  }
+
+  skipMissedInSleep(slept: SleepWindow): void {
+    const skipped = this.#routines.skipMissedInSleep(slept);
+    for (const agentId of new Set(skipped.map((routine) => routine.ownerId))) this.stateChanged(agentId);
   }
 
   pauseForAgentsHiddenBeforeWork(): number {

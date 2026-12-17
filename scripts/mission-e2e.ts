@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentEvent, ConversationMessage, Mission, MissionAlert } from "@marion/contracts/ipc";
-import type { MissionClock } from "../src/backend/missions/mission-runner";
+import type { SleepSafeClock } from "../src/backend/wake-clock";
 import { browser, OFF_PROVIDERS, PRIMARY, prepareFolders, waitFor } from "./teammate-reply-fakes";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/mission-e2e");
@@ -170,7 +170,7 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { MarionDatabase } = await import("../src/backend/marion-database");
 
-class FakeClock implements MissionClock {
+class FakeClock implements SleepSafeClock {
   offset = 0;
   readonly #timers = new Set<{ at: number; run: () => void }>();
 

@@ -32,6 +32,7 @@ import {
   AGENT_WELCOME_ITEM_TYPE,
   isConversationMessageSender,
   isMessageReaction,
+  MISSION_MESSAGE_ITEM_TYPE,
   QUEUE_STEER_FALLBACKS,
 } from "@marion/contracts/ipc";
 import { type DynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
@@ -99,6 +100,7 @@ interface StoredMessage {
   sender:
     | { kind: "user" }
     | { kind: "agent"; agentId: string }
+    | { kind: "mission"; missionId: string }
     | { kind: "routine"; routineId: string; runId: string; routineName: string; scheduledFor: string };
   senderMember?: ConversationMessageSender;
   requesterIds?: string[];
@@ -1526,7 +1528,7 @@ export class MailboxStore {
         const messages = this.#messagesById();
         const personal = deliveries.flatMap((delivery) => {
           const message = messages.get(delivery.messageId);
-          return message?.sender.kind === "user" ? [{ delivery, message }] : [];
+          return message?.sender.kind === "user" || message?.sender.kind === "mission" ? [{ delivery, message }] : [];
         });
         const removedDeliveryIds = new Set(personal.map(({ delivery }) => delivery.id));
         const keptMessageIds = new Set(
@@ -1926,9 +1928,11 @@ export class MailboxStore {
               ? AGENT_EXCHANGE_ITEM_TYPE
               : message.sender.kind === "routine"
                 ? "routine"
-                : message.welcome
-                  ? AGENT_WELCOME_ITEM_TYPE
-                  : undefined,
+                : message.sender.kind === "mission"
+                  ? MISSION_MESSAGE_ITEM_TYPE
+                  : message.welcome
+                    ? AGENT_WELCOME_ITEM_TYPE
+                    : undefined,
         });
       }
     }
@@ -3475,7 +3479,7 @@ export class MailboxStore {
   requeueAfterRestart = Effect.fn("MailboxStore.requeueAfterRestart")(function* (
     this: MailboxStore,
     deliveryId: string,
-    routineRetry: boolean,
+    scheduledRetry: boolean,
   ): Effect.fn.Return<boolean, StoredStateFailure> {
     const delivery = this.#deliveryById(deliveryId);
     const message = delivery && this.#messageById(delivery.messageId);
@@ -3491,7 +3495,7 @@ export class MailboxStore {
       !delivery ||
       !message ||
       (delivery.status !== "starting" && delivery.status !== "running") ||
-      !(routineRetry ? message.sender.kind === "routine" : teammateResult) ||
+      !(scheduledRetry ? message.sender.kind === "routine" || message.sender.kind === "mission" : teammateResult) ||
       key === undefined ||
       this.waitedForApproval(deliveryId)
     )
@@ -4617,6 +4621,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     isRecord(value.sender) &&
     (value.sender.kind === "user" ||
       (value.sender.kind === "agent" && isString(value.sender.agentId)) ||
+      (value.sender.kind === "mission" && isString(value.sender.missionId)) ||
       (value.sender.kind === "routine" &&
         isString(value.sender.routineId) &&
         isString(value.sender.runId) &&

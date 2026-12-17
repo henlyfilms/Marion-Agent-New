@@ -441,7 +441,7 @@ import { agentMcpServers, claudeMcpServers, usableMcpServers } from "./mcp-provi
 import { McpServerStore } from "./mcp-server-store";
 import type { MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
 import type { MessagePinRefused } from "./message-pins";
-import { type MissionClock, MissionOperationFailed, MissionRunner } from "./missions/mission-runner";
+import { MissionOperationFailed, MissionRunner } from "./missions/mission-runner";
 import { MissionStore } from "./missions/mission-store";
 import type { CustomProviderConfig } from "./opencode-config";
 import type { PasswordVault } from "./password-vault";
@@ -460,13 +460,14 @@ import { recordAgentRestartActivity } from "./restart-activity";
 import type { RoutineFlowTools } from "./routine-flows/routine-flow-tools";
 import { ROUTINE_PRIORITY_FILE, RoutinePriorityStore } from "./routine-priority-store";
 import { RoutineRecords } from "./routine-records";
-import type { ImportedRoutineRun, RoutineHoldWindow } from "./routine-store";
+import type { ImportedRoutineRun, RoutineHoldWindow, SleepWindow } from "./routine-store";
 import { type RoutineDueSource, RoutineTimer } from "./routine-timer";
 import type { SidebarLayoutStore } from "./sidebar-layout-store";
 import { shortenDiagnostic } from "./stderr-diagnostics";
 import { extractJsonObject } from "./structured-output";
 import type { UserBrowsingLog } from "./user-browsing-log";
 import type { VaultItems } from "./vault-items";
+import { type SleepSafeClock, WakeClock } from "./wake-clock";
 import { generateHiggsfieldMedia, HIGGSFIELD_MCP_HOST, readHiggsfieldCredits } from "./workflows/higgsfield-media";
 import { WorkflowMediaCatalogCache } from "./workflows/media-catalog";
 import { generateSunraMedia, readSunraCredits, SUNRA_MCP_HOST } from "./workflows/sunra-media";
@@ -593,7 +594,8 @@ export interface AgentServiceOptions {
   agentMemoryLimit?: () => number;
   memoryReviewInterval?: () => number;
   quotaFloor?: QuotaFloorGuard | undefined;
-  missionClock?: MissionClock | undefined;
+  missionClock?: SleepSafeClock | undefined;
+  wakeClock?: WakeClock | undefined;
   promptAnswerLimitMs?: number | undefined;
   timezone?: () => string;
   chosenTimezone?: () => string | null;
@@ -752,6 +754,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #busyMessageMode: () => BusyMessageMode;
   readonly #defaultTaskLimit: () => number;
   readonly #stoppedTurns = new Map<string, string>();
+  readonly #wakeClock: WakeClock;
   readonly #failedStops = new Map<string, string>();
   readonly #steersAfterTurnStart = new Map<string, { agentId: string; taskId: string | null; threadId: string }>();
 
@@ -853,6 +856,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
     });
     this.#mailbox = mailbox;
+    this.#wakeClock = options.wakeClock ?? new WakeClock();
     this.#browser = browser;
     this.#prepareAgentWorkspace = prepareAgentWorkspace;
     this.#conversation = new ConversationRuntime(
@@ -928,7 +932,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#learning = this.#createLearning(options);
     this.#learnedFiles = this.#learning ? this.#createLearnedFiles(options) : null;
     this.#quotaFloor = options.quotaFloor ?? null;
-    this.#missions = this.#createMissions(store, options.missionClock);
+    this.#missions = this.#createMissions(store, options.missionClock ?? this.#wakeClock);
     this.addActiveWork("overnight-mission", { active: () => this.#missions.hasRunning(), blocksRestart: false });
     const reviewSkills = options.reviewSkills;
     const reviewSkillsFull = options.reviewSkillsFull;
@@ -1389,7 +1393,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
     });
     this.#attention = new AttentionRegistry({
-      promptNeverExpires: (agentId, _threadId, turnId) => this.#missions.ownsTurn(agentId, turnId),
+      promptNeverExpires: (agentId, _threadId, turnId) => this.#missions.holdsRequests(agentId, turnId),
+      requestsClosed: (agentId, turnId) => this.#missions.requestsClosed(agentId, turnId),
       ...(options.promptAnswerLimitMs === undefined ? {} : { userAnswerLimitMs: options.promptAnswerLimitMs }),
       ownerDecisions: new OwnerDecisionStore(join(store.database.userDataPath, OWNER_DECISIONS_FILE)),
       conversation: this.#conversation,
@@ -1636,7 +1641,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           return run === null || quietRoutineRun(run);
         },
         quietRunDelivery: (deliveryId) => this.#routines.quietRunForDelivery(deliveryId),
-        retriesAfterRestart: (deliveryId) => this.#routines.retriesAfterRestart(deliveryId),
+        retriesAfterRestart: (deliveryId) =>
+          this.#routines.retriesAfterRestart(deliveryId) || this.#missions.retriesTurn(deliveryId),
         deliverySettled: () => this.#reconcileBuilderHolds(),
         keepsOwnerDecision: (agentId, messageId) => this.#attention.ownerDecisionKept(agentId, messageId),
         isRoutineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
@@ -1923,7 +1929,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#usageLimits = new UsageLimitGate({
       store,
       checkpoints: new UsageLimitCheckpoints(join(store.database.userDataPath, "usage-limit-checkpoints.json")),
+      clock: this.#wakeClock,
       hooks: {
+        hasWaitingWork: (agentId) => this.#hasWaitingWork(agentId),
+        runsTurn: (agentId) => this.#runsTurn(agentId) || this.#mailbox.hasStartedDelivery(agentId),
         emit: (event) => this.#emit(event),
         emitRuntimeSnapshot: () => this.#emitRuntimeSnapshot(),
         scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
@@ -1993,6 +2002,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     this.#drain = new DrainScheduler({
       channels: this.channels,
+      clock: this.#wakeClock,
       store,
       mailbox,
       mailboxSync: this.#mailboxSync,
@@ -2014,6 +2024,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         tagReferences: (agentId, threadId) => this.#tagReferences(agentId, threadId),
         liveVoiceRelayed: (deliveryId) => this.#liveVoiceRelayed.get(deliveryId) ?? null,
         fromChrome: (deliveryId) => this.#fromChrome.has(deliveryId),
+        retriesMissionTurn: (deliveryId) => this.#missions.retriesTurn(deliveryId),
         isStopping: () => this.#stopping,
         isDeleting: (agentId) => this.#removal.deleting().has(agentId),
         servesModel: (model, provider, configRevision) => this.#endpoints.servesClient(model, provider, configRevision),
@@ -2204,6 +2215,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#memoryReview.turnEnded(agentId, sideThreadId, result, memoryCommitted),
         turnStopped: (agentId, taskId, turnId) =>
           this.#stoppedTurn(agentId, taskId) === turnId || (taskId === null && this.#requestedNewChats.has(agentId)),
+        continuesMissionTurn: (deliveryId) => this.#missions.retriesTurn(deliveryId),
         hasOpenWait: (agentId, deliveryIds) =>
           this.#waits
             .list(agentId)
@@ -2853,7 +2865,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#missions;
   }
 
-  #createMissions(store: AgentStore, clock: MissionClock | undefined): MissionRunner {
+  #createMissions(store: AgentStore, clock: SleepSafeClock): MissionRunner {
     return new MissionRunner({
       store: new MissionStore({ database: store.database }),
       clock,
@@ -2869,8 +2881,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             status: context.delivery.status,
             turnIds: context.planContinuation?.turnIds ?? [],
             currentTurnId: context.delivery.turnId,
+            error: context.delivery.error,
+            stoppedByOwner:
+              context.delivery.turnId !== null &&
+              this.#stoppedTurns.get(context.delivery.recipientAgentId) === context.delivery.turnId,
           };
         },
+        withdraw: (agentId, deliveryId) =>
+          this.cancelQueuedMessage(agentId, deliveryId).pipe(
+            Effect.mapError((failure) => new MissionOperationFailed({ cause: failure.cause })),
+          ),
+        expireRequests: () => this.#attention.expireClosedRequests(),
         turnTokens: (agentId, turnId, since) =>
           this.#store.database.usage.readTurnTotals(agentId, turnId, since)?.tokens ?? 0,
         agentPlan: (agentId) => {
@@ -2908,7 +2929,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* lifecycleStep("validate mission recipient", validateRecipient);
     const receipt = yield* this.#mailbox
       .enqueue({
-        sender: { kind: "user" },
+        sender: { kind: "mission", missionId: mark.missionId },
         recipientAgentIds: [agent.id],
         text,
         draftIds: [],
@@ -3093,11 +3114,32 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   suspendRoutines(): void {
+    this.#wakeClock.suspend();
     this.#routineTimer.suspend();
   }
 
-  resumeRoutines(): void {
+  resumeRoutines(slept?: SleepWindow): void {
+    if (slept && this.#initialized && !this.#routineTimer.held) this.#skipRoutinesMissedInSleep(slept);
+    this.#wakeClock.resume();
     this.#routineTimer.resume();
+  }
+
+  nextNightRoutineRun(now: Date): Date | null {
+    if (!this.#initialized) return null;
+    const after = new Date(now.getTime() + ROUTINE_DUE_AWAKE_MS);
+    const runs = [this.#routines.nextNightRun(after), this.#channelRoutines.nextNightRun(after)].flatMap(
+      (run) => run ?? [],
+    );
+    return runs.sort((left, right) => left.getTime() - right.getTime())[0] ?? null;
+  }
+
+  #skipRoutinesMissedInSleep(slept: SleepWindow): void {
+    try {
+      this.#routines.skipMissedInSleep(slept);
+      this.#channelRoutines.skipMissedInSleep(slept);
+    } catch (error) {
+      this.#emitError("routine_scheduler_failed", error);
+    }
   }
 
   holdRoutines(): void {
@@ -6216,7 +6258,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "reconcile provider sessions", cause: failure.cause }),
         ),
       );
-    yield* this.#usageLimits.restore((agentId) => this.#hasWaitingWork(agentId));
+    yield* this.#usageLimits.restore();
     yield* this.#automaticCompactions.load();
     yield* lifecycleStep("recover agent state", () => {
       this.#boot.recoverPersistedTurns();
@@ -8551,6 +8593,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return (
       deliveries.length > 0 &&
       deliveries.every(({ delivery }) => {
+        if (delivery.sender.kind === "mission") return true;
         if (delivery.sender.kind !== "user") return false;
         const member = this.#mailbox.senderMember(delivery.messageId);
         return member === undefined || !(this.channels.hooks.remotePerson?.(member.id) ?? false);
