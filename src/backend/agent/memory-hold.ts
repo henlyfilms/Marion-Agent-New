@@ -17,6 +17,7 @@ export interface MemoryHoldOptions {
   memory: HostMemory | null;
   chosenTurnLimit?: () => number | "unlimited" | null;
   workload?: (agentId: string) => MemoryWorkload;
+  localModel?: (agentId: string) => string | null;
   hooks: MemoryHoldHooks;
 }
 
@@ -26,6 +27,7 @@ export class MemoryHold {
   readonly #memory: HostMemory | null;
   readonly #chosenTurnLimit: () => number | "unlimited" | null;
   readonly #workload: (agentId: string) => MemoryWorkload;
+  readonly #localModel: (agentId: string) => string | null;
   readonly #hooks: MemoryHoldHooks;
   #scope = Scope.makeUnsafe();
   readonly #told = new Set<string>();
@@ -38,6 +40,7 @@ export class MemoryHold {
     this.#memory = options.memory;
     this.#chosenTurnLimit = options.chosenTurnLimit ?? (() => null);
     this.#workload = options.workload ?? (() => "cloud");
+    this.#localModel = options.localModel ?? (() => null);
     this.#hooks = options.hooks;
   }
 
@@ -67,7 +70,7 @@ export class MemoryHold {
   }).bind(this);
 
   mayDrain(agentId: string): boolean {
-    return !this.#memory || this.#memory.level(this.#workload(agentId)) === "ok";
+    return !this.#memory || this.#memory.level(this.#workload(agentId), this.#localModel(agentId)) === "ok";
   }
 
   held(agentId: string): void {

@@ -1916,6 +1916,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       memory: hostMemory ?? localMemory,
       chosenTurnLimit: () => hostTurnLimits?.turnLimit() ?? null,
       workload: (agentId) => modelWorkload(this.#store.get(agentId)?.model, credentials.customProviders()),
+      localModel: (agentId) =>
+        localModelTarget(this.#store.get(agentId)?.model, credentials.customProviders())?.model ?? null,
       hooks: {
         scheduleAll: () => this.#drain.scheduleDrains(this.#store.list().map((agent) => agent.id)),
         retryWaiting: () => this.#drain.retrySlotWaiters(),

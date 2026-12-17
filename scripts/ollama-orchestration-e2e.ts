@@ -6,7 +6,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, composedCustomModelId, DEFAULT_WORKLOAD_SETTINGS } from "@marion/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  composedCustomModelId,
+  DEFAULT_WORKLOAD_SETTINGS,
+  type MemoryPressureLevel,
+} from "@marion/contracts/ipc";
 import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { Effect } from "effect";
@@ -498,6 +503,7 @@ async function servicePhase(): Promise<void> {
   const userData = join(root, "user-data");
   const clock = { moved: 0 };
   let streamingElsewhere = false;
+  let pressure: MemoryPressureLevel = "normal";
   const guard = new LocalRamGuard({
     readings: {
       memory: () =>
@@ -505,7 +511,7 @@ async function servicePhase(): Promise<void> {
           const used = fake.loaded.size > 0 ? 0.9 : 0.5;
           return { totalBytes: 16 * 1024 ** 3, availableBytes: Math.round(16 * 1024 ** 3 * (1 - used)) };
         }),
-      pressure: () => Effect.succeed("normal"),
+      pressure: () => Effect.sync(() => pressure),
       models: ollamaModelsReader(address),
     },
     settings: () => DEFAULT_WORKLOAD_SETTINGS,
@@ -653,8 +659,30 @@ async function servicePhase(): Promise<void> {
     await tick();
     await tick();
     check("a model in its first answer is not unloaded", fake.unloads.length === 0, fake.unloads);
+    streamingElsewhere = true;
+    fake.loaded.clear();
+    fake.loaded.set(CHAT_MODEL, new Date(Date.now() + 24 * HOUR).toISOString());
+    const above = await tick();
+    const ownModel = await send(local.id, "My model is loaded.");
+    check(
+      "a local turn runs above the ceiling when its own model is loaded",
+      (await completes(ownModel)) && above.pausedWork === "local",
+      above,
+    );
+    pressure = "critical";
+    const critical = await tick();
+    const held = await send(local.id, "Memory is critical.");
+    await pause(50);
+    check(
+      "critical memory holds a turn with a loaded model",
+      status(held) === "queued" && critical.pausedWork === "all",
+      critical,
+    );
+    pressure = "normal";
+    streamingElsewhere = false;
     fake.loaded.clear();
     await tick();
+    check("the held turn runs after the pressure ends", await completes(held));
 
     check("a tool turn completes", await completes(await send(local.id, "USE-TOOL one")));
     const cut = await send(local.id, "USE-TOOL HANG-AFTER-TOOL");

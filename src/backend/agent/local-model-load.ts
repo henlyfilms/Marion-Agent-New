@@ -72,13 +72,16 @@ function ollamaModelName(name: string): string {
   return lower.indexOf(":", slash + 1) === -1 ? `${lower}:latest` : lower;
 }
 
+export function namesSameOllamaModel(left: string, right: string): boolean {
+  return ollamaModelName(left) === ollamaModelName(right);
+}
+
 function residencyFromPs(body: DynamicRecord, model: string): LocalModelResidency {
   if (!Array.isArray(body.models)) return "unknown";
-  const wanted = ollamaModelName(model);
   const loaded = getArray(body, "models").flatMap((entry) =>
     [getString(entry, "name"), getString(entry, "model")].filter((name): name is string => name !== null),
   );
-  return loaded.some((name) => ollamaModelName(name) === wanted) ? "resident" : "cold";
+  return loaded.some((name) => namesSameOllamaModel(name, model)) ? "resident" : "cold";
 }
 
 export const probeLocalModelResidency = Effect.fn("LocalModelLoad.probe")(function* (target: LocalModelTarget) {

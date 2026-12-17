@@ -10,6 +10,7 @@ import {
   type WorkloadSettings,
 } from "@marion/contracts/ipc";
 import { Deferred, Effect } from "effect";
+import { namesSameOllamaModel } from "../../backend/agent/local-model-load";
 import type { HostMemory, HostMemoryLevel } from "../../backend/host-memory";
 
 const LOCAL_RAM_SAMPLE_MS = 5_000;
@@ -86,8 +87,11 @@ export class LocalRamGuard implements HostMemory {
     });
   }
 
-  level(workload: MemoryWorkload = "cloud"): HostMemoryLevel {
-    return holdsWorkload(this.#snapshot.pausedWork, workload) ? "low" : "ok";
+  level(workload: MemoryWorkload = "cloud", localModel: string | null = null): HostMemoryLevel {
+    const { pausedWork, models } = this.#snapshot;
+    if (!holdsWorkload(pausedWork, workload)) return "ok";
+    const loaded = localModel !== null && models.some(({ name }) => namesSameOllamaModel(name, localModel));
+    return pausedWork === "local" && loaded ? "ok" : "low";
   }
 
   noteWaiting(workload: MemoryWorkload): void {
