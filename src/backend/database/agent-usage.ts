@@ -11,6 +11,9 @@ import {
   parseAgentAnalyticsInput,
   type UsageTokens,
 } from "@marion/contracts/ipc";
+import { billedUsagePrice } from "@marion/contracts/usage-pricing";
+import { UNKNOWN_USAGE_BILLING, type UsageBilling } from "../agent/usage-billing";
+import type { UsagePriceCatalog, UsagePriceSources } from "../agent/usage-price-catalog";
 import { estimateUsageCost } from "../agent/usage-pricing";
 import type { DatabaseCore } from "./database-core";
 import { databaseRow, databaseRows, requiredStringColumn } from "./database-rows";
@@ -29,10 +32,17 @@ export interface UsageSample {
   occurredAt?: string;
   lastRequestInputTokens?: number | null;
   smallestRequestInputTokens?: number | null;
+  cacheCreation1hTokens?: number | null;
   previousTokens?: UsageTokens | null;
   costCounterId?: string;
   zeroCostUnpriced?: boolean;
+  billing?: UsageBilling;
 }
+
+const NO_PRICE = { costUsd: null, categories: null, cacheSavingsUsd: 0, estimated: false };
+const FREE_RATE_BASIS = JSON.stringify({ pricing: "free" });
+
+export type UsageBillingResolver = (provider: string, model: string) => UsageBilling;
 
 export interface SkillLoadSample {
   agentId: string;
@@ -54,8 +64,24 @@ export interface TurnModelUsage {
 
 export class AgentUsage {
   readonly #core: DatabaseCore;
-  constructor(core: DatabaseCore) {
+  readonly #prices: UsagePriceCatalog;
+  #billing: UsageBillingResolver | null = null;
+  constructor(core: DatabaseCore, prices: UsagePriceCatalog) {
     this.#core = core;
+    this.#prices = prices;
+  }
+
+  setBillingResolver(resolver: UsageBillingResolver | null): void {
+    this.#billing = resolver;
+  }
+
+  #billingOf(sample: UsageSample): UsageBilling {
+    if (sample.billing) return sample.billing;
+    try {
+      return this.#billing?.(sample.provider, sample.model) ?? UNKNOWN_USAGE_BILLING;
+    } catch {
+      return UNKNOWN_USAGE_BILLING;
+    }
   }
 
   collectionStartedAt(): string {
@@ -79,6 +105,8 @@ export class AgentUsage {
 
   record(sample: UsageSample): void {
     const tokens = decodeUsageTokens(sample.tokens);
+    const billing = this.#billingOf(sample);
+    const sources = this.#prices.sources();
     const digest = createHash("sha256")
       .update(JSON.stringify([sample.counterId, sample.turnId, tokens, sample.reportedCost]))
       .digest("hex");
@@ -172,8 +200,14 @@ export class AgentUsage {
             sample.lastRequestInputTokens ?? null,
             sample.smallestRequestInputTokens ?? null,
             occurredAt,
+            sources,
+            sample.cacheCreation1hTokens ?? null,
           );
-        db.prepare("INSERT INTO agent_usage_records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+        db.prepare(
+          `INSERT INTO agent_usage_records (agent_id, record_id, session_id, turn_id, provider, model, occurred_at,
+             tokens_json, estimated_cost_usd, rate_basis, recorded_at, billing_mode, account_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
           sample.agentId,
           digest,
           sample.sessionId,
@@ -182,9 +216,11 @@ export class AgentUsage {
           sample.model,
           occurredAt,
           JSON.stringify(delta),
-          estimate.cost,
-          estimate.basis,
+          billedUsagePrice(billing.mode, { ...NO_PRICE, costUsd: estimate.cost }).costUsd,
+          billing.mode === "free" ? FREE_RATE_BASIS : estimate.basis,
           new Date().toISOString(),
+          billing.mode,
+          billing.accountId,
         );
         return null;
       },
@@ -202,6 +238,7 @@ export class AgentUsage {
             null,
             null,
             sample.occurredAt,
+            this.#prices.sources(),
           ).cost;
     this.#core.connection
       .prepare("INSERT OR IGNORE INTO agent_usage_skill_loads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
@@ -261,11 +298,12 @@ export class AgentUsage {
     const rows = databaseRows(
       this.#core.connection
         .prepare(
-          "SELECT provider, model, occurred_at, tokens_json, estimated_cost_usd FROM agent_usage_records WHERE agent_id = ? AND occurred_at >= ? AND turn_id = ?",
+          "SELECT provider, model, occurred_at, tokens_json, estimated_cost_usd, rate_basis, billing_mode FROM agent_usage_records WHERE agent_id = ? AND occurred_at >= ? AND turn_id = ?",
         )
         .all(agentId, since, turnId),
     );
     if (rows.length === 0) return null;
+    const sources = this.#prices.sources();
     let tokens = 0;
     let cachedInput = 0;
     let costUsd: number | null = 0;
@@ -273,7 +311,7 @@ export class AgentUsage {
       const counts = decodeUsageTokens(JSON.parse(requiredStringColumn(row, "tokens_json")));
       for (const key of TOKEN_KEYS) tokens += counts[key] ?? 0;
       cachedInput += counts.cachedInput ?? 0;
-      const cost = recordCost(row, counts);
+      const cost = recordCost(row, counts, sources);
       costUsd = costUsd === null || cost === null ? null : costUsd + cost;
     }
     return { tokens, cachedInput, costUsd };
@@ -290,7 +328,10 @@ export class AgentUsage {
   }
 
   readHost(raw: HostAnalyticsInput): HostAnalytics {
-    return readUsageReport(this.#core.connection, raw);
+    return readUsageReport(this.#core.connection, raw, this.#prices.sources());
+  }
+  priceSources(): UsagePriceSources {
+    return this.#prices.sources();
   }
 }
 
@@ -327,5 +368,6 @@ function reportedCostBasis(provider: string) {
   if (provider === "pi" || KEY_ONLY_PROVIDERS.some((id) => id === provider))
     return "Pi session cost report; rates of Pi's model list, not subscription charges";
   if (provider === "acp") return "Custom agent session cost report";
+  if (provider !== "claude") return `${provider} session cost report; the provider's own rates`;
   return "Claude SDK list-price estimate; https://platform.claude.com/docs/en/about-claude/pricing; verified 2026-09-07";
 }

@@ -1438,7 +1438,14 @@ export class TurnLifecycle {
       const usage = this.#usageSession(agentId, threadId, source);
       if (usage) {
         try {
-          collectProviderUsage(this.#store.database.usage, usage.agent, usage.session, notification.method, params);
+          collectProviderUsage(
+            this.#store.database.usage,
+            usage.agent,
+            usage.session,
+            notification.method,
+            params,
+            this.#providers.usageBilling(source.provider, usage.model(params), source),
+          );
         } catch {
           this.#hooks.emitError("usage_collection_failed", new Error("Usage data could not be saved."), agentId);
         }
@@ -3826,7 +3833,10 @@ export class TurnLifecycle {
       (this.#conversation.isRoutineSession(threadId)
         ? { id: `routine:${threadId}`, provider: source.provider, createdAt: new Date().toISOString() }
         : undefined);
-    return session ? { agent, session } : undefined;
+    const model = (params: unknown) =>
+      this.#store.database.usage.turnModel(agentId, session?.id ?? "", getString(params, "turnId") ?? "") ??
+      agent.model;
+    return session ? { agent, session, model } : undefined;
   }
 
   readonly #recordSkillLoads = Effect.fn("TurnLifecycle.recordSkillLoads")(function* (

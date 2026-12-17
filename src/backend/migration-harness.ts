@@ -514,6 +514,31 @@ function giveAgentsRoleModes(tables: TableRows): void {
   }
 }
 
+function provenBillingMode(provider: string, model: string): "api" | "subscription" | "free" | "unknown" {
+  const name = model.toLowerCase();
+  if (provider === "openrouter" && name.endsWith(":free")) return "free";
+  if (["inception", "deepseek", "openrouter"].includes(provider)) return "api";
+  if (provider === "opencode" && (name.endsWith("free") || name === "opencode/big-pickle")) return "free";
+  if (provider === "opencode" && name.startsWith("opencode-go/")) return "subscription";
+  if (provider === "opencode" && name.startsWith("opencode/")) return "api";
+  if (provider === "ollama" && !model.includes("/") && !name.endsWith(":cloud") && !name.endsWith("-cloud"))
+    return "free";
+  return "unknown";
+}
+
+function addUsageBillingColumns(tables: TableRows): void {
+  const records = tables.get("agent_usage_records");
+  if (!records || records.columns.includes("billing_mode")) return;
+  tables.set("agent_usage_records", {
+    columns: [...records.columns, "billing_mode", "account_id"],
+    rows: records.rows.map((row) => ({
+      ...row,
+      billing_mode: provenBillingMode(String(row.provider), String(row.model)),
+      account_id: null,
+    })),
+  });
+}
+
 const ROW_CHANGES: Record<number, RowChange> = {
   8: (tables, { unchecked }) => {
     for (const table of [
@@ -630,6 +655,7 @@ const ROW_CHANGES: Record<number, RowChange> = {
   },
   74: moveAgentsOffCursor,
   75: giveAgentsRoleModes,
+  77: addUsageBillingColumns,
 };
 
 export interface ExpectedRows {

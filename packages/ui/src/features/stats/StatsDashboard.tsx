@@ -97,6 +97,7 @@ export function StatsFigure(props: {
   label: string;
   value: JSX.Element;
   detail?: string | undefined;
+  note?: string | undefined;
   children?: JSX.Element;
 }) {
   return (
@@ -104,6 +105,7 @@ export function StatsFigure(props: {
       <span class="stats-figure-label">{props.label}</span>
       <strong class="stats-figure-value">{props.value}</strong>
       <Show when={props.detail}>{(detail) => <small class="stats-figure-detail">{detail()}</small>}</Show>
+      <Show when={props.note}>{(note) => <small class="stats-figure-detail">{note()}</small>}</Show>
       <span class="stats-figure-visual" aria-hidden="true">
         {props.children}
       </span>
@@ -866,6 +868,23 @@ export function StatsDashboard(props: StatsDashboardProps) {
       : t("stats.kpi.streakKeep", { best: streak.longest });
   };
   const tokens = (value: number) => statsTokens(value, text);
+  const tokenDetail = () => {
+    const totals = summary().totals;
+    const spend = totals.spend;
+    if (!spend)
+      return t("stats.kpi.tokensDetail", { input: tokens(totals.tokens.input), output: tokens(totals.tokens.output) });
+    const cached = Math.min(spend.cachedTokens, totals.tokens.total);
+    return t("stats.kpi.tokensCache", { cached: tokens(cached), uncached: tokens(totals.tokens.total - cached) });
+  };
+  const spendNote = () => {
+    const spend = summary().totals.spend;
+    return spend
+      ? t("stats.kpi.spend", {
+          api: format.currencyUsd(spend.apiCostUsd),
+          subscription: format.currencyUsd(spend.subscriptionValueUsd),
+        })
+      : undefined;
+  };
   const openAgent = (agent: MarionStatsAgent) => {
     const open = props.onOpenAgent;
     return open ? () => open(agent) : undefined;
@@ -877,10 +896,8 @@ export function StatsDashboard(props: StatsDashboardProps) {
         <StatsFigure
           label={t("stats.kpi.tokens")}
           value={<RollingPrice class="stats-figure-number" value={summary().totals.tokens.total} format={tokens} />}
-          detail={t("stats.kpi.tokensDetail", {
-            input: tokens(summary().totals.tokens.input),
-            output: tokens(summary().totals.tokens.output),
-          })}
+          detail={tokenDetail()}
+          note={spendNote()}
         >
           <StatsSpark view={summary().range} values={sparkColumns().map((column) => column.day.tokens)} />
         </StatsFigure>

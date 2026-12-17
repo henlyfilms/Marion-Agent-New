@@ -83,7 +83,9 @@ describe("usage report Builder runs", () => {
   };
 
   const putChatRecord = () => {
-    db.prepare("INSERT INTO agent_usage_records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)").run(
+    db.prepare(
+      `INSERT INTO agent_usage_records (agent_id, record_id, session_id, turn_id, provider, model, occurred_at, tokens_json, estimated_cost_usd, rate_basis, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+    ).run(
       "agent-1",
       "chat-1",
       "session-1",

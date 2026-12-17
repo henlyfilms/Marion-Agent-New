@@ -8,6 +8,7 @@ import {
   agentProviderDescriptor,
   agentSteersTurns,
   customAgentIdOfModel,
+  isAgentProvider,
 } from "@marion/contracts/agent-providers";
 import { sortConversationMessages } from "@marion/contracts/conversation-order";
 import { developmentStartingModel } from "@marion/contracts/development-defaults";
@@ -386,9 +387,11 @@ import {
   TurnLifecycle,
 } from "./agent/turn-lifecycle";
 import type { UniversalTeamSource } from "./agent/universal-team-source";
+import { UNKNOWN_USAGE_BILLING } from "./agent/usage-billing";
 import { sideSessionUsageObserver, workflowUsageObserver } from "./agent/usage-collection";
 import { UsageLimitCheckpoints } from "./agent/usage-limit-checkpoints";
 import { toUsageReadFailed, UsageLimitGate, type UsageLimitKey } from "./agent/usage-limit-gate";
+import { marionCodeUsageDirectory } from "./agent/usage-price-catalog";
 import type { VideoReaderHost } from "./agent/video-reader";
 import { WarmGenerations } from "./agent/warm-generations";
 import { removeWebhookSecretKey, type WebhookRoutineWriter } from "./agent/webhook-routine-tool";
@@ -1333,6 +1336,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       reportMcpSignIn: (provider, server, signInText) => this.#mcp.reportSignInFailure(provider, server, signInText),
       recordMcpStartFailure: (config) => this.#mcp.recordFailedStart(config),
     });
+    store.database.usage.setBillingResolver((provider, model) =>
+      isAgentProvider(provider) ? this.#providers.usageBilling(provider, model) : UNKNOWN_USAGE_BILLING,
+    );
     this.#endpoints = new CustomEndpoints({
       store,
       mailbox: this.#mailbox,
@@ -2546,7 +2552,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const readOnMain = lifecycleStep("read usage report", () => this.#store.database.usage.readHost(input));
     const workerPath = this.#usageReportWorkerPath;
     if (!workerPath) return yield* readOnMain;
-    return yield* readUsageReportInWorker({ databasePath: this.#store.database.path, workerPath }, input).pipe(
+    return yield* readUsageReportInWorker(
+      {
+        databasePath: this.#store.database.path,
+        workerPath,
+        priceDirectory: marionCodeUsageDirectory(this.#store.database.userDataPath),
+      },
+      input,
+    ).pipe(
       Effect.catch((failure) =>
         Effect.sync(() =>
           logger.warn("The usage report worker failed. The report runs on the main thread.", toLogValue(failure.cause)),
