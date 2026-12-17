@@ -440,17 +440,19 @@ export class MarionCodeClient implements MarionCodeThreads {
 
   ensureProject(folder: string): Effect.Effect<string, MarionCodeRequestFailed> {
     const operation = "open the project";
-    return Effect.tryPromise({
-      try: () => {
-        const next = this.#projects.then(
-          () => this.#ensureProject(folder),
-          () => this.#ensureProject(folder),
-        );
-        this.#projects = next.catch(() => undefined);
-        return next;
-      },
-      catch: (error) => failure(operation, error),
-    });
+    return retryLost(
+      Effect.tryPromise({
+        try: () => {
+          const next = this.#projects.then(
+            () => this.#ensureProject(folder),
+            () => this.#ensureProject(folder),
+          );
+          this.#projects = next.catch(() => undefined);
+          return next;
+        },
+        catch: (error) => failure(operation, error),
+      }),
+    );
   }
 
   setDefaultRuntimeMode(runtimeMode: MarionCodeRuntimeMode): Effect.Effect<void, MarionCodeRequestFailed> {
@@ -488,16 +490,18 @@ export class MarionCodeClient implements MarionCodeThreads {
 
   threadExists(threadId: string): Effect.Effect<boolean, MarionCodeRequestFailed> {
     const operation = "read the thread";
-    return Effect.tryPromise({
-      try: async () => {
-        const response = await this.#http(operation, `/api/orchestration/threads/${encodeURIComponent(threadId)}`);
-        if (response.status === 404) return false;
-        if (!response.ok) throw await this.#refused(operation, response);
-        await response.arrayBuffer();
-        return true;
-      },
-      catch: (error) => failure(operation, error),
-    });
+    return retryLost(
+      Effect.tryPromise({
+        try: async () => {
+          const response = await this.#http(operation, `/api/orchestration/threads/${encodeURIComponent(threadId)}`);
+          if (response.status === 404) return false;
+          if (!response.ok) throw await this.#refused(operation, response);
+          await response.arrayBuffer();
+          return true;
+        },
+        catch: (error) => failure(operation, error),
+      }),
+    );
   }
 
   launchThread(input: MarionCodeLaunchInput): Effect.Effect<MarionCodeLaunchResult, MarionCodeRequestFailed> {

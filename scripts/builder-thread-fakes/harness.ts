@@ -52,6 +52,7 @@ export interface BuilderThreadHarness {
   readonly threads: BuilderThreadRuns;
   repository(name: string): string;
   secondClient(): MarionCodeClient;
+  relayPath(relay: CoderRelay): string;
   relay(options?: Partial<CoderRelayOptions>): CoderRelay;
   run(folder: string, overrides?: Partial<CoderRunStart>): CoderRunStart;
   fakeLog(): FakeLogEntry[];
@@ -115,6 +116,7 @@ export async function startBuilderThreadHarness(name: string): Promise<BuilderTh
   if (status.state !== "ready") throw new Error(`Marion Code did not start: ${status.error ?? status.state}`);
   const clients: MarionCodeClient[] = [];
   const relays: CoderRelay[] = [];
+  const relayPaths = new Map<CoderRelay, string>();
   const newClient = () => {
     const client = new MarionCodeClient({
       connect: (mode) => (mode === "start" ? service.startedConnection() : service.connection()),
@@ -151,12 +153,18 @@ export async function startBuilderThreadHarness(name: string): Promise<BuilderTh
       return execFileSync("/bin/sh", ["-c", "pwd -P"], { cwd: folder, encoding: "utf8" }).trim();
     },
     secondClient: newClient,
+    relayPath: (relay) => {
+      const path = relayPaths.get(relay);
+      if (!path) throw new Error("This relay has no path.");
+      return path;
+    },
     relay: (options = {}) => {
       relayCount += 1;
       const relayState = join(state, `relay-${relayCount}`);
       mkdirSync(relayState, { recursive: true });
+      const path = join(relayState, "marion-coder-folders-v1.json");
       const relay = new CoderRelay({
-        path: join(relayState, "marion-coder-folders-v1.json"),
+        path,
         threads,
         prepare: () =>
           service
@@ -172,6 +180,7 @@ export async function startBuilderThreadHarness(name: string): Promise<BuilderTh
         ...options,
       });
       relays.push(relay);
+      relayPaths.set(relay, options.path ?? path);
       return relay;
     },
     run: (folder, overrides = {}) => {

@@ -330,6 +330,7 @@ import type {
   CoderWakeStopReason,
   ParkedCoderRequest,
   PersonalToolsHost,
+  ResumedCoderRun,
 } from "./agent/personal-tools";
 import { PlanContinuation } from "./agent/plan-continuation";
 import { reachableForPrivateChat } from "./agent/private-chat-guard";
@@ -7435,6 +7436,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       key,
     );
   });
+
+  resumeCoderRun(agentId: string, recovery: CoderRecovery): ResumedCoderRun | null {
+    return this.#tools.resumeCoderRun(agentId, recovery);
+  }
 
   readonly reportBuilderThreadRun = Effect.fn("AgentService.reportBuilderThreadRun")(function* (
     this: AgentService,

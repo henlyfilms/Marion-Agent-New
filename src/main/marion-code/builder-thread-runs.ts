@@ -49,6 +49,7 @@ const CONNECTION_LOST_LIMIT_MS = 5 * 60_000;
 const CONTINUATION_LIMIT_MS = 60_000;
 const CONTINUATION_RETRY_LIMIT_MS = 200_000;
 const MESSAGE_RESEND_LIMIT = 3;
+const IDLE_CHECK_LIMIT_MS = 30_000;
 const SLEEP_GAP_MS = 5_000;
 const SERVER_RECOVERY_ITEM = ":server-recovery";
 const NOT_STARTED_RUN_STATUSES: ReadonlySet<string> = new Set(["preparing", "queued"]);
@@ -476,6 +477,7 @@ export interface BuilderThreadRunner {
   run(start: BuilderThreadStart): Effect.Effect<BuilderThreadOutcome, MarionCodeRequestFailed>;
   follow(start: BuilderThreadFollow): Effect.Effect<BuilderThreadOutcome | null, MarionCodeRequestFailed>;
   watch(threadId: string, afterOrdinal: number, ended: (run: ForeignBuilderRun) => void): { close(): void };
+  idle(threadId: string): Effect.Effect<boolean>;
 }
 
 const FOREIGN_RUN_STATUS: Readonly<Record<string, ForeignBuilderRun["status"]>> = {
@@ -567,6 +569,33 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
     );
   }
 
+  idle(threadId: string): Effect.Effect<boolean> {
+    return Effect.callback<boolean>((resume) => {
+      let answered = false;
+      const answer = (idle: boolean) => {
+        if (answered) return;
+        answered = true;
+        cancel();
+        subscription?.close();
+        resume(Effect.succeed(idle));
+      };
+      const cancel = this.#clock.after(IDLE_CHECK_LIMIT_MS, () => answer(false));
+      let subscription: MarionCodeThreadSubscription | null = null;
+      subscription = this.#threads.subscribeThread(
+        threadId,
+        {
+          item: (item) => {
+            if (item.kind === "snapshot") answer(item.snapshot.runs.every((run) => isTerminalRunStatus(run.status)));
+          },
+          ended: () => answer(false),
+        },
+        "running",
+      );
+      if (answered) subscription.close();
+      return Effect.sync(() => answer(false));
+    });
+  }
+
   async #run(start: BuilderThreadStart): Promise<BuilderThreadOutcome> {
     const threads = this.#threads;
     const newMessageId = () => `${BUILDER_MESSAGE_PREFIX}${start.runId}:${randomUUID()}`;
@@ -651,7 +680,7 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
       let silentMs: number | undefined;
       let lastEventAt = 0;
       let lostAt: number | null = 0;
-      let reconnected = false;
+      let reconnected = tracked.send === null;
       let cut: { runId: string; at: number; limitMs: number; error: string; byRestart: boolean } | null = null;
       let resends = 0;
       let startingRunId: string | null = null;

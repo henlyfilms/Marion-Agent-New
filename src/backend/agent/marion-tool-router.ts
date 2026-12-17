@@ -207,7 +207,14 @@ import {
   requireRunnableProvider,
 } from "./model-tools";
 import { agentWorkspaceConfined } from "./owner-full-access";
-import { type CoderRecovery, handlePersonalTool, PERSONAL_TOOLS, type PersonalToolsHost } from "./personal-tools";
+import {
+  type CoderRecovery,
+  handlePersonalTool,
+  PERSONAL_TOOLS,
+  type PersonalToolsHost,
+  type ResumedCoderRun,
+  resumedCoderRun,
+} from "./personal-tools";
 import { lockedAgentIds, privateChatLayout, privateChatRefusal, reachableForPrivateChat } from "./private-chat-guard";
 import {
   createAgentToolSchema,
@@ -2858,6 +2865,16 @@ export class MarionToolRouter {
     }
     this.#writeWorkRun(agentId, threadId, turnId, run);
     return true;
+  }
+
+  resumeCoderRun(agentId: string, recovery: CoderRecovery): ResumedCoderRun | null {
+    if (!this.#store.get(agentId)) return null;
+    return resumedCoderRun(recovery, {
+      redact: (text) => this.#hooks.redactMcp(text),
+      showWorkRun: (run) => this.#showWorkRun(agentId, recovery.threadId, recovery.turnId, run),
+      settleCoderRun: (settled) => this.#hooks.settleCoderRun?.(agentId, settled) ?? Effect.void,
+      builderRunsChanged: () => this.#hooks.builderRunsChanged?.(),
+    });
   }
 
   #showWorkRun(agentId: string, threadId: string, turnId: string, run: ConversationWorkRun): void {

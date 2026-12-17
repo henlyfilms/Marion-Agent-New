@@ -1718,6 +1718,7 @@ export async function createApplicationServices({
         ),
       ),
     report: (agentId, recovery) => service.reportBuilderThreadRun(agentId, recovery),
+    resume: (agentId, recovery) => service.resumeCoderRun(agentId, recovery),
     fullAccess: () => fullAccess.enabled(),
     builderSkillsDirectory: join(dirname(store.sharedRoot), BUILDER_SKILLS_FOLDER),
     finished: (run, report, startedAt) => {

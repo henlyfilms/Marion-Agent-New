@@ -27,6 +27,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.coderSettleFailed":
     "The Builder run ended, but Marion Agent could not record its result. Open the thread in Marion Code to read the answer.",
   "error.agent.coderMarionCodeUnavailable": "Marion Code did not start, so the Builder cannot run. {detail}",
+  "error.agent.coderFollowRunMissing":
+    "Run {runId} has no separate copy in {folder} that {label} can continue. Leave out follow_run_id to start without it.",
   "error.agent.coderWorktreeNeedsGit":
     "A separate copy needs a git repository with one commit or more. {folder} is not one.",
   "error.agent.coderThreadContinued":
