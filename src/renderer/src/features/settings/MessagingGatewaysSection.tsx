@@ -2,6 +2,7 @@ import {
   type ClientAgentSummary,
   GATEWAY_LIMITS,
   GATEWAY_PLAIN_FIELDS,
+  GATEWAY_PLATFORMS,
   GATEWAY_SECRET_FIELDS,
   type GatewayErrorReason,
   type GatewayPlatform,
@@ -113,7 +114,10 @@ interface SectionState {
 
 const emptyDraft = (): Draft => ({ values: {}, senderId: "", senderName: "", senderKind: "contact", test: null });
 
-export function MessagingGatewaysSection(props: { onError: (message: string | null) => void }) {
+export function MessagingGatewaysSection(props: {
+  onError: (message: string | null) => void;
+  selectMount?: HTMLElement | undefined;
+}) {
   const i18n = useI18n();
   const [state, setState] = createStore<SectionState>({ views: [], agents: [], open: {}, drafts: {}, busy: false });
 
@@ -207,6 +211,11 @@ export function MessagingGatewaysSection(props: { onError: (message: string | nu
     return `${base}${account}${reason ? ` ${reason}` : ""}`;
   };
 
+  const kindName = (kind: GatewaySenderKind) =>
+    i18n.t(
+      kind === "group" ? "settings.connections.messaging.kindGroup" : "settings.connections.messaging.kindContact",
+    );
+
   const agentName = (id: string) =>
     id === NO_AGENT
       ? i18n.t("settings.connections.messaging.agentNone")
@@ -221,317 +230,361 @@ export function MessagingGatewaysSection(props: { onError: (message: string | nu
           </ItemContent>
         </Item>
       </ItemGroup>
-      <For each={state.views}>
-        {(view) => {
-          const text = PLATFORM_TEXT[view.platform];
-          const open = () => state.open[view.platform] ?? false;
+      <For each={GATEWAY_PLATFORMS}>
+        {(platform) => {
+          const text = PLATFORM_TEXT[platform];
+          const open = () => state.open[platform] ?? false;
           return (
-            <ItemGroup class="settings-modal-card">
-              <SwitchField
-                class="settings-modal-row"
-                checked={view.enabled}
-                disabled={state.busy}
-                onChange={(enabled) =>
-                  void run(() => settingsPort().messagingGateways.save({ platform: view.platform, enabled }), keep)
-                }
-                label={i18n.t(text.title)}
-                description={i18n.t(text.description)}
-              />
-              <Item class="settings-modal-row">
-                <ItemContent>
-                  <ItemDescription role="status">{stateLine(view)}</ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    type="button"
-                    aria-expanded={open() ? "true" : "false"}
-                    onClick={() =>
-                      setState((next) => {
-                        next.open[view.platform] = !open();
-                      })
+            <Show when={state.views.find((candidate) => candidate.platform === platform)}>
+              {(view) => (
+                <ItemGroup class="settings-modal-card">
+                  <SwitchField
+                    class="settings-modal-row"
+                    checked={view().enabled}
+                    disabled={state.busy}
+                    onChange={(enabled) =>
+                      void run(() => settingsPort().messagingGateways.save({ platform: platform, enabled }), keep)
                     }
-                  >
-                    {i18n.t(
-                      open() ? "settings.connections.messaging.hideSetup" : "settings.connections.messaging.showSetup",
-                    )}
-                  </Button>
-                </ItemActions>
-              </Item>
-              <Show when={open()}>
-                <Item class="settings-modal-row">
-                  <ItemContent>
-                    <ItemTitle>{i18n.t("settings.connections.messaging.stepsTitle")}</ItemTitle>
-                    <ItemDescription class="settings-modal-steps">{i18n.t(text.steps)}</ItemDescription>
-                    <ItemDescription>
-                      {i18n.t(
-                        view.sendsAnswers
-                          ? "settings.connections.messaging.textOnly"
-                          : "settings.connections.messaging.readOnly",
-                      )}
-                    </ItemDescription>
-                  </ItemContent>
-                </Item>
-                <Show
-                  when={GATEWAY_SECRET_FIELDS[view.platform].length + GATEWAY_PLAIN_FIELDS[view.platform].length > 0}
-                >
+                    label={i18n.t(text.title)}
+                    description={i18n.t(text.description)}
+                  />
                   <Item class="settings-modal-row">
                     <ItemContent>
-                      <For each={[...GATEWAY_PLAIN_FIELDS[view.platform], ...GATEWAY_SECRET_FIELDS[view.platform]]}>
-                        {(key) => {
-                          const secret = GATEWAY_SECRET_FIELDS[view.platform].includes(key);
-                          const label = FIELD_TEXT[key] ?? "settings.connections.messaging.field.botToken";
-                          return (
-                            <Input
-                              type={secret ? "password" : "text"}
-                              size="sm"
-                              autocomplete="off"
-                              spellcheck={false}
-                              maxlength={secret ? GATEWAY_LIMITS.secret : GATEWAY_LIMITS.field}
-                              aria-label={i18n.t(label)}
-                              placeholder={
-                                secret && view.savedSecrets.includes(key)
-                                  ? i18n.t("settings.connections.messaging.secretSaved")
-                                  : i18n.t(label)
-                              }
-                              value={draft(view.platform).values[key] ?? (secret ? "" : (view.fields[key] ?? ""))}
-                              disabled={state.busy}
-                              onValueChange={(value) =>
-                                editDraft(view.platform, { values: { ...draft(view.platform).values, [key]: value } })
-                              }
-                            />
-                          );
-                        }}
-                      </For>
+                      <ItemDescription role="status">{stateLine(view())}</ItemDescription>
                     </ItemContent>
                     <ItemActions>
                       <Button
                         variant="outline"
                         size="sm"
                         type="button"
-                        disabled={state.busy}
-                        onClick={() => void saveSetup(view)}
-                      >
-                        {i18n.t("settings.connections.messaging.save")}
-                      </Button>
-                    </ItemActions>
-                  </Item>
-                </Show>
-                <Item class="settings-modal-row">
-                  <ItemContent>
-                    <ItemTitle id={`messaging-agent-${view.platform}`}>
-                      {i18n.t("settings.connections.messaging.agentTitle")}
-                    </ItemTitle>
-                    <ItemDescription>{i18n.t("settings.connections.messaging.agentDescription")}</ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <Select<string>
-                      class="settings-modal-select"
-                      options={[NO_AGENT, ...state.agents.map((agent) => agent.id)]}
-                      value={view.agentId ?? NO_AGENT}
-                      disabled={state.busy}
-                      onChange={(next) => {
-                        if (!next) return;
-                        void run(
-                          () =>
-                            settingsPort().messagingGateways.save({
-                              platform: view.platform,
-                              agentId: next === NO_AGENT ? null : next,
-                            }),
-                          keep,
-                        );
-                      }}
-                      placement="bottom-end"
-                      sameWidth={false}
-                      itemComponent={(item) => (
-                        <SelectItem item={item.item}>{agentName(item.item.rawValue)}</SelectItem>
-                      )}
-                    >
-                      <SelectTrigger size="sm" aria-labelledby={`messaging-agent-${view.platform}`}>
-                        <SelectValue<string>>{(select) => agentName(select.selectedOption() ?? NO_AGENT)}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent />
-                    </Select>
-                  </ItemActions>
-                </Item>
-                <Item class="settings-modal-row">
-                  <ItemContent>
-                    <ItemTitle>{i18n.t("settings.connections.messaging.allowedTitle")}</ItemTitle>
-                    <ItemDescription>{i18n.t("settings.connections.messaging.allowedDescription")}</ItemDescription>
-                  </ItemContent>
-                </Item>
-                <For each={view.allowed}>
-                  {(sender) => (
-                    <Item class="settings-modal-row">
-                      <ItemContent>
-                        <ItemTitle>{sender.name}</ItemTitle>
-                        <ItemDescription>
-                          {i18n.t(
-                            sender.kind === "group"
-                              ? "settings.connections.messaging.senderGroup"
-                              : "settings.connections.messaging.senderContact",
-                            { id: sender.id },
-                          )}
-                        </ItemDescription>
-                      </ItemContent>
-                      <ItemActions>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          type="button"
-                          disabled={state.busy}
-                          aria-label={i18n.t("settings.connections.messaging.removeSenderLabel", { name: sender.name })}
-                          onClick={() =>
-                            void run(
-                              () =>
-                                settingsPort().messagingGateways.removeSender({
-                                  platform: view.platform,
-                                  id: sender.id,
-                                }),
-                              keep,
-                            )
-                          }
-                        >
-                          {i18n.t("settings.connections.messaging.removeSender")}
-                        </Button>
-                      </ItemActions>
-                    </Item>
-                  )}
-                </For>
-                <Item class="settings-modal-row">
-                  <ItemContent>
-                    <Input
-                      size="sm"
-                      autocomplete="off"
-                      spellcheck={false}
-                      maxlength={GATEWAY_LIMITS.senderId}
-                      aria-label={i18n.t("settings.connections.messaging.senderId")}
-                      placeholder={i18n.t("settings.connections.messaging.senderId")}
-                      value={draft(view.platform).senderId}
-                      disabled={state.busy}
-                      onValueChange={(senderId) => editDraft(view.platform, { senderId })}
-                    />
-                    <Input
-                      size="sm"
-                      autocomplete="off"
-                      maxlength={GATEWAY_LIMITS.senderName}
-                      aria-label={i18n.t("settings.connections.messaging.senderName")}
-                      placeholder={i18n.t("settings.connections.messaging.senderName")}
-                      value={draft(view.platform).senderName}
-                      disabled={state.busy}
-                      onValueChange={(senderName) => editDraft(view.platform, { senderName })}
-                    />
-                  </ItemContent>
-                  <ItemActions>
-                    <Show when={view.platform !== "email" && view.platform !== "imessage"}>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        type="button"
-                        aria-pressed={draft(view.platform).senderKind === "group" ? "true" : "false"}
-                        disabled={state.busy}
+                        aria-expanded={open() ? "true" : "false"}
+                        aria-label={i18n.t(
+                          open()
+                            ? "settings.connections.messaging.hideSetupLabel"
+                            : "settings.connections.messaging.showSetupLabel",
+                          { app: i18n.t(text.title) },
+                        )}
                         onClick={() =>
-                          editDraft(view.platform, {
-                            senderKind: draft(view.platform).senderKind === "group" ? "contact" : "group",
+                          setState((next) => {
+                            next.open[platform] = !open();
                           })
                         }
                       >
                         {i18n.t(
-                          draft(view.platform).senderKind === "group"
-                            ? "settings.connections.messaging.kindGroup"
-                            : "settings.connections.messaging.kindContact",
+                          open()
+                            ? "settings.connections.messaging.hideSetup"
+                            : "settings.connections.messaging.showSetup",
                         )}
                       </Button>
-                    </Show>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      type="button"
-                      disabled={state.busy || !draft(view.platform).senderId.trim()}
-                      onClick={() =>
-                        void allow(
-                          view,
-                          draft(view.platform).senderId.trim(),
-                          draft(view.platform).senderName.trim(),
-                          draft(view.platform).senderKind,
-                        )
-                      }
-                    >
-                      {i18n.t("settings.connections.messaging.allow")}
-                    </Button>
-                  </ItemActions>
-                </Item>
-                <For each={view.blocked}>
-                  {(blocked) => (
+                    </ItemActions>
+                  </Item>
+                  <Show when={open()}>
+                    <Item class="settings-modal-row">
+                      <ItemContent>
+                        <ItemTitle>{i18n.t("settings.connections.messaging.stepsTitle")}</ItemTitle>
+                        <ItemDescription class="settings-modal-steps">{i18n.t(text.steps)}</ItemDescription>
+                      </ItemContent>
+                    </Item>
                     <Item class="settings-modal-row">
                       <ItemContent>
                         <ItemDescription>
-                          {i18n.t("settings.connections.messaging.blockedLine", {
-                            name: blocked.name,
-                            id: blocked.id,
-                            count: blocked.attempts,
-                          })}
+                          {i18n.t(
+                            view().sendsAnswers
+                              ? "settings.connections.messaging.textOnly"
+                              : "settings.connections.messaging.readOnly",
+                          )}
                         </ItemDescription>
                       </ItemContent>
+                    </Item>
+                    <Show when={GATEWAY_SECRET_FIELDS[platform].length + GATEWAY_PLAIN_FIELDS[platform].length > 0}>
+                      <Item class="settings-modal-row">
+                        <ItemContent>
+                          <For each={[...GATEWAY_PLAIN_FIELDS[platform], ...GATEWAY_SECRET_FIELDS[platform]]}>
+                            {(key) => {
+                              const secret = GATEWAY_SECRET_FIELDS[platform].includes(key);
+                              const label = FIELD_TEXT[key] ?? "settings.connections.messaging.field.botToken";
+                              return (
+                                <label class="settings-modal-field">
+                                  <span class="settings-modal-field-name">{i18n.t(label)}</span>
+                                  <Input
+                                    type={secret ? "password" : "text"}
+                                    size="sm"
+                                    autocomplete="off"
+                                    spellcheck={false}
+                                    maxlength={secret ? GATEWAY_LIMITS.secret : GATEWAY_LIMITS.field}
+                                    aria-label={i18n.t("settings.connections.messaging.fieldLabel", {
+                                      app: i18n.t(text.title),
+                                      field: i18n.t(label),
+                                    })}
+                                    placeholder={
+                                      secret && view().savedSecrets.includes(key)
+                                        ? i18n.t("settings.connections.messaging.secretSaved")
+                                        : undefined
+                                    }
+                                    value={draft(platform).values[key] ?? (secret ? "" : (view().fields[key] ?? ""))}
+                                    disabled={state.busy}
+                                    onValueChange={(value) =>
+                                      editDraft(platform, { values: { ...draft(platform).values, [key]: value } })
+                                    }
+                                  />
+                                </label>
+                              );
+                            }}
+                          </For>
+                        </ItemContent>
+                        <ItemActions>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            type="button"
+                            disabled={state.busy}
+                            aria-label={i18n.t("settings.connections.messaging.saveLabel", { app: i18n.t(text.title) })}
+                            onClick={() => void saveSetup(view())}
+                          >
+                            {i18n.t("settings.connections.messaging.save")}
+                          </Button>
+                        </ItemActions>
+                      </Item>
+                    </Show>
+                    <Item class="settings-modal-row">
+                      <ItemContent>
+                        <ItemTitle>{i18n.t("settings.connections.messaging.agentTitle")}</ItemTitle>
+                        <ItemDescription>{i18n.t("settings.connections.messaging.agentDescription")}</ItemDescription>
+                      </ItemContent>
                       <ItemActions>
+                        <Select<string>
+                          class="settings-modal-select"
+                          options={[NO_AGENT, ...state.agents.map((agent) => agent.id)]}
+                          value={view().agentId ?? NO_AGENT}
+                          disabled={state.busy}
+                          onChange={(next) => {
+                            if (!next) return;
+                            void run(
+                              () =>
+                                settingsPort().messagingGateways.save({
+                                  platform: platform,
+                                  agentId: next === NO_AGENT ? null : next,
+                                }),
+                              keep,
+                            );
+                          }}
+                          placement="bottom-end"
+                          sameWidth={false}
+                          itemComponent={(item) => (
+                            <SelectItem item={item.item}>{agentName(item.item.rawValue)}</SelectItem>
+                          )}
+                        >
+                          <SelectTrigger
+                            size="sm"
+                            aria-label={i18n.t("settings.connections.messaging.agentLabel", {
+                              app: i18n.t(text.title),
+                            })}
+                          >
+                            <SelectValue<string>>
+                              {(select) => agentName(select.selectedOption() ?? NO_AGENT)}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent mount={props.selectMount} />
+                        </Select>
+                      </ItemActions>
+                    </Item>
+                    <Item class="settings-modal-row">
+                      <ItemContent>
+                        <ItemTitle>{i18n.t("settings.connections.messaging.allowedTitle")}</ItemTitle>
+                        <ItemDescription>{i18n.t("settings.connections.messaging.allowedDescription")}</ItemDescription>
+                      </ItemContent>
+                    </Item>
+                    <For each={view().allowed}>
+                      {(sender) => (
+                        <Item class="settings-modal-row">
+                          <ItemContent>
+                            <ItemTitle>{sender.name}</ItemTitle>
+                            <ItemDescription>
+                              {i18n.t(
+                                sender.kind === "group"
+                                  ? "settings.connections.messaging.senderGroup"
+                                  : "settings.connections.messaging.senderContact",
+                                { id: sender.id },
+                              )}
+                            </ItemDescription>
+                          </ItemContent>
+                          <ItemActions>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              type="button"
+                              disabled={state.busy}
+                              aria-label={i18n.t("settings.connections.messaging.removeSenderLabel", {
+                                name: sender.name,
+                              })}
+                              onClick={() =>
+                                void run(
+                                  () =>
+                                    settingsPort().messagingGateways.removeSender({
+                                      platform: platform,
+                                      id: sender.id,
+                                    }),
+                                  keep,
+                                )
+                              }
+                            >
+                              {i18n.t("settings.connections.messaging.removeSender")}
+                            </Button>
+                          </ItemActions>
+                        </Item>
+                      )}
+                    </For>
+                    <Item class="settings-modal-row">
+                      <ItemContent>
+                        <Input
+                          size="sm"
+                          autocomplete="off"
+                          spellcheck={false}
+                          maxlength={GATEWAY_LIMITS.senderId}
+                          aria-label={i18n.t("settings.connections.messaging.fieldLabel", {
+                            app: i18n.t(text.title),
+                            field: i18n.t("settings.connections.messaging.senderId"),
+                          })}
+                          placeholder={i18n.t("settings.connections.messaging.senderId")}
+                          value={draft(platform).senderId}
+                          disabled={state.busy}
+                          onValueChange={(senderId) => editDraft(platform, { senderId })}
+                        />
+                        <Input
+                          size="sm"
+                          autocomplete="off"
+                          maxlength={GATEWAY_LIMITS.senderName}
+                          aria-label={i18n.t("settings.connections.messaging.fieldLabel", {
+                            app: i18n.t(text.title),
+                            field: i18n.t("settings.connections.messaging.senderName"),
+                          })}
+                          placeholder={i18n.t("settings.connections.messaging.senderName")}
+                          value={draft(platform).senderName}
+                          disabled={state.busy}
+                          onValueChange={(senderName) => editDraft(platform, { senderName })}
+                        />
+                      </ItemContent>
+                      <ItemActions>
+                        <Show when={platform !== "email" && platform !== "imessage"}>
+                          <Select<GatewaySenderKind>
+                            class="settings-modal-select"
+                            options={["contact", "group"]}
+                            value={draft(platform).senderKind}
+                            disabled={state.busy}
+                            onChange={(senderKind) => senderKind && editDraft(platform, { senderKind })}
+                            placement="bottom-end"
+                            sameWidth={false}
+                            itemComponent={(item) => (
+                              <SelectItem item={item.item}>{kindName(item.item.rawValue)}</SelectItem>
+                            )}
+                          >
+                            <SelectTrigger
+                              size="sm"
+                              aria-label={i18n.t("settings.connections.messaging.fieldLabel", {
+                                app: i18n.t(text.title),
+                                field: i18n.t("settings.connections.messaging.senderKind"),
+                              })}
+                            >
+                              <SelectValue<GatewaySenderKind>>
+                                {(select) => kindName(select.selectedOption() ?? "contact")}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent mount={props.selectMount} />
+                          </Select>
+                        </Show>
                         <Button
                           variant="outline"
                           size="sm"
                           type="button"
-                          disabled={state.busy}
-                          aria-label={i18n.t("settings.connections.messaging.allowBlockedLabel", {
-                            name: blocked.name,
-                          })}
-                          onClick={() => void allow(view, blocked.id, blocked.name, "contact")}
+                          disabled={state.busy || !draft(platform).senderId.trim()}
+                          aria-label={i18n.t("settings.connections.messaging.allowLabel", { app: i18n.t(text.title) })}
+                          onClick={() =>
+                            void allow(
+                              view(),
+                              draft(platform).senderId.trim(),
+                              draft(platform).senderName.trim(),
+                              draft(platform).senderKind,
+                            )
+                          }
                         >
                           {i18n.t("settings.connections.messaging.allow")}
                         </Button>
                       </ItemActions>
                     </Item>
-                  )}
-                </For>
-                <Item class="settings-modal-row">
-                  <ItemContent>
-                    <Show when={draft(view.platform).test}>
-                      {(line) => <ItemDescription role="status">{line()}</ItemDescription>}
-                    </Show>
-                  </ItemContent>
-                  <ItemActions>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      type="button"
-                      disabled={state.busy}
-                      onClick={() =>
-                        void run(
-                          () => settingsPort().messagingGateways.test(view.platform),
-                          (result) =>
-                            editDraft(view.platform, {
-                              test: result.ok
-                                ? i18n.t("settings.connections.messaging.testPassed", {
-                                    name: result.accountName ?? i18n.t(text.title),
-                                  })
-                                : i18n.t(REASON_TEXT[result.reason ?? "network"]),
-                            }),
-                        )
-                      }
-                    >
-                      {i18n.t("settings.connections.messaging.test")}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      type="button"
-                      disabled={state.busy}
-                      onClick={() => void run(() => settingsPort().messagingGateways.forget(view.platform), keep)}
-                    >
-                      {i18n.t("settings.connections.messaging.forget")}
-                    </Button>
-                  </ItemActions>
-                </Item>
-              </Show>
-            </ItemGroup>
+                    <For each={view().blocked}>
+                      {(blocked) => (
+                        <Item class="settings-modal-row">
+                          <ItemContent>
+                            <ItemDescription>
+                              {i18n.t("settings.connections.messaging.blockedLine", {
+                                name: blocked.name,
+                                id: blocked.id,
+                                count: blocked.attempts,
+                              })}
+                            </ItemDescription>
+                          </ItemContent>
+                          <ItemActions>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              type="button"
+                              disabled={state.busy}
+                              aria-label={i18n.t("settings.connections.messaging.allowBlockedLabel", {
+                                name: blocked.name,
+                              })}
+                              onClick={() => void allow(view(), blocked.id, blocked.name, "contact")}
+                            >
+                              {i18n.t("settings.connections.messaging.allow")}
+                            </Button>
+                          </ItemActions>
+                        </Item>
+                      )}
+                    </For>
+                    <Item class="settings-modal-row">
+                      <ItemContent>
+                        <Show when={draft(platform).test}>
+                          {(line) => <ItemDescription role="status">{line()}</ItemDescription>}
+                        </Show>
+                      </ItemContent>
+                      <ItemActions>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          type="button"
+                          disabled={state.busy}
+                          aria-label={i18n.t("settings.connections.messaging.testLabel", { app: i18n.t(text.title) })}
+                          onClick={() =>
+                            void run(
+                              () => settingsPort().messagingGateways.test(platform),
+                              (result) =>
+                                editDraft(platform, {
+                                  test: result.ok
+                                    ? i18n.t("settings.connections.messaging.testPassed", {
+                                        name: result.accountName ?? i18n.t(text.title),
+                                      })
+                                    : i18n.t(REASON_TEXT[result.reason ?? "network"]),
+                                }),
+                            )
+                          }
+                        >
+                          {i18n.t("settings.connections.messaging.test")}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          type="button"
+                          disabled={state.busy}
+                          aria-label={i18n.t("settings.connections.messaging.forgetLabel", { app: i18n.t(text.title) })}
+                          onClick={() => void run(() => settingsPort().messagingGateways.forget(platform), keep)}
+                        >
+                          {i18n.t("settings.connections.messaging.forget")}
+                        </Button>
+                      </ItemActions>
+                    </Item>
+                  </Show>
+                </ItemGroup>
+              )}
+            </Show>
           );
         }}
       </For>

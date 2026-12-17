@@ -469,6 +469,17 @@ const APPROVAL_AUTOMATION_FILE = "marion-approval-automation-v3.json";
 const V2_APPROVAL_AUTOMATION_FILE = "marion-approval-automation-v2.json";
 const ROUTINE_FEED_FILE = "marion-routine-feed-v1.json";
 const MESSAGING_GATEWAYS_FILE = "marion-messaging-gateways-v1.json";
+
+function developmentGatewayBases(): { telegram?: string; slack?: string; discord?: string } {
+  const telegram = process.env.MARION_DEV_GATEWAY_TELEGRAM_BASE;
+  const slack = process.env.MARION_DEV_GATEWAY_SLACK_BASE;
+  const discord = process.env.MARION_DEV_GATEWAY_DISCORD_BASE;
+  return {
+    ...(telegram ? { telegram } : {}),
+    ...(slack ? { slack } : {}),
+    ...(discord ? { discord } : {}),
+  };
+}
 const LEGACY_APPROVAL_AUTOMATION_FILE = "marion-approval-automation-v1.json";
 const LANGUAGE_PREFERENCE_FILE = "marion-language-preference-v1.json";
 const LOGO_COLOR_PREFERENCE_FILE = "marion-logo-color-preference-v1.json";
@@ -2218,8 +2229,11 @@ export async function createApplicationServices({
     credentials: gatewayCredentials,
     agents: gatewayAgentPort(service, store.database),
     drivers: gatewayDrivers({
-      imessageDatabasePath: join(app.getPath("home"), "Library", "Messages", "chat.db"),
+      imessageDatabasePath:
+        (!app.isPackaged && process.env.MARION_DEV_GATEWAY_IMESSAGE_DB) ||
+        join(app.getPath("home"), "Library", "Messages", "chat.db"),
       imessageSender: { send: (recipient, text) => Effect.runPromise(imessageSender.send(recipient, text)) },
+      ...(app.isPackaged ? {} : { testBases: developmentGatewayBases() }),
     }),
     changed: () => {
       const views = messagingGateways.list();
