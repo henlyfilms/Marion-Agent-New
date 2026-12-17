@@ -36,6 +36,7 @@ import { advertisedZodShape } from "./agent/advertised-json-schema";
 import { isTurnContextBlock } from "./agent/developer-instructions";
 import { imageProblemWarning, prepareImageFile } from "./agent/image-fit";
 import type { FittedImage, ImageFitter } from "./agent/image-reader";
+import { OUTSIDE_CHAT_TOOLS } from "./agent/outside-chat";
 import {
   claudeToolOwnerApproval,
   OWNER_APPROVAL_REQUIRED_PARAM,
@@ -104,6 +105,7 @@ import {
   claudeWakeTurnId,
   isClaudeNoResponsePlaceholder,
 } from "./claude-history";
+import { claudeOutsideChatHooks, claudeOutsideChatPermission } from "./claude-outside-chat";
 import { claudePushedWindows, claudeRateLimits, claudeResetSeconds, claudeScopedWindows } from "./claude-rate-limits";
 import { claudeReporterShell } from "./claude-reporter-shell";
 import { readClaudeStoredSignIn } from "./claude-stored-sign-in";
@@ -414,6 +416,7 @@ interface ThreadConfig {
   channelTools: boolean;
   workspaceOnly: boolean;
   bypassPermissions: boolean;
+  outsideChat: boolean;
   excludedFolders: string[];
   writeAreas: string[];
   excludedInstructionFiles: string[];
@@ -672,10 +675,10 @@ const CLAUDE_COMPACT_WINDOW_VARIABLE = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
 const lastAuthStatuses = new Map<string, DynamicRecord>();
 
 function claudeSettingSources(
-  config: Pick<ThreadConfig, "profileGeneration" | "workspaceOnly">,
+  config: Pick<ThreadConfig, "profileGeneration" | "workspaceOnly" | "outsideChat">,
   userSetup: boolean,
 ): NonNullable<Options["settingSources"]> {
-  if (config.profileGeneration) return [];
+  if (config.profileGeneration || config.outsideChat) return [];
   const user: NonNullable<Options["settingSources"]> = userSetup ? ["user"] : [];
   return config.workspaceOnly ? user : [...user, "project", "local"];
 }
@@ -1606,6 +1609,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       runCauseEffect(
         Effect.gen({ self: this }, function* () {
           if (config.profileGeneration) return { behavior: "deny", message: "Profile generation has no tools." };
+          if (config.outsideChat) return claudeOutsideChatPermission(toolName, toolInput);
           if (config.workspaceOnly) {
             const excluded = yield* claudeWriteInExcluded(toolName, toolInput, config.cwd, config.excludedFolders);
             if (excluded) return { behavior: "deny", message: claudeExcludedWriteMessage(excluded) };
@@ -1642,19 +1646,20 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       );
     const onElicitation: OnElicitation = (request, { signal }) =>
       runCauseEffect(this.#requestElicitationEffect(threadId, request, signal));
-    const usable = config.profileGeneration
-      ? null
-      : yield* usableMcpServers(
-          agentMcpServers(this.#mcpServers(config.agentId), config.computerUse),
-          this.#mcpToolRuntimes?.(),
-          this.#mcpEndpoint,
-          config.agentId,
-        ).pipe(toProviderClientOperationError);
+    const usable =
+      config.profileGeneration || config.outsideChat
+        ? null
+        : yield* usableMcpServers(
+            agentMcpServers(this.#mcpServers(config.agentId), config.computerUse),
+            this.#mcpToolRuntimes?.(),
+            this.#mcpEndpoint,
+            config.agentId,
+          ).pipe(toProviderClientOperationError);
     const handoff = usable ? claudeMcpServers(usable, CLAUDE_MCP_USER_AGENT) : null;
     const stateDirectory = this.#stateDirectory;
-    const userSetup = !config.profileGeneration && this.#userSetup();
+    const userSetup = !config.profileGeneration && !config.outsideChat && this.#userSetup();
     const skillPlugin =
-      config.workspaceOnly && stateDirectory
+      config.workspaceOnly && !config.outsideChat && stateDirectory
         ? yield* claudeWorkspaceSkillPlugin(stateDirectory, config.cwd).pipe(
             Effect.catch((error) =>
               Effect.sync(() => {
@@ -1688,7 +1693,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         : null;
     const plugins = [skillPlugin, homeSkillPlugin].filter((plugin) => plugin !== null);
     const launchPath = yield* cliLaunchPath(this.#cli.executable, this.#cli.source);
-    const marionServers = handoff ? this.#createMarionServers(threadId, config.channelTools) : {};
+    const marionServers = config.outsideChat
+      ? this.#createOutsideChatServers(threadId)
+      : handoff
+        ? this.#createMarionServers(threadId, config.channelTools)
+        : {};
     const nodeOptions = this.#agentEnvironment?.().NODE_OPTIONS;
     const mcpConfigFile =
       handoff && stateDirectory && Object.keys(handoff.servers).length > 0
@@ -1712,7 +1721,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       settings: marionSettings,
       firstPartyApi,
       customApiHost,
-    } = config.profileGeneration
+    } = config.profileGeneration || config.outsideChat
       ? {
           settings: {},
           firstPartyApi: CLAUDE_OTHER_API_VARIABLES.every(
@@ -1741,7 +1750,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       ? yield* claudeWorkspaceSandbox(claudeShellRoots(config), config.excludedFolders, config.writeAreas)
       : null;
     const reporterShell =
-      config.workspaceOnly || config.profileGeneration
+      config.workspaceOnly || config.profileGeneration || config.outsideChat
         ? null
         : claudeReporterShell({
             stateDirectory,
@@ -1776,7 +1785,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       return yield* providerFailure(new Error("Claude Agent SDK is not running."));
     }
     if (handoff) this.#reportMcpDrops?.(this.provider, handoff.dropped);
-    const mcpServers = handoff ? { ...(mcpConfigFile ? {} : handoff.servers), ...marionServers } : {};
+    const mcpServers = config.outsideChat
+      ? marionServers
+      : handoff
+        ? { ...(mcpConfigFile ? {} : handoff.servers), ...marionServers }
+        : {};
     const extraArgs: Record<string, string | null> = {
       ...(claudeTakesPromptSnapshotFlag(this.#cli.version) ? { "system-prompt-snapshot": "off" } : {}),
       ...(mcpConfigFile ? { "mcp-config": mcpConfigFile } : {}),
@@ -1792,12 +1805,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...(config.model ? { model: this.#sdkModel(config.model) } : {}),
           ...(appliedEffort ? { effort: appliedEffort } : {}),
           ...(resume ? { resume: threadId } : { sessionId: threadId, title: CLAUDE_SESSION_TITLE }),
-          systemPrompt: config.profileGeneration
-            ? config.developerInstructions
-            : { type: "preset", preset: "claude_code", append: config.developerInstructions },
+          systemPrompt:
+            config.profileGeneration || config.outsideChat
+              ? config.developerInstructions
+              : { type: "preset", preset: "claude_code", append: config.developerInstructions },
           ...(Object.keys(extraArgs).length ? { extraArgs } : {}),
           ...(config.outputSchema ? { outputFormat: { type: "json_schema", schema: config.outputSchema } } : {}),
-          ...(config.profileGeneration
+          ...(config.profileGeneration || config.outsideChat
             ? { tools: [] }
             : { disallowedTools: [...CLAUDE_NATIVE_SCHEDULING, ...CLAUDE_DUPLICATE_TOOLS, ...CLAUDE_HOST_TOOLS] }),
           settingSources,
@@ -1815,26 +1829,28 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               ? { settings: flagSettings }
               : {}),
           ...(sandbox && !settingsFile ? { sandbox } : {}),
-          hooks: withFullAccessSync(
-            withReporterBuildGuard(
-              withOwnerApprovalHook(
-                config.workspaceOnly
-                  ? claudeWorkspaceHooks(
-                      config.cwd,
-                      config.additionalDirectories,
-                      config.excludedFolders,
-                      () => config.writeAreas,
-                    )
-                  : undefined,
-                ownerApprovalContext,
-                ownerFullAccess,
+          hooks: config.outsideChat
+            ? claudeOutsideChatHooks()
+            : withFullAccessSync(
+                withReporterBuildGuard(
+                  withOwnerApprovalHook(
+                    config.workspaceOnly
+                      ? claudeWorkspaceHooks(
+                          config.cwd,
+                          config.additionalDirectories,
+                          config.excludedFolders,
+                          () => config.writeAreas,
+                        )
+                      : undefined,
+                    ownerApprovalContext,
+                    ownerFullAccess,
+                  ),
+                  config.cwd,
+                  config.agentId,
+                  reporterShell ?? undefined,
+                ),
+                () => runCauseEffect(this.#applyFullAccess(threadId)),
               ),
-              config.cwd,
-              config.agentId,
-              reporterShell ?? undefined,
-            ),
-            () => runCauseEffect(this.#applyFullAccess(threadId)),
-          ),
           ...(config.workspaceOnly ? { managedSettings: CLAUDE_WORKSPACE_MANAGED_SETTINGS } : {}),
           ...(plugins.length ? { plugins } : {}),
           mcpServers,
@@ -1937,7 +1953,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const runtime = this.#threads.get(threadId);
     if (!runtime) return;
     const fullAccess = ownerFullAccess();
-    if (runtime.appliedBypass === fullAccess) return;
+    if (runtime.config.outsideChat || runtime.appliedBypass === fullAccess) return;
     if (fullAccess && !runtime.config.bypassPermissions) return;
     const applied = yield* Effect.result(
       providerCall(() => runtime.query.setPermissionMode(claudePermissionMode(fullAccess))),
@@ -3214,6 +3230,20 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return { thread: { id: threadId, turns } };
   });
 
+  #createOutsideChatServers(threadId: string) {
+    return {
+      marion: createSdkMcpServer({
+        name: "marion",
+        version: "0.1.0",
+        tools: claudeMarionTools(
+          (name, args) => runCauseEffect(this.#callDynamicTool(threadId, "marion", name, args)),
+          false,
+          OUTSIDE_CHAT_TOOLS,
+        ),
+      }),
+    };
+  }
+
   #createMarionServers(threadId: string, channelTools: boolean) {
     const call = (namespace: string, name: string, args: unknown) =>
       runCauseEffect(this.#callDynamicTool(threadId, namespace, name, args));
@@ -3480,6 +3510,7 @@ const writeClaudeFlagSettings = Effect.fn("ClaudeAgentClient.writeFlagSettings")
 export function claudeMarionTools(
   call: (name: string, args: unknown) => Promise<CallToolResult>,
   channelTools = false,
+  only?: ReadonlySet<string>,
 ) {
   const channel = channelTools
     ? CHANNEL_TOOL_DEFINITIONS.filter((definition) =>
@@ -3499,7 +3530,7 @@ export function claudeMarionTools(
   };
   return [
     ...visibleToolDefinitions("claude")
-      .filter((definition) => definition.name !== "ask_user")
+      .filter((definition) => definition.name !== "ask_user" && (only === undefined || only.has(definition.name)))
       .map((definition) =>
         claudeTool(definition, definition.name === ROUTINE_NO_UPDATE_TOOL ? { alwaysLoad: true } : undefined),
       ),
@@ -3726,7 +3757,8 @@ function readThreadConfig(params: unknown): ThreadConfig {
     computerUse: computerUseParam(params),
     channelTools: isRecord(params) && params.channelTools === true,
     workspaceOnly: isRecord(params) && params.workspaceOnly === true,
-    bypassPermissions: isRecord(params) && params.bypassPermissions === true,
+    bypassPermissions: isRecord(params) && params.bypassPermissions === true && params.outsideChat !== true,
+    outsideChat: isRecord(params) && params.outsideChat === true,
     excludedFolders:
       isRecord(params) && Array.isArray(params.excludedFolders)
         ? params.excludedFolders.filter((value): value is string => isString(value))

@@ -60,6 +60,7 @@ export interface GatewayAgentPort {
   delivery(deliveryId: string): GatewayDeliveryState | null;
   answer(agentId: string, turnId: string): string | null;
   agentExists(agentId: string): boolean;
+  agentLimitable(agentId: string): boolean;
 }
 
 export interface GatewayCredentialPort {
@@ -235,14 +236,29 @@ export class MessagingGateways {
     const configured = this.#configured(platform, values);
     const fields: Record<string, string> = {};
     for (const key of GATEWAY_PLAIN_FIELDS[platform]) fields[key] = values[key] ?? "";
-    const state: GatewayState = !record.enabled ? "off" : !configured ? "not-set-up" : (live?.state ?? "connecting");
+    const paused =
+      record.agentId !== null &&
+      this.#agents.agentExists(record.agentId) &&
+      !this.#agents.agentLimitable(record.agentId);
+    const state: GatewayState = !record.enabled
+      ? "off"
+      : !configured
+        ? "not-set-up"
+        : paused
+          ? "paused"
+          : (live?.state ?? "connecting");
     return {
       platform,
       enabled: record.enabled,
       savedSecrets: GATEWAY_SECRET_FIELDS[platform].filter((key) => (values[key] ?? "").length > 0),
       fields,
       state,
-      reason: state === "error" || state === "reconnecting" || state === "needs-access" ? (live?.reason ?? null) : null,
+      reason:
+        state === "paused"
+          ? "provider"
+          : state === "error" || state === "reconnecting" || state === "needs-access"
+            ? (live?.reason ?? null)
+            : null,
       accountName: record.accountName,
       agentId: record.agentId,
       allowed: this.#store.allowed(platform),
@@ -393,10 +409,15 @@ export class MessagingGateways {
       if (existing && existing.status !== "received") continue;
       const sender = this.#senderEntry(platform, message.senderId, message.chatId);
       const now = this.#now();
-      if (!sender) {
+      if (!sender || message.unverified) {
         this.#store.block(
           platform,
-          { senderId: message.senderId, chatId: message.chatId, name: message.senderName || message.senderId },
+          {
+            senderId: message.senderId,
+            chatId: message.chatId,
+            name: message.senderName || message.senderId,
+            reason: message.unverified ? "unverified" : null,
+          },
           now,
         );
         changed = true;
@@ -420,6 +441,11 @@ export class MessagingGateways {
     const agentId = record.agentId;
     if (!agentId || !this.#agents.agentExists(agentId)) {
       this.#store.update(connectionId, message.key, { status: "failed", error: "target" }, this.#now());
+      return;
+    }
+    if (!this.#agents.agentLimitable(agentId)) {
+      this.#store.update(connectionId, message.key, { status: "failed", error: "provider" }, this.#now());
+      this.#changed();
       return;
     }
     const name = message.senderName || sender.name;

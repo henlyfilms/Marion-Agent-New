@@ -12,6 +12,7 @@ export interface InboundMessage {
   isDirect: boolean;
   fromBot: boolean;
   text: string;
+  unverified?: true;
 }
 
 export interface GatewayReplyPlace {

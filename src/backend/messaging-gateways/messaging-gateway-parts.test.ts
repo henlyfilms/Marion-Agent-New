@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { backoffDelay, GATEWAY_BACKOFF, retryAfterMs } from "./gateway-timing";
 import { imapQuote } from "./imap-client";
+import { mailAuthServer, mailSenderVerified } from "./mail-auth";
 import { mailAddress, mailText } from "./mail-text";
 import { GATEWAY_TEXT_LIMITS, splitGatewayText } from "./message-split";
 
@@ -94,5 +95,88 @@ describe("mail parts", () => {
   it("quotes IMAP strings and refuses line breaks", () => {
     expect(imapQuote('pa"ss\\word')).toBe('"pa\\"ss\\\\word"');
     expect(() => imapQuote("a\r\nb LOGOUT")).toThrow();
+  });
+});
+
+describe("mailSenderVerified", () => {
+  const from = "ada@example.test";
+  const server = "mx.owner.test";
+  const header = (lines: string[]) => `${lines.join("\r\n")}\r\nFrom: Ada <${from}>\r\n`;
+
+  it("accepts a DMARC, aligned DKIM or aligned SPF pass from the owner's server in the top header", () => {
+    expect(
+      mailSenderVerified(
+        header([`Authentication-Results: ${server}; dmarc=pass (p=NONE) header.from=example.test`]),
+        from,
+        server,
+      ),
+    ).toBe(true);
+    expect(
+      mailSenderVerified(
+        header([
+          `Authentication-Results: ${server};\r\n dkim=pass header.i=@mail.example.test header.s=s1;\r\n spf=fail`,
+        ]),
+        from,
+        server,
+      ),
+    ).toBe(true);
+    expect(
+      mailSenderVerified(
+        header([`Authentication-Results: MX.Owner.test; spf=pass smtp.mailfrom=bounce@example.test`]),
+        from,
+        server,
+      ),
+    ).toBe(true);
+  });
+
+  it("refuses a forged From line", () => {
+    expect(mailSenderVerified(header([]), from, server)).toBe(false);
+    expect(
+      mailSenderVerified(
+        header([`Authentication-Results: ${server}; dmarc=fail header.from=example.test`]),
+        from,
+        server,
+      ),
+    ).toBe(false);
+    expect(
+      mailSenderVerified(
+        header([`Authentication-Results: ${server}; dkim=pass header.d=evil.test; spf=pass smtp.mailfrom=x@evil.test`]),
+        from,
+        server,
+      ),
+    ).toBe(false);
+    expect(
+      mailSenderVerified(
+        header([
+          `Authentication-Results: mx.evil.test; dmarc=pass header.from=example.test`,
+          `Authentication-Results: ${server}; dmarc=fail header.from=example.test`,
+        ]),
+        from,
+        server,
+      ),
+    ).toBe(false);
+    expect(
+      mailSenderVerified(
+        header([
+          `Authentication-Results: ${server}; dmarc=fail header.from=example.test`,
+          `Authentication-Results: ${server}; dmarc=pass header.from=example.test`,
+        ]),
+        from,
+        server,
+      ),
+    ).toBe(false);
+    expect(
+      mailSenderVerified(
+        header([`Authentication-Results: ${server} (dmarc=pass header.from=example.test); none`]),
+        from,
+        server,
+      ),
+    ).toBe(false);
+  });
+
+  it("uses the configured server name, or mx.google.com for Gmail", () => {
+    expect(mailAuthServer(" MX.Owner.test ", "imap.owner.test")).toBe("mx.owner.test");
+    expect(mailAuthServer("", "imap.gmail.com")).toBe("mx.google.com");
+    expect(mailAuthServer("", "imap.owner.test")).toBe("imap.owner.test");
   });
 });

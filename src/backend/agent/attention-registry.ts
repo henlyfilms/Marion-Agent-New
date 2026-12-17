@@ -1296,6 +1296,15 @@ export class AttentionRegistry {
     );
   }
 
+  #refuseOutsideChat(client: AgentClient, request: AppServerRequest, approval: AgentApproval): boolean {
+    if (!this.#messagingThread(approval.threadId)) return false;
+    client.respond(
+      request.id,
+      approvalReply(request.method, request.params, "decline", sourceText("error.agent.outsideChatApproval")),
+    );
+    return true;
+  }
+
   #answerWithoutAsking(client: AgentClient, request: AppServerRequest, approval: AgentApproval): boolean {
     if (this.#messagingThread(approval.threadId)) return false;
     if (!this.#answersForAgent(approval.agentId) && !this.#confinedWrite(request, approval)) return false;
@@ -1425,6 +1434,7 @@ export class AttentionRegistry {
       grantRoot: getString(request.params, "grantRoot"),
       permissions: kind === "permissions" ? approvalPermissions(request.params) : null,
     };
+    if (this.#refuseOutsideChat(client, request, approval)) return;
     const ownerMustAnswer = this.#ownerMustAnswer(request.params, approval);
     if (!ownerMustAnswer && this.#answerWithoutAsking(client, request, approval)) return;
     this.#holdApproval({
@@ -1517,11 +1527,10 @@ export class AttentionRegistry {
     },
   ) {
     if (request.signal?.aborted) return { decision: "cancel" } as const;
-    const outside = this.#messagingThread(approval.threadId);
-    if (!outside && this.#approvalAutomation.fullAccess() && !ownerKeepsDeciding(options))
-      return { decision: "accept" } as const;
+    if (this.#messagingThread(approval.threadId)) return { decision: "decline" } as const;
+    if (this.#approvalAutomation.fullAccess() && !ownerKeepsDeciding(options)) return { decision: "accept" } as const;
     const alwaysAsk =
-      outside || options.alwaysAsk || options.ownerOnly || this.#toolCallNeedsOwner(request.params, approval.agentId);
+      options.alwaysAsk || options.ownerOnly || this.#toolCallNeedsOwner(request.params, approval.agentId);
     if (!alwaysAsk && this.#answersForAgent(approval.agentId)) return { decision: "accept" } as const;
     const answer = Deferred.makeUnsafe<{
       decision: ToolApprovalDecision;
@@ -1576,6 +1585,7 @@ export class AttentionRegistry {
       grantRoot: getString(request.params, "grantRoot"),
       permissions: null,
     };
+    if (this.#refuseOutsideChat(client, request, approval)) return;
     const ownerMustAnswer = this.#ownerMustAnswer(request.params, approval);
     if (!ownerMustAnswer && this.#answerWithoutAsking(client, request, approval)) return;
     this.#holdApproval({

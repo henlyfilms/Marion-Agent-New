@@ -641,6 +641,8 @@ export const messages = defineMessages("settings", {
   "settings.connections.messaging.field.port": "Port",
   "settings.connections.messaging.field.user": "Mail address",
   "settings.connections.messaging.field.mailbox": "Mailbox (INBOX if empty)",
+  "settings.connections.messaging.field.authServer":
+    "Mail server name in Authentication-Results (mx.google.com for Gmail)",
   "settings.connections.messaging.secretSaved": "Saved. Leave empty to keep it.",
   "settings.connections.messaging.state.off": "Off",
   "settings.connections.messaging.state.notSetUp": "On, but not set up. Open the set-up steps.",
@@ -649,6 +651,7 @@ export const messages = defineMessages("settings", {
   "settings.connections.messaging.state.reconnecting": "Connecting again…",
   "settings.connections.messaging.state.error": "Stopped.",
   "settings.connections.messaging.state.needsAccess": "Needs access.",
+  "settings.connections.messaging.state.paused": "Paused.",
   "settings.connections.messaging.reason.token": "The token or password is not correct.",
   "settings.connections.messaging.reason.intent": "Turn on Message Content Intent for the bot.",
   "settings.connections.messaging.reason.conflict": "Another program uses this bot now.",
@@ -659,6 +662,8 @@ export const messages = defineMessages("settings", {
   "settings.connections.messaging.reason.refused": "The service refused the request.",
   "settings.connections.messaging.reason.mailbox": "Marion Agent cannot open this mailbox.",
   "settings.connections.messaging.reason.target": "Choose an agent for the messages.",
+  "settings.connections.messaging.reason.provider":
+    "Marion Agent cannot limit the tools of this agent's provider. Choose a Codex, Claude or Ollama agent.",
   "settings.connections.messaging.showSetup": "Set up",
   "settings.connections.messaging.hideSetup": "Hide",
   "settings.connections.messaging.stepsTitle": "Steps",
@@ -668,11 +673,13 @@ export const messages = defineMessages("settings", {
   "settings.connections.messaging.agentTitle": "Agent",
   "settings.connections.messaging.agentDescription": "This agent gets the messages. Each chat gets its own task.",
   "settings.connections.messaging.agentNone": "No agent",
+  "settings.connections.messaging.agentProviders":
+    "Only Codex, Claude and Ollama agents are in this list. For them, Marion Agent can stop the shell, files, web and other tools in these chats.",
   "settings.connections.messaging.allowedTitle": "Allowed senders",
   "settings.connections.messaging.allowedDescription":
     "Only these people or chats can start a turn. Their messages cannot approve a request or change a setting.",
   "settings.connections.messaging.senderContact": "Person · {id}",
-  "settings.connections.messaging.senderGroup": "Chat · {id}",
+  "settings.connections.messaging.senderGroup": "Chat · {id}. Each member of this chat can write to the agent.",
   "settings.connections.messaging.senderId": "ID, number or address",
   "settings.connections.messaging.senderName": "Name (optional)",
   "settings.connections.messaging.senderKind": "Person or chat",
@@ -682,6 +689,11 @@ export const messages = defineMessages("settings", {
   "settings.connections.messaging.removeSender": "Remove",
   "settings.connections.messaging.removeSenderLabel": "Remove {name}",
   "settings.connections.messaging.allowBlockedLabel": "Allow {name}",
+  "settings.connections.messaging.blockedUnverifiedLine": {
+    one: "Blocked: {name} ({id}) sent {count} mail that your mail server did not confirm. The From line can be false.",
+    other:
+      "Blocked: {name} ({id}) sent {count} mails that your mail server did not confirm. The From line can be false.",
+  },
   "settings.connections.messaging.blockedLine": {
     one: "Blocked: {name} ({id}) sent {count} message.",
     other: "Blocked: {name} ({id}) sent {count} messages.",

@@ -9,6 +9,7 @@ import {
   type GatewaySenderKind,
   type GatewayState,
   type GatewayView,
+  isOutsideChatProvider,
 } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import {
@@ -71,6 +72,7 @@ const FIELD_TEXT: Readonly<Record<string, AppTextKey>> = {
   port: "settings.connections.messaging.field.port",
   user: "settings.connections.messaging.field.user",
   mailbox: "settings.connections.messaging.field.mailbox",
+  authServer: "settings.connections.messaging.field.authServer",
 };
 
 const STATE_TEXT = {
@@ -81,6 +83,7 @@ const STATE_TEXT = {
   reconnecting: "settings.connections.messaging.state.reconnecting",
   error: "settings.connections.messaging.state.error",
   "needs-access": "settings.connections.messaging.state.needsAccess",
+  paused: "settings.connections.messaging.state.paused",
 } as const satisfies Record<GatewayState, AppTextKey>;
 
 const REASON_TEXT = {
@@ -94,6 +97,7 @@ const REASON_TEXT = {
   refused: "settings.connections.messaging.reason.refused",
   mailbox: "settings.connections.messaging.reason.mailbox",
   target: "settings.connections.messaging.reason.target",
+  provider: "settings.connections.messaging.reason.provider",
 } as const satisfies Record<GatewayErrorReason, AppTextKey>;
 
 interface Draft {
@@ -215,6 +219,13 @@ export function MessagingGatewaysSection(props: {
     i18n.t(
       kind === "group" ? "settings.connections.messaging.kindGroup" : "settings.connections.messaging.kindContact",
     );
+
+  const agentOptions = (current: string | null) => [
+    NO_AGENT,
+    ...state.agents
+      .filter((agent) => agent.id === current || isOutsideChatProvider(agent.provider))
+      .map((agent) => agent.id),
+  ];
 
   const agentName = (id: string) =>
     id === NO_AGENT
@@ -350,11 +361,12 @@ export function MessagingGatewaysSection(props: {
                       <ItemContent>
                         <ItemTitle>{i18n.t("settings.connections.messaging.agentTitle")}</ItemTitle>
                         <ItemDescription>{i18n.t("settings.connections.messaging.agentDescription")}</ItemDescription>
+                        <ItemDescription>{i18n.t("settings.connections.messaging.agentProviders")}</ItemDescription>
                       </ItemContent>
                       <ItemActions>
                         <Select<string>
                           class="settings-modal-select"
-                          options={[NO_AGENT, ...state.agents.map((agent) => agent.id)]}
+                          options={agentOptions(view().agentId)}
                           value={view().agentId ?? NO_AGENT}
                           disabled={state.busy}
                           onChange={(next) => {
@@ -516,27 +528,30 @@ export function MessagingGatewaysSection(props: {
                         <Item class="settings-modal-row">
                           <ItemContent>
                             <ItemDescription>
-                              {i18n.t("settings.connections.messaging.blockedLine", {
-                                name: blocked.name,
-                                id: blocked.id,
-                                count: blocked.attempts,
-                              })}
+                              {i18n.t(
+                                blocked.reason === "unverified"
+                                  ? "settings.connections.messaging.blockedUnverifiedLine"
+                                  : "settings.connections.messaging.blockedLine",
+                                { name: blocked.name, id: blocked.id, count: blocked.attempts },
+                              )}
                             </ItemDescription>
                           </ItemContent>
-                          <ItemActions>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              type="button"
-                              disabled={state.busy}
-                              aria-label={i18n.t("settings.connections.messaging.allowBlockedLabel", {
-                                name: blocked.name,
-                              })}
-                              onClick={() => void allow(view(), blocked.id, blocked.name, "contact")}
-                            >
-                              {i18n.t("settings.connections.messaging.allow")}
-                            </Button>
-                          </ItemActions>
+                          <Show when={blocked.reason === null}>
+                            <ItemActions>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                type="button"
+                                disabled={state.busy}
+                                aria-label={i18n.t("settings.connections.messaging.allowBlockedLabel", {
+                                  name: blocked.name,
+                                })}
+                                onClick={() => void allow(view(), blocked.id, blocked.name, "contact")}
+                              >
+                                {i18n.t("settings.connections.messaging.allow")}
+                              </Button>
+                            </ItemActions>
+                          </Show>
                         </Item>
                       )}
                     </For>

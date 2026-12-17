@@ -8,6 +8,7 @@ import type { DynamicToolNamespace } from "../local-mcp-bridge";
 import { MARION_DYNAMIC_TOOLS, MARION_TOOL_DEFINITIONS } from "../marion-tools";
 import { type DynamicToolCallParams, isRecord, qualifiedToolName } from "../protocol";
 import { advertisedJsonSchema } from "./advertised-json-schema";
+import { OUTSIDE_CHAT_TOOLS } from "./outside-chat";
 import { nullStructuredItemPaths, withSchemaTypes } from "./schema-typed-arguments";
 import { toolGuidance } from "./tool-guidance";
 
@@ -209,6 +210,12 @@ export function toolCatalogNames(provider: AgentProviderId): string {
 
 export function visibleToolDefinitions(provider: AgentProviderId) {
   return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_TOOL_DEFINITIONS : ALL_TOOL_DEFINITIONS;
+}
+
+export function outsideChatDynamicTools(provider: AgentProviderId) {
+  return visibleDynamicTools(provider)
+    .filter((namespace) => namespace.name === MARION_DYNAMIC_TOOLS.name)
+    .map((namespace) => ({ ...namespace, tools: namespace.tools.filter((tool) => OUTSIDE_CHAT_TOOLS.has(tool.name)) }));
 }
 
 export function visibleDynamicTools(provider: AgentProviderId) {

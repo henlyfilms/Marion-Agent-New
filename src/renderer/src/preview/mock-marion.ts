@@ -1865,7 +1865,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         allowed: [],
         blocked:
           platform === "telegram"
-            ? [{ id: "4410", chatId: "4410", name: "Sam", attempts: 2, lastAt: new Date().toISOString() }]
+            ? [{ id: "4410", chatId: "4410", name: "Sam", attempts: 2, lastAt: new Date().toISOString(), reason: null }]
             : [],
         sendsAnswers: platform !== "email",
       }));

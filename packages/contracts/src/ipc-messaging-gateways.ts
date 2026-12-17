@@ -3,6 +3,12 @@ import { isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 export const GATEWAY_PLATFORMS = ["telegram", "slack", "discord", "imessage", "email"] as const;
 export type GatewayPlatform = (typeof GATEWAY_PLATFORMS)[number];
 
+export const OUTSIDE_CHAT_PROVIDERS = ["codex", "claude", "ollama"] as const;
+
+export function isOutsideChatProvider(provider: string): boolean {
+  return isOneOf(OUTSIDE_CHAT_PROVIDERS, provider);
+}
+
 const GATEWAY_STATES = [
   "off",
   "not-set-up",
@@ -11,6 +17,7 @@ const GATEWAY_STATES = [
   "reconnecting",
   "error",
   "needs-access",
+  "paused",
 ] as const;
 export type GatewayState = (typeof GATEWAY_STATES)[number];
 
@@ -25,6 +32,7 @@ const GATEWAY_ERROR_REASONS = [
   "refused",
   "mailbox",
   "target",
+  "provider",
 ] as const;
 export type GatewayErrorReason = (typeof GATEWAY_ERROR_REASONS)[number];
 
@@ -47,7 +55,7 @@ export const GATEWAY_PLAIN_FIELDS: Readonly<Record<GatewayPlatform, readonly str
   slack: [],
   discord: [],
   imessage: [],
-  email: ["host", "port", "user", "mailbox"],
+  email: ["host", "port", "user", "mailbox", "authServer"],
 };
 
 export const GATEWAY_LIMITS = {
@@ -66,12 +74,16 @@ export interface GatewayAllowedSender {
   mode: GatewaySenderMode;
 }
 
+export const GATEWAY_BLOCK_REASONS = ["unverified"] as const;
+export type GatewayBlockReason = (typeof GATEWAY_BLOCK_REASONS)[number];
+
 export interface GatewayBlockedSender {
   id: string;
   chatId: string;
   name: string;
   attempts: number;
   lastAt: string;
+  reason: GatewayBlockReason | null;
 }
 
 export interface GatewayView {
@@ -153,7 +165,8 @@ function isBlockedSender(value: unknown): value is GatewayBlockedSender {
     isString(value.chatId) &&
     isString(value.name) &&
     isNumber(value.attempts) &&
-    isString(value.lastAt)
+    isString(value.lastAt) &&
+    (value.reason === null || isOneOf(GATEWAY_BLOCK_REASONS, value.reason))
   );
 }
 

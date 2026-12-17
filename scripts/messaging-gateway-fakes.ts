@@ -367,6 +367,7 @@ interface FakeMail {
   from: string;
   subject: string;
   body: string;
+  headers?: string;
 }
 
 export class FakeImap {
@@ -400,7 +401,7 @@ export class FakeImap {
 
   readonly #all = new Set<Socket>();
 
-  deliver(mail: { from: string; subject: string; body: string }): number {
+  deliver(mail: { from: string; subject: string; body: string; headers?: string }): number {
     const uid = this.#nextUid;
     this.#nextUid += 1;
     this.#mails.push({ uid, ...mail });
@@ -464,11 +465,11 @@ export class FakeImap {
       for (const [index, mail] of this.#mails.entries()) {
         if (!uids.has(mail.uid)) continue;
         const header = Buffer.from(
-          `From: ${mail.from}\r\nSubject: ${mail.subject}\r\nMessage-ID: <m${mail.uid}@fake.test>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n`,
+          `${mail.headers ?? ""}From: ${mail.from}\r\nSubject: ${mail.subject}\r\nMessage-ID: <m${mail.uid}@fake.test>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n`,
         );
         const body = Buffer.from(`${mail.body}\r\n`);
         socket.write(
-          `* ${index + 1} FETCH (UID ${mail.uid} BODY[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] {${header.length}}\r\n`,
+          `* ${index + 1} FETCH (UID ${mail.uid} BODY[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID CONTENT-TYPE CONTENT-TRANSFER-ENCODING AUTHENTICATION-RESULTS)] {${header.length}}\r\n`,
         );
         socket.write(header);
         socket.write(` BODY[TEXT]<0> {${body.length}}\r\n`);

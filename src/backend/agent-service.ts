@@ -1654,6 +1654,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       branchThread: (threadId) => this.#tasks.isBranchThread(threadId),
       importedHistory: (threadId) => store.database.threadHasEvent(threadId, HISTORY_IMPORTED_EVENT),
       routineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
+      outsideChat: (threadId) => this.#tasks.outsideChat(threadId),
       universalMemories: () => options.universalTeam?.memories() ?? [],
       hooks: {
         logRecovery: (agentId, provider, outcome) =>

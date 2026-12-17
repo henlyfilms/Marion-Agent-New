@@ -10,6 +10,7 @@ import {
 import type { GatewayClock } from "./gateway-timing";
 import { ImapConnection, type ImapResponse, imapQuote } from "./imap-client";
 import { LoopingDriver } from "./looping-driver";
+import { mailSenderVerified } from "./mail-auth";
 import { mailAddress, mailText } from "./mail-text";
 
 const IDLE_MS = 25 * 60_000;
@@ -17,7 +18,7 @@ const POLL_MS = 60_000;
 const CONNECT_TIMEOUT_MS = 20_000;
 const FETCH_BATCH = 20;
 const BODY_BYTES = 20_000;
-const HEADER_FIELDS = "(FROM SUBJECT MESSAGE-ID CONTENT-TYPE CONTENT-TRANSFER-ENCODING)";
+const HEADER_FIELDS = "(FROM SUBJECT MESSAGE-ID CONTENT-TYPE CONTENT-TRANSFER-ENCODING AUTHENTICATION-RESULTS)";
 
 export interface ImapSettings {
   host: string;
@@ -25,6 +26,7 @@ export interface ImapSettings {
   user: string;
   password: string;
   mailbox: string;
+  authServer: string;
 }
 
 export type ImapConnect = (settings: ImapSettings) => Duplex;
@@ -188,6 +190,7 @@ export class ImapGateway extends LoopingDriver {
           isDirect: true,
           fromBot: from.address === this.#settings.user.trim().toLowerCase(),
           text,
+          ...(mailSenderVerified(mail.header, from.address, this.#settings.authServer) ? {} : { unverified: true }),
         };
       });
       next = { uidValidity: next.uidValidity, lastUid: Math.max(next.lastUid, ...batch) };

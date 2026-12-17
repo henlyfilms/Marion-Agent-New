@@ -4,6 +4,7 @@ import {
   GATEWAY_SENDER_MODES,
   type GatewayAllowedSender,
   type GatewayBlockedSender,
+  type GatewayBlockReason,
   type GatewayPlatform,
   gatewayConnectionId,
 } from "@marion/contracts/ipc";
@@ -197,7 +198,7 @@ export class GatewayStore {
     return databaseRows(
       this.#database.connection
         .prepare(
-          `SELECT sender_id, chat_id, name, attempts, last_at FROM messaging_gateway_blocked
+          `SELECT sender_id, chat_id, name, attempts, last_at, reason FROM messaging_gateway_blocked
            WHERE connection_id = ? ORDER BY last_at DESC LIMIT ?`,
         )
         .all(gatewayConnectionId(platform), GATEWAY_LIMITS.blocked),
@@ -207,23 +208,30 @@ export class GatewayStore {
       name: requiredStringColumn(row, "name"),
       attempts: requiredNumberColumn(row, "attempts"),
       lastAt: requiredStringColumn(row, "last_at"),
+      reason: row.reason === "unverified" ? "unverified" : null,
     }));
   }
 
-  block(platform: GatewayPlatform, entry: { senderId: string; chatId: string; name: string }, now: string): void {
+  block(
+    platform: GatewayPlatform,
+    entry: { senderId: string; chatId: string; name: string; reason: GatewayBlockReason | null },
+    now: string,
+  ): void {
     const db = this.#database.connection;
     const connectionId = gatewayConnectionId(platform);
     db.prepare(
-      `INSERT INTO messaging_gateway_blocked (connection_id, sender_id, chat_id, name, attempts, last_at)
-       VALUES (?, ?, ?, ?, 1, ?)
+      `INSERT INTO messaging_gateway_blocked (connection_id, sender_id, chat_id, name, attempts, last_at, reason)
+       VALUES (?, ?, ?, ?, 1, ?, ?)
        ON CONFLICT(connection_id, sender_id) DO UPDATE SET
-         chat_id = excluded.chat_id, name = excluded.name, attempts = attempts + 1, last_at = excluded.last_at`,
+         chat_id = excluded.chat_id, name = excluded.name, attempts = attempts + 1, last_at = excluded.last_at,
+         reason = excluded.reason`,
     ).run(
       connectionId,
       entry.senderId.slice(0, GATEWAY_LIMITS.senderId),
       entry.chatId.slice(0, GATEWAY_LIMITS.senderId),
       entry.name.slice(0, GATEWAY_LIMITS.senderName),
       now,
+      entry.reason,
     );
     db.prepare(
       `DELETE FROM messaging_gateway_blocked WHERE connection_id = ? AND sender_id NOT IN (

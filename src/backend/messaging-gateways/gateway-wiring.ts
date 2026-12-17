@@ -1,4 +1,4 @@
-import { latestTurnAnswer } from "@marion/contracts/ipc";
+import { isOutsideChatProvider, latestTurnAnswer } from "@marion/contracts/ipc";
 import type { AgentService } from "../agent-service";
 import { runCauseEffect } from "../effect-boundary";
 import type { MarionDatabase } from "../marion-database";
@@ -6,6 +6,7 @@ import { DiscordGateway } from "./discord-gateway";
 import type { GatewayDriver, GatewayDriverContext } from "./gateway-driver";
 import { type ImapConnect, ImapGateway } from "./imap-gateway";
 import { IMessageGateway, type IMessageSendPort } from "./imessage-gateway";
+import { mailAuthServer } from "./mail-auth";
 import type { GatewayAgentPort, GatewayDriverFactory } from "./messaging-gateways";
 import { SlackGateway } from "./slack-gateway";
 import { TelegramGateway } from "./telegram-gateway";
@@ -68,6 +69,7 @@ export function gatewayDrivers(options: GatewayDriverOptions): GatewayDriverFact
             user: fields.user ?? "",
             password: secrets.password ?? "",
             mailbox: fields.mailbox || "INBOX",
+            authServer: mailAuthServer(fields.authServer ?? "", fields.host ?? ""),
           },
           clock,
           ...(bases.imapConnect ? { connect: bases.imapConnect } : {}),
@@ -97,5 +99,9 @@ export function gatewayAgentPort(service: AgentService, database: MarionDatabase
     answer: (agentId, turnId) =>
       latestTurnAnswer(database.readTurnAssistantMessages(agentId, turnId), turnId)?.text ?? null,
     agentExists: (agentId) => service.listAgents().some((agent) => agent.id === agentId),
+    agentLimitable: (agentId) => {
+      const agent = service.listAgents().find((candidate) => candidate.id === agentId);
+      return agent !== undefined && isOutsideChatProvider(agent.provider);
+    },
   };
 }

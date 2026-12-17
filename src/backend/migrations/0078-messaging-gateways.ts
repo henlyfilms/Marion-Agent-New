@@ -30,6 +30,7 @@ export const MESSAGING_GATEWAYS_SCHEMA_SQL = `
     name TEXT NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 1 CHECK(attempts >= 1),
     last_at TEXT NOT NULL,
+    reason TEXT CHECK(reason IS NULL OR reason IN ('unverified')),
     PRIMARY KEY (connection_id, sender_id)
   );
 `;
