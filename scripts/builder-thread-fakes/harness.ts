@@ -14,7 +14,11 @@ import { startWorkRun } from "../../src/backend/agent/work-run-cards";
 import { CoderRelay, type CoderRelayOptions } from "../../src/main/coder-relay";
 import { BuilderThreadRuns } from "../../src/main/marion-code/builder-thread-runs";
 import { MarionCodeClient } from "../../src/main/marion-code/marion-code-client";
-import { MarionCodeService, nodeMarionCodeSpawner } from "../../src/main/marion-code/marion-code-service";
+import {
+  MarionCodeService,
+  type MarionCodeSpawner,
+  nodeMarionCodeSpawner,
+} from "../../src/main/marion-code/marion-code-service";
 
 const REPOSITORY = resolve(import.meta.dirname, "../..");
 const FAKES = import.meta.dirname;
@@ -32,6 +36,7 @@ const FakeLogEntrySchema = Schema.Struct({
   edited: Schema.optionalKey(Schema.String),
   cwd: Schema.optionalKey(Schema.String),
   mcpServers: Schema.optionalKey(Schema.Array(Schema.String)),
+  mcpTransports: Schema.optionalKey(Schema.Array(Schema.String)),
   argv: Schema.optionalKey(Schema.Array(Schema.String)),
   env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   apiKey: Schema.optionalKey(Schema.Boolean),
@@ -67,9 +72,15 @@ function serverEntry(): string {
   return entry;
 }
 
+export interface BuilderThreadHarnessServer {
+  readonly entryPath: string;
+  readonly spawner: (environment: NodeJS.ProcessEnv) => MarionCodeSpawner;
+}
+
 export async function startBuilderThreadHarness(
   name: string,
   ollamaHost = "127.0.0.1:9",
+  server?: BuilderThreadHarnessServer,
 ): Promise<BuilderThreadHarness> {
   const root = mkdtempSync(join(tmpdir(), `${name}-`));
   const bin = join(root, "bin");
@@ -90,8 +101,11 @@ export async function startBuilderThreadHarness(
   const searchPath = [bin, dirname(node), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":");
   const service = new MarionCodeService({
     dataDir: join(root, "marion-code"),
-    serverEntryPath: serverEntry(),
-    spawner: nodeMarionCodeSpawner(node, { HOME: home, OLLAMA_HOST: ollamaHost }),
+    serverEntryPath: server?.entryPath ?? serverEntry(),
+    spawner: (server?.spawner ?? ((environment) => nodeMarionCodeSpawner(node, environment)))({
+      HOME: home,
+      OLLAMA_HOST: ollamaHost,
+    }),
     launchPath: async () => searchPath,
     providerExecutable: (runtime) => {
       const command = join(bin, runtime === "antigravity" ? "agy" : runtime);
