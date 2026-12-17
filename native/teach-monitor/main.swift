@@ -17,6 +17,7 @@ enum TeachKeys {
     101: "F9", 109: "F10", 103: "F11", 111: "F12",
   ]
   static let fieldKeys: Set<String> = ["Enter", "Tab", "Escape"]
+  static let functionKeys: Set<String> = Set((1...12).map { "F\($0)" })
   static let fieldShortcuts: Set<String> = ["a", "c", "v", "x", "z", "y"]
 
   struct Modifiers {
@@ -25,6 +26,7 @@ enum TeachKeys {
     var option = false
     var shift = false
     var any: Bool { command || control || option }
+    var shortcut: Bool { command || control }
   }
 
   static func name(base: String, modifiers: Modifiers) -> String {
@@ -41,11 +43,13 @@ enum TeachKeys {
     keyCode: UInt16, shortcutBase: String?, modifiers: Modifiers, inField: Bool, secure: Bool
   ) -> TeachEvent? {
     if let named = named[keyCode] {
-      if inField && !modifiers.any && !fieldKeys.contains(named) { return typed(secure: secure) }
-      if secure && !fieldKeys.contains(named) { return typed(secure: true) }
+      let kept = fieldKeys.contains(named) || functionKeys.contains(named)
+      if (inField || secure) && !kept { return typed(secure: secure) }
       return TeachEvent(type: "key", fields: ["key": name(base: named, modifiers: modifiers)])
     }
-    if !modifiers.any { return inField ? typed(secure: secure) : TeachEvent(type: "gap", fields: ["reason": "typing"]) }
+    if !modifiers.shortcut {
+      return inField || secure ? typed(secure: secure) : TeachEvent(type: "gap", fields: ["reason": "typing"])
+    }
     if secure { return typed(secure: true) }
     guard let base = shortcutBase, base.count == 1, let scalar = base.unicodeScalars.first,
       CharacterSet.alphanumerics.contains(scalar) || CharacterSet.punctuationCharacters.contains(scalar)
@@ -95,10 +99,17 @@ enum TeachHidden {
     "in.sinew.Enpass-Desktop", "com.nordpass.macos.NordPass", "com.proton.pass",
   ]
 
-  static func hides(bundle: String?, pid: pid_t, parent: pid_t) -> Bool {
+  static let own = ["app.marion.", "com.marion.", "ai.marion."]
+
+  static func isOwn(bundle: String?, pid: pid_t, parent: pid_t) -> Bool {
     if pid == parent { return true }
     guard let bundle else { return false }
-    return bundles.contains(bundle) || bundle.hasPrefix("com.marion.") || bundle.hasPrefix("ai.marion.")
+    return own.contains { bundle.hasPrefix($0) }
+  }
+
+  static func isSecret(bundle: String?) -> Bool {
+    guard let bundle else { return false }
+    return bundles.contains(bundle)
   }
 }
 
@@ -118,6 +129,21 @@ func selfTest() -> Int32 {
   check(TeachKeys.classify(keyCode: 9, shortcutBase: "v", modifiers: modifiers, inField: true, secure: true))
   check(TeachKeys.classify(keyCode: 36, shortcutBase: nil, modifiers: modifiers, inField: true, secure: false))
   check(TeachKeys.classify(keyCode: 200, shortcutBase: nil, modifiers: modifiers, inField: false, secure: false))
+  check(TeachKeys.classify(keyCode: 51, shortcutBase: nil, modifiers: modifiers, inField: true, secure: false))
+  modifiers.command = false
+  modifiers.option = true
+  check(TeachKeys.classify(keyCode: 37, shortcutBase: "l", modifiers: modifiers, inField: true, secure: false))
+  check(TeachKeys.classify(keyCode: 37, shortcutBase: "l", modifiers: modifiers, inField: false, secure: false))
+  modifiers.shift = true
+  check(TeachKeys.classify(keyCode: 37, shortcutBase: "l", modifiers: modifiers, inField: false, secure: false))
+  modifiers.shift = false
+  check(TeachKeys.classify(keyCode: 51, shortcutBase: nil, modifiers: modifiers, inField: true, secure: false))
+  check(TeachKeys.classify(keyCode: 123, shortcutBase: nil, modifiers: modifiers, inField: true, secure: false))
+  check(TeachKeys.classify(keyCode: 123, shortcutBase: nil, modifiers: modifiers, inField: false, secure: false))
+  modifiers.option = false
+  check(TeachKeys.classify(keyCode: 122, shortcutBase: nil, modifiers: modifiers, inField: true, secure: false))
+  modifiers.control = true
+  check(TeachKeys.classify(keyCode: 0, shortcutBase: "a", modifiers: modifiers, inField: false, secure: false))
   lines.append(
     TeachJson.line(
       TeachEvent(
@@ -127,9 +153,15 @@ func selfTest() -> Int32 {
           "frame": [10, 20, 30, 40],
         ])))
   lines.append(TeachJson.line(TeachEvent(type: "typed", fields: ["label": "Email", "role": "AXTextField", "secure": false])))
-  lines.append(TeachHidden.hides(bundle: "com.1password.1password", pid: 5, parent: 9) ? "hidden" : "shown")
-  lines.append(TeachHidden.hides(bundle: "com.apple.Notes", pid: 9, parent: 9) ? "hidden" : "shown")
-  lines.append(TeachHidden.hides(bundle: "com.apple.Notes", pid: 5, parent: 9) ? "hidden" : "shown")
+  let seen: (String?, pid_t) -> String = { bundle, pid in
+    TeachHidden.isOwn(bundle: bundle, pid: pid, parent: 9) ? "own" : TeachHidden.isSecret(bundle: bundle) ? "secret" : "shown"
+  }
+  lines.append(seen("com.1password.1password", 5))
+  lines.append(seen("com.apple.Notes", 9))
+  lines.append(seen("com.apple.Notes", 5))
+  lines.append(seen("app.marion.agent.next", 5))
+  lines.append(seen("app.marion.desktop", 5))
+  lines.append(seen("ai.marion.agent", 5))
   print(lines.joined(separator: "\n"))
   return 0
 }
@@ -176,9 +208,16 @@ final class TeachMonitor {
     NSWorkspace.shared.frontmostApplication
   }
 
-  func hidden(_ app: NSRunningApplication?) -> Bool {
-    guard let app else { return true }
-    return TeachHidden.hides(bundle: app.bundleIdentifier, pid: app.processIdentifier, parent: parent)
+  enum Seen { case shown, own, secret }
+
+  func seen(_ app: NSRunningApplication?) -> Seen {
+    guard let app else { return .secret }
+    if TeachHidden.isOwn(bundle: app.bundleIdentifier, pid: app.processIdentifier, parent: parent) { return .own }
+    return TeachHidden.isSecret(bundle: app.bundleIdentifier) ? .secret : .shown
+  }
+
+  func hiddenEvent(_ seen: Seen) -> TeachEvent? {
+    seen == .secret ? TeachEvent(type: "hidden") : nil
   }
 
   func focused() -> AXUIElement? {
@@ -189,8 +228,8 @@ final class TeachMonitor {
   }
 
   func click(_ event: NSEvent) {
-    let app = frontApp()
-    if hidden(app) { return emit(TeachEvent(type: "hidden")) }
+    let front = seen(frontApp())
+    if front != .shown { return hiddenEvent(front).map(emit) ?? () }
     let point = NSEvent.mouseLocation
     let height = NSScreen.screens.first?.frame.height ?? 0
     var found: AXUIElement?
@@ -200,7 +239,8 @@ final class TeachMonitor {
     var pid: pid_t = 0
     AXUIElementGetPid(element, &pid)
     let owner = NSRunningApplication(processIdentifier: pid)
-    if hidden(owner) { return emit(TeachEvent(type: "hidden")) }
+    let owned = seen(owner)
+    if owned != .shown { return hiddenEvent(owned).map(emit) ?? () }
     if isSecure(element) {
       return emit(TeachEvent(type: "typed", fields: ["secure": true, "app": owner?.localizedName ?? ""]))
     }
@@ -227,7 +267,7 @@ final class TeachMonitor {
 
   func key(_ event: NSEvent) {
     let app = frontApp()
-    if hidden(app) { return }
+    if seen(app) != .shown { return }
     let element = focused()
     let secure = element.map(isSecure) ?? IsSecureEventInputEnabled()
     let inField = secure || (element.map(isField) ?? false)
@@ -236,7 +276,7 @@ final class TeachMonitor {
     modifiers.control = event.modifierFlags.contains(.control)
     modifiers.option = event.modifierFlags.contains(.option)
     modifiers.shift = event.modifierFlags.contains(.shift)
-    let base = modifiers.any && !secure ? event.charactersIgnoringModifiers : nil
+    let base = modifiers.shortcut && !secure ? event.charactersIgnoringModifiers : nil
     guard
       var classified = TeachKeys.classify(
         keyCode: event.keyCode, shortcutBase: base, modifiers: modifiers, inField: inField, secure: secure)
@@ -259,7 +299,7 @@ final class TeachMonitor {
 
   func scroll(_ event: NSEvent) {
     let app = frontApp()
-    if hidden(app) { return }
+    if seen(app) != .shown { return }
     emit(
       TeachEvent(
         type: "scroll",
@@ -270,7 +310,8 @@ final class TeachMonitor {
     guard let app, app.processIdentifier != lastApp else { return }
     lastApp = app.processIdentifier
     lastTypedField = nil
-    if hidden(app) { return emit(TeachEvent(type: "hidden")) }
+    let kind = seen(app)
+    if kind != .shown { return hiddenEvent(kind).map(emit) ?? () }
     emit(TeachEvent(type: "app", fields: ["app": app.localizedName ?? ""]))
   }
 

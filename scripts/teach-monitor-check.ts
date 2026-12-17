@@ -19,7 +19,7 @@ try {
   const output = join(directory, "marion-teach-monitor");
   assert.equal(buildTeachMonitor(output), "built");
   const lines = execFileSync(output, ["--self-test"], { encoding: "utf8", timeout: 10_000 }).trim().split("\n");
-  assert.deepEqual(lines.slice(0, 11), [
+  assert.deepEqual(lines.slice(0, 20), [
     '{"key":"Enter","type":"key"}',
     '{"secure":false,"type":"typed"}',
     '{"reason":"typing","type":"gap"}',
@@ -31,15 +31,25 @@ try {
     '{"secure":true,"type":"typed"}',
     '{"key":"Meta+Enter","type":"key"}',
     '{"reason":"key","type":"gap"}',
+    '{"secure":false,"type":"typed"}',
+    '{"secure":false,"type":"typed"}',
+    '{"reason":"typing","type":"gap"}',
+    '{"reason":"typing","type":"gap"}',
+    '{"secure":false,"type":"typed"}',
+    '{"secure":false,"type":"typed"}',
+    '{"key":"Alt+ArrowLeft","type":"key"}',
+    '{"key":"F1","type":"key"}',
+    '{"key":"Control+a","type":"key"}',
   ]);
+  assert.ok(lines.slice(0, 20).every((line) => !line.includes("@") && !line.includes('"l"')));
   assert.equal(
-    lines[11],
+    lines[20],
     '{"app":"Notes","frame":[10,20,30,40],"name":"New note","role":"AXButton","secure":false,"type":"click","window":"Shopping list"}',
   );
-  assert.deepEqual(lines.slice(13), ["hidden", "hidden", "shown"]);
-  const observed = lines.slice(0, 13).map((line) => macTeachObservedFrom(line));
+  assert.deepEqual(lines.slice(22), ["secret", "own", "shown", "own", "own", "own"]);
+  const observed = lines.slice(0, 22).map((line) => macTeachObservedFrom(line));
   assert.deepEqual(observed[6], { kind: "key", surface: "mac", key: "Meta+s", inField: false, submits: null });
-  assert.deepEqual(observed[11], {
+  assert.deepEqual(observed[20], {
     kind: "click",
     surface: "mac",
     target: { role: "AXButton", name: "New note", app: "Notes", window: "Shopping list" },
