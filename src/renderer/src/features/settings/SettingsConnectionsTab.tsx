@@ -23,6 +23,7 @@ import {
 } from "@marion/ui";
 import { createSignal, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
+import { MessagingGatewaysSection } from "./MessagingGatewaysSection";
 import { settingsPort } from "./settings-port";
 import { whileSettingsTabActive } from "./settings-tab-activity";
 import { WebhookRelaySection } from "./WebhookRelaySection";
@@ -283,6 +284,7 @@ export function SettingsConnectionsTab() {
               </Item>
             </ItemGroup>
           </SettingsSection>
+          <MessagingGatewaysSection onError={setError} />
           <WebhookRelaySection onError={setError} />
           <Show when={error()}>
             {(message) => (

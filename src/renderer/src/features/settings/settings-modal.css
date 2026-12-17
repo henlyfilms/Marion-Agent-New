@@ -196,3 +196,7 @@
   width: var(--marion-icon-sm);
   height: var(--marion-icon-sm);
 }
+
+.settings-modal-steps {
+  white-space: pre-line;
+}
