@@ -124,7 +124,8 @@ export function createOverrideRateTable(
             (prices.cacheReadCostPerMillionTokens ?? prices.inputCostPerMillionTokens) / 1_000_000,
           cacheCreationCostPerToken,
           cacheCreation1hCostPerToken:
-            (prices.inputCostPerMillionTokens * CACHE_WRITE_1H_INPUT_MULTIPLE) / 1_000_000,
+            (prices.cacheWriteCostPerMillionTokens ??
+              prices.inputCostPerMillionTokens * CACHE_WRITE_1H_INPUT_MULTIPLE) / 1_000_000,
           fast: null,
           ultrafast: null,
           contextTiers: [],

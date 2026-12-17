@@ -148,4 +148,27 @@ describe("one hour cache writes", () => {
     const estimate = estimateUsageCost("claude", "lab-model", writes, 0, null, "2026-12-10", catalog, 1_000_000);
     expect(estimate.cost).toBeCloseTo(2, 9);
   });
+
+  it("uses the owner's cache write price for one hour writes", () => {
+    const writes = { uncachedInput: 0, cachedInput: 0, cacheCreation: 1_000_000, output: 0 };
+    const price = (cacheWrite: number | undefined) =>
+      estimateUsageCost(
+        "claude",
+        "claude-opus-5-5",
+        writes,
+        0,
+        null,
+        "2026-12-10",
+        sources({
+          "claude-opus-5-5": {
+            inputCostPerMillionTokens: 3,
+            outputCostPerMillionTokens: 9,
+            ...(cacheWrite === undefined ? {} : { cacheWriteCostPerMillionTokens: cacheWrite }),
+          },
+        }),
+        1_000_000,
+      ).cost;
+    expect(price(7)).toBeCloseTo(7, 9);
+    expect(price(undefined)).toBeCloseTo(6, 9);
+  });
 });
