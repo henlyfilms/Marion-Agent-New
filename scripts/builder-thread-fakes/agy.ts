@@ -16,6 +16,8 @@ if (args.includes("--help")) {
   process.exit(0);
 }
 
+process.stdin.on("end", () => process.exit(0));
+
 const MODELS = {
   availableModels: [{ modelId: "gemini-4-neon", name: "Gemini 4 Neon" }],
   currentModelId: "gemini-4-neon",
