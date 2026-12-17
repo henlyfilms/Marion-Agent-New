@@ -125,6 +125,7 @@ const sections = SERVER_SECTION_TEXT;
 const NAV_SECTIONS = SERVER_NAV_SECTIONS;
 
 const DEFAULT_SECTION: Section = "providers";
+const UNLOADED_WHEN_LEFT: ReadonlySet<Section> = new Set(["vault"]);
 
 export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const { t, errorMessage } = useText();
@@ -162,6 +163,10 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const [modalElement, setModalElement] = createSignal<HTMLElement | undefined>();
   createEffect(section, (value) => {
     setVisited((kept) => (kept.has(value) ? kept : new Set(kept).add(value)));
+  });
+  createEffect(shownSection, () => {
+    const selected = untrack(section);
+    setVisited((kept) => new Set([...kept].filter((value) => value === selected || !UNLOADED_WHEN_LEFT.has(value))));
   });
   createEffect(
     () => ({ open: props.open, value: section() }),

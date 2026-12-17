@@ -20,3 +20,6 @@
 - On an iPhone, the install sheet, toasts and the connection notice use the colours of Light, Soft and Dark. In
   landscape the app no longer adds the side safe areas two times. Closing panels finish their animation before they go.
   Only small icon buttons get the larger touch area, so text buttons no longer take taps from their neighbours.
+- Computer Use and Linux computers in Settings show their rows with a quiet "Checking" state at once. Before, the page
+  could be empty for a moment. Agents and data opens a section only when its content is ready. The Vault page closes
+  fully when you leave it, so a password that you showed does not stay loaded.
