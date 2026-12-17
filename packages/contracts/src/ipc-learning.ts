@@ -105,7 +105,7 @@ export const LEARNING_CONFLICT_KINDS = ["memory", "skill", "setting"] as const;
 export type LearningConflictKind = (typeof LEARNING_CONFLICT_KINDS)[number];
 
 export const LEARNING_CONFLICT_METHODS = ["rule", "meaning"] as const;
-export type LearningConflictMethod = (typeof LEARNING_CONFLICT_METHODS)[number];
+type LearningConflictMethod = (typeof LEARNING_CONFLICT_METHODS)[number];
 
 export interface LearningConflict {
   id: string;

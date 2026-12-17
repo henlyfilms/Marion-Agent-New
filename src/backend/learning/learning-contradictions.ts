@@ -4,8 +4,6 @@ type Claim =
   | { readonly kind: "rule"; readonly positive: boolean; readonly subject: readonly string[] }
   | { readonly kind: "value"; readonly key: readonly string[]; readonly value: readonly string[] };
 
-export type ContradictionMethod = "rule" | "meaning";
-
 export interface AgentSettingFacts {
   readonly model: string | null;
   readonly effort: string | null;

@@ -115,8 +115,8 @@ export function chatScopeFilter(scope: ChatSearchScope): ChatScopeFilter {
   };
 }
 
-export type ConflictKind = "memory" | "skill" | "setting";
-export type ConflictMethod = "rule" | "meaning";
+type ConflictKind = "memory" | "skill" | "setting";
+type ConflictMethod = "rule" | "meaning";
 
 export interface StoredConflict {
   readonly id: string;

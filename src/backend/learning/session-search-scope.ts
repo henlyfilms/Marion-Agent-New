@@ -1,13 +1,13 @@
 import { agentMemoryEnabled, agentPrivateChatEnabled, type LearningSettings } from "@marion/contracts/ipc";
 import type { ChatSearchScope } from "./learning-store";
 
-export interface ScopeAgent {
+interface ScopeAgent {
   readonly id: string;
   readonly privateChat?: boolean | undefined;
   readonly memory?: boolean | undefined;
 }
 
-export interface ScopeChannel {
+interface ScopeChannel {
   readonly id: string;
   readonly archived: boolean;
   readonly isolated?: boolean | undefined;

@@ -92,7 +92,7 @@ export interface LearningTargets {
   ): Effect.Effect<LearningEntityChange, LearningApplyFailed>;
 }
 
-export interface LearnedSkillContent {
+interface LearnedSkillContent {
   readonly revision: number;
   readonly description: string;
   readonly instructions: string;

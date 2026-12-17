@@ -88,7 +88,7 @@ export interface LearningToolHost {
   ): Effect.Effect<T[]>;
 }
 
-export interface SessionSearchSource {
+interface SessionSearchSource {
   readonly kind: "own" | "channel" | "agent";
   readonly name: string;
 }

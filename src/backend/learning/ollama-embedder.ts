@@ -82,7 +82,7 @@ function embeddingsOf(value: unknown, count: number): number[][] | null {
   return vectors;
 }
 
-export const chooseOllamaEmbeddingModel = Effect.fn("OllamaEmbedder.choose")(function* (origin: string) {
+const chooseOllamaEmbeddingModel = Effect.fn("OllamaEmbedder.choose")(function* (origin: string) {
   const listed = listedModels(
     yield* postJson(`${origin}/api/tags`, null, DISCOVERY_TIMEOUT_MS).pipe(Effect.orElseSucceed(() => null)),
   )
