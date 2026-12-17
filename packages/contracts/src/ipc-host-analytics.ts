@@ -9,6 +9,7 @@ import {
   decodeAnalyticsReport,
   parseAnalyticsRange,
 } from "./ipc-agent-analytics";
+import { decodeUsageSpend, type UsageSpend } from "./ipc-usage-spend";
 import { isDynamicRecord, isString } from "./runtime-values";
 
 export interface HostAnalyticsInput extends Omit<AgentAnalyticsInput, "agentId"> {
@@ -19,6 +20,7 @@ export interface HostAnalytics extends Omit<AgentAnalytics, "agentId"> {
   agents: AnalyticsAgent[];
   providerDaily: AnalyticsProviderDay[];
   skills?: AnalyticsSkill[] | undefined;
+  spend?: UsageSpend | undefined;
 }
 export interface AnalyticsSkill {
   skill: string;
@@ -74,6 +76,7 @@ export function decodeHostAnalytics(value: unknown): HostAnalytics {
     agents: decodeAnalyticsAgents(value.agents),
     providerDaily: decodeAnalyticsProviderDays(value.providerDaily),
     ...(value.skills === undefined ? {} : { skills: decodeAnalyticsSkills(value.skills) }),
+    ...(value.spend === undefined ? {} : { spend: decodeUsageSpend(value.spend) }),
   };
 }
 export function decodeOptionalHostAnalytics(value: unknown): HostAnalytics | null {

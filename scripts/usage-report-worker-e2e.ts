@@ -45,7 +45,9 @@ function seed(database: MarionDatabase): void {
   const db = database.connection;
   const start = Math.floor(Date.now() / DAY_MS) * DAY_MS - 20 * DAY_MS + 12_345;
   const tokens = JSON.stringify({ uncachedInput: 1200, cachedInput: 40000, cacheCreation: 300, output: 800 });
-  const record = db.prepare("INSERT INTO agent_usage_records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  const record = db.prepare(
+    `INSERT INTO agent_usage_records (agent_id, record_id, session_id, turn_id, provider, model, occurred_at, tokens_json, estimated_cost_usd, rate_basis, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
   const activity = db.prepare("INSERT INTO agent_usage_activity VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
   const skill = db.prepare("INSERT INTO agent_usage_skill_loads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   db.exec("BEGIN");
@@ -175,7 +177,9 @@ async function main(): Promise<void> {
     const now = new Date().toISOString();
     database.connection.exec("BEGIN IMMEDIATE");
     database.connection
-      .prepare("INSERT INTO agent_usage_records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .prepare(
+        `INSERT INTO agent_usage_records (agent_id, record_id, session_id, turn_id, provider, model, occurred_at, tokens_json, estimated_cost_usd, rate_basis, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
       .run(
         "agent-1",
         "r-open",
