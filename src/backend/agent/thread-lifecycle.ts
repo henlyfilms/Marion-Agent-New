@@ -300,6 +300,7 @@ export class ThreadLifecycle {
       roleOf: ({ agentId, cwd }) => this.#agentForRoleKey(agentId, cwd)?.roleMode,
       reporterUses: (provider) =>
         this.#store.list().some((agent) => agent.provider === provider && !agentEditsProjects(agent)),
+      sharedFolder: () => this.#store.sharedRoot,
     });
   }
 

@@ -31,7 +31,7 @@ class ProcessConfinementUnavailableError extends Error {
   }
 }
 
-const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
+export const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 
 export function grokHomeDirectory(env: NodeJS.ProcessEnv = process.env, home = homedir()): string {
   return env.GROK_HOME?.trim() || join(home, ".grok");
@@ -457,6 +457,9 @@ function unavailable(tool: string): string {
   return sourceText("error.agent.workspaceOnlyToolMissing", { tool });
 }
 
+const DEVICE_WRITES =
+  '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper") (regex #"^/dev/ttys[0-9]+$") (regex #"^/dev/fd/"))';
+
 function seatbeltProfile(
   writable: readonly string[],
   protectedPaths: readonly string[],
@@ -491,7 +494,7 @@ function seatbeltProfile(
           `(deny file-write-create (require-all (require-any ${locks.join(" ")}) (require-not (vnode-type DIRECTORY))))`,
         ]
       : []),
-    '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper") (regex #"^/dev/ttys[0-9]+$") (regex #"^/dev/fd/"))',
+    DEVICE_WRITES,
     ...(denied.length > 0 ? [`(deny file-write* ${denied.join(" ")})`] : []),
     ...(lockFiles.length > 0 ? [`(allow file-write* ${lockFiles.join(" ")})`] : []),
     ...(holders.length > 0 ? [`(deny file-write-unlink file-write-create ${holders.join(" ")})`] : []),
@@ -510,7 +513,7 @@ function holderFolders(root: string, folder: string): string[] {
   return holders;
 }
 
-function realPaths(path: string): string[] {
+export function realPaths(path: string): string[] {
   const absolute = resolve(path);
   return unique([absolute, resolveExisting(absolute)]);
 }
@@ -524,11 +527,11 @@ function resolveExisting(path: string): string {
   }
 }
 
-function regexText(value: string): string {
+export function regexText(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function sbplString(value: string): string {
+export function sbplString(value: string): string {
   return JSON.stringify(value);
 }
 

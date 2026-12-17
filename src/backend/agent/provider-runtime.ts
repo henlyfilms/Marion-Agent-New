@@ -28,6 +28,7 @@ import type {
 import {
   AGENT_PROVIDERS,
   accountUsageCoversModel,
+  agentEditsProjects,
   agentProviderDescriptor,
   COMPUTER_USE_MCP_SERVER_ID,
   CUSTOM_AGENT_DEFAULT_MODEL,
@@ -99,6 +100,7 @@ import {
 } from "./../provider-drivers";
 import { ProviderTempDiskSpaceError } from "../provider-temp";
 import { startProviderTerminalLogin } from "../provider-terminal-login";
+import { canSandboxReporter, type ReporterSandbox, reporterSpawnTarget } from "../reporter-sandbox";
 import { recordRestartActivity } from "../restart-activity";
 import { shortenDiagnostic } from "./../stderr-diagnostics";
 import { normalizeAccountUsage, usageWindowHasReset, usageWindowResetSince } from "./account-usage";
@@ -146,7 +148,12 @@ import {
 import { hasZeroRealtimeLimit } from "./realtime-limit";
 import { providerForAgent, providerLabel } from "./thread-items";
 import { UsageReadGate } from "./usage-read-gate";
-import { checkAgentFolders, workspaceExcludedFolders, workspaceWritableRoots } from "./workspace-sandbox";
+import {
+  checkAgentFolders,
+  codexWritableRoots,
+  existingAgentFolders,
+  workspaceExcludedFolders,
+} from "./workspace-sandbox";
 
 const logger = createMarionLogger("provider-runtime");
 const stderrLogger = createMarionLogger("provider-stderr");
@@ -278,6 +285,7 @@ export type AgentClientFactory = (
 ) => AgentClient;
 
 interface OwnProcess {
+  readonly reporter: ReporterSandbox | null;
   readonly confinement?: ProcessConfinement;
   readonly account?: StoredProviderAccount;
 }
@@ -286,6 +294,7 @@ interface ConfinedClient {
   readonly client: AgentClient;
   readonly key: string;
   readonly accountId: string | null;
+  readonly reporter: ReporterSandbox | null;
   lastUsed: number;
 }
 
@@ -2563,7 +2572,19 @@ export class ProviderRuntime implements ProviderPort {
       confined.lastUsed = Date.now();
       return confined.client;
     }
-    return this.#ownProcessFor(agent) ? null : this.clientFor(providerForAgent(agent));
+    return this.#ownProcessFor(agent) && !this.#awaitsReporterProcess(agent)
+      ? null
+      : this.clientFor(providerForAgent(agent));
+  }
+
+  #awaitsReporterProcess(agent: AgentSummary): boolean {
+    const own = this.#ownProcessFor(agent);
+    return (
+      own?.reporter != null &&
+      own.account === undefined &&
+      !this.runsOnOwnProcess(agent.id) &&
+      this.#hooks.isAgentBusy(agent.id)
+    );
   }
 
   lastCompactionMode(agent: AgentSummary): AgentClient["contextCompaction"] | undefined {
@@ -2613,7 +2634,7 @@ export class ProviderRuntime implements ProviderPort {
 
   agentClientCurrent(agent: AgentSummary): boolean {
     const current = this.#confined.get(agent.id);
-    if (!current) return true;
+    if (!current) return !this.#awaitsReporterProcess(agent);
     const own = this.#ownProcessFor(agent);
     return own !== null && current.key === this.#confinedKey(providerForAgent(agent), own);
   }
@@ -2688,17 +2709,28 @@ export class ProviderRuntime implements ProviderPort {
     const confined =
       agentWorkspaceConfined(agent) && agentProviderDescriptor(provider).workspaceEnforcement === "confined-process";
     const account = this.#providerAccounts?.account(provider, agent.providerAccountId) ?? null;
-    if (!confined && !account) return null;
+    const reporter = confined ? null : this.#reporterSandbox(agent, provider);
+    if (!confined && !account && !reporter) return null;
     return {
+      reporter,
       ...(confined
         ? {
             confinement: {
-              writableRoots: workspaceWritableRoots(agent, this.#hooks.sharedRoot()),
+              writableRoots: codexWritableRoots(agent, this.#hooks.sharedRoot()),
               excludedFolders: workspaceExcludedFolders(agent),
             },
           }
         : {}),
       ...(account ? { account } : {}),
+    };
+  }
+
+  #reporterSandbox(agent: AgentSummary, provider: AgentProvider): ReporterSandbox | null {
+    if (agentEditsProjects(agent) || !canSandboxReporter()) return null;
+    if (agentProviderDescriptor(provider).workspaceEnforcement !== "confined-process") return null;
+    return {
+      writableRoots: codexWritableRoots(agent, this.#hooks.sharedRoot()),
+      grantedFolders: existingAgentFolders(agent),
     };
   }
 
@@ -2711,6 +2743,7 @@ export class ProviderRuntime implements ProviderPort {
       own.confinement?.writableRoots ?? null,
       own.confinement?.excludedFolders ?? null,
       own.account?.id ?? null,
+      own.reporter,
     ]);
   }
 
@@ -2735,6 +2768,7 @@ export class ProviderRuntime implements ProviderPort {
     const { client } = yield* this.#authenticateClient(provider, cli, {
       startTimeoutMs: this.#longStartWaitMs(provider),
       ...(own.confinement ? { confinement: own.confinement } : {}),
+      ...(own.reporter ? { reporter: own.reporter } : {}),
       ...(accountEnvironment ? { accountEnvironment } : {}),
     }).pipe(
       Effect.mapError((failure) => {
@@ -2755,12 +2789,19 @@ export class ProviderRuntime implements ProviderPort {
         cause: new Error(sourceText("error.provider.stoppedBeforeAgentProcess", { provider: providerLabel(provider) })),
       });
     }
-    this.#confined.set(agentId, { client, key, accountId: own.account?.id ?? null, lastUsed: Date.now() });
+    this.#confined.set(agentId, {
+      client,
+      key,
+      accountId: own.account?.id ?? null,
+      reporter: own.reporter,
+      lastUsed: Date.now(),
+    });
     this.#compactionModes.set(provider, client.contextCompaction ?? "unsupported");
     logger.info("Started an agent's own provider process.", {
       provider,
       agentId,
       confined: own.confinement !== undefined,
+      reporter: own.reporter !== null,
       account: own.account !== undefined,
     });
     return client;
@@ -3247,8 +3288,10 @@ export class ProviderRuntime implements ProviderPort {
         startTimeoutMs,
         accountEnvironment,
         interruptibleStart,
+        reporter,
       }: {
         confinement?: ProcessConfinement;
+        reporter?: ReporterSandbox;
         startTimeoutMs?: number;
         accountEnvironment?: Readonly<Record<string, string>>;
         interruptibleStart?: boolean;
@@ -3271,6 +3314,7 @@ export class ProviderRuntime implements ProviderPort {
           Effect.gen({ self: this }, function* () {
             yield* providerStep(() => {
               this.#bindClient(client);
+              if (reporter) client.guardSpawn?.((target) => reporterSpawnTarget(target, reporter));
               client.start();
             });
             const startedAt = performance.now();

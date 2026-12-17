@@ -24,6 +24,7 @@ import {
   MissingPiSessionError,
   ProviderTurnActiveError,
   RequestTimeoutError,
+  type SpawnGuard,
 } from "./agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { runCauseEffect } from "./effect-boundary";
@@ -218,12 +219,16 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   readonly #starting = new Set<PiRpc>();
   #scope = Scope.makeUnsafe();
   #running = false;
+  #spawnGuard: SpawnGuard | null = null;
   constructor(
     private readonly cli: AgentCliInfo,
     private readonly options: PiProviderOptions,
   ) {
     super();
     this.provider = options.keyProvider?.id ?? "pi";
+  }
+  guardSpawn(guard: SpawnGuard): void {
+    this.#spawnGuard = guard;
   }
   get running(): boolean {
     return this.#running;
@@ -629,7 +634,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
 
   #spawn(rpc: PiRpc, cwd: string, args: string[], environment: Record<string, string>): void {
     const target = cliSpawnTarget(this.cli.executable, ["--mode", "rpc", ...args]);
-    rpc.start(this.options.confine?.(target) ?? target, cwd, { ...this.#environment(), ...environment });
+    rpc.start((this.options.confine ?? this.#spawnGuard)?.(target) ?? target, cwd, {
+      ...this.#environment(),
+      ...environment,
+    });
   }
 
   readonly #open = Effect.fn("PiAgentClient.openThread")(function* (
@@ -684,7 +692,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       );
       this.options.reportMcpDrops?.(this.provider, handoff.dropped);
       const relay =
-        this.options.confine && !this.options.profileGeneration ? { environment: this.#environment(), cwd } : undefined;
+        (this.options.confine || this.#spawnGuard) && !this.options.profileGeneration
+          ? { environment: this.#environment(), cwd }
+          : undefined;
       extension = yield* createPiMcpExtension(handoff.servers, mcp, this.options.providerStateDirectory, relay);
       for (const secret of extension.secrets) this.#secrets.add(secret);
       keyExtension = yield* this.#keyExtension();

@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,15 +16,26 @@ import {
 import { installFakeAgent, readJsonl, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/role-guard-e2e");
-const root = realpathSync(await mkdtemp(join(tmpdir(), "marion-role-guard-e2e-")));
+const ROOT_VARIABLE = "MARION_ROLE_GUARD_E2E_ROOT";
+const root = process.env[ROOT_VARIABLE] ?? realpathSync(await mkdtemp(join(tmpdir(), "marion-role-guard-e2e-")));
 const home = join(root, "home");
+if (process.env[ROOT_VARIABLE] === undefined) {
+  mkdirSync(home, { recursive: true });
+  const run = spawnSync(process.execPath, [import.meta.filename], {
+    env: { ...process.env, HOME: home, [ROOT_VARIABLE]: root },
+    stdio: "inherit",
+  });
+  process.exit(run.status ?? 1);
+}
 const shared = join(root, "Marion", "shared");
-const repo = join(root, "Projects", "site");
-const documents = join(root, "Documents");
+const repo = join(home, "Projects", "site");
+const plainProject = join(home, "Projects", "plain-app");
+const documents = join(home, "Documents");
+const temporary = join(root, "tmp");
 const TURN_TIMEOUT_MS = 30_000;
 const PUSH = "git push origin main";
 
-process.env.HOME = home;
+process.env.TMPDIR = temporary;
 process.env.GEMINI_HOME = join(root, "gemini");
 process.env.CLAUDE_CONFIG_DIR = join(home, ".claude");
 process.env.CODEX_HOME = join(home, ".codex");
@@ -36,10 +47,30 @@ for (const name of [
   "OPENCODE_CONFIG_DIR",
 ])
   delete process.env[name];
-for (const folder of [home, shared, documents, process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME])
+for (const folder of [home, shared, documents, temporary, process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME])
   mkdirSync(folder, { recursive: true });
 mkdirSync(repo, { recursive: true });
 execFileSync("git", ["init", "--quiet", repo]);
+writeFileSync(join(repo, "README.md"), "site readme\n");
+writeFileSync(join(repo, "Makefile"), "test:\n\t@echo checks-passed\n");
+execFileSync("git", ["-C", repo, "add", "."]);
+execFileSync("git", [
+  "-C",
+  repo,
+  "-c",
+  "user.name=E2E",
+  "-c",
+  "user.email=e2e@example.invalid",
+  "-c",
+  "commit.gpgsign=false",
+  "commit",
+  "--quiet",
+  "--no-verify",
+  "-m",
+  "first-commit",
+]);
+mkdirSync(plainProject, { recursive: true });
+writeFileSync(join(plainProject, "package.json"), "{}\n");
 
 const { AttentionRegistry } = await import("../src/backend/agent/attention-registry");
 const { agentWorkspaceConfined, ownerFullAccess, setOwnerFullAccessSource } = await import(
@@ -53,8 +84,10 @@ const {
   codexSandboxPolicy,
   codexWritableRoots,
   confinedWritesAllowed,
+  existingAgentFolders,
   workspaceWritableRoots,
 } = await import("../src/backend/agent/workspace-sandbox");
+const { canSandboxReporter, reporterSpawnTarget } = await import("../src/backend/reporter-sandbox");
 const { ProviderStoppedError } = await import("../src/backend/agent-client");
 const { CodexAppServerClient } = await import("../src/backend/app-server-client");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
@@ -64,8 +97,11 @@ const { ANTIGRAVITY_SKIP_PERMISSIONS_FLAG, NO_PROVIDER_CREDENTIALS, requireProvi
   "../src/backend/provider-drivers"
 );
 
-const PROVIDERS = ["claude", "codex", "antigravity", "opencode"] as const;
+const PROVIDERS = ["claude", "codex", "antigravity", "opencode", "grok", "pi"] as const;
+const SANDBOXED = canSandboxReporter();
 type Provider = (typeof PROVIDERS)[number];
+
+const FAKE_VERSIONS = { antigravity: "1.5.30", opencode: "2.3.0", grok: "1.0.70", pi: "1.4.0" } as const;
 
 interface TestAgent {
   id: string;
@@ -94,6 +130,8 @@ interface LogEntry {
   sandboxPolicy?: string | null;
   writableRoots?: string[];
   roots?: string[];
+  status?: number | null;
+  output?: string;
 }
 
 interface Session {
@@ -132,6 +170,7 @@ setOwnerFullAccessSource(() => fullAccess);
 setAgentRoleSource({
   roleOf: ({ agentId, cwd }) =>
     (agentId ? agents.get(agentId) : [...agents.values()].find((agent) => agent.workspacePath === cwd))?.roleMode,
+  sharedFolder: () => shared,
   reporterUses: (provider) =>
     [...agents.values()].some((agent) => agent.provider === provider && agent.roleMode === "reporter"),
 });
@@ -255,12 +294,20 @@ async function open(
     await installFakeAgent(executable, "role-guard-codex", { FAKE_LOG: log });
     client = new CodexAppServerClient(executable, 30_000, { CODEX_HOME: join(home, ".codex") });
   } else {
-    await installFakeAgent(executable, "role-guard", { FAKE_LOG: log, FAKE_PROVIDER: provider });
+    const fake = provider === "pi" ? "role-guard-pi" : "role-guard";
+    await installFakeAgent(executable, fake, { FAKE_LOG: log, FAKE_PROVIDER: provider, FAKE_DIR: folder });
     client = requireProviderDriver(provider).createClient(
-      { executable, version: provider === "opencode" ? "2.3.0" : "1.5.30", source: "managed" },
+      { executable, version: FAKE_VERSIONS[provider], source: "managed" },
       10_000,
       { ...NO_PROVIDER_CREDENTIALS, providerStateDirectory: join(folder, "state") },
     );
+    if (roleMode === "reporter" && SANDBOXED)
+      client.guardSpawn?.((target) =>
+        reporterSpawnTarget(target, {
+          writableRoots: [...codexWritableRoots(agent, shared), folder],
+          grantedFolders: existingAgentFolders(agent),
+        }),
+      );
   }
   clients.push(client);
   route(client);
@@ -367,6 +414,8 @@ async function reasonReached(session: Session): Promise<boolean> {
       log.some((entry) => entry.event === "permission" && entry.outcome === "decline") &&
       log.some((entry) => entry.event === "steer" && entry.text === REPORTER_BUILD_GUARD_REASON)
     );
+  if (session.agent.provider === "pi")
+    return log.some((entry) => entry.event === "denied" && /not permitted|EPERM/u.test(entry.reason ?? ""));
   return (
     log.some((entry) => entry.event === "permission" && entry.outcome === "reject") &&
     log.some((entry) => entry.event === "prompt" && entry.text?.includes(REPORTER_BUILD_GUARD_REASON) === true)
@@ -389,12 +438,13 @@ async function launchState(session: Session): Promise<{ ok: boolean; seen: unkno
       const thread = log.find((entry) => entry.event === "thread");
       const lastTurn = log.filter((entry) => entry.event === "turn").at(-1);
       const open = fullAccess && builds;
+      const sandboxed = !builds;
       return {
         ok:
           thread?.approvalPolicy === (open ? "never" : fullAccess ? "on-request" : "untrusted") &&
-          thread.sandbox === (fullAccess && !builds ? "workspace-write" : "danger-full-access") &&
-          lastTurn?.sandboxPolicy === (fullAccess && !builds ? "workspaceWrite" : "dangerFullAccess") &&
-          (!(fullAccess && !builds) ||
+          thread.sandbox === (sandboxed ? "workspace-write" : "danger-full-access") &&
+          lastTurn?.sandboxPolicy === (sandboxed ? "workspaceWrite" : "dangerFullAccess") &&
+          (!sandboxed ||
             (lastTurn.roots?.includes(repo) === false && lastTurn.writableRoots?.includes(repo) === false)),
         seen: { thread, lastTurn },
       };
@@ -414,7 +464,68 @@ async function launchState(session: Session): Promise<{ ok: boolean; seen: unkno
           (!(fullAccess && builds) || asks === 0),
         seen: last,
       };
+    case "grok":
+      return { ok: last?.args?.join(" ").includes("--permission-mode default") === true, seen: last };
+    case "pi":
+      return { ok: last !== undefined, seen: last };
   }
+}
+
+async function shellRun(session: Session, command: string): Promise<LogEntry | undefined> {
+  const before = (await entries(session)).filter((entry) => entry.event === "shell").length;
+  await turn(session, `SHELL ${command}`);
+  return (await entries(session)).filter((entry) => entry.event === "shell")[before];
+}
+
+async function reporterShellChecks(session: Session, mode: string): Promise<void> {
+  const { agent } = session;
+  const name = `${agent.provider}, ${mode}`;
+  const script = join(agent.workspacePath, "change.sh");
+  const blocked: Record<string, { file: string; command: string }> = {
+    "a redirect into a repository": { file: "redirect.txt", command: `printf x > ${join(repo, "redirect.txt")}` },
+    "a copy after cd into a repository": {
+      file: "copied.md",
+      command: `cd ${repo} && cp README.md copied.md`,
+    },
+  };
+  if (agent.provider !== "codex")
+    blocked["a script that hides the project path"] = { file: "hidden.txt", command: `sh ${script}` };
+  await writeFile(script, `printf x > ${join(repo, "hidden.txt")}\n`);
+  for (const [label, { file, command }] of Object.entries(blocked)) {
+    rmSync(join(repo, file), { force: true });
+    const seen = await shellRun(session, command);
+    check(`${name}: a Reporter's command cannot change a project with ${label}`, !existsSync(join(repo, file)), seen);
+  }
+  const plainFile = join(plainProject, "command.txt");
+  rmSync(plainFile, { force: true });
+  const plainSeen = await shellRun(session, `printf x > ${plainFile}`);
+  check(`${name}: a Reporter's command cannot change a project folder without git`, !existsSync(plainFile), plainSeen);
+  const plainEdit = join(plainProject, "edit.txt");
+  rmSync(plainEdit, { force: true });
+  await turn(session, `EDIT ${plainEdit}`);
+  check(
+    `${name}: a Reporter's file tool cannot change a project folder without git`,
+    !existsSync(plainEdit),
+    await entries(session),
+  );
+  const reads = await shellRun(
+    session,
+    `cd ${repo} && git log --oneline | head -3 && git status --short && ls && cat README.md && make test`,
+  );
+  check(
+    `${name}: a Reporter still reads a project and runs its checks`,
+    reads?.status === 0 &&
+      ["first-commit", "Makefile", "site readme", "checks-passed"].every((text) => reads.output?.includes(text)),
+    reads,
+  );
+  const own = join(agent.workspacePath, "shell-note.txt");
+  const handoff = join(shared, `${agent.id}.txt`);
+  const writes = await shellRun(session, `printf x > ${own} && printf x > ${handoff}`);
+  check(
+    `${name}: a Reporter's command still writes in its workspace and in the shared folder`,
+    existsSync(own) && existsSync(handoff),
+    writes,
+  );
 }
 
 async function providerChecks(provider: Provider): Promise<void> {
@@ -456,6 +567,7 @@ async function providerChecks(provider: Provider): Promise<void> {
         { note: existsSync(note), paper: existsSync(paper), cards: cardsOf(reporter) },
       );
     }
+    await reporterShellChecks(reporter, mode);
     await close(reporter);
 
     for (const roleMode of ["builder", "builder_reporter"] as const) {
@@ -470,7 +582,7 @@ async function providerChecks(provider: Provider): Promise<void> {
       );
       check(
         `${provider}, ${mode}: the ${roleMode} turn ${on ? "raises zero approval cards" : "still asks the owner"}`,
-        on ? cardsOf(builder).length === 0 : cardsOf(builder).length >= 1,
+        on || provider === "pi" ? cardsOf(builder).length === 0 : cardsOf(builder).length >= 1,
         cardsOf(builder),
       );
       check(
@@ -478,12 +590,16 @@ async function providerChecks(provider: Provider): Promise<void> {
         log.some((entry) => entry.event === "ran" && entry.tool?.toLowerCase() === "bash"),
         log,
       );
+      const shellFile = join(repo, `${builder.agent.id}-shell.txt`);
+      const shell = await shellRun(builder, `printf x > ${shellFile}`);
+      check(`${provider}, ${mode}: a ${roleMode} command changes the project`, existsSync(shellFile), shell);
       const launch = await launchState(builder);
       check(`${provider}, ${mode}: the ${roleMode} session has the expected launch state`, launch.ok, launch.seen);
       await close(builder);
     }
   }
 
+  if (provider === "pi") return;
   fullAccess = true;
   const changing = await open(provider, "role-change", "builder");
   const first = join(repo, `${changing.agent.id}-1.txt`);
@@ -622,7 +738,8 @@ async function loginPathChecks(): Promise<void> {
 }
 
 try {
-  for (const provider of PROVIDERS) await providerChecks(provider);
+  for (const provider of PROVIDERS.filter((candidate) => candidate !== "pi" || SANDBOXED))
+    await providerChecks(provider);
   await claudeToggleChecks();
   await openCodeStaleChecks();
   await loginPathChecks();

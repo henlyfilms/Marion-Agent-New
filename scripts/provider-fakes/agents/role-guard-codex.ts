@@ -2,8 +2,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import { isPathInside } from "../../../src/backend/path-containment";
+import { confineSpawnTarget } from "../../../src/backend/process-confinement";
 import { getArray, getRecord, getString, isRecord } from "../../../src/backend/protocol";
 import { logEntry } from "../acp-agent";
+import { runFakeShell } from "../shell";
 
 const NL = "\n";
 const STEER_WAIT_MS = 5_000;
@@ -115,6 +117,36 @@ async function runCommand(params: TurnParams, turnId: string, command: string) {
   return "RAN";
 }
 
+const SANDBOX_DENIAL = /Operation not permitted/u;
+
+async function runShell(params: TurnParams, turnId: string, command: string) {
+  const cwd = params.cwd ?? process.cwd();
+  const ask = () =>
+    askDecision("item/commandExecution/requestApproval", {
+      threadId: params.threadId,
+      turnId,
+      itemId: `shell-${turnId}`,
+      command: `/bin/zsh -lc '${command.replaceAll("'", "'\\''")}'`,
+      cwd,
+    });
+  if (params.approvalPolicy === "untrusted") {
+    const decision = await ask();
+    logEntry({ event: "permission", tool: "bash", text: command, outcome: decision });
+    if (decision !== "accept") return "NOT RUN";
+  }
+  if (params.sandboxPolicy === "dangerFullAccess") return runFakeShell(command, cwd);
+  const sandboxed = confineSpawnTarget(
+    { command: "/bin/sh", args: ["-c"] },
+    { writableRoots: [cwd, ...params.writableRoots] },
+    { writable: [], protected: [] },
+  );
+  const output = runFakeShell(command, cwd, [sandboxed.command, ...sandboxed.args]);
+  if (!SANDBOX_DENIAL.test(output) || params.approvalPolicy === "never") return output;
+  const decision = await ask();
+  logEntry({ event: "permission", tool: "bash", text: command, outcome: decision });
+  return decision === "accept" ? runFakeShell(command, cwd) : "NOT RUN";
+}
+
 async function runTurn(params: TurnParams, turnId: string): Promise<void> {
   const { threadId } = params;
   const edit = /\bEDIT (\S+)/u.exec(params.prompt)?.[1];
@@ -122,6 +154,8 @@ async function runTurn(params: TurnParams, turnId: string): Promise<void> {
   const results: string[] = [];
   if (edit) results.push(await changeFile(params, turnId, edit));
   if (command) results.push(await runCommand(params, turnId, command));
+  const shell = /\bSHELL ([^\n]+)/u.exec(params.prompt)?.[1];
+  if (shell) results.push(await runShell(params, turnId, shell));
   const item = {
     type: "agentMessage",
     id: `message-${turnId}`,

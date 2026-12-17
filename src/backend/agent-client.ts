@@ -8,6 +8,7 @@ import { sourceText } from "@marion/i18n/source";
 import type { Effect } from "effect";
 import type { McpToolArguments } from "./mcp-probe";
 import type { RelayedMcpToolOutcome } from "./mcp-stdio-relay";
+import type { SpawnTarget } from "./process-confinement";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder, RpcError } from "./protocol";
 import type { ProviderClientOperationError } from "./provider-client-effects";
 import type { ReadProviderHistory } from "./provider-history";
@@ -27,6 +28,8 @@ export interface DiagnosticOrigin {
   readonly duringStop: boolean;
   readonly stderr?: boolean;
 }
+
+export type SpawnGuard = (target: SpawnTarget) => SpawnTarget;
 
 export interface AgentClient {
   readonly provider: AgentProvider;
@@ -51,6 +54,7 @@ export interface AgentClient {
   readonly runsBackgroundWork?: () => boolean;
   runsTurn?(externalThreadId: string, turnId: string): boolean;
   readonly replaceForNextTurn?: (threadIds: readonly string[]) => Effect.Effect<boolean>;
+  guardSpawn?(guard: SpawnGuard): void;
   start(): void;
   stop(): Effect.Effect<void, ProviderClientOperationError>;
   markTurnsStoppedForShutdown?(): void;
