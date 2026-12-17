@@ -30,9 +30,9 @@ import { SettingsUpdatesTab } from "@marion/ui/features/settings/SettingsUpdates
 import { createSettingsProfileStore } from "@marion/ui/features/settings/stores/profile-store";
 import { createSettingsUpdatesStore } from "@marion/ui/features/settings/stores/updates-store";
 import { createSidebarSelectionGlide } from "@marion/ui/features/sidebar/sidebar-selection-glide";
-import { createEffect, createSignal, Show, untrack } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { useI18n } from "../../i18n-context";
-import { swapView } from "../../view-swap";
 import { ComputerUseSetup } from "../computer-use/ComputerUseSetup";
 import type { CodexLiveAccess } from "../speech/codex-live-access";
 import type { LiveVoiceAccountChoice } from "./LiveVoiceAccountRow";
@@ -52,6 +52,7 @@ import { SettingsNotificationsTab } from "./SettingsNotificationsTab";
 import { SettingsPhoneTab } from "./SettingsPhoneTab";
 import { SettingsTeamTab } from "./SettingsTeamTab";
 import { SettingsVoiceTab } from "./SettingsVoiceTab";
+import { revealPanelWhenReady, SettingsTabActiveContext } from "./settings-tab-activity";
 import { dynamicIslandSettingsShown, navItem, navItems, type SettingsTab, settingsTabShown } from "./settings-tabs";
 import { createSettingsVoiceStore } from "./settings-voice-store";
 
@@ -94,10 +95,22 @@ export interface SettingsModalProps {
 
 export function SettingsModal(props: SettingsModalProps) {
   const i18n = useI18n();
-  const [activeTab, setActiveTab] = createSignal<SettingsTab>(untrack(() => props.initialTab) ?? "general");
-  let navElement: HTMLElement | undefined;
-  createSidebarSelectionGlide(() => navElement, activeTab, { activeSelector: '[aria-current="page"]' });
-  let modalElement: HTMLElement | undefined;
+  const firstTab = untrack(() => props.initialTab) ?? "general";
+  const [activeTab, setActiveTab] = createSignal<SettingsTab>(firstTab);
+  const [shownTab, setShownTab] = createSignal<SettingsTab>(firstTab);
+  const [visited, setVisited] = createSignal<ReadonlySet<SettingsTab>>(new Set([firstTab]));
+  const [navElement, setNavElement] = createSignal<HTMLElement | undefined>();
+  const [modalElement, setModalElement] = createSignal<HTMLElement | undefined>();
+  const menuMount = () => {
+    const element = modalElement();
+    return element?.closest<HTMLElement>("[data-settings-menu-layer]") ?? element;
+  };
+  createSidebarSelectionGlide(navElement, activeTab, {
+    activeSelector: "[data-selected]",
+    rowOf: (container, key) =>
+      container.querySelector<HTMLElement>(`.settings-modal-nav-item[data-key="${CSS.escape(key)}"]`),
+    handoff: "instant",
+  });
   const profile = createSettingsProfileStore(props);
   const profileActivity = createProfileActivityStore(
     () => props.open && activeTab() === "profile",
@@ -109,26 +122,57 @@ export function SettingsModal(props: SettingsModalProps) {
     visible: () => props.open && activeTab() === "notifications",
     servers: () => props.servers ?? [],
   });
-  const dynamicIslandShown = () => dynamicIslandSettingsShown(props.appInfo?.platform, props.chatWindow === true);
+  const platform = createMemo(() => props.appInfo?.platform);
+  const chatWindow = createMemo(() => props.chatWindow === true);
+  const agentDockAvailable = createMemo(() => props.agentDock !== undefined);
+  const dynamicIslandShown = createMemo(() => dynamicIslandSettingsShown(platform(), chatWindow()));
+  const agentDockShown = createMemo(
+    () => settingsTabShown("agent-dock", { platform: platform(), chatWindow: chatWindow() }) && agentDockAvailable(),
+  );
+  const visibleNavItems = createMemo(() =>
+    navItems.filter(
+      (item) =>
+        settingsTabShown(item.value, { platform: platform(), chatWindow: chatWindow() }) &&
+        (item.value !== "agent-dock" || agentDockAvailable()),
+    ),
+  );
+
+  function selectTab(tab: SettingsTab): void {
+    if (tab === activeTab()) return;
+    setActiveTab(tab);
+    setVisited((kept) => (kept.has(tab) ? kept : new Set(kept).add(tab)));
+  }
+
   createEffect(
     () => (props.open ? props.openTab : undefined),
     (tab) => {
-      if (!tab) return;
-      setActiveTab(tab);
+      if (tab) selectTab(tab);
     },
   );
-  const agentDockShown = () =>
-    settingsTabShown("agent-dock", { platform: props.appInfo?.platform, chatWindow: props.chatWindow === true }) &&
-    props.agentDock !== undefined;
-  const visibleNavItems = () =>
-    navItems.filter(
-      (item) =>
-        settingsTabShown(item.value, { platform: props.appInfo?.platform, chatWindow: props.chatWindow === true }) &&
-        (item.value !== "agent-dock" || props.agentDock !== undefined),
-    );
 
-  const title = () => i18n.t(navItem(activeTab()).titleKey);
-  const description = () => i18n.t(navItem(activeTab()).descriptionKey);
+  createEffect(
+    () => ({ open: props.open, tab: activeTab() }),
+    ({ open, tab }) => {
+      if (open) return;
+      setVisited(new Set([tab]));
+      setShownTab(tab);
+    },
+  );
+
+  createEffect(
+    () => ({ tab: activeTab(), shown: shownTab(), root: modalElement() }),
+    ({ tab, shown, root }) => {
+      if (tab === shown) return;
+      if (!root) {
+        setShownTab(tab);
+        return;
+      }
+      return revealPanelWhenReady(root, `.settings-modal-tab-panel[data-tab="${tab}"]`, () => setShownTab(tab));
+    },
+  );
+
+  const title = () => i18n.t(navItem(shownTab()).titleKey);
+  const description = () => i18n.t(navItem(shownTab()).descriptionKey);
 
   const tabsProps = {
     get value() {
@@ -155,12 +199,28 @@ export function SettingsModal(props: SettingsModalProps) {
         value === "profile" ||
         value === "updates"
       ) {
-        swapView(() => setActiveTab(value), modalElement);
+        selectTab(value);
       }
     },
     orientation: "vertical" as const,
-    activationMode: "automatic" as const,
+    activationMode: "manual" as const,
   };
+
+  function Panel(panelProps: { value: SettingsTab; class?: string; children: JSX.Element }): JSX.Element {
+    return (
+      <Tabs.Content
+        value={panelProps.value}
+        forceMount={visited().has(panelProps.value)}
+        class={["settings-modal-tab-panel", panelProps.class]}
+        data-tab={panelProps.value}
+        data-shown={shownTab() === panelProps.value ? "" : undefined}
+      >
+        <SettingsTabActiveContext value={() => activeTab() === panelProps.value}>
+          {panelProps.children}
+        </SettingsTabActiveContext>
+      </Tabs.Content>
+    );
+  }
 
   const preferencesLoadError = () => (
     <Show when={props.preferencesLoadFailed}>
@@ -200,34 +260,31 @@ export function SettingsModal(props: SettingsModalProps) {
         open={props.open}
         title={title()}
         description={description()}
-        contentKey={activeTab()}
+        contentKey={shownTab()}
         restoreFocusTarget={props.restoreFocusTarget}
-        onContentElement={(element) => (modalElement = element)}
+        onContentElement={setModalElement}
         sidebar={
-          <Tabs.List
-            ref={(element: HTMLElement) => {
-              navElement = element;
-            }}
-            class="settings-modal-nav"
-            aria-label={i18n.t("settings.sections.label")}
-          >
-            {visibleNavItems().map((item, index, items) => {
-              const NavIcon = item.icon;
-              const group = item.group !== items[index - 1]?.group ? item.group : undefined;
-              return (
-                <>
-                  {group ? <SettingsNavGroupLabel label={i18n.t(group)} /> : null}
-                  <Tabs.Trigger
-                    class="settings-modal-nav-item"
-                    value={item.value}
-                    aria-current={activeTab() === item.value ? "page" : undefined}
-                  >
-                    <NavIcon aria-hidden="true" />
-                    <span>{i18n.t(item.titleKey)}</span>
-                  </Tabs.Trigger>
-                </>
-              );
-            })}
+          <Tabs.List ref={setNavElement} class="settings-modal-nav" aria-label={i18n.t("settings.sections.label")}>
+            <For each={visibleNavItems()}>
+              {(item, index) => {
+                const NavIcon = item.icon;
+                return (
+                  <>
+                    <Show when={item.group !== visibleNavItems()[index() - 1]?.group && item.group}>
+                      {(group) => <SettingsNavGroupLabel label={i18n.t(group())} />}
+                    </Show>
+                    <Tabs.Trigger
+                      class="settings-modal-nav-item"
+                      value={item.value}
+                      aria-current={activeTab() === item.value ? "page" : undefined}
+                    >
+                      <NavIcon aria-hidden="true" />
+                      <span>{i18n.t(item.titleKey)}</span>
+                    </Tabs.Trigger>
+                  </>
+                );
+              }}
+            </For>
             <Show when={props.onOpenAgentsAndData}>
               {(open) => (
                 <Button
@@ -247,7 +304,7 @@ export function SettingsModal(props: SettingsModalProps) {
           </Tabs.List>
         }
       >
-        <Tabs.Content value="general" class="settings-modal-tab-panel" data-tab="general">
+        <Panel value="general">
           {preferencesLoadError()}
           <SettingsGeneralTab
             part="general"
@@ -256,13 +313,13 @@ export function SettingsModal(props: SettingsModalProps) {
             platform={props.appInfo?.platform}
             onUpdateSetting={updateSetting}
             onUpdateSettings={updateSettings}
-            selectMount={modalElement}
+            selectMount={menuMount()}
             chatColor={props.account.chatColor ?? null}
             onSetChatColor={props.onSetChatColor}
           />
-        </Tabs.Content>
+        </Panel>
 
-        <Tabs.Content value="appearance" class="settings-modal-tab-panel" data-tab="appearance">
+        <Panel value="appearance">
           {preferencesLoadError()}
           <SettingsGeneralTab
             part="appearance"
@@ -271,13 +328,13 @@ export function SettingsModal(props: SettingsModalProps) {
             platform={props.appInfo?.platform}
             onUpdateSetting={updateSetting}
             onUpdateSettings={updateSettings}
-            selectMount={modalElement}
+            selectMount={menuMount()}
             chatColor={props.account.chatColor ?? null}
             onSetChatColor={props.onSetChatColor}
           />
-        </Tabs.Content>
+        </Panel>
 
-        <Tabs.Content value="app-behavior" class="settings-modal-tab-panel" data-tab="app-behavior">
+        <Panel value="app-behavior">
           {preferencesLoadError()}
           <SettingsGeneralTab
             part="app-behavior"
@@ -286,13 +343,13 @@ export function SettingsModal(props: SettingsModalProps) {
             platform={props.appInfo?.platform}
             onUpdateSetting={updateSetting}
             onUpdateSettings={updateSettings}
-            selectMount={modalElement}
+            selectMount={menuMount()}
             chatColor={props.account.chatColor ?? null}
             onSetChatColor={props.onSetChatColor}
           />
-        </Tabs.Content>
+        </Panel>
 
-        <Tabs.Content value="notifications" class="settings-modal-tab-panel" data-tab="notifications">
+        <Panel value="notifications">
           {preferencesLoadError()}
           <SettingsNotificationsTab
             value={props.value}
@@ -309,43 +366,43 @@ export function SettingsModal(props: SettingsModalProps) {
               props.onSetServerNotificationLevel?.(serverId, level) ?? Promise.resolve()
             }
             focusRequest={props.notificationFocusRequest}
-            menuMount={modalElement}
+            menuMount={menuMount()}
           />
-        </Tabs.Content>
+        </Panel>
 
-        <Tabs.Content value="voice" class="settings-modal-tab-panel" data-tab="voice">
+        <Panel value="voice">
           <SettingsVoiceTab
             store={voice}
-            selectMount={modalElement}
+            selectMount={menuMount()}
             codexLiveAccess={props.codexLiveAccess}
             onConnectCodex={props.onConnectCodex}
             liveVoiceAccount={props.liveVoiceAccount}
             platform={props.appInfo?.platform}
           />
-        </Tabs.Content>
+        </Panel>
 
-        <Tabs.Content value="models" class="settings-modal-tab-panel" data-tab="models">
-          <SettingsModelsTab selectMount={modalElement} />
-        </Tabs.Content>
+        <Panel value="models">
+          <SettingsModelsTab selectMount={menuMount()} />
+        </Panel>
 
-        <Tabs.Content value="connections" class="settings-modal-tab-panel" data-tab="connections">
+        <Panel value="connections">
           <SettingsConnectionsTab />
-        </Tabs.Content>
+        </Panel>
 
-        <Tabs.Content value="phone" class="settings-modal-tab-panel" data-tab="phone">
+        <Panel value="phone">
           <SettingsPhoneTab />
-        </Tabs.Content>
+        </Panel>
 
-        <Tabs.Content value="team" class="settings-modal-tab-panel" data-tab="team">
+        <Panel value="team">
           <SettingsTeamTab />
-        </Tabs.Content>
+        </Panel>
 
-        <Tabs.Content value="keyboard" class="settings-modal-tab-panel" data-tab="keyboard">
+        <Panel value="keyboard">
           <SettingsKeyboardTab />
-        </Tabs.Content>
+        </Panel>
 
         <Show when={dynamicIslandShown()}>
-          <Tabs.Content value="dynamic-island" class="settings-modal-tab-panel" data-tab="dynamic-island">
+          <Panel value="dynamic-island">
             {preferencesLoadError()}
             <SettingsDynamicIslandTab
               value={props.value}
@@ -356,47 +413,47 @@ export function SettingsModal(props: SettingsModalProps) {
               onUpdateSetting={updateSetting}
               onUpdateSettings={updateSettings}
             />
-          </Tabs.Content>
+          </Panel>
         </Show>
 
         <Show when={agentDockShown() && props.agentDock}>
           {(model) => (
-            <Tabs.Content value="agent-dock" class="settings-modal-tab-panel" data-tab="agent-dock">
-              <SettingsAgentDockTab model={model()} selectMount={modalElement} />
-            </Tabs.Content>
+            <Panel value="agent-dock">
+              <SettingsAgentDockTab model={model()} selectMount={menuMount()} />
+            </Panel>
           )}
         </Show>
 
-        <Tabs.Content value="computer-use" class="settings-modal-tab-panel" data-tab="computer-use">
-          <ComputerUseSetup variant="settings" />
-        </Tabs.Content>
+        <Panel value="computer-use">
+          <ComputerUseSetup variant="settings" active={activeTab() === "computer-use"} />
+        </Panel>
 
-        <Tabs.Content value="linux-computer" class="settings-modal-tab-panel" data-tab="linux-computer">
+        <Panel value="linux-computer">
           <SettingsLinuxComputerTab />
-        </Tabs.Content>
+        </Panel>
 
-        <Tabs.Content value="learning" class="settings-modal-tab-panel" data-tab="learning">
+        <Panel value="learning">
           <SettingsLearningTab />
-        </Tabs.Content>
+        </Panel>
 
-        <Tabs.Content value="import" class="settings-modal-tab-panel" data-tab="import">
+        <Panel value="import">
           <SettingsImportTab />
-        </Tabs.Content>
+        </Panel>
 
-        <Tabs.Content value="profile" class="settings-modal-tab-panel profile-panel" data-tab="profile">
+        <Panel value="profile" class="profile-panel">
           <SettingsProfileTab store={profile} account={props.account} activity={profileActivity} />
-        </Tabs.Content>
+        </Panel>
 
-        <Tabs.Content value="updates" class="settings-modal-tab-panel" data-tab="updates">
+        <Panel value="updates">
           {preferencesLoadError()}
           <SettingsUpdatesTab
             store={updates}
             onOpenWhatsNew={props.onOpenWhatsNew}
             value={props.value}
             onUpdateSetting={updateSetting}
-            selectMount={modalElement}
+            selectMount={menuMount()}
           />
-        </Tabs.Content>
+        </Panel>
       </SettingsDialogShell>
     </Tabs.Root>
   );
