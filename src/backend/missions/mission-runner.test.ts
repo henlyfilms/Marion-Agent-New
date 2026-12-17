@@ -398,11 +398,19 @@ it("blocks with the provider's message when a lasting failure comes back", async
   expect(only(runner).blockedReason).toContain("401 Unauthorized");
 });
 
-it("pauses and never retries when the owner stops a turn", async () => {
+it("pauses and never retries when the owner stops a turn, also when the app restarts before the turn ends", async () => {
   const host = sendingHost();
-  const runner = host.newRunner();
+  let runner = host.newRunner();
   await startMission(runner);
-  await endTurn(host, runner, { status: "interrupted", stoppedByOwner: true });
+  const [deliveryId, delivery] = [...host.delivered][0] ?? [];
+  if (!deliveryId || !delivery?.currentTurnId) throw new Error("No mission turn runs.");
+  expect(runner.retriesTurn(deliveryId)).toBe(true);
+  await Effect.runPromise(runner.noteOwnerStop(AGENT_ID, delivery.currentTurnId));
+  runner.dispose();
+  runner = host.newRunner();
+  runner.initialize();
+  expect(runner.retriesTurn(deliveryId)).toBe(false);
+  await endTurn(host, runner, { status: "interrupted" });
   expect(only(runner)).toMatchObject({ state: "paused", nextTurnAt: null });
   expect(host.waits()).toEqual([]);
   host.advance(HOUR);

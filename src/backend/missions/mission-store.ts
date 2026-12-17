@@ -36,6 +36,7 @@ export interface MissionRuntime {
   failedReports: number;
   turnQueuedAt: string | null;
   withdrawnDeliveryId: string | null;
+  stoppedDeliveryId: string | null;
   messages: MissionMessageRecord[];
 }
 
@@ -62,6 +63,7 @@ export function emptyMissionRuntime(): MissionRuntime {
     failedReports: 0,
     turnQueuedAt: null,
     withdrawnDeliveryId: null,
+    stoppedDeliveryId: null,
     messages: [],
   };
 }
@@ -94,6 +96,7 @@ function decodeRuntime(value: unknown): MissionRuntime {
     failedReports: count(value.failedReports),
     turnQueuedAt: nullableString(value.turnQueuedAt),
     withdrawnDeliveryId: nullableString(value.withdrawnDeliveryId),
+    stoppedDeliveryId: nullableString(value.stoppedDeliveryId),
     messages: Array.isArray(value.messages) ? value.messages.filter(isMissionMessageRecord).slice(-TURN_ID_LIMIT) : [],
   };
 }

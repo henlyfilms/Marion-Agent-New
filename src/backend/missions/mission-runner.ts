@@ -59,7 +59,6 @@ export interface MissionDeliveryState {
   turnIds: readonly string[];
   currentTurnId: string | null;
   error?: string | null;
-  stoppedByOwner?: boolean;
 }
 
 export interface MissionRunnerHooks {
@@ -191,10 +190,27 @@ export class MissionRunner {
         ({ mission, runtime }) =>
           mission.state === "running" &&
           runtime.deliveryId === deliveryId &&
+          runtime.stoppedDeliveryId !== deliveryId &&
           runtime.turnKind !== null &&
           runtime.turnKind !== "report" &&
           !missionTimeUsed(mission, now),
       );
+  }
+
+  noteOwnerStop(agentId: string, turnId: string): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const stored = this.#store.list(agentId).find(({ mission, runtime }) => {
+        if (!ACTIVE_STATES.has(mission.state) || runtime.deliveryId === null) return false;
+        return withDeliveryTurns([], this.#hooks.delivery(runtime.deliveryId)).includes(turnId);
+      });
+      if (!stored) return Effect.void;
+      const { deliveryId } = stored.runtime;
+      return this.#save({ ...stored, runtime: { ...stored.runtime, stoppedDeliveryId: deliveryId } }).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => this.#hooks.emitError("mission_save_failed", failure.cause, stored.mission.agentId)),
+        ),
+      );
+    });
   }
 
   initialize(): void {
@@ -556,7 +572,9 @@ export class MissionRunner {
     const withdrawn =
       delivery?.status === "cancelled" && stored.runtime.withdrawnDeliveryId === stored.runtime.deliveryId;
     const lateReport = stored.runtime.turnKind === "report" && stored.mission.ending === "out-of-time";
-    const stopped = (delivery?.status === "cancelled" && !withdrawn) || (failed && delivery?.stoppedByOwner === true);
+    const stopped =
+      (delivery?.status === "cancelled" && !withdrawn) ||
+      (failed && stored.runtime.stoppedDeliveryId === stored.runtime.deliveryId);
     if (stopped && !lateReport) {
       const paused: StoredMission = {
         mission: {
@@ -828,6 +846,7 @@ export class MissionRunner {
         retryKind: null,
         turnQueuedAt: this.#nowIso(),
         withdrawnDeliveryId: null,
+        stoppedDeliveryId: null,
         progressAtTurnStart: stored.runtime.progressMarks,
       },
     };

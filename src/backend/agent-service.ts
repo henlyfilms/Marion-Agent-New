@@ -2907,9 +2907,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             turnIds: context.planContinuation?.turnIds ?? [],
             currentTurnId: context.delivery.turnId,
             error: context.delivery.error,
-            stoppedByOwner:
-              context.delivery.turnId !== null &&
-              this.#stoppedTurns.get(context.delivery.recipientAgentId) === context.delivery.turnId,
           };
         },
         withdraw: (agentId, deliveryId) =>
@@ -8775,7 +8772,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const endContinuation =
         executionThreadId && taskId === null ? Effect.void : this.#drain.endPlanContinuation(agentId, taskId);
       const stop = this.#interruptTurn(agentId, turnId, executionThreadId);
-      return endContinuation.pipe(
+      const noteStop = executionThreadId ? Effect.void : this.#missions.noteOwnerStop(agentId, turnId);
+      return noteStop.pipe(
+        Effect.andThen(endContinuation),
         Effect.andThen(executionThreadId ? stop : this.#steerAfterFailedStop(agentId, null, turnId, stop)),
       );
     }).pipe(Effect.asVoid);
