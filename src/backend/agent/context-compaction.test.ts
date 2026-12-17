@@ -482,6 +482,7 @@ describe("handoff compaction", () => {
     expect(handoffs).toEqual(["checked summary"]);
     expect(errors).toEqual([]);
     expect(compaction.compactionCount("thread-2")).toBe(1);
+    expect(compaction.snapshot().map((state) => state.compaction?.status)).not.toContain("failed");
   });
 });
 

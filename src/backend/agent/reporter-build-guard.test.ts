@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HookInput } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentRoleMode } from "@marion/contracts/ipc";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { CodexReporterGuard } from "./codex-reporter-guard";
 import { builderInstruction } from "./developer-instructions";
 import { setOwnerFullAccessSource } from "./owner-full-access";
@@ -39,6 +39,8 @@ function useRoles(roles: Readonly<Record<string, AgentRoleMode>>, byFolder: Read
     reporterUses: (provider) => provider === "opencode" && Object.values(roles).includes("reporter"),
   });
 }
+
+afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 describe("Reporter build guard", () => {
   afterEach(() => setAgentRoleSource(null));

@@ -1057,7 +1057,8 @@ export class ContextCompaction {
     }
     const budget = this.#budgets.get(threadId);
     if (budget && next === null) budget.lastCompactedTokens = budget.usedTokens;
-    if (budget) this.observeCompaction(threadId, "failed");
+    if (next) this.#display.delete(threadId);
+    else if (budget) this.observeCompaction(threadId, "failed");
     this.#release(agentId, threadId);
     this.#emitChanged();
     this.#scheduleDrain(agentId);
