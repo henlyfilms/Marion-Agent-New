@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Effect, Option, Schema } from "effect";
-import type { CoderRecovery, CoderRunUsage } from "../src/backend/agent/personal-tools";
+import type { CoderRecovery, CoderRunReport, CoderRunUsage } from "../src/backend/agent/personal-tools";
 import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
 import {
   BuilderProviderInstances,
@@ -346,6 +346,61 @@ try {
     return `session got ${names?.join(", ")}`;
   });
 
+  await step("A follow-up gets its current tool servers, folders and compaction window", async () => {
+    const seen: string[] = [];
+    for (const provider of ["antigravity", "claude", "codex"] as const) {
+      const optionFolder = harness.repository(`options-${provider}-repo`);
+      const firstExtra = harness.repository(`options-${provider}-first`);
+      const secondExtra = harness.repository(`options-${provider}-second`);
+      let tokens = 300_000;
+      const optionRelay = harness.relay({ agentCompaction: () => ({ mode: "custom", tokens }) });
+      await Effect.runPromise(optionRelay.load());
+      const turn = async (name: string, extra: string) => {
+        const before = harness.fakeLog().length;
+        const { report } = await runBuilder(
+          optionRelay,
+          harness.run(optionFolder, {
+            provider,
+            mcpServers: { [name]: { type: "stdio", command: "/usr/bin/true", args: [], env: {}, cwd: optionFolder } },
+            addDirs: [extra],
+          }),
+        );
+        expect(report.status === "completed", `${provider} ${report.status}: ${report.error}`);
+        return { thread: report.usage?.marionCodeThreadId, log: JSON.stringify(harness.fakeLog().slice(before)) };
+      };
+      const first = await turn("first-tools", firstExtra);
+      tokens = 200_000;
+      const second = await turn("second-tools", secondExtra);
+      expect(first.thread === second.thread, `${provider} used a second thread.`);
+      const takesFolders = provider !== "antigravity";
+      for (const [label, log, present, absent] of [
+        ["first run", first.log, ["first-tools", ...(takesFolders ? [firstExtra] : [])], ["second-tools", secondExtra]],
+        [
+          "follow-up",
+          second.log,
+          ["second-tools", ...(takesFolders ? [secondExtra] : [])],
+          ["first-tools", firstExtra],
+        ],
+      ] as const) {
+        for (const text of present)
+          expect(log.includes(text), `${provider} ${label} has no ${text}: ${log.slice(0, 3_000)}`);
+        for (const text of absent) expect(!log.includes(text), `${provider} ${label} still has ${text}.`);
+      }
+      if (takesFolders) {
+        expect(
+          first.log.includes("300000"),
+          `${provider} first run has no 300000 window: ${first.log.slice(0, 3_000)}`,
+        );
+        expect(
+          second.log.includes("200000"),
+          `${provider} follow-up has no 200000 window: ${second.log.slice(0, 3_000)}`,
+        );
+      }
+      seen.push(provider);
+    }
+    return `${seen.join(", ")} follow-ups got the second tool server; claude and codex got the second folder and the new window`;
+  });
+
   await step("A provider switched off refuses new runs without a restart", async () => {
     const offFolder = harness.repository("off-repo");
     await Effect.runPromise(harness.client.setProviderEnabled("antigravity", false));
@@ -524,6 +579,91 @@ try {
     const noServer = await failure(serverRelay);
     expect(noServer.includes("Ollama server") && noServer.includes(address), `message ${noServer}`);
     return `${noOpenCode} / ${noServer}`;
+  });
+
+  await step("A Builder run continues in its thread after the server is killed", async () => {
+    const killFolder = harness.repository("kill-repo");
+    const killRelay = harness.relay();
+    await Effect.runPromise(killRelay.load());
+    const first = await runBuilder(killRelay, harness.run(killFolder));
+    const before = harness.fakeLog().length;
+    let reports = 0;
+    const held = harness.run(killFolder, { prompt: "FAKE:HOLD:kill-nine" });
+    const ended = new Promise<CoderRunReport>((resolveReport, reject) => {
+      const timer = setTimeout(() => reject(new Error("The run gave no report in 90 s.")), 90_000);
+      Effect.runPromise(
+        killRelay.start(held, (report) => {
+          reports += 1;
+          clearTimeout(timer);
+          resolveReport(report);
+        }),
+      ).catch(reject);
+    });
+    await waitUntil(
+      () =>
+        harness
+          .fakeLog()
+          .slice(before)
+          .some((entry) => entry.prompt?.includes("FAKE:HOLD:kill-nine")),
+      30_000,
+      "the held prompt",
+    );
+    const killedAt = Date.now();
+    harness.killServer();
+    const report = await ended;
+    const seconds = Math.round((Date.now() - killedAt) / 1_000);
+    expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+    const threadId = report.usage?.marionCodeThreadId ?? "";
+    expect(threadId === first.report.usage?.marionCodeThreadId, "The run moved to another thread.");
+    await new Promise((done) => setTimeout(done, 2_000));
+    expect(reports === 1, `${reports} reports`);
+    const runs = await threadRuns(threadId);
+    const statuses = runs.map((run) => run.status).join(", ");
+    expect(runs.length === 3, `The thread has ${runs.length} runs: ${statuses}`);
+    const prompts = harness
+      .fakeLog()
+      .slice(before)
+      .filter((entry) => entry.method === "session/prompt").length;
+    expect(prompts === 2, `${prompts} prompts reached the provider.`);
+    const next = await runBuilder(killRelay, harness.run(killFolder));
+    expect(next.report.usage?.marionCodeThreadId === threadId, "The follow-up left the thread.");
+    return `one report ${seconds} s after kill -9, thread runs ${statuses}, follow-up in the same thread`;
+  });
+
+  await step("A server that cannot start again ends the run with a clear error", async () => {
+    const brokenFolder = harness.repository("broken-repo");
+    const brokenRelay = harness.relay();
+    await Effect.runPromise(brokenRelay.load());
+    const before = harness.fakeLog().length;
+    const held = runBuilder(brokenRelay, harness.run(brokenFolder, { prompt: "FAKE:HOLD:broken" }));
+    await waitUntil(
+      () =>
+        harness
+          .fakeLog()
+          .slice(before)
+          .some((entry) => entry.prompt?.includes("FAKE:HOLD:broken")),
+      30_000,
+      "the held prompt",
+    );
+    harness.breakServer(true);
+    const killedAt = Date.now();
+    harness.killServer();
+    const { report } = await held;
+    const seconds = Math.round((Date.now() - killedAt) / 1_000);
+    expect(report.status === "failed", `status ${report.status}`);
+    expect(report.error?.includes("stopped too many times") === true, `error ${report.error}`);
+    const { state } = await Effect.runPromise(harness.service.status());
+    expect(state === "error", `server ${state}`);
+    const refused = await runBuilder(brokenRelay, harness.run(brokenFolder)).then(
+      (result) => result.report.status,
+      () => "refused",
+    );
+    expect(refused !== "completed", "A run completed without a server.");
+    harness.breakServer(false);
+    await Effect.runPromise(harness.service.restart());
+    const after = await runBuilder(brokenRelay, harness.run(brokenFolder));
+    expect(after.report.status === "completed", `after restart ${after.report.status}: ${after.report.error}`);
+    return `failed after ${seconds} s: ${report.error} Next run: ${refused} After an owner restart: completed.`;
   });
 
   await step("No process named gemini was spawned", async () => {

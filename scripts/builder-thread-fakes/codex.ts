@@ -143,9 +143,12 @@ function answer(id: number | string, method: string, params: DynamicRecord | nul
     case "thread/resume":
     case "thread/start": {
       const resumed = method === "thread/resume" ? getString(params, "threadId") : null;
+      const options = JSON.stringify(params);
       if (resumed === null) {
         threads += 1;
-        log({ method, thread: threads, cwd: getString(params, "cwd") ?? undefined });
+        log({ method, thread: threads, cwd: getString(params, "cwd") ?? undefined, options });
+      } else {
+        log({ method, options });
       }
       const threadId = resumed ?? `thread-${process.pid}-${threads}`;
       folders.set(threadId, getString(params, "cwd") ?? process.cwd());
@@ -157,7 +160,7 @@ function answer(id: number | string, method: string, params: DynamicRecord | nul
       const threadId = getString(params, "threadId") ?? "";
       const turnId = `turn-${process.pid}-${turns}`;
       const prompt = inputText(params);
-      log({ method, prompt: prompt.slice(0, 20_000) });
+      log({ method, prompt: prompt.slice(0, 20_000), options: JSON.stringify({ ...params, input: [] }) });
       write({ id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId, turn: { id: turnId, items: [], status: "inProgress" } } });
       runTurn(threadId, turnId, prompt);
