@@ -24,6 +24,11 @@ const PROTOCOLS = [
   McpProtocol.v2025_03_26,
 ] as const;
 
+export interface McpProcess {
+  readonly cwd: string;
+  readonly environment: NodeJS.ProcessEnv;
+}
+
 type McpServerEntry = NonNullable<AcpSchema.NewSessionRequest["mcpServers"]>[number];
 
 const NamedValues = Schema.optionalKey(
@@ -77,7 +82,7 @@ const toolName = (server: string, tool: string, taken: ReadonlySet<string>): str
 const connectWith = Effect.fn("OllamaMcp.connectWith")(function* (
   server: McpServerEntry,
   protocol: (typeof PROTOCOLS)[number],
-  environment: NodeJS.ProcessEnv,
+  process: McpProcess,
 ): Effect.fn.Return<
   McpClient.McpClient | undefined,
   McpClientError.McpClientError,
@@ -95,7 +100,8 @@ const connectWith = Effect.fn("OllamaMcp.connectWith")(function* (
   } else if (Option.isSome(stdio)) {
     transport = yield* McpClient.stdio({
       command: ChildProcess.make(stdio.value.command, stdio.value.args ?? [], {
-        env: { ...environment, ...recordOf(stdio.value.env) },
+        cwd: process.cwd,
+        env: { ...process.environment, ...recordOf(stdio.value.env) },
         extendEnv: false,
       }),
       protocol,
@@ -112,15 +118,15 @@ const connectWith = Effect.fn("OllamaMcp.connectWith")(function* (
 
 const connectServer = Effect.fn("OllamaMcp.connectServer")(function* (
   server: McpServerEntry,
-  environment: NodeJS.ProcessEnv,
+  process: McpProcess,
 ) {
   const [first, ...others] = PROTOCOLS;
-  let attempt = connectWith(server, first, environment);
+  let attempt = connectWith(server, first, process);
   for (const protocol of others) {
     attempt = attempt.pipe(
       Effect.catchIf(
         (error) => error.reason._tag === "UnsupportedError",
-        () => connectWith(server, protocol, environment),
+        () => connectWith(server, protocol, process),
       ),
     );
   }
@@ -130,12 +136,12 @@ const connectServer = Effect.fn("OllamaMcp.connectServer")(function* (
 
 export const connectMcpTools = Effect.fn("OllamaMcp.connectMcpTools")(function* (
   servers: ReadonlyArray<McpServerEntry>,
-  environment: NodeJS.ProcessEnv,
+  process: McpProcess,
 ): Effect.fn.Return<McpToolset, never, McpEnv | Scope.Scope> {
   const connections = yield* Effect.forEach(
     servers,
     (server) =>
-      connectServer(server, environment).pipe(
+      connectServer(server, process).pipe(
         Effect.map((connection) => ({ server, connection })),
         Effect.catchCause((cause) =>
           Cause.hasInterruptsOnly(cause)

@@ -219,7 +219,9 @@ const setUpTurn = Effect.fn("OllamaTurn.setUpTurn")(function* (
   details: OllamaModelDetails,
 ): Effect.fn.Return<TurnSetup, TurnError, TurnEnv> {
   const numCtx = contextWindowFor(host, session.model, details);
-  session.mcp ??= yield* host.openMcp(connectMcpTools(session.mcpServers, host.environment));
+  session.mcp ??= yield* host.openMcp(
+    connectMcpTools(session.mcpServers, { cwd: session.cwd, environment: host.environment }),
+  );
   const { toolset } = session.mcp;
   const access = {
     cwd: session.cwd,

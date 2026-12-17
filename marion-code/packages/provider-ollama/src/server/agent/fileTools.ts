@@ -3,8 +3,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as Glob from "effect/Glob";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { changedLinesPatch } from "./fileDiff.ts";
+import { posixPattern } from "./searchPattern.ts";
+import { searchFiles, type SearchProcess } from "./searchProcess.ts";
 import { ToolFailure, type PreparedTool } from "./toolTypes.ts";
 import { resolveWorkspacePath, type WorkspaceAccess } from "./workspace.ts";
 
@@ -14,6 +17,9 @@ const DEFAULT_READ_LINES = 2_000;
 const MOST_LISTED_FILES = 500;
 const MOST_MATCHES = 200;
 const LONGEST_MATCH_LINE = 300;
+const FILES_IN_ONE_SEARCH = 200;
+const LONGEST_GLOB = 200;
+const MOST_GLOB_GROUPS = 8;
 const SKIPPED_FOLDERS = new Set([
   ".git",
   ".hg",
@@ -280,12 +286,15 @@ const walkFiles = Effect.fn("OllamaFiles.walkFiles")(function* <E, R>(
   return true;
 });
 
-const fileFilter = (pattern: string | undefined): ((relative: string) => boolean) => {
+const fileFilter = Effect.fn("OllamaFiles.fileFilter")(function* (pattern: string | undefined) {
   const trimmed = pattern?.trim().replace(/^\.\//, "") ?? "";
   if (trimmed.length === 0) return () => true;
+  if (trimmed.length > LONGEST_GLOB || (trimmed.match(/[*{(]+/g)?.length ?? 0) > MOST_GLOB_GROUPS) {
+    return yield* failWith(`The glob pattern "${trimmed}" is too complex.`);
+  }
   const glob = Glob.make(trimmed.includes("/") ? trimmed : `**/${trimmed}`, { dot: true });
-  return (relative) => Glob.match(glob, relative);
-};
+  return (relative: string) => Glob.match(glob, relative);
+});
 
 export interface ListFilesInput {
   readonly path?: string | undefined;
@@ -298,6 +307,7 @@ export const prepareListFiles = Effect.fn("OllamaFiles.prepareListFiles")(functi
 ): Effect.fn.Return<PreparedTool<FileToolEnv>, ToolFailure, FileToolEnv> {
   const requested = input.path?.trim() || ".";
   const path = yield* checkedPath(access, requested, "read");
+  const matches = yield* fileFilter(input.pattern);
   return {
     view: {
       title: `List ${input.pattern ?? requested}`,
@@ -309,7 +319,6 @@ export const prepareListFiles = Effect.fn("OllamaFiles.prepareListFiles")(functi
     run: Effect.fn("OllamaFiles.listFiles")(function* () {
       const kind = yield* fileKind(path);
       if (kind.type !== "Directory") return yield* failWith(`${requested} is not a folder.`);
-      const matches = fileFilter(input.pattern);
       const found: Array<string> = [];
       const complete = yield* walkFiles(path, (file) =>
         Effect.sync(() => {
@@ -341,14 +350,21 @@ export interface SearchTextInput {
 export const prepareSearchText = Effect.fn("OllamaFiles.prepareSearchText")(function* (
   access: WorkspaceAccess,
   input: SearchTextInput,
-): Effect.fn.Return<PreparedTool<FileToolEnv>, ToolFailure, FileToolEnv> {
+  searchProcess: SearchProcess,
+): Effect.fn.Return<
+  PreparedTool<FileToolEnv | ChildProcessSpawner.ChildProcessSpawner>,
+  ToolFailure,
+  FileToolEnv
+> {
   const requested = input.path?.trim() || ".";
   const path = yield* checkedPath(access, requested, "read");
-  const expression = yield* Effect.try({
-    try: () => new RegExp(input.pattern, input.ignoreCase ? "iu" : "u"),
-    catch: () =>
-      failWith(`The pattern ${JSON.stringify(input.pattern)} is not a valid regular expression.`),
-  });
+  const expression = posixPattern(input.pattern);
+  if (expression === undefined || input.pattern.length === 0) {
+    return yield* failWith(
+      `The pattern "${input.pattern}" cannot be used. Use a simple regular expression with no look-around, no back-reference and no named group.`,
+    );
+  }
+  const matches = yield* fileFilter(input.include);
   return {
     view: {
       title: `Search ${input.pattern}`,
@@ -362,13 +378,32 @@ export const prepareSearchText = Effect.fn("OllamaFiles.prepareSearchText")(func
     },
     asksPermission: false,
     run: Effect.fn("OllamaFiles.searchText")(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const kind = yield* fileKind(path);
       if (kind.type === "missing") return yield* failWith(`${requested} does not exist.`);
-      const matches = fileFilter(input.include);
       const found: Array<string> = [];
+      let batch: Array<WalkedFile> = [];
       let tooLarge = 0;
+      const searchBatch = Effect.fnUntraced(function* () {
+        const files = batch;
+        batch = [];
+        if (files.length === 0) return true;
+        const names = new Map(files.map((file) => [file.path, file.relative]));
+        const lines = yield* searchFiles({
+          ...searchProcess,
+          expression,
+          ignoreCase: input.ignoreCase,
+          files: [...names.keys()],
+          mostLines: MOST_MATCHES - found.length + 1,
+        });
+        for (const { path: file, line, text } of lines) {
+          if (found.length === MOST_MATCHES) return false;
+          const shown =
+            text.length > LONGEST_MATCH_LINE ? `${text.slice(0, LONGEST_MATCH_LINE)}…` : text;
+          found.push(`${names.get(file) ?? file}:${line}:${shown}`);
+        }
+        return true;
+      });
       const searchFile = Effect.fnUntraced(function* (file: WalkedFile) {
         if (!matches(file.relative)) return true;
         const info = yield* fileKind(file.path);
@@ -377,23 +412,14 @@ export const prepareSearchText = Effect.fn("OllamaFiles.prepareSearchText")(func
           tooLarge += 1;
           return true;
         }
-        const text = yield* fileSystem
-          .readFileString(file.path)
-          .pipe(Effect.orElseSucceed(() => ""));
-        if (text.slice(0, 8_000).includes("\0")) return true;
-        for (const [index, line] of text.split("\n").entries()) {
-          if (!expression.test(line)) continue;
-          if (found.length === MOST_MATCHES) return false;
-          const shown =
-            line.length > LONGEST_MATCH_LINE ? `${line.slice(0, LONGEST_MATCH_LINE)}…` : line;
-          found.push(`${file.relative}:${index + 1}:${shown}`);
-        }
-        return true;
+        batch.push(file);
+        return batch.length < FILES_IN_ONE_SEARCH || (yield* searchBatch());
       });
-      const complete =
+      const walked =
         kind.type === "Directory"
           ? yield* walkFiles(path, searchFile)
           : yield* searchFile({ path, relative: pathService.basename(path) });
+      const complete = walked && (yield* searchBatch());
       const notes: Array<string> = [];
       if (found.length === 0) notes.push("No line matches.");
       if (!complete) notes.push(`Only the first ${MOST_MATCHES} matches are here.`);

@@ -288,6 +288,27 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("the file tools", (i
     }),
   );
 
+  it.effect("search with character sets, and stop a search that is too hard", () =>
+    Effect.gen(function* () {
+      const { fileSystem, at, access } = yield* makeFolders;
+      yield* fileSystem.writeFileString(
+        at("work/src/code.ts"),
+        `const first_name = "a.b";\r\n\tcall(12);\nconst größe = 1;\n${"a".repeat(60)}!\n`,
+      );
+      const find = (pattern: string, rest: object = {}) =>
+        runTool(access, "search_text", { pattern, ...rest }).pipe(Effect.map(({ text }) => text));
+      assert.equal(yield* find("call\\(\\d+\\)"), "src/code.ts:2:\tcall(12);");
+      assert.include(yield* find("[\\w.]+\\.b"), "src/code.ts:1:");
+      assert.include(yield* find("CONST GRÖ", { ignore_case: true }), "src/code.ts:3:");
+      assert.include(yield* find("one", { include: "*.txt" }), "src/a.txt:1:one");
+      assert.equal(yield* find("one", { include: "*.ts" }), "[No line matches.]");
+      assert.equal(yield* find("two", { path: "src/a.txt" }), "a.txt:2:two");
+      assert.equal(yield* find("^(a+)+$"), "[No line matches.]");
+      assert.include(yield* find("a(?=b)"), "no look-around");
+      assert.include(yield* find("a", { include: "*a*a*a*a*a*a*a*a*a*b" }), "too complex");
+    }),
+  );
+
   it.effect("limit the time and the output of a command", () =>
     Effect.gen(function* () {
       const { fileSystem, at, access } = yield* makeFolders;

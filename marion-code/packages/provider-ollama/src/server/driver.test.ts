@@ -1,5 +1,3 @@
-import * as NodeURL from "node:url";
-
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
@@ -56,8 +54,6 @@ const TOOL_MODELS: ReadonlyArray<FakeOllamaModel> = [
   { name: "llama3.3:70b", capabilities: ["completion", "tools", "thinking"] },
 ];
 
-const AGENT_MAIN = NodeURL.fileURLToPath(new URL("./agent/testAgentMain.ts", import.meta.url));
-
 const driverLayer = TestProviderHost.layer({ runBackgroundWork: false }).pipe(
   Layer.provideMerge(IdAllocator.layer),
   Layer.provideMerge(McpProviderSessions.layer),
@@ -99,7 +95,6 @@ const makeFixture = Effect.fn("OllamaDriverTest.makeFixture")(function* (
     environment: [],
     config: decodeSettings({ contextWindow: options.contextWindow ?? "" }),
   }).pipe(
-    Effect.provideService(HostProcess.Arguments, [process.execPath, AGENT_MAIN]),
     Effect.provideService(HostProcess.TotalMemoryBytes, 64 * 1024 ** 3),
     Effect.provideService(HostProcess.Environment, {
       PATH: "/usr/bin:/bin",
@@ -383,10 +378,7 @@ it.layer(driverLayer, { excludeTestServices: true })("OllamaDriver", (it) => {
         [
           { thinking: "I read the file.", ...calls(["read_file", { path: "hello.txt" }]) },
           calls(["edit_file", { path: "hello.txt", old_text: "old", new_text: "new" }]),
-          calls([
-            "run_command",
-            { command: "cat hello.txt; echo $MARION_CODE_OLLAMA_AGENT_CONFIG" },
-          ]),
+          calls(["run_command", { command: "cat hello.txt" }]),
           { content: "The file says new." },
         ][toolResults(request).length] ?? {};
       const session = yield* openSession(fixture, "llama3.3:70b");
@@ -579,6 +571,40 @@ it.layer(driverLayer, { excludeTestServices: true })("OllamaDriver", (it) => {
       assert.equal((yield* session.takeTerminal)?.status, "completed");
       const last = fixture.ollama.chats.at(-1);
       assert.include(last === undefined ? [] : toolResults(last)[0], "The user stopped the work");
+    }),
+  );
+
+  it.effect("ends its command and saves the history when the session closes", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const fixture = yield* makeFixture({
+        reply: () => calls(["run_command", { command: "sleep 300 & echo $! > pid.txt; wait" }]),
+      });
+      const closed = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const session = yield* openSession(fixture, "qwen3:8b");
+          yield* session.startTurn(1, "Run it");
+          const pid = yield* fileSystem.readFileString(fixture.at(fixture.work, "pid.txt")).pipe(
+            Effect.filterOrFail(
+              (text) => text.trim().length > 0,
+              () => "empty",
+            ),
+            Effect.retry({ schedule: Schedule.spaced("20 millis"), times: 500 }),
+            Effect.map(Number),
+          );
+          return { pid, providerThread: session.providerThread };
+        }),
+      );
+      yield* waitForProcessEnd(closed.pid);
+      fixture.ollama.state.reply = () => ({ content: "Continued." });
+      const instance = yield* fixture.makeInstance;
+      const session = yield* openSession({ instance, work: fixture.work }, "qwen3:8b", {
+        resume: closed.providerThread,
+      });
+      yield* session.startTurn(2, "Continue");
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
+      const last = fixture.ollama.chats.at(-1);
+      assert.include(last === undefined ? "" : toolResults(last)[0], "The user stopped the work");
     }),
   );
 

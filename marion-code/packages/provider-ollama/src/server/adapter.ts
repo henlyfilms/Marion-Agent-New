@@ -31,33 +31,27 @@ import type * as ProviderAdapter from "@marion-code/provider-core/server/Provide
 import * as ProviderHost from "@marion-code/provider-core/server/ProviderHost";
 import * as HostProcess from "@marion-code/shared/HostProcess";
 import { readCustomModelEntries } from "@marion-code/shared/model";
-import {
-  resolveSelfInvocation,
-  selfInvocationArgs,
-  type SelfInvocation,
-} from "@marion-code/shared/nodeRuntime";
+import { resolveSelfInvocation, type SelfInvocation } from "@marion-code/shared/nodeRuntime";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
-import type * as FileSystem from "effect/FileSystem";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as HttpClient from "effect/http/HttpClient";
-import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpErrors from "effect-acp/errors";
 
 import { ollamaContextWindow, OllamaSettings } from "../settings.ts";
 import {
   OLLAMA_AGENT_ACCESS_OPTION,
-  OLLAMA_AGENT_COMMAND,
-  OLLAMA_AGENT_CONFIG_ENV,
   OLLAMA_AGENT_FULL_ACCESS,
   OLLAMA_AGENT_STEER_METHOD,
   OLLAMA_AGENT_WORKSPACE_ACCESS,
-  OllamaAgentConfigJson,
 } from "./agent/agentConfig.ts";
+import { ollamaAgentTransport } from "./agent/agentTransport.ts";
 import {
   OLLAMA_DEFAULT_MODEL_SLUG,
   ollamaInvalidAnswerMessage,
@@ -72,7 +66,7 @@ import {
 export const OLLAMA_PROVIDER = ProviderDriverKind.make("ollama");
 const DEFAULT_OLLAMA_SETTINGS = Schema.decodeSync(OllamaSettings)({});
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
-const encodeAgentConfig = Schema.encodeEffect(OllamaAgentConfigJson);
+const OLLAMA_AGENT_NAME = "ollama-agent";
 const HOST_MCP_SERVER = "marion-code";
 const SESSION_FOLDER = "ollama-sessions";
 
@@ -99,6 +93,8 @@ export interface OllamaAdapterV2Options {
   readonly settings: OllamaSettings;
   readonly environment: NodeJS.ProcessEnv;
   readonly selfInvocation: SelfInvocation;
+  readonly fileSystem: FileSystem.FileSystem;
+  readonly path: Path.Path;
   readonly sessionDirectory: string;
   readonly totalMemoryBytes: number;
   readonly probe: Effect.Effect<OllamaProbeResult>;
@@ -195,7 +191,7 @@ function makeOllamaAcpAdapterFlavor(options: OllamaAdapterV2Options): AcpAdapter
           detail: launch.detail,
         });
         return yield* new EffectAcpErrors.AcpSpawnError({
-          command: OLLAMA_AGENT_COMMAND,
+          command: OLLAMA_AGENT_NAME,
           cause: new ProviderSetupError({
             instanceId: options.instanceId,
             operation: "OllamaAdapterV2.makeRuntime",
@@ -203,7 +199,7 @@ function makeOllamaAcpAdapterFlavor(options: OllamaAdapterV2Options): AcpAdapter
           }),
         });
       }
-      const agentConfig = yield* encodeAgentConfig({
+      const transport = yield* ollamaAgentTransport({
         ...launch.plan,
         ...(contextWindow === undefined ? {} : { contextWindow }),
         ...(runtimePolicy.compactionWindowTokens === undefined
@@ -211,27 +207,17 @@ function makeOllamaAcpAdapterFlavor(options: OllamaAdapterV2Options): AcpAdapter
           : { compactionWindow: runtimePolicy.compactionWindowTokens }),
         totalMemoryBytes: options.totalMemoryBytes,
         sessionDirectory: options.sessionDirectory,
+        environment: { ...options.environment, ...processEnvironment },
       }).pipe(
-        Effect.mapError(
-          (cause) => new EffectAcpErrors.AcpSpawnError({ command: OLLAMA_AGENT_COMMAND, cause }),
-        ),
+        Effect.provideService(FileSystem.FileSystem, options.fileSystem),
+        Effect.provideService(Path.Path, options.path),
       );
       const context = yield* Layer.build(
         AcpSessionRuntime.layer({
           ...runtimeInput,
           resumeMethod: "resume",
-          spawn: {
-            command: options.selfInvocation.command,
-            args: [...selfInvocationArgs(options.selfInvocation, [OLLAMA_AGENT_COMMAND])],
-            cwd: input.cwd,
-            env: {
-              ...options.environment,
-              ...processEnvironment,
-              ELECTRON_RUN_AS_NODE: "1",
-              [OLLAMA_AGENT_CONFIG_ENV]: agentConfig,
-            },
-          },
-        }),
+          spawn: { command: OLLAMA_AGENT_NAME, args: [], cwd: input.cwd, env: {}, shell: false },
+        }).pipe(Layer.provide(Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, transport))),
       );
       return yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(
         Effect.provide(context),
@@ -308,6 +294,8 @@ export const OllamaAdapterV2Driver: ProviderAdapterDriver<
         settings: { ...input.config, enabled: input.enabled },
         environment,
         selfInvocation,
+        fileSystem: yield* FileSystem.FileSystem,
+        path,
         sessionDirectory: path.join(host.paths.stateDir, SESSION_FOLDER),
         totalMemoryBytes: yield* HostProcess.TotalMemoryBytes,
         probe: probeOllama(baseUrl).pipe(Effect.provideService(HttpClient.HttpClient, httpClient)),

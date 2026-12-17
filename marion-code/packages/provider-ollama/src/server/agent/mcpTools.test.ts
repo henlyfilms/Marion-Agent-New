@@ -27,7 +27,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     ] } });
   } else if (method === "tools/call") {
     if (params.name === "end") process.exit(0);
-    const text = process.env.GREETING + " " + params.arguments.name;
+    const text = process.env.GREETING + " " + params.arguments.name + " from " + process.cwd().split("-").slice(0, 3).join("-").split("/").pop();
     send({ id, result: { content: [{ type: "text", text }], isError: params.arguments.name === "nobody" } });
   } else {
     send({ id, result: {} });
@@ -58,7 +58,7 @@ const connectFake = Effect.gen(function* () {
         env: [],
       },
     ],
-    { PATH: "/usr/bin:/bin" },
+    { cwd: yield* fileSystem.realPath(directory), environment: { PATH: "/usr/bin:/bin" } },
   );
 });
 
@@ -90,7 +90,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer), { excludeTes
           tool: "greet me",
           arguments: { name: "Ada" },
         });
-        assert.equal((yield* prepared.run(() => Effect.void)).text, "Hello Ada");
+        assert.equal((yield* prepared.run(() => Effect.void)).text, "Hello Ada from mc-ollama-mcp");
         assert.isTrue((yield* (yield* call('{"name":"nobody"}')).run(() => Effect.void)).failed);
         const invalid = yield* call(["no"]).pipe(Effect.flip);
         assert.include(invalid.message, "are not valid");

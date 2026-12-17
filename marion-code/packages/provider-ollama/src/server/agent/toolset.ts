@@ -94,7 +94,7 @@ const READ_TOOLS: ReadonlyArray<OllamaToolDefinition> = [
     "search_text",
     "Search for a regular expression in files. The result shows file:line:text.",
     {
-      pattern: text("A JavaScript regular expression."),
+      pattern: text("A simple regular expression with no look-around."),
       path: text("The folder or file to search. The default is the working directory."),
       include: text("A glob pattern that limits the files, for example *.ts."),
       ignore_case: boolean("Set to true to ignore upper and lower case."),
@@ -278,12 +278,16 @@ export const prepareBuiltInTool = Effect.fn("OllamaTools.prepareBuiltInTool")(fu
     }
     case "search_text": {
       const input = yield* decodeArguments(SearchTextArguments, call);
-      return yield* prepareSearchText(context.access, {
-        pattern: input.pattern,
-        path: input.path ?? undefined,
-        include: input.include ?? undefined,
-        ignoreCase: isOn(input.ignore_case),
-      });
+      return yield* prepareSearchText(
+        context.access,
+        {
+          pattern: input.pattern,
+          path: input.path ?? undefined,
+          include: input.include ?? undefined,
+          ignoreCase: isOn(input.ignore_case),
+        },
+        { environment: context.environment, platform: context.platform },
+      );
     }
     case "write_file":
       return yield* prepareWriteFile(

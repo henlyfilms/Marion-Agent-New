@@ -2,7 +2,6 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -13,13 +12,12 @@ import type * as AcpSchema from "effect-acp/schema";
 
 import {
   OLLAMA_AGENT_ACCESS_OPTION,
-  OLLAMA_AGENT_CONFIG_ENV,
   OLLAMA_AGENT_FULL_ACCESS,
   OLLAMA_AGENT_MODE_OPTION,
   OLLAMA_AGENT_MODEL_OPTION,
   OLLAMA_AGENT_STEER_METHOD,
   OLLAMA_AGENT_WORKSPACE_ACCESS,
-  OllamaAgentConfigJson,
+  type OllamaAgentConfig,
   OllamaSteerRequest,
 } from "./agentConfig.ts";
 import { readSession, removeSession, type StoredSession } from "./sessionStore.ts";
@@ -36,15 +34,6 @@ import {
 
 const BUILD_MODE = "default";
 const PLAN_MODE = "plan";
-
-export class OllamaAgentStartError extends Schema.TaggedError<OllamaAgentStartError>()(
-  "OllamaAgentStartError",
-  { cause: Schema.Defect() },
-) {
-  override get message(): string {
-    return "The Ollama agent did not get its settings from Marion Code.";
-  }
-}
 
 const configOptions = (
   host: AgentHost,
@@ -111,16 +100,7 @@ interface SessionFolders {
   readonly mcpServers?: AcpSchema.NewSessionRequest["mcpServers"];
 }
 
-export const runOllamaAgent = Effect.gen(function* () {
-  const processEnvironment = yield* HostProcess.Environment;
-  const config = yield* Schema.decodeUnknownEffect(OllamaAgentConfigJson)(
-    processEnvironment[OLLAMA_AGENT_CONFIG_ENV],
-  ).pipe(Effect.mapError((cause) => new OllamaAgentStartError({ cause })));
-  const {
-    [OLLAMA_AGENT_CONFIG_ENV]: _config,
-    ELECTRON_RUN_AS_NODE: _runAsNode,
-    ...environment
-  } = processEnvironment;
+const serveAgent = Effect.fn("OllamaAgent.serve")(function* (config: OllamaAgentConfig) {
   const platform = yield* HostProcess.Platform;
   const agent = yield* EffectAcpAgent.AcpAgent;
   const random = yield* SecureRandom.SecureRandom;
@@ -129,7 +109,7 @@ export const runOllamaAgent = Effect.gen(function* () {
   const host: AgentHost = {
     config,
     client: agent.client,
-    environment,
+    environment: config.environment,
     platform,
     openMcp: Effect.fn("OllamaAgent.openMcp")(function* (connect) {
       const scope = yield* Scope.fork(agentScope);
@@ -387,4 +367,7 @@ export const runOllamaAgent = Effect.gen(function* () {
   );
 
   yield* Stream.runDrain(agent.raw.notifications);
-}).pipe(Effect.provide(EffectAcpAgent.layerStdio()), Effect.scoped);
+});
+
+export const runOllamaAgent = (config: OllamaAgentConfig) =>
+  serveAgent(config).pipe(Effect.provide(EffectAcpAgent.layerStdio()), Effect.scoped);
