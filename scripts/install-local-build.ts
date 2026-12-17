@@ -123,6 +123,7 @@ if (!skipBuild) {
   prepareReleaseNotes(version);
   run("bun", ["run", "voice:prepare-runtime"]);
   run("bun", ["run", "prepare:cua-driver"]);
+  run("bun", ["run", "prepare:teach-monitor"]);
   run("bun", ["run", "marion-code:stage", "--rebuild"]);
   run("bun", ["run", "test:marion-code:staged"]);
   run("bun", ["run", "test:marion-code:installed-helpers"]);
