@@ -11,6 +11,7 @@ import type { ImageFitter } from "./agent/image-reader";
 import { TurnContext } from "./agent/turn-context";
 import type { AgentClient, AgentProvider, DiagnosticOrigin } from "./agent-client";
 import type { DynamicToolNamespace } from "./local-mcp-bridge";
+import { beginOllamaUse } from "./ollama-activity";
 import {
   discoverOllamaModels,
   OLLAMA_DISCOVERY_TIMEOUT_MS,
@@ -19,6 +20,7 @@ import {
   ollamaHeaders,
   ollamaRootUrl,
 } from "./ollama-http";
+import { OLLAMA_STREAM_LIMITS, type OllamaStreamLimits, postOllamaStream } from "./ollama-stream";
 import { type CustomProviderConfig, type CustomProviderSource, customProviderSecretValues } from "./opencode-config";
 import { PendingServerRequests } from "./pending-server-requests";
 import {
@@ -39,6 +41,7 @@ import {
   providerSync,
   requiredString,
 } from "./provider-client-effects";
+import type { ProviderHistoryConsumer, ProviderHistoryFragment, ProviderHistoryRequest } from "./provider-history";
 
 export interface OllamaClientOptions {
   readonly endpoints: CustomProviderSource;
@@ -47,6 +50,8 @@ export interface OllamaClientOptions {
   readonly history?: AcpHistoryPersistence | undefined;
   readonly profileGeneration?: boolean;
   readonly fitImage?: ImageFitter | null;
+  readonly keepAlive?: string | number;
+  readonly streamLimits?: Partial<OllamaStreamLimits>;
 }
 
 interface ClientEvents {
@@ -84,10 +89,18 @@ interface OllamaToolSet {
   readonly targets: ReadonlyMap<string, ToolTarget>;
 }
 
+interface OllamaInput {
+  readonly clientId: string | null;
+  readonly text: string;
+  readonly message: OllamaMessage;
+}
+
 interface OllamaTurn {
   readonly id: string;
   readonly controller: AbortController;
+  readonly steers: OllamaInput[];
   stopped: boolean;
+  closed: boolean;
 }
 
 interface OllamaThread {
@@ -128,6 +141,7 @@ type OllamaChunk = typeof OllamaChunk.Type;
 
 class OllamaTurnFailure extends Schema.TaggedError<OllamaTurnFailure>()("OllamaTurnFailure", {
   message: Schema.String,
+  causeCode: Schema.optional(Schema.Literal("stalled")),
 }) {}
 
 class OllamaToolsUnsupported extends Schema.TaggedError<OllamaToolsUnsupported>()("OllamaToolsUnsupported", {}) {}
@@ -137,6 +151,8 @@ const MODEL_MISSING = /\bmodel\b.{0,200}\bnot found\b|\bpull\b.{0,40}\bfirst\b/i
 const TOOLS_UNSUPPORTED = /\bdoes not support tools\b/iu;
 
 const MAX_TOOL_ROUNDS = 32;
+const DEFAULT_KEEP_ALIVE = "90s";
+const TOOLLESS_RECHECK_MS = 60 * 60_000;
 
 const logger = createMarionLogger("ollama-client");
 
@@ -166,7 +182,7 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
   readonly #options: OllamaClientOptions;
   readonly #threads = new Map<string, OllamaThread>();
   readonly #turnContext = new TurnContext();
-  readonly #toolless = new Set<string>();
+  readonly #toolless = new Map<string, number>();
   readonly #unknownWindows = new Set<string>();
   readonly #requests = new PendingServerRequests((request) => this.emit("request", request));
   #scope = Scope.makeUnsafe();
@@ -244,7 +260,7 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
         return {};
       case "account/read":
         return {
-          account: this.#options.endpoints().length > 0 ? { type: "ollama", email: null } : null,
+          account: (yield* this.#hasServer()) ? { type: "ollama", email: null } : null,
           requiresOpenaiAuth: false,
         };
       case "account/rateLimits/read":
@@ -260,6 +276,8 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
         return yield* this.#readThread(params);
       case "turn/start":
         return yield* this.#startTurn(params);
+      case "turn/steer":
+        return yield* this.#steerTurn(params);
       case "turn/interrupt": {
         const thread = this.#threads.get(getString(params, "threadId") ?? "");
         if (thread?.turn) {
@@ -273,13 +291,24 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
     }
   });
 
+  readonly #hasServer = Effect.fn("OllamaAgentClient.hasServer")(function* (this: OllamaAgentClient) {
+    const endpoints = this.#options.endpoints();
+    if (endpoints.some((endpoint) => !endpoint.automatic)) return true;
+    const found = yield* Effect.forEach(endpoints, (endpoint) => this.#discover(endpoint), {
+      concurrency: "unbounded",
+    });
+    return found.some((discovery) => discovery.online);
+  });
+
+  #discover(endpoint: CustomProviderConfig) {
+    return discoverOllamaModels(targetOf(endpoint), this.#options.discoveryTimeoutMs ?? OLLAMA_DISCOVERY_TIMEOUT_MS);
+  }
+
   readonly #listModels = Effect.fn("OllamaAgentClient.listModels")(function* (this: OllamaAgentClient) {
-    yield* Effect.forEach(
-      this.#options.endpoints(),
-      (endpoint) =>
-        discoverOllamaModels(targetOf(endpoint), this.#options.discoveryTimeoutMs ?? OLLAMA_DISCOVERY_TIMEOUT_MS),
-      { concurrency: "unbounded", discard: true },
-    );
+    yield* Effect.forEach(this.#options.endpoints(), (endpoint) => this.#discover(endpoint), {
+      concurrency: "unbounded",
+      discard: true,
+    });
     return this.#options.endpoints().flatMap((endpoint) =>
       endpoint.models.map((model) => ({
         model: composedCustomModelId(endpoint.id, model.id),
@@ -319,16 +348,39 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
     this: OllamaAgentClient,
     threadId: string,
   ) {
-    const read = this.#options.history?.read;
-    if (!read) return [];
-    const turns: ThreadItem[][] = [];
-    yield* read({ threadId, items: "full" }, (fragment) =>
+    const turns = yield* this.#savedTurns(threadId).pipe(Effect.catch(() => Effect.succeed([])));
+    return turns.flatMap(({ status, items }) =>
+      status === "failed" && !items.some((item) => item.type === "dynamicToolCall") ? [] : historyMessages(items),
+    );
+  });
+
+  readonly #savedTurns = Effect.fn("OllamaAgentClient.savedTurns")(function* (
+    this: OllamaAgentClient,
+    threadId: string,
+  ) {
+    const turns = new Map<string, { id: string; status?: string; items: ThreadItem[] }>();
+    yield* this.readHistory({ threadId, items: "full" }, (fragment) =>
       Effect.sync(() => {
-        turns.unshift(fragment.items);
+        const turn = turns.get(fragment.turnId) ?? {
+          id: fragment.turnId,
+          ...(fragment.status ? { status: fragment.status } : {}),
+          items: [],
+        };
+        turn.items.push(...fragment.items);
+        turns.set(fragment.turnId, turn);
         return true;
       }),
-    ).pipe(Effect.catch(() => Effect.void));
-    return turns.flatMap((items) => items.flatMap(historyMessage));
+    );
+    return [...turns.values()].reverse();
+  });
+
+  readonly readHistory = Effect.fn("OllamaAgentClient.readHistory")(function* (
+    this: OllamaAgentClient,
+    request: ProviderHistoryRequest,
+    consume: ProviderHistoryConsumer,
+  ) {
+    const read = this.#options.history?.read;
+    if (read) yield* read(request, consume);
   });
 
   readonly #readThread = Effect.fn("OllamaAgentClient.readThread")(function* (
@@ -336,19 +388,7 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
     params: unknown,
   ) {
     const id = yield* providerSync(() => requiredString(params, "threadId"));
-    const turns: Array<{ id: string; status?: string; items: ThreadItem[] }> = [];
-    const read = this.#options.history?.read;
-    if (read && isRecord(params) && params.includeTurns === true)
-      yield* read({ threadId: id, items: "full" }, (fragment) =>
-        Effect.sync(() => {
-          turns.unshift({
-            id: fragment.turnId,
-            ...(fragment.status ? { status: fragment.status } : {}),
-            items: fragment.items,
-          });
-          return true;
-        }),
-      );
+    const turns = isRecord(params) && params.includeTurns === true ? yield* this.#savedTurns(id) : [];
     return { thread: { id, turns } };
   });
 
@@ -364,18 +404,35 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
     thread.model = model;
     const prompt = yield* userPrompt(params, this.#options.fitImage);
     const context = this.#turnContext.take(thread.id, prompt.text.startsWith("/"));
-    const user: OllamaMessage = {
-      role: "user",
-      content: [...context, prompt.text].filter((part) => part.length > 0).join("\n\n"),
-      ...(prompt.images.length > 0 ? { images: prompt.images } : {}),
+    const user = ollamaInput(params, prompt, context);
+    const turn: OllamaTurn = {
+      id: randomUUID(),
+      controller: new AbortController(),
+      steers: [],
+      stopped: false,
+      closed: false,
     };
-    const turn: OllamaTurn = { id: randomUUID(), controller: new AbortController(), stopped: false };
     thread.turn = turn;
-    const startedAt = Date.now();
     this.#notify(thread, "turn/started", { turn: { id: turn.id, status: "inProgress" } });
     for (const problem of prompt.problems) this.#notify(thread, "warning", { message: problem });
-    yield* this.#runTurn(thread, turn, resolved, user, prompt.text, startedAt).pipe(Effect.forkIn(this.#scope));
+    yield* Effect.acquireUseRelease(
+      Effect.sync(() => beginOllamaUse()),
+      () => this.#runTurn(thread, turn, resolved, user),
+      (endUse) => Effect.sync(endUse),
+    ).pipe(Effect.forkIn(this.#scope));
     return { turn: { id: turn.id, status: "inProgress" } };
+  });
+
+  readonly #steerTurn = Effect.fn("OllamaAgentClient.steerTurn")(function* (this: OllamaAgentClient, params: unknown) {
+    const thread = this.#threads.get(yield* providerSync(() => requiredString(params, "threadId")));
+    const turn = thread?.turn;
+    const changed = () => providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
+    if (!thread || !turn || turn.id !== getString(params, "expectedTurnId")) return yield* changed();
+    const prompt = yield* userPrompt(params, this.#options.fitImage);
+    if (turn.closed || turn.stopped) return yield* changed();
+    turn.steers.push(ollamaInput(params, prompt, []));
+    for (const problem of prompt.problems) this.#notify(thread, "warning", { message: problem });
+    return { turnId: turn.id };
   });
 
   #resolveModel(model: string): ResolvedModel | null {
@@ -390,10 +447,17 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
     thread: OllamaThread,
     turn: OllamaTurn,
     resolved: ResolvedModel,
-    user: OllamaMessage,
-    shownText: string,
-    startedAt: number,
+    user: OllamaInput,
   ) {
+    const startedAt = Date.now();
+    const stream = {
+      keepAlive: this.#options.keepAlive ?? DEFAULT_KEEP_ALIVE,
+      limits: {
+        ...OLLAMA_STREAM_LIMITS,
+        connectMs: this.#options.requestTimeoutMs ?? OLLAMA_STREAM_LIMITS.connectMs,
+        ...this.#options.streamLimits,
+      },
+    };
     const usage = { input: 0, output: 0, counted: false, context: 0 };
     const pruned = pruneStaleToolOutputs(thread.messages);
     if (pruned > 0)
@@ -402,16 +466,44 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
         turns: TOOL_OUTPUT_KEPT_TURNS,
       });
     const exchange: OllamaMessage[] = [];
-    const items: ThreadItem[] = [];
+    const items: ThreadItem[] = [userItem(user, `${turn.id}:user`)];
+    let savedItems = 0;
+    const save = (status: string, complete: boolean) => {
+      const append = this.#options.history?.append;
+      if (!append || this.#options.profileGeneration) return Effect.void;
+      const fragment: ProviderHistoryFragment = {
+        turnId: turn.id,
+        startedAt,
+        status,
+        items: items.slice(savedItems),
+        complete,
+      };
+      savedItems = items.length;
+      return append(thread.id, fragment).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => logger.warn("Could not save the history of an Ollama turn.", { error: failure.cause })),
+        ),
+      );
+    };
     const modelKey = composedCustomModelId(resolved.endpoint.id, resolved.modelId);
-    let tools = this.#toolless.has(modelKey) ? NO_TOOLS : thread.tools;
+    const toollessSince = this.#toolless.get(modelKey);
+    let tools =
+      toollessSince !== undefined && stream.limits.now() - toollessSince < TOOLLESS_RECHECK_MS
+        ? NO_TOOLS
+        : thread.tools;
+    let toolRounds = 0;
     let text = "";
     let outcome: Exit.Exit<void, OllamaTurnFailure | OllamaToolsUnsupported> = Exit.void;
-    for (let round = 0; round < MAX_TOOL_ROUNDS && !turn.stopped; round++) {
+    for (let round = 0; !turn.stopped; round++) {
+      for (const steer of turn.steers.splice(0)) {
+        exchange.push(steer.message);
+        items.push(userItem(steer, `${turn.id}:user:${round}:${items.length}`));
+        toolRounds = 0;
+      }
       const messages: OllamaMessage[] = [
         ...(thread.instructions ? [{ role: "system" as const, content: thread.instructions }] : []),
         ...thread.messages,
-        user,
+        user.message,
         ...exchange,
       ];
       const itemId = `${turn.id}:message:${round}`;
@@ -420,7 +512,7 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
       let thinking = "";
       text = "";
       outcome = yield* Effect.exit(
-        streamChat(resolved, messages, tools.tools, turn.controller.signal, (chunk) => {
+        streamChat(resolved, messages, tools.tools, turn.controller.signal, stream, (chunk) => {
           if (chunk.done && chunk.prompt_eval_count !== undefined && chunk.eval_count !== undefined)
             usage.context = chunk.prompt_eval_count + chunk.eval_count;
           const thinkingDelta = chunk.message?.thinking ?? "";
@@ -463,70 +555,81 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
       }
       if (Exit.isFailure(outcome) && tools.tools.length > 0 && toolsUnsupported(outcome.cause) && !turn.stopped) {
         tools = NO_TOOLS;
-        this.#toolless.add(modelKey);
-        this.#notify(thread, "warning", {
-          message: sourceText("error.provider.ollamaToolsUnsupported", { model: resolved.modelId }),
-        });
+        this.#toolless.set(modelKey, stream.limits.now());
+        if (toollessSince === undefined)
+          this.#notify(thread, "warning", {
+            message: sourceText("error.provider.ollamaToolsUnsupported", { model: resolved.modelId }),
+          });
         round--;
         continue;
       }
+      const steered = turn.steers.length > 0 && !turn.stopped && Exit.isSuccess(outcome);
       const answer: ThreadItem = {
         id: itemId,
         type: "agentMessage",
         text: this.#redact(text),
-        phase: calls.length > 0 ? "commentary" : "final_answer",
+        phase: calls.length > 0 || steered ? "commentary" : "final_answer",
       };
       if (text) {
         this.#notify(thread, "item/completed", { item: answer });
         items.push(answer);
       }
+      if (steered && calls.length === 0) {
+        if (text) exchange.push({ role: "assistant", content: text });
+        text = "";
+        continue;
+      }
       if (Exit.isFailure(outcome) || calls.length === 0 || turn.stopped) break;
       const results: OllamaMessage[] = [];
       for (const [index, call] of calls.entries()) {
         if (turn.stopped) break;
-        const result = yield* this.#runTool(thread, turn, tools, call, `${turn.id}:tool:${round}:${index}`);
+        const result = yield* this.#runTool(thread, turn, tools, call, round, index);
         items.push(result.item);
         results.push(result.message);
       }
       if (turn.stopped) break;
       exchange.push({ role: "assistant", content: text, tool_calls: calls }, ...results);
       text = "";
-      if (round === MAX_TOOL_ROUNDS - 1)
-        outcome = Exit.fail(
-          new OllamaTurnFailure({
-            message: sourceText("error.provider.ollamaToolRounds", { count: String(MAX_TOOL_ROUNDS) }),
-          }),
-        );
+      yield* save("inProgress", false);
+      toolRounds += 1;
+      if (toolRounds < MAX_TOOL_ROUNDS || turn.steers.length > 0) continue;
+      outcome = Exit.fail(
+        new OllamaTurnFailure({
+          message: sourceText("error.provider.ollamaToolRounds", { count: String(MAX_TOOL_ROUNDS) }),
+        }),
+      );
+      break;
     }
+    turn.closed = true;
     const status = turn.stopped ? "interrupted" : Exit.isSuccess(outcome) ? "completed" : "failed";
-    if (status === "completed" || (status === "interrupted" && (text || exchange.length > 0))) {
+    if (status === "completed" || exchange.length > 0 || (status === "interrupted" && text)) {
       thread.messages.push(
-        { role: "user", content: user.content },
+        { role: "user", content: user.message.content },
         ...exchange,
         ...(text ? [{ role: "assistant" as const, content: text }] : []),
       );
     }
     if (status === "failed") {
       this.#turnContext.resend(thread.id);
-      const message = Exit.isFailure(outcome) ? failureMessage(outcome.cause, resolved) : null;
-      if (message) this.#notify(thread, "error", { error: { message: this.#redact(message) }, willRetry: false });
+      const failure = Exit.isFailure(outcome) ? turnFailure(outcome.cause, resolved) : null;
+      if (failure?.message)
+        this.#notify(thread, "error", {
+          error: { message: this.#redact(failure.message) },
+          ...(failure.causeCode ? { causeCode: failure.causeCode } : {}),
+          willRetry: false,
+        });
     }
     if (!this.#options.profileGeneration) yield* this.#reportContext(thread, resolved, usage.context);
     if (usage.counted)
       this.#notify(thread, "marion/usage", {
         usage: { inputTokens: usage.input, outputTokens: usage.output, cachedReadTokens: 0, cachedWriteTokens: 0 },
       });
-    const append = this.#options.history?.append;
-    if (append && !this.#options.profileGeneration)
-      yield* append(thread.id, {
-        turnId: turn.id,
-        startedAt,
-        status,
-        items: [{ id: `${turn.id}:user`, type: "userMessage", content: [{ type: "text", text: shownText }] }, ...items],
-        complete: true,
-      }).pipe(Effect.catch(() => Effect.void));
+    yield* save(status, true);
     if (thread.turn === turn) thread.turn = null;
-    this.#notify(thread, "turn/completed", { turn: { id: turn.id, status } });
+    const unreadSteers = turn.stopped ? [] : turn.steers.flatMap((steer) => steer.clientId ?? []);
+    this.#notify(thread, "turn/completed", {
+      turn: { id: turn.id, status, ...(unreadSteers.length > 0 ? { unreadSteers } : {}) },
+    });
   });
 
   readonly #runTool = Effect.fn("OllamaAgentClient.runTool")(function* (
@@ -535,9 +638,10 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
     turn: OllamaTurn,
     tools: OllamaToolSet,
     call: OllamaToolCall,
-    fallbackId: string,
+    round: number,
+    index: number,
   ) {
-    const callId = call.id ?? fallbackId;
+    const callId = `${turn.id}:tool:${round}:${index}`;
     const name = call.function.name;
     const target = tools.targets.get(name);
     const args = toolArguments(call.function.arguments);
@@ -580,6 +684,8 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
     );
     const item: ThreadItem = {
       ...started,
+      modelTool: name,
+      modelRound: round,
       status: result.success ? "completed" : "failed",
       success: result.success,
       contentItems: [{ type: "inputText", text: this.#redact(content) }],
@@ -724,14 +830,63 @@ function targetOf(endpoint: CustomProviderConfig): OllamaTarget {
   return { id: endpoint.id, baseUrl: endpoint.baseUrl, apiKey: endpoint.apiKey, headers: endpoint.headers };
 }
 
-function historyMessage(item: ThreadItem): OllamaMessage[] {
-  if (item.type === "userMessage") {
-    const text = (item.content ?? []).flatMap((part) => (isString(part.text) ? [part.text] : [])).join("\n");
-    return text ? [{ role: "user", content: text }] : [];
+function userItem(input: OllamaInput, id: string): ThreadItem {
+  return {
+    id,
+    type: "userMessage",
+    ...(input.clientId ? { clientId: input.clientId } : {}),
+    content: [{ type: "text", text: input.text }],
+  };
+}
+
+function ollamaInput(
+  params: unknown,
+  prompt: { readonly text: string; readonly images: string[] },
+  context: readonly string[],
+): OllamaInput {
+  return {
+    clientId: getString(params, "clientUserMessageId"),
+    text: prompt.text,
+    message: {
+      role: "user",
+      content: [...context, prompt.text].filter((part) => part.length > 0).join("\n\n"),
+      ...(prompt.images.length > 0 ? { images: prompt.images } : {}),
+    },
+  };
+}
+
+function itemText(parts: ThreadItem["content"]): string {
+  return (parts ?? []).flatMap((part) => (isString(part.text) ? [part.text] : [])).join("\n");
+}
+
+function historyMessages(items: readonly ThreadItem[]): OllamaMessage[] {
+  const messages: OllamaMessage[] = [];
+  let caller: { message: OllamaMessage; calls: OllamaToolCall[]; round: unknown } | null = null;
+  for (const item of items) {
+    if (item.type === "userMessage") {
+      const text = itemText(item.content);
+      if (text) messages.push({ role: "user", content: text });
+      caller = null;
+    } else if (item.type === "agentMessage" && isString(item.text) && item.text) {
+      const message: OllamaMessage = { role: "assistant", content: item.text };
+      messages.push(message);
+      caller = { message, calls: [], round: null };
+    } else if (item.type === "dynamicToolCall") {
+      const name = getString(item, "modelTool") ?? getString(item, "tool");
+      if (!name) continue;
+      if (!caller || (caller.round !== null && caller.round !== item.modelRound)) {
+        const message: OllamaMessage = { role: "assistant", content: "" };
+        messages.push(message);
+        caller = { message, calls: [], round: null };
+      }
+      caller.round = item.modelRound ?? null;
+      caller.calls.push({ function: { name, arguments: toolArguments(item.arguments) } });
+      caller.message.tool_calls = caller.calls;
+      const output = getArray(item, "contentItems").flatMap((part) => getString(part, "text") ?? []);
+      messages.push({ role: "tool", content: output.join("\n"), tool_name: name });
+    }
   }
-  if (item.type === "agentMessage" && isString(item.text) && item.text)
-    return [{ role: "assistant", content: item.text }];
-  return [];
+  return messages;
 }
 
 const userPrompt = Effect.fn("OllamaAgentClient.userPrompt")(function* (
@@ -826,115 +981,77 @@ const streamChat = Effect.fn("OllamaAgentClient.streamChat")(function* (
   messages: readonly OllamaMessage[],
   tools: readonly OllamaTool[],
   signal: AbortSignal,
+  stream: { readonly keepAlive: string | number; readonly limits: OllamaStreamLimits },
   onChunk: (chunk: OllamaChunk) => void,
 ) {
   const root = ollamaRootUrl(resolved.endpoint.baseUrl);
-  const response = yield* Effect.tryPromise({
-    try: () =>
-      fetch(`${root}/api/chat`, {
-        method: "POST",
-        headers: ollamaHeaders(targetOf(resolved.endpoint), true),
-        body: JSON.stringify({
-          model: resolved.modelId,
-          messages,
-          stream: true,
-          ...contextOptions(resolved),
-          ...(tools.length > 0 ? { tools } : {}),
-        }),
-        redirect: "manual",
-        signal,
-      }),
-    catch: () =>
-      new OllamaTurnFailure({
-        message: signal.aborted ? "" : sourceText("error.provider.ollamaOffline", { url: root }),
-      }),
-  });
-  if (!response.ok) {
-    const detail = ollamaErrorDetail(yield* Effect.promise(() => response.text().catch(() => "")));
-    if (tools.length > 0 && TOOLS_UNSUPPORTED.test(detail)) return yield* new OllamaToolsUnsupported();
-    return yield* new OllamaTurnFailure({
-      message:
-        response.status === 404 || MODEL_MISSING.test(detail)
-          ? sourceText("error.provider.ollamaModelMissing", { model: resolved.modelId })
-          : sourceText("error.provider.ollamaRequestFailed", { model: resolved.modelId, detail }),
+  const model = resolved.modelId;
+  const unreadable = (line: string) =>
+    new OllamaTurnFailure({
+      message: sourceText("error.provider.ollamaRequestFailed", { model, detail: line.slice(0, 200) }),
     });
-  }
-  const reader = response.body?.getReader();
-  if (!reader) return;
-  const decoder = new TextDecoder();
-  let pending = "";
-  const handle = (line: string) =>
-    Effect.gen(function* () {
-      if (!line.trim()) return;
-      const chunk = yield* Effect.try({
-        try: (): unknown => JSON.parse(line),
-        catch: () =>
+  const refused = (status: number, detail: string) =>
+    tools.length > 0 && TOOLS_UNSUPPORTED.test(detail)
+      ? Effect.fail(new OllamaToolsUnsupported())
+      : Effect.fail(
           new OllamaTurnFailure({
-            message: sourceText("error.provider.ollamaRequestFailed", {
-              model: resolved.modelId,
-              detail: line.slice(0, 200),
-            }),
+            message:
+              status === 404 || MODEL_MISSING.test(detail)
+                ? sourceText("error.provider.ollamaModelMissing", { model })
+                : sourceText("error.provider.ollamaRequestFailed", { model, detail }),
           }),
-      }).pipe(
-        Effect.flatMap((value) =>
-          Schema.decodeUnknownEffect(OllamaChunk)(value).pipe(
-            Effect.mapError(
-              () =>
-                new OllamaTurnFailure({
-                  message: sourceText("error.provider.ollamaRequestFailed", {
-                    model: resolved.modelId,
-                    detail: line.slice(0, 200),
-                  }),
-                }),
-            ),
-          ),
-        ),
-      );
-      if (chunk.error) {
-        if (tools.length > 0 && TOOLS_UNSUPPORTED.test(chunk.error)) return yield* new OllamaToolsUnsupported();
-        return yield* new OllamaTurnFailure({
-          message: MODEL_MISSING.test(chunk.error)
-            ? sourceText("error.provider.ollamaModelMissing", { model: resolved.modelId })
-            : sourceText("error.provider.ollamaRequestFailed", { model: resolved.modelId, detail: chunk.error }),
-        });
-      }
-      onChunk(chunk);
-    });
-  yield* Effect.acquireUseRelease(
-    Effect.succeed(reader),
-    (body) =>
-      Effect.gen(function* () {
-        for (;;) {
-          const part = yield* Effect.tryPromise({
-            try: () => body.read(),
-            catch: () =>
-              new OllamaTurnFailure({
-                message: signal.aborted ? "" : sourceText("error.provider.ollamaOffline", { url: root }),
-              }),
-          });
-          if (part.done) break;
-          pending += decoder.decode(part.value, { stream: true });
-          let newline = pending.indexOf("\n");
-          while (newline >= 0) {
-            yield* handle(pending.slice(0, newline));
-            pending = pending.slice(newline + 1);
-            newline = pending.indexOf("\n");
-          }
-        }
-        yield* handle(pending + decoder.decode());
+        );
+  yield* postOllamaStream(
+    {
+      url: `${root}/api/chat`,
+      headers: ollamaHeaders(targetOf(resolved.endpoint), true),
+      body: JSON.stringify({
+        model,
+        messages,
+        stream: true,
+        keep_alive: stream.keepAlive,
+        ...contextOptions(resolved),
+        ...(tools.length > 0 ? { tools } : {}),
       }),
-    (body) =>
-      Effect.promise(() => body.cancel().catch(() => undefined)).pipe(
-        Effect.ensuring(Effect.sync(() => body.releaseLock())),
+      signal,
+    },
+    stream.limits,
+    {
+      refused: (status, text) => refused(status, ollamaErrorDetail(text)),
+      line: Effect.fn("OllamaAgentClient.readLine")(function* (line: string) {
+        if (!line.trim()) return;
+        const value = yield* Effect.try({ try: (): unknown => JSON.parse(line), catch: () => unreadable(line) });
+        const chunk = yield* Schema.decodeUnknownEffect(OllamaChunk)(value).pipe(
+          Effect.mapError(() => unreadable(line)),
+        );
+        if (chunk.error) return yield* refused(200, chunk.error);
+        onChunk(chunk);
+      }),
+    },
+  ).pipe(
+    Effect.catchTag("OllamaStreamFailed", ({ reason }) =>
+      Effect.fail(
+        reason === "stalled"
+          ? new OllamaTurnFailure({
+              message: sourceText("error.agent.turnStalled", { provider: "Ollama" }),
+              causeCode: "stalled",
+            })
+          : new OllamaTurnFailure({
+              message: signal.aborted ? "" : sourceText("error.provider.ollamaOffline", { url: root }),
+            }),
       ),
+    ),
   );
 });
 
-function failureMessage(
+function turnFailure(
   cause: Cause.Cause<OllamaTurnFailure | OllamaToolsUnsupported | ProviderClientOperationError>,
   resolved: ResolvedModel,
-): string | null {
+): OllamaTurnFailure {
   const failure = Option.getOrNull(Cause.findErrorOption(cause));
-  if (failure instanceof OllamaTurnFailure) return failure.message || null;
-  return sourceText("error.provider.ollamaRequestFailed", { model: resolved.modelId, detail: "" });
+  return failure instanceof OllamaTurnFailure
+    ? failure
+    : new OllamaTurnFailure({
+        message: sourceText("error.provider.ollamaRequestFailed", { model: resolved.modelId, detail: "" }),
+      });
 }
