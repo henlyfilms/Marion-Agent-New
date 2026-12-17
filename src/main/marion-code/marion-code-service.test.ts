@@ -12,9 +12,10 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   describeStartupFailure,
+  type MarionCodeClock,
   type MarionCodeProcessHandle,
   MarionCodeService,
   type MarionCodeSpawner,
@@ -26,6 +27,7 @@ interface FakeServer {
   alive: boolean;
   spawnedWhileOtherAlive: boolean;
   forceKilled?: boolean;
+  crash: (code: number | null) => void;
 }
 
 function crashingSpawner(output: string, code: number): MarionCodeSpawner {
@@ -65,8 +67,10 @@ function fakeSpawner(options: {
   readonly ready: boolean;
   readonly exitDelayMs: number;
   readonly ignoresTerminate?: boolean;
+  readonly readyStarts?: number;
 }) {
   const servers: FakeServer[] = [];
+  const ready = () => options.ready && servers.length <= (options.readyStarts ?? Number.POSITIVE_INFINITY);
   const environments: NodeJS.ProcessEnv[] = [];
   const spawner: MarionCodeSpawner = (_entry, args, env): MarionCodeProcessHandle => {
     environments.push(env);
@@ -74,16 +78,18 @@ function fakeSpawner(options: {
       id: servers.length + 1,
       alive: true,
       spawnedWhileOtherAlive: servers.some((other) => other.alive),
+      crash: (code) => stop(code),
     };
     servers.push(server);
     const port = Number(args[args.indexOf("--port") + 1]);
     let http: Server | null = null;
-    if (options.ready) {
+    if (ready()) {
       http = createServer((_request, response) => response.end("ok"));
       http.listen(port, "127.0.0.1");
     }
     const exitListeners: Array<(code: number | null) => void> = [];
     let killed = false;
+    if (!ready() && options.readyStarts !== undefined) setTimeout(() => stop(1), 5);
     const stop = (code: number | null) => {
       if (killed) return;
       killed = true;
@@ -108,6 +114,39 @@ function fakeSpawner(options: {
     };
   };
   return { spawner, servers, environments };
+}
+
+function testClock(startAt = 1_000_000) {
+  let now = startAt;
+  const waits: number[] = [];
+  const held: Array<() => void> = [];
+  let hold = false;
+  const clock: MarionCodeClock = {
+    now: () => now,
+    sleep: (ms, signal) => {
+      waits.push(ms);
+      now += ms;
+      if (!hold) return Promise.resolve();
+      return new Promise((resolve) => {
+        held.push(resolve);
+        signal.addEventListener("abort", () => resolve(), { once: true });
+      });
+    },
+  };
+  return {
+    clock,
+    waits,
+    advance: (ms: number) => {
+      now += ms;
+    },
+    holdSleeps: () => {
+      hold = true;
+    },
+    releaseSleeps: () => {
+      hold = false;
+      for (const release of held.splice(0)) release();
+    },
+  };
 }
 
 describe("MarionCodeService", () => {
@@ -165,6 +204,113 @@ describe("MarionCodeService", () => {
     expect(fake.servers.filter((server) => server.alive)).toHaveLength(1);
     expect(fake.servers.every((server) => !server.spawnedWhileOtherAlive)).toBe(true);
     await Effect.runPromise(service.dispose());
+    expect(fake.servers.every((server) => !server.alive)).toBe(true);
+  });
+
+  it("starts a crashed server again after a short wait and gives waiting callers the new server", async () => {
+    const fake = fakeSpawner({ ready: true, exitDelayMs: 5 });
+    const time = testClock();
+    const states: string[] = [];
+    const service = new MarionCodeService({
+      dataDir: dir,
+      serverEntryPath: entry,
+      spawner: fake.spawner,
+      clock: time.clock,
+      changed: (status) => states.push(status.state),
+    });
+    await Effect.runPromise(service.ensureStarted());
+    const first = await Effect.runPromise(service.connection());
+    fake.servers[0]?.crash(null);
+    await vi.waitFor(() => expect(time.waits).toHaveLength(1));
+    const next = await Effect.runPromise(service.startedConnection());
+    expect(next?.token).not.toBe(first?.token);
+    expect(next).not.toBeNull();
+    expect(fake.servers).toHaveLength(2);
+    expect(time.waits).toEqual([1_000]);
+    expect(states).not.toContain("error");
+    await Effect.runPromise(service.dispose());
+  });
+
+  it("stops after the last wait, shows one clear error and fails waiting callers at once", async () => {
+    const fake = fakeSpawner({ ready: true, exitDelayMs: 5, readyStarts: 1 });
+    const time = testClock();
+    const states: string[] = [];
+    const service = new MarionCodeService({
+      dataDir: dir,
+      serverEntryPath: entry,
+      spawner: fake.spawner,
+      clock: time.clock,
+      restartDelaysMs: [100, 200, 400],
+      changed: (status) => states.push(status.state),
+    });
+    await Effect.runPromise(service.ensureStarted());
+    fake.servers[0]?.crash(9);
+    await vi.waitFor(() => expect(states.at(-1)).toBe("error"), 5_000);
+    expect(time.waits).toEqual([100, 200, 400]);
+    expect(fake.servers).toHaveLength(4);
+    expect(states.filter((state) => state === "error")).toHaveLength(1);
+    const status = await Effect.runPromise(service.status());
+    expect(status.error).toMatch(/stopped too many times.*code 1/u);
+    const refused = await Effect.runPromise(Effect.flip(service.startedConnection()));
+    expect(refused.reason).toBe(status.error);
+    expect(fake.servers).toHaveLength(4);
+    await Effect.runPromise(service.dispose());
+  });
+
+  it("counts crashes again from zero only after the server was healthy for long enough", async () => {
+    const fake = fakeSpawner({ ready: true, exitDelayMs: 5 });
+    const time = testClock();
+    const service = new MarionCodeService({
+      dataDir: dir,
+      serverEntryPath: entry,
+      spawner: fake.spawner,
+      clock: time.clock,
+      restartDelaysMs: [100, 200],
+      healthyAfterMs: 60_000,
+    });
+    const crashLast = async () => {
+      const waits = time.waits.length;
+      fake.servers.at(-1)?.crash(1);
+      await vi.waitFor(() => expect(time.waits).toHaveLength(waits + 1));
+      return Effect.runPromise(service.ensureStarted());
+    };
+    await Effect.runPromise(service.ensureStarted());
+    expect((await crashLast()).state).toBe("ready");
+    time.advance(60_000);
+    expect((await crashLast()).state).toBe("ready");
+    expect((await crashLast()).state).toBe("ready");
+    expect(time.waits).toEqual([100, 100, 200]);
+    fake.servers.at(-1)?.crash(1);
+    await vi.waitFor(async () => expect((await Effect.runPromise(service.status())).state).toBe("error"));
+    expect(time.waits).toEqual([100, 100, 200]);
+    expect((await Effect.runPromise(service.restart())).state).toBe("ready");
+    await Effect.runPromise(service.dispose());
+  });
+
+  it("never starts the server again after a quit, and an owner restart replaces a waiting one", async () => {
+    const fake = fakeSpawner({ ready: true, exitDelayMs: 5 });
+    const time = testClock();
+    time.holdSleeps();
+    const service = new MarionCodeService({
+      dataDir: dir,
+      serverEntryPath: entry,
+      spawner: fake.spawner,
+      clock: time.clock,
+    });
+    await Effect.runPromise(service.ensureStarted());
+    fake.servers[0]?.crash(1);
+    await vi.waitFor(() => expect(time.waits).toHaveLength(1));
+    const waiting = Effect.runPromise(service.startedConnection());
+    expect((await Effect.runPromise(service.restart())).state).toBe("ready");
+    expect(await waiting).not.toBeNull();
+    expect(fake.servers).toHaveLength(2);
+    fake.servers[1]?.crash(1);
+    await vi.waitFor(() => expect(time.waits).toHaveLength(2));
+    await Effect.runPromise(service.dispose());
+    time.releaseSleeps();
+    expect(await Effect.runPromise(service.startedConnection())).toBeNull();
+    await Effect.runPromise(service.ensureStarted());
+    expect(fake.servers).toHaveLength(2);
     expect(fake.servers.every((server) => !server.alive)).toBe(true);
   });
 
