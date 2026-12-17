@@ -6,7 +6,7 @@ const OUTSIDE_CHAT_TOOL_PREFIX = "mcp__marion__";
 
 export const CLAUDE_OUTSIDE_CHAT_PERMISSION_MODE = "default" satisfies PermissionMode;
 
-export function claudeOutsideChatTool(toolName: string): boolean {
+function claudeOutsideChatTool(toolName: string): boolean {
   return (
     toolName.startsWith(OUTSIDE_CHAT_TOOL_PREFIX) &&
     OUTSIDE_CHAT_TOOLS.has(toolName.slice(OUTSIDE_CHAT_TOOL_PREFIX.length))

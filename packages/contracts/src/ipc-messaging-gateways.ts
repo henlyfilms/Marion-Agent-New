@@ -3,7 +3,7 @@ import { isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 export const GATEWAY_PLATFORMS = ["telegram", "slack", "discord", "imessage", "email"] as const;
 export type GatewayPlatform = (typeof GATEWAY_PLATFORMS)[number];
 
-export const OUTSIDE_CHAT_PROVIDERS = ["codex", "claude", "ollama"] as const;
+const OUTSIDE_CHAT_PROVIDERS = ["codex", "claude", "ollama"] as const;
 
 export function isOutsideChatProvider(provider: string): boolean {
   return isOneOf(OUTSIDE_CHAT_PROVIDERS, provider);
@@ -74,7 +74,7 @@ export interface GatewayAllowedSender {
   mode: GatewaySenderMode;
 }
 
-export const GATEWAY_BLOCK_REASONS = ["unverified"] as const;
+const GATEWAY_BLOCK_REASONS = ["unverified"] as const;
 export type GatewayBlockReason = (typeof GATEWAY_BLOCK_REASONS)[number];
 
 export interface GatewayBlockedSender {

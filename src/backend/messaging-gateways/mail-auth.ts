@@ -19,7 +19,7 @@ function withoutComments(text: string): string {
   return plain;
 }
 
-export function authenticationResults(headerText: string): string[] {
+function authenticationResults(headerText: string): string[] {
   const unfolded = headerText.replace(/\r?\n[ \t]+/gu, " ");
   return unfolded
     .split(/\r?\n/u)
