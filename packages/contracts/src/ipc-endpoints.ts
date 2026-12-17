@@ -452,6 +452,7 @@ import type {
   SendTestAlertInput,
   SetPhoneAccessInput,
   SetPhoneAlertSettingsInput,
+  SetPhoneMarionCodeInput,
   UrgentAlertReport,
 } from "./ipc-phone-access";
 import type { PromptCacheTtl, PromptCacheTtlSetting } from "./ipc-prompt-cache";
@@ -882,6 +883,7 @@ export const IPC_ENDPOINTS = {
     setEnabled: request<SetPhoneAccessInput, PhoneAccessStatus>()("phone-access:set-enabled"),
     linkTailscale: request<undefined, PhoneAccessStatus>()("phone-access:link-tailscale"),
     resetPairing: request<undefined, PhoneAccessStatus>()("phone-access:reset-pairing"),
+    setMarionCode: request<SetPhoneMarionCodeInput, PhoneAccessStatus>()("phone-access:set-marion-code"),
     changed: event<PhoneAccessStatus>()("phone-access:changed"),
     getAlertSettings: request<undefined, PhoneAlertSettings>()("phone-access:get-alert-settings"),
     setAlertSettings: request<SetPhoneAlertSettingsInput, PhoneAlertSettings>()("phone-access:set-alert-settings"),

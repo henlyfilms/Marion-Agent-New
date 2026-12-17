@@ -12,6 +12,7 @@ import { createIMessageSender } from "../src/main/phone-access/imessage-sender";
 import { PhoneAccess, phoneAccessPreferenceStore } from "../src/main/phone-access/phone-access";
 import { phoneAlertSettingsStore } from "../src/main/phone-access/phone-alert-settings";
 import { PhoneAlerts, type PushPayload } from "../src/main/phone-access/phone-alerts";
+import { PhoneCodeProxy } from "../src/main/phone-access/phone-code-proxy";
 import { PhoneServer } from "../src/main/phone-access/phone-server";
 import { PushSubscriptionStore } from "../src/main/phone-access/push-subscriptions";
 import { phoneServiceWorkerSource } from "../src/main/phone-access/service-worker-source";
@@ -168,25 +169,34 @@ async function phonePathChecks(): Promise<void> {
       resync: async () => [],
       image: async (request) => (request.kind === "icon" && request.size === 192 ? ICON : null),
     });
+    const codeProxy = new PhoneCodeProxy({
+      sessionMatches: (value) => access.sessionMatches(value),
+      settings: () => access.codeSettings(),
+      ports: () => access.codePorts(),
+      connection: async () => null,
+    });
     const access: PhoneAccess = new PhoneAccess({
       preference,
       token,
       tailscale: createTailscaleAdapter(tailscale.cli),
       server,
+      codeProxy,
       alerts,
       now: () => Date.now(),
       localPort: 0,
       httpsPort: 10_443,
+      codeLocalPort: 0,
+      codeHttpsPort: 10_445,
       changed: () => undefined,
     });
     await Effect.runPromise(access.start());
-    return { access, alerts, server };
+    return { access, alerts, server, codeProxy };
   };
 
   const first = await open();
   const local = `http://127.0.0.1:${first.server.port}`;
   const served = (await tailscale.read()).served;
-  assert.deepEqual(served, { "10443": local });
+  assert.deepEqual(served, { "10443": local, "10445": `http://127.0.0.1:${first.codeProxy.port}` });
   const status = await Effect.runPromise(first.access.status());
   assert.equal(status.tailscale, "linked");
   assert.equal(status.url, `https://${FAKE_DNS_NAME}:10443/`);

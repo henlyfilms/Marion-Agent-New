@@ -1,0 +1,53 @@
+import { IPC_ENDPOINTS, type MarionCodeStatus } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
+import { Effect } from "effect";
+import type { PhoneCodeSite } from "./phone-code-origins";
+import type { PhoneCodeSettings } from "./phone-code-proxy";
+import type { PhoneLocalChannel } from "./phone-server";
+
+export interface PhoneCodeService {
+  readonly status: () => Effect.Effect<MarionCodeStatus>;
+  readonly ensureStarted: () => Effect.Effect<MarionCodeStatus>;
+  readonly restart: () => Effect.Effect<MarionCodeStatus>;
+}
+
+export interface PhoneCodeChannelOptions {
+  readonly marionCode: () => PhoneCodeService | null;
+  readonly settings: () => PhoneCodeSettings;
+  readonly site: (phoneHost: string | null) => PhoneCodeSite | null;
+}
+
+export function phoneMarionCodeStatus(
+  status: MarionCodeStatus,
+  site: PhoneCodeSite | null,
+  settings: PhoneCodeSettings,
+): MarionCodeStatus {
+  if (!settings.marionCode)
+    return { state: "error", url: null, error: sourceText("error.connector.phoneMarionCodeOff") };
+  if (status.state !== "ready") return { state: status.state, url: null, error: status.error };
+  if (site === null)
+    return { state: "error", url: null, error: sourceText("error.connector.phoneMarionCodeNoAddress") };
+  return { state: "ready", url: `${site.codeOrigin}/`, error: null };
+}
+
+const STOPPED: MarionCodeStatus = { state: "stopped", url: null, error: null };
+
+export function phoneMarionCodeChannels(
+  options: PhoneCodeChannelOptions,
+): (channel: string) => PhoneLocalChannel | null {
+  const answer = (read: (service: PhoneCodeService) => Effect.Effect<MarionCodeStatus>): PhoneLocalChannel => {
+    return async (_payload, phoneHost) => {
+      const settings = options.settings();
+      const service = options.marionCode();
+      const status = !settings.marionCode || service === null ? STOPPED : await Effect.runPromise(read(service));
+      return phoneMarionCodeStatus(status, options.site(phoneHost), settings);
+    };
+  };
+  const channels = new Map<string, PhoneLocalChannel>([
+    [IPC_ENDPOINTS.marionCode.getStatus.channel, answer((service) => service.status())],
+    [IPC_ENDPOINTS.marionCode.ensureStarted.channel, answer((service) => service.ensureStarted())],
+    [IPC_ENDPOINTS.marionCode.restart.channel, answer((service) => service.restart())],
+    [IPC_ENDPOINTS.marionCode.pickFolder.channel, async () => null],
+  ]);
+  return (channel) => channels.get(channel) ?? null;
+}

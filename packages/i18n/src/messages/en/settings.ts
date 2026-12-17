@@ -563,6 +563,11 @@ export const messages = defineMessages("settings", {
   "settings.phone.this.title": "This iPhone",
   "settings.phone.this.paired": "This iPhone is paired with your Mac.",
   "settings.phone.this.unpair": "Unpair this iPhone",
+  "settings.phone.marionCode.title": "Marion Code on the iPhone",
+  "settings.phone.marionCode.description": "See, steer and approve Builder threads from a paired iPhone.",
+  "settings.phone.terminal.title": "Terminal on the iPhone",
+  "settings.phone.terminal.description":
+    "Lets a paired iPhone type commands on this Mac in a Marion Code terminal. Keep it off if you do not need it.",
   "settings.phone.this.unpairConfirm": "Unpair this iPhone?",
   "settings.phone.this.unpairDescription": "To use Marion Agent here again, type a new code from your Mac.",
   "settings.phone.this.unpairFailed": "This iPhone could not be unpaired. Try again.",

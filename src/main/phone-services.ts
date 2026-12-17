@@ -1,9 +1,13 @@
 import { join } from "node:path";
 import {
   type AgentEvent,
+  IPC_ENDPOINTS,
   LOCAL_SERVER_ID,
+  type MarionCodeStatus,
   PHONE_ACCESS_HTTPS_PORT,
   PHONE_ACCESS_LOCAL_PORT,
+  PHONE_MARION_CODE_HTTPS_PORT,
+  PHONE_MARION_CODE_LOCAL_PORT,
   type PhoneAccessStatus,
 } from "@marion/contracts/ipc";
 import { phoneScopedAgentEvent } from "@marion/contracts/phone-wire";
@@ -22,6 +26,13 @@ import {
 } from "./phone-access/phone-access";
 import { PHONE_ALERT_SETTINGS_FILE, phoneAlertSettingsStore } from "./phone-access/phone-alert-settings";
 import { PhoneAlerts } from "./phone-access/phone-alerts";
+import {
+  type PhoneCodeService,
+  phoneMarionCodeChannels,
+  phoneMarionCodeStatus,
+} from "./phone-access/phone-code-channels";
+import { codeSiteForPhoneHost } from "./phone-access/phone-code-origins";
+import { type PhoneCodeConnection, PhoneCodeProxy } from "./phone-access/phone-code-proxy";
 import { iconSizeFor, type PhoneImageRequest, placeOnBackground } from "./phone-access/phone-images";
 import { type PhoneResyncEvent, PhoneServer } from "./phone-access/phone-server";
 import {
@@ -51,13 +62,20 @@ export interface PhoneServicesOptions {
   fetchResource: (url: string, range: string | null) => Promise<Response>;
   agentService: () => Pick<AgentService, "listAgents" | "getRuntimeSnapshot"> | null;
   localPerson: () => Pick<LocalPerson, "readAgentConversationPage"> | null;
+  marionCode: () => PhoneMarionCode | null;
   changed: (status: PhoneAccessStatus) => void;
+}
+
+export interface PhoneMarionCode extends PhoneCodeService {
+  readonly startedConnection: () => Effect.Effect<PhoneCodeConnection | null, unknown>;
 }
 
 export interface PhoneServices {
   access: PhoneAccess;
   server: PhoneServer;
+  codeProxy: PhoneCodeProxy;
   alerts: PhoneAlerts;
+  marionCodeChanged: (status: MarionCodeStatus) => void;
 }
 
 function scoped(event: AgentEvent): PhoneResyncEvent {
@@ -163,6 +181,45 @@ export async function createPhoneServices(options: PhoneServicesOptions): Promis
     now: () => Date.now(),
     subscriptionsChanged: publish,
   });
+  const codeSettings = () => access?.codeSettings() ?? { marionCode: false, terminal: false };
+  const codeSite = (phoneHost: string | null) => (access ? codeSiteForPhoneHost(access.codePorts(), phoneHost) : null);
+  const codeChannels = phoneMarionCodeChannels({
+    marionCode: options.marionCode,
+    settings: codeSettings,
+    site: codeSite,
+  });
+  const codeProxy = new PhoneCodeProxy({
+    sessionMatches: (value) => access?.sessionMatches(value) ?? false,
+    settings: codeSettings,
+    ports: () =>
+      access?.codePorts() ?? {
+        dnsName: null,
+        phoneHttpsPort: 0,
+        phoneLocalPort: null,
+        codeHttpsPort: 0,
+        codeLocalPort: null,
+      },
+    connection: async () => {
+      const marionCode = options.marionCode();
+      if (marionCode === null || !codeSettings().marionCode) return null;
+      return Effect.runPromise(marionCode.startedConnection().pipe(Effect.orElseSucceed(() => null)));
+    },
+  });
+  const statusEvents = async (phoneHost: string | null) => {
+    const marionCode = options.marionCode();
+    if (marionCode === null) return [];
+    const status = await Effect.runPromise(marionCode.status());
+    return [
+      {
+        channel: IPC_ENDPOINTS.marionCode.changed.channel,
+        args: [phoneMarionCodeStatus(status, codeSite(phoneHost), codeSettings())],
+      },
+    ];
+  };
+  const marionCodeChanged = (status: MarionCodeStatus) =>
+    server.sendEach(IPC_ENDPOINTS.marionCode.changed.channel, (phoneHost) => [
+      phoneMarionCodeStatus(status, codeSite(phoneHost), codeSettings()),
+    ]);
   const server = new PhoneServer({
     rendererDirectory: options.rendererDirectory,
     sessionMatches: (value) => access?.sessionMatches(value) ?? false,
@@ -172,17 +229,27 @@ export async function createPhoneServices(options: PhoneServicesOptions): Promis
     clientsChanged: publish,
     resync: phoneResync(options),
     image: phoneImageRenderer(options.iconFile),
+    localChannel: codeChannels,
+    frameOrigin: (phoneHost) => (codeSettings().marionCode ? (codeSite(phoneHost)?.codeOrigin ?? null) : null),
+    clientEvents: statusEvents,
   });
   access = new PhoneAccess({
     preference,
     token,
     tailscale: createTailscaleAdapter(developmentTailscaleCli(options.isPackaged)),
     server,
+    codeProxy,
     alerts,
     now: () => Date.now(),
     localPort: options.isPackaged ? PHONE_ACCESS_LOCAL_PORT : 0,
     httpsPort: options.isPackaged ? PHONE_ACCESS_HTTPS_PORT : PHONE_ACCESS_HTTPS_PORT + 1,
-    changed: options.changed,
+    codeLocalPort: options.isPackaged ? PHONE_MARION_CODE_LOCAL_PORT : 0,
+    codeHttpsPort: options.isPackaged ? PHONE_MARION_CODE_HTTPS_PORT : PHONE_MARION_CODE_HTTPS_PORT + 1,
+    changed: (status) => {
+      const marionCode = options.marionCode();
+      if (marionCode !== null) void Effect.runPromise(marionCode.status()).then(marionCodeChanged);
+      options.changed(status);
+    },
   });
-  return { access, server, alerts };
+  return { access, server, codeProxy, alerts, marionCodeChanged };
 }

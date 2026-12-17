@@ -18,7 +18,8 @@ import {
   type HostToMarionCodeMessage,
   isSafeExternalUrl,
   messageForReadyFrame,
-  parseLoopbackOrigin,
+  type PhoneFrameHost,
+  parseFrameOrigin,
   type WindowControlsSpace,
   windowControlsSpace,
 } from "./marion-code-frame";
@@ -48,6 +49,15 @@ function placeInWindow(element: HTMLElement): CardPlace {
   return { left, top, width: element.clientWidth };
 }
 
+function phoneFrameHost(): PhoneFrameHost | null {
+  if (typeof document === "undefined" || document.documentElement.dataset.marionPhone === undefined) return null;
+  return { protocol: window.location.protocol, hostname: window.location.hostname, port: window.location.port };
+}
+
+function openOnPhone(url: string): void {
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
 function readHostAppearance(): HostAppearance {
   if (typeof document === "undefined") return "dark";
   if (document.documentElement.dataset.marionColorScheme !== "light") return "dark";
@@ -59,6 +69,7 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
   const marionCode = useMarionCode();
   const settings = useSettings();
   const platform = usePlatform();
+  const phoneHost = phoneFrameHost();
   const [iframeElement, setIframeElement] = createSignal<HTMLIFrameElement>();
   const [frameReadyCount, setFrameReadyCount] = createSignal(0);
   const [frameStalled, setFrameStalled] = createSignal(false);
@@ -72,7 +83,7 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
   const [frameUrl, setFrameUrl] = createSignal<string | null>(null);
   let frameUrlTargetSeq: number | null = null;
 
-  const expectedOrigin = createMemo(() => parseLoopbackOrigin(marionCode.status().url));
+  const expectedOrigin = createMemo(() => parseFrameOrigin(marionCode.status().url, phoneHost));
   const readyServerUrl = () => {
     const status = marionCode.status();
     return status.state === "ready" ? status.url : null;
@@ -242,9 +253,9 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
           return;
         }
         case "marion-code:open-external": {
-          if (isSafeExternalUrl(message.url)) {
-            void appPort().openUrl(message.url);
-          }
+          if (!isSafeExternalUrl(message.url)) return;
+          if (phoneHost === null) void appPort().openUrl(message.url);
+          else openOnPhone(message.url);
           return;
         }
         case "marion-code:pick-folder": {
@@ -281,6 +292,7 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
           appearance: untrack(appearance),
           hostOrigin: window.location.origin,
           target,
+          phoneHost,
         })
       : null;
     frameUrlTargetSeq = url && target ? target.seq : null;
@@ -299,6 +311,7 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
           {
             "marion-code-surface-simple": props.simpleMode === true,
             "marion-code-surface-darwin": platform.appInfo()?.platform === "darwin",
+            "marion-code-surface-phone": phoneHost !== null,
           },
         ]}
         data-open={marionCode.open() ? "true" : "false"}

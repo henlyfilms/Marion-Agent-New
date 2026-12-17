@@ -13,6 +13,8 @@ import { PreferenceStore } from "../preference-file";
 import type { VoiceApiKeyStore } from "../voice-api-key-store";
 import { PairingCodes } from "./pairing-codes";
 import type { PhoneAlerts } from "./phone-alerts";
+import type { PhoneCodePorts } from "./phone-code-origins";
+import type { PhoneCodeProxy, PhoneCodeSettings } from "./phone-code-proxy";
 import type { PhoneServer } from "./phone-server";
 import type { TailscaleAdapter } from "./tailscale-adapter";
 
@@ -23,6 +25,8 @@ const logger = createMarionLogger("phone-access");
 
 interface PhoneAccessPreference {
   enabled: boolean;
+  marionCode: boolean;
+  marionCodeTerminal: boolean;
 }
 
 class PhoneAccessFailed extends Schema.TaggedError<PhoneAccessFailed>()("PhoneAccessFailed", {
@@ -42,7 +46,11 @@ function refused(key: PhoneAccessTextKey): PhoneAccessFailed {
 
 function decodePhoneAccessPreference(parsed: unknown): PhoneAccessPreference | null {
   if (!isDynamicRecord(parsed) || parsed.version !== 1) return null;
-  return { enabled: parsed.enabled === true };
+  return {
+    enabled: parsed.enabled === true,
+    marionCode: parsed.marionCode !== false,
+    marionCodeTerminal: parsed.marionCode !== false && parsed.marionCodeTerminal === true,
+  };
 }
 
 export function phoneAccessPreferenceStore(
@@ -51,7 +59,7 @@ export function phoneAccessPreferenceStore(
 ): PreferenceStore<PhoneAccessPreference> {
   return new PreferenceStore({
     path,
-    defaultValue: { enabled: enabledByDefault },
+    defaultValue: { enabled: enabledByDefault, marionCode: true, marionCodeTerminal: false },
     decode: decodePhoneAccessPreference,
   });
 }
@@ -71,10 +79,13 @@ interface PhoneAccessOptions {
   token: VoiceApiKeyStore;
   tailscale: TailscaleAdapter;
   server: PhoneServer;
+  codeProxy: PhoneCodeProxy;
   alerts: PhoneAlerts;
   now: () => number;
   localPort: number;
   httpsPort: number;
+  codeLocalPort: number;
+  codeHttpsPort: number;
   changed: (status: PhoneAccessStatus) => void;
 }
 
@@ -86,6 +97,7 @@ function logFailure(message: string) {
 export class PhoneAccess {
   readonly #options: PhoneAccessOptions;
   readonly #codes: PairingCodes;
+  #dnsName: string | null = null;
 
   constructor(options: PhoneAccessOptions) {
     this.#options = options;
@@ -94,6 +106,22 @@ export class PhoneAccess {
 
   get alerts(): PhoneAlerts {
     return this.#options.alerts;
+  }
+
+  codeSettings(): PhoneCodeSettings {
+    const preference = this.#options.preference.get();
+    const marionCode = preference.enabled && preference.marionCode;
+    return { marionCode, terminal: marionCode && preference.marionCodeTerminal };
+  }
+
+  codePorts(): PhoneCodePorts {
+    return {
+      dnsName: this.#dnsName,
+      phoneHttpsPort: this.#options.httpsPort,
+      phoneLocalPort: this.#options.server.port,
+      codeHttpsPort: this.#options.codeHttpsPort,
+      codeLocalPort: this.#options.codeProxy.port,
+    };
   }
 
   sessionMatches(cookieValue: string): boolean {
@@ -145,6 +173,7 @@ export class PhoneAccess {
     let url: string | null = null;
     if (node.kind === "offline") tailscale = "not-connected";
     if (node.kind === "online") {
+      this.#dnsName = node.dnsName;
       tailscale = "not-linked";
       if (port !== null) {
         const target = yield* this.#options.tailscale.servedTarget(node.dnsName, this.#options.httpsPort);
@@ -164,6 +193,8 @@ export class PhoneAccess {
       pairingUrl: canPair ? `${url}pair#code=${this.#codes.linkCode()}` : null,
       connectedDevices: this.#options.server.clientCount,
       pushDevices: this.#options.alerts.pushDevices,
+      marionCode: this.#options.preference.get().marionCode,
+      marionCodeTerminal: this.#options.preference.get().marionCodeTerminal,
     };
     if (canPair) status.shortCode = this.#codes.shortCode();
     return status;
@@ -173,19 +204,19 @@ export class PhoneAccess {
     if (enabled) {
       if (this.#options.token.get() === null) yield* this.#newToken();
       yield* this.#options.preference
-        .update(() => ({ enabled: true }))
+        .update((current) => ({ ...current, enabled: true }))
         .pipe(Effect.mapError(() => refused("error.connector.phoneAccessFailed")));
       yield* this.#listen().pipe(logFailure("The phone server could not start."));
       yield* Effect.ignore(this.#link().pipe(logFailure("Tailscale could not share Marion Agent.")));
     } else {
       yield* this.#options.preference
-        .update(() => ({ enabled: false }))
+        .update((current) => ({ ...current, enabled: false }))
         .pipe(Effect.mapError(() => refused("error.connector.phoneAccessFailed")));
-      yield* Effect.ignore(
-        this.#options.tailscale
-          .unserve(this.#options.httpsPort)
-          .pipe(logFailure("Tailscale could not stop sharing Marion Agent.")),
-      );
+      for (const port of [this.#options.httpsPort, this.#options.codeHttpsPort])
+        yield* Effect.ignore(
+          this.#options.tailscale.unserve(port).pipe(logFailure("Tailscale could not stop sharing Marion Agent.")),
+        );
+      yield* Effect.promise(() => this.#options.codeProxy.stop());
       yield* Effect.promise(() => this.#options.server.stop());
     }
     return yield* this.#publish();
@@ -198,10 +229,26 @@ export class PhoneAccess {
     return yield* this.#publish();
   });
 
+  readonly setMarionCode = Effect.fn("PhoneAccess.setMarionCode")(function* (
+    this: PhoneAccess,
+    enabled: boolean,
+    terminal: boolean,
+  ) {
+    const before = this.codeSettings();
+    yield* this.#options.preference
+      .update((current) => ({ ...current, marionCode: enabled, marionCodeTerminal: enabled && terminal }))
+      .pipe(Effect.mapError(() => refused("error.connector.phoneAccessFailed")));
+    const after = this.codeSettings();
+    if ((before.marionCode && !after.marionCode) || (before.terminal && !after.terminal))
+      this.#options.codeProxy.disconnectAll();
+    return yield* this.#publish();
+  });
+
   readonly resetPairing = Effect.fn("PhoneAccess.resetPairing")(function* (this: PhoneAccess) {
     yield* this.#newToken();
     this.#codes.reset();
     this.#options.server.disconnectAll();
+    this.#options.codeProxy.disconnectAll();
     yield* this.#options.alerts.forgetDevices().pipe(logFailure("Push devices could not be removed."));
     return yield* this.#publish();
   });
@@ -211,6 +258,7 @@ export class PhoneAccess {
   });
 
   readonly dispose = Effect.fn("PhoneAccess.dispose")(function* (this: PhoneAccess) {
+    yield* Effect.promise(() => this.#options.codeProxy.stop());
     yield* Effect.promise(() => this.#options.server.stop());
   });
 
@@ -234,6 +282,12 @@ export class PhoneAccess {
           ? refused("error.connector.phoneAccessPortBusy")
           : new PhoneAccessFailed({ cause }),
     });
+    yield* Effect.ignore(
+      Effect.tryPromise({
+        try: () => this.#options.codeProxy.start(this.#options.codeLocalPort),
+        catch: (cause) => new PhoneAccessFailed({ cause }),
+      }).pipe(logFailure("The Marion Code phone server could not start.")),
+    );
   });
 
   readonly #link = Effect.fn("PhoneAccess.link")(function* (this: PhoneAccess) {
@@ -242,10 +296,18 @@ export class PhoneAccess {
     const node = yield* this.#options.tailscale.node();
     if (node.kind === "missing") return yield* refused("error.connector.phoneTailscaleMissing");
     if (node.kind === "offline") return yield* refused("error.connector.phoneTailscaleOffline");
+    this.#dnsName = node.dnsName;
     const target = localTarget(port);
-    if ((yield* this.#options.tailscale.servedTarget(node.dnsName, this.#options.httpsPort)) === target) return;
+    if ((yield* this.#options.tailscale.servedTarget(node.dnsName, this.#options.httpsPort)) !== target)
+      yield* this.#options.tailscale
+        .serve(this.#options.httpsPort, target)
+        .pipe(Effect.mapError(() => refused("error.connector.phoneTailscaleLinkFailed")));
+    const codePort = this.#options.codeProxy.port;
+    if (codePort === null) return;
+    const codeTarget = localTarget(codePort);
+    if ((yield* this.#options.tailscale.servedTarget(node.dnsName, this.#options.codeHttpsPort)) === codeTarget) return;
     yield* this.#options.tailscale
-      .serve(this.#options.httpsPort, target)
+      .serve(this.#options.codeHttpsPort, codeTarget)
       .pipe(Effect.mapError(() => refused("error.connector.phoneTailscaleLinkFailed")));
   });
 }

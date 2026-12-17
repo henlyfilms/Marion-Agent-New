@@ -181,6 +181,45 @@ function MacPhoneAccess(props: { onError: (message: string | null) => void }) {
             </ItemActions>
           </Item>
         </Show>
+        <Show when={enabled() ? form.status : null}>
+          {(status) => (
+            <>
+              <Item data-settings-row="settings.phone.marionCode.title" class="settings-modal-row">
+                <ItemContent>
+                  <SwitchField
+                    checked={status().marionCode}
+                    disabled={form.busy}
+                    onChange={(checked) =>
+                      void run(() =>
+                        settingsPort().phoneAccess.setMarionCode({
+                          enabled: checked,
+                          terminal: checked && status().marionCodeTerminal,
+                        }),
+                      )
+                    }
+                    label={i18n.t("settings.phone.marionCode.title")}
+                    description={i18n.t("settings.phone.marionCode.description")}
+                  />
+                </ItemContent>
+              </Item>
+              <Show when={status().marionCode}>
+                <Item data-settings-row="settings.phone.terminal.title" class="settings-modal-row">
+                  <ItemContent>
+                    <SwitchField
+                      checked={status().marionCodeTerminal}
+                      disabled={form.busy}
+                      onChange={(checked) =>
+                        void run(() => settingsPort().phoneAccess.setMarionCode({ enabled: true, terminal: checked }))
+                      }
+                      label={i18n.t("settings.phone.terminal.title")}
+                      description={i18n.t("settings.phone.terminal.description")}
+                    />
+                  </ItemContent>
+                </Item>
+              </Show>
+            </>
+          )}
+        </Show>
         <Show when={enabled()}>
           <Item class="settings-modal-row">
             <ItemContent>
