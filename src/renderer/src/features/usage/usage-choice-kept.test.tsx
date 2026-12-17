@@ -26,7 +26,7 @@ beforeEach(async () => {
     agent: {
       getHostAnalytics: async (input) => {
         asked.push(input);
-        return { ...mockHostAnalytics(input, []), models: [], providerDaily: [] };
+        return mockHostAnalytics(input, agents);
       },
       listAgents: async () => agents,
       onScopedEvent: () => () => {},
@@ -54,7 +54,7 @@ function open(serverId: string, agentId?: string) {
 }
 
 async function chooseAgent(name: string) {
-  const trigger = document.querySelector<HTMLElement>(".agent-usage-filters [aria-haspopup=listbox]");
+  const trigger = document.querySelector<HTMLElement>(".usage-crumbs .usage-crumb-select[aria-haspopup=listbox]");
   if (!trigger) throw new Error("The agent filter is missing.");
   trigger.focus();
   fireEvent.keyDown(trigger, { key: "Enter" });
@@ -65,7 +65,7 @@ async function chooseAgent(name: string) {
   fireEvent.keyUp(option, { key: "Enter" });
 }
 
-it("keeps the agent filter and the metric of each server when the page opens again", async () => {
+it("keeps the agent filter, the metric and the period of each server when the page opens again", async () => {
   const agent = agents[0];
   if (!agent) throw new Error("The mock has no agent.");
   open("kept");
@@ -73,12 +73,15 @@ it("keeps the agent filter and the metric of each server when the page opens aga
   expect(asked[0]?.agentId).toBeUndefined();
   await chooseAgent(agent.name);
   await waitFor(() => expect(asked.at(-1)?.agentId).toBe(agent.id));
-  fireEvent.click(screen.getByRole("tab", { name: "Tokens" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Tokens" }));
+  fireEvent.click(screen.getByRole("tab", { name: "1 year" }));
+  await waitFor(() => expect(asked.at(-1)?.startDate).not.toBe(asked[0]?.startDate));
   cleanup();
 
   open("kept");
   await waitFor(() => expect(asked[0]?.agentId).toBe(agent.id));
-  expect(screen.getByRole("tab", { name: "Tokens" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("tab", { name: "Tokens" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "1 year" })).toHaveAttribute("aria-selected", "true");
   cleanup();
 
   open("other");

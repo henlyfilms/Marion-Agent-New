@@ -2,11 +2,16 @@ import { isDynamicRecord } from "@marion/contracts/runtime-values";
 
 export type HostAppearance = "light" | "soft" | "dark";
 
-export interface MarionCodeOpenTarget {
-  readonly seq: number;
-  readonly workspaceRoot: string;
-  readonly threadId: string | null;
-}
+export type MarionCodeOpenTarget =
+  | {
+      readonly seq: number;
+      readonly workspaceRoot: string;
+      readonly threadId: string | null;
+    }
+  | {
+      readonly seq: number;
+      readonly usagePrices: { readonly model: string | null };
+    };
 
 export interface WindowControlsSpace {
   readonly left: number;
@@ -27,6 +32,7 @@ export type HostToMarionCodeMessage =
   | { readonly type: "marion-code:set-theme"; readonly appearance: HostAppearance }
   | { readonly type: "marion-code:open-workspace"; readonly workspaceRoot: string }
   | { readonly type: "marion-code:open-thread"; readonly workspaceRoot: string; readonly threadId: string }
+  | { readonly type: "marion-code:open-usage-prices"; readonly model: string | null }
   | { readonly type: "marion-code:pick-folder-result"; readonly requestId: string; readonly path: string | null }
   | { readonly type: "marion-code:focus" }
   | { readonly type: "marion-code:set-window-controls"; readonly controls: WindowControlsSpace }
@@ -72,14 +78,19 @@ export function embeddedFrameUrl(input: EmbeddedFrameUrlInput): string | null {
   parsed.searchParams.set("embedded", "marion-agent");
   parsed.searchParams.set("appearance", input.appearance);
   parsed.searchParams.set("hostOrigin", input.hostOrigin);
-  if (input.target) {
-    parsed.searchParams.set("openWorkspace", input.target.workspaceRoot);
-    if (input.target.threadId) parsed.searchParams.set("openThread", input.target.threadId);
+  const target = input.target;
+  if (target && "usagePrices" in target) {
+    parsed.searchParams.set("openUsagePrices", "1");
+    if (target.usagePrices.model) parsed.searchParams.set("usagePriceModel", target.usagePrices.model);
+  } else if (target) {
+    parsed.searchParams.set("openWorkspace", target.workspaceRoot);
+    if (target.threadId) parsed.searchParams.set("openThread", target.threadId);
   }
   return parsed.toString();
 }
 
 export function openTargetMessage(target: MarionCodeOpenTarget): HostToMarionCodeMessage {
+  if ("usagePrices" in target) return { type: "marion-code:open-usage-prices", model: target.usagePrices.model };
   return target.threadId
     ? { type: "marion-code:open-thread", workspaceRoot: target.workspaceRoot, threadId: target.threadId }
     : { type: "marion-code:open-workspace", workspaceRoot: target.workspaceRoot };

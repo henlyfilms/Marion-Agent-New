@@ -7,7 +7,6 @@ import {
   WORKFLOWS_USAGE_ID,
 } from "@marion/contracts/ipc";
 import { OTHER_PROVIDERS_KEY } from "@marion/contracts/provider-visibility";
-import type { AppTextKey } from "@marion/i18n";
 import {
   Button,
   ErrorReference,
@@ -16,33 +15,54 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  SlidingTabs,
+  SlidersHorizontal,
 } from "@marion/ui";
 import { ContentFlow, ContentSwap } from "@marion/ui/content-stage";
+import { formatUsageRefreshedAt } from "@marion/ui/features/account/AccountUsageDetails";
+import type { AccountUsageProviderRow } from "@marion/ui/features/account/account-usage-view";
 import { AgentUsageReport } from "@marion/ui/features/usage/AgentUsageReport";
-import { PlanLimitsBreakdown, type PlanLimitsBreakdownProps } from "@marion/ui/features/usage/PlanLimitsBreakdown";
+import { type UsageLimitsActions, UsageLimitsPooled } from "@marion/ui/features/usage/UsageLimitsPooled";
+import { UsageProviderFilter } from "@marion/ui/features/usage/UsageProviderFilter";
+import { UsageQuotaStrip } from "@marion/ui/features/usage/UsageQuotaStrip";
 import { UsageRefreshButton } from "@marion/ui/features/usage/UsageRefreshButton";
+import { UsageTabs } from "@marion/ui/features/usage/UsageTabs";
 import {
   type UsageAgentLabel,
   type UsageMetric,
   type UsagePeriod,
-  usageMetricLabels,
-  usageMetrics,
-  usagePeriodDays,
+  type UsageView,
   usagePeriodLabels,
   usagePeriods,
   usageProviderName,
+  usageRequestDays,
+  usageViewLabels,
+  usageViews,
 } from "@marion/ui/features/usage/usage-format";
+import { usageSpendOf } from "@marion/ui/features/usage/usage-panel-model";
 import { usageShownResult } from "@marion/ui/features/usage/usage-visibility";
 import { PageHeader } from "@marion/ui/features/window/PageHeader";
 import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createStore, For, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, createStore, onCleanup, onSettled, Show } from "solid-js";
 import { useAgents } from "../agents/agents-context";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import { createBackgroundRefresh } from "./background-refresh";
 import { createLatestLoad } from "./latest-load";
 import { type UsagePort, usagePort } from "./usage-port";
+
+export interface UsagePanelLimits {
+  rows: readonly AccountUsageProviderRow[];
+  loading: boolean;
+  error: string | null;
+  lastRefreshedAt: number | null;
+  onRefresh: () => void;
+  actions: UsageLimitsActions | null;
+}
+
+export interface UsagePanelEnvironment {
+  id: string;
+  name: string;
+}
 
 interface AgentUsagePanelProps {
   agentId?: string | undefined;
@@ -52,12 +72,18 @@ interface AgentUsagePanelProps {
   onBack: () => void;
   port?: UsagePort;
   machine?: JSX.Element;
-  planLimits?: PlanLimitsBreakdownProps | undefined;
+  limits?: UsagePanelLimits | undefined;
+  environments?: readonly UsagePanelEnvironment[] | undefined;
+  onEnvironment?: ((serverId: string) => void) | undefined;
+  onSetPrices?: ((model?: string) => void) | undefined;
 }
+
 interface UsageState {
   range: HostAnalyticsInput;
   metric: UsageMetric;
   period: UsagePeriod;
+  view: UsageView;
+  hiddenProviders: string[];
 }
 
 interface UsageRequest {
@@ -73,15 +99,24 @@ interface UsageReport {
 }
 
 const MAX_REMEMBERED_REPORTS = 24;
+const CLOCK_MS = 60_000;
 const rememberedReports = new Map<string, UsageReport>();
 
 interface UsageChoice {
   agentId: string | undefined;
   metric: UsageMetric;
   period: UsagePeriod;
+  view: UsageView;
+  hiddenProviders: string[];
 }
 
-const FIRST_CHOICE: UsageChoice = { agentId: undefined, metric: "cost", period: "30d" };
+const FIRST_CHOICE: UsageChoice = {
+  agentId: undefined,
+  metric: "cost",
+  period: "30d",
+  view: "overview",
+  hiddenProviders: [],
+};
 const keptChoices = new Map<string, UsageChoice>();
 
 function reportKey(request: UsageRequest): string {
@@ -100,23 +135,29 @@ function rememberReport(request: UsageRequest, report: UsageReport): void {
   }
 }
 
-function usageRange(days: number, agentId: string | undefined): HostAnalyticsInput {
-  const { startDate, endDate, timeZone } = analyticsRange("", days);
+function usageRange(period: UsagePeriod, agentId: string | undefined): HostAnalyticsInput {
+  const { startDate, endDate, timeZone } = analyticsRange("", usageRequestDays(period));
   return agentId === undefined ? { startDate, endDate, timeZone } : { startDate, endDate, timeZone, agentId };
 }
 
 export function AgentUsagePanel(props: AgentUsagePanelProps) {
-  const { t } = useText();
+  const text = useText();
+  const { t } = text;
   const port = () => props.port ?? usagePort();
   const kept = () => keptChoices.get(props.serverId) ?? FIRST_CHOICE;
   const keep = (change: Partial<UsageChoice>) => keptChoices.set(props.serverId, { ...kept(), ...change });
   const first = kept();
-  const initialRange = usageRange(usagePeriodDays[first.period], props.agentId ?? first.agentId);
+  const initialRange = usageRange(first.period, props.agentId ?? first.agentId);
   const [state, setState] = createStore<UsageState>({
     range: initialRange,
     metric: first.metric,
     period: first.period,
+    view: first.view,
+    hiddenProviders: [...first.hiddenProviders],
   });
+  const [now, setNow] = createSignal(Date.now());
+  const clock = window.setInterval(() => setNow(Date.now()), CLOCK_MS);
+  onCleanup(() => window.clearInterval(clock));
   let loadedServer = props.serverId;
   const reports = createLatestLoad<UsageRequest, UsageReport>({
     run: async (request) => {
@@ -134,6 +175,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
   const agents = () => reports.state.value?.agents ?? [];
   const loading = () => reports.state.phase === "loading";
   function load(range: HostAnalyticsInput, serverId: string): void {
+    setNow(Date.now());
     void reports.load({ serverId, range: { ...range } });
     loadedServer = serverId;
   }
@@ -145,7 +187,19 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
   };
   createEffect(
     () => [props.agentId, props.serverId] as const,
-    ([agentId]) => showAgent(agentId ?? kept().agentId),
+    ([agentId]) => {
+      const choice = kept();
+      setState((draft) => {
+        draft.metric = choice.metric;
+        draft.view = choice.view;
+        draft.hiddenProviders = [...choice.hiddenProviders];
+        if (draft.period !== choice.period) {
+          draft.period = choice.period;
+          draft.range = usageRange(choice.period, draft.range.agentId);
+        }
+      });
+      showAgent(agentId ?? choice.agentId);
+    },
     { defer: true },
   );
   createEffect(
@@ -202,165 +256,259 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
           model,
           modelOptions().find((option) => option.provider === provider && option.id === model)?.name,
         );
+  const shownResult = () => {
+    const report = reports.state.value;
+    return report?.serverId === props.serverId && report.result
+      ? usageShownResult(report.result, agentStatus().providers)
+      : null;
+  };
+  const providerOptions = () => {
+    const result = shownResult();
+    return result ? [...new Set(usageSpendOf(result).providers.map((row) => row.provider))] : [];
+  };
+  const hidden = () => new Set(state.hiddenProviders);
+  const shownProviders = () => {
+    const set = hidden();
+    const options = providerOptions();
+    return options.some((provider) => set.has(provider))
+      ? new Set(options.filter((provider) => !set.has(provider)))
+      : null;
+  };
   const showMetric = (metric: UsageMetric) => {
     keep({ metric });
     setState((draft) => {
       draft.metric = metric;
     });
   };
+  const showView = (view: UsageView) => {
+    keep({ view });
+    setState((draft) => {
+      draft.view = view;
+    });
+    setNow(Date.now());
+  };
+  const showPeriod = (period: UsagePeriod) => {
+    keep({ period });
+    setState((draft) => {
+      draft.period = period;
+      draft.range = usageRange(period, draft.range.agentId);
+    });
+  };
+  const refreshAll = () => {
+    if (state.view === "overview") load(usageRange(state.period, state.range.agentId), props.serverId);
+    props.limits?.onRefresh();
+  };
+  const environments = () => props.environments ?? [];
   const headerFrame = createPageHeaderFrame();
   return (
     <section class="agent-usage" aria-label={t("usage.panel.label")}>
-      <PageHeader
-        class="agent-usage-header"
-        title={t("usage.panel.title")}
-        hostName={props.hostName}
-        onBack={props.onBack}
-        frame={headerFrame()}
-      >
+      <PageHeader class="agent-usage-header" title={t("usage.panel.title")} onBack={props.onBack} frame={headerFrame()}>
+        <nav class="usage-crumbs" aria-label={t("usage.topbar.label")}>
+          <span class="usage-crumb-separator" aria-hidden="true">
+            /
+          </span>
+          <Show
+            when={environments().length > 1 ? props.onEnvironment : undefined}
+            fallback={<span class="usage-crumb-text">{props.hostName}</span>}
+          >
+            {(choose) => (
+              <Select
+                options={environments().map((environment) => environment.id)}
+                value={props.serverId}
+                onChange={(value) => {
+                  if (value && value !== props.serverId) choose()(value);
+                }}
+                itemComponent={(itemProps) => (
+                  <SelectItem item={itemProps.item}>
+                    {environments().find((environment) => environment.id === itemProps.item.rawValue)?.name ??
+                      itemProps.item.rawValue}
+                  </SelectItem>
+                )}
+              >
+                <SelectTrigger aria-label={t("usage.environment.choose")} size="sm" class="usage-crumb-select">
+                  <SelectValue<string>>{() => props.hostName}</SelectValue>
+                </SelectTrigger>
+                <SelectContent />
+              </Select>
+            )}
+          </Show>
+          <Show when={state.view === "overview"}>
+            <span class="usage-crumb-separator" aria-hidden="true">
+              /
+            </span>
+            <UsageProviderFilter
+              providers={providerOptions()}
+              hidden={hidden()}
+              onChange={(next) => {
+                keep({ hiddenProviders: next });
+                setState((draft) => {
+                  draft.hiddenProviders = next;
+                });
+              }}
+            />
+            <span class="usage-crumb-separator" aria-hidden="true">
+              /
+            </span>
+            <Select
+              options={[
+                "all",
+                ...[
+                  ...new Set([
+                    ...agents().map((agent) => agent.id),
+                    ...(reports.state.value?.result?.agents.some((agent) => agent.agentId === WORKFLOWS_USAGE_ID)
+                      ? [WORKFLOWS_USAGE_ID]
+                      : []),
+                    ...(state.range.agentId ? [state.range.agentId] : []),
+                  ]),
+                ].map((id) => `agent:${id}`),
+              ]}
+              value={state.range.agentId ? `agent:${state.range.agentId}` : "all"}
+              onChange={(value) => {
+                if (!value) return;
+                const agentId = value === "all" ? undefined : value.slice(6);
+                keep({ agentId });
+                showAgent(agentId);
+              }}
+              itemComponent={(itemProps) => (
+                <SelectItem item={itemProps.item}>
+                  {itemProps.item.rawValue === "all"
+                    ? t("usage.panel.allAgents")
+                    : agentLabel(itemProps.item.rawValue.slice(6)).name}
+                </SelectItem>
+              )}
+            >
+              <SelectTrigger aria-label={t("usage.panel.agents")} size="sm" class="usage-crumb-select">
+                <SelectValue<string>>
+                  {(selection) =>
+                    selection.selectedOption() === "all"
+                      ? t("usage.panel.allAgents")
+                      : agentLabel(selection.selectedOption().slice(6)).name
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent />
+            </Select>
+          </Show>
+        </nav>
         <div class="agent-usage-controls">
+          <Show when={state.view === "overview"}>
+            <UsageTabs
+              label={t("usage.panel.period")}
+              options={usagePeriods}
+              optionLabels={usagePeriodLabels}
+              value={state.period}
+              onChange={showPeriod}
+            />
+          </Show>
+          <UsageTabs
+            label={t("usage.view.label")}
+            options={usageViews}
+            optionLabels={usageViewLabels}
+            value={state.view}
+            onChange={showView}
+          />
           {props.machine}
           <UsageRefreshButton
             label={t("usage.panel.refresh")}
-            busy={loading() || props.planLimits?.loading === true}
-            onClick={() => {
-              load(state.range, props.serverId);
-              props.planLimits?.onRefresh?.();
-            }}
+            busy={loading() || props.limits?.loading === true}
+            onClick={refreshAll}
           />
+          <Show when={props.onSetPrices}>
+            {(setPrices) => (
+              <Button variant="ghost" size="sm" type="button" class="usage-prices-button" onClick={() => setPrices()()}>
+                <SlidersHorizontal aria-hidden="true" />
+                <span>{t("usage.prices.open")}</span>
+              </Button>
+            )}
+          </Show>
         </div>
       </PageHeader>
       <ContentFlow class="agent-usage-body" busy={loading()}>
-        <Show when={props.planLimits}>{(limits) => <PlanLimitsBreakdown {...limits()} />}</Show>
-        <div class="agent-usage-filters">
-          <Select
-            options={[
-              "all",
-              ...[
-                ...new Set([
-                  ...agents().map((agent) => agent.id),
-                  ...(reports.state.value?.result?.agents.some((agent) => agent.agentId === WORKFLOWS_USAGE_ID)
-                    ? [WORKFLOWS_USAGE_ID]
-                    : []),
-                  ...(state.range.agentId ? [state.range.agentId] : []),
-                ]),
-              ].map((id) => `agent:${id}`),
-            ]}
-            value={state.range.agentId ? `agent:${state.range.agentId}` : "all"}
-            onChange={(value) => {
-              if (!value) return;
-              const agentId = value === "all" ? undefined : value.slice(6);
-              keep({ agentId });
-              showAgent(agentId);
-            }}
-            itemComponent={(itemProps) => (
-              <SelectItem item={itemProps.item}>
-                {itemProps.item.rawValue === "all"
-                  ? t("usage.panel.allAgents")
-                  : agentLabel(itemProps.item.rawValue.slice(6)).name}
-              </SelectItem>
-            )}
-          >
-            <SelectTrigger aria-label={t("usage.panel.agents")} size="sm">
-              <SelectValue<string>>
-                {(selection) =>
-                  selection.selectedOption() === "all"
-                    ? t("usage.panel.allAgents")
-                    : agentLabel(selection.selectedOption().slice(6)).name
-                }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent />
-          </Select>
-          <UsageTabs
-            label={t("usage.panel.metric")}
-            options={usageMetrics}
-            optionLabels={usageMetricLabels}
-            value={state.metric}
-            onChange={showMetric}
-          />
-          <UsageTabs
-            label={t("usage.panel.period")}
-            options={usagePeriods}
-            optionLabels={usagePeriodLabels}
-            value={state.period}
-            onChange={(value) => {
-              keep({ period: value });
-              setState((draft) => {
-                draft.period = value;
-                draft.range = usageRange(usagePeriodDays[value], draft.range.agentId);
-              });
-            }}
-          />
-        </div>
-        <Show when={loading() && !reports.state.value}>
-          <div class="agent-usage-loading" role="status">
-            <span>{t("usage.panel.loading")}</span>
-            <div class="agent-usage-placeholder" />
-          </div>
-        </Show>
-        <Show when={reports.state.phase === "error"}>
-          <div class="agent-usage-notice">
-            <p role="alert">
-              {t("usage.panel.loadFailed")}
-              <ErrorReference reference={reports.state.errorReference} />
-            </p>
-            <Button variant="secondary" size="sm" onClick={() => load(state.range, props.serverId)}>
-              {t("common.retry")}
-            </Button>
-          </div>
-        </Show>
-        <Show when={reports.state.value?.serverId === props.serverId ? reports.state.value : null}>
-          {(report) => (
-            <ContentSwap view={`${state.metric}:${report().view}`}>
-              <Show
-                when={report().result}
-                fallback={
-                  <p class="agent-usage-notice" role="status">
-                    {t("usage.panel.unsupported")}
-                  </p>
-                }
-              >
-                {(result) => (
-                  <AgentUsageReport
-                    result={usageShownResult(result(), agentStatus().providers)}
-                    metric={state.metric}
-                    agentLabel={agentLabel}
-                    modelName={modelName}
-                    onShowTokens={() => showMetric("tokens")}
+        <Show
+          when={state.view === "overview"}
+          fallback={
+            <Show
+              when={props.limits}
+              fallback={
+                <p class="agent-usage-notice" role="status">
+                  {t("usage.limits.empty")}
+                </p>
+              }
+            >
+              {(limits) => (
+                <div class="usage-limits-view">
+                  <Show when={limits().error}>
+                    {(error) => (
+                      <p class="agent-usage-notice" role="alert">
+                        {error()}
+                      </p>
+                    )}
+                  </Show>
+                  <UsageLimitsPooled
+                    rows={limits().rows}
+                    accountName={(row) => row.name}
+                    actions={limits().actions}
+                    now={now()}
+                    loading={limits().loading}
                   />
-                )}
-              </Show>
-            </ContentSwap>
-          )}
+                  <Show when={formatUsageRefreshedAt(limits().lastRefreshedAt, now(), text)}>
+                    {(refreshed) => <p class="usage-limits-note">{refreshed()}</p>}
+                  </Show>
+                </div>
+              )}
+            </Show>
+          }
+        >
+          <Show when={props.limits?.rows}>
+            {(rows) => <UsageQuotaStrip rows={rows()} now={now()} onOpen={() => showView("limits")} />}
+          </Show>
+          <Show when={loading() && !reports.state.value}>
+            <div class="agent-usage-loading" role="status">
+              <span>{t("usage.panel.loading")}</span>
+              <div class="agent-usage-placeholder" />
+            </div>
+          </Show>
+          <Show when={reports.state.phase === "error"}>
+            <div class="agent-usage-notice">
+              <p role="alert">
+                {t("usage.panel.loadFailed")}
+                <ErrorReference reference={reports.state.errorReference} />
+              </p>
+              <Button variant="secondary" size="sm" onClick={() => load(state.range, props.serverId)}>
+                {t("common.retry")}
+              </Button>
+            </div>
+          </Show>
+          <Show when={reports.state.value?.serverId === props.serverId ? reports.state.value : null}>
+            {(report) => (
+              <ContentSwap view={`${state.period}:${report().view}`}>
+                <Show
+                  when={shownResult()}
+                  fallback={
+                    <p class="agent-usage-notice" role="status">
+                      {t("usage.panel.unsupported")}
+                    </p>
+                  }
+                >
+                  {(result) => (
+                    <AgentUsageReport
+                      result={result()}
+                      metric={state.metric}
+                      period={state.period}
+                      providers={shownProviders()}
+                      now={now()}
+                      agentLabel={agentLabel}
+                      modelName={modelName}
+                      onMetricChange={showMetric}
+                      onSetPrices={props.onSetPrices ?? null}
+                    />
+                  )}
+                </Show>
+              </ContentSwap>
+            )}
+          </Show>
         </Show>
       </ContentFlow>
     </section>
-  );
-}
-
-function UsageTabs<Value extends string>(props: {
-  label: string;
-  options: readonly Value[];
-  optionLabels: Record<Value, AppTextKey>;
-  value: Value;
-  onChange: (value: Value) => void;
-}) {
-  const { t } = useText();
-  const optionLabel = (value: Value): AppTextKey => props.optionLabels[value];
-  return (
-    <SlidingTabs.Root
-      value={props.value}
-      onChange={(value) => {
-        const next = props.options.find((option) => option === value);
-        if (next && next !== props.value) props.onChange(next);
-      }}
-    >
-      <SlidingTabs.List aria-label={props.label}>
-        <For each={props.options}>
-          {(option) => <SlidingTabs.Trigger value={option}>{t(optionLabel(option))}</SlidingTabs.Trigger>}
-        </For>
-      </SlidingTabs.List>
-    </SlidingTabs.Root>
   );
 }
