@@ -57,6 +57,8 @@ export class SemanticRecall {
   readonly #queries = new Map<string, QueryVector>();
   #known: string | null | undefined = undefined;
   #pass: Fiber.Fiber<number> | null = null;
+  #running = false;
+  #again = false;
   #timer: ReturnType<typeof setInterval> | null = null;
   #nudge: ReturnType<typeof setTimeout> | null = null;
   #stopped = false;
@@ -97,6 +99,7 @@ export class SemanticRecall {
       if (this.#nudge) clearTimeout(this.#nudge);
       this.#timer = null;
       this.#nudge = null;
+      this.#again = false;
       const pass = this.#pass;
       this.#pass = null;
       return pass ? Fiber.interrupt(pass).pipe(Effect.asVoid) : Effect.void;
@@ -104,7 +107,13 @@ export class SemanticRecall {
   }
 
   #runPass(): void {
-    if (this.#pass || this.#stopped) return;
+    if (this.#stopped) return;
+    if (this.#running) {
+      this.#again = true;
+      return;
+    }
+    this.#running = true;
+    this.#again = false;
     const fiber = Effect.runFork(
       this.refresh().pipe(
         Effect.catchCause((cause) =>
@@ -115,12 +124,21 @@ export class SemanticRecall {
         ),
         Effect.ensuring(
           Effect.sync(() => {
+            this.#running = false;
             this.#pass = null;
+            if (this.#again && !this.#stopped) {
+              this.#again = false;
+              this.nudge();
+            }
           }),
         ),
       ),
     );
-    this.#pass = fiber;
+    if (this.#running) this.#pass = fiber;
+  }
+
+  passRunning(): boolean {
+    return this.#running;
   }
 
   #modelSeen(model: string): void {

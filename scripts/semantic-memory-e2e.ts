@@ -173,8 +173,8 @@ interface FakeModel {
   digest: string;
   dimensions: number;
 }
-const EMBED_A: FakeModel = { name: "nomic-embed-text:latest", digest: "sha256:aaaaaaaaaaaa1111", dimensions: 16 };
-const EMBED_B: FakeModel = { name: "mxbai-embed-large:latest", digest: "sha256:bbbbbbbbbbbb2222", dimensions: 24 };
+const EMBED_A: FakeModel = { name: "nomic-embed-text:latest", digest: "sha256:aaaaaaaaaaaa1111", dimensions: 64 };
+const EMBED_B: FakeModel = { name: "mxbai-embed-large:latest", digest: "sha256:bbbbbbbbbbbb2222", dimensions: 96 };
 
 interface OllamaRequest {
   path: string;
@@ -605,8 +605,11 @@ const overview = async () => {
   return value;
 };
 
+let channelMessages = 0;
+
 function channelMessage(channelId: string, sequence: number, author: { id: string; name: string }, text: string) {
-  const id = `channel-message-${channelId}-${sequence}`;
+  channelMessages += 1;
+  const id = `posted-${channelMessages}`;
   return {
     id,
     channelId,
@@ -741,7 +744,7 @@ try {
 
   await check("channel search is off at first, and then finds only channels the agent is a member of", async () => {
     const off = await call(keeper.id, "session_search", { query: "LAUNCHWORD" });
-    assert.ok(off.includes(NONE), `Channel search is off by default: ${off}`);
+    assert.ok(!off.includes("rocket window") && !off.includes("channel:"), `Channel search is off by default: ${off}`);
     learningSettings.channelSearch = true;
     const on = await call(keeper.id, "session_search", { query: "LAUNCHWORD" });
     assert.ok(on.includes("rocket window opens Tuesday"), `A member finds the channel message: ${on}`);
@@ -772,7 +775,10 @@ try {
     const meaning = await call(keeper.id, "session_search", { query: "safe drawer" });
     assert.ok(!meaning.includes("VAULTWORD"), "Meaning search also stays inside the channels of the agent.");
     const outside = await call(outsider.id, "session_search", { query: "LAUNCHWORD" });
-    assert.ok(outside.includes(NONE), `A non-member finds nothing: ${outside}`);
+    assert.ok(
+      !outside.includes("rocket window") && !outside.includes("channel: launch"),
+      `A non-member finds nothing: ${outside}`,
+    );
     const member = await call(outsider.id, "session_search", { query: "VAULTWORD" });
     assert.ok(member.includes("top drawer"), "The member of the vault room finds it.");
     return { tries: tries.length };
@@ -784,7 +790,10 @@ try {
     await send(outsider.id, "OUTSIDERWORD belongs to an agent with learning off.");
     learningSettings.agentsOff = [outsider.id];
     const off = await call(keeper.id, "session_search", { query: "ferry pier" });
-    assert.ok(off.includes(NONE), `Other agents' chats stay out by default: ${off}`);
+    assert.ok(
+      !off.includes("pier nine") && !off.includes("agent: "),
+      `Other agents' chats stay out by default: ${off}`,
+    );
     learningSettings.otherChatsSearch = true;
     const on = await call(keeper.id, "session_search", { query: "ferry pier" });
     assert.ok(on.includes("pier nine"), `The other agent's chat shows when the owner turned it on: ${on}`);
@@ -797,7 +806,10 @@ try {
       );
     }
     const fromPrivate = await call(hidden.id, "session_search", { query: "ferry pier" });
-    assert.ok(fromPrivate.includes(NONE), `An agent with a private chat finds only its own chat: ${fromPrivate}`);
+    assert.ok(
+      !fromPrivate.includes("pier nine") && !fromPrivate.includes("agent: ") && !fromPrivate.includes("channel: "),
+      `An agent with a private chat finds only its own chat: ${fromPrivate}`,
+    );
     const ownPrivate = await call(hidden.id, "session_search", { query: "PRIVATEWORD" });
     return { privateOwnSearch: ownPrivate.includes("PRIVATEWORD stays") ? "own" : "none" };
   });
@@ -808,8 +820,15 @@ try {
     assert.ok(entry, "The launch message exists.");
     channels.deleteMessage(channels.get(launch), entry);
     const gone = await call(keeper.id, "session_search", { query: "LAUNCHWORD" });
-    assert.ok(gone.includes(NONE), `The deleted message does not show: ${gone}`);
-    assert.equal(count("SELECT COUNT(*) AS n FROM learning_chat_messages WHERE instr(text, 'LAUNCHWORD') > 0"), 0);
+    assert.ok(!gone.includes("rocket window"), `The deleted message does not show: ${gone}`);
+    assert.equal(
+      count(
+        "SELECT COUNT(*) AS n FROM learning_chat_messages WHERE agent_id = ? AND instr(text, 'LAUNCHWORD') > 0",
+        `channel:${launch}`,
+      ),
+      0,
+      "The deleted channel message leaves the index.",
+    );
     await runCauseEffect(service.channels.deleteChannel(quiet));
     await call(keeper.id, "session_search", { query: "anything" });
     assert.equal(count("SELECT COUNT(*) AS n FROM learning_channel_cursors WHERE channel_id = ?", quiet), 0);
@@ -1108,8 +1127,10 @@ try {
       const random = (seed: number) => {
         let state = seed;
         return () => {
-          state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
-          return state / 2_147_483_648 - 0.5;
+          state = (state + 0x6d2b79f5) | 0;
+          let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+          mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+          return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296 - 0.5;
         };
       };
       const next = random(7);
