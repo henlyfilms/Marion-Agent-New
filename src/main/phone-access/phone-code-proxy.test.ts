@@ -168,6 +168,15 @@ describe("the Marion Code proxy for a paired phone", () => {
     expect(JSON.stringify(forwarded?.headers)).not.toContain(SESSION);
   });
 
+  it("marks every upstream request as a phone and lets no phone remove the mark", async () => {
+    await get("/a", { ...paired(), "x-marion-agent-phone": "0", connection: "x-marion-agent-phone" });
+    expect(seen.at(-1)?.headers["x-marion-agent-phone"]).toBe("1");
+    const client = await openSocket({ ...paired(), origin: base, "x-marion-agent-phone": "0" });
+    expect(client).toBeInstanceOf(WebSocket);
+    if (client instanceof WebSocket) client.close();
+    expect(seen.find((entry) => entry.method === "UPGRADE")?.headers["x-marion-agent-phone"]).toBe("1");
+  });
+
   it("removes the server credential, its cookie and its address from every answer", async () => {
     const response = await get("/index.html");
     expect(response.headers.get("set-cookie")).toBeNull();

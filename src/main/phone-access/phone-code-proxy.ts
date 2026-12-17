@@ -39,6 +39,7 @@ const BUFFER_LOW = 1024 * 1024;
 const PAIRING_RESET_CODE = 4001;
 const SERVICE_RESTART_CODE = 1012;
 const POLICY_CODE = 1008;
+const PHONE_CLIENT_HEADER = "x-marion-agent-phone";
 
 const READ_METHODS = new Set(["GET", "HEAD"]);
 
@@ -167,6 +168,7 @@ function upstreamHeaders(
   }
   result.host = upstream.host;
   result.cookie = `${marionCodeTokenCookieName(connection.token)}=${connection.token}`;
+  result[PHONE_CLIENT_HEADER] = "1";
   if (headers.origin !== undefined) result.origin = upstream.origin;
   return result;
 }
