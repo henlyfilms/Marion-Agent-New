@@ -25,7 +25,7 @@ export function BackgroundServiceRows(props: {
 
   const refresh = () => {
     const shown = props.state;
-    if (state() !== "needs-approval" && state() !== "unavailable") return;
+    if (state() === "off") return;
     void settingsPort()
       .getAppBehaviorPreference()
       .then((preference) => {
@@ -33,6 +33,7 @@ export function BackgroundServiceRows(props: {
       })
       .catch(() => undefined);
   };
+  refresh();
   window.addEventListener("focus", refresh);
   onCleanup(() => window.removeEventListener("focus", refresh));
 

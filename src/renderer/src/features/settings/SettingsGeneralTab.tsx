@@ -193,7 +193,13 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
               label={i18n.t("settings.restoreWorkspace.title")}
               description={i18n.t("settings.restoreWorkspace.description")}
             />
-            <Show when={props.value.quitGuard}>
+            <Show
+              when={
+                props.value.backgroundService === null || props.value.backgroundService === "off"
+                  ? props.value.quitGuard
+                  : null
+              }
+            >
               {(quitGuard) => (
                 <Item data-settings-row="settings.quitGuard.title" class="settings-modal-row">
                   <ItemContent>

@@ -23,6 +23,7 @@ import {
   type PhoneValue,
 } from "@marion/contracts/phone-wire";
 import { type DynamicRecord, isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { translateFor } from "@marion/i18n";
 import { createMarionLogger } from "@marion/logging";
 import { chromium } from "playwright-core";
 import WebSocket from "ws";
@@ -39,6 +40,7 @@ import { writeFakeTailscale } from "./phone-real-page-harness";
 import { seedDevelopmentState } from "./seed-dev-state";
 
 const logger = createMarionLogger("background-mode-e2e");
+const text = translateFor("en");
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(PROJECT_ROOT, ".marion-build", "background-mode-e2e");
 const APP_BEHAVIOR_FILE = "marion-app-behavior-preference-v1.json";
@@ -402,6 +404,54 @@ async function main(): Promise<void> {
     check("The phone pairs with the app", paired.status === 303 && cookie.startsWith("marion_phone="));
     await sleep(4_000);
     memory.withWindowMb = treeRssMb(readTree(first.pid));
+    writeFileSync(serviceFile, JSON.stringify({ version: 1, status: "requires-approval", approval: true, calls: [] }));
+    await page.keyboard.press("Meta+Comma");
+    await page.getByRole("tab", { name: text("settings.appBehavior.title"), exact: true }).click();
+    const row = page.locator('[data-settings-row="settings.backgroundService.title"]');
+    await row.waitFor({ timeout: 15_000 });
+    const status = page.locator('[data-settings-row="settings.backgroundService.status"]');
+    const statusShown = await status.waitFor({ timeout: 15_000 }).then(
+      () => true,
+      () => false,
+    );
+    const button = status.getByRole("button", { name: text("settings.backgroundService.openLoginItems") });
+    check(
+      "Settings shows the approval state and the Login Items button",
+      statusShown &&
+        (await button.isVisible()) &&
+        (await status.innerText()).includes(text("settings.backgroundService.needsApproval")),
+    );
+    const sizes = await page.evaluate(() => {
+      const smallest = Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue("--marion-text-sm"),
+      );
+      const rows = [...document.querySelectorAll('[data-settings-row^="settings.backgroundService"]')].map(
+        (element) => element.closest(".ui-switch-field") ?? element,
+      );
+      const texts = rows
+        .flatMap((element) => [...element.querySelectorAll("*")])
+        .filter(
+          (element) =>
+            element.childNodes.length > 0 &&
+            [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent?.trim()),
+        );
+      return { smallest, sizes: texts.map((element) => Number.parseFloat(getComputedStyle(element).fontSize)) };
+    });
+    check(
+      "The background service rows use no text smaller than --marion-text-sm",
+      sizes.sizes.length > 0 && sizes.sizes.every((size) => Number.isNaN(sizes.smallest) || size >= sizes.smallest),
+      `${JSON.stringify(sizes)} ${(await row.evaluate((element) => element.outerHTML)).slice(0, 700)}`,
+    );
+    for (const appearance of ["dark", "soft", "light"] as const) {
+      await page.evaluate((value) => window.marion.setAppAppearancePreference({ appearance: value }), appearance);
+      await sleep(700);
+      await page
+        .locator(".settings-modal-card")
+        .filter({ has: row })
+        .screenshot({ path: join(OUT, `settings-${appearance}.png`) });
+    }
+    await page.keyboard.press("Escape");
+    writeFileSync(serviceFile, JSON.stringify({ version: 1, status: "enabled", approval: false, calls: [] }));
     await desktop.close();
     check("A normal start quits on SIGTERM", (await stopApp(first)) === 0);
     running.pop();
