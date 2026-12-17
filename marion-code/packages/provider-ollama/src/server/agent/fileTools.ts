@@ -132,7 +132,7 @@ export const prepareReadFile = Effect.fn("OllamaFiles.prepareReadFile")(function
   };
 });
 
-const prepareChange = Effect.fn("OllamaFiles.prepareChange")(function* (
+const prepareChange = (
   access: WorkspaceAccess,
   input: {
     readonly requested: string;
@@ -142,46 +142,44 @@ const prepareChange = Effect.fn("OllamaFiles.prepareChange")(function* (
     readonly title: string;
     readonly done: string;
   },
-): Effect.fn.Return<PreparedTool<FileToolEnv>> {
-  return {
-    view: {
-      title: input.title,
-      kind: "edit",
-      rawInput: { path: input.path },
+): PreparedTool<FileToolEnv> => ({
+  view: {
+    title: input.title,
+    kind: "edit",
+    rawInput: { path: input.path },
+    path: input.path,
+    change: {
+      operation: input.before === undefined ? "add" : "modify",
       path: input.path,
-      change: {
-        operation: input.before === undefined ? "add" : "modify",
-        path: input.path,
-        patch: changedLinesPatch(input.before ?? "", input.after),
-      },
+      patch: changedLinesPatch(input.before ?? "", input.after),
     },
-    asksPermission: true,
-    run: Effect.fn("OllamaFiles.writeChange")(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const path = yield* checkedPath(access, input.requested, "write");
-      if (path !== input.path) {
-        return yield* failWith(`The path ${input.requested} changed. The file was not written.`);
-      }
-      const kind = yield* fileKind(path);
-      const current =
-        kind.type === "missing" ? undefined : yield* readTextFile(path, input.requested);
-      if (current !== input.before) {
-        return yield* failWith(
-          `The file ${input.requested} changed before the edit. Read it again, then make the edit.`,
-        );
-      }
-      const write = (cause: { readonly message: string }) =>
-        failWith(`Cannot write ${input.requested}: ${cause.message}`);
-      if (current === undefined) {
-        yield* fileSystem
-          .makeDirectory(pathService.dirname(path), { recursive: true })
-          .pipe(Effect.mapError(write));
-      }
-      yield* fileSystem.writeFileString(path, input.after).pipe(Effect.mapError(write));
-      return { text: input.done, failed: false };
-    }),
-  };
+  },
+  asksPermission: true,
+  run: Effect.fn("OllamaFiles.writeChange")(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const path = yield* checkedPath(access, input.requested, "write");
+    if (path !== input.path) {
+      return yield* failWith(`The path ${input.requested} changed. The file was not written.`);
+    }
+    const kind = yield* fileKind(path);
+    const current =
+      kind.type === "missing" ? undefined : yield* readTextFile(path, input.requested);
+    if (current !== input.before) {
+      return yield* failWith(
+        `The file ${input.requested} changed before the edit. Read it again, then make the edit.`,
+      );
+    }
+    const write = (cause: { readonly message: string }) =>
+      failWith(`Cannot write ${input.requested}: ${cause.message}`);
+    if (current === undefined) {
+      yield* fileSystem
+        .makeDirectory(pathService.dirname(path), { recursive: true })
+        .pipe(Effect.mapError(write));
+    }
+    yield* fileSystem.writeFileString(path, input.after).pipe(Effect.mapError(write));
+    return { text: input.done, failed: false };
+  }),
 });
 
 export interface WriteFileInput {
@@ -199,7 +197,7 @@ export const prepareWriteFile = Effect.fn("OllamaFiles.prepareWriteFile")(functi
   if (before === input.content) {
     return yield* failWith(`The file ${input.path} already has this content.`);
   }
-  return yield* prepareChange(access, {
+  return prepareChange(access, {
     requested: input.path,
     path,
     before,
@@ -244,7 +242,7 @@ export const prepareEditFile = Effect.fn("OllamaFiles.prepareEditFile")(function
       `old_text is ${matches} times in ${input.path}. Add more lines around it, or set replace_all to true.`,
     );
   }
-  return yield* prepareChange(access, {
+  return prepareChange(access, {
     requested: input.path,
     path,
     before,
