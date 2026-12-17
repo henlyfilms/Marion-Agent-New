@@ -22,7 +22,7 @@ interface LocalRamReadings {
   models: () => Effect.Effect<LocalModelMemory[] | null>;
 }
 
-export interface LocalModelUnloading {
+interface LocalModelUnloading {
   inUse: () => Effect.Effect<boolean>;
   unload: (model: string) => Effect.Effect<boolean>;
   cooldownMs?: number;

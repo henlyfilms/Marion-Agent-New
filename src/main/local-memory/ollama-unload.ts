@@ -24,7 +24,7 @@ function portOf(address: string): string {
   return address.slice(address.lastIndexOf(":") + 1);
 }
 
-export function othersConnected(lsof: string, serverPort: string, ownPid: number): boolean {
+function othersConnected(lsof: string, serverPort: string, ownPid: number): boolean {
   const own = new Set<string>();
   const clients = new Set<string>();
   let pid = 0;

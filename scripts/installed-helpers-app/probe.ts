@@ -23,20 +23,20 @@ export interface ProbeCase {
   readonly current: SelfHelperRequest;
 }
 
-export interface ProbeRun {
+interface ProbeRun {
   readonly exitCode: number | null;
   readonly stdout: string;
   readonly stderr: string;
   readonly error: string | null;
 }
 
-export interface ProbeOutcome {
+interface ProbeOutcome {
   readonly name: string;
   readonly legacy: ProbeRun;
   readonly current: ProbeRun;
 }
 
-export interface ProbeReport {
+interface ProbeReport {
   readonly canRunSelf: boolean;
   readonly electron: string | undefined;
   readonly processType: string | undefined;

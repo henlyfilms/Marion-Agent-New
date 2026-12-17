@@ -18,7 +18,7 @@ export const OLLAMA_STREAM_LIMITS: OllamaStreamLimits = {
   now: Date.now,
 };
 
-export class OllamaStreamFailed extends Schema.TaggedError<OllamaStreamFailed>()("OllamaStreamFailed", {
+class OllamaStreamFailed extends Schema.TaggedError<OllamaStreamFailed>()("OllamaStreamFailed", {
   reason: Schema.Literals(["unreachable", "stalled"]),
 }) {}
 

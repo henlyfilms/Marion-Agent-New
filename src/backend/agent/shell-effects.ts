@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
-export type ShellEffect = "reads" | "writes" | "unknown";
+type ShellEffect = "reads" | "writes" | "unknown";
 
 export interface ShellTouch {
   readonly effect: Exclude<ShellEffect, "reads">;
