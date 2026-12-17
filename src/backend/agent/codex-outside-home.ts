@@ -40,7 +40,7 @@ export class CodexOutsideHomeUnavailable extends Error {
   override readonly name = "CodexOutsideHomeUnavailable";
 }
 
-export function codexOutsideHomePath(root: string, sourceHome: string): string {
+function codexOutsideHomePath(root: string, sourceHome: string): string {
   const digest = createHash("sha256").update(resolve(sourceHome)).digest("hex").slice(0, 16);
   return join(root, digest);
 }
