@@ -143,6 +143,8 @@ export function backgroundServicePlist(input: { executableName: string; bundleId
     `\t<integer>${BACKGROUND_SERVICE_THROTTLE_SECONDS}</integer>`,
     "\t<key>ExitTimeOut</key>",
     `\t<integer>${BACKGROUND_SERVICE_EXIT_TIMEOUT_SECONDS}</integer>`,
+    "\t<key>AbandonProcessGroup</key>",
+    "\t<true/>",
     "\t<key>LimitLoadToSessionType</key>",
     "\t<string>Aqua</string>",
     "</dict>",

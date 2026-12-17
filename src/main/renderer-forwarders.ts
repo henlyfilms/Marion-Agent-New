@@ -52,7 +52,7 @@ import {
 } from "./desktop-notifications";
 import type { LocalPerson } from "./local-person";
 import { ownerWatches } from "./owner-presence";
-import { sendToRenderer } from "./renderer-ipc";
+import { broadcastToRenderers, sendToRenderer } from "./renderer-ipc";
 
 const logger = createMarionLogger("renderer-forwarders");
 
@@ -575,9 +575,7 @@ export function createRendererForwarders({
 
   function forwardBrowserDisplayState(serverId: string, state: BrowserDisplayState): void {
     if (serverId !== LOCAL_SERVER_ID) return;
-    for (const window of BrowserWindow.getAllWindows()) {
-      sendToRenderer(window, IPC_ENDPOINTS.browser.displayState, state);
-    }
+    broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.browser.displayState, state);
   }
 
   function forwardUpdateStatus(status: import("@marion/contracts/ipc").UpdateStatus): void {

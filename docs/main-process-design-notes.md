@@ -107,8 +107,11 @@ app is in the background at that moment. An update install in background mode al
 `background-relaunch.json`, so the relaunch starts in the background; with the window open the
 update removes that file.
 
-Known limits: saved browser tabs make the host window at start; renderer events that loop over
-`BrowserWindow.getAllWindows()` reach the phone only after the main window exists once.
+Events for all windows go through `broadcastToRenderers`, which sends each one to the phone once, also
+when no window exists. `AbandonProcessGroup` keeps launchd from ending the new copy when a process that
+launchd started restarts itself.
+
+Known limit: saved browser tabs make the host window at start.
 
 ## MCP sign-in redirect address
 

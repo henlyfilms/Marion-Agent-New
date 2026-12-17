@@ -26,6 +26,8 @@
 	<integer>60</integer>
 	<key>ExitTimeOut</key>
 	<integer>45</integer>
+	<key>AbandonProcessGroup</key>
+	<true/>
 	<key>LimitLoadToSessionType</key>
 	<string>Aqua</string>
 </dict>

@@ -386,7 +386,7 @@ import {
 } from "./release-ready-notifier";
 import { RemoteChatContentPreferenceStore } from "./remote-chat-content-preference-store";
 import { appendRemoteDiagnosticLog } from "./remote-diagnostics";
-import { sendToDesktopRenderer, sendToRenderer, setRendererMirror } from "./renderer-ipc";
+import { broadcastToRenderers, sendToDesktopRenderer, sendToRenderer, setRendererMirror } from "./renderer-ipc";
 import { RequestedUpdate } from "./requested-update";
 import { ResourceMonitor } from "./resource-monitor";
 import { StatementTimings } from "./resource-summary";
@@ -942,7 +942,7 @@ export async function createApplicationServices({
   const learningPreference = new LearningPreferenceStore(join(app.getPath("userData"), LEARNING_PREFERENCE_FILE));
   await runCauseEffect(learningPreference.load());
   const learningChanged = () => {
-    for (const window of BrowserWindow.getAllWindows()) sendToRenderer(window, IPC_ENDPOINTS.learning.changed);
+    broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.learning.changed);
   };
   const store = new AgentStore(
     app.getPath("userData"),
@@ -1856,8 +1856,7 @@ export async function createApplicationServices({
     observeControl: (agentId, control, probe) => taskTeach?.observeLinux(agentId, control, probe),
     teachProbe: (agentId) => taskTeach?.recordsFor(agentId) === true,
     changed: (overview) => {
-      for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.linuxComputer.changed, overview);
+      broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.linuxComputer.changed, overview);
     },
   });
   linuxComputers.start();
@@ -1883,8 +1882,7 @@ export async function createApplicationServices({
     onError: (message, error) => logger.warn(message, toLogValue(error)),
   });
   localMemory.onSnapshot((snapshot) => {
-    for (const window of BrowserWindow.getAllWindows())
-      sendToRenderer(window, IPC_ENDPOINTS.marionStats.memoryChanged, snapshot);
+    broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.marionStats.memoryChanged, snapshot);
   });
   let modelServer: LocalMemorySnapshot["modelServer"] | null = null;
   localMemory.onSnapshot((snapshot) => {
@@ -2277,8 +2275,7 @@ export async function createApplicationServices({
     }),
     changed: () => {
       const views = messagingGateways.list();
-      for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.messagingGateways.changed, views);
+      broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.messagingGateways.changed, views);
     },
   });
   teardown.push(TEARDOWN_ORDER.messaging, "the messaging gateways", () => messagingGateways.stop());
@@ -2307,8 +2304,7 @@ export async function createApplicationServices({
             : null;
         },
         progress: (progress) => {
-          for (const window of BrowserWindow.getAllWindows())
-            sendToRenderer(window, IPC_ENDPOINTS.taskTeach.progress, progress);
+          broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.taskTeach.progress, progress);
         },
       }),
       filePath: (attachmentId) =>
@@ -2405,8 +2401,7 @@ export async function createApplicationServices({
     skills: { save: (agentId, draft) => localSkillLearner(skills).save(agentId, draft) },
     agentName: (agentId) => store.get(agentId)?.name ?? null,
     state: (state) => {
-      for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.taskTeach.changed, state);
+      broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.taskTeach.changed, state);
     },
   });
   taskTeach = teach;
@@ -2451,8 +2446,7 @@ export async function createApplicationServices({
       workingAgents: service.workingAgents().length,
     }),
     changed: (state) => {
-      for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.marionLife.changed, state);
+      broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.marionLife.changed, state);
     },
   });
   marionLife.start();
@@ -2693,8 +2687,7 @@ export async function createApplicationServices({
   const webhookRelay = new WebhookRelayClient({
     receive: (delivery) => events.receive(delivery),
     changed: (status) => {
-      for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.webhookRelay.changed, status);
+      broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.webhookRelay.changed, status);
     },
   });
   teardown.push(TEARDOWN_ORDER.webhookRelay, "the webhook relay", () => Effect.runPromise(webhookRelay.dispose()));

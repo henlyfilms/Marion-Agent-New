@@ -163,7 +163,7 @@ import { ownerAwayAfter } from "./owner-presence";
 import { flushMainLog, startMainLog } from "./provider-log";
 import { createReleaseReadyNotifier } from "./release-ready-notifier";
 import { createRendererForwarders } from "./renderer-forwarders";
-import { sendToRenderer } from "./renderer-ipc";
+import { broadcastToRenderers, sendToRenderer } from "./renderer-ipc";
 import { RoutineWake } from "./routine-wake";
 import { RunMarker, type UncleanExitProperties } from "./run-marker";
 import { electronScreenshotImages } from "./screenshot-images";
@@ -1403,23 +1403,19 @@ if (!hasSingleInstanceLock) {
           forwardAgentEvent("local", { type: "sidebar-pins-changed", ...built.sidebarPins.snapshot(OWNER_PIN_KEY) });
       });
       built.approvalAutomation.subscribe((preference) => {
-        for (const window of BrowserWindow.getAllWindows()) {
-          sendToRenderer(window, IPC_ENDPOINTS.app.approvalAutomation, preference);
-        }
+        broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.app.approvalAutomation, preference);
       });
       built.fullAccess.subscribe((preference) => {
-        for (const window of BrowserWindow.getAllWindows()) {
-          sendToRenderer(window, IPC_ENDPOINTS.app.fullAccessPreference, preference);
-        }
+        broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.app.fullAccessPreference, preference);
       });
       built.agentMemoryLimit.subscribe((preference) => {
-        for (const window of BrowserWindow.getAllWindows()) {
-          sendToRenderer(window, IPC_ENDPOINTS.app.agentMemoryLimitPreference, preference);
-        }
+        broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.app.agentMemoryLimitPreference, preference);
       });
       built.remoteChatContent.onChange(({ enabled }) => {
-        for (const window of BrowserWindow.getAllWindows())
-          sendToRenderer(window, IPC_ENDPOINTS.hostAdmin.remoteChatContent, { serverId: LOCAL_SERVER_ID, enabled });
+        broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.hostAdmin.remoteChatContent, {
+          serverId: LOCAL_SERVER_ID,
+          enabled,
+        });
       });
       built.agentNotificationLevels.subscribe((key) => {
         if (key === OWNER_NOTIFICATION_KEY)
@@ -1501,45 +1497,31 @@ if (!hasSingleInstanceLock) {
       language.subscribe((preference) => {
         rebuildApplicationMenu();
         tray.relabel();
-        for (const window of BrowserWindow.getAllWindows()) {
-          sendToRenderer(window, IPC_ENDPOINTS.app.appLanguagePreference, preference);
-        }
+        broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.app.appLanguagePreference, preference);
         placeWindowButtons(BrowserWindow.getAllWindows());
       });
       applyAppIconColor(logoColor.preference.color, logoColor.chosen);
       logoColor.subscribe((preference) => {
         applyAppIconColor(preference.color, logoColor.chosen);
-        for (const window of BrowserWindow.getAllWindows()) {
-          sendToRenderer(window, IPC_ENDPOINTS.app.appLogoColorPreference, preference);
-        }
+        broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.app.appLogoColorPreference, preference);
       });
       modelDefaults.subscribe((defaults) => {
-        for (const window of BrowserWindow.getAllWindows()) {
-          sendToRenderer(window, IPC_ENDPOINTS.app.modelDefaults, defaults);
-        }
+        broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.app.modelDefaults, defaults);
       });
       built.universalTeam.onMemories((snapshot) => {
-        for (const window of BrowserWindow.getAllWindows()) {
-          sendToRenderer(window, IPC_ENDPOINTS.app.universalMemories, snapshot);
-        }
+        broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.app.universalMemories, snapshot);
       });
       built.universalTeam.onSkills((snapshot) => {
-        for (const window of BrowserWindow.getAllWindows()) {
-          sendToRenderer(window, IPC_ENDPOINTS.app.universalSkills, snapshot);
-        }
+        broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.app.universalSkills, snapshot);
       });
       setWindowAppearance(appearance.preference);
       appearance.subscribe((preference) => {
         setWindowAppearance(preference);
-        for (const window of BrowserWindow.getAllWindows()) {
-          sendToRenderer(window, IPC_ENDPOINTS.app.appAppearancePreference, preference);
-        }
+        broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.app.appAppearancePreference, preference);
       });
       interfaceSize.subscribe((preference) => {
         windows.applyInterfaceSize(interfaceSize.zoomFactor);
-        for (const window of BrowserWindow.getAllWindows()) {
-          sendToRenderer(window, IPC_ENDPOINTS.app.appInterfaceSizePreference, preference);
-        }
+        broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.app.appInterfaceSizePreference, preference);
       });
       const startDynamicIsland = () =>
         runCauseEffect(dynamicIsland.initialize()).catch((error) =>
@@ -1599,8 +1581,7 @@ if (!hasSingleInstanceLock) {
             built.webhookRelay.wake();
             built.messagingGateways.wake();
           }
-          for (const window of BrowserWindow.getAllWindows())
-            sendToRenderer(window, IPC_ENDPOINTS.marionLife.connectivity, notice);
+          broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.marionLife.connectivity, notice);
         },
       });
       const outageChecks = setInterval(() => outages.check(), OUTAGE_CHECK_MS);
