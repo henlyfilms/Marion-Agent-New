@@ -110,6 +110,8 @@ import {
 } from "./usageShortcuts";
 import {
   PROVIDER_ORDER,
+  enabledProviderDrivers,
+  offeredUsageProviders,
   PROVIDER_PRESENTATION,
   providersWithUsage,
   rankProvidersByMetric,
@@ -243,13 +245,30 @@ export function UsagePage() {
     reportFailure: false,
   });
 
+  const selectedServerProviders = (environmentId: EnvironmentId) =>
+    presentationsWithProviders.get(environmentId)?.serverConfig?.providers ?? [];
+  const offeredProviders = offeredUsageProviders(
+    enabledProviderDrivers(
+      selectedEnvironments.flatMap((environment) =>
+        selectedServerProviders(environment.environmentId),
+      ),
+    ),
+    selectedEnvironments.flatMap((environment) => environment.summary?.buckets ?? []),
+  );
   const accessPrompts: UsageAccessPrompt[] = selectedEnvironments.flatMap((environment) =>
-    environment.accessRequests.map((request) => ({
-      environmentId: environment.environmentId,
-      environmentLabel: environment.label,
-      instanceId: request.instanceId,
-      driver: request.driver,
-    })),
+    environment.accessRequests
+      .filter((request) =>
+        selectedServerProviders(environment.environmentId).some(
+          (provider) =>
+            provider.instanceId === request.instanceId && provider.enabled && provider.installed,
+        ),
+      )
+      .map((request) => ({
+        environmentId: environment.environmentId,
+        environmentLabel: environment.label,
+        instanceId: request.instanceId,
+        driver: request.driver,
+      })),
   );
 
   const canReadDiagnostics = selectedEnvironments.some(
@@ -420,6 +439,7 @@ export function UsagePage() {
         <WorkspaceBreadcrumbSeparator />
         <WorkspaceBreadcrumbItem current className="min-w-10">
           <UsageProviderFilter
+            providers={offeredProviders}
             hiddenProviders={hiddenProviders}
             onChange={(next) => updatePreferences({ hiddenProviders: next })}
           />
@@ -1391,16 +1411,18 @@ function UsageEnvironmentFilter({
 }
 
 function UsageProviderFilter({
+  providers,
   hiddenProviders,
   onChange,
 }: {
+  readonly providers: readonly UsageProviderKind[];
   readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
   readonly onChange: (hiddenProviders: readonly UsageProviderKind[]) => void;
 }) {
   const gt = useGT();
-  const visible = PROVIDER_ORDER.filter((provider) => !hiddenProviders.has(provider));
+  const visible = providers.filter((provider) => !hiddenProviders.has(provider));
   const label =
-    visible.length === PROVIDER_ORDER.length
+    visible.length === providers.length
       ? gt`All providers`
       : visible.length === 0
         ? gt`No providers`
@@ -1425,14 +1447,14 @@ function UsageProviderFilter({
       </MenuTrigger>
       <MenuPopup align="start">
         <MenuCheckboxItem
-          checked={hiddenProviders.size === 0}
+          checked={visible.length === providers.length}
           closeOnClick={false}
           onCheckedChange={(checked) => onChange(checked ? [] : PROVIDER_ORDER)}
         >
           <T>All providers</T>
         </MenuCheckboxItem>
         <MenuSeparator />
-        {PROVIDER_ORDER.map((provider) => (
+        {providers.map((provider) => (
           <MenuCheckboxItem
             key={provider}
             checked={!hiddenProviders.has(provider)}
