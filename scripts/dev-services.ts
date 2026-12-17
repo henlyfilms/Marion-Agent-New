@@ -170,6 +170,22 @@ function prepareVoiceRuntime(): void {
   }
 }
 
+function prepareTeachMonitor(): void {
+  if (process.platform !== "darwin") return;
+  try {
+    execFileSync(process.execPath, ["run", "prepare:teach-monitor"], {
+      cwd: projectRoot,
+      stdio: "inherit",
+      timeout: 300_000,
+    });
+  } catch (error) {
+    logger.warn(
+      "Could not build the Mac recording helper. Teach a Task cannot record in Mac apps until `bun run prepare:teach-monitor` completes.",
+      toLogValue(error),
+    );
+  }
+}
+
 async function main(): Promise<void> {
   const { dryRun, force, shared, foreground } = parseDevelopmentTarget(process.argv.slice(2));
   if (!dryRun && prepareDevelopmentEnvironment() === "created") {
@@ -177,6 +193,7 @@ async function main(): Promise<void> {
   }
   const services: DevelopmentService[] = ["app"];
   if (!dryRun) prepareVoiceRuntime();
+  if (!dryRun) prepareTeachMonitor();
   const developmentEnvironment = dryRun ? {} : await loadDevelopmentEnvironment(projectRoot);
   const sharedEnvironment: NodeJS.ProcessEnv = { ...process.env };
   sharedEnvironment.MARION_DEV_STACK_ID = String(process.pid);

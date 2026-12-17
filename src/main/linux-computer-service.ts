@@ -24,6 +24,7 @@ import type { ComputerFailed, ComputerRuntimeShape } from "../backend/linux-comp
 import type { DockerCli } from "../backend/linux-computer/docker-cli";
 import { dockerImageReady, dockerVolumeCreatedAt, dockerVolumes } from "../backend/linux-computer/docker-runtime";
 import { IdleHibernation } from "../backend/linux-computer/idle-hibernation";
+import { type TeachLinuxProbe, teachLinuxProbe } from "../backend/task-teach/teach-linux-probe";
 import { PreferenceStore } from "./preference-file";
 
 export const LINUX_COMPUTER_SETTINGS_FILE = "marion-linux-computers-v1.json";
@@ -106,6 +107,10 @@ export interface LinuxComputerServiceOptions {
   agents(): readonly LinuxComputerAgentSource[];
   changed(overview: LinuxComputerOverview): void;
   now?: (() => number) | undefined;
+  observeControl?:
+    | ((agentId: string, control: LinuxComputerControl, probe: TeachLinuxProbe | null) => void)
+    | undefined;
+  teachProbe?: ((agentId: string) => boolean) | undefined;
   sweepMs?: number | undefined;
   idle?: IdleHibernation | undefined;
 }
@@ -158,6 +163,16 @@ export class LinuxComputerService {
     return Effect.tryPromise(() => mkdir(folder, { recursive: true })).pipe(
       Effect.as<string | null>(folder),
       Effect.catch(() => Effect.succeed<string | null>(null)),
+    );
+  }
+
+  viewerOpen(agentId: string): boolean {
+    const seen = this.#viewerSeen.get(agentId);
+    return (
+      this.#agent(agentId) !== null &&
+      this.settings(agentId).enabled &&
+      seen !== undefined &&
+      this.#now() - seen <= LINUX_COMPUTER_VIEWER_WINDOW_MS
     );
   }
 
@@ -412,6 +427,10 @@ export class LinuxComputerService {
     if (seen === undefined || this.#now() - seen > LINUX_COMPUTER_VIEWER_WINDOW_MS)
       return yield* refused(sourceText("error.computerUse.linuxControlHidden"));
     const { runtime } = this.#options;
+    const probe =
+      control.kind === "click" && this.#options.teachProbe?.(agentId)
+        ? yield* teachLinuxProbe(runtime, agentId, control.x, control.y)
+        : null;
     const action =
       control.kind === "click"
         ? runtime.click(agentId, control)
@@ -421,6 +440,7 @@ export class LinuxComputerService {
             ? runtime.key(agentId, control.keys)
             : runtime.scroll(agentId, control);
     yield* action.pipe(Effect.mapError(fromComputer));
+    this.#options.observeControl?.(agentId, control, probe);
     this.#idle.touch(agentId, this.#now());
   });
 

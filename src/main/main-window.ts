@@ -756,6 +756,12 @@ function x11AboveAppsWindowType(): "splash" | "dock" {
   return process.env.HYPRLAND_INSTANCE_SIGNATURE ? "splash" : "dock";
 }
 
+const helperWindows = new WeakSet<BrowserWindow>();
+
+export function isHelperWindow(window: BrowserWindow): boolean {
+  return helperWindows.has(window);
+}
+
 export function createDynamicIslandWindow(bounds: Rectangle, _display: Display): BrowserWindow {
   const x11 = process.platform === "linux";
   const window = new BrowserWindow({
@@ -785,6 +791,7 @@ export function createDynamicIslandWindow(bounds: Rectangle, _display: Display):
       webSecurity: true,
     },
   });
+  helperWindows.add(window);
   preventPanelActivation(window);
   hidePanelFromWindowSwitchers(window);
   window.webContents.setZoomMode("isolated");
@@ -823,6 +830,7 @@ export function createAgentDockWindow(bounds: Rectangle): BrowserWindow {
       webSecurity: true,
     },
   });
+  helperWindows.add(window);
   preventPanelActivation(window);
   hidePanelFromWindowSwitchers(window);
   keepPanelThroughAppHide(window);

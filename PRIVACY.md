@@ -25,6 +25,21 @@ channel chats" on, an agent also finds messages of the channels that it is a mem
 channels stay out). With "Search the chats of other agents" on, an agent also finds the owner's direct
 chats with other agents. Private chats, deleted messages and deleted channels never show.
 
+"Teach a task" keeps a recording in memory until the owner saves it. A recording never keeps what the
+owner types: each typed field becomes an input name. Password, one-time code and card fields are
+secret: Marion Agent keeps no value and no length of them, and the owner types the value again at
+each run. Page addresses, titles and labels in a recording are redacted. The saved workflow and
+skill stay in the local database and the skill folder. The values for a run go only into that run.
+On the Linux computer of an agent, each recorded click also keeps the class or title of the active
+window and a 16-character hash of a small area round the point, never a picture. In Mac apps, a small
+helper runs only while a recording is on. It sees the app, the window title, the Accessibility role,
+name and frame of each control that the owner presses, scrolls, app switches, named keys and
+shortcuts, and that text was typed in a field with that field's label. It never sees or keeps the
+typed characters or the value of a control. A character typed with Option is typing too, so it is
+not kept. For a secure field it keeps only that the field is secret. Marion Agent's own windows and
+password managers are not recorded. The recording needs Computer Use on for the agent. When the task
+runs, Marion Agent reads the value of a field only to check that it is empty, and does not keep it.
+
 Stats that the owner imports from the old Marion Agent app (message times, token counts, run
 records, agent names and avatars, no message text) stay in the local database. The copy of those
 stats goes only to the Downloads folder.

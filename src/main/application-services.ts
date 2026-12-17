@@ -23,6 +23,7 @@ import type {
 import {
   accountSessionUsage,
   agentBrowserProfile,
+  agentComputerUseEnabled,
   agentMemoryEnabled,
   type ChannelCommand,
   DEFAULT_APP_LANGUAGE,
@@ -117,6 +118,9 @@ import { RoutineFlowStore } from "../backend/routine-flows/routine-flow-store";
 import { createRoutineFlows, routineFlowNoticeEvent } from "../backend/routine-flows/routine-flows";
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { StorageUsageScanner, StorageUsageService } from "../backend/storage-usage";
+import { cuaMacTeachPort, macTeachMonitor } from "../backend/task-teach/teach-mac-monitor";
+import { taskTeachMacroRunner } from "../backend/task-teach/teach-macro-runner";
+import { TaskTeachRecorder } from "../backend/task-teach/teach-recorder";
 import { UserBrowsingLog } from "../backend/user-browsing-log";
 import { WORKFLOW_FOLDERS_FILE, WorkflowFoldersStore } from "../backend/workflow-folders-store";
 import { clearFlatBackground } from "../backend/workflows/flat-background";
@@ -405,6 +409,7 @@ import { SkillMarketplaceService } from "./skill-marketplace-service";
 import { SpeechPreferenceStore } from "./speech-preference-store";
 import { AGENT_CERTIFICATES_FILE, agentCertificateEnvironment } from "./system-certificates";
 import { createSystemCliTracker } from "./system-cli-tracker";
+import { TaskTeachService } from "./task-teach-service";
 import { LEGACY_TEAM_STORE_FILE, TEAM_STORE_FILE, TeamStore } from "./team-store";
 import type { TeardownRegistry } from "./teardown-registry";
 import { THEME_PALETTE_DIRECTORY } from "./theme-palette-files";
@@ -466,6 +471,8 @@ import { WorkflowFoldersService } from "./workflow-folders-service";
 import { sizeWorkflowPicture } from "./workflow-picture-size";
 
 const logger = createMarionLogger("application-services");
+const TEACH_REPLAY_SESSION_ID = "marion-teach";
+const TEACH_REPLAY_TIMEOUT_MS = 30_000;
 const SETUP_FILE = "marion-setup-v2.json";
 const APPROVAL_AUTOMATION_FILE = "marion-approval-automation-v3.json";
 const V2_APPROVAL_AUTOMATION_FILE = "marion-approval-automation-v2.json";
@@ -642,6 +649,7 @@ export interface ApplicationServices {
   githubConnector: GitHubConnectorService;
   marionLife: MarionLifeService;
   linuxComputers: LinuxComputerService;
+  taskTeach: TaskTeachService;
   linkAccount: LinkAccountService;
   onePasswordConnector: OnePasswordConnectorService;
   bitwardenConnector: BitwardenConnectorService;
@@ -1022,6 +1030,8 @@ export async function createApplicationServices({
     const agent = store.get(agentId);
     return agent === undefined || agentMemoryEnabled(agent);
   };
+  const teachRecorder = new TaskTeachRecorder();
+  let taskTeach: TaskTeachService | null = null;
   const quitShortcutOfMainWindow = (input: Input) => {
     const window = windows.getMainWindow();
     return window !== null && windows.handleQuitShortcut(window, input);
@@ -1031,6 +1041,7 @@ export async function createApplicationServices({
     store.downloadsRoot,
     join(app.getPath("userData"), BROWSER_STATE_FILE),
     {
+      teachRecorder,
       memoryLow: () => false,
       memoryCritical: () => false,
       browserProfile: (agentId) => {
@@ -1564,6 +1575,13 @@ export async function createApplicationServices({
   const computerUseReads = new CuaDriverDaemonClient(() =>
     cuaDriver.mcpServerForProviders() ? cuaDriver.socketPath() : null,
   );
+  const computerUseTeach = new CuaDriverDaemonClient(
+    () => (cuaDriver.mcpServerForProviders() ? cuaDriver.tapAddress() : null),
+    { sessionId: TEACH_REPLAY_SESSION_ID, timeoutMs: TEACH_REPLAY_TIMEOUT_MS },
+  );
+  teardown.push(TEARDOWN_ORDER.computerUseHighlight, "the Computer Use teach replay", () =>
+    Effect.runPromise(computerUseTeach.close()),
+  );
   let computerUseWindows: unknown = null;
   const computerUseHighlight = new ComputerUseHighlightController({
     createWindow: createComputerUseHighlightWindow,
@@ -1835,6 +1853,8 @@ export async function createApplicationServices({
       },
     }),
     agents: () => service.listAgents(),
+    observeControl: (agentId, control, probe) => taskTeach?.observeLinux(agentId, control, probe),
+    teachProbe: (agentId) => taskTeach?.recordsFor(agentId) === true,
     changed: (overview) => {
       for (const window of BrowserWindow.getAllWindows())
         sendToRenderer(window, IPC_ENDPOINTS.linuxComputer.changed, overview);
@@ -2275,6 +2295,22 @@ export async function createApplicationServices({
       },
       turnAnswer,
       sendHandoff: (input) => service.enqueueRoutineHandoff(input),
+      runMacro: taskTeachMacroRunner({
+        browser: () => browser,
+        computer: (agentId) => (linuxComputers.toolsHost.enabled(agentId) ? linuxComputers.toolsHost.runtime : null),
+        mac: (agentId) => {
+          if (process.platform !== "darwin") return null;
+          const agent = store.get(agentId);
+          if (!agent || !agentComputerUseEnabled(agent)) return "off";
+          return cuaDriver.mcpServerForProviders()
+            ? cuaMacTeachPort((name, args) => computerUseTeach.call(name, args))
+            : null;
+        },
+        progress: (progress) => {
+          for (const window of BrowserWindow.getAllWindows())
+            sendToRenderer(window, IPC_ENDPOINTS.taskTeach.progress, progress);
+        },
+      }),
       filePath: (attachmentId) =>
         mailbox.resolveAttachment(attachmentId).pipe(Effect.map((file) => file?.path ?? null)),
       stopDelivery: stopHandoff,
@@ -2340,6 +2376,41 @@ export async function createApplicationServices({
     }),
   );
   const workflowFoldersService = new WorkflowFoldersService({ store: workflowFolders, workflows: workflowRuntime });
+  const teachMonitorPath = () => {
+    const path = app.isPackaged
+      ? join(process.resourcesPath, "teach-monitor", "darwin", process.arch, "marion-teach-monitor")
+      : join(resolve(__dirname, "../.."), "build", "teach-monitor", "darwin", process.arch, "marion-teach-monitor");
+    return existsSync(path) ? path : null;
+  };
+  const teach = new TaskTeachService({
+    recorder: teachRecorder,
+    browser,
+    linux: linuxComputers,
+    ...(process.platform === "darwin" && teachMonitorPath()
+      ? {
+          macAllowed: (agentId: string) => {
+            const agent = store.get(agentId);
+            return agent ? agentComputerUseEnabled(agent) : false;
+          },
+          mac: macTeachMonitor({
+            helperPath: teachMonitorPath,
+            trusted: () => systemPreferences.isTrustedAccessibilityClient(false),
+            missingAccess: () => {
+              Effect.runFork(computerUsePermissionHelp.show("accessibility").pipe(Effect.ignore));
+            },
+          }),
+        }
+      : {}),
+    workflows: workflowRuntime,
+    skills: { save: (agentId, draft) => localSkillLearner(skills).save(agentId, draft) },
+    agentName: (agentId) => store.get(agentId)?.name ?? null,
+    state: (state) => {
+      for (const window of BrowserWindow.getAllWindows())
+        sendToRenderer(window, IPC_ENDPOINTS.taskTeach.changed, state);
+    },
+  });
+  taskTeach = teach;
+  teardown.push(TEARDOWN_ORDER.workflows, "the task recording", () => Promise.resolve(teach.dispose()));
   const workflowFiles = createWorkflowFileExporter({
     agents: () => service.listAgents(),
     channelName: (channelId) =>
@@ -3359,6 +3430,7 @@ export async function createApplicationServices({
     service,
     marionLife,
     linuxComputers,
+    taskTeach: teach,
     pluginCatalog,
     workflows: workflowRuntime,
     workflowFiles,

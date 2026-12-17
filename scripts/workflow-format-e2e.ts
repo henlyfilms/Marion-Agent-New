@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   decodeWorkflowFile,
+  encodeTaskTeachMacro,
   encodeWorkflowFile,
   fillWorkflowFileText,
   WORKFLOW_FORMAT,
@@ -390,6 +391,28 @@ const FIXTURES: Fixture[] = [
     ),
     steps: { writer: "done" },
   },
+  {
+    title: "Recorded task macro",
+    pr: "Teach a Task v2",
+    format: 5,
+    graph: graphOf(
+      [
+        TRIGGER,
+        node("replay", "agent", 300, {
+          agentId: AGENT_A,
+          task: "Open https://example.com/",
+          macro: encodeTaskTeachMacro({
+            steps: [{ id: "s1", kind: "open", surface: "browser", tab: 0, url: "https://example.com/" }],
+            parameters: [],
+          }),
+          macroFrom: 0,
+          macroTo: 1,
+        }),
+      ],
+      [edge("start", "replay")],
+    ),
+    steps: { replay: "done" },
+  },
 ];
 
 let modelReplies: string[] = [];
@@ -422,6 +445,7 @@ async function openHost(name: string): Promise<Host> {
           modelPrompts.push(request.prompt);
           return modelReplies.shift() ?? "Done.";
         }),
+      runMacro: () => Effect.succeed({ ok: true, failedStep: null, report: { steps: [], repairs: [] }, ask: null }),
       generateMedia: () => Effect.succeed("file-media"),
       mediaProviders: () => ({ sunra: false, higgsfield: false, accounts: null }),
       notify: () => {},

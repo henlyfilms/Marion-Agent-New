@@ -111,6 +111,8 @@ mac:
       to: marion-code/node_modules
     - from: build/cua-driver/darwin/${arch}
       to: cua-driver/darwin/${arch}
+    - from: build/teach-monitor/darwin/${arch}
+      to: teach-monitor/darwin/${arch}
   extraFiles:
     - from: build/launch-agent
       to: Library/LaunchAgents

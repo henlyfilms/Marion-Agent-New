@@ -122,6 +122,7 @@ import { sessionsIpcHandlers } from "./ipc/sessions-handlers";
 import { sharedTableIpcHandlers } from "./ipc/shared-table-handlers";
 import { skillIpcHandlers } from "./ipc/skill-handlers";
 import { storageIpcHandlers } from "./ipc/storage-handlers";
+import { taskTeachIpcHandlers } from "./ipc/task-teach-handlers";
 import { updateIpcHandlers } from "./ipc/update-handlers";
 import { vaultIpcHandlers } from "./ipc/vault-handlers";
 import { voiceIpcHandlers } from "./ipc/voice-handlers";
@@ -147,6 +148,7 @@ import {
   createMainWindowController,
   createMainWindowHolder,
   hideWindowsForQuit,
+  isHelperWindow,
   type MenuQuitSource,
   openWindowsInBackground,
   setBeforeMainWindowPresent,
@@ -559,6 +561,7 @@ function quitCompletely(source: "menu" | "tray"): void {
   quitWhileWorkingAsked = true;
   const translate = services?.language.translate ?? translateFor(resolveLocale("system", app.getLocale()));
   logger.info(`Quit completely asks first: ${count} bots are working.`);
+  app.focus({ steal: true });
   void dialog
     .showMessageBox({
       type: "warning",
@@ -593,7 +596,7 @@ function quitOrStayInBackground(source: MenuQuitSource): void {
 }
 
 function isUserWindow(window: BrowserWindow): boolean {
-  return !window.isDestroyed() && window.isFocusable();
+  return !window.isDestroyed() && window.isFocusable() && !isHelperWindow(window);
 }
 
 function visibleUserWindows(): BrowserWindow[] {
@@ -831,6 +834,7 @@ function registerIpcHandlers({
   universalTeam,
   marionLife,
   linuxComputers,
+  taskTeach,
   webhookRelaySettings,
   messagingGateways,
   phoneAccess,
@@ -1034,6 +1038,7 @@ function registerIpcHandlers({
     ...missionIpcHandlers(() => service.missions),
     ...marionCodeIpcHandlers({ marionCode, getMainWindow: getDialogParent }),
     ...linuxComputerIpcHandlers(linuxComputers),
+    ...taskTeachIpcHandlers(taskTeach),
     ...marionImportIpcHandlers({ marionImport, getMainWindow: getDialogParent, translate: language.translate }),
     ...marionStatsIpcHandlers({
       marionStats,
