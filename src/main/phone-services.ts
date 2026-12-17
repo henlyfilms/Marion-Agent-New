@@ -66,6 +66,8 @@ export interface PhoneServicesOptions {
   changed: (status: PhoneAccessStatus) => void;
 }
 
+const MARION_CODE_ENDPOINTS = IPC_ENDPOINTS.marionCode;
+
 interface PhoneMarionCode extends PhoneCodeService {
   readonly startedConnection: () => Effect.Effect<PhoneCodeConnection | null, unknown>;
 }
@@ -211,13 +213,13 @@ export async function createPhoneServices(options: PhoneServicesOptions): Promis
     const status = await Effect.runPromise(marionCode.status());
     return [
       {
-        channel: IPC_ENDPOINTS.marionCode.changed.channel,
+        channel: MARION_CODE_ENDPOINTS.changed.channel,
         args: [phoneMarionCodeStatus(status, codeSite(phoneHost), codeSettings())],
       },
     ];
   };
   const marionCodeChanged = (status: MarionCodeStatus) =>
-    server.sendEach(IPC_ENDPOINTS.marionCode.changed.channel, (phoneHost) => [
+    server.sendEach(MARION_CODE_ENDPOINTS.changed.channel, (phoneHost) => [
       phoneMarionCodeStatus(status, codeSite(phoneHost), codeSettings()),
     ]);
   const server = new PhoneServer({

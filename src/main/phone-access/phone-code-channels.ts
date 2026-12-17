@@ -30,6 +30,8 @@ export function phoneMarionCodeStatus(
   return { state: "ready", url: `${site.codeOrigin}/`, error: null };
 }
 
+const MARION_CODE_ENDPOINTS = IPC_ENDPOINTS.marionCode;
+
 const STOPPED: MarionCodeStatus = { state: "stopped", url: null, error: null };
 
 export function phoneMarionCodeChannels(
@@ -44,10 +46,10 @@ export function phoneMarionCodeChannels(
     };
   };
   const channels = new Map<string, PhoneLocalChannel>([
-    [IPC_ENDPOINTS.marionCode.getStatus.channel, answer((service) => service.status())],
-    [IPC_ENDPOINTS.marionCode.ensureStarted.channel, answer((service) => service.ensureStarted())],
-    [IPC_ENDPOINTS.marionCode.restart.channel, answer((service) => service.restart())],
-    [IPC_ENDPOINTS.marionCode.pickFolder.channel, async () => null],
+    [MARION_CODE_ENDPOINTS.getStatus.channel, answer((service) => service.status())],
+    [MARION_CODE_ENDPOINTS.ensureStarted.channel, answer((service) => service.ensureStarted())],
+    [MARION_CODE_ENDPOINTS.restart.channel, answer((service) => service.restart())],
+    [MARION_CODE_ENDPOINTS.pickFolder.channel, async () => null],
   ]);
   return (channel) => channels.get(channel) ?? null;
 }
