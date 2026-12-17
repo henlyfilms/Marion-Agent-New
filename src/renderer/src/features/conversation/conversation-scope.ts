@@ -625,6 +625,10 @@ export function createConversationViewScope(props: ConversationProps) {
     closeBrowserTeach,
     startBrowserTeach,
     stopBrowserTeach,
+    browserTeachRecording,
+    changeBrowserTeach,
+    teachDraft,
+    closeTeachDraft,
   } = browser;
   function showBrowserPanel() {
     setActiveRightPanel("browser");
@@ -3067,6 +3071,10 @@ export function createConversationViewScope(props: ConversationProps) {
     closeBrowserTeach,
     startBrowserTeach,
     stopBrowserTeach,
+    browserTeachRecording,
+    changeBrowserTeach,
+    teachDraft,
+    closeTeachDraft,
     closeChatSearch,
     openChatSearch,
     clearNewMessages,

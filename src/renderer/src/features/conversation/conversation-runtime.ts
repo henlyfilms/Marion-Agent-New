@@ -61,6 +61,7 @@ export interface ConversationRuntime {
     | "onStreamTranscript"
   >;
   openUrl: MarionDesktopApi["openUrl"];
+  taskTeach: MarionDesktopApi["taskTeach"];
 }
 
 export interface AgentNotificationLevelCalls {

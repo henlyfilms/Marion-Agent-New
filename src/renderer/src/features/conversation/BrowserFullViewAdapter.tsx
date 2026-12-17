@@ -1,11 +1,9 @@
 import BrowserFullView from "@marion/ui/features/browser/BrowserFullView";
 import type { BrowserPageMenu } from "@marion/ui/features/browser/browser-page-cover";
-import { useText } from "@marion/ui/text";
 import { createMemo, onCleanup, Show } from "solid-js";
 import { browserSessionHistory, canReopenBrowserTab } from "../browser/browser-tab-session";
 import { BrowserDockAdapter } from "./BrowserDockAdapter";
 import { createBrowserFullViewControls } from "./browser-full-view-controls";
-import { browserTeachFile, browserTeachSteps } from "./browser-teach-message";
 import { useConversationViewScope } from "./conversation-scope";
 
 export interface BrowserPaneMode {
@@ -34,33 +32,34 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
     releaseBrowserPaneSurface,
     showBrowserPip,
     browserTeach,
+    browserTeachRecording,
+    changeBrowserTeach,
     closeBrowserTeach,
     startBrowserTeach,
     stopBrowserTeach,
-    sendCardFile,
-    addPageText,
   } = useConversationViewScope();
-  const { t } = useText();
   const controls = createBrowserFullViewControls();
   const windowOpener = () => (browserCanDetach() ? openBrowserWindow : undefined);
 
-  async function saveTeach() {
-    const steps = await stopBrowserTeach(true);
-    if (!steps) return;
-    const message = t("browser.teach.message");
-    if (await sendCardFile(message, browserTeachFile(t, steps))) return;
-    addPageText(`${message}\n\n${browserTeachSteps(t, steps)}`);
-  }
   const teach = createMemo(() => {
     const current = browserTeach();
     const name = props.agent?.name;
     if (!current || name === undefined) return undefined;
+    const recording = browserTeachRecording();
     return {
       agentName: name,
       pending: current.pending,
-      startedAt: current.phase === "recording" ? current.startedAt : null,
+      startedAt: current.phase === "recording" ? (recording?.startedAt ?? current.startedAt) : null,
+      steps: recording?.steps.length,
+      paused: recording?.phase === "paused",
+      pausedMs: recording?.pausedMs,
+      limit: recording?.limit,
+      macUnavailable: true,
+      onPause: () => changeBrowserTeach("pause"),
+      onResume: () => changeBrowserTeach("resume"),
+      onUndo: () => changeBrowserTeach("undo"),
       onStart: () => void startBrowserTeach(),
-      onSave: () => void saveTeach(),
+      onSave: () => void stopBrowserTeach(true),
       onClose: () => (current.phase === "recording" ? void stopBrowserTeach(false) : closeBrowserTeach()),
     };
   });
