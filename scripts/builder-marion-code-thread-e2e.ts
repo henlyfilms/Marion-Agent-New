@@ -1,6 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { Effect, Option, Schema } from "effect";
 import {
@@ -464,6 +473,11 @@ try {
     git(folder, "merge", "-q", "--no-edit", merged.branch);
     git(folder, "merge", "-q", "--no-edit", dirty.branch);
     writeFileSync(join(dirty.path, "not-committed.txt"), "keep me\n");
+    mkdirSync(join(folder, ".git", "info"), { recursive: true });
+    appendFileSync(join(folder, ".git", "info", "exclude"), "build-output/\n");
+    mkdirSync(join(merged.path, "build-output"), { recursive: true });
+    writeFileSync(join(merged.path, "build-output", "cache.txt"), "ignored\n");
+    expect(git(merged.path, "status", "--porcelain") === "", "The ignored file shows as work.");
     await Effect.runPromise(cleanRelay.cleanWorktrees());
     const left = branches();
     expect(!left.includes(merged.branch) && !existsSync(merged.path), "The merged worktree is still there.");
@@ -478,7 +492,7 @@ try {
     expect(followUp.report.status === "completed", `follow-up ${followUp.report.status}: ${followUp.report.error}`);
     expect(followUp.report.usage?.marionCodeThreadId === merged.thread, "The follow-up left the thread.");
     expect(existsSync(join(merged.path, "merged.txt")), "The new copy has no merged work.");
-    return `removed ${merged.branch}; kept unmerged, uncommitted, new empty and owner branches; a follow-up got a new copy`;
+    return `removed ${merged.branch} with its ignored files; kept unmerged, uncommitted, new empty and owner branches; a follow-up got a new copy`;
   });
 
   await step("A saved index from an earlier version keeps every thread", async () => {
