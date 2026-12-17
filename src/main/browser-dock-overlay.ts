@@ -24,7 +24,7 @@ const HEIGHT_STEP = 8;
 const GLASS_BACKGROUND = "#01ffffff";
 
 export interface BrowserDockOverlayOptions {
-  mainWindow: BrowserWindow;
+  mainWindow: () => BrowserWindow | null;
   preloadPath: string;
   load: (contents: WebContents) => Promise<void>;
   forwardShortcut: (input: Input) => boolean;
@@ -98,8 +98,8 @@ export class BrowserDockOverlay {
   }
 
   get mainRendererIds(): ReadonlySet<number> {
-    const window = this.#options.mainWindow;
-    return new Set(window.isDestroyed() ? [] : [window.webContents.id]);
+    const window = this.#options.mainWindow();
+    return new Set(!window || window.isDestroyed() ? [] : [window.webContents.id]);
   }
 
   get overlayRendererIds(): ReadonlySet<number> {
@@ -131,7 +131,7 @@ export class BrowserDockOverlay {
   }
 
   performAction(action: BrowserDockAction): void {
-    sendToRenderer(this.#options.mainWindow, IPC_ENDPOINTS.browserDock.action, action);
+    sendToRenderer(this.#options.mainWindow(), IPC_ENDPOINTS.browserDock.action, action);
   }
 
   setFrame(frame: BrowserDockFrame): void {
@@ -160,9 +160,9 @@ export class BrowserDockOverlay {
     this.#cancelShrink();
     this.#presentation = null;
     this.#page = null;
-    const window = this.#options.mainWindow;
+    const window = this.#options.mainWindow();
     for (const glass of this.#glassViews) {
-      if (!window.isDestroyed()) window.contentView.removeChildView(glass);
+      if (window && !window.isDestroyed()) window.contentView.removeChildView(glass);
     }
     this.#glassViews.length = 0;
     const view = this.#view;
@@ -172,8 +172,9 @@ export class BrowserDockOverlay {
   readonly #ensureView = Effect.fn("BrowserDockOverlay.ensureView")(function* (this: BrowserDockOverlay) {
     yield* this.#creation.withPermit(
       Effect.gen({ self: this }, function* () {
-        if (this.#view || this.#destroyed || this.#options.mainWindow.isDestroyed()) return;
-        const view = this.#createView();
+        const window = this.#options.mainWindow();
+        if (this.#view || this.#destroyed || !window || window.isDestroyed()) return;
+        const view = this.#createView(window);
         this.#view = view;
         yield* overlayCall(() => this.#options.load(view.webContents)).pipe(
           Effect.tapError(() => Effect.sync(() => this.#dropView(view))),
@@ -183,7 +184,7 @@ export class BrowserDockOverlay {
     );
   });
 
-  #createView(): WebContentsView {
+  #createView(window: BrowserWindow): WebContentsView {
     const view = new WebContentsView({
       webPreferences: {
         preload: this.#options.preloadPath,
@@ -208,12 +209,12 @@ export class BrowserDockOverlay {
       logger.warn("The browser dock overlay stopped.", { reason: details.reason });
       if (this.#view === view) this.#dropView(view);
     });
-    this.#options.mainWindow.contentView.addChildView(view);
+    window.contentView.addChildView(view);
     return view;
   }
 
   #dropView(view: WebContentsView): void {
-    const window = this.#options.mainWindow;
+    const window = this.#options.mainWindow();
     if (this.#view === view) {
       this.#view = null;
       this.#loaded = false;
@@ -222,7 +223,7 @@ export class BrowserDockOverlay {
       this.#glass = [];
       this.#anchor = null;
     }
-    if (!window.isDestroyed()) window.contentView.removeChildView(view);
+    if (window && !window.isDestroyed()) window.contentView.removeChildView(view);
     if (!view.webContents.isDestroyed()) view.webContents.close();
     this.#sync();
   }
@@ -233,16 +234,16 @@ export class BrowserDockOverlay {
   }
 
   #sync(): void {
-    const window = this.#options.mainWindow;
+    const window = this.#options.mainWindow();
     const view = this.#view;
     const page = this.#page;
     const visible = Boolean(
-      !this.#destroyed && this.#presentation && page && view && this.#loaded && !window.isDestroyed(),
+      !this.#destroyed && this.#presentation && page && view && this.#loaded && window && !window.isDestroyed(),
     );
-    if (!visible || !view || !page) {
+    if (!visible || !view || !page || !window) {
       for (const glass of this.#glassViews) glass.setVisible(false);
       if (view && !view.webContents.isDestroyed()) {
-        if (view.webContents.isFocused() && !window.isDestroyed()) window.webContents.focus();
+        if (view.webContents.isFocused() && window && !window.isDestroyed()) window.webContents.focus();
         view.setVisible(false);
       }
       this.#setShown(false);
@@ -277,7 +278,7 @@ export class BrowserDockOverlay {
   #setShown(shown: boolean): void {
     if (this.#shown === shown) return;
     this.#shown = shown;
-    sendToRenderer(this.#options.mainWindow, IPC_ENDPOINTS.browserDock.shown, shown);
+    sendToRenderer(this.#options.mainWindow(), IPC_ENDPOINTS.browserDock.shown, shown);
   }
 }
 

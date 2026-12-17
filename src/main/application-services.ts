@@ -54,6 +54,7 @@ import {
   autoUpdater,
   BrowserWindow,
   desktopCapturer,
+  type Input,
   Menu,
   nativeImage,
   net,
@@ -154,6 +155,7 @@ import { AppearanceService } from "./appearance-service";
 import { ApprovalAutomation, readApprovalAutomation } from "./approval-automation-store";
 import { AttachmentPreviews } from "./attachment-previews";
 import { AutomationServer } from "./automation-server";
+import { backgroundServiceRegistrarFor } from "./background-service";
 import { windowsStayInBackground } from "./background-windows";
 import { managedBitwardenCli } from "./bitwarden-cli-installer";
 import { BitwardenConnectorService } from "./bitwarden-connector-service";
@@ -590,7 +592,6 @@ const TEARDOWN_ORDER = {
 } as const;
 
 export interface ApplicationServiceContext {
-  mainWindow: BrowserWindow;
   windows: MainWindowController;
   appIconPath: string;
   appVariant: AppVariant;
@@ -735,7 +736,6 @@ function computerUseCapability(state: ComputerUseState): CapabilityState {
 }
 
 export async function createApplicationServices({
-  mainWindow,
   windows,
   appIconPath,
   appVariant,
@@ -1002,38 +1002,47 @@ export async function createApplicationServices({
     const agent = store.get(agentId);
     return agent === undefined || agentMemoryEnabled(agent);
   };
-  const browser = new BrowserHost(mainWindow, store.downloadsRoot, join(app.getPath("userData"), BROWSER_STATE_FILE), {
-    memoryLow: () => false,
-    memoryCritical: () => false,
-    browserProfile: (agentId) => {
-      const agent = store.get(agentId);
-      return agent ? agentBrowserProfile(agent) : { kind: "shared" };
-    },
-    profileExists: (profileId) => browserProfileStore.get(profileId) !== undefined,
-    agentChat: (threadId) => browserAgentChat(store, agentThreads, threadId),
-    profileProxy: (profileId) => browserProxyConnection(browserProxyStore, browserProxyCipher, profileId),
-    onProxyStatusChanged: () => browserProxyStatusChanged(),
-    quitShortcut: (input) => windows.handleQuitShortcut(mainWindow, input),
-    pagePreload: join(__dirname, "../preload/browserPage.cjs"),
-    siteMemories: (agentId, hostname) =>
-      agentMemoryOn(agentId)
-        ? siteMemoryStore
-            .forHost(agentId, hostname)
-            .flatMap(({ id, site, text }) => (site ? [{ id, site, text: redactSecrets(text) }] : []))
-        : [],
-    userBrowsing: {
-      enabled: () => browsingMemory.get().enabled,
-      record: (agentId, step) => {
-        if (agentMemoryOn(agentId)) Effect.runFork(userBrowsing.record(agentId, step));
+  const quitShortcutOfMainWindow = (input: Input) => {
+    const window = windows.getMainWindow();
+    return window !== null && windows.handleQuitShortcut(window, input);
+  };
+  const browser = new BrowserHost(
+    windows.hostWindow,
+    store.downloadsRoot,
+    join(app.getPath("userData"), BROWSER_STATE_FILE),
+    {
+      memoryLow: () => false,
+      memoryCritical: () => false,
+      browserProfile: (agentId) => {
+        const agent = store.get(agentId);
+        return agent ? agentBrowserProfile(agent) : { kind: "shared" };
       },
+      profileExists: (profileId) => browserProfileStore.get(profileId) !== undefined,
+      agentChat: (threadId) => browserAgentChat(store, agentThreads, threadId),
+      profileProxy: (profileId) => browserProxyConnection(browserProxyStore, browserProxyCipher, profileId),
+      onProxyStatusChanged: () => browserProxyStatusChanged(),
+      quitShortcut: quitShortcutOfMainWindow,
+      pagePreload: join(__dirname, "../preload/browserPage.cjs"),
+      siteMemories: (agentId, hostname) =>
+        agentMemoryOn(agentId)
+          ? siteMemoryStore
+              .forHost(agentId, hostname)
+              .flatMap(({ id, site, text }) => (site ? [{ id, site, text: redactSecrets(text) }] : []))
+          : [],
+      userBrowsing: {
+        enabled: () => browsingMemory.get().enabled,
+        record: (agentId, step) => {
+          if (agentMemoryOn(agentId)) Effect.runFork(userBrowsing.record(agentId, step));
+        },
+      },
+      hideFromWindowSwitchers: hidePanelFromWindowSwitchers,
     },
-    hideFromWindowSwitchers: hidePanelFromWindowSwitchers,
-  });
+  );
   teardown.push(TEARDOWN_ORDER.browser, "the browser", () => runCauseEffect(browser.destroy()));
   await runCauseEffect(browser.restore(store.list().map((agent) => ({ id: agent.id, threadId: agent.threadId }))));
   performance.mark("marion:services.browser");
   const browserPictureInPicture = new BrowserPictureInPicture({
-    mainWindow,
+    mainWindow: windows.getMainWindow,
     browser,
     preloadPath: join(__dirname, "../preload/index.cjs"),
     iconPath: appIconPath,
@@ -1046,7 +1055,7 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.browserPictureInPicture, "picture in picture", () => browserPictureInPicture.destroy());
   const detachedBrowserWindow = new DetachedBrowserWindow({
-    mainWindow,
+    mainWindow: windows.getMainWindow,
     browser,
     preloadPath: join(__dirname, "../preload/index.cjs"),
     iconPath: appIconPath,
@@ -1063,10 +1072,10 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.detachedBrowserWindow, "the browser window", () => detachedBrowserWindow.destroy());
   const browserDock = new BrowserDockOverlay({
-    mainWindow,
+    mainWindow: windows.getMainWindow,
     preloadPath: join(__dirname, "../preload/index.cjs"),
     load: loadBrowserDockRenderer,
-    forwardShortcut: (input) => windows.handleQuitShortcut(mainWindow, input) || browser.forwardDockShortcut(input),
+    forwardShortcut: (input) => quitShortcutOfMainWindow(input) || browser.forwardDockShortcut(input),
   });
   browser.setMainPageListener((page) => browserDock.setPage(page));
   teardown.push(TEARDOWN_ORDER.browserDock, "the browser dock", () => {
@@ -1145,6 +1154,12 @@ export async function createApplicationServices({
     offersKeepAwake: process.platform !== "linux",
     offersQuitGuard: process.platform === "darwin",
     routineWakeStatus: process.platform === "darwin" ? () => routineWakePlanner.status() : null,
+    backgroundService: backgroundServiceRegistrarFor({
+      platform: process.platform,
+      isPackaged: app.isPackaged,
+      environment: process.env,
+      api: app,
+    }),
   });
   const routineWakePlanner = new RoutineWakePlanner({
     reader: macWakeScheduleReader(),
@@ -1193,6 +1208,9 @@ export async function createApplicationServices({
     );
   void Effect.runPromise(appBehavior.refreshLoginItem()).catch((error) =>
     logger.warn("The login item did not refresh.", toLogValue(error)),
+  );
+  void Effect.runPromise(appBehavior.refreshBackgroundService()).catch((error) =>
+    logger.warn("The background service did not refresh.", toLogValue(error)),
   );
   const updatePreference = await runCauseEffect(readUpdatePreference(updatePreferenceFile));
   const fullAccess = new FullAccessPreferenceStore(join(app.getPath("userData"), FULL_ACCESS_PREFERENCE_FILE));

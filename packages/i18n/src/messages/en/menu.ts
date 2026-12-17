@@ -21,6 +21,8 @@ export const messages = defineMessages("menu", {
   "menu.closeKeepRunning": "Keep Running",
   "menu.trayOpen": "Open Marion Agent",
   "menu.trayQuit": "Quit Marion Agent",
+  "menu.quitCompletely": "Quit Marion Agent Completely",
+  "menu.closeToBackground": "Close and Keep Running",
   "menu.trayTooltip": "Marion Agent",
   "menu.hideDynamicIsland": "Hide Dynamic Island",
   "menu.edit": "Edit",

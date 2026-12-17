@@ -46,6 +46,8 @@ import {
   type ApplicationServices,
   createApplicationServices,
 } from "./application-services";
+import { BackgroundMode, takeBackgroundRelaunch, writeBackgroundRelaunch } from "./background-mode";
+import { isBackgroundLaunch } from "./background-service";
 import { type BackgroundTray, createBackgroundTray } from "./background-tray";
 import { windowsStayInBackground } from "./background-windows";
 import { removeClaudeCodeSessionEnvironment } from "./claude-session-environment";
@@ -143,7 +145,9 @@ import {
   createMainWindowController,
   createMainWindowHolder,
   hideWindowsForQuit,
+  type MenuQuitSource,
   openWindowsInBackground,
+  setBeforeMainWindowPresent,
   showMainWindow,
   windowsOpenInBackground,
 } from "./main-window";
@@ -320,10 +324,27 @@ if (
 )
   process.exit(0);
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
+const backgroundMode = new BackgroundMode({
+  startedInBackground:
+    process.platform === "darwin" &&
+    (isBackgroundLaunch(process.argv) ||
+      (hasSingleInstanceLock && takeBackgroundRelaunch(app.getPath("userData"), Date.now()))),
+  app: {
+    setActivationPolicy: (policy) => app.setActivationPolicy(policy),
+    showDock: () => (windowsOpenInBackground() ? Promise.resolve() : (app.dock?.show() ?? Promise.resolve())),
+    hideDock: () => app.dock?.hide(),
+  },
+  log: (message) => logger.info(message),
+});
+setBeforeMainWindowPresent(() => {
+  void backgroundMode.enterForeground();
+});
 if (hasSingleInstanceLock) {
   startMainLog(join(app.getPath("userData"), "logs"));
   crashReporter.start({ uploadToServer: false });
-  if (process.platform === "darwin" && app.isPackaged)
+  if (process.platform === "darwin" && app.isPackaged && backgroundMode.startedInBackground)
+    logger.info("Background start: the Keychain check waits for the next start with a window.");
+  else if (process.platform === "darwin" && app.isPackaged)
     releaseKeychain({
       userDataPath: app.getPath("userData"),
       serviceName: `${app.getName()} Safe Storage`,
@@ -441,6 +462,7 @@ let quitStarted = false;
 type RendererDeepLink = Exclude<DeepLink, { kind: "mcp-auth" }>;
 
 let pendingDeepLink: RendererDeepLink | null = takeRendererDeepLink(findDeepLink(process.argv));
+let openWhenStarted = false;
 let deepLinkReceiverReady = false;
 
 const MAIN_WINDOW_STATE_FILE = "marion-main-window-state-v1.json";
@@ -484,7 +506,7 @@ const {
   forwardPasswordManagerStatus,
   forwardVaultState,
 } = createRendererForwarders({
-  getMainWindow: () => windowHolder.current,
+  getMainWindow: () => windows.getMainWindowWithPage(),
   getChatWindows: () => windows.getChatWindows(),
   chatWindowTarget: (window) => windows.chatWindowTarget(window),
   getAgentService: () => services?.service ?? null,
@@ -517,7 +539,33 @@ function workingAgents(): AgentSummary[] {
 }
 
 function quitGuard(): QuitGuard {
+  if (runsInBackground()) return "never";
   return services?.appBehavior.quitGuard ?? DEFAULT_QUIT_GUARD;
+}
+
+function runsInBackground(): boolean {
+  return process.platform === "darwin" && (services?.appBehavior.runsInBackground ?? false);
+}
+
+function quitOrStayInBackground(source: MenuQuitSource): void {
+  if (runsInBackground()) returnToBackground();
+  else quitFor(source);
+}
+
+function returnToBackground(): void {
+  for (const chatWindow of windows.getChatWindows()) chatWindow.close();
+  const window = windowHolder.current;
+  if (window && !window.isDestroyed()) {
+    window.hide();
+    windows.parkMainWindow(window);
+  }
+  backgroundMode.enterBackground();
+}
+
+function closedToBackground(window: BrowserWindow): void {
+  if (!runsInBackground() || windows.getChatWindows().some((chatWindow) => chatWindow.isVisible())) return;
+  windows.parkMainWindow(window);
+  backgroundMode.enterBackground();
 }
 
 const windows = createMainWindowController({
@@ -543,10 +591,11 @@ const windows = createMainWindowController({
     attachQuitOnMainWindowClose(window);
   },
   reportError: (message, error) => logger.error(message, toLogValue(error)),
-  quitFromShortcut: () => quitFor("shortcut"),
+  quitFromShortcut: () => quitOrStayInBackground("shortcut"),
   workingAgents,
   quitGuard,
   onHiddenWhileWorking: (hidden) => backgroundTray?.setHiddenWhileWorking(hidden),
+  onClosedToBackground: closedToBackground,
 });
 
 let appIconColorImage: NativeImage | undefined;
@@ -726,6 +775,7 @@ function registerIpcHandlers({
       externalLinkPreference,
       externalLinks,
       openLink,
+      openSystemSettings: (url) => shell.openExternal(url),
       appBehavior,
       language,
       logoColor,
@@ -968,6 +1018,18 @@ function requestDesktopNotificationPermission(
   );
 }
 
+function notifyBackgroundStart(
+  key: "notification.backgroundStartStopped" | "notification.backgroundStartFailed",
+): void {
+  if (!Notification.isSupported()) return;
+  const translate = services?.language.translate ?? translateFor(resolveLocale("system", app.getLocale()));
+  showRetainedNotification(new Notification({ title: APP_DISPLAY_NAME, body: translate(key) }));
+}
+
+function notifyBackgroundStartStopped(): void {
+  notifyBackgroundStart("notification.backgroundStartStopped");
+}
+
 function haltServerStart(reason: StartHaltReason): Omit<StartHaltRecord, "version"> {
   const appVersion = app.getVersion();
   logger.error(
@@ -985,6 +1047,13 @@ async function recoverFromStartLoop(): Promise<
 > {
   if (!startAttempts?.loopDetected) return null;
   const summary = startAttempts.summary();
+  if (backgroundMode.startedInBackground && !serverStartGuard) {
+    logger.warn(
+      `Marion Agent ${summary.appVersion} is in a start loop. The background start stops with a clean exit, so macOS does not start it again.`,
+    );
+    notifyBackgroundStartStopped();
+    return "quit";
+  }
   if (serverStartGuard) {
     if (previousStartHalt) {
       logger.warn(
@@ -1022,11 +1091,12 @@ async function recoverFromStartLoop(): Promise<
 }
 
 async function presentApplication(): Promise<void> {
-  await ensureMacApplicationPresence(
-    process.platform,
-    (policy) => app.setActivationPolicy(policy),
-    () => (windowsOpenInBackground() ? Promise.resolve() : (app.dock?.show() ?? Promise.resolve())),
-  );
+  if (!backgroundMode.inBackground)
+    await ensureMacApplicationPresence(
+      process.platform,
+      (policy) => app.setActivationPolicy(policy),
+      () => (windowsOpenInBackground() ? Promise.resolve() : (app.dock?.show() ?? Promise.resolve())),
+    );
   if (process.platform === "linux" || (process.platform === "darwin" && app.isPackaged)) {
     if (!app.setAsDefaultProtocolClient(APP_URL_SCHEME)) {
       logger.warn(`Unable to register the ${APP_URL_SCHEME}:// scheme. MCP sign-in links will not open Marion Agent.`);
@@ -1102,6 +1172,10 @@ if (!hasSingleInstanceLock) {
 } else {
   app.on("second-instance", (_event, argv) => {
     const deepLink = findDeepLink(argv);
+    if (isBackgroundLaunch(argv) && !deepLink) {
+      logger.info("A background start found Marion Agent already running. Nothing changes.");
+      return;
+    }
     if (deepLink) acceptDeepLink(deepLink);
     if (openStartRecovery) {
       openStartRecovery.present();
@@ -1116,6 +1190,7 @@ if (!hasSingleInstanceLock) {
     });
     if (response === "present" && window) showMainWindow(window);
     else if (response === "reopen") reopenMainWindow();
+    else if (response === "ignore") openWhenStarted = true;
     else if (response === "relaunch" && !relaunchRequested) {
       relaunchRequested = true;
       const isLink = (value: string) => parseDeepLink(value) !== null;
@@ -1161,11 +1236,10 @@ if (!hasSingleInstanceLock) {
         setInitialWindowGlass(
           await runCauseEffect(readSavedTransparentWindow(join(app.getPath("userData"), APPEARANCE_PREFERENCE_FILE))),
         );
-      const mainWindow = windows.openMainWindow();
+      const mainWindow = backgroundMode.startedInBackground ? null : windows.openMainWindow();
       recovery?.close();
 
       const built = await createApplicationServices({
-        mainWindow,
         windows,
         appIconPath,
         appVariant,
@@ -1307,31 +1381,7 @@ if (!hasSingleInstanceLock) {
       void requestDesktopNotificationPermission(built.notificationPreference, language.translate).catch((error) =>
         logger.warn("Unable to ask for notification permission:", toLogValue(error)),
       );
-      configureApplicationMenu(
-        service,
-        updater,
-        interfaceSize,
-        language.translate,
-        () => windowHolder.current,
-        workingAgents,
-        quitGuard,
-        quitFor,
-      );
-      backgroundTray = createBackgroundTray({
-        icon: appIconColorImage ?? nativeImage.createFromPath(appIconPath),
-        menuBarIcon: loadMenuBarIcon(),
-        translate: language.translate,
-        open: reopenMainWindow,
-        quit: () => quitFor("tray"),
-      });
-      const tray = backgroundTray;
-      tray.sync(appBehavior.keepRunningInBackground);
-      const unsubscribeBackgroundTray = appBehavior.subscribe(() => tray.sync(appBehavior.keepRunningInBackground));
-      teardown.push(0, "background tray", () => {
-        unsubscribeBackgroundTray();
-        tray.destroy();
-      });
-      language.subscribe((preference) => {
+      const rebuildApplicationMenu = () =>
         configureApplicationMenu(
           service,
           updater,
@@ -1340,8 +1390,31 @@ if (!hasSingleInstanceLock) {
           () => windowHolder.current,
           workingAgents,
           quitGuard,
-          quitFor,
+          quitOrStayInBackground,
+          runsInBackground() ? () => quitFor("menu") : null,
         );
+      rebuildApplicationMenu();
+      backgroundTray = createBackgroundTray({
+        icon: appIconColorImage ?? nativeImage.createFromPath(appIconPath),
+        menuBarIcon: loadMenuBarIcon(),
+        translate: language.translate,
+        open: reopenMainWindow,
+        quit: () => quitFor("tray"),
+        quitsCompletely: runsInBackground,
+      });
+      const tray = backgroundTray;
+      tray.sync(appBehavior.keepRunningInBackground);
+      const unsubscribeBackgroundTray = appBehavior.subscribe(() => {
+        tray.sync(appBehavior.keepRunningInBackground);
+        tray.relabel();
+        rebuildApplicationMenu();
+      });
+      teardown.push(0, "background tray", () => {
+        unsubscribeBackgroundTray();
+        tray.destroy();
+      });
+      language.subscribe((preference) => {
+        rebuildApplicationMenu();
         tray.relabel();
         for (const window of BrowserWindow.getAllWindows()) {
           sendToRenderer(window, IPC_ENDPOINTS.app.appLanguagePreference, preference);
@@ -1383,15 +1456,28 @@ if (!hasSingleInstanceLock) {
           sendToRenderer(window, IPC_ENDPOINTS.app.appInterfaceSizePreference, preference);
         }
       });
-      await runCauseEffect(dynamicIsland.initialize()).catch((error) =>
-        logger.error("Unable to initialize Dynamic Island:", toLogValue(error)),
-      );
+      const startDynamicIsland = () =>
+        runCauseEffect(dynamicIsland.initialize()).catch((error) =>
+          logger.error("Unable to initialize Dynamic Island:", toLogValue(error)),
+        );
       const reconcileDynamicIsland = () =>
         void Effect.runPromise(dynamicIsland.reconcileWindow()).catch((error) =>
           logger.error("Unable to reconcile Dynamic Island displays:", toLogValue(error)),
         );
-      reconcileDynamicIsland();
-      await windows.loadRenderer(mainWindow);
+      if (mainWindow) {
+        await startDynamicIsland();
+        reconcileDynamicIsland();
+        await windows.loadRenderer(mainWindow);
+      } else {
+        logger.info("Background mode: the Dynamic Island starts when the window first opens.");
+        let helperWindowsStarted = false;
+        setBeforeMainWindowPresent(() => {
+          void backgroundMode.enterForeground();
+          if (helperWindowsStarted) return;
+          helperWindowsStarted = true;
+          void startDynamicIsland().then(reconcileDynamicIsland);
+        });
+      }
       performance.mark("marion:renderer-loaded");
       startAttempts?.finished();
       Effect.runFork(built.prewarmAgentDatabase);
@@ -1482,6 +1568,7 @@ if (!hasSingleInstanceLock) {
         }
         reopenMainWindow();
       });
+      if (openWhenStarted) reopenMainWindow();
     })
     .catch((error) => {
       if (shutdownStarted) {
@@ -1505,6 +1592,11 @@ if (!hasSingleInstanceLock) {
             logger.error("The teardown before the safe mode failed:", toLogValue(teardownError));
             app.quit();
           });
+        return;
+      }
+      if (backgroundMode.startedInBackground) {
+        notifyBackgroundStart("notification.backgroundStartFailed");
+        app.quit();
         return;
       }
       const locale = services?.language.locale ?? resolveLocale("system", app.getLocale());
@@ -1586,6 +1678,14 @@ function exitAfterLogFlush(): void {
 
 async function prepareForUpdateInstall(deadlineMs = UPDATE_INSTALL_TIMEOUT_MS): Promise<void> {
   recordExit("update");
+  if (backgroundMode.inBackground) {
+    try {
+      writeBackgroundRelaunch(app.getPath("userData"), Date.now());
+      logger.info("The update starts Marion Agent again in the background.");
+    } catch (error) {
+      logger.warn("The background start after the update was not saved.", toLogValue(error));
+    }
+  }
   if (services) await runCauseEffect(services.browser.flushPersistentStorage());
   await prepareForShutdown(deadlineMs);
 }

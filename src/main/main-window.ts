@@ -133,10 +133,14 @@ export interface MainWindowContext {
   workingAgents: () => AgentSummary[];
   quitGuard: () => QuitGuard;
   onHiddenWhileWorking: (hidden: boolean) => void;
+  onClosedToBackground: (window: BrowserWindow) => void;
 }
 
 export interface MainWindowController {
   getMainWindow: () => BrowserWindow | null;
+  getMainWindowWithPage: () => BrowserWindow | null;
+  hostWindow: () => BrowserWindow;
+  parkMainWindow: (window: BrowserWindow) => void;
   getChatWindows: () => BrowserWindow[];
   applyInterfaceSize: (zoomFactor: number) => void;
   chatWindowTarget: (window: BrowserWindow) => ChatWindowTarget | null;
@@ -168,6 +172,7 @@ export function createMainWindowController({
   workingAgents,
   quitGuard,
   onHiddenWhileWorking,
+  onClosedToBackground,
 }: MainWindowContext): MainWindowController {
   const quitShortcut =
     process.platform === "darwin"
@@ -193,6 +198,7 @@ export function createMainWindowController({
   let rendererStoppedDialogOpen = false;
   let closeConfirmationOpen = false;
   let closeConfirmed = false;
+  const pageLoads = new WeakMap<BrowserWindow, Promise<void>>();
 
   function reloadStoppedRenderer(window: BrowserWindow): void {
     setImmediate(() => {
@@ -331,6 +337,7 @@ export function createMainWindowController({
       if ((process.platform === "darwin" || keepRunningInBackground()) && !isQuitting()) {
         event.preventDefault();
         window.hide();
+        onClosedToBackground(window);
       }
     });
     window.on("show", () => onHiddenWhileWorking(false));
@@ -459,8 +466,40 @@ export function createMainWindowController({
     return window;
   }
 
-  async function loadRenderer(window: BrowserWindow, options: { restarted?: boolean } = {}): Promise<void> {
+  function hostWindow(): BrowserWindow {
+    const existing = holder.current;
+    if (existing && !existing.isDestroyed()) return existing;
+    logger.info("The main window was made without its page, because a service needs it.");
+    return openMainWindow();
+  }
+
+  function parkMainWindow(window: BrowserWindow): void {
+    if (window.isDestroyed() || !windowPages.has(window) || pageLoads.has(window)) return;
+    windowPages.delete(window);
+    logger.info("The main window page was closed to free memory. Marion Agent runs in the background.");
+    window.webContents
+      .loadURL("about:blank")
+      .catch((error: unknown) => reportError("The main window page did not close:", error));
+  }
+
+  function presentWithPage(window: BrowserWindow): boolean {
+    if (holder.current !== window || windowPages.has(window)) return false;
+    ensureMainWindow()
+      .then(showMainWindow)
+      .catch((error: unknown) => reportError("Unable to open the main window:", error));
+    return true;
+  }
+
+  function loadRenderer(window: BrowserWindow, options: { restarted?: boolean } = {}): Promise<void> {
     if (options.restarted) return loadRendererOnce(window, options);
+    const pending = pageLoads.get(window);
+    if (pending) return pending;
+    const load = loadFirstRenderer(window).finally(() => pageLoads.delete(window));
+    pageLoads.set(window, load);
+    return load;
+  }
+
+  async function loadFirstRenderer(window: BrowserWindow): Promise<void> {
     firstLoadPending = true;
     firstLoadRendererExits = [];
     try {
@@ -493,10 +532,15 @@ export function createMainWindowController({
     onRendererLoadStarted();
     const url = appRendererUrl(process.env.ELECTRON_RENDERER_URL);
     if (options.restarted) url.searchParams.set(RESTARTED_RENDERER_QUERY, "1");
-    return window.loadURL(url.toString()).catch((error: unknown) => {
-      if (!isReplacedLoad(error) || window.isDestroyed() || !window.webContents.isLoading()) throw error;
-      return replacementLoad(window.webContents, error);
-    });
+    return window
+      .loadURL(url.toString())
+      .catch((error: unknown) => {
+        if (!isReplacedLoad(error) || window.isDestroyed() || !window.webContents.isLoading()) throw error;
+        return replacementLoad(window.webContents, error);
+      })
+      .then(() => {
+        windowPages.add(window);
+      });
   }
 
   function stopFirstRendererForTest(window: BrowserWindow): void {
@@ -507,8 +551,11 @@ export function createMainWindowController({
 
   async function ensureMainWindow(): Promise<BrowserWindow> {
     const existing = holder.current;
-    if (existing && !existing.isDestroyed()) return existing;
     if (holder.load) return holder.load;
+    if (existing && !existing.isDestroyed()) {
+      if (windowPages.has(existing)) return existing;
+      return loadRenderer(existing).then(() => existing);
+    }
     const window = openMainWindow();
     holder.load = loadRenderer(window)
       .then(() => window)
@@ -523,8 +570,16 @@ export function createMainWindowController({
     return holder.load;
   }
 
+  presentWithoutPage = presentWithPage;
+
   return {
     getMainWindow: () => holder.current,
+    getMainWindowWithPage: () => {
+      const window = holder.current;
+      return window && !window.isDestroyed() && windowPages.has(window) ? window : null;
+    },
+    hostWindow,
+    parkMainWindow,
     getChatWindows: () =>
       [...chatWindows.values()].map((chat) => chat.window).filter((window) => !window.isDestroyed()),
     applyInterfaceSize: (zoomFactor: number) => {
@@ -933,6 +988,13 @@ export function sendComputerUseHighlightPlacement(
 
 let windowsKeptHidden = false;
 let backgroundWindows = false;
+const windowPages = new WeakSet<BrowserWindow>();
+let presentWithoutPage: ((window: BrowserWindow) => boolean) | null = null;
+let beforePresent: () => void = () => {};
+
+export function setBeforeMainWindowPresent(action: () => void): void {
+  beforePresent = action;
+}
 
 export function openWindowsInBackground(): void {
   backgroundWindows = true;
@@ -948,7 +1010,9 @@ export function hideWindowsForQuit(): void {
 }
 
 export function showMainWindow(window: BrowserWindow): void {
-  if (windowsKeptHidden) return;
+  if (windowsKeptHidden || window.isDestroyed()) return;
+  beforePresent();
+  if (presentWithoutPage?.(window)) return;
   presentMainWindow(window, process.platform, () => app.show(), process.platform === "linux" && !usesX11Windows());
 }
 
@@ -1002,9 +1066,10 @@ function macQuitItem(
   translate: AppTranslate,
   guarded: () => boolean,
   quit: (source: MenuQuitSource) => void,
+  label: "menu.quit" | "menu.closeToBackground",
 ): MenuItemConstructorOptions {
   return {
-    label: translate("menu.quit"),
+    label: translate(label),
     accelerator: "Command+Q",
     click: (_item, _window, event) => {
       if (!event.triggeredByAccelerator) return quit("menu");
@@ -1045,6 +1110,7 @@ export function configureApplicationMenu(
   workingAgents: () => AgentSummary[],
   quitGuard: () => QuitGuard,
   quit: (source: MenuQuitSource) => void,
+  quitCompletely: (() => void) | null,
 ): void {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -1094,8 +1160,18 @@ export function configureApplicationMenu(
                   return isQuitGuarded(choice, choice === "working" ? workingAgents() : []);
                 },
                 quit,
+                quitCompletely ? "menu.closeToBackground" : "menu.quit",
               )
             : { role: "quit" },
+          ...(quitCompletely
+            ? [
+                {
+                  label: translate("menu.quitCompletely"),
+                  accelerator: "Command+Alt+Q",
+                  click: () => quitCompletely(),
+                },
+              ]
+            : []),
         ],
       },
       editMenuTemplate(translate, process.platform, (command, triggeredByAccelerator) =>

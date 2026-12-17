@@ -16,6 +16,7 @@ export function createBackgroundTray(options: {
   translate: AppTranslate;
   open: () => void;
   quit: () => void;
+  quitsCompletely: () => boolean;
 }): BackgroundTray {
   let tray: Tray | null = null;
   let icon = options.icon;
@@ -29,7 +30,10 @@ export function createBackgroundTray(options: {
       Menu.buildFromTemplate([
         { label: options.translate("menu.trayOpen"), click: options.open },
         { type: "separator" },
-        { label: options.translate("menu.trayQuit"), click: options.quit },
+        {
+          label: options.translate(options.quitsCompletely() ? "menu.quitCompletely" : "menu.trayQuit"),
+          click: options.quit,
+        },
       ]),
     );
   }
