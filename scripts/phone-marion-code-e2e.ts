@@ -962,6 +962,10 @@ async function runPhoneMarionCodeE2e(): Promise<Report> {
       await view.getByRole("button", { name: "Toggle right panel" }).click();
       await view.getByText("Diff", { exact: true }).first().click();
       await view.getByText("README.md", { exact: true }).first().waitFor({ timeout: 30_000 });
+      expect(
+        !(await view.locator("[data-sidebar-control]").isVisible()),
+        "The sidebar button covers the tabs of the open panel.",
+      );
       const shot = join(SHOTS, "changed-file-dark-portrait.png");
       await page.screenshot({ path: shot });
       report.screenshots.push(shot);

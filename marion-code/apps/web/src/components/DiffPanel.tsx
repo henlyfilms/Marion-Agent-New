@@ -1758,6 +1758,7 @@ export default function DiffPanel({
           <ToggleGroup
             aria-label={gt`Diff layout`}
             className="shrink-0"
+            data-diff-layout=""
             variant="segmented"
             value={[diffLayout]}
             onValueChange={(value) => {

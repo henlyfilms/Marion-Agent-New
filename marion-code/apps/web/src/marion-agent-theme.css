@@ -309,6 +309,11 @@
     [data-slot="workspace-breadcrumb-text"] {
     display: none;
   }
+
+  :root[data-marion-agent-phone]:has([data-right-panel-tabbar]) [data-sidebar-control],
+  :root[data-marion-agent-phone] [data-diff-layout] {
+    display: none;
+  }
 }
 
 :root[data-marion-agent-phone] .marion-agent-return-compact {
