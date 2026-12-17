@@ -46,6 +46,7 @@ import { handoffHasHistory } from "./handoff-history";
 import type { LiveVoiceRelayed } from "./live-voice";
 import type { MailboxSync } from "./mailbox-sync";
 import type { MemoryHold } from "./memory-hold";
+import { outsideChatProviderSupported } from "./outside-chat";
 import type { PlanContinuation } from "./plan-continuation";
 import type { ProfileSave } from "./profile-save";
 import { isAntigravityPlanLimit, isPlanLimitDiagnostic, providerResetDelayMs } from "./provider-diagnostics";
@@ -66,11 +67,18 @@ import type { ThreadLifecycle } from "./thread-lifecycle";
 import type { DeliveryStart } from "./turn-lifecycle";
 import { TurnSlots } from "./turn-slots";
 import type { UsageLimitGate } from "./usage-limit-gate";
-import { checkAgentFolders, codexSandboxPolicy, codexWritableRoots, workspaceWritableRoots } from "./workspace-sandbox";
+import {
+  type CodexSandboxPolicy,
+  checkAgentFolders,
+  codexSandboxPolicy,
+  codexWritableRoots,
+  workspaceWritableRoots,
+} from "./workspace-sandbox";
 
 export const REMOVED_ENDPOINT_MESSAGE = sourceText("error.agent.endpointRemoved");
 
 const logger = createMarionLogger("drain-scheduler");
+const OUTSIDE_CHAT_SANDBOX_POLICY: CodexSandboxPolicy = { type: "readOnly" };
 const CHANNEL_START_FAILED = "The provider could not start this assignment. Resume to try again.";
 const PROVIDER_MISSING_KEYS: ReadonlySet<string> = new Set([
   "error.provider.codexMissing",
@@ -136,6 +144,7 @@ export interface TaskLanes {
   limit(agentId: string): number;
   oneTurnAtATime(agentId: string): boolean;
   isRoutineThread(taskId: string): boolean;
+  outsideChat(threadId: string): boolean;
   taskReport(taskId: string): TaskReportState | null;
 }
 
@@ -1003,9 +1012,18 @@ export class DrainScheduler {
       yield* drainStep(requireServedModel(null));
       yield* this.#threads.applyPendingRuntimeRefresh(agent, new Set(batch.map((item) => item.delivery.id)));
       releaseRuntimeRefresh = this.#threads.holdRuntimeRefresh(agent.id, laneId !== null && laneId !== MESSAGING_LANE);
+      const outsideThreadId = taskId === null ? null : this.#tasks.threadId(taskId);
+      const outside = outsideThreadId !== null && this.#tasks.outsideChat(outsideThreadId);
+      if (outside && !outsideChatProviderSupported(providerForAgent(agent))) {
+        yield* this.#refuseOutsideChat(batch, agent.id, providerForAgent(agent));
+        this.#startRetry.forget(delivery.id);
+        return;
+      }
       const providerRunning = this.#providers.agentClientRunning(agent);
       const providerStartedAt = Date.now();
-      const client = yield* this.#providers.ensureAgentClient(agent).pipe(
+      const client = yield* (
+        outside ? this.#providers.ensureOutsideChatClient(agent) : this.#providers.ensureAgentClient(agent)
+      ).pipe(
         Effect.tapError(() =>
           Effect.sync(() => {
             providerStartFailed = true;
@@ -1013,6 +1031,11 @@ export class DrainScheduler {
         ),
         toDeliveryStartFailed,
       );
+      if (outside && !outsideChatProviderSupported(client.provider)) {
+        yield* this.#refuseOutsideChat(batch, agent.id, client.provider);
+        this.#startRetry.forget(delivery.id);
+        return;
+      }
       this.#hooks.deliveriesStarting(
         batch.map((item) => item.delivery.id),
         { pickedAt, providerStartMs: providerRunning ? null : Date.now() - providerStartedAt },
@@ -1206,7 +1229,9 @@ export class DrainScheduler {
       const startTurn = (providerThreadId: string) =>
         Effect.gen({ self: this }, function* () {
           yield* drainStep(requireServedModel(this.#providers.configRevision(client)));
-          const sandboxPolicy = yield* codexSandboxPolicy(agent, this.#store.sharedRoot, this.#threads.writeAreas());
+          const sandboxPolicy = outside
+            ? OUTSIDE_CHAT_SANDBOX_POLICY
+            : yield* codexSandboxPolicy(agent, this.#store.sharedRoot, this.#threads.writeAreas());
           return yield* this.#threads
             .requestWithArchivedThreadRecovery(
               agent,
@@ -1227,15 +1252,16 @@ export class DrainScheduler {
                   delivery.sender.kind === "agent" &&
                   delivery.expectsReply === false &&
                   (!delivery.replyToMessageId || this.#mailbox.followsUpOwnAnswer(delivery)),
-                wakeAfterCommands: inOwnChat(providerThreadId),
-                ...this.#threads.writeAreasParam(agent, client),
+                wakeAfterCommands: !outside && inOwnChat(providerThreadId),
+                ...(outside ? {} : this.#threads.writeAreasParam(agent, client)),
                 input: inputForThread(providerThreadId),
-                cwd: agent.workspacePath,
-                runtimeWorkspaceRoots:
-                  client.provider === "codex"
+                cwd: outside ? this.#threads.outsideChatFolder() : agent.workspacePath,
+                runtimeWorkspaceRoots: outside
+                  ? []
+                  : client.provider === "codex"
                     ? codexWritableRoots(agent, this.#store.sharedRoot)
                     : workspaceWritableRoots(agent, this.#store.sharedRoot),
-                approvalPolicy: this.#threads.approvalPolicy(agent),
+                approvalPolicy: outside ? "never" : this.#threads.approvalPolicy(agent),
                 approvalsReviewer: "user",
                 sandboxPolicy,
                 ...(client.provider === "codex" || client.provider === "claude"
@@ -1592,6 +1618,21 @@ export class DrainScheduler {
       .providers?.some((row) => row.id === provider && row.state === "available");
     if (!available && this.#startRetry.schedule(deliveryId, agentId, provider, !this.#providers.isReady())) return;
     this.scheduleDrain(agentId);
+  });
+
+  readonly #refuseOutsideChat = Effect.fn("DrainScheduler.refuseOutsideChat")(function* (
+    this: DrainScheduler,
+    batch: readonly DeliveryContext[],
+    agentId: string,
+    provider: AgentProvider,
+  ) {
+    const reason = sourceText("error.agent.outsideChatProvider", { provider: providerLabel(provider) });
+    logger.warn("Refused a messaging app message for a provider that cannot be limited.", { agentId, provider });
+    for (const item of batch) {
+      if (this.#mailbox.getDelivery(item.delivery.id)?.delivery.status !== "starting") continue;
+      yield* this.#mailbox.markTerminal(item.delivery.id, "failed", reason).pipe(toDeliveryStartFailed);
+    }
+    this.#mailboxSync.emitQueue(agentId);
   });
 
   #runsInOwnSession(context: DeliveryContext): boolean {

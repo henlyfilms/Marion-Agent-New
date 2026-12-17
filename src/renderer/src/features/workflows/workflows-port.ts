@@ -1,6 +1,7 @@
 import { ATTACHMENT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AgentAccessLevels,
+  LOCAL_SERVER_ID,
   type MarionDesktopApi,
   type StorageUsage,
   type StoredFileRow,
@@ -151,7 +152,25 @@ export function desktopWorkflowHost(serverId: string): WorkflowHost {
         if (scoped.serverId === serverId && scoped.event.type === "workflow-folders-changed") changed();
       }),
     async places() {
-      return [];
+      if (serverId !== LOCAL_SERVER_ID) return [];
+      const places = await window.marion.messagingGateways.places();
+      return places.flatMap((place) =>
+        place.platform === "telegram" || place.platform === "slack" || place.platform === "discord"
+          ? [
+              {
+                connectionId: place.connectionId,
+                placeId: place.placeId,
+                label: currentText().t("status.messaging.gateway.source", {
+                  platform: place.connection,
+                  name: place.name,
+                }),
+                platform: place.platform,
+                connection: place.connection,
+                name: place.name,
+              },
+            ]
+          : [],
+      );
     },
     async channels() {
       const channels = await window.marion.agent.listChannels(serverId);

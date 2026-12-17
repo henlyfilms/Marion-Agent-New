@@ -7,9 +7,10 @@ import { room2 } from "./room-2-quota-teammate";
 import { room3 } from "./room-3-compaction-learning";
 import { room4 } from "./room-4-access-signing";
 import { room5 } from "./room-5-phone-images";
+import { room6 } from "./room-6-grokbot-hermes-v3";
 
 const logger = createMarionLogger("test-room");
-const ROOMS: readonly Room[] = [room1, room2, room3, room4, room5];
+const ROOMS: readonly Room[] = [room1, room2, room3, room4, room5, room6];
 
 interface Result {
   room: number;

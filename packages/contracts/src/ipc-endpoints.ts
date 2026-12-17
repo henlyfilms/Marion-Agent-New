@@ -425,6 +425,15 @@ import type {
 import type { MediaApprovalRead, ReadMediaApprovalInput, RespondToMediaApprovalInput } from "./ipc-media-approval";
 import type { PinnedMessagesSnapshot, SetMessagePinnedInput } from "./ipc-message-pins";
 import type {
+  GatewayPlace,
+  GatewayPlatform,
+  GatewaySenderInput,
+  GatewayTestResult,
+  GatewayView,
+  RemoveGatewaySenderInput,
+  SaveGatewayInput,
+} from "./ipc-messaging-gateways";
+import type {
   AnswerMissionInput,
   CreateMissionInput,
   Mission,
@@ -913,6 +922,16 @@ export const IPC_ENDPOINTS = {
     remove: request<undefined, WebhookRelayStatus>()("webhook-relay:remove"),
     test: request<undefined, WebhookRelayStatus>()("webhook-relay:test"),
     changed: event<WebhookRelayStatus>()("webhook-relay:changed"),
+  },
+  messagingGateways: {
+    list: request<undefined, GatewayView[]>()("messaging-gateways:list"),
+    save: request<SaveGatewayInput, GatewayView[]>()("messaging-gateways:save"),
+    test: request<GatewayPlatform, GatewayTestResult>()("messaging-gateways:test"),
+    forget: request<GatewayPlatform, GatewayView[]>()("messaging-gateways:forget"),
+    allow: request<GatewaySenderInput, GatewayView[]>()("messaging-gateways:allow"),
+    removeSender: request<RemoveGatewaySenderInput, GatewayView[]>()("messaging-gateways:remove-sender"),
+    places: request<undefined, GatewayPlace[]>()("messaging-gateways:places"),
+    changed: event<GatewayView[]>()("messaging-gateways:changed"),
   },
   linuxComputer: {
     overview: request<undefined, LinuxComputerOverview>()("linux-computer:overview"),
@@ -1700,6 +1719,7 @@ export const IPC_GROUP_PATHS = {
   missions: "missions",
   marionCode: "marionCode",
   webhookRelay: "webhookRelay",
+  messagingGateways: "messagingGateways",
   linuxComputer: "linuxComputer",
   learning: "learning",
   marionImport: "marionImport",

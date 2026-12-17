@@ -1,18 +1,18 @@
 import type { Page } from "playwright-core";
 
-export interface FrameBox {
+interface FrameBox {
   top: number;
   left: number;
   width: number;
   height: number;
 }
 
-export interface FrameHighlight extends FrameBox {
+interface FrameHighlight extends FrameBox {
   key: string;
   strength: number;
 }
 
-export interface SettingsFrame {
+interface SettingsFrame {
   at: number;
   selected: string | null;
   highlights: FrameHighlight[];
@@ -42,7 +42,7 @@ export interface SwitchVerdict {
   timeline: string[];
 }
 
-export function describeFrame(frame: SettingsFrame): string {
+function describeFrame(frame: SettingsFrame): string {
   const marks = frame.highlights.map(
     (highlight) => `${highlight.key}@${Math.round(highlight.top)}:${highlight.strength.toFixed(2)}`,
   );
@@ -73,7 +73,7 @@ const STABLE_FRAMES = 8;
 const HOLD_LIMIT_FRAMES = 24;
 const KEY_REPEAT_FRAMES = 3;
 
-export async function startSettingsFrameProbe(page: Page): Promise<void> {
+async function startSettingsFrameProbe(page: Page): Promise<void> {
   await page.evaluate((nav) => {
     const host = window;
     host.__settingsTabIds ??= { map: new WeakMap<Element, number>(), next: 1 };
@@ -195,7 +195,7 @@ export async function startSettingsFrameProbe(page: Page): Promise<void> {
   }, NAV);
 }
 
-export async function stopSettingsFrameProbe(page: Page, wantedTab?: string): Promise<SettingsFrame[]> {
+async function stopSettingsFrameProbe(page: Page, wantedTab?: string): Promise<SettingsFrame[]> {
   return page.evaluate(
     async ({ cap, stable, wanted }) => {
       const probe = window.__settingsProbe;
@@ -242,7 +242,7 @@ interface VisibleHighlight {
   cover: number;
 }
 
-export function visibleHighlights(frame: SettingsFrame): VisibleHighlight[] {
+function visibleHighlights(frame: SettingsFrame): VisibleHighlight[] {
   const regions: (FrameBox & { cover: number })[] = frame.highlights.map((highlight) => ({ ...highlight, cover: 0 }));
   for (const region of regions) {
     const source = frame.highlights.find((highlight) => highlight.top === region.top);
@@ -257,7 +257,7 @@ export function visibleHighlights(frame: SettingsFrame): VisibleHighlight[] {
   return regions.filter((region) => region.cover > 0.35).map((region) => ({ top: region.top, cover: region.cover }));
 }
 
-export function checkTabSwitch(
+function checkTabSwitch(
   frames: readonly SettingsFrame[],
   options: { from: string; to: string; reducedMotion: boolean },
 ): SwitchVerdict {
@@ -357,7 +357,7 @@ export interface RepressVerdict {
   panelReplaced: boolean;
 }
 
-export function checkActiveTabRepress(frames: readonly SettingsFrame[], tab: string): RepressVerdict {
+function checkActiveTabRepress(frames: readonly SettingsFrame[], tab: string): RepressVerdict {
   const viewTransitionFrames = frames.filter((frame) => frame.viewTransition).length;
   const gliderFrames = frames.filter((frame) => frame.glider !== null).length;
   const keys = new Set(frames.map((frame) => frame.selected));
@@ -369,14 +369,14 @@ export function checkActiveTabRepress(frames: readonly SettingsFrame[], tab: str
   return { problems, viewTransitionFrames, gliderFrames, panelReplaced: false };
 }
 
-export function mountedOnTheWay(frames: readonly SettingsFrame[], start: string, end: string): string[] {
+function mountedOnTheWay(frames: readonly SettingsFrame[], start: string, end: string): string[] {
   const seen = new Set(frames.at(-1)?.addedPanels ?? []);
   seen.delete(start);
   seen.delete(end);
   return [...seen];
 }
 
-export function sameTabNodes(before: readonly SettingsFrame[], after: readonly SettingsFrame[]): boolean {
+function sameTabNodes(before: readonly SettingsFrame[], after: readonly SettingsFrame[]): boolean {
   const left = before.at(-1)?.tabNodes ?? [];
   const right = after.at(-1)?.tabNodes ?? [];
   return left.length > 0 && left.length === right.length && left.every((id, index) => right[index] === id);
@@ -479,20 +479,6 @@ export async function navSurvivesUpdate(
     selected,
   );
   return { sameNodes: sameTabNodes(before, after), focusKept };
-}
-
-export interface SimpleDialogVerdict {
-  problems: string[];
-  role: string | null;
-  modal: string | null;
-  name: string | null;
-  sidebarInert: boolean;
-  focusTrapped: boolean;
-  escapeClosed: boolean;
-  focusReturned: boolean;
-  menuEscapeKeptSettings: boolean;
-  menuAboveDialog: boolean;
-  menuUnclipped: boolean;
 }
 
 export async function simpleSettingsDialog(page: Page): Promise<{

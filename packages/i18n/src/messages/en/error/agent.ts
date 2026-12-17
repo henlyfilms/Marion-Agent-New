@@ -29,6 +29,14 @@ export const messages = defineMessages("error.agent", {
     "A separate copy needs a git repository with one commit or more. {folder} is not one.",
   "error.agent.coderThreadContinued":
     "The owner continued this Builder thread in Marion Code. This is the result of that run.",
+  "error.agent.outsideChatTool":
+    "This chat came from a messaging app. Here you can read only this chat. Other tools, memories, chats and channels are not available.",
+  "error.agent.outsideChatProvider":
+    "{provider} cannot be limited to the tools of a messaging app chat. Marion Agent did not start this message. Choose a Codex, Claude or Ollama agent for this messaging app.",
+  "error.agent.outsideChatCodexSignIn":
+    "Codex cannot answer a messaging app chat: Marion Agent did not find the Codex sign-in file (auth.json and auth.lock) for this account. Sign in to Codex with a file sign-in, then try again.",
+  "error.agent.outsideChatApproval":
+    "This chat came from a messaging app. Marion Agent refuses commands, file changes and other permissions here.",
   "error.agent.historyUnavailable":
     "History is unavailable for this request. Read recent history again, or use channel_history for channel work.",
   "error.agent.historyArgumentsInvalid":
