@@ -42,7 +42,7 @@ fallback to such a provider also starts no turn.
 
 | Provider | Enforced limit |
 | --- | --- |
-| Codex | Read-only sandbox, approval policy "never", shell, unified exec, patch, apps, plugins, hooks, sub-agents, browser, computer use, memories, image tools and web search off, every MCP server of the Codex config off. Each command, file change and permission request of the thread is declined at once, also with Full access. Each turn sends the read-only sandbox and "never" again. |
+| Codex | Its own Codex process with its own Codex home (see below). Read-only sandbox, approval policy "never", shell, unified exec, patch, apps, plugins, hooks, sub-agents, browser, computer use, memories, image tools and web search off, every MCP server of the Codex config off. Each command, file change and permission request of the thread is declined at once, also with Full access. Each turn sends the read-only sandbox and "never" again. |
 | Claude | No built-in tools (`tools: []`), permission mode "default", never bypass, no user, project or local settings, no plugins or skills, no MCP server but Marion's own with only the chat tools. A PreToolUse hook and the permission callback refuse every other tool. Full access changes nothing here. |
 | Ollama | Only the chat tools are offered to the model. |
 
@@ -54,8 +54,27 @@ The prompt has only the agent's name, title and role (description), and the mess
 outside chat. It has no memories, no other chats or routine digests, no skills list, no instruction
 files and no workspace path. The working folder is an empty `outside-chats` folder in the app data.
 
-Not enforced by Marion Agent: Codex can still add the owner's own global Codex instructions file
-(`~/.codex/AGENTS.md`) when one exists, and the model provider gets the outside text and the answer.
+### The Codex home of outside chats
+
+Codex always adds the global `AGENTS.md` or `AGENTS.override.md` of its Codex home, and no setting
+turns that off. So outside chats of a Codex agent run in a separate Codex app-server process, one per
+agent, with `CODEX_HOME` set to a folder in the app data (`outside-chat-codex/<id>`, only the owner can
+open it). That folder has:
+
+- links to `auth.json` and `auth.lock` of the owner's Codex home (or of the added account), so sign-in
+  and token refresh are shared with the owner's own Codex. Marion Agent makes no copy of a token.
+- a `config.toml` with only the model and sign-in settings of the owner's config (model, model
+  provider and provider list without bearer tokens, base URLs, login method, credential store).
+
+Marion Agent removes `AGENTS.md`, `AGENTS.override.md`, `hooks.json`, `skills`, `memories`, `rules`,
+`plugins` and `prompts` there each time it starts that process. It never writes in the owner's
+`~/.codex`; Codex itself writes a refreshed token through the link, as it does for every Codex process.
+If the owner's Codex home has no `auth.json` and `auth.lock` (for example a sign-in kept only in the
+key chain), Codex cannot answer an outside chat, and the message fails with that reason.
+
+Limits: the owner's skills, hooks and MCP servers of that Codex home are not there, and the history of
+outside chats stays in that folder, not in the owner's Codex history. The model provider gets the
+outside text and the answer.
 
 ### Mail sender check
 
@@ -85,3 +104,14 @@ does not exist yet.
 service. Fake Codex and Claude providers try a shell, file reads of canary files, a patch,
 permissions, web fetch, sub-agents and another MCP server in an outside thread with Full access, and
 the check proves that nothing runs and no canary reaches the answer or the provider request.
+
+`bun run test:outside-chat-codex` drives the real Codex program with a local fake model and no
+network but `127.0.0.1`. It proves that only the chat tools are offered, that no global `AGENTS.md`,
+`AGENTS.override.md`, folder `AGENTS.md`, skill, MCP server or file reaches the model, and that a token
+refresh in the outside process is seen by the owner's process (and the other way round).
+
+`bun run test:outside-chat-claude` drives the real Claude program through Marion's Claude client in
+the same way. It plants a global and a folder `CLAUDE.md`, a skill, a user MCP server, user hooks and
+a secret file. In an outside chat with Full access, only the chat tools are offered, every other tool
+call is refused, nothing runs or is written, and no canary reaches the model. The owner chat of the
+same program can read and write the file, which shows that the check is valid.

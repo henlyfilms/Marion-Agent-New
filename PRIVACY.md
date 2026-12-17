@@ -87,9 +87,11 @@ Marion Agent connects only to these destinations:
 
   The model provider of the agent gets the outside text, the agent's name, title and role, and the
   earlier messages of that same chat. It gets no memories, other chats, instruction files or
-  workspace path from Marion Agent. Only Codex, Claude and Ollama agents can answer, with their own
-  tools (shell, files, web, plugins, other MCP servers) turned off; Codex can still read the owner's
-  global `~/.codex/AGENTS.md`.
+  workspace path from Marion Agent, and no global or folder instruction file (`AGENTS.md`,
+  `AGENTS.override.md`, `CLAUDE.md`). Only Codex, Claude and Ollama agents can answer, with their own
+  tools (shell, files, web, plugins, hooks, other MCP servers) turned off. Codex outside chats run in a
+  separate Codex process whose Codex home is a folder in the app data that only links to the owner's
+  Codex sign-in files (`auth.json`, `auth.lock`); Marion Agent copies no token there.
 - **The model price list** (`raw.githubusercontent.com` and `api.github.com`, the public LiteLLM
   price file). Marion Code downloads it when it reads usage and its saved copy is more than 24 hours
   old. The request sends no usage, prompt or key. Marion Agent sends no request for prices: it reads
