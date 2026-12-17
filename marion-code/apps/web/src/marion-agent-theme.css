@@ -258,10 +258,13 @@
 
 :root[data-marion-agent-phone] [data-slot="button"]::after {
   position: absolute;
+  top: 50%;
+  left: 50%;
   width: 100%;
   height: 100%;
   min-width: 2.75rem;
   min-height: 2.75rem;
+  translate: -50% -50%;
   content: "";
 }
 
@@ -271,9 +274,33 @@
     [data-slot="sidebar-rail"]
   )::after {
   position: absolute;
+  top: 50%;
+  left: 50%;
   min-width: 2.75rem;
   min-height: 2.75rem;
+  translate: -50% -50%;
   content: "";
+}
+
+:root[data-marion-agent-phone] [data-approval-action] {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+:root[data-marion-agent-phone] .marion-agent-return {
+  height: auto;
+  min-height: 2.75rem;
+}
+
+:root[data-marion-agent-phone] .marion-agent-return > span:last-child {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+:root[data-marion-agent-phone] nav > ol > li:not([aria-current]):not([aria-hidden]) {
+  min-width: 1.5rem;
+  flex-shrink: 1000;
 }
 
 :root[data-marion-agent-phone] .marion-agent-return-compact {

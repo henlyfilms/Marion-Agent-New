@@ -69,6 +69,7 @@ export type MarionAgentOpenRequest =
 
 export const MARION_AGENT_HOST_ORIGIN_PARAM = "hostOrigin";
 export const MARION_AGENT_HOST_SURFACE_PARAM = "hostSurface";
+export const MARION_AGENT_HOST_TERMINAL_PARAM = "hostTerminal";
 
 export interface MarionAgentPageAddress {
   readonly protocol: string;
@@ -221,9 +222,24 @@ export function isAllowedMarionAgentHostOrigin(
 }
 
 let phoneSurface = false;
+let terminalOff = false;
 
 export function isMarionAgentPhoneSurface(): boolean {
   return phoneSurface;
+}
+
+export function isMarionAgentTerminalOff(): boolean {
+  return terminalOff;
+}
+
+function readTerminalOff(): boolean {
+  try {
+    return (
+      new URLSearchParams(window.location.search).get(MARION_AGENT_HOST_TERMINAL_PARAM) === "off"
+    );
+  } catch {
+    return false;
+  }
 }
 
 function readPhoneSurface(): boolean {
@@ -394,6 +410,7 @@ export function installMarionAgentHostBridge(): void {
     new URLSearchParams(window.location.search).get("embedded") === "marion-agent";
   phoneSurface = readPhoneSurface();
   if (phoneSurface) document.documentElement.dataset.marionAgentPhone = "true";
+  terminalOff = phoneSurface && readTerminalOff();
   const startupRequest = parseMarionAgentStartupOpenRequest(window.location.search);
   if (startupRequest !== null) queuedOpenRequests.push(startupRequest);
 

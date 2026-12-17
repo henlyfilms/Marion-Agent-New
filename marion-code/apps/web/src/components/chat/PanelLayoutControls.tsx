@@ -9,6 +9,7 @@ import {
 import { useGT } from "gt-react";
 import { memo, type ReactNode, useLayoutEffect, useRef } from "react";
 
+import { isMarionAgentTerminalOff } from "~/lib/marionAgentHostBridge";
 import { cn } from "~/lib/utils";
 import { requestWorkspaceContentFocus } from "~/lib/workspaceFocus";
 
@@ -90,7 +91,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       data-panel-layout-controls
     >
       {showThreadPanelControl ? threadPanelControl : null}
-      {showTerminalControl ? (
+      {showTerminalControl && !isMarionAgentTerminalOff() ? (
         <SharedTooltipTrigger
           render={<span className="flex shrink-0" />}
           label={
