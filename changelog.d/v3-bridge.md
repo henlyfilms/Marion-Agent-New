@@ -3,7 +3,7 @@
 - A bot can name the earlier Builder run that a follow-up continues when several Builders worked in separate copies of
   one folder.
 - Marion Agent removes the separate copy and the branch of a Builder after its work is merged. It keeps every copy with
-  work that is not merged or not committed.
+  work that is not merged or not committed. Files that Git ignores in a merged copy are removed with it.
 
 ### Changed
 
@@ -12,6 +12,8 @@
 
 ### Fixed
 
+- An Ollama Builder on this Mac waits for free memory before it starts, as a local chat does. It shows the memory
+  notice with "Send anyway", starts by itself when memory is free, and does not hold up other Builders in the same folder.
 - Marion Code starts again by itself after a crash. After five failed starts it stops and shows the reason.
 - A Builder continues in the same thread after Marion Code or Marion Agent restarts, and its bot gets one report.
 - A Builder no longer stops because the Mac was asleep or because it waits for your answer.
