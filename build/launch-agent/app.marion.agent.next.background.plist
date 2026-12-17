@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>app.marion.agent.next.background</string>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/Marion Agent</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>Contents/MacOS/Marion Agent</string>
+		<string>--marion-background</string>
+	</array>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>app.marion.agent.next</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>ThrottleInterval</key>
+	<integer>60</integer>
+	<key>ExitTimeOut</key>
+	<integer>45</integer>
+	<key>LimitLoadToSessionType</key>
+	<string>Aqua</string>
+</dict>
+</plist>
