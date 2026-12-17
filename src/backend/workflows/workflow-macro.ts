@@ -37,6 +37,7 @@ interface WorkflowMacroOutcome {
   failedStep: string | null;
   report: TaskTeachRunReport;
   ask: TaskTeachAsk | null;
+  error?: string;
 }
 
 export interface WorkflowMacroResume {
@@ -180,6 +181,6 @@ export const runWorkflowMacro = Effect.fn("Workflows.runMacro")(function* (
   context.settle(step, {
     status: "failed",
     output,
-    error: sourceText("error.workflow.taskMacroFailed", { step: failedIndex + 1 }),
+    error: outcome.value.error ?? sourceText("error.workflow.taskMacroFailed", { step: failedIndex + 1 }),
   });
 });

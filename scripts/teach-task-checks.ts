@@ -18,7 +18,6 @@ import type { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { FakeComputerRuntime } from "../src/backend/linux-computer/fake-computer-runtime";
 import { teachLinuxProbe } from "../src/backend/task-teach/teach-linux-probe";
-import type { TaskTeachObserved } from "../src/backend/task-teach/teach-recorder";
 import { TaskTeachRecorder } from "../src/backend/task-teach/teach-recorder";
 import type { WorkflowsHandle } from "../src/backend/workflows/workflows";
 import type { LocalSkillLibrary } from "../src/main/local-skill-library";
@@ -36,7 +35,12 @@ export interface TeachTaskFixture {
   skills: LocalSkillLibrary;
   learner: SkillLearner;
   computer: FakeComputerRuntime;
-  mac: { emit(observed: TaskTeachObserved): void; presses: string[]; rename(name: string): void };
+  mac: {
+    line(line: string): void;
+    actions: Array<{ name: string; args: { readonly [name: string]: unknown } }>;
+    rename(name: string): void;
+    computerUse(on: boolean): void;
+  };
   counts: { handoffs: number; models: number };
   agent: { act: ((text: string) => Promise<boolean>) | null };
   setPage(mode: "normal" | "drift" | "moved" | "swapped" | "submit"): void;
@@ -603,17 +607,37 @@ async function checkLinux(fixture: TeachTaskFixture, record: Record): Promise<vo
 }
 
 async function checkMac(fixture: TeachTaskFixture, record: Record): Promise<void> {
+  fixture.mac.computerUse(false);
+  const refusedStart = await runCauseEffect(fixture.teach.start({ surface: "mac", agentId: TEACH_AGENT })).then(
+    () => null,
+    (error: unknown) => String(error),
+  );
+  assert(refusedStart?.includes("Computer Use is off"), `The Mac recording started: ${refusedStart}`);
+  fixture.mac.computerUse(true);
+
+  await runCauseEffect(fixture.teach.start({ surface: "mac", agentId: TEACH_AGENT }));
+  fixture.mac.line('{"type":"hidden"}');
+  await until(() => stateOf(fixture).steps.some((step) => step.kind === "gap"), "a gap for a password manager");
+  fixture.teach.stop(false);
+  record("mac-hidden-apps-leave-a-gap");
+
   const started = await runCauseEffect(fixture.teach.start({ surface: "mac", agentId: TEACH_AGENT }));
   assert.equal(started.surface, "mac");
-  fixture.mac.emit({ kind: "click", surface: "mac", target: { role: "AXButton", name: "New note", app: "Notes" } });
-  fixture.mac.emit({ kind: "gap", surface: "mac", reason: "hidden" });
+  fixture.mac.line('{"app":"Notes","type":"app"}');
+  fixture.mac.line(
+    '{"app":"Notes","name":"New note","role":"AXButton","secure":false,"type":"click","window":"Notes"}',
+  );
+  fixture.mac.line('{"key":"Enter","type":"key"}');
+  await until(() => stateOf(fixture).steps.length === 3, "three Mac steps");
   const draft = fixture.teach.stop(true);
-  assert.equal(draft?.steps.length, 2);
-  assert.equal(draft?.steps[0]?.surface, "mac");
-  assert.equal(draft?.steps[1]?.kind, "gap");
-  record("fake-mac-observer-records", "mac-hidden-apps-leave-a-gap");
+  assert.deepEqual(
+    draft?.steps.map((step) => step.kind),
+    ["app", "click", "key"],
+    "Marion Agent's own window left a step.",
+  );
+  record("mac-own-app-leaves-no-gap");
 
-  const steps = draft?.steps.filter((step) => step.kind !== "gap") ?? [];
+  const steps = draft?.steps ?? [];
   const saved = await runCauseEffect(
     fixture.teach.save({ name: "Mac note", agentId: TEACH_AGENT, steps, parameters: [] }),
   );
@@ -622,9 +646,14 @@ async function checkMac(fixture: TeachTaskFixture, record: Record): Promise<void
     fixture.teach.run({ workflowId: saved.workflowId, requestId: "mac-run", values: {} }),
   );
   const ended = await runToEnd(fixture, run.run.id);
-  assert.equal(ended.run.status, "done");
-  assert.deepEqual(fixture.mac.presses, ["s1:1"]);
+  assert.equal(ended.run.status, "done", JSON.stringify(ended.steps.map((step) => [step.status, step.error])));
+  assert.deepEqual(fixture.mac.actions, [
+    { name: "click", args: { pid: 22, element_token: "s00000001:1" } },
+    { name: "press_key", args: { pid: 22, window_id: 202, key: "return" } },
+  ]);
   assert.equal(fixture.counts.handoffs, handoffs);
+  record("mac-replays-through-driver", "mac-enter-after-approval-goes-to-recorded-app");
+
   fixture.mac.rename("Delete note");
   const swapped = await runCauseEffect(
     fixture.teach.run({ workflowId: saved.workflowId, requestId: "mac-swapped", values: {} }),
@@ -632,7 +661,22 @@ async function checkMac(fixture: TeachTaskFixture, record: Record): Promise<void
   const wrong = await runToEnd(fixture, swapped.run.id);
   fixture.mac.rename("New note");
   assert.equal(wrong.run.status, "failed");
-  assert.deepEqual(fixture.mac.presses, ["s1:1"], "A Mac control with another name was pressed.");
+  assert.equal(fixture.mac.actions.length, 2, "A Mac control with another name was pressed.");
   assert.equal(fixture.counts.handoffs - handoffs, 1);
-  record("mac-replays-through-driver", "mac-wrong-target-goes-to-agent");
+  record("mac-wrong-target-goes-to-agent");
+
+  fixture.mac.computerUse(false);
+  const off = await runCauseEffect(
+    fixture.teach.run({ workflowId: saved.workflowId, requestId: "mac-off", values: {} }),
+  );
+  const refused = await runToEnd(fixture, off.run.id);
+  fixture.mac.computerUse(true);
+  assert.equal(refused.run.status, "failed");
+  assert(
+    refused.steps.some((step) => step.error?.includes("Computer Use is off")),
+    JSON.stringify(refused.steps.map((step) => step.error)),
+  );
+  assert.equal(fixture.mac.actions.length, 2, "A Mac step ran while Computer Use was off.");
+  assert.equal(fixture.counts.handoffs - handoffs, 1);
+  record("mac-refused-when-computer-use-is-off");
 }

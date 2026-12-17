@@ -1,17 +1,19 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { basename, dirname, join } from "node:path";
+import { PassThrough } from "node:stream";
 import type { AgentSummary, TaskTeachRunProgress } from "@marion/contracts/ipc";
+import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import { redactText } from "@marion/logging";
 import { Effect } from "effect";
 import { app, BrowserWindow, webContents } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { makeFakeComputerRuntime } from "../src/backend/linux-computer/fake-computer-runtime";
 import { MarionDatabase } from "../src/backend/marion-database";
-import type { MacTeachPort } from "../src/backend/task-teach/teach-mac-monitor";
+import { cuaMacTeachPort, macTeachMonitor } from "../src/backend/task-teach/teach-mac-monitor";
 import { taskTeachMacroRunner } from "../src/backend/task-teach/teach-macro-runner";
-import type { TaskTeachObserved } from "../src/backend/task-teach/teach-recorder";
 import { TaskTeachRecorder } from "../src/backend/task-teach/teach-recorder";
 import { WorkflowGitHubStore } from "../src/backend/workflows/workflow-github-store";
 import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
@@ -184,7 +186,7 @@ async function main(): Promise<void> {
       runMacro: taskTeachMacroRunner({
         browser: () => host,
         computer: () => computer,
-        mac: () => macPort,
+        mac: () => (macComputerUse ? macPort : "off"),
         progress: (entry) => progress.push(entry),
       }),
       generateMedia: () => Effect.succeed("file-media"),
@@ -205,34 +207,50 @@ async function main(): Promise<void> {
       library,
     ),
   );
-  let macEmit: ((observed: TaskTeachObserved) => void) | null = null;
-  const macPresses: string[] = [];
+  let macHelper: PassThrough | null = null;
+  const macActions: Array<{ name: string; args: DynamicRecord }> = [];
   let macName = "New note";
-  const macPort: MacTeachPort = {
-    find: (target) =>
-      Effect.succeed({
-        handle: "s1:1",
-        live: { role: "AXButton", name: macName, ...(target.app ? { app: target.app } : {}) },
-      }),
-    press: (handle) => Effect.sync(() => macPresses.push(handle) > 0),
-    type: () => Effect.succeed(false),
-    key: () => Effect.succeed(false),
-    scroll: () => Effect.succeed(false),
-    activate: () => Effect.succeed(true),
-  };
+  let macComputerUse = true;
+  const macPort = cuaMacTeachPort((name, args) => {
+    if (name === "list_windows")
+      return Effect.succeed({
+        windows: [
+          { pid: 11, window_id: 101, app_name: "Mail", title: "Inbox" },
+          { pid: 22, window_id: 202, app_name: "Notes", title: "Notes" },
+        ],
+      });
+    if (name === "get_window_state")
+      return Effect.succeed({ elements: [{ element_token: "s00000001:1", label: macName, role: "AXButton" }] });
+    macActions.push({ name, args });
+    return Effect.succeed({ effect: "done" });
+  });
+  const macSource = macTeachMonitor({
+    helperPath: () => "/fake/marion-teach-monitor",
+    trusted: () => true,
+    missingAccess: () => {},
+    spawn: () => {
+      const stdout = new PassThrough();
+      const events = new EventEmitter();
+      macHelper = stdout;
+      setImmediate(() => stdout.write('{"type":"ready"}\n'));
+      return {
+        stdout,
+        stdin: new PassThrough(),
+        kill: () => {
+          macHelper = null;
+          events.emit("exit");
+          return true;
+        },
+        once: (event, listener) => events.once(event, listener),
+      };
+    },
+  });
   const teach = new TaskTeachService({
     recorder,
     browser: host,
     linux: { viewerOpen: (agentId) => agentId === TEACH_AGENT },
-    mac: {
-      start: (_agentId, emit) =>
-        Effect.sync(() => {
-          macEmit = emit;
-          return () => {
-            macEmit = null;
-          };
-        }),
-    },
+    mac: macSource,
+    macAllowed: () => macComputerUse,
     workflows,
     skills: learner,
     agentName: (agentId) => (agentId === TEACH_AGENT ? "Fixture agent" : null),
@@ -249,10 +267,13 @@ async function main(): Promise<void> {
     learner,
     computer,
     mac: {
-      emit: (observed) => macEmit?.(observed),
-      presses: macPresses,
+      line: (line) => macHelper?.write(`${line}\n`),
+      actions: macActions,
       rename: (name) => {
         macName = name;
+      },
+      computerUse: (on) => {
+        macComputerUse = on;
       },
     },
     counts,

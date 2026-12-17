@@ -23,6 +23,7 @@ import type {
 import {
   accountSessionUsage,
   agentBrowserProfile,
+  agentComputerUseEnabled,
   agentMemoryEnabled,
   type ChannelCommand,
   DEFAULT_APP_LANGUAGE,
@@ -463,6 +464,8 @@ import { WorkflowFoldersService } from "./workflow-folders-service";
 import { sizeWorkflowPicture } from "./workflow-picture-size";
 
 const logger = createMarionLogger("application-services");
+const TEACH_REPLAY_SESSION_ID = "marion-teach";
+const TEACH_REPLAY_TIMEOUT_MS = 30_000;
 const SETUP_FILE = "marion-setup-v2.json";
 const APPROVAL_AUTOMATION_FILE = "marion-approval-automation-v3.json";
 const V2_APPROVAL_AUTOMATION_FILE = "marion-approval-automation-v2.json";
@@ -1534,6 +1537,13 @@ export async function createApplicationServices({
   const computerUseReads = new CuaDriverDaemonClient(() =>
     cuaDriver.mcpServerForProviders() ? cuaDriver.socketPath() : null,
   );
+  const computerUseTeach = new CuaDriverDaemonClient(
+    () => (cuaDriver.mcpServerForProviders() ? cuaDriver.tapAddress() : null),
+    { sessionId: TEACH_REPLAY_SESSION_ID, timeoutMs: TEACH_REPLAY_TIMEOUT_MS },
+  );
+  teardown.push(TEARDOWN_ORDER.computerUseHighlight, "the Computer Use teach replay", () =>
+    Effect.runPromise(computerUseTeach.close()),
+  );
   let computerUseWindows: unknown = null;
   const computerUseHighlight = new ComputerUseHighlightController({
     createWindow: createComputerUseHighlightWindow,
@@ -2226,10 +2236,14 @@ export async function createApplicationServices({
       runMacro: taskTeachMacroRunner({
         browser: () => browser,
         computer: (agentId) => (linuxComputers.toolsHost.enabled(agentId) ? linuxComputers.toolsHost.runtime : null),
-        mac: () =>
-          process.platform === "darwin" && cuaDriver.mcpServerForProviders()
-            ? cuaMacTeachPort((name, args) => computerUseReads.call(name, args).pipe(Effect.orElseSucceed(() => null)))
-            : null,
+        mac: (agentId) => {
+          if (process.platform !== "darwin") return null;
+          const agent = store.get(agentId);
+          if (!agent || !agentComputerUseEnabled(agent)) return "off";
+          return cuaDriver.mcpServerForProviders()
+            ? cuaMacTeachPort((name, args) => computerUseTeach.call(name, args))
+            : null;
+        },
         progress: (progress) => {
           for (const window of BrowserWindow.getAllWindows())
             sendToRenderer(window, IPC_ENDPOINTS.taskTeach.progress, progress);
@@ -2310,6 +2324,10 @@ export async function createApplicationServices({
     linux: linuxComputers,
     ...(process.platform === "darwin" && teachMonitorPath()
       ? {
+          macAllowed: (agentId: string) => {
+            const agent = store.get(agentId);
+            return agent ? agentComputerUseEnabled(agent) : false;
+          },
           mac: macTeachMonitor({
             helperPath: teachMonitorPath,
             trusted: () => systemPreferences.isTrustedAccessibilityClient(false),

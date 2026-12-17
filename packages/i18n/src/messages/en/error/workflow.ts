@@ -145,6 +145,8 @@ export const messages = defineMessages("error.workflow", {
   "error.workflow.taskMacroFailed":
     "The recorded task stopped at step {step}: the page did not do what the recording expects.",
   "error.workflow.taskMacroValues": "Give a value for each input of the recorded task: {fields}.",
+  "error.workflow.taskMacComputerUseOff":
+    "The recorded task has steps in Mac apps, but Computer Use is off for this agent. Turn it on in the settings of the agent, then run the task again.",
   "error.workflow.taskMacroUnavailable":
     "Recorded tasks cannot run here. Open Marion Agent on the Mac that recorded the task.",
 });

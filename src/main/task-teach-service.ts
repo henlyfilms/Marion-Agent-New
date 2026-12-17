@@ -54,6 +54,7 @@ export interface TaskTeachServiceOptions {
   };
   linux: { viewerOpen(agentId: string): boolean };
   mac?: TaskTeachObserverSource | undefined;
+  macAllowed?: (agentId: string) => boolean;
   workflows: {
     create(input: CreateWorkflowInput, agentId?: string): Effect.Effect<WorkflowDetail, unknown>;
     get(workflowId: string): Effect.Effect<WorkflowDetail, unknown>;
@@ -117,6 +118,8 @@ export class TaskTeachService {
     }
     const mac = this.#options.mac;
     if (!mac) return yield* refused(sourceText("error.backend.taskTeachMacUnavailable"));
+    if (this.#options.macAllowed && !this.#options.macAllowed(input.agentId))
+      return yield* refused(sourceText("error.backend.taskTeachMacComputerUseOff"));
     const started = !recorder.isRecording() && recorder.start("mac", input.agentId);
     const stop = yield* mac
       .start(input.agentId, (observed) => recorder.record(observed))

@@ -1,4 +1,5 @@
 import type { TaskTeachRunProgress, TaskTeachSurface } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { Effect } from "effect";
 import type { ComputerRuntimeShape } from "../linux-computer/computer-runtime";
 import type { WorkflowMacroRunner } from "../workflows/workflow-macro";
@@ -12,7 +13,7 @@ const KEPT_SESSIONS = 50;
 export interface TaskTeachMacroRunnerOptions {
   browser: () => TeachBrowserHost | null;
   computer: (agentId: string) => ComputerRuntimeShape | null;
-  mac?: () => MacTeachPort | null;
+  mac?: (agentId: string) => MacTeachPort | "off" | null;
   progress(progress: TaskTeachRunProgress): void;
 }
 
@@ -25,17 +26,24 @@ export function taskTeachMacroRunner(options: TaskTeachMacroRunnerOptions): Work
       sessions.set(request.runId, session);
       const oldest = sessions.keys().next().value;
       if (sessions.size > KEPT_SESSIONS && oldest !== undefined) sessions.delete(oldest);
+      const { steps, parameters } = request.macro;
+      const mac = options.mac?.(request.agentId) ?? null;
+      const blocked = steps.slice(request.from, request.to).find((step) => step.surface === "mac");
+      if (mac === "off" && blocked)
+        return {
+          ok: false,
+          failedStep: blocked.id,
+          report: { steps: [{ id: blocked.id, status: "failed" as const }], repairs: [] },
+          ask: null,
+          error: sourceText("error.workflow.taskMacComputerUseOff"),
+        };
       const browser = options.browser();
       const computer = options.computer(request.agentId);
       const drivers: Record<TaskTeachSurface, TaskTeachDriver | null> = {
         browser: browser ? teachBrowserDriver(browser, request.agentId, session) : null,
         linux: computer ? teachLinuxDriver(computer, request.agentId) : null,
-        mac: (() => {
-          const port = options.mac?.() ?? null;
-          return port ? teachMacDriver(port) : null;
-        })(),
+        mac: mac && mac !== "off" ? teachMacDriver(mac, steps) : null,
       };
-      const { steps, parameters } = request.macro;
       const result = yield* replayTaskTeach(
         steps,
         parameters,
