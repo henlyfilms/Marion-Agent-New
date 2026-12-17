@@ -107,6 +107,11 @@ export function isBackgroundLaunch(argv: readonly string[]): boolean {
   return argv.includes(`--${BACKGROUND_LAUNCH_SWITCH}`);
 }
 
+export function relaunchArguments(argv: readonly string[], inBackground: boolean): string[] {
+  const kept = argv.slice(1).filter((value) => value !== `--${BACKGROUND_LAUNCH_SWITCH}`);
+  return inBackground ? [...kept, `--${BACKGROUND_LAUNCH_SWITCH}`] : kept;
+}
+
 export function backgroundServicePlist(input: { executableName: string; bundleId: string }): string {
   const program = `Contents/MacOS/${input.executableName}`;
   return [

@@ -4,8 +4,13 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppBehaviorService } from "./app-behavior-service";
-import { BackgroundMode, takeBackgroundRelaunch, writeBackgroundRelaunch } from "./background-mode";
-import { fileBackgroundServiceRegistrar } from "./background-service";
+import {
+  BackgroundMode,
+  rememberUpdateRelaunch,
+  takeBackgroundRelaunch,
+  writeBackgroundRelaunch,
+} from "./background-mode";
+import { fileBackgroundServiceRegistrar, relaunchArguments } from "./background-service";
 import type { LoginItem } from "./login-item";
 
 const folders: string[] = [];
@@ -170,6 +175,41 @@ describe("background mode", () => {
     expect(mode.inBackground).toBe(false);
     void mode.enterForeground();
     expect(steps).toEqual([]);
+  });
+
+  it("restarts with a window when the window is open, also if launchd started the process", () => {
+    const { app } = fakeApp();
+    const argv = ["/App/Contents/MacOS/Marion Agent", "--marion-background", "--lang=en"];
+    const mode = new BackgroundMode({ startedInBackground: true, app, log: () => undefined });
+    expect(relaunchArguments(argv, mode.inBackground)).toEqual(["--lang=en", "--marion-background"]);
+    void mode.enterForeground();
+    expect(relaunchArguments(argv, mode.inBackground)).toEqual(["--lang=en"]);
+    mode.enterBackground();
+    expect(relaunchArguments(argv, mode.inBackground)).toEqual(["--lang=en", "--marion-background"]);
+  });
+
+  it("restarts in the background when a window start went to the background", () => {
+    const { app } = fakeApp();
+    const argv = ["/App/Contents/MacOS/Marion Agent", "--lang=en"];
+    const mode = new BackgroundMode({ startedInBackground: false, app, log: () => undefined });
+    expect(relaunchArguments(argv, mode.inBackground)).toEqual(["--lang=en"]);
+    mode.enterBackground();
+    expect(relaunchArguments(argv, mode.inBackground)).toEqual(["--lang=en", "--marion-background"]);
+    void mode.enterForeground();
+    expect(relaunchArguments(argv, mode.inBackground)).toEqual(["--lang=en"]);
+  });
+
+  it("reopens after an update the way the app was at the update", () => {
+    const root = folder();
+    const now = Date.parse("2026-12-17T10:00:00.000Z");
+    const later = Date.parse("2026-12-17T10:02:00.000Z");
+    rememberUpdateRelaunch(root, true, now);
+    expect(takeBackgroundRelaunch(root, later)).toBe(true);
+    rememberUpdateRelaunch(root, true, now);
+    rememberUpdateRelaunch(root, false, now);
+    expect(takeBackgroundRelaunch(root, later)).toBe(false);
+    rememberUpdateRelaunch(root, false, now);
+    expect(takeBackgroundRelaunch(root, later)).toBe(false);
   });
 
   it("reopens in the background after an update only once and only soon", () => {

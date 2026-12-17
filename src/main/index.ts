@@ -46,8 +46,8 @@ import {
   type ApplicationServices,
   createApplicationServices,
 } from "./application-services";
-import { BackgroundMode, takeBackgroundRelaunch, writeBackgroundRelaunch } from "./background-mode";
-import { isBackgroundLaunch } from "./background-service";
+import { BackgroundMode, rememberUpdateRelaunch, takeBackgroundRelaunch } from "./background-mode";
+import { isBackgroundLaunch, relaunchArguments } from "./background-service";
 import { type BackgroundTray, createBackgroundTray } from "./background-tray";
 import { windowsStayInBackground } from "./background-windows";
 import { removeClaudeCodeSessionEnvironment } from "./claude-session-environment";
@@ -1198,7 +1198,7 @@ if (!hasSingleInstanceLock) {
       relaunchRequested = true;
       const isLink = (value: string) => parseDeepLink(value) !== null;
       const link = argv.find(isLink);
-      const args = process.argv.slice(1).filter((value) => !isLink(value));
+      const args = currentRelaunchArguments().filter((value) => !isLink(value));
       relaunchApp(app, link ? [...args, link] : args);
     }
   });
@@ -1260,6 +1260,7 @@ if (!hasSingleInstanceLock) {
         forwardWorkflowNotice,
         prepareForUpdateInstall,
         quitting: () => quitStarted,
+        relaunchArguments: currentRelaunchArguments,
       });
       services = built;
       performance.mark("marion:services-built");
@@ -1371,7 +1372,7 @@ if (!hasSingleInstanceLock) {
       updater.on("status", (status) => {
         if (!shutdownStarted || status.errorCode !== "install_failed") return;
         logger.error("Marion Agent update install failed after shutdown preparation and will restart now.");
-        app.relaunch();
+        app.relaunch({ args: currentRelaunchArguments() });
         exitAfterLogFlush();
       });
       built.requestedUpdate.on("preference", forwardUpdatePreference);
@@ -1677,6 +1678,10 @@ function forceExitAfterShutdownDeadline(deadlineMs: number): void {
 
 const LOG_FLUSH_DEADLINE_MS = 2_000;
 
+function currentRelaunchArguments(): string[] {
+  return relaunchArguments(process.argv, process.platform === "darwin" && backgroundMode.inBackground);
+}
+
 function exitAfterLogFlush(): void {
   void Effect.runPromise(
     Effect.all([flushMainLog(), services ? services.updater.flushLog() : Effect.void], {
@@ -1687,13 +1692,11 @@ function exitAfterLogFlush(): void {
 
 async function prepareForUpdateInstall(deadlineMs = UPDATE_INSTALL_TIMEOUT_MS): Promise<void> {
   recordExit("update");
-  if (backgroundMode.inBackground) {
-    try {
-      writeBackgroundRelaunch(app.getPath("userData"), Date.now());
-      logger.info("The update starts Marion Agent again in the background.");
-    } catch (error) {
-      logger.warn("The background start after the update was not saved.", toLogValue(error));
-    }
+  try {
+    rememberUpdateRelaunch(app.getPath("userData"), backgroundMode.inBackground, Date.now());
+    if (backgroundMode.inBackground) logger.info("The update starts Marion Agent again in the background.");
+  } catch (error) {
+    logger.warn("The background start after the update was not saved.", toLogValue(error));
   }
   if (services) await runCauseEffect(services.browser.flushPersistentStorage());
   await prepareForShutdown(deadlineMs);

@@ -626,6 +626,7 @@ export interface ApplicationServiceContext {
   forwardWorkflowNotice: (notice: WorkflowNotice) => void;
   prepareForUpdateInstall: () => Promise<void>;
   quitting: () => boolean;
+  relaunchArguments: () => string[];
 }
 
 export interface ApplicationServices {
@@ -771,6 +772,7 @@ export async function createApplicationServices({
   forwardWorkflowNotice,
   prepareForUpdateInstall,
   quitting,
+  relaunchArguments,
 }: ApplicationServiceContext): Promise<ApplicationServices> {
   performance.mark("marion:services.start");
   teardown.push(
@@ -3231,7 +3233,8 @@ export async function createApplicationServices({
             readNotInstalledUpdate(join(app.getPath("userData"), UPDATE_INSTALL_RECORD_FILE), app.getVersion()),
           ),
           appBundlePath: join(app.getPath("exe"), "..", "..", ".."),
-          restartFromInstalledCopy: (bundlePath: string) => restartFromInstalledCopy(app, bundlePath, currentVersion),
+          restartFromInstalledCopy: (bundlePath: string) =>
+            restartFromInstalledCopy(app, bundlePath, currentVersion, relaunchArguments),
           ...(updaterEnabled
             ? {
                 stageInstall: () =>
@@ -3338,7 +3341,7 @@ export async function createApplicationServices({
       }
     },
     relaunch: () => {
-      if (app.isPackaged) relaunchApp(app, process.argv.slice(1));
+      if (app.isPackaged) relaunchApp(app, relaunchArguments());
       app.quit();
     },
     log: (message) => logger.info(message),

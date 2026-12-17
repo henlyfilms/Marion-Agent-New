@@ -60,6 +60,11 @@ export function writeBackgroundRelaunch(userDataPath: string, now: number): void
   });
 }
 
+export function rememberUpdateRelaunch(userDataPath: string, inBackground: boolean, now: number): void {
+  if (inBackground) writeBackgroundRelaunch(userDataPath, now);
+  else rmSync(join(userDataPath, BACKGROUND_RELAUNCH_FILE), { force: true });
+}
+
 export function takeBackgroundRelaunch(userDataPath: string, now: number): boolean {
   const path = join(userDataPath, BACKGROUND_RELAUNCH_FILE);
   let parsed: unknown = null;
