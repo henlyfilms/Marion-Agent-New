@@ -32,10 +32,11 @@ import {
   Trash2,
   TriangleAlert,
 } from "@marion/ui";
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { useFullAccess } from "./full-access";
 import { settingsPort } from "./settings-port";
+import { whileSettingsTabActive } from "./settings-tab-activity";
 import {
   detectTeamConflicts,
   type TeamConflict,
@@ -98,7 +99,7 @@ export function SettingsTeamTab() {
     return i18n.t("settings.team.conflicts.bots", { names: names.join(", ") });
   }
 
-  onSettled(() => {
+  whileSettingsTabActive(() => {
     let active = true;
     const port = settingsPort();
     void port.getUniversalMemories().then((loaded) => {

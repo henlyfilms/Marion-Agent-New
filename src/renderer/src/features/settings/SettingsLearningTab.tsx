@@ -35,8 +35,9 @@ import {
   TriangleAlert,
 } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { settingsPort } from "./settings-port";
+import { whileSettingsTabActive } from "./settings-tab-activity";
 
 const OPERATION_KEYS = {
   add: "settings.learning.operation.add",
@@ -352,7 +353,7 @@ export function SettingsLearningTab() {
     }
   }
 
-  onSettled(() => {
+  whileSettingsTabActive(() => {
     void load();
     return settingsPort().learning.onChanged(() => void load());
   });
