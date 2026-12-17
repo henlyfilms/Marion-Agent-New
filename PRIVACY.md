@@ -30,6 +30,13 @@ owner types: each typed field becomes an input name. Password, one-time code and
 secret: Marion Agent keeps no value and no length of them, and the owner types the value again at
 each run. Page addresses, titles and labels in a recording are redacted. The saved workflow and
 skill stay in the local database and the skill folder. The values for a run go only into that run.
+On the Linux computer of an agent, each recorded click also keeps the class or title of the active
+window and a 16-character hash of a small area round the point, never a picture. In Mac apps, a small
+helper runs only while a recording is on. It sees the app, the window title, the Accessibility role,
+name and frame of each control that the owner presses, scrolls, app switches, named keys and
+shortcuts, and that text was typed in a field with that field's label. It never sees or keeps the
+typed characters or the value of a control. For a secure field it keeps only that the field is
+secret. Marion Agent's own windows and password managers are not recorded.
 
 Stats that the owner imports from the old Marion Agent app (message times, token counts, run
 records, agent names and avatars, no message text) stay in the local database. The copy of those

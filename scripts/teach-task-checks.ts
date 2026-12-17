@@ -36,7 +36,7 @@ export interface TeachTaskFixture {
   skills: LocalSkillLibrary;
   learner: SkillLearner;
   computer: FakeComputerRuntime;
-  mac: { emit(observed: TaskTeachObserved): void };
+  mac: { emit(observed: TaskTeachObserved): void; presses: string[]; rename(name: string): void };
   counts: { handoffs: number; models: number };
   agent: { act: ((text: string) => Promise<boolean>) | null };
   setPage(mode: "normal" | "drift" | "moved" | "swapped" | "submit"): void;
@@ -605,9 +605,34 @@ async function checkLinux(fixture: TeachTaskFixture, record: Record): Promise<vo
 async function checkMac(fixture: TeachTaskFixture, record: Record): Promise<void> {
   const started = await runCauseEffect(fixture.teach.start({ surface: "mac", agentId: TEACH_AGENT }));
   assert.equal(started.surface, "mac");
-  fixture.mac.emit({ kind: "click", surface: "mac", target: { role: "button", name: "New note", app: "Notes" } });
+  fixture.mac.emit({ kind: "click", surface: "mac", target: { role: "AXButton", name: "New note", app: "Notes" } });
+  fixture.mac.emit({ kind: "gap", surface: "mac", reason: "hidden" });
   const draft = fixture.teach.stop(true);
-  assert.equal(draft?.steps.length, 1);
+  assert.equal(draft?.steps.length, 2);
   assert.equal(draft?.steps[0]?.surface, "mac");
-  record("fake-mac-observer-records");
+  assert.equal(draft?.steps[1]?.kind, "gap");
+  record("fake-mac-observer-records", "mac-hidden-apps-leave-a-gap");
+
+  const steps = draft?.steps.filter((step) => step.kind !== "gap") ?? [];
+  const saved = await runCauseEffect(
+    fixture.teach.save({ name: "Mac note", agentId: TEACH_AGENT, steps, parameters: [] }),
+  );
+  const handoffs = fixture.counts.handoffs;
+  const run = await runCauseEffect(
+    fixture.teach.run({ workflowId: saved.workflowId, requestId: "mac-run", values: {} }),
+  );
+  const ended = await runToEnd(fixture, run.run.id);
+  assert.equal(ended.run.status, "done");
+  assert.deepEqual(fixture.mac.presses, ["s1:1"]);
+  assert.equal(fixture.counts.handoffs, handoffs);
+  fixture.mac.rename("Delete note");
+  const swapped = await runCauseEffect(
+    fixture.teach.run({ workflowId: saved.workflowId, requestId: "mac-swapped", values: {} }),
+  );
+  const wrong = await runToEnd(fixture, swapped.run.id);
+  fixture.mac.rename("New note");
+  assert.equal(wrong.run.status, "failed");
+  assert.deepEqual(fixture.mac.presses, ["s1:1"], "A Mac control with another name was pressed.");
+  assert.equal(fixture.counts.handoffs - handoffs, 1);
+  record("mac-replays-through-driver", "mac-wrong-target-goes-to-agent");
 }

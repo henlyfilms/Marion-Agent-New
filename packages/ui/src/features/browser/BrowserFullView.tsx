@@ -322,6 +322,7 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                 onResume={teach().onResume}
                 onUndo={teach().onUndo}
                 onStart={() => teach().onStart()}
+                onStartMac={teach().onStartMac}
                 onSave={() => teach().onSave()}
                 onClose={() => teach().onClose()}
               />

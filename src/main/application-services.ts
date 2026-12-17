@@ -112,6 +112,7 @@ import { RoutineFlowStore } from "../backend/routine-flows/routine-flow-store";
 import { createRoutineFlows, routineFlowNoticeEvent } from "../backend/routine-flows/routine-flows";
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { StorageUsageScanner, StorageUsageService } from "../backend/storage-usage";
+import { cuaMacTeachPort, macTeachMonitor } from "../backend/task-teach/teach-mac-monitor";
 import { taskTeachMacroRunner } from "../backend/task-teach/teach-macro-runner";
 import { TaskTeachRecorder } from "../backend/task-teach/teach-recorder";
 import { UserBrowsingLog } from "../backend/user-browsing-log";
@@ -2225,6 +2226,10 @@ export async function createApplicationServices({
       runMacro: taskTeachMacroRunner({
         browser: () => browser,
         computer: (agentId) => (linuxComputers.toolsHost.enabled(agentId) ? linuxComputers.toolsHost.runtime : null),
+        mac: () =>
+          process.platform === "darwin" && cuaDriver.mcpServerForProviders()
+            ? cuaMacTeachPort((name, args) => computerUseReads.call(name, args).pipe(Effect.orElseSucceed(() => null)))
+            : null,
         progress: (progress) => {
           for (const window of BrowserWindow.getAllWindows())
             sendToRenderer(window, IPC_ENDPOINTS.taskTeach.progress, progress);
@@ -2293,10 +2298,27 @@ export async function createApplicationServices({
     }),
   );
   const workflowFoldersService = new WorkflowFoldersService({ store: workflowFolders, workflows: workflowRuntime });
+  const teachMonitorPath = () => {
+    const path = app.isPackaged
+      ? join(process.resourcesPath, "teach-monitor", "darwin", process.arch, "marion-teach-monitor")
+      : join(resolve(__dirname, "../.."), "build", "teach-monitor", "darwin", process.arch, "marion-teach-monitor");
+    return existsSync(path) ? path : null;
+  };
   const teach = new TaskTeachService({
     recorder: teachRecorder,
     browser,
     linux: linuxComputers,
+    ...(process.platform === "darwin" && teachMonitorPath()
+      ? {
+          mac: macTeachMonitor({
+            helperPath: teachMonitorPath,
+            trusted: () => systemPreferences.isTrustedAccessibilityClient(false),
+            missingAccess: () => {
+              Effect.runFork(computerUsePermissionHelp.show("accessibility").pipe(Effect.ignore));
+            },
+          }),
+        }
+      : {}),
     workflows: workflowRuntime,
     skills: { save: (agentId, draft) => localSkillLearner(skills).save(agentId, draft) },
     agentName: (agentId) => store.get(agentId)?.name ?? null,

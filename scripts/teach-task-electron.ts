@@ -9,6 +9,7 @@ import { app, BrowserWindow, webContents } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { makeFakeComputerRuntime } from "../src/backend/linux-computer/fake-computer-runtime";
 import { MarionDatabase } from "../src/backend/marion-database";
+import type { MacTeachPort } from "../src/backend/task-teach/teach-mac-monitor";
 import { taskTeachMacroRunner } from "../src/backend/task-teach/teach-macro-runner";
 import type { TaskTeachObserved } from "../src/backend/task-teach/teach-recorder";
 import { TaskTeachRecorder } from "../src/backend/task-teach/teach-recorder";
@@ -183,6 +184,7 @@ async function main(): Promise<void> {
       runMacro: taskTeachMacroRunner({
         browser: () => host,
         computer: () => computer,
+        mac: () => macPort,
         progress: (entry) => progress.push(entry),
       }),
       generateMedia: () => Effect.succeed("file-media"),
@@ -204,6 +206,20 @@ async function main(): Promise<void> {
     ),
   );
   let macEmit: ((observed: TaskTeachObserved) => void) | null = null;
+  const macPresses: string[] = [];
+  let macName = "New note";
+  const macPort: MacTeachPort = {
+    find: (target) =>
+      Effect.succeed({
+        handle: "s1:1",
+        live: { role: "AXButton", name: macName, ...(target.app ? { app: target.app } : {}) },
+      }),
+    press: (handle) => Effect.sync(() => macPresses.push(handle) > 0),
+    type: () => Effect.succeed(false),
+    key: () => Effect.succeed(false),
+    scroll: () => Effect.succeed(false),
+    activate: () => Effect.succeed(true),
+  };
   const teach = new TaskTeachService({
     recorder,
     browser: host,
@@ -232,7 +248,13 @@ async function main(): Promise<void> {
     skills: library,
     learner,
     computer,
-    mac: { emit: (observed) => macEmit?.(observed) },
+    mac: {
+      emit: (observed) => macEmit?.(observed),
+      presses: macPresses,
+      rename: (name) => {
+        macName = name;
+      },
+    },
     counts,
     agent: agentHook,
     setPage: (mode) => {

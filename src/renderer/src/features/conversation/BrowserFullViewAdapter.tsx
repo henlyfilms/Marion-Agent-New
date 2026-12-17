@@ -1,10 +1,15 @@
 import BrowserFullView from "@marion/ui/features/browser/BrowserFullView";
+import type { BrowserTeachBar } from "@marion/ui/features/browser/BrowserTeachBar";
 import type { BrowserPageMenu } from "@marion/ui/features/browser/browser-page-cover";
-import { createMemo, onCleanup, Show } from "solid-js";
+import { type ComponentProps, createMemo, onCleanup, Show } from "solid-js";
 import { browserSessionHistory, canReopenBrowserTab } from "../browser/browser-tab-session";
+import { createComputerTeach } from "../task-teach/computer-teach";
+import { TaskTeachRun } from "../task-teach/TaskTeachRun";
 import { BrowserDockAdapter } from "./BrowserDockAdapter";
 import { createBrowserFullViewControls } from "./browser-full-view-controls";
 import { useConversationViewScope } from "./conversation-scope";
+
+type BrowserTeachBarProps = ComponentProps<typeof BrowserTeachBar>;
 
 export interface BrowserPaneMode {
   open: boolean;
@@ -41,10 +46,35 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
   const controls = createBrowserFullViewControls();
   const windowOpener = () => (browserCanDetach() ? openBrowserWindow : undefined);
 
-  const teach = createMemo(() => {
-    const current = browserTeach();
+  const mac = createComputerTeach("mac", () => props.agent?.id ?? "");
+  const macTeach = (name: string): BrowserTeachBarProps | undefined => {
+    const recording = mac.recording();
+    if (!recording) return undefined;
+    return {
+      agentName: name,
+      pending: mac.pending(),
+      startedAt: recording.startedAt,
+      steps: recording.steps.length,
+      gaps: recording.steps.filter((step) => step.kind === "gap").length,
+      paused: recording.phase === "paused",
+      pausedMs: recording.pausedMs,
+      limit: recording.limit,
+      onPause: () => mac.change("pause"),
+      onResume: () => mac.change("resume"),
+      onUndo: () => mac.change("undo"),
+      onStart: () => undefined,
+      onSave: () => void mac.save(),
+      onClose: () => void mac.discard(),
+    };
+  };
+
+  const teach = createMemo((): BrowserTeachBarProps | undefined => {
     const name = props.agent?.name;
-    if (!current || name === undefined) return undefined;
+    if (name === undefined) return undefined;
+    const recordingMac = macTeach(name);
+    if (recordingMac) return recordingMac;
+    const current = browserTeach();
+    if (!current) return undefined;
     const recording = browserTeachRecording();
     return {
       agentName: name,
@@ -55,7 +85,14 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
       paused: recording?.phase === "paused",
       pausedMs: recording?.pausedMs,
       limit: recording?.limit,
-      macUnavailable: true,
+      macUnavailable: !mac.available(),
+      onStartMac:
+        mac.available() && current.phase !== "recording"
+          ? () => {
+              closeBrowserTeach();
+              void mac.start();
+            }
+          : undefined,
       onPause: () => changeBrowserTeach("pause"),
       onResume: () => changeBrowserTeach("resume"),
       onUndo: () => changeBrowserTeach("undo"),
@@ -107,6 +144,17 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
       onOpenWindow={windowOpener()}
       onHttpSignIn={answerBrowserHttpSignIn}
       teach={full() ? teach() : undefined}
+      dialogs={
+        <Show when={mac.draft()}>
+          {(shown) => (
+            <TaskTeachRun
+              draft={shown()}
+              agents={props.agent ? [{ id: props.agent.id, name: props.agent.name }] : []}
+              onClose={mac.closeDraft}
+            />
+          )}
+        </Show>
+      }
       dock={
         <Show when={full()}>
           <BrowserDockAdapter tab={activeBrowserTab()} overlay={props.server !== undefined} />

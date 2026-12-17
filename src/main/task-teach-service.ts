@@ -31,6 +31,7 @@ import type { BrowserOperationError } from "../backend/browser-effects";
 import type { BrowserUserControlHolder } from "../backend/browser-host";
 import { compileTaskTeachGraph, compileTaskTeachSkill } from "../backend/task-teach/teach-compile";
 import type { TeachLinuxProbe } from "../backend/task-teach/teach-linux-probe";
+import { MacTeachAccessMissing } from "../backend/task-teach/teach-mac-monitor";
 import { LinuxTeachObserver, type TaskTeachObserverSource } from "../backend/task-teach/teach-observers";
 import type { TaskTeachRecorder } from "../backend/task-teach/teach-recorder";
 import { teachKeepLockedApprovals } from "../backend/task-teach/teach-safety";
@@ -121,7 +122,13 @@ export class TaskTeachService {
       .start(input.agentId, (observed) => recorder.record(observed))
       .pipe(
         Effect.tapError(() => Effect.sync(() => (started ? recorder.stop(false) : null))),
-        Effect.mapError(() => refused(sourceText("error.backend.taskTeachMacUnavailable"))),
+        Effect.mapError((error) =>
+          refused(
+            error instanceof MacTeachAccessMissing
+              ? sourceText("error.backend.taskTeachMacAccess")
+              : sourceText("error.backend.taskTeachMacUnavailable"),
+          ),
+        ),
       );
     this.#stopObserver?.();
     this.#stopObserver = stop;

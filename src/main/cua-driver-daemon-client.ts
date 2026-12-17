@@ -41,6 +41,16 @@ export class CuaDriverDaemonClient {
     }).pipe(Effect.map((result) => (isDynamicRecord(result) ? result.structuredContent : null)));
   }
 
+  call(name: string, args: DynamicRecord): Effect.Effect<unknown, CuaDriverFailure> {
+    return this.#request({ method: "call", name, args, session_id: SESSION_ID, client_kind: "cli" }).pipe(
+      Effect.map((result) =>
+        isDynamicRecord(result)
+          ? { ...result, ...(isDynamicRecord(result.structuredContent) ? result.structuredContent : {}) }
+          : null,
+      ),
+    );
+  }
+
   sessions(): Effect.Effect<unknown, CuaDriverFailure> {
     return this.#request({ method: "sessions_list", client_kind: "cli" });
   }

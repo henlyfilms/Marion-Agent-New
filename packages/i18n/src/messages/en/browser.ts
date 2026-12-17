@@ -159,8 +159,10 @@ export const messages = defineMessages("browser", {
   "browser.teach.paused": "The recording is paused",
   "browser.teach.limitSteps": "The recording holds the most steps it can. Stop and save it.",
   "browser.teach.limitTime": "The recording reached its time limit. Stop and save it.",
-  "browser.teach.macUnavailable":
-    "Mac apps cannot be recorded: Marion Agent cannot see your own clicks and typing there.",
+  "browser.teach.macUnavailable": "Mac apps cannot be recorded on this Mac.",
+  "browser.teach.startMac": "Record in Mac apps",
+  "browser.teach.macHint":
+    "In Mac apps, Marion Agent sees the app, the window and the name of each control that you press, and that you typed in a field. It never keeps what you type. Marion Agent and password managers are not recorded.",
   "browser.teach.review.title": "Check the recorded task",
   "browser.teach.review.description":
     "Read the steps, name the inputs and save the task. Marion Agent never keeps what you typed.",

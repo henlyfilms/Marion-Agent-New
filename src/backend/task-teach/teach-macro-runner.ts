@@ -4,6 +4,7 @@ import type { ComputerRuntimeShape } from "../linux-computer/computer-runtime";
 import type { WorkflowMacroRunner } from "../workflows/workflow-macro";
 import { teachAgentStepText, teachStepWords } from "./teach-compile";
 import { type TeachBrowserHost, type TeachBrowserSession, teachBrowserDriver, teachLinuxDriver } from "./teach-drivers";
+import { type MacTeachPort, teachMacDriver } from "./teach-mac-monitor";
 import { replayTaskTeach, type TaskTeachDriver } from "./teach-replay";
 
 const KEPT_SESSIONS = 50;
@@ -11,6 +12,7 @@ const KEPT_SESSIONS = 50;
 export interface TaskTeachMacroRunnerOptions {
   browser: () => TeachBrowserHost | null;
   computer: (agentId: string) => ComputerRuntimeShape | null;
+  mac?: () => MacTeachPort | null;
   progress(progress: TaskTeachRunProgress): void;
 }
 
@@ -28,7 +30,10 @@ export function taskTeachMacroRunner(options: TaskTeachMacroRunnerOptions): Work
       const drivers: Record<TaskTeachSurface, TaskTeachDriver | null> = {
         browser: browser ? teachBrowserDriver(browser, request.agentId, session) : null,
         linux: computer ? teachLinuxDriver(computer, request.agentId) : null,
-        mac: null,
+        mac: (() => {
+          const port = options.mac?.() ?? null;
+          return port ? teachMacDriver(port) : null;
+        })(),
       };
       const { steps, parameters } = request.macro;
       const result = yield* replayTaskTeach(

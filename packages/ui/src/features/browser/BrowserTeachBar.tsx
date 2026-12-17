@@ -46,7 +46,17 @@ export function BrowserTeachBar(props: BrowserTeachBarProps) {
               <Show when={props.macUnavailable}>
                 <span class="browser-teach-note">{t("browser.teach.macUnavailable")}</span>
               </Show>
+              <Show when={props.onStartMac}>
+                <span class="browser-teach-note">{t("browser.teach.macHint")}</span>
+              </Show>
             </span>
+            <Show when={props.onStartMac}>
+              {(startMac) => (
+                <Button variant="outline" size="sm" disabled={props.pending} onClick={() => startMac()()}>
+                  {t("browser.teach.startMac")}
+                </Button>
+              )}
+            </Show>
             <Button variant="destructive" size="sm" loading={props.pending} onClick={() => props.onStart()}>
               <span class="browser-teach-dot" aria-hidden="true" />
               {t("browser.teach.start")}

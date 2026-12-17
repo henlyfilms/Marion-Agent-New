@@ -21,6 +21,7 @@ export interface BrowserTeachBarProps {
   onResume?: (() => void) | undefined;
   onUndo?: (() => void) | undefined;
   onStart: () => void;
+  onStartMac?: (() => void) | undefined;
   onSave: () => void;
   onClose: () => void;
 }
