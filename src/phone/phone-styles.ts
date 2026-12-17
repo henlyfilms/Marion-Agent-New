@@ -158,6 +158,16 @@ const APP = `
   :root[data-marion-phone] .settings-page[data-phone-view="list"] > :is(.settings-page-content, .settings-page-path-row) { display: none; }
   :root[data-marion-phone] .settings-page[data-phone-view="list"] > .settings-page-nav { border-bottom: 0; }
   :root[data-marion-phone] .settings-page[data-phone-view] :is(.settings-page-sections, .settings-page-results) { max-height: none; }
+  :root[data-marion-phone] .settings-page[data-phone-view="list"] .settings-modal-nav {
+    flex-direction: column;
+    overflow-x: visible;
+  }
+  :root[data-marion-phone] .settings-page[data-phone-view="list"] .settings-modal-nav-item {
+    width: 100%;
+    min-height: 44px;
+    flex: none;
+  }
+  :root[data-marion-phone] .settings-page[data-phone-view="list"] .settings-modal-nav-heading { display: block; }
   :root[data-marion-phone] .settings-page[data-phone-view="detail"] > .settings-page-nav { display: none; }
   :root[data-marion-phone] .settings-page[data-phone-view="detail"] > .settings-page-phone-back {
     grid-column: 1;
