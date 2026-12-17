@@ -101,6 +101,86 @@ describe("Marion Code actions on the phone", () => {
     expect(allowed(null)).toBe(false);
   });
 
+  it("lets through only the fields that the Marion Code page sends", () => {
+    const allowed = (payload: unknown) => phoneCodeActionAllowed("orchestration.dispatchCommand", payload, false);
+    const send = {
+      type: "message.dispatch",
+      commandId: "c",
+      threadId: "t",
+      messageId: "m",
+      createdBy: "user",
+      creationSource: "web",
+      text: "hi",
+      attachments: [],
+      context: { version: 1, records: [] },
+      dispatchMode: { type: "start_immediately" },
+    };
+    expect(allowed(send)).toBe(true);
+    expect(allowed({ ...send, dispatchMode: { type: "queue_after_active" } })).toBe(true);
+    for (const field of [
+      "notification",
+      "guestMessageId",
+      "scheduledTaskId",
+      "senderThreadId",
+      "linkedSender",
+      "delegatedCompletion",
+      "outputSchema",
+      "explicitQueue",
+      "steerFollowUpOfRunId",
+      "usageLimitRecoveryRequestId",
+    ])
+      expect(allowed({ ...send, [field]: "x" }), field).toBe(false);
+    expect(allowed({ ...send, createdBy: "agent" })).toBe(false);
+    expect(allowed({ ...send, context: { version: 1, records: [], guest: {} } })).toBe(false);
+    expect(allowed({ ...send, dispatchMode: { type: "defer_start", workspaceStrategy: {} } })).toBe(false);
+
+    const fork = {
+      type: "thread.fork",
+      commandId: "c",
+      createdBy: "user",
+      sourceThreadId: "a",
+      targetThreadId: "b",
+      sourcePoint: { type: "latest_stable" },
+      sideChat: true,
+    };
+    expect(allowed(fork)).toBe(true);
+    expect(allowed({ ...fork, createdAt: "2026-01-01" })).toBe(false);
+
+    const edit = { type: "queued-run.edit", commandId: "c", threadId: "t", runId: "r", text: "x" };
+    expect(allowed(edit)).toBe(true);
+    expect(allowed({ ...edit, notification: {} })).toBe(false);
+
+    const metadata = { type: "thread.metadata.update", commandId: "c", threadId: "t", title: "T" };
+    expect(allowed(metadata)).toBe(true);
+    expect(allowed({ ...metadata, linkedPullRequest: {} })).toBe(false);
+    expect(allowed({ ...metadata, continuation: {} })).toBe(false);
+
+    const create = { type: "thread.create", commandId: "c", threadId: "t", projectId: "p", createdBy: "user" };
+    expect(allowed({ ...create, runtimeMode: "full-access" })).toBe(true);
+    for (const field of ["titleRenamed", "group", "toolOverrides", "linkOrigin", "workflowRun", "initialMessage"])
+      expect(allowed({ ...create, [field]: {} }), field).toBe(false);
+  });
+
+  it("starts a thread with the page fields and a plain first message only", () => {
+    const launch = (payload: unknown) => phoneCodeActionAllowed("orchestration.launchThread", payload, false);
+    const base = {
+      commandId: "c",
+      threadId: "t",
+      projectId: "p",
+      runtimeMode: "full-access",
+      workspaceStrategy: { type: "root" },
+      initialMessage: { messageId: "m", text: "hi", attachments: [] },
+    };
+    expect(launch(base)).toBe(true);
+    expect(launch({ ...base, initialMessage: { ...base.initialMessage, createdBy: "agent" } })).toBe(false);
+    expect(launch({ ...base, initialMessage: { ...base.initialMessage, notification: {} } })).toBe(false);
+    expect(launch({ ...base, scheduledTaskId: "s" })).toBe(false);
+    expect(phoneCodeActionAllowed("server.listTextGeneratorModels", {}, false)).toBe(true);
+    expect(phoneCodeActionAllowed("server.listTextGeneratorModels", { config: { baseUrl: "http://x" } }, false)).toBe(
+      false,
+    );
+  });
+
   it("starts a thread without host options only", () => {
     expect(phoneCodeActionAllowed("orchestration.launchThread", { title: "Notes" }, false)).toBe(true);
     expect(phoneCodeActionAllowed("orchestration.launchThread", { hostOptions: { mcpServers: {} } }, false)).toBe(

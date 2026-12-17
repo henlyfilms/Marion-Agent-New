@@ -288,66 +288,153 @@ export const PHONE_CODE_REFUSED_ACTIONS = [
   "workspace.taskFolder",
 ] as const;
 
-export const PHONE_CODE_ALLOWED_COMMANDS = [
-  "checkpoint.rollback",
-  "message.dispatch",
-  "queue.resume",
-  "queued-message.promote-to-steer",
-  "queued-run.cancel",
-  "queued-run.edit",
-  "queued-run.reorder",
-  "queued-run.start",
-  "run.interrupt",
-  "runtime-request.respond",
-  "subagent.stop",
-  "thread.active.reorder",
-  "thread.archive",
-  "thread.auto-settle",
-  "thread.auto-settle.set",
-  "thread.create",
-  "thread.delete",
-  "thread.fork",
-  "thread.group.set",
-  "thread.interaction-mode.set",
-  "thread.mark-unread",
-  "thread.metadata.update",
-  "thread.model-selection.set",
-  "thread.pin",
-  "thread.pin.reorder",
-  "thread.runtime-mode.set",
-  "thread.settle",
-  "thread.snooze",
-  "thread.stop",
-  "thread.tag.set",
-  "thread.unarchive",
-  "thread.unpin",
-  "thread.unsettle",
-  "thread.unsnooze",
-  "thread.user-input.dismiss",
-  "thread.visit",
-] as const;
+const THREAD = ["commandId", "threadId"] as const;
+const RUN = [...THREAD, "runId"] as const;
 
-const SERVER_ONLY_CREATE_FIELDS = [
-  "toolOverrides",
-  "linkOrigin",
-  "delegatedFrom",
-  "workflowRun",
-  "importedNativeThread",
+export const PHONE_CODE_COMMAND_FIELDS = {
+  "checkpoint.rollback": [...THREAD, "scopeId", "checkpointId", "restoreFiles"],
+  "message.dispatch": [
+    ...THREAD,
+    "createdBy",
+    "creationSource",
+    "messageId",
+    "text",
+    "context",
+    "attachments",
+    "titleSeed",
+    "modelSelection",
+    "sourcePlanRef",
+    "manualContinuationOfRunId",
+    "idleCompaction",
+    "freshContext",
+    "deliveryIntent",
+    "dispatchMode",
+  ],
+  "queue.resume": THREAD,
+  "queued-message.promote-to-steer": [...THREAD, "queuedRunId", "targetRunId"],
+  "queued-run.cancel": RUN,
+  "queued-run.edit": [...RUN, "text", "modelSelection", "attachments", "context"],
+  "queued-run.reorder": [...RUN, "beforeRunId"],
+  "queued-run.start": RUN,
+  "run.interrupt": [...RUN, "reason", "holdQueue"],
+  "runtime-request.respond": [...THREAD, "requestId", "decision", "feedback", "answers", "attachmentsByQuestionId"],
+  "subagent.stop": [...RUN, "subagentId"],
+  "thread.active.reorder": [...THREAD, "orderKey"],
+  "thread.archive": THREAD,
+  "thread.auto-settle": [...THREAD, "snapshotAt", "settledAt"],
+  "thread.auto-settle.set": [...THREAD, "enabled"],
+  "thread.create": [
+    ...THREAD,
+    "createdBy",
+    "creationSource",
+    "projectId",
+    "title",
+    "modelSelection",
+    "runtimeMode",
+    "interactionMode",
+    "branch",
+    "worktreePath",
+  ],
+  "thread.delete": [...THREAD, "onlyIfUnused"],
+  "thread.fork": [
+    "commandId",
+    "createdBy",
+    "creationSource",
+    "sourceThreadId",
+    "targetThreadId",
+    "sourcePoint",
+    "sideChat",
+    "title",
+  ],
+  "thread.group.set": [...THREAD, "group", "expectedGroup"],
+  "thread.interaction-mode.set": [...THREAD, "interactionMode"],
+  "thread.mark-unread": THREAD,
+  "thread.metadata.update": [
+    ...THREAD,
+    "title",
+    "regenerateTitle",
+    "branch",
+    "worktreePath",
+    "expectedWorktreePath",
+    "expectedBranch",
+    "expectedEmpty",
+    "limitRecovery",
+  ],
+  "thread.model-selection.set": [...THREAD, "modelSelection"],
+  "thread.pin": [...THREAD, "orderKey"],
+  "thread.pin.reorder": [...THREAD, "orderKey"],
+  "thread.runtime-mode.set": [...THREAD, "runtimeMode"],
+  "thread.settle": [...THREAD, "expectedLatestRunId", "settledAt"],
+  "thread.snooze": [...THREAD, "snoozedUntil"],
+  "thread.stop": [...THREAD, "reason", "stopDelegatedTasks"],
+  "thread.tag.set": [...THREAD, "tag", "tagged"],
+  "thread.unarchive": THREAD,
+  "thread.unpin": THREAD,
+  "thread.unsettle": [...THREAD, "reason", "restoreUnsettledAt"],
+  "thread.unsnooze": [...THREAD, "reason"],
+  "thread.user-input.dismiss": [...THREAD, "requestId"],
+  "thread.visit": [...THREAD, "visitedAt", "opened", "searchQuery"],
+} as const satisfies Readonly<Record<string, readonly string[]>>;
+
+export const PHONE_CODE_ALLOWED_COMMANDS = Object.keys(PHONE_CODE_COMMAND_FIELDS);
+
+export const PHONE_CODE_LAUNCH_FIELDS = [
+  "commandId",
+  "creationSource",
+  "threadId",
+  "reuseExistingThread",
+  "projectId",
+  "title",
+  "generateTitle",
+  "modelSelection",
+  "runtimeMode",
+  "interactionMode",
+  "workspaceStrategy",
+  "group",
   "initialMessage",
 ] as const;
 
+const MESSAGE_FIELDS = ["messageId", "text", "context", "attachments"] as const;
+const CONTEXT_FIELDS = ["version", "records"] as const;
+const DISPATCH_MODES = ["start_immediately", "queue_after_active"] as const;
+
 const ALLOWED = new Set<string>(PHONE_CODE_ALLOWED_ACTIONS);
 const TERMINAL = new Set<string>(PHONE_CODE_TERMINAL_ACTIONS);
-const COMMANDS = new Set<string>(PHONE_CODE_ALLOWED_COMMANDS);
+const COMMAND_FIELDS: ReadonlyMap<string, readonly string[]> = new Map(Object.entries(PHONE_CODE_COMMAND_FIELDS));
+
+function onlyFields(value: unknown, fields: readonly string[]): boolean {
+  return isDynamicRecord(value) && Object.keys(value).every((field) => fields.includes(field));
+}
+
+function optionalFields(value: unknown, fields: readonly string[]): boolean {
+  return value === undefined || onlyFields(value, fields);
+}
+
+function messageAllowed(message: unknown): boolean {
+  if (!isDynamicRecord(message)) return false;
+  if (!optionalFields(message.context, CONTEXT_FIELDS)) return false;
+  if (message.createdBy !== undefined && message.createdBy !== "user") return false;
+  const mode = message.dispatchMode;
+  if (mode === undefined) return true;
+  return isDynamicRecord(mode) && DISPATCH_MODES.some((allowed) => allowed === mode.type);
+}
 
 function commandAllowed(payload: unknown): boolean {
-  if (!isDynamicRecord(payload) || typeof payload.type !== "string" || !COMMANDS.has(payload.type)) return false;
-  if (payload.type !== "thread.create") return true;
-  return SERVER_ONLY_CREATE_FIELDS.every((field) => !Object.hasOwn(payload, field));
+  if (!isDynamicRecord(payload) || typeof payload.type !== "string") return false;
+  const fields = COMMAND_FIELDS.get(payload.type);
+  if (fields === undefined) return false;
+  if (!onlyFields(payload, ["type", ...fields])) return false;
+  return messageAllowed(payload);
 }
 
 function launchAllowed(payload: unknown): boolean {
-  return isDynamicRecord(payload) && !Object.hasOwn(payload, "hostOptions");
+  if (!onlyFields(payload, PHONE_CODE_LAUNCH_FIELDS) || !isDynamicRecord(payload)) return false;
+  if (payload.initialMessage === undefined) return true;
+  return onlyFields(payload.initialMessage, MESSAGE_FIELDS) && messageAllowed(payload.initialMessage);
+}
+
+function textGeneratorAllowed(payload: unknown): boolean {
+  return isDynamicRecord(payload) && payload.config === undefined;
 }
 
 export function phoneCodeActionAllowed(tag: string, payload: unknown, terminal: boolean): boolean {
@@ -355,5 +442,6 @@ export function phoneCodeActionAllowed(tag: string, payload: unknown, terminal: 
   if (!ALLOWED.has(tag)) return false;
   if (tag === "orchestration.dispatchCommand") return commandAllowed(payload);
   if (tag === "orchestration.launchThread") return launchAllowed(payload);
+  if (tag === "server.listTextGeneratorModels") return textGeneratorAllowed(payload);
   return true;
 }
