@@ -476,6 +476,10 @@
       "types": "./src/devProxy.ts",
       "import": "./src/devProxy.ts"
     },
+    "./usagePanel": {
+      "types": "./src/usagePanel.ts",
+      "import": "./src/usagePanel.ts"
+    },
     "./usageMerge": {
       "types": "./src/usageMerge.ts",
       "import": "./src/usageMerge.ts"

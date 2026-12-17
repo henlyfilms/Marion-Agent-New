@@ -27,7 +27,7 @@ export interface AnalyticsTotals extends UsageTokens {
   incompleteRecords: number;
 }
 
-export interface AnalyticsDay extends AnalyticsTotals {
+interface AnalyticsDay extends AnalyticsTotals {
   date: string;
 }
 export interface AnalyticsModel extends AnalyticsTotals {
@@ -48,10 +48,7 @@ export interface AnalyticsProviderDay {
   cachedInput?: number | null;
   estimatedCostUsd: number | null;
 }
-export function analyticsTokenBreakdown(row: {
-  processedTokens: number;
-  cachedInput?: number | null;
-}): UsageTokenBreakdown {
+function analyticsTokenBreakdown(row: { processedTokens: number; cachedInput?: number | null }): UsageTokenBreakdown {
   const cached = Math.min(row.processedTokens, row.cachedInput ?? 0);
   return usageTokenBreakdown({
     uncachedInputTokens: row.processedTokens - cached,

@@ -8,12 +8,14 @@ export type MarionAgentHostIncomingMessage =
       readonly workspaceRoot: string;
       readonly threadId: string;
     }
+  | { readonly type: "marion-code:open-usage-prices"; readonly model: string | null }
   | {
       readonly type: "marion-code:pick-folder-result";
       readonly requestId: string;
       readonly path: string | null;
     }
   | { readonly type: "marion-code:focus" }
+  | { readonly type: "marion-code:set-shown"; readonly shown: boolean }
   | { readonly type: "marion-code:set-window-controls"; readonly controls: WindowControlsSpace }
   | { readonly type: "marion-code:set-toggle-shortcut"; readonly shortcut: ToggleShortcut }
   | {
@@ -62,12 +64,14 @@ export type MarionAgentHostOutgoingMessage =
 
 export type MarionAgentOpenRequest =
   | { readonly kind: "workspace"; readonly workspaceRoot: string }
-  | { readonly kind: "thread"; readonly workspaceRoot: string; readonly threadId: string };
+  | { readonly kind: "thread"; readonly workspaceRoot: string; readonly threadId: string }
+  | { readonly kind: "usage-prices"; readonly model: string | null };
 
 export const MARION_AGENT_HOST_ORIGIN_PARAM = "hostOrigin";
 
 const MAX_WORKSPACE_ROOT_LENGTH = 4096;
 const MAX_THREAD_ID_LENGTH = 512;
+const MAX_MODEL_LENGTH = 512;
 const MARION_AGENT_APP_ORIGIN = "marion-app://app";
 const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -79,6 +83,8 @@ let bridgeInstalled = false;
 let pickSequence = 0;
 let toggleShortcut: ToggleShortcut | null = null;
 let hostShortcuts: readonly HostShortcut[] = [];
+let hiddenByHost = false;
+let focusWhenShown: (() => void) | null = null;
 let pageOwnsShortcut: (event: KeyboardEvent) => boolean = () => false;
 let resolvedHostOrigin: string | null | undefined;
 let unknownHostOriginReported = false;
@@ -225,6 +231,10 @@ export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncom
       if (workspaceRoot === null || threadId === null) return null;
       return { type: "marion-code:open-thread", workspaceRoot, threadId };
     }
+    case "marion-code:open-usage-prices": {
+      if (data.model !== null && data.model !== undefined && typeof data.model !== "string") return null;
+      return { type: "marion-code:open-usage-prices", model: boundedText(data.model, MAX_MODEL_LENGTH) };
+    }
     case "marion-code:pick-folder-result": {
       if (typeof data.requestId !== "string" || data.requestId.length === 0) return null;
       const path = data.path;
@@ -236,6 +246,10 @@ export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncom
     }
     case "marion-code:focus":
       return { type: "marion-code:focus" };
+    case "marion-code:set-shown":
+      return typeof data.shown === "boolean"
+        ? { type: "marion-code:set-shown", shown: data.shown }
+        : null;
     case "marion-code:set-toggle-shortcut": {
       const shortcut = parseToggleShortcut(data.shortcut);
       return shortcut === null ? null : { type: "marion-code:set-toggle-shortcut", shortcut };
@@ -255,6 +269,9 @@ export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncom
 
 export function parseMarionAgentStartupOpenRequest(search: string): MarionAgentOpenRequest | null {
   const params = new URLSearchParams(search);
+  if (params.get("openUsagePrices") === "1") {
+    return { kind: "usage-prices", model: boundedText(params.get("usagePriceModel"), MAX_MODEL_LENGTH) };
+  }
   const workspaceRoot = boundedText(params.get("openWorkspace"), MAX_WORKSPACE_ROOT_LENGTH);
   if (workspaceRoot === null) return null;
   const rawThreadId = params.get("openThread");
@@ -303,10 +320,27 @@ function deliverOpenRequest(request: MarionAgentOpenRequest): void {
   }
 }
 
+export function setShownByMarionAgent(shown: boolean): void {
+  hiddenByHost = !shown;
+  if (!shown) return;
+  const focus = focusWhenShown;
+  focusWhenShown = null;
+  focus?.();
+}
+
+export function postponeFocusWhileHidden(focus: () => void): boolean {
+  if (!hiddenByHost) return false;
+  focusWhenShown = focus;
+  return true;
+}
+
 export function installMarionAgentHostBridge(): void {
   if (bridgeInstalled || typeof window === "undefined") return;
   bridgeInstalled = true;
 
+  hiddenByHost =
+    window.parent !== window &&
+    new URLSearchParams(window.location.search).get("embedded") === "marion-agent";
   const startupRequest = parseMarionAgentStartupOpenRequest(window.location.search);
   if (startupRequest !== null) queuedOpenRequests.push(startupRequest);
 
@@ -337,6 +371,10 @@ export function installMarionAgentHostBridge(): void {
         });
         return;
       }
+      case "marion-code:open-usage-prices": {
+        deliverOpenRequest({ kind: "usage-prices", model: message.model });
+        return;
+      }
       case "marion-code:set-theme": {
         for (const listener of themeListeners) {
           listener(message.appearance);
@@ -345,6 +383,10 @@ export function installMarionAgentHostBridge(): void {
       }
       case "marion-code:focus": {
         window.focus();
+        return;
+      }
+      case "marion-code:set-shown": {
+        setShownByMarionAgent(message.shown);
         return;
       }
       case "marion-code:set-toggle-shortcut": {

@@ -2870,3 +2870,22 @@ code {
 .messages-timeline-scroll:focus-visible {
   outline: none;
 }
+
+:root {
+  --usage-series-codex: #8e4fc0;
+  --usage-series-claude: #d97757;
+  --usage-series-grok: #16849b;
+  --usage-series-opencode: #a86f00;
+  --usage-series-antigravity: #2f74c9;
+  --usage-series-pi: oklch(from #c4336b l c 22);
+  --usage-series-muse: oklch(from #c4336b l c 350);
+}
+
+.dark {
+  --usage-series-codex: #d6adf2;
+  --usage-series-grok: #6bc7d9;
+  --usage-series-opencode: #c98500;
+  --usage-series-antigravity: #3987e5;
+  --usage-series-pi: oklch(from #d55181 l c 22);
+  --usage-series-muse: oklch(from #d55181 l c 350);
+}

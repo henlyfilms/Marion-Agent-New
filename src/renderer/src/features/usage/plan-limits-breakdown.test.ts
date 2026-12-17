@@ -1,5 +1,5 @@
 import type { AccountUsageProviderRow } from "@marion/ui/features/account/account-usage-view";
-import { planLimitUsedPercent, visiblePlanLimitRows } from "@marion/ui/features/usage/PlanLimitsBreakdown";
+import { planLimitUsedPercent, visiblePlanLimitRows } from "@marion/ui/features/usage/usage-limit-pools";
 import { describe, expect, it } from "vitest";
 
 function providerRow(overrides: Partial<AccountUsageProviderRow> = {}): AccountUsageProviderRow {

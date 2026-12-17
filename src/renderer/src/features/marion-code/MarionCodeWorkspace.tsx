@@ -8,6 +8,7 @@ import { usePlatform } from "../../platform";
 import { useSettings } from "../settings/settings-context";
 import { runWorkspaceShortcut } from "../window/workspace-shortcuts";
 import { useMarionCode } from "./marion-code-context";
+import { keepFocusOutOfHiddenFrame } from "./marion-code-focus";
 import {
   type DragStrip,
   decodeFrameMessage,
@@ -200,11 +201,16 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
     },
   );
 
+  createEffect(iframeElement, (frame) =>
+    frame ? keepFocusOutOfHiddenFrame(frame, () => untrack(marionCode.open)) : undefined,
+  );
+
   createEffect(
     () => [marionCode.open(), frameReadyCount(), expectedOrigin()] as const,
     ([open, ready, origin]) => {
-      if (!open || !ready || !origin) return;
-      postToFrame({ type: "marion-code:focus" });
+      if (!ready || !origin) return;
+      postToFrame({ type: "marion-code:set-shown", shown: open });
+      if (open) postToFrame({ type: "marion-code:focus" });
     },
   );
 

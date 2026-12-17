@@ -15,6 +15,7 @@ import {
   usageBillingKindOfModel,
   usageTokenBreakdown,
 } from "./usagePricing.ts";
+import type { UsagePanelBilling, UsagePanelTotals } from "./usagePanel.ts";
 
 export interface EnvironmentUsage {
   readonly environmentId: EnvironmentId;
@@ -684,5 +685,28 @@ export function mergeUsage(
     duplicateSources: duplicates,
     contributingEnvironments,
     contractMismatches,
+  };
+}
+
+export function usagePanelTotalsOfMerged(merged: MergedUsage): UsagePanelTotals {
+  const billing = (kind: UsageBillingKind): UsagePanelBilling => ({
+    costUsd: merged.billing[kind].costUsd,
+    tokens: merged.billing[kind].totalTokens,
+  });
+  return {
+    costUsd: merged.costUsd,
+    uncachedInputTokens: merged.uncachedInputTokens,
+    cachedInputTokens: merged.cachedInputTokens,
+    cacheCreationTokens: merged.cacheCreationTokens,
+    outputTokens: merged.outputTokens,
+    cacheSavingsUsd: merged.costQuality.cacheSavingsUsd,
+    unpricedTokens: merged.models.reduce((sum, model) => sum + model.unpricedTokens, 0),
+    sessions: merged.sessions,
+    billing: {
+      api: billing("api"),
+      subscription: billing("subscription"),
+      free: billing("free"),
+      unknown: billing("unknown"),
+    },
   };
 }

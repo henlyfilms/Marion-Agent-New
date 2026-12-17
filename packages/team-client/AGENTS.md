@@ -6,8 +6,7 @@ WebRTC framing. It also holds the Dynamic Island state (`dynamic-island-coordina
 macOS island and the iOS Live Activity both read, so the two show the same event for the same state.
 It holds the routine schedule (`routine-schedule.ts`) and calendar (`routine-calendar.ts`) too: the
 host fires runs with them, and the desktop and phone calendars place runs with the same code.
-The usage chart series (`usage-series.ts`) is here for the same reason: the desktop and phone usage
-charts draw the same areas. The profile stats (`profile-stats.ts`) are here because the desktop
+The profile stats (`profile-stats.ts`) are here because the desktop
 Profile tab and the phone Profile page show the same numbers.
 
 - Do not change the meaning of a shipped wire format. `webrtc-framing.ts` encodes the frames of

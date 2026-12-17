@@ -1,4 +1,5 @@
 import { ThreadId } from "@marion-code/contracts";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { useOpenLocalWorkspace } from "../hooks/useOpenLocalWorkspace";
@@ -23,6 +24,7 @@ import {
   subscribeMarionAgentOpenRequests,
   subscribeMarionAgentThemeSync,
 } from "../lib/marionAgentHostBridge";
+import { requestUsagePrices } from "../lib/usagePriceRequest";
 
 function detectHostPlatform(): "darwin" | "linux" | "win32" {
   const platform = typeof navigator !== "undefined" ? navigator.platform.toLowerCase() : "";
@@ -42,7 +44,14 @@ export function MarionAgentBridgeCoordinator() {
     (settings) => settings.panelAnimationDurationMs,
   );
 
+  const navigate = useNavigate();
   const openRequest = useEffectEvent(async (request: MarionAgentOpenRequest) => {
+    if (request.kind === "usage-prices") {
+      requestUsagePrices({ model: request.model });
+      await navigate({ to: "/usage" });
+      window.focus();
+      return;
+    }
     const activation = {
       version: 1,
       requestId: `marion-agent-${++requestSeqRef.current}`,

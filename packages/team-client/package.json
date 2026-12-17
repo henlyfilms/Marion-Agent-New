@@ -18,7 +18,6 @@
     "./instance-transfer-copy": "./src/instance-transfer-copy.ts",
     "./dynamic-island-coordinator": "./src/dynamic-island-coordinator.ts",
     "./dynamic-island-presentation": "./src/dynamic-island-presentation.ts",
-    "./usage-series": "./src/usage-series.ts",
     "./profile-stats": "./src/profile-stats.ts",
     "./plan-limits": "./src/plan-limits.ts",
     "./agent-tasks": "./src/agent-tasks.ts",

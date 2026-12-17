@@ -27,7 +27,6 @@ import {
   type ProviderEnvironmentVariableInput,
   type ProviderModelVisibility,
   type ProviderRuntimeDownload,
-  type ProviderUsageResetOutcome,
   type ProviderUsageResets,
   providerEnvironmentProblem,
 } from "@marion/contracts/ipc";
@@ -121,6 +120,7 @@ import { useText } from "../../text";
 import { toast } from "../../toast";
 import { AccountUsageWindowList } from "../account/AccountUsageDetails";
 import type { AccountUsageProviderRow, AccountUsageWindowRow } from "../account/account-usage-view";
+import { ProviderUsageResetDialog, providerUsageResetNotice } from "../account/ProviderUsageResetDialog";
 import { providerUpdateAvailable, providerVersionLabel } from "../provider-updates/provider-update";
 import { GeminiQuotaSection, type ProviderGeminiBatchKey, type ProviderGeminiReserve } from "./GeminiQuotaSections";
 import { DangerZone, DetailHeader, type IntegrationStatus } from "./IntegrationLayout";
@@ -914,15 +914,7 @@ function AccountsSection(props: SectionProps) {
     setNotice(null);
     try {
       const outcome = await props.accountActions?.resetUsage?.(props.option.id, target.id);
-      if (outcome) {
-        const text: Record<ProviderUsageResetOutcome, string> = {
-          reset: t("provider.account.resetUsageDone", { name }),
-          nothingToReset: t("provider.account.resetUsageNothing", { name }),
-          noCredit: t("provider.account.resetUsageNoCredit", { name }),
-          alreadyRedeemed: t("provider.account.resetUsageAlreadyRedeemed", { name }),
-        };
-        setNotice(text[outcome]);
-      }
+      if (outcome) setNotice(providerUsageResetNotice(outcome, name, t));
     } catch (failure) {
       setError(errorMessage(failure, t("provider.account.resetUsageFailed", { name })));
     }
@@ -1123,19 +1115,9 @@ function AccountsSection(props: SectionProps) {
           }
         }}
       />
-      <ConfirmDialog
-        open={resetting() !== null}
-        tone="default"
-        icon={<Gauge aria-hidden="true" />}
-        title={t("provider.account.resetUsageTitle", {
-          name: resetting() ? providerAccountName(t, accounts(), resetting()?.id ?? "") : "",
-        })}
-        description={t("provider.account.resetUsageDescription", {
-          count: resetsLeft(resetting()?.id ?? ""),
-        })}
-        confirmLabel={t("provider.account.resetUsage")}
-        pendingLabel={t("provider.account.resetUsagePending")}
-        initialFocus="cancel"
+      <ProviderUsageResetDialog
+        name={resetting() ? providerAccountName(t, accounts(), resetting()?.id ?? "") : null}
+        creditsLeft={resetsLeft(resetting()?.id ?? "")}
         onCancel={() => setResetting(null)}
         onConfirm={() => {
           const target = resetting();

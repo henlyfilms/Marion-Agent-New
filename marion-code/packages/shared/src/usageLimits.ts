@@ -21,6 +21,7 @@ import {
 import * as DateTime from "effect/DateTime";
 
 import { isLocalLoopbackHost, isWildcardHost } from "./hostClassification.ts";
+import { usagePanelPaceOf } from "./usagePanel.ts";
 
 const MINUTE = 60_000;
 
@@ -838,10 +839,7 @@ export function paceOf(window: ServerProviderUsageWindow, now: number): LimitPac
 }
 
 function paceOfShares(usedPercent: number, elapsed: number): LimitPace {
-  const gap = usedPercent - elapsed * 100;
-  if (gap > 5) return "ahead";
-  if (gap < -5) return "under";
-  return "on";
+  return usagePanelPaceOf(usedPercent, elapsed);
 }
 
 /** One redeemable reset as clients offer it; `input` already names the chosen credit. */

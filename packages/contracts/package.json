@@ -10,6 +10,7 @@
     "./agent-berry-avatar": "./src/agent-berry-avatar.ts",
     "./agent-providers": "./src/agent-providers.ts",
     "./provider-visibility": "./src/provider-visibility.ts",
+    "./usage-panel": "./src/usage-panel.ts",
     "./usage-pricing": "./src/usage-pricing.ts",
     "./feedback": "./src/feedback.ts",
     "./agent-welcome": "./src/agent-welcome.ts",

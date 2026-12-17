@@ -23,3 +23,6 @@
 - Computer Use and Linux computers in Settings show their rows with a quiet "Checking" state at once. Before, the page
   could be empty for a moment. Agents and data opens a section only when its content is ready. The Vault page closes
   fully when you leave it, so a password that you showed does not stay loaded.
+- After the app starts, the keys that you press stay in the chat. Before, Marion Code loaded in the background and took
+  the keyboard, so letters went into its hidden message box and Escape and other shortcuts did nothing. When you open
+  Marion Code, the cursor is in its message box.

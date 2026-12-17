@@ -1,54 +1,45 @@
-import {
-  type AnalyticsTotals,
-  analyticsTokenBreakdown,
-  analyticsTokens,
-  type HostAnalytics,
-  modelLabelOrId,
-} from "@marion/contracts/ipc";
+import { analyticsTokens, type HostAnalytics, modelLabelOrId } from "@marion/contracts/ipc";
+import type { UsagePanelPeriod } from "@marion/contracts/usage-panel";
 import type { AppTextKey } from "@marion/i18n";
-import { Button, ChartNoAxesColumnIncreasing, SlidingTabs } from "@marion/ui";
-import { createMemo, createStore, For, Show } from "solid-js";
+import { Badge, Button, buttonVariants, Info, Popover, SlidingTabs } from "@marion/ui";
+import { createMemo, createSignal, createStore, For, Show } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { createMountSteps } from "../../content-motion";
 import { ContentFlow } from "../../content-stage";
 import { useText } from "../../text";
 import { providerSeriesColor } from "./provider-series-color";
-import { UsageChart } from "./UsageChart";
+import { UsageAreaChart } from "./UsageAreaChart";
+import { UsageModelDialog } from "./UsageModelDialog";
 import { UsageProviderMark } from "./UsageProviderMark";
+import { USAGE_TYPE_COLORS, UsageShareBar } from "./UsageShareBar";
+import { UsageTabs } from "./UsageTabs";
 import {
   type UsageAgentLabel,
-  type UsageBucket,
   type UsageMetric,
-  usageBucket,
   usageCompact,
   usageCost,
   usageExactCost,
+  usageMetricLabels,
+  usageMetrics,
   usageNumber,
   usageProviderName,
-  usageProviders,
 } from "./usage-format";
-
-type UsageTotalField =
-  | "cachedInput"
-  | "uncachedInput"
-  | "cacheCreation"
-  | "output"
-  | "userMessages"
-  | "assistantMessages";
-
-const TOTAL_ROWS = [
-  { field: "cachedInput", label: "usage.totals.cachedInput" },
-  { field: "uncachedInput", label: "usage.totals.uncachedInput" },
-  { field: "cacheCreation", label: "usage.totals.cacheCreation" },
-  { field: "output", label: "usage.totals.output" },
-  { field: "userMessages", label: "usage.totals.userMessages" },
-  { field: "assistantMessages", label: "usage.totals.assistantMessages" },
-] as const satisfies ReadonlyArray<{ field: UsageTotalField; label: AppTextKey }>;
+import { type UsageBucket, type UsagePanelModel, type UsagePanelReport, usagePanelReport } from "./usage-panel-model";
 
 const TREND_TITLES = {
-  cost: { day: "usage.dailyCost", week: "usage.weeklyCost", month: "usage.monthlyCost" },
-  tokens: { day: "usage.dailyTokens", week: "usage.weeklyTokens", month: "usage.monthlyTokens" },
-} as const satisfies Record<UsageMetric, Record<UsageBucket, AppTextKey>>;
+  cost: {
+    day: "usage.dailyCost",
+    week: "usage.weeklyCost",
+    month: "usage.monthlyCost",
+    hour: "usage.chart.hourlyCost",
+  },
+  tokens: {
+    day: "usage.dailyTokens",
+    week: "usage.weeklyTokens",
+    month: "usage.monthlyTokens",
+    hour: "usage.chart.hourlyTokens",
+  },
+} as const satisfies Record<UsageMetric, Record<UsageBucket | "hour", AppTextKey>>;
 
 const UPDATED_AT_FORMAT: Intl.DateTimeFormatOptions = {
   year: "numeric",
@@ -58,6 +49,17 @@ const UPDATED_AT_FORMAT: Intl.DateTimeFormatOptions = {
   minute: "numeric",
   second: "numeric",
 };
+
+const MOUNT_STEPS = { totals: 1, breakdown: 2 } as const;
+
+type Breakdown = "model" | "agent" | "skill" | "day";
+
+interface TimeRow {
+  key: string;
+  label: string;
+  costUsd: number;
+  tokens: number;
+}
 
 function Amount(props: { value: number | null; cost?: boolean }) {
   const text = useText();
@@ -74,7 +76,24 @@ function Amount(props: { value: number | null; cost?: boolean }) {
     </>
   );
 }
-function BreakdownColumns(props: { label: string }) {
+
+function ShareCell(props: { share: number }) {
+  const { format } = useText();
+  return (
+    <td>
+      <span class="usage-row-share">
+        <span
+          class="usage-row-bar"
+          style={{ "--usage-share": `${Math.round(Math.max(0, Math.min(1, props.share)) * 1000) / 10}%` }}
+          aria-hidden="true"
+        />
+        {format.percent(props.share, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+      </span>
+    </td>
+  );
+}
+
+function BreakdownHead(props: { label: string }) {
   const { t } = useText();
   return (
     <tr>
@@ -85,209 +104,420 @@ function BreakdownColumns(props: { label: string }) {
     </tr>
   );
 }
-function BreakdownCells(props: { row: AnalyticsTotals; cost: boolean; share: (amount: number | null) => string }) {
+
+function EmptyRow(props: { columns: number; text: string }) {
   return (
-    <>
-      <td>
-        <Amount value={props.row.estimatedCostUsd} cost />
+    <tr>
+      <td colspan={props.columns} class="agent-usage-table-empty">
+        {props.text}
       </td>
-      <td>{props.share(props.cost ? props.row.estimatedCostUsd : analyticsTokens(props.row))}</td>
-      <td>
-        <Amount value={analyticsTokens(props.row)} />
-      </td>
-    </>
+    </tr>
   );
 }
-const MOUNT_STEPS = { totals: 1, breakdown: 2, chart: 3 } as const;
+
+function UnpricedBadge() {
+  const { t } = useText();
+  return (
+    <Badge variant="warning-light" class="usage-unpriced-badge">
+      {t("usage.badge.unpriced")}
+    </Badge>
+  );
+}
+
+function UnpricedInfo(props: {
+  report: UsagePanelReport;
+  onSetPrices: (() => void) | null;
+  modelName: (provider: string, model: string) => string;
+}) {
+  const { t, format } = useText();
+  const [open, setOpen] = createSignal(false);
+  return (
+    <Popover.Root open={open()} onOpenChange={setOpen} placement="bottom-start" gutter={6}>
+      <Popover.Trigger
+        class={buttonVariants({ variant: "ghost", size: "icon-xs", class: "ui-icon-button usage-unpriced-trigger" })}
+        aria-label={t("usage.hero.unpricedLabel")}
+      >
+        <Info aria-hidden="true" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content class="ui-popover-menu-surface usage-unpriced-popover">
+          <Popover.Title class="usage-unpriced-title">{t("usage.hero.unpricedLabel")}</Popover.Title>
+          <p>
+            {t("usage.hero.unpriced", {
+              share: format.percent(props.report.figures.unpricedShare, { maximumFractionDigits: 1 }),
+            })}
+          </p>
+          <Show when={props.report.unpricedModels.length > 0}>
+            <p class="usage-unpriced-models">
+              {t("usage.hero.unpricedModels", {
+                models: props.report.unpricedModels.map((row) => props.modelName(row.provider, row.model)).join(", "),
+              })}
+            </p>
+          </Show>
+          <Show when={props.onSetPrices}>
+            {(setPrices) => (
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  setPrices()();
+                }}
+              >
+                {t("usage.prices.set")}
+              </Button>
+            )}
+          </Show>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+function UsageHero(props: {
+  report: UsagePanelReport;
+  onSetPrices: (() => void) | null;
+  modelName: (provider: string, model: string) => string;
+}) {
+  const text = useText();
+  const { t } = text;
+  const figures = () => props.report.figures;
+  return (
+    <section class="usage-hero" aria-label={t("usage.hero.label")}>
+      <div class="usage-hero-figures">
+        <div class="usage-hero-figure" title={t("usage.hero.apiSpendHint")}>
+          <span>{t("usage.hero.apiSpend")}</span>
+          <strong>
+            <Amount value={figures().apiSpendUsd} cost />
+          </strong>
+        </div>
+        <div class="usage-hero-figure" title={t("usage.hero.subscriptionHint")}>
+          <span>{t("usage.hero.subscriptionValue")}</span>
+          <strong>
+            <Amount value={figures().subscriptionValueUsd} cost />
+          </strong>
+        </div>
+      </div>
+      <p class="usage-hero-quiet">
+        <span>
+          {t("usage.sessions", { count: figures().sessions, sessions: usageNumber(figures().sessions, text) })}
+        </span>
+        <Show when={figures().freeTokens > 0}>
+          <span>{t("usage.hero.free", { tokens: usageCompact(figures().freeTokens, text) })}</span>
+        </Show>
+        <Show when={figures().unknownTokens > 0}>
+          <span>{t("usage.hero.unknown", { amount: usageCost(figures().unknownCostUsd, text) })}</span>
+        </Show>
+        <Show when={figures().unpricedTokens > 0}>
+          <span class="usage-hero-unpriced">
+            {t("usage.spend.unpriced", { tokens: usageCompact(figures().unpricedTokens, text) })}
+            <UnpricedInfo report={props.report} onSetPrices={props.onSetPrices} modelName={props.modelName} />
+          </span>
+        </Show>
+      </p>
+    </section>
+  );
+}
+
+function UsageEfficiency(props: { report: UsagePanelReport }) {
+  const text = useText();
+  const { t, format } = text;
+  const figures = () => props.report.figures;
+  const money = (value: number | null) => (value === null ? t("usage.noValue") : usageCost(value, text));
+  return (
+    <section class="usage-efficiency" aria-label={t("usage.efficiency.title")}>
+      <h3>{t("usage.efficiency.title")}</h3>
+      <dl>
+        <div>
+          <dt>{t("usage.efficiency.cacheHit")}</dt>
+          <dd>
+            {figures().cacheHitShare === null
+              ? t("usage.noValue")
+              : format.percent(figures().cacheHitShare ?? 0, { maximumFractionDigits: 1 })}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("usage.efficiency.cacheSavings")}</dt>
+          <dd>{usageCost(figures().cacheSavingsUsd, text)}</dd>
+        </div>
+        <div>
+          <dt>{t("usage.efficiency.perMillion")}</dt>
+          <dd>{money(figures().costPerMillionUsd)}</dd>
+        </div>
+        <div>
+          <dt>{t("usage.efficiency.perSession")}</dt>
+          <dd>{money(figures().costPerSessionUsd)}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+function share(part: number, whole: number): number {
+  return whole > 0 ? part / whole : 0;
+}
 
 export function AgentUsageReport(props: {
   result: HostAnalytics;
   metric: UsageMetric;
+  period: UsagePanelPeriod;
+  providers: ReadonlySet<string> | null;
+  now: number;
   agentLabel: (agentId: string) => UsageAgentLabel;
   modelName?: ((provider: string, model: string) => string) | undefined;
-  onShowTokens: () => void;
+  onMetricChange: (metric: UsageMetric) => void;
+  onSetPrices: ((model?: string) => void) | null;
 }) {
   const text = useText();
   const { t, format } = text;
-  const [state, setState] = createStore({ breakdown: "agent" });
+  const [state, setState] = createStore<{ breakdown: Breakdown }>({ breakdown: "model" });
+  const [openModel, setOpenModel] = createSignal<UsagePanelModel | null>(null);
   const mounted = createMountSteps(MOUNT_STEPS.breakdown);
-  const totals = () => props.result.totals;
+  const report = createMemo(() =>
+    usagePanelReport({
+      result: props.result,
+      providers: props.providers,
+      period: props.period,
+      metric: props.metric,
+      now: props.now,
+    }),
+  );
   const cost = () => props.metric === "cost";
-  const providers = createMemo(() =>
-    usageProviders(props.result.models).sort((a, b) =>
-      cost() ? (b.cost ?? -1) - (a.cost ?? -1) : b.tokens - a.tokens,
-    ),
+  const hourly = () => report().resolution === "hour";
+  const modelName = (provider: string, model: string) =>
+    model ? (props.modelName?.(provider, model) ?? modelLabelOrId(model)) : t("usage.unknownModel");
+  const trendTitle = () => t(TREND_TITLES[props.metric][hourly() ? "hour" : report().bucket]);
+  const timeRows = createMemo((): TimeRow[] => {
+    if (hourly())
+      return report()
+        .points.map((point) => ({
+          key: point.key,
+          label: point.key.slice(11),
+          costUsd: point.costUsd,
+          tokens: point.tokens,
+        }))
+        .reverse();
+    const shown = (provider: string) => props.providers === null || props.providers.has(provider);
+    const byDay = new Map<string, { costUsd: number; tokens: number }>();
+    for (const cell of props.result.providerDaily) {
+      if (!shown(cell.provider)) continue;
+      const day = byDay.get(cell.date) ?? { costUsd: 0, tokens: 0 };
+      day.costUsd += cell.estimatedCostUsd ?? 0;
+      day.tokens += analyticsTokens(cell);
+      byDay.set(cell.date, day);
+    }
+    return props.result.daily
+      .map((day) => ({
+        key: day.date,
+        label: day.date,
+        costUsd: byDay.get(day.date)?.costUsd ?? 0,
+        tokens: byDay.get(day.date)?.tokens ?? 0,
+      }))
+      .reverse();
+  });
+  const timeTotal = createMemo(() =>
+    timeRows().reduce((sum, row) => ({ costUsd: sum.costUsd + row.costUsd, tokens: sum.tokens + row.tokens }), {
+      costUsd: 0,
+      tokens: 0,
+    }),
   );
-  const models = createMemo(() =>
-    [...props.result.models].sort((a, b) =>
-      cost() ? (b.estimatedCostUsd ?? -1) - (a.estimatedCostUsd ?? -1) : analyticsTokens(b) - analyticsTokens(a),
-    ),
-  );
-  const agents = createMemo(() =>
-    [...props.result.agents].sort((a, b) =>
-      cost() ? (b.estimatedCostUsd ?? -1) - (a.estimatedCostUsd ?? -1) : analyticsTokens(b) - analyticsTokens(a),
-    ),
-  );
-  const bucket = createMemo(() => usageBucket(props.result.daily.length));
-  const share = (amount: number | null) => {
-    const total = cost() ? totals().estimatedCostUsd : analyticsTokens(totals());
-    return amount === null || total === null
-      ? t("usage.unavailable")
-      : format.percent(total ? amount / total : 0, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const costSegments = () => {
+    const byType = report().totals.costByType;
+    return [
+      { key: "input", label: t("usage.share.input"), value: byType.input, color: USAGE_TYPE_COLORS.input },
+      {
+        key: "cacheRead",
+        label: t("usage.share.cacheRead"),
+        value: byType.cacheRead,
+        color: USAGE_TYPE_COLORS.cacheRead,
+      },
+      {
+        key: "cacheWrite",
+        label: t("usage.share.cacheWrite"),
+        value: byType.cacheWrite,
+        color: USAGE_TYPE_COLORS.cacheWrite,
+      },
+      { key: "output", label: t("usage.share.output"), value: byType.output, color: USAGE_TYPE_COLORS.output },
+      { key: "other", label: t("usage.share.other"), value: byType.unsplit, color: USAGE_TYPE_COLORS.other },
+    ];
+  };
+  const tokenSegments = () => {
+    const tokens = report().totals.tokens;
+    return [
+      { key: "input", label: t("usage.share.input"), value: tokens.uncachedInput, color: USAGE_TYPE_COLORS.input },
+      {
+        key: "cacheRead",
+        label: t("usage.share.cacheRead"),
+        value: tokens.cachedInput,
+        color: USAGE_TYPE_COLORS.cacheRead,
+      },
+      {
+        key: "cacheWrite",
+        label: t("usage.share.cacheWrite"),
+        value: tokens.cacheCreation,
+        color: USAGE_TYPE_COLORS.cacheWrite,
+      },
+      { key: "output", label: t("usage.share.output"), value: tokens.output, color: USAGE_TYPE_COLORS.output },
+    ];
   };
   let breakdownHeader: HTMLDivElement | undefined;
-  let dailyTable: HTMLTableElement | undefined;
-  let modelTable: HTMLTableElement | undefined;
-  function showBreakdown(kind: "day" | "model") {
+  const showBreakdown = (kind: Breakdown) => {
     setState((draft) => {
       draft.breakdown = kind;
     });
-    queueMicrotask(() => {
-      breakdownHeader?.scrollIntoView({ block: "start", behavior: "smooth" });
-      (kind === "day" ? dailyTable : modelTable)?.focus({ preventScroll: true });
-    });
-  }
+    queueMicrotask(() => breakdownHeader?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  };
+  const breakdown = (): Breakdown => (state.breakdown === "skill" && !report().skills ? "model" : state.breakdown);
+  const breakdownNote = () => {
+    const tab = breakdown();
+    if (!report().rowsCoverAllProviders) return null;
+    if (tab === "agent" || tab === "skill") return t("usage.breakdown.allProviders");
+    return null;
+  };
+  const setPrices = () => {
+    const open = props.onSetPrices;
+    if (!open) return null;
+    return () => open(report().unpricedModels[0]?.model);
+  };
+  const timeShare = (row: TimeRow) =>
+    cost() ? share(row.costUsd, timeTotal().costUsd) : share(row.tokens, timeTotal().tokens);
+  const figures = () => report().figures;
   return (
     <ContentFlow class="agent-usage-report">
       <Show
-        when={totals().turns || totals().userMessages || totals().processedTokens}
+        when={!report().empty}
         fallback={
-          <p class="agent-usage-notice" role="status">
-            {t("usage.empty")}
-          </p>
+          <div class="usage-overview usage-overview-empty">
+            <UsageHero report={report()} onSetPrices={setPrices()} modelName={modelName} />
+            <p class="agent-usage-notice" role="status">
+              {t("usage.empty")}
+            </p>
+          </div>
         }
       >
-        <Show
-          when={!cost() || totals().estimatedCostUsd !== null}
-          fallback={
-            <div class="agent-usage-no-cost" role="status">
-              <ChartNoAxesColumnIncreasing aria-hidden="true" />
-              <strong>{t("usage.noCost.title")}</strong>
-              <span>{t("usage.noCost.detail")}</span>
-              <Button variant="outline" size="sm" type="button" onClick={() => props.onShowTokens()}>
-                {t("usage.noCost.showTokens")}
-              </Button>
-            </div>
-          }
-        >
-          <div class="agent-usage-overview">
-            <section class="agent-usage-summary" aria-label={t("usage.summary")}>
-              <div>
-                <p class="agent-usage-hero">
-                  <Amount value={cost() ? totals().estimatedCostUsd : analyticsTokens(totals())} cost={cost()} />
-                </p>
-                <p class="agent-usage-secondary">
-                  {t("usage.sessions", { count: totals().sessions, sessions: usageNumber(totals().sessions, text) })} ·{" "}
-                  {cost() ? t("usage.costEstimate") : t("usage.knownTokens")}
-                </p>
-                <Show when={cost() && props.result.spend}>
-                  {(spend) => (
-                    <p class="agent-usage-secondary">
-                      {t("usage.spend.split", {
-                        api: usageCost(spend().totals.billing.api.costUsd, text),
-                        subscription: usageCost(spend().totals.billing.subscription.costUsd, text),
-                      })}
-                      <Show when={spend().totals.unpricedTokens > 0}>
-                        {" · "}
-                        {t("usage.spend.unpriced", { tokens: usageCompact(spend().totals.unpricedTokens, text) })}
-                      </Show>
-                    </p>
-                  )}
-                </Show>
-              </div>
-              <div class="agent-usage-providers">
-                <For each={providers()}>
-                  {(provider) => (
-                    <Button variant="ghost" class="agent-usage-provider" onClick={() => showBreakdown("model")}>
-                      <span class="agent-usage-provider-heading">
-                        <span>
-                          <span
-                            class="agent-usage-series-dot"
-                            style={{ background: providerSeriesColor(provider.provider) }}
-                            aria-hidden="true"
-                          />
-                          <UsageProviderMark provider={provider.provider} />
-                          {usageProviderName(provider.provider)}
-                        </span>
-                        <strong>
-                          <Amount value={cost() ? provider.cost : provider.tokens} cost={cost()} />
-                        </strong>
+        <div class="usage-overview">
+          <aside class="usage-side">
+            <UsageHero report={report()} onSetPrices={setPrices()} modelName={modelName} />
+            <ul class="usage-providers" aria-label={t("usage.providers.label")}>
+              <For each={report().providers}>
+                {(provider) => (
+                  <li>
+                    <Button variant="ghost" type="button" class="usage-provider" onClick={() => showBreakdown("model")}>
+                      <span
+                        class="usage-provider-dot"
+                        style={{ background: providerSeriesColor(provider.provider) }}
+                        aria-hidden="true"
+                      />
+                      <span class="usage-provider-icon-slot" aria-hidden="true">
+                        <UsageProviderMark provider={provider.provider} />
                       </span>
-                      <span class="agent-usage-provider-detail">
-                        <Show when={!cost() || provider.cost !== null} fallback={<>{t("usage.noCostEstimate")} · </>}>
-                          {cost()
-                            ? t("usage.provider.shareOfCost", { share: share(provider.cost) })
-                            : t("usage.provider.shareOfTokens", { share: share(provider.tokens) })}{" "}
-                          ·{" "}
+                      <span class="usage-provider-name">
+                        <span>{usageProviderName(provider.provider)}</span>
+                        <small>
+                          {t("usage.sessions", {
+                            count: provider.sessions,
+                            sessions: usageNumber(provider.sessions, text),
+                          })}
+                        </small>
+                      </span>
+                      <span class="usage-provider-amount">
+                        <Show
+                          when={!(cost() && provider.costUsd <= 0 && provider.unpricedTokens >= provider.tokens)}
+                          fallback={<UnpricedBadge />}
+                        >
+                          <strong>
+                            <Amount value={cost() ? provider.costUsd : provider.tokens} cost={cost()} />
+                          </strong>
+                          <small>
+                            {format.percent(cost() ? provider.costShare : provider.tokenShare, {
+                              maximumFractionDigits: 1,
+                            })}
+                          </small>
                         </Show>
-                        {cost()
-                          ? t("usage.tokensNoCache", { tokens: usageCompact(provider.tokens, text) })
-                          : usageCost(provider.cost, text)}
                       </span>
                     </Button>
-                  )}
-                </For>
-              </div>
-            </section>
-            <section class="agent-usage-trend" aria-label={t(TREND_TITLES[props.metric][bucket()])}>
-              <div class="agent-usage-section-header">
-                <h3>{t(TREND_TITLES[props.metric][bucket()])}</h3>
-                <Button variant="ghost" size="xs" onClick={() => showBreakdown("day")}>
-                  {t("usage.viewDailyData")}
-                </Button>
-              </div>
-              <UsageChart
-                result={props.result}
-                metric={props.metric}
-                bucket={bucket()}
-                label={t(TREND_TITLES[props.metric][bucket()])}
-                seriesColor={providerSeriesColor}
-                mountStep={MOUNT_STEPS.chart}
-              />
-            </section>
-          </div>
-        </Show>
-        <Show when={mounted(MOUNT_STEPS.totals)}>
-          <section aria-label={t("usage.totals.title")}>
-            <h3>{t("usage.totals.title")}</h3>
-            <dl class="agent-usage-totals">
-              <div>
-                <dt>{t("usage.totals.tokens")}</dt>
-                <dd>
-                  <Amount value={analyticsTokenBreakdown(totals()).processed} />
-                </dd>
-              </div>
-              <div>
-                <dt>{t("usage.totals.cached")}</dt>
-                <dd>
-                  <Amount value={analyticsTokenBreakdown(totals()).cached} />
-                </dd>
-              </div>
-              <div>
-                <dt>{t("usage.totals.uncached")}</dt>
-                <dd>
-                  <Amount value={analyticsTokenBreakdown(totals()).uncached} />
-                </dd>
-              </div>
-              <For each={TOTAL_ROWS}>
-                {(item) => (
-                  <div>
-                    <dt>{t(item.label)}</dt>
-                    <dd>
-                      <Amount value={totals()[item.field]} />
-                    </dd>
-                  </div>
+                  </li>
                 )}
               </For>
-            </dl>
-          </section>
-        </Show>
+            </ul>
+            <UsageEfficiency report={report()} />
+          </aside>
+          <div class="usage-main">
+            <section class="usage-trend" aria-label={trendTitle()}>
+              <div class="agent-usage-section-header">
+                <h3>{trendTitle()}</h3>
+                <UsageTabs
+                  label={t("usage.panel.metric")}
+                  options={usageMetrics}
+                  optionLabels={usageMetricLabels}
+                  value={props.metric}
+                  onChange={(metric) => props.onMetricChange(metric)}
+                />
+              </div>
+              <UsageAreaChart
+                points={report().points}
+                providers={report().pointProviders}
+                metric={props.metric}
+                resolution={report().resolution}
+                bucket={report().bucket}
+                label={trendTitle()}
+              />
+            </section>
+            <Show when={mounted(MOUNT_STEPS.totals)}>
+              <dl class="usage-kpis" aria-label={t("usage.totals.title")}>
+                <div>
+                  <dt>{t("usage.kpi.processed")}</dt>
+                  <dd>
+                    <Amount value={figures().processedTokens} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("usage.kpi.cached")}</dt>
+                  <dd>
+                    <Amount value={figures().cachedTokens} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("usage.kpi.uncached")}</dt>
+                  <dd>
+                    <Amount value={figures().uncachedTokens} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("usage.kpi.output")}</dt>
+                  <dd>
+                    <Amount value={figures().outputTokens} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("usage.kpi.cacheSavings")}</dt>
+                  <dd>
+                    <Amount value={figures().cacheSavingsUsd} cost />
+                  </dd>
+                </div>
+              </dl>
+              <div class="usage-shares">
+                <UsageShareBar
+                  label={t("usage.share.costByType")}
+                  segments={costSegments()}
+                  format={(value) => usageCost(value, text)}
+                />
+                <UsageShareBar
+                  label={t("usage.share.tokensByType")}
+                  segments={tokenSegments()}
+                  format={(value) => usageCompact(value, text)}
+                />
+              </div>
+            </Show>
+          </div>
+        </div>
         <Show when={mounted(MOUNT_STEPS.breakdown)}>
           <SlidingTabs.Root
-            value={state.breakdown === "skill" && !props.result.skills ? "agent" : state.breakdown}
+            value={breakdown()}
             onChange={(value) =>
               setState((draft) => {
-                draft.breakdown = value;
+                draft.breakdown = value === "agent" || value === "skill" || value === "day" ? value : "model";
               })
             }
           >
@@ -296,36 +526,50 @@ export function AgentUsageReport(props: {
               <SlidingTabs.List aria-label={t("usage.breakdown.label")}>
                 <SlidingTabs.Trigger value="model">{t("usage.breakdown.model")}</SlidingTabs.Trigger>
                 <SlidingTabs.Trigger value="agent">{t("usage.breakdown.agent")}</SlidingTabs.Trigger>
-                <SlidingTabs.Trigger value="day">{t("usage.breakdown.day")}</SlidingTabs.Trigger>
-                <Show when={props.result.skills}>
+                <Show when={report().skills}>
                   <SlidingTabs.Trigger value="skill">{t("usage.breakdown.skill")}</SlidingTabs.Trigger>
                 </Show>
+                <SlidingTabs.Trigger value="day">
+                  {hourly() ? t("usage.breakdown.hour") : t("usage.breakdown.day")}
+                </SlidingTabs.Trigger>
               </SlidingTabs.List>
             </div>
+            <Show when={breakdownNote()}>{(note) => <p class="usage-breakdown-note">{note()}</p>}</Show>
             <SlidingTabs.ContentSlot class="agent-usage-breakdown">
               <SlidingTabs.Content value="model">
                 <ScrollEdges axis="x" viewClass="agent-usage-table" label={t("usage.breakdown.byModel")}>
-                  <table ref={modelTable} tabindex={-1}>
+                  <table>
                     <caption class="sr-only">{t("usage.breakdown.byModel")}</caption>
                     <thead>
-                      <BreakdownColumns label={t("usage.breakdown.model")} />
+                      <BreakdownHead label={t("usage.breakdown.model")} />
                     </thead>
                     <tbody>
-                      <For each={models()}>
+                      <For each={report().models} fallback={<EmptyRow columns={4} text={t("usage.breakdown.empty")} />}>
                         {(model) => (
                           <tr>
                             <th scope="row">
-                              <span class="agent-usage-model-name">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                type="button"
+                                class="usage-model-button"
+                                aria-label={t("usage.model.open", { model: modelName(model.provider, model.model) })}
+                                onClick={() => setOpenModel(model)}
+                              >
                                 <UsageProviderMark provider={model.provider} />
-                                <span title={model.model || undefined}>
-                                  {model.model
-                                    ? (props.modelName?.(model.provider, model.model) ?? modelLabelOrId(model.model))
-                                    : t("usage.unknownModel")}
-                                  <span class="sr-only">{usageProviderName(model.provider)}</span>
-                                </span>
-                              </span>
+                                <span title={model.model || undefined}>{modelName(model.provider, model.model)}</span>
+                                <Show when={model.unpricedTokens > 0}>
+                                  <UnpricedBadge />
+                                </Show>
+                              </Button>
                             </th>
-                            <BreakdownCells row={model} cost={cost()} share={share} />
+                            <td>
+                              <Amount value={model.costUsd} cost />
+                            </td>
+                            <ShareCell share={cost() ? model.costShare : model.tokenShare} />
+                            <td>
+                              <Amount value={model.processedTokens} />
+                            </td>
                           </tr>
                         )}
                       </For>
@@ -338,19 +582,28 @@ export function AgentUsageReport(props: {
                   <table>
                     <caption class="sr-only">{t("usage.breakdown.byAgent")}</caption>
                     <thead>
-                      <BreakdownColumns label={t("usage.breakdown.agent")} />
+                      <BreakdownHead label={t("usage.breakdown.agent")} />
                     </thead>
                     <tbody>
-                      <For each={agents()}>
+                      <For each={report().agents} fallback={<EmptyRow columns={4} text={t("usage.breakdown.empty")} />}>
                         {(agent) => (
                           <tr>
                             <th scope="row">
                               <span class="agent-usage-model-name">
                                 <UsageProviderMark provider={props.agentLabel(agent.agentId).provider} />
                                 <span>{props.agentLabel(agent.agentId).name}</span>
+                                <Show when={agent.unpricedTokens > 0}>
+                                  <UnpricedBadge />
+                                </Show>
                               </span>
                             </th>
-                            <BreakdownCells row={agent} cost={cost()} share={share} />
+                            <td>
+                              <Amount value={agent.costUsd} cost />
+                            </td>
+                            <ShareCell share={cost() ? agent.costShare : agent.tokenShare} />
+                            <td>
+                              <Amount value={agent.processedTokens} />
+                            </td>
                           </tr>
                         )}
                       </For>
@@ -358,32 +611,7 @@ export function AgentUsageReport(props: {
                   </table>
                 </ScrollEdges>
               </SlidingTabs.Content>
-              <SlidingTabs.Content value="day">
-                <ScrollEdges axis="x" viewClass="agent-usage-table" label={t("usage.breakdown.byDay")}>
-                  <table ref={dailyTable} tabindex={-1}>
-                    <caption class="sr-only">{t("usage.breakdown.byDay")}</caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">{t("usage.column.date")}</th>
-                        <th scope="col">{t("usage.column.costUsd")}</th>
-                        <th scope="col">{t("usage.column.tokens")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <For each={[...props.result.daily].reverse()}>
-                        {(day) => (
-                          <tr>
-                            <th scope="row">{day.date}</th>
-                            <td>{usageExactCost(day.estimatedCostUsd, text)}</td>
-                            <td>{usageNumber(analyticsTokens(day), text)}</td>
-                          </tr>
-                        )}
-                      </For>
-                    </tbody>
-                  </table>
-                </ScrollEdges>
-              </SlidingTabs.Content>
-              <Show when={props.result.skills}>
+              <Show when={report().skills}>
                 {(skills) => (
                   <SlidingTabs.Content value="skill">
                     <ScrollEdges axis="x" viewClass="agent-usage-table" label={t("usage.breakdown.bySkill")}>
@@ -402,13 +630,7 @@ export function AgentUsageReport(props: {
                         <tbody>
                           <For
                             each={skills()}
-                            fallback={
-                              <tr>
-                                <td colspan={6} class="agent-usage-table-empty">
-                                  {t("usage.breakdown.skillEmpty")}
-                                </td>
-                              </tr>
-                            }
+                            fallback={<EmptyRow columns={6} text={t("usage.breakdown.skillEmpty")} />}
                           >
                             {(skill) => (
                               <tr>
@@ -417,9 +639,7 @@ export function AgentUsageReport(props: {
                                 <td>
                                   <Amount value={skill.estimatedCostUsd} cost />
                                 </td>
-                                <td>
-                                  {format.percent(skill.share, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                                </td>
+                                <ShareCell share={skill.share} />
                                 <td>
                                   <Amount value={skill.tokens} />
                                 </td>
@@ -433,12 +653,51 @@ export function AgentUsageReport(props: {
                   </SlidingTabs.Content>
                 )}
               </Show>
+              <SlidingTabs.Content value="day">
+                <ScrollEdges
+                  axis="x"
+                  viewClass="agent-usage-table"
+                  label={hourly() ? t("usage.breakdown.byHour") : t("usage.breakdown.byDay")}
+                >
+                  <table>
+                    <caption class="sr-only">
+                      {hourly() ? t("usage.breakdown.byHour") : t("usage.breakdown.byDay")}
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">{hourly() ? t("usage.breakdown.hour") : t("usage.column.date")}</th>
+                        <th scope="col">{t("usage.column.costUsd")}</th>
+                        <th scope="col">{t("usage.column.share")}</th>
+                        <th scope="col">{t("usage.column.tokens")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <For each={timeRows()}>
+                        {(row) => (
+                          <tr>
+                            <th scope="row">{row.label}</th>
+                            <td>{usageExactCost(row.costUsd, text)}</td>
+                            <ShareCell share={timeShare(row)} />
+                            <td>{usageNumber(row.tokens, text)}</td>
+                          </tr>
+                        )}
+                      </For>
+                    </tbody>
+                  </table>
+                </ScrollEdges>
+              </SlidingTabs.Content>
             </SlidingTabs.ContentSlot>
           </SlidingTabs.Root>
         </Show>
       </Show>
       <Show when={mounted(MOUNT_STEPS.breakdown)}>
         <footer class="agent-usage-footer">
+          <p>
+            {t("usage.activity", {
+              user: usageNumber(props.result.totals.userMessages, text),
+              assistant: usageNumber(props.result.totals.assistantMessages, text),
+            })}
+          </p>
           <p>
             {t("usage.footer", {
               started: format.date(new Date(props.result.collectionStartedAt)),
@@ -454,6 +713,19 @@ export function AgentUsageReport(props: {
           </details>
         </footer>
       </Show>
+      <UsageModelDialog
+        model={openModel()}
+        name={(model) => modelName(model.provider, model.model)}
+        onClose={() => setOpenModel(null)}
+        onSetPrice={
+          props.onSetPrices
+            ? (model) => {
+                setOpenModel(null);
+                props.onSetPrices?.(model);
+              }
+            : null
+        }
+      />
     </ContentFlow>
   );
 }
