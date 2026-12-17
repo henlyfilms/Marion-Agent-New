@@ -1,4 +1,6 @@
 import {
+  addMarionStatsSpend,
+  emptyMarionStatsSpend,
   MARION_STATS_LIMITS,
   type MarionStatsAgent,
   type MarionStatsAvatar,
@@ -8,6 +10,7 @@ import {
   type MarionStatsProvider,
   type MarionStatsRange,
   type MarionStatsSources,
+  type MarionStatsSpend,
   type MarionStatsSummary,
   type MarionStatsTokens,
 } from "@marion/contracts/ipc";
@@ -50,6 +53,7 @@ export interface StatsUsage {
   role: StatsTurnRole;
   status: string | null;
   durationMs: number | null;
+  spend?: MarionStatsSpend | undefined;
 }
 
 interface StatsSkillLoad {
@@ -258,6 +262,7 @@ export function computeMarionStats(records: StatsRecords, options: StatsSummaryO
   };
 
   const totals = { userMessages: 0, totalMessages: 0, runs: 0, completedRuns: 0, tokens: noTokens(), agentTimeMs: 0 };
+  const spend = emptyMarionStatsSpend();
   const activeInRange = new Set<number>();
   const weekdayCounts = new Array<number>(7).fill(0);
   const hourCounts = new Array<number>(24).fill(0);
@@ -321,6 +326,7 @@ export function computeMarionStats(records: StatsRecords, options: StatsSummaryO
     if (entry.chat !== null) stat.chatKeys.add(entry.chat);
     addTokens(stat.tokens, entry.input, entry.output);
     addTokens(totals.tokens, entry.input, entry.output);
+    if (entry.spend) addMarionStatsSpend(spend, entry.spend);
     if (day) day.tokens += entry.input + entry.output;
     if (!entry.run) continue;
     const provider = providerFor(entry.provider);
@@ -419,6 +425,7 @@ export function computeMarionStats(records: StatsRecords, options: StatsSummaryO
       agentTimeMs: totals.agentTimeMs,
       activeDays: activeInRange.size,
       activeAgents: agents.length,
+      spend,
     },
     days: [...dayRows.values()],
     agents: agents.slice(0, MARION_STATS_LIMITS.agents),
