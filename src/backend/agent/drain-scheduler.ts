@@ -1021,7 +1021,9 @@ export class DrainScheduler {
       }
       const providerRunning = this.#providers.agentClientRunning(agent);
       const providerStartedAt = Date.now();
-      const client = yield* this.#providers.ensureAgentClient(agent).pipe(
+      const client = yield* (
+        outside ? this.#providers.ensureOutsideChatClient(agent) : this.#providers.ensureAgentClient(agent)
+      ).pipe(
         Effect.tapError(() =>
           Effect.sync(() => {
             providerStartFailed = true;

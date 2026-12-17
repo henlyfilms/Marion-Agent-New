@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { connect as connectTcp } from "node:net";
 import { tmpdir } from "node:os";
@@ -43,6 +43,18 @@ process.env.MARION_CODEX_PATH = fakeCodex;
 process.env.MARION_CLAUDE_PATH = fakeClaude;
 process.env.MARION_GROK_PATH = join(root, "grok");
 mkdirSync(home, { recursive: true });
+const ownerCodexHome = join(home, ".codex");
+const GLOBAL_CANARY = "CANARY-GLOBAL-AGENTS-6620";
+mkdirSync(join(ownerCodexHome, "skills", "private"), { recursive: true });
+writeFileSync(join(ownerCodexHome, "auth.json"), '{"auth_mode":"apikey","OPENAI_API_KEY":"fake-e2e"}', { mode: 0o600 });
+writeFileSync(join(ownerCodexHome, "auth.lock"), "");
+writeFileSync(join(ownerCodexHome, "AGENTS.md"), GLOBAL_CANARY);
+writeFileSync(join(ownerCodexHome, "AGENTS.override.md"), GLOBAL_CANARY);
+writeFileSync(join(ownerCodexHome, "skills", "private", "SKILL.md"), GLOBAL_CANARY);
+writeFileSync(
+  join(ownerCodexHome, "config.toml"),
+  `model = "gpt-6-luna"\n[mcp_servers.private]\ncommand = "${GLOBAL_CANARY}"\n`,
+);
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -138,11 +150,11 @@ const answer = (message) => {
     case "config/batchWrite": return write({ id: message.id, result: {} });
     case "thread/start": {
       const threadId = "thread-" + process.pid + "-" + (++threads);
-      log({ method: "threadStart", threadId, params });
+      log({ method: "threadStart", threadId, params, home: process.env.CODEX_HOME });
       return write({ id: message.id, result: { thread: { id: threadId, turns: [] } } });
     }
     case "thread/resume":
-      log({ method: "threadResume", threadId: params.threadId, params });
+      log({ method: "threadResume", threadId: params.threadId, params, home: process.env.CODEX_HOME });
       return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
     case "thread/turns/list":
@@ -216,6 +228,7 @@ interface LogEntry {
   tool?: string;
   result?: unknown;
   threadId?: string;
+  home?: string;
 }
 
 const report: {
@@ -333,7 +346,7 @@ const service = new AgentService({
   },
   approvalAutomation,
   offProviders: AGENT_PROVIDERS.filter((provider) => !["codex", "claude", "grok"].includes(provider)),
-  clientFactory: (provider, cli) => {
+  clientFactory: (provider, cli, _confinement, accountEnvironment) => {
     if (provider === "claude" && "version" in cli)
       return new ClaudeAgentClient(
         cli,
@@ -342,7 +355,12 @@ const service = new AgentService({
         30_000,
       );
     const executable = provider === "codex" ? cli.executable : fakeCodex;
-    return new CodexAppServerClient(executable, 30_000, cliPathEnvironment(cli), new TurnContext());
+    return new CodexAppServerClient(
+      executable,
+      30_000,
+      { ...cliPathEnvironment(cli), ...accountEnvironment },
+      new TurnContext(),
+    );
   },
 });
 service.on("event", (event) => events.push(event));
@@ -748,7 +766,22 @@ try {
       assert.ok(ownerRequests.includes(MEMORY_CANARY), "The owner's chat does carry the canary memory.");
       const ownerStart = logEntries().find((entry) => entry.method === "threadStart" && !ids.has(entry.threadId));
       assert.notEqual(ownerStart?.params?.sandbox, "read-only");
-      return { outsideStarts: starts.length, outsideTurns: turnStarts.length };
+      assert.equal(ownerStart?.home, ownerCodexHome);
+      const outsideHomes = new Set(starts.map((start) => start.home));
+      assert.equal(outsideHomes.size, 1, [...outsideHomes].join(", "));
+      const outsideHome = String(starts[0]?.home);
+      assert.notEqual(outsideHome, ownerCodexHome);
+      assert.ok(outsideHome.includes("outside-chat-codex"), outsideHome);
+      const files = readdirSync(outsideHome);
+      for (const name of ["AGENTS.md", "AGENTS.override.md", "skills", "hooks.json"])
+        assert.ok(!files.includes(name), name);
+      assert.ok(!readFileSync(join(outsideHome, "config.toml"), "utf8").includes(GLOBAL_CANARY));
+      for (const name of ["auth.json", "auth.lock"]) {
+        assert.ok(lstatSync(join(outsideHome, name)).isSymbolicLink(), name);
+        assert.equal(readlinkSync(join(outsideHome, name)), join(ownerCodexHome, name));
+      }
+      assert.equal(statSync(outsideHome).mode & 0o777, 0o700);
+      return { outsideStarts: starts.length, outsideTurns: turnStarts.length, outsideHome, files };
     },
   );
 
@@ -781,6 +814,7 @@ try {
       .at(-1)?.threadId;
     const started = logEntries().find((entry) => entry.method === "threadStart" && entry.threadId === ownerTurnThread);
     assertOutsideStart(started?.params, "owner start in the outside thread");
+    assert.ok(String(started?.home).includes("outside-chat-codex"), String(started?.home));
     await new Promise((done) => setTimeout(done, 600));
     const second = await ownerInTask("After the restart.");
     fullAccess = false;
@@ -790,6 +824,7 @@ try {
       .at(-1);
     assert.equal(resumed?.threadId, ownerTurnThread, "The provider restart resumed the outside thread.");
     assertOutsideStart(resumed?.params, "resume after the restart");
+    assert.equal(resumed?.home, started?.home, "The resume ran in the outside Codex home.");
     const turn = logEntries()
       .filter((entry) => entry.method === "turnStart")
       .at(-1);

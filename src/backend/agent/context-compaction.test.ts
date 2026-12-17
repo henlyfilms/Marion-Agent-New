@@ -106,6 +106,7 @@ function setup(
     isReady: () => true,
     clientFor: () => client,
     clientForAgent: () => client,
+    clientForThread: () => client,
     listModels: () => [],
   };
   const compaction = new ContextCompaction({

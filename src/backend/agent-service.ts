@@ -250,6 +250,7 @@ import {
   decideCoderRun,
 } from "./agent/coder-relay-rules";
 import { CodexIdleSessions } from "./agent/codex-idle-sessions";
+import { CODEX_OUTSIDE_HOMES } from "./agent/codex-outside-home";
 import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
 import { CHARACTERS_PER_TOKEN, ContextCompaction, compactsOnBudget } from "./agent/context-compaction";
 import { ConversationReader } from "./agent/conversation-reader";
@@ -1257,6 +1258,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             );
           }),
         sharedRoot: () => this.#store.sharedRoot,
+        outsideChatHomes: () => join(this.#store.database.userDataPath, CODEX_OUTSIDE_HOMES),
         isStopping: () => this.#stopping,
         isProviderBusy: (provider) => this.#isProviderBusy(provider),
         releasePersonWaits: (provider) => this.#attention.detachPromptsOf(provider),
@@ -1868,7 +1870,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#turn.keepChannelTurnAnswers(turnId);
           const agent = this.#store.get(agentId);
           const session = agent ? this.#store.database.activeProviderSession(threadId, agent.provider) : null;
-          const client = agent ? this.#providers.clientForAgent(agent) : null;
+          const client = agent ? this.#providers.clientForThread(agent, session?.externalSessionId) : null;
           if (!agent || !session || !client) return "rejected" as const;
           const releaseQuestions = Effect.sync(() => this.#attention.releaseForUserMessage(agentId, threadId, turnId));
           const steerFirst = providerForAgent(agent) === "claude";
@@ -9058,9 +9060,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         }
       }
     }
-    const client = yield* lifecycleStep("find interrupt provider", () =>
-      this.#providers.requireReadyClientForAgent(agent),
-    );
     const snapshot = [...this.#conversation.activeSnapshots()].find(
       ([id, snapshot]) => id === agentId && snapshot.activeTurnId === turnId,
     )?.[1];
@@ -9068,6 +9067,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!executionThreadId && !snapshot) return false;
     const targetThreadId = executionThreadId ?? snapshot?.threadId;
     const session = this.#runningSession(agent, targetThreadId);
+    const loaded = session ? this.#conversation.loadedClientFor(session) : undefined;
+    const client =
+      loaded ??
+      (yield* lifecycleStep("find interrupt provider", () => this.#providers.requireReadyClientForAgent(agent)));
     if (!session) return false;
     this.#images.interrupt(agentId, session, turnId);
     const response = yield* client
@@ -9103,8 +9106,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const agent = this.#store.get(agentId);
       if (!turnId || !agent || providerForAgent(agent) !== provider) return [];
       if (!this.#turnRunsOnlyInSnapshot(agentId, turnId)) return [];
-      const client = this.#providers.clientForAgent(agent);
       const session = this.#runningSession(agent, snapshot.threadId);
+      const client = this.#providers.clientForThread(agent, session);
       if (!client?.runsTurn || !session || client.runsTurn(session, turnId)) return [];
       return [{ agentId, threadId: snapshot.threadId, turnId }];
     });
@@ -9141,8 +9144,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const turnId = snapshot.activeTurnId;
       if (!snapshot.threadId || !turnId) continue;
       const agent = this.#store.get(agentId);
-      const client = agent ? this.#providers.clientForAgent(agent) : null;
       const session = agent ? this.#runningSession(agent, snapshot.threadId) : undefined;
+      const client = agent ? this.#providers.clientForThread(agent, session) : null;
       if (!client || !session) continue;
       this.#images.interrupt(agentId, session, turnId);
       requests.push(
