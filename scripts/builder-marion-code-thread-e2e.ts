@@ -955,6 +955,50 @@ try {
     return `one report ${seconds} s after kill -9, thread runs ${statuses}, follow-up in the same thread`;
   });
 
+  await step("An Ollama Builder run continues in its thread after the server is killed", async () => {
+    const killFolder = harness.repository("ollama-kill-repo");
+    const before = ollama.chats.length;
+    let held = 0;
+    ollama.state.reply = () => {
+      if (held > 0) return { content: "Done after the restart." };
+      held += 1;
+      return { hold: true };
+    };
+    let reports = 0;
+    const ended = new Promise<CoderRunReport>((resolveReport, reject) => {
+      const timer = setTimeout(() => reject(new Error("The Ollama run gave no report in 90 s.")), 90_000);
+      Effect.runPromise(
+        ollamaAuto.start(ollamaRun(killFolder, { prompt: "Write the word plum." }), (report) => {
+          reports += 1;
+          clearTimeout(timer);
+          resolveReport(report);
+        }),
+      ).catch(reject);
+    });
+    await waitUntil(() => held > 0, 30_000, "the held Ollama chat");
+    const killedAt = Date.now();
+    harness.killServer();
+    const report = await ended;
+    const seconds = Math.round((Date.now() - killedAt) / 1_000);
+    expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+    expect(report.text.includes("Done after the restart."), `text ${report.text}`);
+    await new Promise((done) => setTimeout(done, 2_000));
+    expect(reports === 1, `${reports} reports`);
+    const threadId = report.usage?.marionCodeThreadId ?? "";
+    const runs = await threadRuns(threadId);
+    const statuses = runs.map((run) => run.status).join(", ");
+    expect(runs.length >= 2 && runs.at(-1)?.status === "completed", `The thread has runs: ${statuses}`);
+    const chats = ollama.chats.slice(before);
+    expect(
+      chats.at(-1)?.messages.some((message) => message.role === "user" && message.content.includes("plum")) === true,
+      "The continuation lost the request.",
+    );
+    const next = await runBuilder(ollamaAuto, ollamaRun(killFolder, { prompt: "Again." }));
+    expect(next.report.usage?.marionCodeThreadId === threadId, "The follow-up left the thread.");
+    await Effect.runPromise(harness.service.restart());
+    return `one report ${seconds} s after kill -9, ${chats.length} chats, thread runs ${statuses}, follow-up in the same thread`;
+  });
+
   await step("A Builder run reattaches to its thread after Marion Agent restarts", async () => {
     const folder = harness.repository("app-restart-repo");
     const lostClient = harness.secondClient();
