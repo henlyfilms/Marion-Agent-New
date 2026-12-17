@@ -447,73 +447,75 @@ export function AgentUsageReport(props: {
             </ul>
             <UsageEfficiency report={report()} />
           </aside>
-          <section class="usage-trend" aria-label={trendTitle()}>
-            <div class="agent-usage-section-header">
-              <h3>{trendTitle()}</h3>
-              <UsageTabs
-                label={t("usage.panel.metric")}
-                options={usageMetrics}
-                optionLabels={usageMetricLabels}
-                value={props.metric}
-                onChange={(metric) => props.onMetricChange(metric)}
+          <div class="usage-main">
+            <section class="usage-trend" aria-label={trendTitle()}>
+              <div class="agent-usage-section-header">
+                <h3>{trendTitle()}</h3>
+                <UsageTabs
+                  label={t("usage.panel.metric")}
+                  options={usageMetrics}
+                  optionLabels={usageMetricLabels}
+                  value={props.metric}
+                  onChange={(metric) => props.onMetricChange(metric)}
+                />
+              </div>
+              <UsageAreaChart
+                points={report().points}
+                providers={report().pointProviders}
+                metric={props.metric}
+                resolution={report().resolution}
+                bucket={report().bucket}
+                label={trendTitle()}
               />
-            </div>
-            <UsageAreaChart
-              points={report().points}
-              providers={report().pointProviders}
-              metric={props.metric}
-              resolution={report().resolution}
-              bucket={report().bucket}
-              label={trendTitle()}
-            />
-          </section>
-        </div>
-        <Show when={mounted(MOUNT_STEPS.totals)}>
-          <dl class="usage-kpis" aria-label={t("usage.totals.title")}>
-            <div>
-              <dt>{t("usage.kpi.processed")}</dt>
-              <dd>
-                <Amount value={figures().processedTokens} />
-              </dd>
-            </div>
-            <div>
-              <dt>{t("usage.kpi.cached")}</dt>
-              <dd>
-                <Amount value={figures().cachedTokens} />
-              </dd>
-            </div>
-            <div>
-              <dt>{t("usage.kpi.uncached")}</dt>
-              <dd>
-                <Amount value={figures().uncachedTokens} />
-              </dd>
-            </div>
-            <div>
-              <dt>{t("usage.kpi.output")}</dt>
-              <dd>
-                <Amount value={figures().outputTokens} />
-              </dd>
-            </div>
-            <div>
-              <dt>{t("usage.kpi.cacheSavings")}</dt>
-              <dd>
-                <Amount value={figures().cacheSavingsUsd} cost />
-              </dd>
-            </div>
-          </dl>
-          <div class="usage-shares">
-            <UsageShareBar
-              label={t("usage.share.costByType")}
-              segments={costSegments()}
-              format={(value) => usageCost(value, text)}
-            />
-            <UsageShareBar
-              label={t("usage.share.tokensByType")}
-              segments={tokenSegments()}
-              format={(value) => usageCompact(value, text)}
-            />
+            </section>
+            <Show when={mounted(MOUNT_STEPS.totals)}>
+              <dl class="usage-kpis" aria-label={t("usage.totals.title")}>
+                <div>
+                  <dt>{t("usage.kpi.processed")}</dt>
+                  <dd>
+                    <Amount value={figures().processedTokens} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("usage.kpi.cached")}</dt>
+                  <dd>
+                    <Amount value={figures().cachedTokens} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("usage.kpi.uncached")}</dt>
+                  <dd>
+                    <Amount value={figures().uncachedTokens} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("usage.kpi.output")}</dt>
+                  <dd>
+                    <Amount value={figures().outputTokens} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("usage.kpi.cacheSavings")}</dt>
+                  <dd>
+                    <Amount value={figures().cacheSavingsUsd} cost />
+                  </dd>
+                </div>
+              </dl>
+              <div class="usage-shares">
+                <UsageShareBar
+                  label={t("usage.share.costByType")}
+                  segments={costSegments()}
+                  format={(value) => usageCost(value, text)}
+                />
+                <UsageShareBar
+                  label={t("usage.share.tokensByType")}
+                  segments={tokenSegments()}
+                  format={(value) => usageCompact(value, text)}
+                />
+              </div>
+            </Show>
           </div>
-        </Show>
+        </div>
         <Show when={mounted(MOUNT_STEPS.breakdown)}>
           <SlidingTabs.Root
             value={breakdown()}

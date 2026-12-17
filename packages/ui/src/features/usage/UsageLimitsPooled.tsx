@@ -54,7 +54,7 @@ function SegmentDetails(props: { segment: UsageLimitSegment; now: number; onRese
       <strong>{props.segment.account.name}</strong>
       <dl>
         <div>
-          <dt>{t("usage.limits.left")}</dt>
+          <dt>{t("usage.limits.leftLabel")}</dt>
           <dd>{format.percent(props.segment.remainingPercent / 100)}</dd>
         </div>
         <Show when={formatUsageReset(window().resetsAt, text)}>
