@@ -268,6 +268,24 @@ disk of a deleted agent until the owner deletes it after a confirmation.
 
 The feature is local only: it needs the Docker engine of the computer that runs Marion Agent.
 
+### Teach a task on a Linux computer
+
+When the owner has control of the viewer, `LinuxTaskTeach` in the viewer can start a recording.
+`LinuxComputerService.control` sends each owner input to `observeControl`, and
+`LinuxTeachObserver` (`src/backend/task-teach/teach-observers.ts`) makes steps from it: a click at a
+point, a scroll, typing at the last click point (as a `{{field_name}}` input, never the text) and
+Return, Tab and Escape. The recording needs an open viewer. The replay clicks the point, then types
+the value through the same `ComputerRuntime`. A Linux step has only a point, so a moved target
+needs the agent step.
+
+### Teach a task on the Mac
+
+The cua-driver (0.52.9) cannot see what the owner does. Its `recording` keeps only its own tool
+calls, and its history is a preview for the driver's own actions. Marion Agent does not add a global
+event listener or a new macOS permission for this. So the Mac surface shows as not available in the
+teach bar, and `TaskTeachService` takes a Mac source only when one is given (the tests give a fake
+one). A Mac step in a recording always falls back to the agent at replay.
+
 `bun run test:linux-computer` (`scripts/linux-computer-e2e.ts`) starts a computer from the image,
 runs `echo ok`, takes a screenshot, checks the approval card, hibernates, wakes and stops it. It
 skips with a message when Docker or the image is missing; `--build` builds the image first.
