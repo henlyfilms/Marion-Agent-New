@@ -13,8 +13,9 @@ import {
 import { toast } from "@marion/ui";
 import type { ProviderAccountActions } from "@marion/ui/components/provider-accounts";
 import { currentText } from "@marion/ui/text";
-import { createMemo, createSignal, flush } from "solid-js";
+import { createMemo, createSignal, flush, untrack } from "solid-js";
 import { appPort } from "./app-port";
+import { useAuth } from "./features/account/account-context";
 import { useAgents } from "./features/agents/agents-context";
 import { useCustomProviders } from "./features/custom-providers/custom-providers-context";
 import { activatedByUser, confirmBrowserSignIn, permissionGate } from "./features/permissions/permission-gate";
@@ -23,6 +24,7 @@ import { createProviderRuntimeStore } from "./features/provider-updates/provider
 import { useServers } from "./features/servers/servers-context";
 import { providerKeyApi } from "./features/settings/provider-key-api";
 import { usePlatform } from "./platform";
+import { moveLegacyOpenCodeVisibility } from "./provider-visibility";
 import { providersPort } from "./providers-port";
 import { createSimpleContext } from "./simple-context";
 
@@ -31,6 +33,7 @@ const Providers = createSimpleContext({
   init: () => {
     const { agentStatus, setAgentStatus } = useAgents();
     const { activeServer } = useServers();
+    const auth = useAuth();
     const { appInfo } = usePlatform();
     const [refreshingProviders, setRefreshingProviders] = createSignal(false);
     function systemCliVersion(provider: AgentProviderId, runtime: ProviderRuntimeStatus): string | null {
@@ -113,8 +116,24 @@ const Providers = createSimpleContext({
       const server = activeServer();
       if (server === undefined) return;
       const status = await providersPort().setProviderOn({ provider, on });
-      if (activeServer()?.id === server.id) flush(() => applyAgentStatus(status));
+      if (activeServer()?.id !== server.id) return;
+      flush(() => applyAgentStatus(status));
+      auth.invalidateAccountUsage();
     }
+
+    async function setProviderHidden(provider: AgentProviderId, hidden: boolean): Promise<void> {
+      const server = activeServer();
+      if (server === undefined) return;
+      const status = await providersPort().setProviderHidden({ provider, hidden });
+      if (activeServer()?.id !== server.id) return;
+      flush(() => applyAgentStatus(status));
+      auth.invalidateAccountUsage();
+    }
+
+    void moveLegacyOpenCodeVisibility(async (hidden) => {
+      const status = await providersPort().setProviderHidden({ provider: "opencode", hidden, firstChoiceOnly: true });
+      if (untrack(activeServer)?.id === LOCAL_SERVER_ID) flush(() => applyAgentStatus(status));
+    }).catch(() => undefined);
 
     async function measureProviderDownload(provider: AgentProviderId): Promise<ProviderRuntimeDownload> {
       if (activeServer() === undefined || !isManagedRuntimeProvider(provider)) return { bytes: 0, versions: 0 };
@@ -245,6 +264,7 @@ const Providers = createSimpleContext({
       openProviderInstallGuide,
       refreshAgentProviders,
       setProviderOn,
+      setProviderHidden,
       measureProviderDownload,
       removeProviderDownload,
       providerAccounts,
