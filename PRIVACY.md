@@ -81,6 +81,32 @@ Marion Agent connects only to these destinations:
   Webhook requests from senders pass through it to the Mac: their headers, signature and body. The
   relay does not store bodies, does not get the signing secrets, and answers for the Mac. The token
   is kept encrypted on the Mac.
+- **Messaging apps that the owner turns on** in Settings > Connections > Messaging apps. All are off
+  at first. Each one connects only after the owner turns it on and saves its token or password. The
+  tokens and the mail password are kept encrypted on the Mac. They never go into the database, the
+  logs or an export. Marion Agent sends each app's token only to that app's own host:
+  - **Telegram**: `api.telegram.org`. Marion Agent asks for new messages and sends the answers.
+  - **Slack**: `slack.com` and the Socket Mode address that Slack gives (`wss://…slack.com`).
+    Marion Agent confirms each event and sends the answers with `chat.postMessage`.
+  - **Discord**: `discord.com` and the gateway address that Discord gives (`wss://…discord.gg`).
+    Marion Agent sends the answers to the same channel.
+  - **Mail**: only the IMAP server that the owner types, over TLS. Marion Agent reads new mail of one
+    mailbox. It does not send mail.
+  - **iMessage**: no outside host. Marion Agent reads `~/Library/Messages/chat.db` on the Mac, read
+    only, and only while iMessage is on here. Messages on the Mac sends the answers.
+
+  Only messages from senders that the owner allows start a turn. A mail also needs a passing DMARC,
+  DKIM or SPF result from the owner's own mail server. The agent's answer to such a message goes back
+  to the same chat, so that app's service gets the answer text. Marion Agent sends no answer to other
+  senders, and it keeps only a short "blocked" line (name, ID, count, reason) for them.
+
+  The model provider of the agent gets the outside text, the agent's name, title and role, and the
+  earlier messages of that same chat. It gets no memories, other chats, instruction files or
+  workspace path from Marion Agent, and no global or folder instruction file (`AGENTS.md`,
+  `AGENTS.override.md`, `CLAUDE.md`). Only Codex, Claude and Ollama agents can answer, with their own
+  tools (shell, files, web, plugins, hooks, other MCP servers) turned off. Codex outside chats run in a
+  separate Codex process whose Codex home is a folder in the app data that only links to the owner's
+  Codex sign-in files (`auth.json`, `auth.lock`); Marion Agent copies no token there.
 - **The model price list** (`raw.githubusercontent.com` and `api.github.com`, the public LiteLLM
   price file). Marion Code downloads it when it reads usage and its saved copy is more than 24 hours
   old. The request sends no usage, prompt or key. Marion Agent sends no request for prices: it reads

@@ -1296,7 +1296,17 @@ export class AttentionRegistry {
     );
   }
 
+  #refuseOutsideChat(client: AgentClient, request: AppServerRequest, approval: AgentApproval): boolean {
+    if (!this.#messagingThread(approval.threadId)) return false;
+    client.respond(
+      request.id,
+      approvalReply(request.method, request.params, "decline", sourceText("error.agent.outsideChatApproval")),
+    );
+    return true;
+  }
+
   #answerWithoutAsking(client: AgentClient, request: AppServerRequest, approval: AgentApproval): boolean {
+    if (this.#messagingThread(approval.threadId)) return false;
     if (!this.#answersForAgent(approval.agentId) && !this.#confinedWrite(request, approval)) return false;
     client.respond(request.id, approvalReply(request.method, request.params, "accept", ""));
     return true;
@@ -1338,6 +1348,7 @@ export class AttentionRegistry {
   }
 
   #answersPending(pending: PendingApproval): boolean {
+    if (this.#messagingThread(pending.approval.threadId)) return false;
     if (this.#approvalAutomation.fullAccess()) return !ownerKeepsDeciding(pending);
     return !pending.alwaysAsk && this.#answersForAgent(pending.approval.agentId);
   }
@@ -1423,6 +1434,7 @@ export class AttentionRegistry {
       grantRoot: getString(request.params, "grantRoot"),
       permissions: kind === "permissions" ? approvalPermissions(request.params) : null,
     };
+    if (this.#refuseOutsideChat(client, request, approval)) return;
     const ownerMustAnswer = this.#ownerMustAnswer(request.params, approval);
     if (!ownerMustAnswer && this.#answerWithoutAsking(client, request, approval)) return;
     this.#holdApproval({
@@ -1515,6 +1527,7 @@ export class AttentionRegistry {
     },
   ) {
     if (request.signal?.aborted) return { decision: "cancel" } as const;
+    if (this.#messagingThread(approval.threadId)) return { decision: "decline" } as const;
     if (this.#approvalAutomation.fullAccess() && !ownerKeepsDeciding(options)) return { decision: "accept" } as const;
     const alwaysAsk =
       options.alwaysAsk || options.ownerOnly || this.#toolCallNeedsOwner(request.params, approval.agentId);
@@ -1572,6 +1585,7 @@ export class AttentionRegistry {
       grantRoot: getString(request.params, "grantRoot"),
       permissions: null,
     };
+    if (this.#refuseOutsideChat(client, request, approval)) return;
     const ownerMustAnswer = this.#ownerMustAnswer(request.params, approval);
     if (!ownerMustAnswer && this.#answerWithoutAsking(client, request, approval)) return;
     this.#holdApproval({
@@ -2372,6 +2386,8 @@ export class AttentionRegistry {
 
   #answersMcpToolConsent(params: unknown, agentId: string): boolean {
     if (!mcpToolCallConsent(params)) return false;
+    const threadId = getString(params, "threadId") ?? getString(params, "conversationId");
+    if (threadId && this.#messagingThread(threadId)) return false;
     if (this.#approvalAutomation.fullAccess()) return true;
     return this.#answersForAgent(agentId) && !mcpConsentNeedsOwner(params);
   }

@@ -301,6 +301,12 @@ export interface WorkflowsDependencies {
   mediaCatalog?: (only?: WorkflowCatalogSource) => Effect.Effect<WorkflowMediaCatalog>;
   mediaPrice?: (request: WorkflowMediaPriceRequest) => Effect.Effect<WorkflowMediaPrice>;
   notify(notice: WorkflowNotice): void;
+  connectionOn?: (connectionId: string) => boolean;
+  post?: (
+    connectionId: string,
+    placeId: string,
+    text: string,
+  ) => Effect.Effect<{ posted: true } | { failure: "gone" | "not-running" | "refused" | "unknown" }>;
   channelPost?: (input: {
     operationId: string;
     channelId: string;
@@ -819,6 +825,61 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("marion/bac
           );
         };
 
+        const startPost = (
+          step: StoredWorkflowStep,
+          output: { connectionId: string; placeId: string; text: string },
+        ) => {
+          const send = dependencies.post;
+          const post = Effect.gen(function* () {
+            if (!send || !runs.claimOutput(step.id, now())) return;
+            const result = yield* send(output.connectionId, output.placeId, output.text).pipe(
+              Effect.onExit((exit) =>
+                Exit.isSuccess(exit)
+                  ? Effect.void
+                  : Effect.gen(function* () {
+                      runs.endOutput(step.id, "uncertain", "interrupted", now());
+                      if (Cause.hasInterruptsOnly(exit.cause)) return;
+                      settle(step, { status: "failed", error: outputError("uncertain") });
+                      yield* requestSweep();
+                    }),
+              ),
+            );
+            if ("posted" in result) {
+              runs.endOutput(step.id, "sent", null, now());
+              settle(step, { status: "done", output: step.input });
+            } else {
+              logger.warn("A workflow output was not posted.", { stepId: step.id, failure: result.failure });
+              runs.endOutput(step.id, result.failure === "unknown" ? "uncertain" : "failed", result.failure, now());
+              settle(step, { status: "failed", error: outputError(result.failure) });
+            }
+            yield* requestSweep();
+          }).pipe(Effect.ensuring(Effect.sync(() => working.delete(step.id))));
+          return Effect.forkIn(post, scope).pipe(
+            Effect.tap((fiber) => Effect.sync(() => working.set(step.id, fiber))),
+            Effect.asVoid,
+          );
+        };
+
+        const sendOutput = (step: StoredWorkflowStep, node: WorkflowNode): Effect.Effect<void> => {
+          const connectionId = fieldText(node, "connectionId");
+          const placeId = fieldText(node, "placeId");
+          if (!connectionId || !placeId) {
+            settle(step, { status: "failed", error: outputError("gone") });
+            return Effect.void;
+          }
+          if (!step.input.trim()) {
+            settle(step, { status: "done", output: "" });
+            return Effect.void;
+          }
+          if (!dependencies.post || !dependencies.connectionOn?.(connectionId)) {
+            settle(step, { status: "failed", error: outputError("gone") });
+            return Effect.void;
+          }
+          runs.addOutput({ stepId: step.id, connectionId, placeId, text: step.input }, now());
+          const output = runs.output(step.id);
+          return output ? startPost(step, output) : Effect.void;
+        };
+
         const sendChannelNote = Effect.fn("Workflows.sendChannelNote")(function* (
           step: StoredWorkflowStep,
           node: WorkflowNode,
@@ -874,6 +935,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("marion/bac
             return Effect.succeed(settle(step, { status: "failed", error: sourceText("error.workflow.interrupted") }));
           switch (output.status) {
             case "pending":
+              if (dependencies.post && dependencies.connectionOn?.(output.connectionId))
+                return startPost(step, output).pipe(Effect.as(false));
               runs.endOutput(step.id, "failed", "gone", now());
               return Effect.succeed(settle(step, { status: "failed", error: outputError("gone") }));
             case "sent":
@@ -1127,7 +1190,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("marion/bac
                 return;
               }
               if (MESSAGING_OUTPUT_TARGETS.has(fieldText(node, "target"))) {
-                settle(step, { status: "failed", error: sourceText("error.workflow.nodeUnsupported") });
+                yield* sendOutput(step, node);
                 return;
               }
               dependencies.notify({

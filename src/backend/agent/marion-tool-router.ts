@@ -206,6 +206,7 @@ import {
   requireRunnableChange,
   requireRunnableProvider,
 } from "./model-tools";
+import { OUTSIDE_CHAT_TOOLS } from "./outside-chat";
 import { agentWorkspaceConfined } from "./owner-full-access";
 import {
   type CoderRecovery,
@@ -680,6 +681,10 @@ export class MarionToolRouter {
           if (!isDynamicToolCall(request.params)) throw new Error("Invalid dynamic tool request.");
           let params = this.#asSubagentParent(request.params);
           const fromSubagent = params.threadId !== request.params.threadId;
+          if (this.#outsideChatRefuses(params)) {
+            client.respond(request.id, marionToolFailure(sourceText("error.agent.outsideChatTool")));
+            return;
+          }
           if (params.namespace === "marion") {
             const { threadId } = params;
             const invalid = (text = sourceText("error.agent.toolRequestInvalid")) => {
@@ -744,6 +749,10 @@ export class MarionToolRouter {
                 return;
               }
               params = resolved;
+              if (this.#outsideChatRefuses(params)) {
+                client.respond(request.id, marionToolFailure(sourceText("error.agent.outsideChatTool")));
+                return;
+              }
             }
           }
           if (params.namespace === "marion" && (params.tool === "history_search" || params.tool === "history_read")) {
@@ -757,7 +766,7 @@ export class MarionToolRouter {
               const task = this.#tasks.taskForThread(threadId);
               return threadId === mainThreadId || (task !== null && this.#tasks.has(scope.agentId, task));
             };
-            const ownConversation = ownsThread(scope.threadId);
+            const ownConversation = !this.#tasks.outsideChat(scope.threadId) && ownsThread(scope.threadId);
             const taskId = isRecord(params.arguments) ? params.arguments.taskId : undefined;
             const cursorThreadId =
               taskId === undefined && ownConversation && isRecord(params.arguments)
@@ -2741,6 +2750,12 @@ export class MarionToolRouter {
       !this.#channels.store.channelForThread(executionThreadId) &&
       this.#mailbox.openTeammateRequestIds(agentId, turnId).length === deliveries
     );
+  }
+
+  #outsideChatRefuses(params: DynamicToolCallParams): boolean {
+    const agentId = this.#conversation.agentForThread(params.threadId);
+    if (!agentId || !this.#tasks.outsideChat(this.#conversation.publicThreadId(agentId, params.threadId))) return false;
+    return params.namespace !== "marion" || !OUTSIDE_CHAT_TOOLS.has(params.tool);
   }
 
   #requestedByPerson(agentId: string, turnId: string, threadId: string): boolean {

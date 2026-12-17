@@ -157,7 +157,7 @@ function expectMigrated(db: DatabaseSync): void {
   expect(after.get("agent-text")).toBe(TEXT_JSON);
   for (const [id, profile, roleMode] of CLASSIFICATION)
     expect(after.get(`table-${id}`), id).toBe(appended(JSON.stringify({ id, ...profile }), roleMode));
-  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 77 });
+  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 78 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
 }

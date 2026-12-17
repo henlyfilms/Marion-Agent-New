@@ -23,11 +23,12 @@ import {
 } from "@marion/ui";
 import { createSignal, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
+import { MessagingGatewaysSection } from "./MessagingGatewaysSection";
 import { settingsPort } from "./settings-port";
 import { whileSettingsTabActive } from "./settings-tab-activity";
 import { WebhookRelaySection } from "./WebhookRelaySection";
 
-export function SettingsConnectionsTab() {
+export function SettingsConnectionsTab(props: { selectMount?: HTMLElement | undefined }) {
   const i18n = useI18n();
   const [state, setState] = createSignal<MarionLifeState | null>(null);
   const [keyDraft, setKeyDraft] = createSignal("");
@@ -283,6 +284,7 @@ export function SettingsConnectionsTab() {
               </Item>
             </ItemGroup>
           </SettingsSection>
+          <MessagingGatewaysSection onError={setError} selectMount={props.selectMount} />
           <WebhookRelaySection onError={setError} />
           <Show when={error()}>
             {(message) => (

@@ -251,7 +251,6 @@ export class QueueControls {
     const agent = yield* this.#store.existing(input.agentId).pipe(toQueueOperationFailed);
     const { client, session, snapshot, context, turnId, routineTurn, publicThreadId, turnModel } = yield* queueStep(
       () => {
-        const client = this.#providers.requireReadyClientForAgent(agent);
         const taskThreadId = this.#hooks.taskThreadId(input.deliveryId);
         const publicThreadId = taskThreadId ?? agent.threadId;
         const routineSession = publicThreadId ? this.#conversation.routineSession(agent.id, publicThreadId) : undefined;
@@ -267,6 +266,7 @@ export class QueueControls {
             : this.#store.activeProviderSession(agent.id)?.externalSessionId;
         if (!session || !snapshot.activeTurnId || snapshot.activeTurnId !== input.expectedTurnId)
           throw new Error(sourceText("error.backend.steerTurnChanged"));
+        const client = this.#conversation.loadedClientFor(session) ?? this.#providers.requireReadyClientForAgent(agent);
         if (this.#hooks.channelAssignment(input.deliveryId))
           throw new Error(sourceText("error.backend.useChannelTaskControls"));
         const context = this.#mailbox.getDelivery(input.deliveryId);

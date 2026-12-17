@@ -92,6 +92,7 @@ export * from "./ipc-media-approval";
 export * from "./ipc-media-approval-credits";
 export * from "./ipc-message-pins";
 export * from "./ipc-messaging";
+export * from "./ipc-messaging-gateways";
 export * from "./ipc-missions";
 export * from "./ipc-model-visibility";
 export * from "./ipc-notifications";

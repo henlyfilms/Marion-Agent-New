@@ -113,6 +113,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.memoryOperationFailed": "The memory operation failed. Try again.",
   "error.backend.memoryGone": "This memory no longer exists.",
   "error.backend.routineGone": "This routine no longer exists.",
+  "error.backend.routineThreadFull": "The agent has too many open chats. Close a chat, then try again.",
   "error.backend.routinePriorityUnavailable": "Marion Agent cannot save the routine priority here.",
   "error.backend.routinePriorityNewer": "A newer Marion Agent saved the routine priorities. Update Marion Agent.",
   "error.backend.routineRunGone": "This routine run no longer exists.",
