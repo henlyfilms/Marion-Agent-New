@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { type AgentModelId, PHONE_ACCESS_HTTPS_PORT, PHONE_MARION_CODE_HTTPS_PORT } from "@marion/contracts/ipc";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { type Browser, type BrowserContext, chromium, type Page, webkit } from "playwright-core";
+import { BACKGROUND_LAUNCH_SWITCH, BACKGROUND_SERVICE_TEST_FILE_ENV } from "../src/main/background-service";
 import { PHONE_ACCESS_SETTINGS_FILE } from "../src/main/phone-access/phone-access";
 import { writeFakeCodex } from "./dev-automation/bench-fake-codex";
 import { findAvailablePort } from "./dev-services";
@@ -219,6 +220,7 @@ export interface PhoneRealPage {
   appPid: number;
   logPath: string;
   newPhone: (width: number, height: number, colorScheme?: "light" | "dark") => Promise<BrowserContext>;
+  restartWithoutWindow: () => Promise<string>;
   stop: () => Promise<void>;
 }
 
@@ -281,25 +283,30 @@ export async function startPhoneRealPage(options: StartPhoneRealPageOptions): Pr
   const codexEnvironment = await writeCardCodex(join(options.root, "codex"), codex.environment);
   const debugPort = await findAvailablePort(9_533, new Set(), new Set());
   const logPath = join(options.root, "app.log");
-  const logFile = openSync(logPath, "a", 0o600);
-  const child = spawn(electronExecutable(), [PROJECT_ROOT, `--user-data-dir=${profile}`], {
-    cwd: PROJECT_ROOT,
-    detached: true,
-    stdio: ["ignore", logFile, logFile],
-    env: {
-      ...withoutElectronRuntimeFlags(process.env),
-      MARION_APP_VARIANT: "preview",
-      MARION_DEV_WINDOW_FOCUS: "background",
-      MARION_DEV_REMOTE_DEBUGGING_PORT: String(debugPort),
-      MARION_DEV_TAILSCALE_CLI: tailscale.cli,
-      MARION_FAKE_TAILSCALE_STATE: tailscale.statePath,
-      ...codexEnvironment,
-      ...options.environment,
-    },
-  });
-  closeSync(logFile);
-  if (child.pid === undefined) throw new Error("Electron did not start.");
-  const appPid = child.pid;
+  const launch = (args: readonly string[], environment: Readonly<Record<string, string>>) => {
+    const logFile = openSync(logPath, "a", 0o600);
+    const launched = spawn(electronExecutable(), [PROJECT_ROOT, `--user-data-dir=${profile}`, ...args], {
+      cwd: PROJECT_ROOT,
+      detached: true,
+      stdio: ["ignore", logFile, logFile],
+      env: {
+        ...withoutElectronRuntimeFlags(process.env),
+        MARION_APP_VARIANT: "preview",
+        MARION_DEV_WINDOW_FOCUS: "background",
+        MARION_DEV_REMOTE_DEBUGGING_PORT: String(debugPort),
+        MARION_DEV_TAILSCALE_CLI: tailscale.cli,
+        MARION_FAKE_TAILSCALE_STATE: tailscale.statePath,
+        ...codexEnvironment,
+        ...options.environment,
+        ...environment,
+      },
+    });
+    closeSync(logFile);
+    if (launched.pid === undefined) throw new Error("Electron did not start.");
+    return launched;
+  };
+  let child = launch([], {});
+  const appPid = child.pid ?? 0;
   let webkitBrowser: Browser | null = null;
   let desktopBrowser: Browser | null = null;
   const stop = async () => {
@@ -339,6 +346,20 @@ export async function startPhoneRealPage(options: StartPhoneRealPageOptions): Pr
           hasTouch: true,
           userAgent: IPHONE_USER_AGENT,
         }),
+      restartWithoutWindow: async () => {
+        await desktopBrowser?.close();
+        desktopBrowser = null;
+        await stopProcess(child);
+        const state = await tailscale.read();
+        await writeFile(tailscale.statePath, JSON.stringify({ ...state, served: {} }));
+        child = launch([`--${BACKGROUND_LAUNCH_SWITCH}`], {
+          [BACKGROUND_SERVICE_TEST_FILE_ENV]: join(options.root, "background-service.json"),
+        });
+        return waitFor("the phone server with no window", async () => {
+          const served = await tailscale.read();
+          return served.served[DEV_PHONE_HTTPS_PORT] ?? null;
+        });
+      },
       stop,
     };
   } catch (error) {

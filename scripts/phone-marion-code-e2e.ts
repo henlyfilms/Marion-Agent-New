@@ -1,4 +1,14 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { connect } from "node:net";
@@ -37,7 +47,8 @@ const BUILDS = [
   {
     files: ["marion-code/apps/server/dist/bin.mjs", "marion-code/apps/server/dist/client/index.html"],
     sources: ["marion-code/apps/web/src", "marion-code/apps/server/src", "marion-code/packages/contracts/src"],
-    command: "bun run marion-code:stage",
+    command:
+      "(cd marion-code/apps/web && ../../node_modules/.bin/vp build) && (cd marion-code/apps/server && node scripts/cli.ts build)",
   },
   {
     files: ["out/main/index.js", "out/renderer/index.html"],
@@ -81,6 +92,8 @@ const PHONE_MARION_CODE_CHECKS = [
   "no Marion Code token in the app log",
   "removed phone: open sockets close at once",
   "expired session: an old cookie is refused",
+  "Marion Code works on the phone with no main window",
+  "phone reads a project file and nothing outside the project",
 ] as const;
 
 type CheckName = (typeof PHONE_MARION_CODE_CHECKS)[number];
@@ -383,6 +396,7 @@ async function sendText(page: Page, frame: Frame, text: string, button: string |
 
 async function measure(frame: Frame): Promise<{
   covered: string[];
+  approval: string[];
   cut: string[];
   terminalButton: boolean;
   overflow: number;
@@ -428,20 +442,29 @@ async function measure(frame: Frame): Promise<{
             `${Math.round(box.width)}x${Math.round(box.height)} ${button.getAttribute("aria-label") ?? button.tagName}`,
           );
       }
+      const approval: string[] = [];
       for (const action of document.querySelectorAll("[data-approval-action]")) {
         if (!shown(action)) continue;
         const box = action.getBoundingClientRect();
+        const name = (action.textContent ?? "").trim() || (action.getAttribute("aria-label") ?? "");
         if (box.height < minTouch || box.width < minTouch)
-          smallTargets.push(`${Math.round(box.width)}x${Math.round(box.height)} ${(action.textContent ?? "").trim()}`);
+          approval.push(`${Math.round(box.width)}x${Math.round(box.height)} ${name}`);
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        if (hit && !action.contains(hit))
+          approval.push(`${name} under ${hit.getAttribute("aria-label") ?? hit.tagName}`);
       }
       const cut: string[] = [];
       const labels = [
-        ...document.querySelectorAll("[data-marion-agent-return] > span:last-child"),
-        ...document.querySelectorAll("nav li[aria-current='page'] h2"),
+        ...document.querySelectorAll(".marion-agent-return > span:last-child"),
+        ...document.querySelectorAll("nav li[aria-current='page'] h2 [data-slot='workspace-breadcrumb-text']"),
       ];
       for (const label of labels) {
         if (!shown(label)) continue;
-        if (label.scrollWidth > label.clientWidth + 1 || label.scrollHeight > label.clientHeight + 1)
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const text = range.getBoundingClientRect();
+        const box = label.getBoundingClientRect();
+        if (text.width > box.width + 1 || text.height > box.height + 1 || label.scrollWidth > label.clientWidth + 1)
           cut.push((label.textContent ?? "").trim());
       }
       const terminalButton = [...document.querySelectorAll("button[aria-label^='Toggle terminal drawer']")].some(shown);
@@ -472,6 +495,7 @@ async function measure(frame: Frame): Promise<{
       }
       return {
         covered: [...new Set(covered)],
+        approval,
         cut,
         terminalButton,
         overflow: document.documentElement.scrollWidth - innerWidth,
@@ -819,6 +843,45 @@ async function runPhoneMarionCodeE2e(): Promise<Report> {
     );
     started.push(streamThread);
     await streamThread.ready;
+    await check("phone reads a project file and nothing outside the project", async () => {
+      const project = join(root, "stream");
+      const fakeKey = "FAKE-KEY-FOR-THE-PHONE-TEST";
+      writeFileSync(join(home, "fake-key"), `${fakeKey}\n`);
+      symlinkSync(join(home, "fake-key"), join(project, "leaves"));
+      const read = (id: string, cwd: string, relativePath: string) =>
+        answerTo(
+          (socket) =>
+            socket.send(
+              JSON.stringify({
+                _tag: "Request",
+                id,
+                tag: "projects.readFile",
+                payload: { cwd, relativePath },
+                headers: [],
+              }),
+            ),
+          `"${id}"`,
+        );
+      const inside = await read("931", project, "README.md");
+      expect(
+        inside.frames.includes("# Phone test"),
+        `The project file did not come back: ${inside.frames.slice(0, 300)}`,
+      );
+      const refused = [
+        ["absolute path", await read("932", project, join(home, "fake-key"))],
+        ["..", await read("933", project, "../code-home/fake-key")],
+        ["symlink", await read("934", project, "leaves")],
+        ["home as cwd", await read("935", home, "fake-key")],
+      ] as const;
+      const leaked = refused.filter(
+        ([, answer]) => answer.frames.includes(fakeKey) || !answer.frames.includes("known workspace"),
+      );
+      expect(
+        leaked.length === 0,
+        `Not refused: ${leaked.map(([name, answer]) => `${name} ${answer.frames.slice(0, 200)}`).join("; ")}`,
+      );
+      return "README.md came back; an absolute path, .., a symlink out and the home folder as cwd were refused";
+    });
     await openCode(page, phoneBase);
     await check("phone opens Marion Code and sees Builder threads", async () => {
       await openThread(page, phoneBase, "Stream notes");
@@ -885,10 +948,7 @@ async function runPhoneMarionCodeE2e(): Promise<Report> {
       await page.screenshot({ path: shot });
       report.screenshots.push(shot);
       const sized = await measure(view);
-      const approvalProblems = [...sized.smallTargets, ...sized.covered].filter((entry) =>
-        /Approve|Decline|approval/u.test(entry),
-      );
-      expect(approvalProblems.length === 0, `Approval buttons: ${approvalProblems.join("; ")}`);
+      expect(sized.approval.length === 0, `Approval buttons: ${sized.approval.join("; ")}`);
       await view.getByRole("button", { name: "Approve", exact: true }).click();
       await waitFor(
         () => fakeLog(logPath).some((entry) => entry.method === "approval" && entry.decision === "accept"),
@@ -1048,6 +1108,44 @@ async function runPhoneMarionCodeE2e(): Promise<Report> {
       return "HTTP 401, upgrade 401 with the cookie from before the reset";
     });
     await phone.close();
+    await check("Marion Code works on the phone with no main window", async () => {
+      const again = await live.newPhone(390, 844, "dark");
+      const page2 = await again.newPage();
+      await pairPhone(live, page2);
+      for (const thread of started) thread.controller.abort();
+      builder?.client.dispose();
+      builder = null;
+      const logStart = readFileSync(live.logPath, "utf8").length;
+      const base2 = await live.restartWithoutWindow();
+      await waitFor(
+        async () =>
+          readFileSync(live.logPath, "utf8")
+            .slice(logStart)
+            .includes("Background mode: Marion Agent started with no window"),
+        60_000,
+        "the no-window start line",
+      );
+      await page2.goto(`${base2}/`);
+      await page2.waitForFunction(() => document.documentElement.dataset.marionPhoneConnection === "online", null, {
+        timeout: 30_000,
+      });
+      await openCode(page2, base2);
+      const view = await openThread(page2, base2, "Approve clean");
+      await sendText(page2, view, "Sent with no window", null);
+      await waitFor(
+        () =>
+          fakeLog(logPath).some(
+            (entry) => entry.method === "turn/start" && entry.prompt.includes("Sent with no window"),
+          ),
+        60_000,
+        "turn/start with no window",
+      );
+      const shot = join(SHOTS, "no-window-dark-portrait.png");
+      await page2.screenshot({ path: shot });
+      report.screenshots.push(shot);
+      await again.close();
+      return "the app started with --marion-background and no window; the phone opened a thread and sent a turn";
+    });
   } catch (error) {
     report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
   } finally {
