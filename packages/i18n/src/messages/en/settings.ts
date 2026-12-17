@@ -113,6 +113,8 @@ export const messages = defineMessages("settings", {
   "settings.macAccess.skipped": "Skipped for now: {items}. Review again when you need them.",
   "settings.macAccess.allAllowed": "Marion Agent has all the Mac access it uses.",
   "settings.macAccess.blocked": "Turn these on in System Settings: {items}.",
+  "settings.macAccess.blockedRestart":
+    "Turn these on in System Settings: {items}. Then quit Marion Agent and open it again.",
   "settings.macAccess.openSettings": "Open System Settings",
   "settings.macAccess.failed": "macOS did not answer. Try again.",
   "settings.macAccess.item.microphone": "Microphone",
@@ -158,9 +160,12 @@ export const messages = defineMessages("settings", {
   "settings.macHealth.reason.probeTimeout": "The test did not finish in time. Select Check again.",
   "settings.macHealth.reason.macosReportsDenied": "macOS reports that it is off. Turn it on in System Settings.",
   "settings.macHealth.reason.macosNotAsked": "macOS did not ask yet. Select Ask macOS.",
+  "settings.macHealth.reason.screenRecordingOff":
+    "macOS reports that it is off. Turn it on in System Settings. Then quit Marion Agent and open it again.",
   "settings.macHealth.reason.noVolumes": "No external volume is connected. Connect one to test it.",
   "settings.macHealth.reason.appNotInstalled": "This app is not on this Mac.",
-  "settings.macHealth.reason.appNotRunning": "Marion Agent tests only apps that are open. Open an app to test it.",
+  "settings.macHealth.reason.appNotRunning":
+    "Marion Agent tests only apps that are open. Ask macOS opens an app in the background and closes it again.",
   "settings.macHealth.reason.appleEventOk": "The app answered a real Apple event.",
   "settings.macHealth.reason.appleEventFailed": "Access is on, but the app did not answer an Apple event.",
   "settings.macHealth.reason.unsupportedPlatform": "These permissions are on macOS only.",

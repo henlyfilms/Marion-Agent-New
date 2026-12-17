@@ -23,6 +23,11 @@ function automationScript(bundleId: string): string {
   const app = `application id "${bundleId}"`;
   return [
     `set wasRunning to ${app} is running`,
+    "if not wasRunning then",
+    "try",
+    `do shell script "/usr/bin/open -g -j -b ${bundleId}"`,
+    "end try",
+    "end if",
     `tell ${app} to count windows`,
     "if not wasRunning then",
     "try",
