@@ -14,6 +14,7 @@ export type MarionAgentHostIncomingMessage =
       readonly path: string | null;
     }
   | { readonly type: "marion-code:focus" }
+  | { readonly type: "marion-code:set-shown"; readonly shown: boolean }
   | { readonly type: "marion-code:set-window-controls"; readonly controls: WindowControlsSpace }
   | { readonly type: "marion-code:set-toggle-shortcut"; readonly shortcut: ToggleShortcut }
   | {
@@ -79,6 +80,8 @@ let bridgeInstalled = false;
 let pickSequence = 0;
 let toggleShortcut: ToggleShortcut | null = null;
 let hostShortcuts: readonly HostShortcut[] = [];
+let hiddenByHost = false;
+let focusWhenShown: (() => void) | null = null;
 let pageOwnsShortcut: (event: KeyboardEvent) => boolean = () => false;
 let resolvedHostOrigin: string | null | undefined;
 let unknownHostOriginReported = false;
@@ -236,6 +239,10 @@ export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncom
     }
     case "marion-code:focus":
       return { type: "marion-code:focus" };
+    case "marion-code:set-shown":
+      return typeof data.shown === "boolean"
+        ? { type: "marion-code:set-shown", shown: data.shown }
+        : null;
     case "marion-code:set-toggle-shortcut": {
       const shortcut = parseToggleShortcut(data.shortcut);
       return shortcut === null ? null : { type: "marion-code:set-toggle-shortcut", shortcut };
@@ -303,10 +310,27 @@ function deliverOpenRequest(request: MarionAgentOpenRequest): void {
   }
 }
 
+export function setShownByMarionAgent(shown: boolean): void {
+  hiddenByHost = !shown;
+  if (!shown) return;
+  const focus = focusWhenShown;
+  focusWhenShown = null;
+  focus?.();
+}
+
+export function postponeFocusWhileHidden(focus: () => void): boolean {
+  if (!hiddenByHost) return false;
+  focusWhenShown = focus;
+  return true;
+}
+
 export function installMarionAgentHostBridge(): void {
   if (bridgeInstalled || typeof window === "undefined") return;
   bridgeInstalled = true;
 
+  hiddenByHost =
+    window.parent !== window &&
+    new URLSearchParams(window.location.search).get("embedded") === "marion-agent";
   const startupRequest = parseMarionAgentStartupOpenRequest(window.location.search);
   if (startupRequest !== null) queuedOpenRequests.push(startupRequest);
 
@@ -345,6 +369,10 @@ export function installMarionAgentHostBridge(): void {
       }
       case "marion-code:focus": {
         window.focus();
+        return;
+      }
+      case "marion-code:set-shown": {
+        setShownByMarionAgent(message.shown);
         return;
       }
       case "marion-code:set-toggle-shortcut": {

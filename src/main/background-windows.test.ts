@@ -91,7 +91,14 @@ for (const name of Object.values(nativeCalls)) {
 }
 
 function fakeElectron(packaged: boolean) {
-  const native = { policy: vi.fn(), focus: vi.fn(), dockHide: vi.fn(), dockShow: vi.fn(), openExternal: vi.fn() };
+  const native = {
+    policy: vi.fn(),
+    defaults: vi.fn(),
+    focus: vi.fn(),
+    dockHide: vi.fn(),
+    dockShow: vi.fn(),
+    openExternal: vi.fn(),
+  };
   const app = Object.assign(new EventEmitter(), {
     isPackaged: packaged,
     setActivationPolicy: native.policy,
@@ -117,6 +124,7 @@ function fakeElectron(packaged: boolean) {
       askForMediaAccess: vi.fn(),
       getMediaAccessStatus: () => "denied",
       isTrustedAccessibilityClient: vi.fn(() => false),
+      registerDefaults: native.defaults,
     },
     BrowserWindow: { fromWebContents: (page: object) => electron.pages.get(page) ?? null },
     Menu: class {
@@ -174,6 +182,11 @@ describe("background windows", () => {
     expect(native.policy).toHaveBeenCalledOnce();
     expect(native.focus).not.toHaveBeenCalled();
     expect(native.dockShow).not.toHaveBeenCalled();
+  });
+
+  it("keeps macOS from asking to reopen windows after a hard stop", async () => {
+    const { native } = await start();
+    expect(native.defaults).toHaveBeenCalledExactlyOnceWith({ ApplePersistenceIgnoreState: true });
   });
 
   it("draws a shown window unseen and never activates it", async () => {

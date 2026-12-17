@@ -5,7 +5,9 @@ import {
   matchesToggleShortcut,
   parseMarionAgentHostMessage,
   parseMarionAgentStartupOpenRequest,
+  postponeFocusWhileHidden,
   resolveMarionAgentHostOrigin,
+  setShownByMarionAgent,
   type ToggleShortcut,
 } from "./marionAgentHostBridge";
 
@@ -134,6 +136,11 @@ describe("parseMarionAgentHostMessage", () => {
     expect(parseMarionAgentHostMessage({ type: "marion-code:focus" })).toEqual({
       type: "marion-code:focus",
     });
+    expect(parseMarionAgentHostMessage({ type: "marion-code:set-shown", shown: true })).toEqual({
+      type: "marion-code:set-shown",
+      shown: true,
+    });
+    expect(parseMarionAgentHostMessage({ type: "marion-code:set-shown" })).toBeNull();
     expect(
       parseMarionAgentHostMessage({
         type: "marion-code:set-toggle-shortcut",
@@ -149,6 +156,21 @@ describe("parseMarionAgentHostMessage", () => {
     ).toBeNull();
     expect(parseMarionAgentHostMessage("marion-code:focus")).toBeNull();
     expect(parseMarionAgentHostMessage(null)).toBeNull();
+  });
+});
+
+describe("focus while Marion Agent hides the page", () => {
+  it("keeps the last focus request until the page shows", () => {
+    const asked: string[] = [];
+    setShownByMarionAgent(false);
+    expect(postponeFocusWhileHidden(() => asked.push("first"))).toBe(true);
+    expect(postponeFocusWhileHidden(() => asked.push("last"))).toBe(true);
+    expect(asked).toEqual([]);
+    setShownByMarionAgent(true);
+    expect(asked).toEqual(["last"]);
+    expect(postponeFocusWhileHidden(() => asked.push("now"))).toBe(false);
+    setShownByMarionAgent(true);
+    expect(asked).toEqual(["last"]);
   });
 });
 

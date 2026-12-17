@@ -2,6 +2,7 @@ import type { MarionCodeStatus } from "@marion/contracts/ipc";
 import { createStore, onCleanup, untrack } from "solid-js";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
+import { focusOutsideSurface, returnFocusAfterClose } from "./marion-code-focus";
 import type { MarionCodeOpenTarget } from "./marion-code-frame";
 import { marionCodePort } from "./marion-code-port";
 
@@ -12,24 +13,6 @@ const INITIAL_STATUS: MarionCodeStatus = {
 };
 
 const PREWARM_DELAY_MS = 2_500;
-const SURFACE_SELECTOR = ".marion-code-surface";
-
-function focusOutsideSurface(): HTMLElement | null {
-  const active = document.activeElement;
-  if (!(active instanceof HTMLElement) || active === document.body || active.tagName === "IFRAME") return null;
-  return active.closest(SURFACE_SELECTOR) ? null : active;
-}
-
-function canTakeFocus(element: HTMLElement | null): element is HTMLElement {
-  return element?.isConnected === true && !element.closest("[inert]") && element.getClientRects().length > 0;
-}
-
-function returnFocusAfterClose(opener: HTMLElement | null): void {
-  if (focusOutsideSurface()) return;
-  const composer = document.querySelector<HTMLElement>(".app-window [role=textbox][contenteditable=true]");
-  const target = [opener, composer].find(canTakeFocus);
-  target?.focus({ preventScroll: true });
-}
 
 const context = createSimpleContext({
   name: "MarionCodeProvider",

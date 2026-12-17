@@ -116,7 +116,8 @@ async function marionCodeFrame(page: Page): Promise<Frame> {
         () => document.querySelector(".marion-code-frame")?.getAttribute("data-ready") === "true",
       );
       if (!ready) return null;
-      return page.frames().find((frame) => frame.url().includes("embedded=marion-agent")) ?? null;
+      const element = await page.$(".marion-code-frame");
+      return (await element?.contentFrame()) ?? null;
     },
     90_000,
   );
@@ -140,6 +141,74 @@ async function focusInsideFrame(page: Page, frame: Frame): Promise<void> {
     target?.focus();
   });
   await until("the focus inside Marion Code", () => page.evaluate(() => document.activeElement?.tagName === "IFRAME"));
+}
+
+const codeText = (frame: Frame) =>
+  frame.evaluate(() => document.querySelector("[contenteditable=true]")?.textContent?.trim() ?? "");
+
+const hasCodeTextBox = (frame: Frame) =>
+  frame.evaluate(() => document.querySelector("[contenteditable=true]") !== null);
+
+async function startMarionCodeDraft(page: Page): Promise<void> {
+  const frame = await openMarionCode(page);
+  if (!(await hasCodeTextBox(frame))) await frame.getByRole("button", { name: "Start without a project" }).click();
+  await until("a Marion Code draft", () => hasCodeTextBox(frame), 20_000);
+  await page.waitForTimeout(1_000);
+  await page.keyboard.press("Meta+Shift+KeyM");
+  await until("Marion Code to close", async () => !(await marionCodeOpen(page)));
+}
+
+async function typingStaysInChat(page: Page): Promise<string> {
+  await startMarionCodeDraft(page);
+  await page.reload();
+  const chat = page.locator(".app-window [role=textbox][contenteditable=true]").first();
+  await chat.waitFor({ timeout: 60_000 });
+  await chat.click();
+  await page.keyboard.press("Meta+KeyA");
+  await page.keyboard.press("Backspace");
+  let typed = "";
+  const type = async (untilMs: number) => {
+    while (Date.now() < untilMs) {
+      const letter = "abcdefghij"[typed.length % 10] ?? "a";
+      await page.keyboard.press(letter);
+      typed += letter;
+      await page.waitForTimeout(40);
+    }
+  };
+  const loadDeadline = Date.now() + 60_000;
+  const ready = () =>
+    page.evaluate(() => document.querySelector(".marion-code-frame")?.getAttribute("data-ready") === "true");
+  while (!(await ready())) {
+    expect(Date.now() < loadDeadline, "The hidden Marion Code page did not load.");
+    await type(Date.now() + 500);
+  }
+  const code = await marionCodeFrame(page);
+  await type(Date.now() + 5_000);
+  expect(await hasCodeTextBox(code), "The hidden Marion Code page has no text box, so this check proves nothing.");
+  const whileLoading = { typed: typed.length, arrived: (await chat.innerText()).trim() === typed };
+  expect(whileLoading.arrived, `The chat lost letters while Marion Code loaded: ${JSON.stringify(whileLoading)}.`);
+  await code.evaluate(() => document.querySelector<HTMLElement>("[contenteditable=true], textarea, input")?.focus());
+  await page.waitForTimeout(200);
+  await type(Date.now() + 1_000);
+  expect((await chat.innerText()).trim() === typed, "The hidden Marion Code page took the keys.");
+  const hidden = await codeText(code);
+  expect(hidden === "", `The hidden Marion Code page holds ${hidden.length} letters.`);
+  await page.keyboard.press("Meta+KeyA");
+  await page.keyboard.press("Backspace");
+  return JSON.stringify({ typed: typed.length, lost: 0, hiddenPage: hidden.length });
+}
+
+async function openingFocusesMarionCode(page: Page): Promise<string> {
+  const frame = await openMarionCode(page);
+  await until("the cursor in the Marion Code text box", () =>
+    frame.evaluate(() => document.hasFocus() && document.activeElement?.getAttribute("contenteditable") === "true"),
+  );
+  await page.keyboard.press("z");
+  const text = await until("the typed letter in Marion Code", async () => (await codeText(frame)) || null);
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Meta+Shift+KeyM");
+  await until("Marion Code to close", async () => !(await marionCodeOpen(page)));
+  return JSON.stringify({ text });
 }
 
 function luminance(rgb: readonly number[]): number {
@@ -573,6 +642,8 @@ try {
     await until("Marion Code to close", async () => !(await marionCodeOpen(page)));
     return result;
   });
+  await check(page, "9 Typing stays in the chat while the hidden Marion Code loads", () => typingStaysInChat(page));
+  await check(page, "9 Opening Marion Code puts the cursor in its text box", () => openingFocusesMarionCode(page));
   await check(page, "Role badges stay on one line in a narrow sidebar", () => roleBadges(page));
   await check(page, "6 The first Simple chat switch glides", () => firstGlide(page));
   await setUiMode(page, "advanced");

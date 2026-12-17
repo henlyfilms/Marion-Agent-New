@@ -40,6 +40,7 @@ export type HostToMarionCodeMessage =
   | { readonly type: "marion-code:open-thread"; readonly workspaceRoot: string; readonly threadId: string }
   | { readonly type: "marion-code:pick-folder-result"; readonly requestId: string; readonly path: string | null }
   | { readonly type: "marion-code:focus" }
+  | { readonly type: "marion-code:set-shown"; readonly shown: boolean }
   | { readonly type: "marion-code:set-window-controls"; readonly controls: WindowControlsSpace }
   | { readonly type: "marion-code:set-toggle-shortcut"; readonly shortcut: FrameShortcutChord }
   | {
