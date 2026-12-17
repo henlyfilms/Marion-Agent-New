@@ -1,4 +1,5 @@
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import { phoneCodeActionAllowed } from "./phone-code-actions";
 
 const TARGET_LIMIT = 8_192;
 const ENCODED_SEPARATOR = /%(?:2f|5c|2e|00)/iu;
@@ -14,51 +15,14 @@ function hasUnsafeCharacter(text: string): boolean {
   return false;
 }
 
-const API_PATHS = new Set([
-  "/ws",
-  "/api/auth/session",
-  "/api/auth/websocket-ticket",
-  "/api/auth/websocket-ticket/rpc",
-  "/api/environment",
-  "/.well-known/t3/environment",
-]);
+const API_PATHS = new Set(["/ws", "/api/auth/session", "/api/auth/websocket-ticket", "/.well-known/t3/environment"]);
 
-const API_PREFIXES = ["/api/assets/", "/api/attachments/upload/", "/api/fs/read/", "/attachments/"] as const;
+const API_PREFIXES = ["/api/assets/", "/api/attachments/upload/"] as const;
 
 const SERVER_ONLY_ROOTS = ["/api", "/ws", "/oauth", "/mcp", "/.well-known"] as const;
 
 const READ_METHODS = new Set(["GET", "HEAD"]);
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-
-const TERMINAL_RPC_TAGS = new Set([
-  "terminal.open",
-  "terminal.attach",
-  "terminal.observe",
-  "terminal.write",
-  "terminal.resize",
-  "terminal.clear",
-  "terminal.close",
-]);
-
-const MAC_ONLY_RPC_PREFIXES = [
-  "shell.",
-  "device.",
-  "preview.",
-  "provider.auth.",
-  "provider.install.",
-  "provider.mcpSignIn.",
-  "provider.chatgpt.",
-  "mcpGateway.signIn.",
-  "mcpGateway.signOut",
-  "sourceControl.signIn",
-  "cloud.installRelayClient",
-  "peerLinks.pairClient",
-  "peerLinks.pairLink",
-  "guestShare.create",
-  "server.signalProcess",
-  "server.updateServer",
-  "server.commitDesktopUpdate",
-] as const;
 
 export interface PhoneCodeTarget {
   readonly path: string;
@@ -95,41 +59,60 @@ export function phoneCodePathAllowed(method: string, path: string): boolean {
   return !isServerOnlyPath(path) && READ_METHODS.has(method);
 }
 
-function phoneCodeRpcRefused(tag: string, terminal: boolean): boolean {
-  if (TERMINAL_RPC_TAGS.has(tag)) return !terminal;
-  return MAC_ONLY_RPC_PREFIXES.some((prefix) => tag === prefix || tag.startsWith(prefix));
+const CLIENT_MESSAGE_TAGS = new Set(["Request", "Ack", "Interrupt", "Ping", "Eof"]);
+
+const textDecoder = new TextDecoder();
+
+interface PhoneCodeRefusal {
+  readonly id: string | number;
+  readonly tag: string;
 }
 
-export interface PhoneCodeFrame {
-  readonly forward: string | null;
-  readonly refused: readonly (string | number)[];
+type PhoneCodeFrame =
+  | { readonly close: true }
+  | { readonly close: false; readonly forward: string | null; readonly refused: readonly PhoneCodeRefusal[] };
+
+const CLOSE: PhoneCodeFrame = { close: true };
+
+interface DecodedFrame {
+  readonly messages: readonly unknown[];
+  readonly array: boolean;
 }
 
-function requestTag(message: unknown): { id: string | number; tag: string } | null {
-  if (!isDynamicRecord(message) || message._tag !== "Request") return null;
-  const { id, tag } = message;
-  if (typeof tag !== "string" || (typeof id !== "string" && typeof id !== "number")) return null;
-  return { id, tag };
-}
-
-export function filterPhoneCodeFrame(text: string, terminal: boolean): PhoneCodeFrame {
+function decodeFrame(data: string | Uint8Array): DecodedFrame | null {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(typeof data === "string" ? data : textDecoder.decode(data));
   } catch {
-    return { forward: text, refused: [] };
+    return null;
   }
-  const messages = Array.isArray(parsed) ? parsed : [parsed];
-  const refused: (string | number)[] = [];
-  const kept = messages.filter((message) => {
-    const request = requestTag(message);
-    if (request === null || !phoneCodeRpcRefused(request.tag, terminal)) return true;
-    refused.push(request.id);
-    return false;
-  });
-  if (refused.length === 0) return { forward: text, refused };
-  if (kept.length === 0) return { forward: null, refused };
-  return { forward: JSON.stringify(Array.isArray(parsed) ? kept : kept[0]), refused };
+  return Array.isArray(parsed) ? { messages: parsed, array: true } : { messages: [parsed], array: false };
+}
+
+export function filterPhoneCodeFrame(data: string | Uint8Array, terminal: boolean): PhoneCodeFrame {
+  const decoded = decodeFrame(data);
+  if (decoded === null) return CLOSE;
+  const kept: unknown[] = [];
+  const refused: PhoneCodeRefusal[] = [];
+  for (const message of decoded.messages) {
+    if (!isDynamicRecord(message) || typeof message._tag !== "string" || !CLIENT_MESSAGE_TAGS.has(message._tag))
+      return CLOSE;
+    if (message._tag !== "Request") {
+      kept.push(message);
+      continue;
+    }
+    const tag = Object.hasOwn(message, "tag") ? message.tag : undefined;
+    if (typeof tag !== "string") return CLOSE;
+    if (phoneCodeActionAllowed(tag, message.payload, terminal)) {
+      kept.push(message);
+      continue;
+    }
+    const id = message.id;
+    if (message.isNotification === true || (typeof id !== "string" && typeof id !== "number")) return CLOSE;
+    refused.push({ id, tag });
+  }
+  if (kept.length === 0) return { close: false, forward: null, refused };
+  return { close: false, forward: JSON.stringify(decoded.array ? kept : kept[0]), refused };
 }
 
 export function phoneCodeRefusalFrame(id: string | number, reason: string): string {

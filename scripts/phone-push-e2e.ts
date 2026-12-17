@@ -174,6 +174,7 @@ async function phonePathChecks(): Promise<void> {
       settings: () => access.codeSettings(),
       ports: () => access.codePorts(),
       connection: async () => null,
+      refreshHost: async () => false,
     });
     const access: PhoneAccess = new PhoneAccess({
       preference,

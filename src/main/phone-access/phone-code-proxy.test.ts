@@ -3,7 +3,7 @@
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { connect } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
 import { marionCodeTokenCookieName } from "../marion-code/marion-code-cookies";
 import type { PhoneCodePorts } from "./phone-code-origins";
@@ -29,12 +29,15 @@ let proxy: PhoneCodeProxy;
 let settings: PhoneCodeSettings;
 let sessionValid = true;
 let connections = 0;
+let dnsName: string | null = "mac.example.ts.net";
+let refreshes = 0;
+let connectionGate: Promise<void> | null = null;
 let base = "";
 let host = "";
 
 function ports(): PhoneCodePorts {
   return {
-    dnsName: "mac.example.ts.net",
+    dnsName,
     phoneHttpsPort: 10_443,
     phoneLocalPort: PHONE_PORT,
     codeHttpsPort: 10_445,
@@ -48,6 +51,9 @@ beforeEach(async () => {
   settings = { marionCode: true, terminal: false };
   sessionValid = true;
   connections = 0;
+  dnsName = "mac.example.ts.net";
+  refreshes = 0;
+  connectionGate = null;
   upstream = createServer((request, response) => {
     seen.push({ url: request.url ?? "", method: request.method ?? "", headers: request.headers });
     response.writeHead(200, {
@@ -79,7 +85,14 @@ beforeEach(async () => {
     ports,
     connection: async () => {
       connections += 1;
+      if (connectionGate !== null) await connectionGate;
       return { baseUrl: `http://127.0.0.1:${upstreamPort}`, token: TOKEN };
+    },
+    refreshHost: async () => {
+      refreshes += 1;
+      if (dnsName !== null) return false;
+      dnsName = "mac.example.ts.net";
+      return true;
     },
   });
   const port = await proxy.start(0);
@@ -121,6 +134,24 @@ function openSocket(headers: Record<string, string>): Promise<WebSocket | number
     client.once("error", () => resolveOpen(0));
   });
 }
+
+function closeCode(client: WebSocket): Promise<number> {
+  return new Promise((resolveClose) => client.once("close", (code) => resolveClose(code)));
+}
+
+async function pairedSocket(): Promise<WebSocket> {
+  const client = await openSocket({ ...paired(), origin: base });
+  if (!(client instanceof WebSocket)) throw new Error("The socket did not open.");
+  return client;
+}
+
+interface TerminalFields {
+  readonly id?: string | null | { readonly nested: number };
+  readonly isNotification?: boolean;
+}
+
+const terminalOpen = (fields: TerminalFields) =>
+  JSON.stringify({ _tag: "Request", tag: "terminal.open", payload: {}, headers: [], ...fields });
 
 function nextMessage(client: WebSocket): Promise<string> {
   return new Promise((resolveMessage) => client.once("message", (data) => resolveMessage(data.toString())));
@@ -250,5 +281,121 @@ describe("the Marion Code proxy for a paired phone", () => {
     expect(code).toBe(4001);
     expect(proxy.socketCount).toBe(0);
     expect(await openSocket({ ...paired(), origin: base })).toBe(401);
+  });
+
+  it("reads a binary frame like a text frame and refuses the terminal in it", async () => {
+    const blocked = await pairedSocket();
+    blocked.send(Buffer.from(terminalOpen({ id: "2" })), { binary: true });
+    expect(JSON.parse(await nextMessage(blocked))).toMatchObject({ _tag: "Exit", requestId: "2" });
+    blocked.close();
+    expect(upstreamFrames).toEqual([]);
+
+    settings = { marionCode: true, terminal: true };
+    const allowed = await pairedSocket();
+    allowed.send(Buffer.from(terminalOpen({ id: "3" })), { binary: true });
+    expect(await nextMessage(allowed)).toContain('"terminal.open"');
+    expect(JSON.parse(upstreamFrames[0] ?? "")).toMatchObject({ tag: "terminal.open", id: "3" });
+    allowed.close();
+  });
+
+  it("closes the socket for a refused action that has no id", async () => {
+    for (const fields of [
+      {},
+      { id: null },
+      { id: { nested: 1 } },
+      { isNotification: true, id: "" },
+    ] satisfies TerminalFields[]) {
+      const client = await pairedSocket();
+      const closed = closeCode(client);
+      client.send(terminalOpen(fields));
+      expect(await closed, JSON.stringify(fields)).toBe(1008);
+    }
+    expect(upstreamFrames).toEqual([]);
+
+    settings = { marionCode: true, terminal: true };
+    const allowed = await pairedSocket();
+    allowed.send(terminalOpen({ isNotification: true }));
+    expect(await nextMessage(allowed)).toContain('"isNotification":true');
+    allowed.close();
+  });
+
+  it("closes the socket for a frame the proxy cannot read", async () => {
+    const frames: (string | Buffer)[] = [
+      "{not json",
+      Buffer.from([0xff, 0xfe, 0x00]),
+      "42",
+      '"text"',
+      "[1]",
+      '{"_tag":"Unknown"}',
+      '{"tag":"terminal.open"}',
+      '{"_tag":"Request","id":"1","tag":7}',
+      '{"_tag":"Request","id":"1"}',
+      '[{"_tag":"Ping"},{"_tag":"Request","id":"1","tag":["terminal.open"]}]',
+    ];
+    for (const frame of frames) {
+      const client = await pairedSocket();
+      const closed = closeCode(client);
+      client.send(frame);
+      expect(await closed, String(frame)).toBe(1008);
+    }
+    expect(upstreamFrames).toEqual([]);
+  });
+
+  it("forwards allowed actions and only them, as the proxy read them", async () => {
+    const client = await pairedSocket();
+    client.send(
+      JSON.stringify([
+        { _tag: "Request", id: "1", tag: "orchestration.getThreadTitles", payload: {}, headers: [] },
+        { _tag: "Request", id: "2", tag: "server.updateSettings", payload: { patch: {} }, headers: [] },
+        { _tag: "Ack", requestId: "1" },
+      ]),
+    );
+    const answers = [await nextMessage(client), await nextMessage(client)];
+    expect(answers.some((answer) => answer.includes('"requestId":"2"') && answer.includes('"Exit"'))).toBe(true);
+    const forwarded = JSON.parse(upstreamFrames[0] ?? "null");
+    expect(forwarded).toEqual([
+      { _tag: "Request", id: "1", tag: "orchestration.getThreadTitles", payload: {}, headers: [] },
+      { _tag: "Ack", requestId: "1" },
+    ]);
+    client.close();
+  });
+
+  it("checks the pairing again after Marion Code starts", async () => {
+    let release = () => {};
+    connectionGate = new Promise<void>((done) => {
+      release = done;
+    });
+    const answer = fetch(`${base}/api/auth/websocket-ticket`, {
+      method: "POST",
+      headers: { ...paired(), origin: base },
+      body: "{}",
+    });
+    await vi.waitFor(() => expect(connections).toBeGreaterThan(0));
+    sessionValid = false;
+    release();
+    expect((await answer).status).toBe(401);
+    expect(seen).toEqual([]);
+
+    sessionValid = true;
+    connections = 0;
+    connectionGate = new Promise<void>((done) => {
+      release = done;
+    });
+    const socket = openSocket({ ...paired(), origin: base });
+    await vi.waitFor(() => expect(connections).toBeGreaterThan(0));
+    sessionValid = false;
+    release();
+    expect(await socket).toBe(401);
+    expect(seen).toEqual([]);
+  });
+
+  it("reads the Tailscale name again when it is not known yet", async () => {
+    dnsName = null;
+    const tailscaleHost = { "x-forwarded-host": "mac.example.ts.net:10445" };
+    const response = await get("/", { ...paired(), ...tailscaleHost });
+    expect(response.status).toBe(200);
+    expect(refreshes).toBe(1);
+    expect((await get("/", { ...paired(), "x-forwarded-host": "evil.example:10445" })).status).toBe(403);
+    expect(refreshes).toBe(2);
   });
 });

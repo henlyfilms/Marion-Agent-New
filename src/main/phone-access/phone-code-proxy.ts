@@ -38,6 +38,7 @@ const BUFFER_HIGH = 8 * 1024 * 1024;
 const BUFFER_LOW = 1024 * 1024;
 const PAIRING_RESET_CODE = 4001;
 const SERVICE_RESTART_CODE = 1012;
+const POLICY_CODE = 1008;
 
 const READ_METHODS = new Set(["GET", "HEAD"]);
 
@@ -96,6 +97,7 @@ export interface PhoneCodeProxyOptions {
   readonly settings: () => PhoneCodeSettings;
   readonly ports: () => PhoneCodePorts;
   readonly connection: () => Promise<PhoneCodeConnection | null>;
+  readonly refreshHost: () => Promise<boolean>;
 }
 
 type Gate =
@@ -213,10 +215,10 @@ function requestedProtocols(request: IncomingMessage): string[] {
     .filter((protocol) => protocol.length > 0);
 }
 
-function rawText(data: RawData): string {
-  if (Array.isArray(data)) return Buffer.concat(data).toString("utf8");
-  if (data instanceof ArrayBuffer) return Buffer.from(data).toString("utf8");
-  return data.toString("utf8");
+function rawBytes(data: RawData): Buffer {
+  if (Array.isArray(data)) return Buffer.concat(data);
+  if (data instanceof ArrayBuffer) return Buffer.from(data);
+  return data;
 }
 
 export class PhoneCodeProxy {
@@ -328,12 +330,18 @@ export class PhoneCodeProxy {
     return { ok: true, site, target, session };
   }
 
+  async #checkedGate(request: IncomingMessage, upgrade: boolean): Promise<Gate> {
+    const gate = this.#gate(request, upgrade);
+    if (gate.ok || gate.reason !== "host" || !(await this.#options.refreshHost())) return gate;
+    return this.#gate(request, upgrade);
+  }
+
   #stillAllowed(session: string): boolean {
     return this.#options.settings().marionCode && this.#options.sessionMatches(session);
   }
 
   async #route(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const gate = this.#gate(request, false);
+    const gate = await this.#checkedGate(request, false);
     if (!gate.ok) {
       logger.info("A Marion Code phone request was refused.", { reason: gate.reason, status: gate.status });
       response.writeHead(gate.status, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end();
@@ -346,6 +354,12 @@ export class PhoneCodeProxy {
       return;
     }
     const connection = await this.#options.connection();
+    if (response.destroyed || request.destroyed) return;
+    if (!this.#stillAllowed(gate.session)) {
+      response.writeHead(401, { "Cache-Control": "no-store" }).end();
+      request.resume();
+      return;
+    }
     if (connection === null) {
       response.writeHead(503, { "Retry-After": "2", "Cache-Control": "no-store" }).end();
       request.resume();
@@ -394,7 +408,7 @@ export class PhoneCodeProxy {
   }
 
   async #upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
-    const gate = this.#gate(request, true);
+    const gate = await this.#checkedGate(request, true);
     if (!gate.ok) {
       logger.info("A Marion Code phone connection was refused.", { reason: gate.reason, status: gate.status });
       rejectSocket(socket, gate.status);
@@ -405,6 +419,11 @@ export class PhoneCodeProxy {
       return;
     }
     const connection = await this.#options.connection();
+    if (socket.destroyed) return;
+    if (!this.#stillAllowed(gate.session)) {
+      rejectSocket(socket, 401);
+      return;
+    }
     if (connection === null) {
       rejectSocket(socket, 503);
       return;
@@ -422,10 +441,11 @@ export class PhoneCodeProxy {
       upstreamResponse.resume();
       upstreamRequest.destroy();
     });
-    upstream.once("error", (error) => {
+    const failedBeforeJoin = (error: Error) => {
       logger.warn("Marion Code refused a phone connection.", toLogValue(error));
       rejectSocket(socket, 502);
-    });
+    };
+    upstream.once("error", failedBeforeJoin);
     socket.once("close", () => {
       if (upstream.readyState === WebSocket.CONNECTING) upstream.terminate();
     });
@@ -437,7 +457,10 @@ export class PhoneCodeProxy {
         return;
       }
       if (upstream.protocol.length > 0) this.#chosenProtocols.set(request, upstream.protocol);
-      socketServer.handleUpgrade(request, socket, head, (client) => this.#join(client, upstream, gate.session));
+      socketServer.handleUpgrade(request, socket, head, (client) => {
+        upstream.off("error", failedBeforeJoin);
+        this.#join(client, upstream, gate.session);
+      });
     });
   }
 
@@ -462,18 +485,27 @@ export class PhoneCodeProxy {
         upstream.terminate();
         return;
       }
-      if (binary) {
-        relay(client, upstream, data, true);
+      const frame = filterPhoneCodeFrame(rawBytes(data), this.#options.settings().terminal);
+      if (frame.close) {
+        logger.warn("The phone sent a Marion Code message that the proxy cannot read.", { binary });
+        client.close(POLICY_CODE, "policy");
+        upstream.terminate();
         return;
       }
-      const frame = filterPhoneCodeFrame(rawText(data), this.#options.settings().terminal);
-      for (const id of frame.refused) {
-        logger.info("A Marion Code action from the phone was refused.");
-        relay(upstream, client, phoneCodeRefusalFrame(id, sourceText("error.connector.phoneMarionCodeRefused")), false);
+      for (const refusal of frame.refused) {
+        logger.info("A Marion Code action from the phone was refused.", { action: refusal.tag });
+        relay(
+          upstream,
+          client,
+          phoneCodeRefusalFrame(refusal.id, sourceText("error.connector.phoneMarionCodeRefused")),
+          false,
+        );
       }
       if (frame.forward !== null) relay(client, upstream, frame.forward, false);
     });
-    upstream.on("message", (data, binary) => relay(upstream, client, binary ? data : rawText(data), binary));
+    upstream.on("message", (data, binary) =>
+      relay(upstream, client, binary ? data : rawBytes(data).toString("utf8"), binary),
+    );
     client.on("pong", () => {
       pair.alive = true;
     });

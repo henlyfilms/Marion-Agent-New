@@ -108,7 +108,7 @@ export interface PhoneServerOptions {
   resync: (agentIds: readonly string[]) => Promise<readonly PhoneResyncEvent[]>;
   image: (request: PhoneImageRequest) => Promise<Buffer | null>;
   localChannel?: ((channel: string) => PhoneLocalChannel | null) | undefined;
-  frameOrigin?: ((phoneHost: string | null) => string | null) | undefined;
+  frameOrigin?: ((phoneHost: string | null) => Promise<string | null>) | undefined;
   clientEvents?: ((phoneHost: string | null) => Promise<readonly PhoneResyncEvent[]>) | undefined;
 }
 
@@ -554,7 +554,7 @@ export class PhoneServer {
     return this.#staticRoute(
       response,
       url.pathname,
-      this.#options.frameOrigin?.(forwardedHost(request.headers)) ?? null,
+      (await this.#options.frameOrigin?.(forwardedHost(request.headers))) ?? null,
     );
   }
 

@@ -17,6 +17,7 @@ import type { PhoneCodePorts } from "./phone-code-origins";
 import type { PhoneCodeProxy, PhoneCodeSettings } from "./phone-code-proxy";
 import type { PhoneServer } from "./phone-server";
 import type { TailscaleAdapter } from "./tailscale-adapter";
+import { TailscaleName } from "./tailscale-name";
 
 export const PHONE_ACCESS_SETTINGS_FILE = "phone-access-settings-v1.json";
 export const PHONE_ACCESS_TOKEN_FILE = "phone-access-token.json";
@@ -97,11 +98,12 @@ function logFailure(message: string) {
 export class PhoneAccess {
   readonly #options: PhoneAccessOptions;
   readonly #codes: PairingCodes;
-  #dnsName: string | null = null;
+  readonly #dnsName: TailscaleName;
 
   constructor(options: PhoneAccessOptions) {
     this.#options = options;
     this.#codes = new PairingCodes({ now: options.now });
+    this.#dnsName = new TailscaleName(() => options.tailscale.node(), options.now);
   }
 
   get alerts(): PhoneAlerts {
@@ -116,12 +118,16 @@ export class PhoneAccess {
 
   codePorts(): PhoneCodePorts {
     return {
-      dnsName: this.#dnsName,
+      dnsName: this.#dnsName.value,
       phoneHttpsPort: this.#options.httpsPort,
       phoneLocalPort: this.#options.server.port,
       codeHttpsPort: this.#options.codeHttpsPort,
       codeLocalPort: this.#options.codeProxy.port,
     };
+  }
+
+  refreshName(): Effect.Effect<boolean> {
+    return this.#options.preference.get().enabled ? this.#dnsName.refresh() : Effect.succeed(false);
   }
 
   sessionMatches(cookieValue: string): boolean {
@@ -173,7 +179,7 @@ export class PhoneAccess {
     let url: string | null = null;
     if (node.kind === "offline") tailscale = "not-connected";
     if (node.kind === "online") {
-      this.#dnsName = node.dnsName;
+      this.#dnsName.set(node.dnsName);
       tailscale = "not-linked";
       if (port !== null) {
         const target = yield* this.#options.tailscale.servedTarget(node.dnsName, this.#options.httpsPort);
@@ -296,7 +302,7 @@ export class PhoneAccess {
     const node = yield* this.#options.tailscale.node();
     if (node.kind === "missing") return yield* refused("error.connector.phoneTailscaleMissing");
     if (node.kind === "offline") return yield* refused("error.connector.phoneTailscaleOffline");
-    this.#dnsName = node.dnsName;
+    this.#dnsName.set(node.dnsName);
     const target = localTarget(port);
     if ((yield* this.#options.tailscale.servedTarget(node.dnsName, this.#options.httpsPort)) !== target)
       yield* this.#options.tailscale

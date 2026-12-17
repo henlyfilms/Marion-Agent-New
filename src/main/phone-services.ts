@@ -185,10 +185,16 @@ export async function createPhoneServices(options: PhoneServicesOptions): Promis
   });
   const codeSettings = () => access?.codeSettings() ?? { marionCode: false, terminal: false };
   const codeSite = (phoneHost: string | null) => (access ? codeSiteForPhoneHost(access.codePorts(), phoneHost) : null);
+  const refreshHost = async () => (access ? Effect.runPromise(access.refreshName()) : false);
+  const refreshedCodeSite = async (phoneHost: string | null) => {
+    const site = codeSite(phoneHost);
+    if (site !== null || !(await refreshHost())) return site;
+    return codeSite(phoneHost);
+  };
   const codeChannels = phoneMarionCodeChannels({
     marionCode: options.marionCode,
     settings: codeSettings,
-    site: codeSite,
+    site: refreshedCodeSite,
   });
   const codeProxy = new PhoneCodeProxy({
     sessionMatches: (value) => access?.sessionMatches(value) ?? false,
@@ -206,6 +212,7 @@ export async function createPhoneServices(options: PhoneServicesOptions): Promis
       if (marionCode === null || !codeSettings().marionCode) return null;
       return Effect.runPromise(marionCode.startedConnection().pipe(Effect.orElseSucceed(() => null)));
     },
+    refreshHost,
   });
   const statusEvents = async (phoneHost: string | null) => {
     const marionCode = options.marionCode();
@@ -232,7 +239,7 @@ export async function createPhoneServices(options: PhoneServicesOptions): Promis
     resync: phoneResync(options),
     image: phoneImageRenderer(options.iconFile),
     localChannel: codeChannels,
-    frameOrigin: (phoneHost) => codeSite(phoneHost)?.codeOrigin ?? null,
+    frameOrigin: async (phoneHost) => (await refreshedCodeSite(phoneHost))?.codeOrigin ?? null,
     clientEvents: statusEvents,
   });
   access = new PhoneAccess({

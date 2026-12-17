@@ -14,7 +14,7 @@ export interface PhoneCodeService {
 export interface PhoneCodeChannelOptions {
   readonly marionCode: () => PhoneCodeService | null;
   readonly settings: () => PhoneCodeSettings;
-  readonly site: (phoneHost: string | null) => PhoneCodeSite | null;
+  readonly site: (phoneHost: string | null) => Promise<PhoneCodeSite | null>;
 }
 
 export function phoneMarionCodeStatus(
@@ -27,7 +27,8 @@ export function phoneMarionCodeStatus(
   if (status.state !== "ready") return { state: status.state, url: null, error: status.error };
   if (site === null)
     return { state: "error", url: null, error: sourceText("error.connector.phoneMarionCodeNoAddress") };
-  return { state: "ready", url: `${site.codeOrigin}/`, error: null };
+  const url = settings.terminal ? `${site.codeOrigin}/` : `${site.codeOrigin}/?hostTerminal=off`;
+  return { state: "ready", url, error: null };
 }
 
 const MARION_CODE_ENDPOINTS = IPC_ENDPOINTS.marionCode;
@@ -42,7 +43,7 @@ export function phoneMarionCodeChannels(
       const settings = options.settings();
       const service = options.marionCode();
       const status = !settings.marionCode || service === null ? STOPPED : await Effect.runPromise(read(service));
-      return phoneMarionCodeStatus(status, options.site(phoneHost), settings);
+      return phoneMarionCodeStatus(status, await options.site(phoneHost), settings);
     };
   };
   const channels = new Map<string, PhoneLocalChannel>([
