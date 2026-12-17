@@ -354,7 +354,7 @@ export function cuaMacTeachPort(call: CuaCall): MacTeachPort {
           const found: MacTeachElement = {
             handle: match.element_token,
             pid: window.pid,
-            empty: match.value === undefined || match.value === null || match.value === "",
+            empty: match.value === "",
             live: {
               ...(role ? { role } : {}),
               ...(isString(match.label) ? { name: match.label } : {}),

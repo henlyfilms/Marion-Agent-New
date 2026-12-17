@@ -334,8 +334,8 @@ access question of the driver for the owner.
 - `get_window_state` with a query finds the one element with the recorded label. `click`,
   `type_text`, `press_key`, `hotkey` and `scroll` act on it with the `pid` and `window_id` of that
   window.
-- `type_text` inserts the text at the selection, so a field must be empty (its `value` is empty or
-  not given). A field with text goes to the agent step.
+- `type_text` inserts the text at the selection, so a field must be empty (its `value` is the
+  empty text). A field with text, or one whose `value` is not given, goes to the agent step.
 - An answer with `isError`, or with the effect `refused` or `suspected_noop`, fails the step. A
   press with no answer in time has an unknown result: the step fails and is never sent again.
 

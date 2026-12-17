@@ -300,6 +300,10 @@ describe("Mac replay", () => {
     await replayMac([typeStep], filled.port, { askAgent: () => Effect.sync(() => ++asked > 0) });
     expect(filled.actions).toEqual([]);
     expect(asked).toBe(1);
+    const unknown = fakeCua([NOTES], [{ label: "Title", role: "AXTextField" }]);
+    await replayMac([typeStep], unknown.port, { askAgent: () => Effect.sync(() => ++asked > 0) });
+    expect(unknown.actions).toEqual([]);
+    expect(asked).toBe(2);
   });
 
   it("asks the owner before a live delete control", async () => {
