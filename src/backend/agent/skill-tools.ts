@@ -23,13 +23,7 @@ export const reviseSkillSchema = z.object({ skillId, expectedRevision: revision,
 export const readSkillSchema = z.object({ skillId, revision: revision.optional() }).strict();
 const listSkillsSchema = z
   .object({
-    query: z
-      .string()
-      .trim()
-      .min(1)
-      .max(200)
-      .optional()
-      .describe("Words or a meaning. The best matching skills come first."),
+    query: z.string().trim().max(200).optional(),
   })
   .strict();
 const PATCH_TEXT_LIMIT = 20_000;
@@ -158,8 +152,7 @@ export const LOCAL_SKILL_TOOL_DEFINITIONS = [
   },
   {
     name: "list_local_skills",
-    description:
-      "List shared skills stored on this computer, including their current revisions. Give a query to put the best matches first.",
+    description: "List shared skills on this computer with their current revisions. A query sorts by best match.",
     shape: listSkillsSchema.shape,
   },
   {
