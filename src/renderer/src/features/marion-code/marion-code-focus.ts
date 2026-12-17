@@ -6,7 +6,7 @@ export function focusOutsideSurface(): HTMLElement | null {
   return active.closest(SURFACE_SELECTOR) ? null : active;
 }
 
-export function canTakeFocus(element: HTMLElement | null): element is HTMLElement {
+function canTakeFocus(element: HTMLElement | null): element is HTMLElement {
   return element?.isConnected === true && !element.closest("[inert]") && element.getClientRects().length > 0;
 }
 
