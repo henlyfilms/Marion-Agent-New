@@ -11,6 +11,7 @@ import {
   fillWorkflowFileText,
   matchWorkflowFileReferences,
   serializeWorkflowFile,
+  WORKFLOW_ASSET_CLIPS_FORMAT,
   WORKFLOW_FILE_FORMAT,
   WORKFLOW_FILE_VERSION,
   WORKFLOW_FORMAT,
@@ -232,7 +233,7 @@ try {
     file.format === WORKFLOW_FILE_FORMAT &&
       file.version === WORKFLOW_FILE_VERSION &&
       file.graphFormat === workflowGraphFormat(saved.graph) &&
-      file.graphFormat === WORKFLOW_FORMAT &&
+      file.graphFormat === WORKFLOW_ASSET_CLIPS_FORMAT &&
       file.minAppVersion === APP_VERSION,
     { format: file.format, version: file.version, graphFormat: file.graphFormat, minAppVersion: file.minAppVersion },
   );
