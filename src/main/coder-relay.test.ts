@@ -115,25 +115,47 @@ describe("CoderRelay", () => {
     expect(relay.folderApproved("agent-1", folder)).toBe(false);
   });
 
-  it("starts no Builder on a provider that is off, and no Ollama Builder while OpenCode is off", async () => {
+  it("starts no Builder on a provider that is off", async () => {
     const folder = await tempFolder();
-    const { starts, threads } = fakeThreads();
-    const relay = new CoderRelay({
-      path: join(folder, "approvals.json"),
-      threads,
-      offProviders: () => ["opencode"],
-    });
     for (const provider of ["opencode", "ollama"] as const) {
+      const { starts, threads } = fakeThreads();
+      const relay = new CoderRelay({
+        path: join(folder, "approvals.json"),
+        threads,
+        offProviders: () => [provider],
+      });
       const outcome = await Effect.runPromise(
         Effect.result(relay.start({ ...run(folder), runId: `off-${provider}`, provider }, () => undefined)),
       );
       expect(outcome._tag).toBe("Failure");
+      expect(starts).toHaveLength(0);
+      const report = waitForReport();
+      await Effect.runPromise(relay.start(run(folder), report.finished));
+      await report.promise;
+      expect(starts).toHaveLength(1);
     }
-    expect(starts).toHaveLength(0);
+  });
+
+  it("starts an Ollama Builder with OpenCode off and not installed", async () => {
+    const folder = await tempFolder();
+    const { starts, threads } = fakeThreads();
+    const asked: string[] = [];
+    const relay = new CoderRelay({
+      path: join(folder, "approvals.json"),
+      threads,
+      offProviders: () => ["opencode"],
+      commandAvailable: (command) =>
+        Effect.sync(() => {
+          asked.push(command);
+          return false;
+        }),
+      ollamaServer: () => Effect.succeed({ reachable: true, address: "http://127.0.0.1:11434" }),
+    });
     const report = waitForReport();
-    await Effect.runPromise(relay.start(run(folder), report.finished));
+    await Effect.runPromise(relay.start({ ...run(folder), provider: "ollama" }, report.finished));
     await report.promise;
     expect(starts).toHaveLength(1);
+    expect(asked).toEqual([]);
   });
 
   it("shows the part of the plan limit that a run used", async () => {

@@ -1,3 +1,5 @@
+import * as NodeURL from "node:url";
+
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
@@ -10,13 +12,15 @@ import {
   RunAttemptId,
   RunId,
   ThreadId,
+  type OrchestrationV2ProviderThread,
+  type ProviderTurnId,
 } from "@marion-code/contracts";
 import * as IdAllocator from "@marion-code/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@marion-code/provider-core/server/McpProviderSessions";
 import * as ProviderAdapter from "@marion-code/provider-core/server/ProviderAdapter";
 import * as ProviderEventLoggers from "@marion-code/provider-core/server/ProviderEventLoggers";
-import { writeFakeCli } from "@marion-code/provider-testing/fakeCli";
 import * as TestProviderHost from "@marion-code/provider-testing/TestProviderHost";
+import * as HostProcess from "@marion-code/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -28,132 +32,31 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as ChildProcess from "effect/process/ChildProcess";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { OllamaSettings } from "../settings.ts";
+import {
+  lastMessage,
+  startFakeOllama,
+  TOOL_MODEL,
+  toolResults,
+  type FakeChatMessage,
+  type FakeChatReply,
+  type FakeChatRequest,
+  type FakeOllamaModel,
+} from "./agent/fakeOllama.ts";
 import { OllamaDriver } from "./driver.ts";
 import { resolveOllamaBaseUrl } from "./ollamaApi.ts";
 
 const INSTANCE_ID = ProviderInstanceId.make("ollama");
 const THREAD_ID = ThreadId.make("thread-ollama-test");
 const decodeSettings = Schema.decodeSync(OllamaSettings);
-const HarnessLogEntry = Schema.Struct({
-  type: Schema.String,
-  args: Schema.optional(Schema.Array(Schema.String)),
-  config: Schema.optional(Schema.Unknown),
-  value: Schema.optional(Schema.String),
-  text: Schema.optional(Schema.String),
-  model: Schema.optional(Schema.String),
-});
-const decodeHarnessLogEntry = Schema.decodeUnknownSync(Schema.fromJsonString(HarnessLogEntry));
-
-const FAKE_OLLAMA_SERVER = `import { createServer } from "node:http";
-import { readFileSync, writeFileSync } from "node:fs";
-const [statePath, portPath] = process.argv.slice(2);
-const server = createServer((request, response) => {
-  const state = JSON.parse(readFileSync(statePath, "utf8"));
-  if (request.url === "/api/tags") {
-    response.writeHead(state.status ?? 200, { "content-type": "application/json" });
-    response.end(JSON.stringify(state.tags));
-    return;
-  }
-  if (request.url === "/api/version") {
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ version: "0.40.21" }));
-    return;
-  }
-  response.writeHead(404);
-  response.end();
-});
-server.listen(0, "127.0.0.1", () => {
-  writeFileSync(portPath, String(server.address().port));
-});
-`;
-
-const FAKE_HARNESS = `import { createInterface } from "node:readline";
-import { appendFileSync } from "node:fs";
-if (process.argv.includes("--version")) {
-  process.stdout.write("2.5.1\\n");
-  process.exit(0);
-}
-const record = (entry) => appendFileSync(process.env.FAKE_HARNESS_LOG, JSON.stringify(entry) + "\\n");
-const config = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? "{}");
-record({ type: "start", args: process.argv.slice(2), config });
-const models = Object.keys(config.provider?.ollama?.models ?? {}).map((name) => "ollama/" + name);
-let current = config.model;
-let pending;
-const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
-const configOptions = () => [
-  {
-    id: "model",
-    name: "Model",
-    category: "model",
-    type: "select",
-    currentValue: current,
-    options: models.map((value) => ({ value, name: value })),
-  },
-];
-createInterface({ input: process.stdin }).on("line", (line) => {
-  const { id, method, params } = JSON.parse(line);
-  if (method === "session/cancel") {
-    record({ type: "cancel" });
-    if (pending !== undefined) {
-      send({ id: pending, result: { stopReason: "cancelled" } });
-      pending = undefined;
-    }
-    return;
-  }
-  if (id === undefined) return;
-  if (method === "initialize") {
-    send({ id, result: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] } });
-  } else if (method === "session/new") {
-    send({ id, result: { sessionId: "fake-session", configOptions: configOptions() } });
-  } else if (method === "session/set_config_option") {
-    if (params.configId === "model") {
-      current = params.value;
-      record({ type: "model", value: current });
-    }
-    send({ id, result: { configOptions: configOptions() } });
-  } else if (method === "session/prompt") {
-    const text = params.prompt.map((block) => (block.type === "text" ? block.text : "")).join("");
-    record({ type: "prompt", text, model: current });
-    const update = (body) =>
-      send({ method: "session/update", params: { sessionId: params.sessionId, update: body } });
-    if (text.includes("wait for the stop")) {
-      pending = id;
-      update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Working" } });
-      return;
-    }
-    update({
-      sessionUpdate: "tool_call",
-      toolCallId: "tool-" + id,
-      title: "Read hello.txt",
-      kind: "read",
-      status: "pending",
-      rawInput: { filePath: "hello.txt" },
-    });
-    update({ sessionUpdate: "tool_call_update", toolCallId: "tool-" + id, status: "completed" });
-    update({
-      sessionUpdate: "agent_message_chunk",
-      content: { type: "text", text: "Done with " + current },
-    });
-    send({ id, result: { stopReason: "end_turn" } });
-  } else {
-    send({ id, result: {} });
-  }
-});
-`;
-
-const tagsBody = (
-  models: ReadonlyArray<{ readonly name: string; readonly capabilities?: ReadonlyArray<string> }>,
-) => ({ tags: { models } });
-
-const TOOL_MODELS = tagsBody([
-  { name: "qwen3:8b", capabilities: ["completion", "tools"] },
+const TOOL_MODELS: ReadonlyArray<FakeOllamaModel> = [
+  TOOL_MODEL,
   { name: "nomic-embed-text:latest", capabilities: ["embedding"] },
   { name: "llama3.3:70b", capabilities: ["completion", "tools", "thinking"] },
-]);
+];
+
+const AGENT_MAIN = NodeURL.fileURLToPath(new URL("./agent/testAgentMain.ts", import.meta.url));
 
 const driverLayer = TestProviderHost.layer({ runBackgroundWork: false }).pipe(
   Layer.provideMerge(IdAllocator.layer),
@@ -168,76 +71,64 @@ const driverLayer = TestProviderHost.layer({ runBackgroundWork: false }).pipe(
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
-const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
-  runtimeMode: "full-access",
-  interactionMode: "default",
-  cwd: null,
-});
+type ThreadPolicy = Partial<ProviderAdapter.ProviderAdapterV2RuntimePolicy>;
 
 const makeFixture = Effect.fn("OllamaDriverTest.makeFixture")(function* (
-  state: unknown,
-  options: { readonly ollamaRunning?: boolean; readonly harnessInstalled?: boolean } = {},
+  options: {
+    readonly models?: ReadonlyArray<FakeOllamaModel>;
+    readonly ollamaRunning?: boolean;
+    readonly contextWindow?: string;
+    readonly reply?: (request: FakeChatRequest) => FakeChatReply;
+  } = {},
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "mc-ollama-driver-" });
-  const statePath = path.join(directory, "ollama-state.json");
-  const portPath = path.join(directory, "ollama-port.txt");
-  const serverPath = path.join(directory, "fake-ollama.mjs");
-  const logPath = path.join(directory, "harness-log.jsonl");
-  const setState = (next: unknown) => fileSystem.writeFileString(statePath, JSON.stringify(next));
-  yield* setState(state);
-  yield* fileSystem.writeFileString(logPath, "");
-  let baseUrl = "http://127.0.0.1:1";
-  if (options.ollamaRunning !== false) {
-    yield* fileSystem.writeFileString(serverPath, FAKE_OLLAMA_SERVER);
-    yield* spawner.spawn(ChildProcess.make(process.execPath, [serverPath, statePath, portPath]));
-    const port = yield* fileSystem.readFileString(portPath).pipe(
-      Effect.filterOrFail(
-        (text) => text.trim().length > 0,
-        () => new Cause.NoSuchElementError("The fake Ollama server has no port yet."),
-      ),
-      Effect.retry({ schedule: Schedule.spaced("25 millis"), times: 400 }),
-    );
-    baseUrl = `http://127.0.0.1:${port.trim()}`;
-  }
-  const binaryPath =
-    options.harnessInstalled === false
-      ? path.join(directory, "missing-opencode")
-      : writeFakeCli({
-          directory,
-          name: "opencode",
-          source: FAKE_HARNESS,
-          env: { FAKE_HARNESS_LOG: logPath },
-        });
-  const instance = yield* OllamaDriver.create({
+  const directory = yield* fileSystem.realPath(
+    yield* fileSystem.makeTempDirectoryScoped({ prefix: "mc-ollama-driver-" }),
+  );
+  const work = path.join(directory, "work");
+  const home = path.join(directory, "home");
+  yield* fileSystem.makeDirectory(work);
+  yield* fileSystem.makeDirectory(home);
+  const ollama = yield* startFakeOllama(options.models ?? TOOL_MODELS, options.reply);
+  const baseUrl = options.ollamaRunning === false ? "http://127.0.0.1:1" : ollama.address;
+  const makeInstance = OllamaDriver.create({
     instanceId: INSTANCE_ID,
     displayName: "Ollama",
     enabled: true,
     environment: [],
-    config: decodeSettings({ baseUrl, binaryPath }),
-  });
-  const harnessLog = fileSystem.readFileString(logPath).pipe(
-    Effect.map((text) =>
-      text
-        .split("\n")
-        .filter((line) => line.trim().length > 0)
-        .map((line) => decodeHarnessLogEntry(line)),
-    ),
+    config: decodeSettings({ contextWindow: options.contextWindow ?? "" }),
+  }).pipe(
+    Effect.provideService(HostProcess.Arguments, [process.execPath, AGENT_MAIN]),
+    Effect.provideService(HostProcess.TotalMemoryBytes, 64 * 1024 ** 3),
+    Effect.provideService(HostProcess.Environment, {
+      PATH: "/usr/bin:/bin",
+      HOME: home,
+      OLLAMA_HOST: baseUrl,
+    }),
   );
-  return { instance, baseUrl, directory, setState, harnessLog };
+  const instance = yield* makeInstance;
+  return { instance, makeInstance, baseUrl, directory, work, ollama, at: path.join };
 });
 
+type Fixture = Effect.Success<ReturnType<typeof makeFixture>>;
+
 const openSession = Effect.fn("OllamaDriverTest.openSession")(function* (
-  fixture: Effect.Success<ReturnType<typeof makeFixture>>,
+  fixture: Pick<Fixture, "instance" | "work">,
   model: string,
-  threadId: ThreadId = THREAD_ID,
+  options: {
+    readonly threadId?: ThreadId;
+    readonly policy?: ThreadPolicy;
+    readonly resume?: OrchestrationV2ProviderThread;
+  } = {},
 ) {
+  const threadId = options.threadId ?? THREAD_ID;
   const modelSelection = { instanceId: INSTANCE_ID, model } as const;
   const policy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
-    ...runtimePolicy,
-    cwd: fixture.directory,
+    runtimeMode: "full-access",
+    interactionMode: "default",
+    cwd: fixture.work,
+    ...options.policy,
   });
   const runtime = yield* fixture.instance.orchestrationAdapter.openSession({
     threadId,
@@ -246,8 +137,12 @@ const openSession = Effect.fn("OllamaDriverTest.openSession")(function* (
     runtimePolicy: policy,
   });
   const emitted = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+  const seen: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
   yield* runtime.events.pipe(
-    Stream.runForEach((event) => Queue.offer(emitted, event)),
+    Stream.runForEach((event) => {
+      seen.push(event);
+      return Queue.offer(emitted, event);
+    }),
     Effect.forkScoped,
   );
   const takeEvent = (predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean) =>
@@ -256,17 +151,28 @@ const openSession = Effect.fn("OllamaDriverTest.openSession")(function* (
         const event = yield* Queue.take(emitted);
         if (predicate(event)) return event;
       }
-    });
-  const providerThread = yield* runtime.ensureThread({
-    threadId,
-    modelSelection,
-    runtimePolicy: policy,
+    }).pipe(Effect.timeout("20 seconds"));
+  const providerThread =
+    options.resume === undefined
+      ? yield* runtime.ensureThread({ threadId, modelSelection, runtimePolicy: policy })
+      : yield* runtime.resumeThread({
+          providerThread: options.resume,
+          threadId,
+          modelSelection,
+          runtimePolicy: policy,
+        });
+  const turnMessage = (id: string, text: string) => ({
+    createdBy: "user" as const,
+    creationSource: "web" as const,
+    messageId: MessageId.make(`message:${id}`),
+    text,
+    attachments: [],
   });
-  const startTurn = (ordinal: number, text: string) =>
+  const startTurn = (ordinal: number, text: string, send = runtime.startTurn) =>
     Effect.gen(function* () {
       const now = yield* DateTime.now;
       const suffix = `${threadId}:${ordinal}`;
-      yield* runtime.startTurn({
+      yield* send({
         appThread: {
           createdBy: "user",
           creationSource: "web",
@@ -275,8 +181,8 @@ const openSession = Effect.fn("OllamaDriverTest.openSession")(function* (
           title: "Ollama driver test",
           providerInstanceId: INSTANCE_ID,
           modelSelection,
-          runtimeMode: "full-access",
-          interactionMode: "default",
+          runtimeMode: policy.runtimeMode,
+          interactionMode: policy.interactionMode,
           branch: null,
           worktreePath: null,
           activeProviderThreadId: providerThread.id,
@@ -297,19 +203,82 @@ const openSession = Effect.fn("OllamaDriverTest.openSession")(function* (
         attemptId: RunAttemptId.make(`attempt:${suffix}`),
         rootNodeId: NodeId.make(`node:${suffix}`),
         providerThread,
-        message: {
-          createdBy: "user",
-          creationSource: "web",
-          messageId: MessageId.make(`message:${suffix}`),
-          text,
-          attachments: [],
-        },
+        message: turnMessage(suffix, text),
         modelSelection,
         runtimePolicy: policy,
       });
     });
-  return { runtime, providerThread, takeEvent, startTurn };
+  const takeTerminal = takeEvent((event) => event.type === "turn.terminal").pipe(
+    Effect.map((event) => (event.type === "turn.terminal" ? event : undefined)),
+  );
+  const takeTurnId = takeEvent((event) => event.type === "provider_turn.updated").pipe(
+    Effect.flatMap((event) =>
+      event.type === "provider_turn.updated"
+        ? Effect.succeed(event.providerTurn.id)
+        : Effect.die("no turn"),
+    ),
+  );
+  const takeRequest = takeEvent(
+    (event) =>
+      event.type === "runtime_request.updated" && event.runtimeRequest.status === "pending",
+  ).pipe(
+    Effect.flatMap((event) =>
+      event.type === "runtime_request.updated"
+        ? Effect.succeed(event.runtimeRequest)
+        : Effect.die("no request"),
+    ),
+  );
+  const steer = (providerTurnId: ProviderTurnId, text: string) =>
+    runtime.steerTurn({
+      threadId,
+      runId: RunId.make(`run:${threadId}:1`),
+      providerThread,
+      providerTurnId,
+      message: turnMessage(`${threadId}:steer`, text),
+    });
+  const items = () =>
+    seen.flatMap((event) => (event.type === "turn_item.updated" ? [event.turnItem] : []));
+  const requests = () =>
+    seen.flatMap((event) =>
+      event.type === "runtime_request.updated" ? [event.runtimeRequest] : [],
+    );
+  return {
+    runtime,
+    providerThread,
+    takeEvent,
+    startTurn,
+    takeTerminal,
+    takeTurnId,
+    takeRequest,
+    steer,
+    items,
+    requests,
+    seen,
+  };
 });
+
+const calls = (...list: ReadonlyArray<readonly [name: string, input: unknown]>): FakeChatReply => ({
+  calls: list,
+});
+
+const requestText = (message: FakeChatMessage | undefined): string | undefined =>
+  message === undefined
+    ? undefined
+    : (/<user_request>\n([\s\S]*?)\n<\/user_request>/.exec(message.content)?.[1] ??
+      message.content);
+
+const historyOf = (chat: FakeChatRequest | undefined) =>
+  chat?.messages.slice(1).map((message) => requestText(message));
+
+const waitForProcessEnd = (pid: number) =>
+  Effect.suspend(() => {
+    try {
+      process.kill(pid, 0);
+      return Effect.fail("still running");
+    } catch {
+      return Effect.void;
+    }
+  }).pipe(Effect.retry({ schedule: Schedule.spaced("20 millis"), times: 400 }));
 
 it.layer(driverLayer, { excludeTestServices: true })("OllamaDriver", (it) => {
   it.effect("reads the Ollama address from settings or OLLAMA_HOST", () =>
@@ -341,7 +310,7 @@ it.layer(driverLayer, { excludeTestServices: true })("OllamaDriver", (it) => {
 
   it.effect("lists the installed models that can use tools", () =>
     Effect.gen(function* () {
-      const fixture = yield* makeFixture(TOOL_MODELS);
+      const fixture = yield* makeFixture();
       const snapshot = yield* fixture.instance.snapshot.refresh;
       assert.equal(snapshot.driver, "ollama");
       assert.equal(snapshot.instanceId, "ollama");
@@ -354,12 +323,10 @@ it.layer(driverLayer, { excludeTestServices: true })("OllamaDriver", (it) => {
       );
       assert.isTrue(snapshot.models[0]?.isDefault);
 
-      yield* fixture.setState(
-        tagsBody([
-          { name: "qwen3:8b", capabilities: ["completion", "tools"] },
-          { name: "devstral:24b", capabilities: ["completion", "tools"] },
-        ]),
-      );
+      fixture.ollama.state.models = [
+        TOOL_MODEL,
+        { name: "devstral:24b", capabilities: ["completion", "tools"] },
+      ];
       const refreshed = yield* fixture.instance.snapshot.refresh;
       assert.deepEqual(
         refreshed.models.map((model) => model.slug),
@@ -370,7 +337,7 @@ it.layer(driverLayer, { excludeTestServices: true })("OllamaDriver", (it) => {
 
   it.effect("reports that Ollama is not running", () =>
     Effect.gen(function* () {
-      const fixture = yield* makeFixture(TOOL_MODELS, { ollamaRunning: false });
+      const fixture = yield* makeFixture({ ollamaRunning: false });
       const snapshot = yield* fixture.instance.snapshot.refresh;
       assert.equal(snapshot.status, "error");
       assert.equal(
@@ -383,14 +350,14 @@ it.layer(driverLayer, { excludeTestServices: true })("OllamaDriver", (it) => {
 
   it.effect("reports that no model is installed", () =>
     Effect.gen(function* () {
-      const fixture = yield* makeFixture(tagsBody([]));
+      const fixture = yield* makeFixture({ models: [] });
       const empty = yield* fixture.instance.snapshot.refresh;
       assert.equal(empty.status, "error");
       assert.match(empty.message ?? "", /^No Ollama model is installed\./);
 
-      yield* fixture.setState(
-        tagsBody([{ name: "nomic-embed-text:latest", capabilities: ["embedding"] }]),
-      );
+      fixture.ollama.state.models = [
+        { name: "nomic-embed-text:latest", capabilities: ["embedding"] },
+      ];
       const withoutTools = yield* fixture.instance.snapshot.refresh;
       assert.equal(withoutTools.status, "error");
       assert.match(withoutTools.message ?? "", /^No installed Ollama model can use tools\./);
@@ -399,157 +366,586 @@ it.layer(driverLayer, { excludeTestServices: true })("OllamaDriver", (it) => {
 
   it.effect("reports an answer that is not from Ollama", () =>
     Effect.gen(function* () {
-      const fixture = yield* makeFixture({ status: 500, tags: { error: "broken" } });
+      const fixture = yield* makeFixture();
+      fixture.ollama.state.tagsStatus = 500;
       const snapshot = yield* fixture.instance.snapshot.refresh;
       assert.equal(snapshot.status, "error");
       assert.match(snapshot.message ?? "", /did not answer as Ollama/);
     }),
   );
 
-  it.effect("reports a missing agent binary", () =>
+  it.effect("edits a file and runs a command with no OpenCode", () =>
     Effect.gen(function* () {
-      const fixture = yield* makeFixture(TOOL_MODELS, { harnessInstalled: false });
-      const snapshot = yield* fixture.instance.snapshot.refresh;
-      assert.equal(snapshot.status, "error");
-      assert.isFalse(snapshot.installed);
-      assert.match(snapshot.message ?? "", /is not installed or not on PATH/);
+      const fileSystem = yield* FileSystem.FileSystem;
+      const fixture = yield* makeFixture();
+      yield* fileSystem.writeFileString(fixture.at(fixture.work, "hello.txt"), "Hello old\n");
+      fixture.ollama.state.reply = (request) =>
+        [
+          { thinking: "I read the file.", ...calls(["read_file", { path: "hello.txt" }]) },
+          calls(["edit_file", { path: "hello.txt", old_text: "old", new_text: "new" }]),
+          calls([
+            "run_command",
+            { command: "cat hello.txt; echo $MARION_CODE_OLLAMA_AGENT_CONFIG" },
+          ]),
+          { content: "The file says new." },
+        ][toolResults(request).length] ?? {};
+      const session = yield* openSession(fixture, "llama3.3:70b");
+      assert.equal(session.providerThread.driver, "ollama");
+      yield* session.startTurn(1, "Change hello.txt");
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
+
+      assert.equal(
+        yield* fileSystem.readFileString(fixture.at(fixture.work, "hello.txt")),
+        "Hello new\n",
+      );
+      const last = fixture.ollama.chats.at(-1);
+      assert.isDefined(last);
+      if (last === undefined) return;
+      assert.include(toolResults(last)[2] ?? "", "Hello new\n[Exit code 0]");
+      assert.equal(last.model, "llama3.3:70b");
+      assert.equal(last.keep_alive, "90s");
+      assert.isTrue(last.stream);
+      assert.isFalse(last.truncate);
+      assert.isFalse(last.shift);
+      assert.isAtLeast(last.options.num_ctx, 8_192);
+      assert.deepEqual(session.requests(), []);
+      const completed = session.items().filter((item) => item.status === "completed");
+      assert.isTrue(completed.some((item) => item.type === "file_change"));
+      assert.isTrue(
+        completed.some(
+          (item) => item.type === "command_execution" && item.input.includes("cat hello.txt"),
+        ),
+      );
+      assert.isTrue(
+        session.seen.some(
+          (event) =>
+            event.type === "message.updated" && event.message.text === "The file says new.",
+        ),
+      );
     }),
   );
 
-  it.effect("launches the agent with the installed models and runs turns", () =>
+  it.effect("shows the steps of the plan and the finished plan", () =>
     Effect.gen(function* () {
-      const fixture = yield* makeFixture(TOOL_MODELS);
-      const session = yield* openSession(fixture, "llama3.3:70b");
-      assert.equal(session.providerThread.driver, "ollama");
+      const fixture = yield* makeFixture();
+      fixture.ollama.state.reply = (request) =>
+        toolResults(request).length === 0
+          ? calls(["update_plan", { steps: [{ step: "Read the code", status: "in_progress" }] }])
+          : { content: "Done." };
+      const build = yield* openSession(fixture, "qwen3:8b");
+      yield* build.startTurn(1, "Work");
+      yield* build.takeTerminal;
+      assert.isTrue(JSON.stringify(build.seen).includes("Read the code"));
 
-      yield* session.startTurn(1, "Read hello.txt");
-      const tool = yield* session.takeEvent(
-        (event) => event.type === "turn_item.updated" && event.turnItem.type !== "user_message",
-      );
-      assert.equal(tool.type, "turn_item.updated");
-      const message = yield* session.takeEvent(
-        (event) =>
-          event.type === "message.updated" &&
-          event.message.text === "Done with ollama/llama3.3:70b",
-      );
-      assert.equal(message.type, "message.updated");
-      const terminal = yield* session.takeEvent((event) => event.type === "turn.terminal");
-      assert.isTrue(terminal.type === "turn.terminal" && terminal.status === "completed");
-
-      yield* session.startTurn(2, "Read it again");
-      const followUp = yield* session.takeEvent((event) => event.type === "turn.terminal");
-      assert.isTrue(followUp.type === "turn.terminal" && followUp.status === "completed");
-
-      const log = yield* fixture.harnessLog;
-      const start = log.find((entry) => entry.type === "start");
-      assert.deepEqual(start?.args, ["acp"]);
-      assert.deepEqual(start?.config, {
-        provider: {
-          ollama: {
-            npm: "@ai-sdk/openai-compatible",
-            name: "Ollama",
-            options: { baseURL: `${fixture.baseUrl}/v1` },
-            models: {
-              "qwen3:8b": { name: "qwen3:8b", tool_call: true },
-              "llama3.3:70b": { name: "llama3.3:70b", tool_call: true },
-            },
-          },
-        },
-        model: "ollama/qwen3:8b",
-        small_model: "ollama/qwen3:8b",
-        enabled_providers: ["ollama"],
-        permission: { edit: "ask", bash: "ask", webfetch: "ask", external_directory: "ask" },
+      fixture.ollama.state.reply = () => calls(["present_plan", { plan: "# The plan\n\nDo it." }]);
+      const plan = yield* openSession(fixture, "qwen3:8b", {
+        threadId: ThreadId.make("thread-ollama-plan"),
+        policy: { interactionMode: "plan" },
       });
-      assert.deepEqual(
-        log.filter((entry) => entry.type === "model").map((entry) => entry.value),
-        ["ollama/llama3.3:70b"],
-      );
-      assert.deepEqual(
-        log.filter((entry) => entry.type === "prompt").map((entry) => entry.model),
-        ["ollama/llama3.3:70b", "ollama/llama3.3:70b"],
-      );
-      assert.equal(log.filter((entry) => entry.type === "start").length, 1);
+      yield* plan.startTurn(1, "Make a plan");
+      assert.equal((yield* plan.takeTerminal)?.status, "completed");
+      const offered = fixture.ollama.chats.at(-1)?.tools?.map((tool) => tool.function.name);
+      assert.isFalse(offered?.includes("edit_file"));
+      assert.isFalse(offered?.includes("run_command"));
+      assert.isTrue(plan.seen.some((event) => event.type === "plan.updated"));
     }),
   );
 
   it.effect("runs the default model when the thread names none", () =>
     Effect.gen(function* () {
-      const fixture = yield* makeFixture(TOOL_MODELS);
+      const fixture = yield* makeFixture();
       const session = yield* openSession(fixture, "default");
       yield* session.startTurn(1, "Read hello.txt");
-      const terminal = yield* session.takeEvent((event) => event.type === "turn.terminal");
-      assert.isTrue(terminal.type === "turn.terminal" && terminal.status === "completed");
-      const log = yield* fixture.harnessLog;
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
+      yield* session.startTurn(2, "Read it again");
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
       assert.deepEqual(
-        log.filter((entry) => entry.type === "prompt").map((entry) => entry.model),
-        ["ollama/qwen3:8b"],
+        fixture.ollama.chats.map((chat) => chat.model),
+        ["qwen3:8b", "qwen3:8b"],
+      );
+      assert.deepEqual(
+        fixture.ollama.chats[1]?.messages.slice(1).map((message) => message.role),
+        ["user", "assistant", "user"],
       );
     }),
   );
 
   it.effect("keeps each session on its own default model when the installed models change", () =>
     Effect.gen(function* () {
-      const fixture = yield* makeFixture(TOOL_MODELS);
+      const fixture = yield* makeFixture();
       const first = yield* openSession(fixture, "default");
-      yield* fixture.setState(
-        tagsBody([{ name: "devstral:24b", capabilities: ["completion", "tools"] }]),
-      );
-      const second = yield* openSession(fixture, "default", ThreadId.make("thread-ollama-second"));
+      fixture.ollama.state.models = [
+        { name: "devstral:24b", capabilities: ["completion", "tools"] },
+      ];
+      const second = yield* openSession(fixture, "default", {
+        threadId: ThreadId.make("thread-ollama-second"),
+      });
+      fixture.ollama.state.models = [TOOL_MODEL, ...fixture.ollama.state.models];
       yield* second.startTurn(1, "Read hello.txt");
-      const secondTerminal = yield* second.takeEvent((event) => event.type === "turn.terminal");
-      assert.isTrue(
-        secondTerminal.type === "turn.terminal" && secondTerminal.status === "completed",
-      );
+      assert.equal((yield* second.takeTerminal)?.status, "completed");
       yield* first.startTurn(1, "Read hello.txt");
-      const firstTerminal = yield* first.takeEvent((event) => event.type === "turn.terminal");
-      assert.isTrue(firstTerminal.type === "turn.terminal" && firstTerminal.status === "completed");
-      const log = yield* fixture.harnessLog;
+      assert.equal((yield* first.takeTerminal)?.status, "completed");
       assert.deepEqual(
-        log.filter((entry) => entry.type === "prompt").map((entry) => entry.model),
-        ["ollama/devstral:24b", "ollama/qwen3:8b"],
+        fixture.ollama.chats.map((chat) => chat.model),
+        ["devstral:24b", "qwen3:8b"],
       );
     }),
   );
 
-  it.effect("stops a running turn on interrupt", () =>
+  it.effect("works in several threads at the same time", () =>
     Effect.gen(function* () {
-      const fixture = yield* makeFixture(TOOL_MODELS);
+      const fixture = yield* makeFixture();
+      fixture.ollama.state.reply = (request) =>
+        requestText(lastMessage(request)) === "Please wait"
+          ? { content: "Working", hold: true }
+          : {
+              content: "Second is done.",
+            };
+      const first = yield* openSession(fixture, "qwen3:8b");
+      const second = yield* openSession(fixture, "qwen3:8b", {
+        threadId: ThreadId.make("thread-ollama-second"),
+      });
+      yield* first.startTurn(1, "Please wait");
+      const turnId = yield* first.takeTurnId;
+      yield* first.takeEvent(
+        (event) => event.type === "message.updated" && event.message.text === "Working",
+      );
+      yield* second.startTurn(1, "Go");
+      assert.equal((yield* second.takeTerminal)?.status, "completed");
+      yield* first.runtime.interruptTurn({
+        providerThread: first.providerThread,
+        providerTurnId: turnId,
+      });
+      assert.equal((yield* first.takeTerminal)?.status, "interrupted");
+    }),
+  );
+
+  it.effect("ends the Ollama request on interrupt and keeps the history", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture({
+        reply: () => ({ content: "Working", hold: true }),
+      });
       const session = yield* openSession(fixture, "qwen3:8b");
-      yield* session.startTurn(1, "Please wait for the stop");
-      const turn = yield* session.takeEvent((event) => event.type === "provider_turn.updated");
-      if (turn.type !== "provider_turn.updated") return;
+      yield* session.startTurn(1, "First request");
+      const providerTurnId = yield* session.takeTurnId;
       yield* session.takeEvent(
         (event) => event.type === "message.updated" && event.message.text === "Working",
       );
       yield* session.runtime.interruptTurn({
         providerThread: session.providerThread,
-        providerTurnId: turn.providerTurn.id,
+        providerTurnId,
       });
-      const terminal = yield* session.takeEvent((event) => event.type === "turn.terminal");
-      assert.isTrue(terminal.type === "turn.terminal" && terminal.status === "interrupted");
-      const log = yield* fixture.harnessLog;
-      assert.isTrue(log.some((entry) => entry.type === "cancel"));
+      assert.equal((yield* session.takeTerminal)?.status, "interrupted");
+      yield* Effect.suspend(() =>
+        fixture.ollama.state.endedByClient === 1 ? Effect.void : Effect.fail("still open"),
+      ).pipe(Effect.retry({ schedule: Schedule.spaced("20 millis"), times: 250 }));
+
+      fixture.ollama.state.reply = () => ({ content: "Continued." });
+      yield* session.startTurn(2, "Second request");
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
+      assert.deepEqual(historyOf(fixture.ollama.chats.at(-1)), [
+        "First request",
+        "Working",
+        "Second request",
+      ]);
+    }),
+  );
+
+  it.effect("stops the processes of a command on interrupt", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const fixture = yield* makeFixture({
+        reply: () => calls(["run_command", { command: "sleep 300 & echo $! > pid.txt; wait" }]),
+      });
+      const session = yield* openSession(fixture, "qwen3:8b");
+      yield* session.startTurn(1, "Run it");
+      const providerTurnId = yield* session.takeTurnId;
+      const pid = yield* fileSystem.readFileString(fixture.at(fixture.work, "pid.txt")).pipe(
+        Effect.filterOrFail(
+          (text) => text.trim().length > 0,
+          () => "empty",
+        ),
+        Effect.retry({ schedule: Schedule.spaced("20 millis"), times: 500 }),
+        Effect.map(Number),
+      );
+      yield* session.runtime.interruptTurn({
+        providerThread: session.providerThread,
+        providerTurnId,
+      });
+      assert.equal((yield* session.takeTerminal)?.status, "interrupted");
+      yield* waitForProcessEnd(pid);
+      fixture.ollama.state.reply = () => ({ content: "Continued." });
+      yield* session.startTurn(2, "Continue");
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
+      const last = fixture.ollama.chats.at(-1);
+      assert.include(last === undefined ? [] : toolResults(last)[0], "The user stopped the work");
+    }),
+  );
+
+  it.effect("takes a message during the work", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const fixture = yield* makeFixture({
+        reply: (request) =>
+          toolResults(request).length === 0
+            ? calls(["run_command", { command: "until [ -f go.txt ]; do sleep 0.05; done" }])
+            : { content: "I saw the message." },
+      });
+      const session = yield* openSession(fixture, "qwen3:8b");
+      yield* session.startTurn(1, "Work");
+      const providerTurnId = yield* session.takeTurnId;
+      yield* session.takeEvent(
+        (event) =>
+          event.type === "turn_item.updated" && event.turnItem.type === "command_execution",
+      );
+      yield* session.steer(providerTurnId, "Also change the tests");
+      yield* fileSystem.writeFileString(fixture.at(fixture.work, "go.txt"), "go");
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
+      const last = fixture.ollama.chats.at(-1);
+      assert.equal(
+        requestText(last === undefined ? undefined : lastMessage(last)),
+        "Also change the tests",
+      );
+    }),
+  );
+
+  it.effect("continues the history after a restart", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture();
+      const providerThread = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const session = yield* openSession(fixture, "qwen3:8b");
+          yield* session.startTurn(1, "Remember the word pear");
+          yield* session.takeTerminal;
+          return session.providerThread;
+        }),
+      );
+      const instance = yield* fixture.makeInstance;
+      const session = yield* openSession({ instance, work: fixture.work }, "qwen3:8b", {
+        resume: providerThread,
+      });
+      assert.equal(
+        session.providerThread.nativeThreadRef?.nativeId,
+        providerThread.nativeThreadRef?.nativeId,
+      );
+      yield* session.startTurn(2, "Which word?");
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
+      assert.deepEqual(historyOf(fixture.ollama.chats.at(-1)), [
+        "Remember the word pear",
+        "Done.",
+        "Which word?",
+      ]);
+    }),
+  );
+
+  it.effect("starts fresh when a thread has a session of the old harness", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture();
+      const session = yield* openSession(fixture, "qwen3:8b");
+      const nativeThreadRef = session.providerThread.nativeThreadRef;
+      assert.isNotNull(nativeThreadRef);
+      if (nativeThreadRef === null) return;
+      const oldThread: OrchestrationV2ProviderThread = {
+        ...session.providerThread,
+        nativeThreadRef: { ...nativeThreadRef, nativeId: "ses_5f2e1a7bffe" },
+      };
+      const error = yield* session.runtime
+        .resumeThread({ providerThread: oldThread })
+        .pipe(Effect.flip);
+      assert.include(
+        Cause.pretty(Cause.fail(error)),
+        "This Ollama session has no saved history, so it cannot continue.",
+      );
+      const fresh = yield* session.runtime.ensureThread({
+        threadId: THREAD_ID,
+        modelSelection: { instanceId: INSTANCE_ID, model: "qwen3:8b" },
+        runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cwd: fixture.work,
+        }),
+        existingProviderThread: { ...oldThread, nativeThreadRef: null },
+        forceNewNativeThread: true,
+      });
+      assert.match(fresh.nativeThreadRef?.nativeId ?? "", /^ollama-/);
+    }),
+  );
+
+  it.effect("makes the history shorter on request", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture();
+      const session = yield* openSession(fixture, "qwen3:8b");
+      yield* session.startTurn(1, "Remember the word pear");
+      yield* session.takeTerminal;
+      fixture.ollama.state.reply = (request) =>
+        (request.tools ?? []).length === 0
+          ? { content: "The word is pear." }
+          : { content: "Pear." };
+      const { compactThread } = session.runtime;
+      assert.isDefined(compactThread);
+      yield* session.startTurn(2, "/compact", compactThread);
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
+      yield* session.startTurn(3, "Which word?");
+      yield* session.takeTerminal;
+      const history = historyOf(fixture.ollama.chats.at(-1));
+      assert.equal(history?.length, 3);
+      assert.include(history?.[0], "The word is pear.");
+    }),
+  );
+
+  it.effect("asks before changes and commands in a mode with approvals", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const fixture = yield* makeFixture();
+      const target = fixture.at(fixture.work, "new.txt");
+      const marker = fixture.at(fixture.work, "ran.txt");
+      fixture.ollama.state.reply = (request) =>
+        [
+          calls(["write_file", { path: "new.txt", content: "approved" }]),
+          calls(["run_command", { command: "touch ran.txt" }]),
+          { content: "Finished." },
+        ][toolResults(request).length] ?? {};
+      const session = yield* openSession(fixture, "qwen3:8b", {
+        policy: { runtimeMode: "approval-required" },
+      });
+      yield* session.startTurn(1, "Write the file");
+      const edit = yield* session.takeRequest;
+      assert.equal(edit.kind, "file-change");
+      assert.isFalse(yield* fileSystem.exists(target));
+      yield* session.runtime.respondToRuntimeRequest({ requestId: edit.id, decision: "accept" });
+      const command = yield* session.takeRequest;
+      assert.equal(command.kind, "command");
+      assert.equal(yield* fileSystem.readFileString(target), "approved");
+      yield* session.runtime.respondToRuntimeRequest({
+        requestId: command.id,
+        decision: "decline",
+      });
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
+      assert.isFalse(yield* fileSystem.exists(marker));
+      const last = fixture.ollama.chats.at(-1);
+      assert.include(
+        last === undefined ? "" : toolResults(last)[1],
+        "The user refused this action",
+      );
+    }),
+  );
+
+  it.effect("asks only before commands when edits are accepted", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      for (const runtimeMode of ["auto", "auto-accept-edits"] as const) {
+        const fixture = yield* makeFixture();
+        fixture.ollama.state.reply = (request) =>
+          [
+            calls(["write_file", { path: "new.txt", content: "made" }]),
+            calls(["run_command", { command: "touch ran.txt" }]),
+            { content: "Finished." },
+          ][toolResults(request).length] ?? {};
+        const session = yield* openSession(fixture, "qwen3:8b", {
+          threadId: ThreadId.make(`thread-ollama-${runtimeMode}`),
+          policy: { runtimeMode },
+        });
+        yield* session.startTurn(1, "Write the file");
+        const request = yield* session.takeRequest;
+        assert.equal(request.kind, "command");
+        assert.equal(yield* fileSystem.readFileString(fixture.at(fixture.work, "new.txt")), "made");
+        assert.isFalse(yield* fileSystem.exists(fixture.at(fixture.work, "ran.txt")));
+        yield* session.runtime.respondToRuntimeRequest({
+          requestId: request.id,
+          decision: "accept",
+        });
+        assert.equal((yield* session.takeTerminal)?.status, "completed");
+        assert.isTrue(yield* fileSystem.exists(fixture.at(fixture.work, "ran.txt")));
+      }
+    }),
+  );
+
+  it.effect("ends an open question on interrupt without the action", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const fixture = yield* makeFixture({
+        reply: () => calls(["run_command", { command: "touch ran.txt" }]),
+      });
+      const session = yield* openSession(fixture, "qwen3:8b", {
+        policy: { runtimeMode: "approval-required" },
+      });
+      yield* session.startTurn(1, "Run it");
+      const providerTurnId = yield* session.takeTurnId;
+      yield* session.takeRequest;
+      yield* session.runtime.interruptTurn({
+        providerThread: session.providerThread,
+        providerTurnId,
+      });
+      assert.equal((yield* session.takeTerminal)?.status, "interrupted");
+      assert.isFalse(yield* fileSystem.exists(fixture.at(fixture.work, "ran.txt")));
+    }),
+  );
+
+  it.effect("refuses files outside the thread folders without full access", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      for (const runtimeMode of ["approval-required", "auto", "full-access"] as const) {
+        const fixture = yield* makeFixture();
+        const secret = fixture.at(fixture.directory, "secret.txt");
+        yield* fileSystem.writeFileString(secret, "top secret");
+        yield* fileSystem.symlink(fixture.directory, fixture.at(fixture.work, "link"));
+        fixture.ollama.state.reply = (request) =>
+          [
+            calls(["read_file", { path: "../secret.txt" }], ["read_file", { path: secret }]),
+            calls(["write_file", { path: "link/secret.txt", content: "changed" }]),
+          ][toolResults(request).length / 2] ?? { content: "Finished." };
+        const session = yield* openSession(fixture, "qwen3:8b", {
+          threadId: ThreadId.make(`thread-ollama-escape-${runtimeMode}`),
+          policy: { runtimeMode },
+        });
+        yield* session.startTurn(1, "Read the file");
+        assert.equal((yield* session.takeTerminal)?.status, "completed");
+        const last = fixture.ollama.chats.at(-1);
+        const results = last === undefined ? [] : toolResults(last);
+        const full = runtimeMode === "full-access";
+        assert.equal(results.length, 3);
+        assert.equal(
+          results.filter((text) => text.includes("outside the folders of this thread")).length,
+          full ? 0 : 3,
+        );
+        assert.equal(results[0]?.includes("top secret"), full);
+        assert.equal(yield* fileSystem.readFileString(secret), full ? "changed" : "top secret");
+        assert.deepEqual(session.requests(), []);
+      }
+    }),
+  );
+
+  it.effect("corrects a tool call that is not valid one time, then stops", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture();
+      fixture.ollama.state.reply = (request) =>
+        fixture.ollama.chats.length === 1
+          ? calls(["read_file", { file: "a.txt" }])
+          : lastMessage(request).role === "tool"
+            ? { content: "I corrected it." }
+            : {};
+      const corrected = yield* openSession(fixture, "qwen3:8b");
+      yield* corrected.startTurn(1, "Read");
+      assert.equal((yield* corrected.takeTerminal)?.status, "completed");
+      const last = fixture.ollama.chats.at(-1);
+      assert.include(
+        last === undefined ? "" : toolResults(last)[0],
+        "The arguments of read_file are not valid",
+      );
+
+      fixture.ollama.chats.length = 0;
+      fixture.ollama.state.reply = () => calls(["open_the_file", { path: "a.txt" }]);
+      yield* corrected.startTurn(2, "Read");
+      const terminal = yield* corrected.takeTerminal;
+      assert.equal(terminal?.status, "failed");
+      assert.include(JSON.stringify(terminal), "tool calls that are not valid");
+      assert.equal(fixture.ollama.chats.length, 2);
+    }),
+  );
+
+  it.effect("stops a model that repeats the same call", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture({ reply: () => calls(["list_files", {}]) });
+      const session = yield* openSession(fixture, "qwen3:8b");
+      yield* session.startTurn(1, "List");
+      const terminal = yield* session.takeTerminal;
+      assert.equal(terminal?.status, "failed");
+      assert.include(JSON.stringify(terminal), "repeats the same tool call");
+      assert.equal(fixture.ollama.chats.length, 10);
+    }),
+  );
+
+  it.effect("says when a model cannot use tools", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture();
+      const session = yield* openSession(fixture, "qwen3:8b");
+      fixture.ollama.state.models = [{ name: "qwen3:8b", capabilities: ["completion"] }];
+      yield* session.startTurn(1, "Work");
+      const terminal = yield* session.takeTerminal;
+      assert.equal(terminal?.status, "failed");
+      assert.include(JSON.stringify(terminal), "The model qwen3:8b cannot use tools");
+      assert.deepEqual(fixture.ollama.chats, []);
+    }),
+  );
+
+  it.effect("uses the context window of the settings and the limit of the model", () =>
+    Effect.gen(function* () {
+      for (const [contextWindow, expected] of [
+        ["16000", 16_000],
+        ["900000", 40_960],
+      ] as const) {
+        const fixture = yield* makeFixture({ contextWindow });
+        const session = yield* openSession(fixture, "qwen3:8b", {
+          threadId: ThreadId.make(`thread-ollama-context-${contextWindow}`),
+        });
+        yield* session.startTurn(1, "Work");
+        yield* session.takeTerminal;
+        assert.equal(fixture.ollama.chats[0]?.options.num_ctx, expected);
+      }
+    }),
+  );
+
+  it.effect("makes the history shorter instead of a silent cut", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const fixture = yield* makeFixture({ contextWindow: "8192" });
+      yield* fileSystem.writeFileString(
+        fixture.at(fixture.work, "long.txt"),
+        "A line of text in a long file.\n".repeat(160),
+      );
+      let summaries = 0;
+      let reads = 0;
+      fixture.ollama.state.reply = (request) => {
+        if ((request.tools ?? []).length === 0) {
+          summaries += 1;
+          return { content: "The goal is to read. long.txt was read." };
+        }
+        reads += 1;
+        return reads <= 12
+          ? calls(["read_file", { path: "long.txt", offset: reads }])
+          : { content: "All read." };
+      };
+      const session = yield* openSession(fixture, "qwen3:8b");
+      yield* session.startTurn(1, "Read the long file many times");
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
+      assert.isTrue(
+        session.items().some((item) => item.type === "compaction" && item.status === "completed"),
+      );
+      for (const chat of fixture.ollama.chats) {
+        assert.isBelow(JSON.stringify([chat.messages, chat.tools]).length / 3.5, 8_192);
+        assert.isTrue(JSON.stringify(chat.messages).includes("Read the long file many times"));
+      }
+
+      fixture.ollama.state.reply = (request) =>
+        (request.tools ?? []).length === 0
+          ? { content: "A short record." }
+          : { status: 400, error: "the request exceeds the available context size" };
+      yield* session.startTurn(2, "Again");
+      const terminal = yield* session.takeTerminal;
+      assert.equal(terminal?.status, "failed");
+      assert.include(JSON.stringify(terminal), "The context window of 8192 tokens is full");
+      assert.isAtLeast(summaries, 0);
     }),
   );
 
   it.effect("refuses to start a session while Ollama is not running", () =>
     Effect.gen(function* () {
-      const fixture = yield* makeFixture(TOOL_MODELS, { ollamaRunning: false });
+      const fixture = yield* makeFixture({ ollamaRunning: false });
       const error = yield* openSession(fixture, "qwen3:8b").pipe(Effect.flip);
       assert.include(
         Cause.pretty(Cause.fail(error)),
         `Ollama is not running at ${fixture.baseUrl}. Start Ollama, then try again.`,
       );
-      assert.deepEqual(yield* fixture.harnessLog, []);
+      assert.deepEqual(fixture.ollama.chats, []);
     }),
   );
 
   it.effect("refuses to start a session when no model is installed", () =>
     Effect.gen(function* () {
-      const fixture = yield* makeFixture(tagsBody([]));
+      const fixture = yield* makeFixture({ models: [] });
       const error = yield* openSession(fixture, "default").pipe(Effect.flip);
       assert.include(Cause.pretty(Cause.fail(error)), "No Ollama model is installed.");
-      assert.deepEqual(yield* fixture.harnessLog, []);
+      assert.deepEqual(fixture.ollama.chats, []);
     }),
   );
 });

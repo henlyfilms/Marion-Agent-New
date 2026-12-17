@@ -29,11 +29,7 @@ const makeFolders = Effect.gen(function* () {
   return { fileSystem, at, access };
 });
 
-const refusal = (
-  access: WorkspaceAccess,
-  requested: string,
-  intent: "read" | "write" = "read",
-): Effect.Effect<string, unknown, FileSystem.FileSystem | Path.Path> =>
+const refusal = (access: WorkspaceAccess, requested: string, intent: "read" | "write" = "read") =>
   resolveWorkspacePath(access, requested, intent).pipe(
     Effect.flip,
     Effect.map((error) => error.reason),
@@ -148,10 +144,7 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("the folder limit", 
       const { fileSystem, at, access } = yield* makeFolders;
       yield* fileSystem.symlink(at("work"), at("linked-work"));
       const linked = { ...access, cwd: at("linked-work") };
-      assert.equal(
-        yield* resolveWorkspacePath(linked, "src/a.txt", "write"),
-        at("work/src/a.txt"),
-      );
+      assert.equal(yield* resolveWorkspacePath(linked, "src/a.txt", "write"), at("work/src/a.txt"));
       assert.equal(yield* refusal(linked, "../secret/key.txt"), "outside");
     }),
   );
@@ -239,10 +232,7 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("the folder limit", 
       yield* fileSystem.writeFileString(at("work/src/a.txt"), "one\ntwo\nnew line\n");
       const stale = yield* edit.run(() => Effect.void).pipe(Effect.result);
       assert.equal(stale._tag, "Failure");
-      assert.equal(
-        yield* fileSystem.readFileString(at("work/src/a.txt")),
-        "one\ntwo\nnew line\n",
-      );
+      assert.equal(yield* fileSystem.readFileString(at("work/src/a.txt")), "one\ntwo\nnew line\n");
     }),
   );
 });
@@ -259,7 +249,9 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("the file tools", (i
       assert.isFalse(yield* asks("list_files", {}));
       assert.isFalse(yield* asks("search_text", { pattern: "one" }));
       assert.isTrue(yield* asks("write_file", { path: "c.txt", content: "c" }));
-      assert.isTrue(yield* asks("edit_file", { path: "src/a.txt", old_text: "one", new_text: "1" }));
+      assert.isTrue(
+        yield* asks("edit_file", { path: "src/a.txt", old_text: "one", new_text: "1" }),
+      );
       assert.isTrue(yield* asks("run_command", { command: "true" }));
     }),
   );
