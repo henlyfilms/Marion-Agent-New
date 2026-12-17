@@ -222,6 +222,30 @@ interface SimpleDialogReport {
   problems: string[];
 }
 
+async function pressEscape(target: Page): Promise<() => Promise<string>> {
+  const before = await target.evaluate(() => {
+    const describe = (element: Element | null) =>
+      element
+        ? `${element.tagName.toLowerCase()}.${[...element.classList].slice(0, 2).join(".")}[${element.getAttribute("role") ?? ""}]`
+        : "none";
+    const host = window;
+    host.__escapeTrace = [];
+    const trace = host.__escapeTrace;
+    const note = (phase: string) => (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const element = event.target instanceof Element ? event.target : null;
+      const layer = element?.closest("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]") ?? null;
+      trace.push(`${phase}: target ${describe(element)}, layer ${describe(layer)}, handled ${event.defaultPrevented}`);
+    };
+    window.addEventListener("keydown", note("first"), { capture: true, once: true });
+    window.addEventListener("keydown", note("last"), { once: true });
+    const layers = [...document.querySelectorAll("[role=dialog], [role=alertdialog]")].map(describe);
+    return `focus ${describe(document.activeElement)}, layers ${layers.join(" ")}`;
+  });
+  await target.keyboard.press("Escape");
+  return async () => [before, ...(await target.evaluate(() => window.__escapeTrace ?? []))].join(" | ");
+}
+
 async function checkSimpleDialog(target: Page): Promise<SimpleDialogReport> {
   const problems: string[] = [];
   await closeSettingsByButton(target);
@@ -274,13 +298,14 @@ async function checkSimpleDialog(target: Page): Promise<SimpleDialogReport> {
       await target.locator('.settings-modal-nav[role="tablist"] > [role="tab"][data-key="notifications"]').click();
     if (round === "after-arrow-key") await target.keyboard.press("ArrowDown");
     await settle(target);
-    await target.keyboard.press("Escape");
+    const explain = await pressEscape(target);
     const closed = await settingsShown(target)
       .waitFor({ state: "hidden", timeout: 2_000 })
       .then(() => true)
       .catch(() => false);
     if (!closed) {
       escapeClosed = false;
+      problems.push(`Escape (${round}) did not close Simple Settings: ${await explain()}`);
       escapes.push({ round, closed, focusReturned: false });
       await closeSettingsByButton(target);
       continue;

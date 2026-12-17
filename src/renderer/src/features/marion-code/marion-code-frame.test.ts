@@ -14,6 +14,7 @@ const serverUrl = "http://127.0.0.1:63911/";
 const hostOrigin = "marion-app://app";
 const folderTarget: MarionCodeOpenTarget = { seq: 1, workspaceRoot: "/Users/sam/Code/site", threadId: null };
 const threadTarget: MarionCodeOpenTarget = { seq: 2, workspaceRoot: "/Users/sam/Code/site", threadId: "thread-42" };
+const pricesTarget: MarionCodeOpenTarget = { seq: 3, usagePrices: { model: "acme-coder-1" } };
 
 describe("the Marion Code frame origin", () => {
   it("accepts only an http address on 127.0.0.1", () => {
@@ -60,6 +61,14 @@ describe("the Marion Code frame address", () => {
     expect(params.get("openThread")).toBe("thread-42");
   });
 
+  it("carries the price editor and its model when the request opens model prices", () => {
+    const url = embeddedFrameUrl({ serverUrl, appearance: "dark", hostOrigin, target: pricesTarget });
+    const params = new URL(url ?? "").searchParams;
+    expect(params.get("openUsagePrices")).toBe("1");
+    expect(params.get("usagePriceModel")).toBe("acme-coder-1");
+    expect(params.has("openWorkspace")).toBe(false);
+  });
+
   it("builds no address for a server that is not on the loopback interface", () => {
     expect(
       embeddedFrameUrl({ serverUrl: "https://example.com/", appearance: "dark", hostOrigin, target: threadTarget }),
@@ -83,6 +92,14 @@ describe("the open request for the Marion Code frame", () => {
     expect(openTargetMessage(folderTarget)).toEqual({
       type: "marion-code:open-workspace",
       workspaceRoot: "/Users/sam/Code/site",
+    });
+  });
+
+  it("opens the price editor at the model when the request opens model prices", () => {
+    expect(openTargetMessage(pricesTarget)).toEqual({ type: "marion-code:open-usage-prices", model: "acme-coder-1" });
+    expect(openTargetMessage({ seq: 4, usagePrices: { model: null } })).toEqual({
+      type: "marion-code:open-usage-prices",
+      model: null,
     });
   });
 

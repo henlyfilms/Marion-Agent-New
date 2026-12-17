@@ -55,6 +55,7 @@ export function describeFrame(frame: SettingsFrame): string {
 
 declare global {
   interface Window {
+    __escapeTrace?: string[];
     __settingsTabIds?: { map: WeakMap<Element, number>; next: number };
     __settingsProbe?: {
       frames: SettingsFrame[];
@@ -194,13 +195,14 @@ export async function startSettingsFrameProbe(page: Page): Promise<void> {
   }, NAV);
 }
 
-export async function stopSettingsFrameProbe(page: Page): Promise<SettingsFrame[]> {
+export async function stopSettingsFrameProbe(page: Page, wantedTab?: string): Promise<SettingsFrame[]> {
   return page.evaluate(
-    async ({ cap, stable }) => {
+    async ({ cap, stable, wanted }) => {
       const probe = window.__settingsProbe;
       if (!probe) return [];
       const started = performance.now();
-      const quiet = (frame: SettingsFrame | undefined) => !!frame && !frame.glider && !frame.viewTransition;
+      const quiet = (frame: SettingsFrame | undefined) =>
+        !!frame && !frame.glider && !frame.viewTransition && (wanted === null || frame.panel?.key === wanted);
       await new Promise<void>((resolve) => {
         const wait = () => {
           const recent = probe.frames.slice(-stable);
@@ -223,7 +225,7 @@ export async function stopSettingsFrameProbe(page: Page): Promise<SettingsFrame[
       probe.frames.at(-1)?.addedPanels.splice(0, Infinity, ...probe.added);
       return probe.frames;
     },
-    { cap: SETTLE_CAP_MS, stable: STABLE_FRAMES },
+    { cap: SETTLE_CAP_MS, stable: STABLE_FRAMES, wanted: wantedTab ?? null },
   );
 }
 
@@ -288,6 +290,7 @@ export function checkTabSwitch(
   }
   const gliderLater = switched.some((frame) => frame.glider !== null);
   let gliderSeen = false;
+  const pageBefore = lastBefore?.panel?.key ?? options.from;
   for (const frame of switched) {
     if (frame.glider) gliderSeen = true;
     const target = frame.highlights.find((highlight) => highlight.key === options.to);
@@ -297,10 +300,11 @@ export function checkTabSwitch(
     if (shown.length === 0) verdict.noneFrames += 1;
     if (shown.length === 1 && (shown[0]?.cover ?? 0) < 0.9) verdict.dimFrames += 1;
     if (!frame.panel || frame.panel.text === 0 || frame.panel.opacity < 0.5) verdict.emptyFrames += 1;
-    else if (frame.panel.key === options.from) verdict.holdFrames += 1;
+    else if (frame.panel.key === options.from || frame.panel.key === pageBefore) verdict.holdFrames += 1;
     else if (frame.panel.key !== options.to) verdict.emptyFrames += 1;
     if (frame.viewTransition) verdict.viewTransitionFrames += 1;
   }
+  if (switched.at(-1)?.panel?.key !== options.to) problems.push(`The page of ${options.to} never showed.`);
   const settledText = switched.at(-1)?.panel?.text ?? 0;
   const firstText = switched.find((frame) => frame.panel?.key === options.to)?.panel?.text ?? 0;
   if (settledText > 0 && firstText < settledText * 0.5) {
@@ -406,7 +410,7 @@ export async function pressSettingsTab(
   await page.waitForFunction(() => (window.__settingsProbe?.frames.length ?? 0) >= 3);
   await page.mouse.down();
   await page.mouse.up();
-  const frames = await stopSettingsFrameProbe(page);
+  const frames = await stopSettingsFrameProbe(page, to);
   return checkTabSwitch(frames, { from, to, reducedMotion });
 }
 

@@ -235,6 +235,7 @@ function keepSystemPromptsClosed(): void {
 }
 
 function keepApplicationInBackground(): void {
+  systemPreferences.registerDefaults({ ApplePersistenceIgnoreState: true });
   app.setActivationPolicy("accessory");
   replace(app, { setActivationPolicy: () => undefined, focus: () => undefined, show: () => undefined });
   const { dock } = app;

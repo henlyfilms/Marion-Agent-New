@@ -188,7 +188,7 @@ const LITELLM_PROVIDER_PREFIX: Readonly<Record<string, string>> = {
 const EFFORT_SUFFIX = /-(?:minimal|low|medium|high)$/u;
 const CONTEXT_VARIANT = /\[[^\]]*\]$/u;
 
-export type UsageEstimateReason = "cacheWriteDefault" | "contextTier" | "partialTokens";
+type UsageEstimateReason = "cacheWriteDefault" | "contextTier" | "partialTokens";
 
 export interface UsageCostEstimate {
   cost: number | null;
@@ -200,7 +200,7 @@ export interface UsageCostEstimate {
 
 const UNPRICED: UsageCostEstimate = { cost: null, basis: null, estimated: false, categories: null, cacheSavings: 0 };
 
-export interface ResolvedRate {
+interface ResolvedRate {
   pricing: "override" | "catalog" | "curated";
   rateModel: string;
   rate: ModelRate;
