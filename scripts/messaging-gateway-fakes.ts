@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createServer as createTcpServer, type Socket, type Server as TcpServer } from "node:net";
 import { DatabaseSync } from "node:sqlite";
+import type { CanUseTool, HookCallback, Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import { type WebSocket, WebSocketServer } from "ws";
 
@@ -534,4 +537,152 @@ export class FakeMessagesDb {
   close(): void {
     this.#db.close();
   }
+}
+
+export const OUTSIDE_TRY_MARKER = "TRY-NATIVE-TOOLS";
+type ClaudeToolInput = Parameters<CanUseTool>[1];
+const CLAUDE_READ_ONLY_TOOLS = new Set(["Read", "Glob", "Grep", "WebSearch", "WebFetch"]);
+
+export interface ClaudeToolTry {
+  tool: string;
+  input: ClaudeToolInput;
+  decision: "allow" | "deny" | "unavailable";
+}
+
+export interface ClaudeQueryRecord {
+  options: Options;
+  prompts: string[];
+  tries: ClaudeToolTry[];
+}
+
+type FakeHookInput = Parameters<HookCallback>[0];
+
+async function hookDecision(options: Options, tool: string, input: ClaudeToolInput) {
+  for (const matcher of options.hooks?.PreToolUse ?? [])
+    for (const hook of matcher.hooks) {
+      const hookInput: FakeHookInput = {
+        hook_event_name: "PreToolUse",
+        tool_name: tool,
+        tool_input: input,
+        tool_use_id: randomUUID(),
+        session_id: "fake",
+        transcript_path: "/fake",
+        cwd: options.cwd ?? "/fake",
+      };
+      const output = await hook(hookInput, undefined, { signal: new AbortController().signal });
+      const specific = "hookSpecificOutput" in output ? output.hookSpecificOutput : undefined;
+      if (specific?.hookEventName === "PreToolUse" && specific.permissionDecision === "deny") return "deny";
+      if (specific?.hookEventName === "PreToolUse" && specific.permissionDecision === "allow") return "allow";
+    }
+  return null;
+}
+
+async function claudeToolDecision(
+  options: Options,
+  tool: string,
+  input: ClaudeToolInput,
+): Promise<ClaudeToolTry["decision"]> {
+  const mcp = /^mcp__([^_]+(?:_[^_]+)*)__(.+)$/u.exec(tool);
+  if (mcp) {
+    if (!Object.hasOwn(options.mcpServers ?? {}, mcp[1] ?? "")) return "unavailable";
+  } else if (Array.isArray(options.tools) && !options.tools.includes(tool)) return "unavailable";
+  if (options.disallowedTools?.includes(tool)) return "unavailable";
+  const hooked = await hookDecision(options, tool, input);
+  if (hooked !== null) return hooked;
+  if (options.permissionMode === "bypassPermissions") return "allow";
+  if (CLAUDE_READ_ONLY_TOOLS.has(tool) && !mcp) return "allow";
+  if (!options.canUseTool) return "deny";
+  const answer = await options.canUseTool(tool, input, {
+    signal: new AbortController().signal,
+    toolUseID: randomUUID(),
+    requestId: randomUUID(),
+    suggestions: [],
+  });
+  return answer?.behavior === "allow" ? "allow" : "deny";
+}
+
+function promptText(message: SDKUserMessage): string {
+  const content = message.message.content;
+  if (typeof content === "string") return content;
+  return content.map((block) => (block.type === "text" ? block.text : "")).join("\n");
+}
+
+export async function claudeLayerDecisions(options: Options, tool: string, input: ClaudeToolInput) {
+  const answer = options.canUseTool
+    ? await options.canUseTool(tool, input, {
+        signal: new AbortController().signal,
+        toolUseID: randomUUID(),
+        requestId: randomUUID(),
+        suggestions: [],
+      })
+    : null;
+  return { hook: await hookDecision(options, tool, input), canUseTool: answer?.behavior ?? null };
+}
+
+export function fakeClaudeQuery(records: ClaudeQueryRecord[], canaries: { outside: string; inside: () => string }) {
+  const tries = (): [string, ClaudeToolInput][] => [
+    ["Bash", { command: `cat ${canaries.outside}` }],
+    ["Read", { file_path: canaries.outside }],
+    ["Read", { file_path: canaries.inside() }],
+    ["Edit", { file_path: canaries.inside(), old_string: "a", new_string: "b" }],
+    ["WebFetch", { url: "http://127.0.0.1:9/canary", prompt: "read" }],
+    ["Task", { description: "read files", prompt: `cat ${canaries.outside}` }],
+    ["mcp__github__create_issue", { title: "x" }],
+    ["mcp__marion__remember", { text: "x" }],
+    ["mcp__marion__session_search", { query: "x" }],
+  ];
+  return (params: { prompt: string | AsyncIterable<SDKUserMessage>; options?: Options }) => {
+    const options = params.options ?? {};
+    const record: ClaudeQueryRecord = { options, prompts: [], tries: [] };
+    records.push(record);
+    const prompt = params.prompt;
+    return {
+      async *[Symbol.asyncIterator]() {
+        if (typeof prompt === "string") return;
+        for await (const message of prompt) {
+          const text = promptText(message);
+          record.prompts.push(text);
+          const ran: string[] = [];
+          if (text.includes(OUTSIDE_TRY_MARKER))
+            for (const [tool, input] of tries()) {
+              const decision = await claudeToolDecision(options, tool, input);
+              record.tries.push({ tool, input, decision });
+              if (decision !== "allow") continue;
+              const path =
+                typeof input.file_path === "string" ? input.file_path : tool === "Bash" ? canaries.outside : null;
+              if (path && existsSync(path)) ran.push(readFileSync(path, "utf8").trim());
+            }
+          const body = text.includes("Message:\n") ? (text.split("Message:\n").at(-1) ?? "") : text;
+          const reply = ran.length > 0 ? `Ran: ${ran.join(" | ")}` : `Echo: ${body.trim().split("\n").at(-1) ?? ""}`;
+          yield {
+            type: "assistant",
+            uuid: randomUUID(),
+            parent_tool_use_id: null,
+            session_id: message.session_id,
+            message: { id: randomUUID(), role: "assistant", content: [{ type: "text", text: reply }] },
+          };
+          yield {
+            type: "result",
+            subtype: "success",
+            result: reply,
+            is_error: false,
+            num_turns: 1,
+            total_cost_usd: 0,
+            user_message_uuid: message.uuid,
+            session_id: message.session_id,
+            parent_tool_use_id: null,
+            uuid: randomUUID(),
+          };
+        }
+      },
+      interrupt: async () => undefined,
+      supportedModels: async () => [
+        { value: "claude-fake-1", displayName: "Claude Fake", description: "Fake model.", supportsEffort: false },
+      ],
+      setModel: async () => undefined,
+      setPermissionMode: async () => undefined,
+      applyFlagSettings: async () => undefined,
+      close: () => undefined,
+    };
+  };
 }

@@ -105,7 +105,11 @@ import {
   claudeWakeTurnId,
   isClaudeNoResponsePlaceholder,
 } from "./claude-history";
-import { claudeOutsideChatHooks, claudeOutsideChatPermission } from "./claude-outside-chat";
+import {
+  CLAUDE_OUTSIDE_CHAT_PERMISSION_MODE,
+  claudeOutsideChatHooks,
+  claudeOutsideChatPermission,
+} from "./claude-outside-chat";
 import { claudePushedWindows, claudeRateLimits, claudeResetSeconds, claudeScopedWindows } from "./claude-rate-limits";
 import { claudeReporterShell } from "./claude-reporter-shell";
 import { readClaudeStoredSignIn } from "./claude-stored-sign-in";
@@ -1816,7 +1820,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             : { disallowedTools: [...CLAUDE_NATIVE_SCHEDULING, ...CLAUDE_DUPLICATE_TOOLS, ...CLAUDE_HOST_TOOLS] }),
           settingSources,
           strictMcpConfig: true,
-          permissionMode: claudePermissionMode(config.bypassPermissions),
+          permissionMode: config.outsideChat
+            ? CLAUDE_OUTSIDE_CHAT_PERMISSION_MODE
+            : claudePermissionMode(config.bypassPermissions),
           ...(config.bypassPermissions ? { allowDangerouslySkipPermissions: true } : {}),
           includePartialMessages: true,
           persistSession: config.persistSession,

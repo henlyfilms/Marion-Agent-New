@@ -182,7 +182,7 @@ export class MessagingGateways {
   #configured(platform: GatewayPlatform, values: Record<string, string>): boolean {
     const needed = [
       ...GATEWAY_SECRET_FIELDS[platform],
-      ...GATEWAY_PLAIN_FIELDS[platform].filter((key) => key !== "mailbox"),
+      ...GATEWAY_PLAIN_FIELDS[platform].filter((key) => key !== "mailbox" && key !== "authServer"),
     ];
     return needed.every((key) => (values[key] ?? "").trim().length > 0);
   }
