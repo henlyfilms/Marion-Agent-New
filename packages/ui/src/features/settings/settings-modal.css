@@ -484,6 +484,14 @@
   border-bottom: 1px solid var(--marion-border);
 }
 
+.settings-command {
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .settings-modal-link-command {
   display: flex;
   min-width: 0;

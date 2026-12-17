@@ -391,8 +391,21 @@ export function decodeAppBehaviorPreference(value: unknown): AppBehaviorPreferen
     keepRunningInBackground: nullableBoolean(preference, "keepRunningInBackground"),
     keepAwake: nullableBoolean(preference, "keepAwake"),
     keepAwakeOnBattery: nullableBoolean(preference, "keepAwakeOnBattery"),
+    wakeForRoutines: nullableBoolean(preference, "wakeForRoutines"),
+    routineWakeStatus: decodeRoutineWakeStatus(preference.routineWakeStatus),
     quitGuard: decodeQuitGuard(preference.quitGuard),
   };
+}
+
+function decodeRoutineWakeStatus(value: unknown): AppBehaviorPreference["routineWakeStatus"] {
+  if (value === null) return null;
+  const status = decodeRecord(value, "routine wake status");
+  if (status.state === "no-routine") return { state: "no-routine" };
+  const runAt = requiredString(status, "runAt");
+  if (status.state === "on-battery" || status.state === "ready") return { state: status.state, runAt };
+  if (status.state === "needs-command")
+    return { state: "needs-command", runAt, command: requiredString(status, "command") };
+  throw new Error("Invalid routineWakeStatus.");
 }
 
 function decodeQuitGuard(value: unknown): AppBehaviorPreference["quitGuard"] {

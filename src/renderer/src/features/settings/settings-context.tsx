@@ -167,6 +167,7 @@ const Settings = createSimpleContext({
     let keepRunningInBackgroundChanged = false;
     let keepAwakeChanged = false;
     let keepAwakeOnBatteryChanged = false;
+    let wakeForRoutinesChanged = false;
     let quitGuardChanged = false;
 
     let dynamicIslandSaveCount = 0;
@@ -286,6 +287,12 @@ const Settings = createSimpleContext({
           settingsPort().setAppBehaviorPreference({ keepAwakeOnBattery: value.keepAwakeOnBattery }),
           (preference) => preference.keepAwakeOnBattery,
         );
+      }
+      if (value.wakeForRoutines !== null && previous.wakeForRoutines !== value.wakeForRoutines) {
+        wakeForRoutinesChanged = true;
+        const saved = settingsPort().setAppBehaviorPreference({ wakeForRoutines: value.wakeForRoutines });
+        persistField("wakeForRoutines", saved, (preference) => preference.wakeForRoutines);
+        persistField("routineWakeStatus", saved, (preference) => preference.routineWakeStatus);
       }
       if (value.quitGuard !== null && previous.quitGuard !== value.quitGuard) {
         quitGuardChanged = true;
@@ -532,6 +539,8 @@ const Settings = createSimpleContext({
               keepAwakeOnBattery: keepAwakeOnBatteryChanged
                 ? current.keepAwakeOnBattery
                 : preference.keepAwakeOnBattery,
+              wakeForRoutines: wakeForRoutinesChanged ? current.wakeForRoutines : preference.wakeForRoutines,
+              routineWakeStatus: wakeForRoutinesChanged ? current.routineWakeStatus : preference.routineWakeStatus,
               quitGuard: quitGuardChanged ? current.quitGuard : preference.quitGuard,
             }));
           }),

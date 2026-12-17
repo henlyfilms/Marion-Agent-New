@@ -250,7 +250,20 @@ export const messages = defineMessages("settings", {
     "Routines run on time while the computer is connected to power. The display can still turn off.",
   "settings.keepAwakeOnBattery.title": "Also on battery",
   "settings.keepAwakeOnBattery.description":
-    "Keep the computer awake on battery power too. The battery runs down faster.",
+    "Keep the computer awake on battery power too, also while bots work. The battery runs down faster. If this is off, the computer can sleep on battery and the work continues when it wakes.",
+  "settings.wakeForRoutines.title": "Wake this Mac for night routines",
+  "settings.wakeForRoutines.description":
+    "Marion Agent checks if this Mac wakes before the next routine at night. Only an administrator of this Mac can set the wake time.",
+  "settings.wakeForRoutines.status": "Wake time",
+  "settings.wakeForRoutines.noRoutine": "No active routine runs at night.",
+  "settings.wakeForRoutines.onBattery":
+    "The next night routine runs at {time}. Connect this Mac to power. On battery it does not wake for routines.",
+  "settings.wakeForRoutines.ready": "This Mac wakes before the next night routine at {time}.",
+  "settings.wakeForRoutines.needsCommand":
+    "This Mac does not wake for the night routine at {time}. Run this command in Terminal. Terminal asks for your Mac password. The command replaces each repeating wake or sleep time of this Mac.",
+  "settings.wakeForRoutines.checkFailed": "Could not read the wake time. Try again.",
+  "settings.wakeForRoutines.copy": "Copy command",
+  "settings.wakeForRoutines.check": "Check again",
   "settings.restoreWorkspace.title": "Restore the last workspace on launch",
   "settings.restoreWorkspace.description": "Open the workspace and tasks from your previous session.",
   "settings.quitGuard.title": "Hold ⌘Q to quit",

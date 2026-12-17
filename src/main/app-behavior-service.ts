@@ -4,6 +4,7 @@ import {
   DEFAULT_QUIT_GUARD,
   QUIT_GUARDS,
   type QuitGuard,
+  type RoutineWakeStatus,
 } from "@marion/contracts/ipc";
 import { isDynamicRecord, isOneOf } from "@marion/contracts/runtime-values";
 import { createMarionLogger, toLogValue } from "@marion/logging";
@@ -21,9 +22,11 @@ export class AppBehaviorService {
   readonly #menuBar: boolean;
   readonly #offersKeepAwake: boolean;
   readonly #offersQuitGuard: boolean;
+  readonly #routineWakeStatus: (() => Effect.Effect<RoutineWakeStatus>) | null;
   #keepRunningInBackground = false;
   #keepAwake = false;
   #keepAwakeOnBattery = false;
+  #wakeForRoutines = false;
   #quitGuard: QuitGuard = DEFAULT_QUIT_GUARD;
   #writes = Semaphore.makeUnsafe(1);
   readonly #listeners = new Set<() => void>();
@@ -35,6 +38,7 @@ export class AppBehaviorService {
     menuBar: boolean;
     offersKeepAwake: boolean;
     offersQuitGuard: boolean;
+    routineWakeStatus?: (() => Effect.Effect<RoutineWakeStatus>) | null;
   }) {
     this.#path = input.path;
     this.#loginItem = input.loginItem;
@@ -43,6 +47,7 @@ export class AppBehaviorService {
     this.#keepRunningInBackground = input.menuBar;
     this.#offersKeepAwake = input.offersKeepAwake;
     this.#offersQuitGuard = input.offersQuitGuard;
+    this.#routineWakeStatus = input.routineWakeStatus ?? null;
   }
 
   load(): Effect.Effect<void, PreferenceFileFailure> {
@@ -56,6 +61,7 @@ export class AppBehaviorService {
                   : parsed.keepRunningInBackground === true,
                 keepAwake: parsed.keepAwake === true,
                 keepAwakeOnBattery: parsed.keepAwakeOnBattery === true,
+                wakeForRoutines: parsed.wakeForRoutines === true,
                 quitGuard: isOneOf(QUIT_GUARDS, parsed.quitGuard) ? parsed.quitGuard : DEFAULT_QUIT_GUARD,
               }
             : null,
@@ -66,6 +72,7 @@ export class AppBehaviorService {
           this.#keepRunningInBackground = loaded.success.keepRunningInBackground;
           this.#keepAwake = loaded.success.keepAwake;
           this.#keepAwakeOnBattery = loaded.success.keepAwakeOnBattery;
+          this.#wakeForRoutines = loaded.success.wakeForRoutines;
           this.#quitGuard = loaded.success.quitGuard;
         }
       } else if (!isMissingFileError(loaded.failure.cause) && !(loaded.failure.cause instanceof SyntaxError))
@@ -95,6 +102,8 @@ export class AppBehaviorService {
       keepRunningInBackground: this.#offersBackground ? this.#keepRunningInBackground : null,
       keepAwake: this.#offersKeepAwake ? this.#keepAwake : null,
       keepAwakeOnBattery: this.#offersKeepAwake ? this.#keepAwakeOnBattery : null,
+      wakeForRoutines: this.#routineWakeStatus ? this.#wakeForRoutines : null,
+      routineWakeStatus: this.#routineWakeStatus && this.#wakeForRoutines ? yield* this.#routineWakeStatus() : null,
       quitGuard: this.#offersQuitGuard ? this.#quitGuard : null,
     };
     return preference;
@@ -123,11 +132,13 @@ export class AppBehaviorService {
     const keepRunningInBackground = this.#offersBackground ? change.keepRunningInBackground : undefined;
     const keepAwake = this.#offersKeepAwake ? change.keepAwake : undefined;
     const keepAwakeOnBattery = this.#offersKeepAwake ? change.keepAwakeOnBattery : undefined;
+    const wakeForRoutines = this.#routineWakeStatus ? change.wakeForRoutines : undefined;
     const quitGuard = this.#offersQuitGuard ? change.quitGuard : undefined;
     if (
       keepRunningInBackground !== undefined ||
       keepAwake !== undefined ||
       keepAwakeOnBattery !== undefined ||
+      wakeForRoutines !== undefined ||
       quitGuard !== undefined
     ) {
       yield* this.#writes.withPermit(
@@ -137,6 +148,7 @@ export class AppBehaviorService {
               keepRunningInBackground: keepRunningInBackground ?? this.#keepRunningInBackground,
               keepAwake: keepAwake ?? this.#keepAwake,
               keepAwakeOnBattery: keepAwakeOnBattery ?? this.#keepAwakeOnBattery,
+              wakeForRoutines: wakeForRoutines ?? this.#wakeForRoutines,
               quitGuard: quitGuard ?? this.#quitGuard,
             };
             const { keepRunningInBackground: running, ...others } = next;
@@ -149,6 +161,7 @@ export class AppBehaviorService {
                   this.#keepRunningInBackground = next.keepRunningInBackground;
                   this.#keepAwake = next.keepAwake;
                   this.#keepAwakeOnBattery = next.keepAwakeOnBattery;
+                  this.#wakeForRoutines = next.wakeForRoutines;
                   this.#quitGuard = next.quitGuard;
                 }),
               ),

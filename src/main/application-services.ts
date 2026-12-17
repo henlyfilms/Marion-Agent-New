@@ -56,6 +56,7 @@ import {
   Menu,
   nativeImage,
   net,
+  powerMonitor,
   powerSaveBlocker,
   screen,
   session,
@@ -441,6 +442,7 @@ import { spawnVoiceSpeechHost } from "./voice-speech-host-process";
 import { VoiceSpeechService } from "./voice-speech-service";
 import { spawnVoiceTranscriptionHost } from "./voice-transcription-host-process";
 import { VoiceTranscriptionService } from "./voice-transcription-service";
+import { macWakeScheduleReader, RoutineWakePlanner } from "./wake-schedule";
 import { WebhookRelayClient } from "./webhook-relay-client";
 import {
   WEBHOOK_RELAY_SETTINGS_FILE,
@@ -1139,6 +1141,12 @@ export async function createApplicationServices({
     menuBar: process.platform === "darwin",
     offersKeepAwake: process.platform !== "linux",
     offersQuitGuard: process.platform === "darwin",
+    routineWakeStatus: process.platform === "darwin" ? () => routineWakePlanner.status() : null,
+  });
+  const routineWakePlanner = new RoutineWakePlanner({
+    reader: macWakeScheduleReader(),
+    nextNightRun: () => service.nextNightRoutineRun(new Date()),
+    onBattery: () => powerMonitor.isOnBatteryPower(),
   });
   const loadPreferences = Effect.all(
     [
