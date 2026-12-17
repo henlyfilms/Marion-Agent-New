@@ -67,6 +67,14 @@ by a unit test). It starts the same signed app with `--marion-background`, so on
 restarts the app only after a crash (`SuccessfulExit` false), with `ThrottleInterval` 60. A start
 loop in background mode ends with a notification and exit code 0, so launchd stops.
 
+launchd restarts only a process that launchd started: the start at sign-in or after a restart of
+the Mac. When the owner opens Marion Agent from Finder or the Dock, or turns the setting on, that
+process is not under launchd, and a crash ends it until the next sign-in. A possible handover, not
+built: when the setting goes on and no turn, mission, Builder run or upload is active, the app asks
+`launchctl kickstart gui/<uid>/app.marion.agent.next.background` to start the launchd copy and quits.
+The launchd copy finds no other instance, takes the single instance lock and opens the window
+because the owner had it open. The risks are a short time with no app, and a lost window state.
+
 The OS calls sit behind `BackgroundServiceRegistrar` (`src/main/background-service.ts`). Unpackaged
 runs have no registrar, except with `MARION_TEST_BACKGROUND_SERVICE_FILE`, which selects a file fake.
 Tests never register a real service.
@@ -76,10 +84,28 @@ process (about 64 MB in a measurement), so services take the main window through
 browser host makes a page-less host window only on first use. `showMainWindow` loads the page of a
 page-less window before it shows it. A second start, the Dock, a link or a notification opens the
 window in the same process (`BackgroundMode.enterForeground` sets the regular activation policy and
-shows the Dock icon). Closing the window or Cmd+Q goes back to the accessory policy and closes
-the main window. When the browser host uses the window for its tabs, the window stays hidden with
-`about:blank` instead. The Dynamic Island and agent dock windows stay open. A signal or Quit Marion Agent Completely quits. An update install
-in background mode writes `background-relaunch.json`, so the relaunch starts in the background.
+shows the Dock icon).
+
+`BackgroundPark` (`src/main/background-park.ts`) watches the hide and close of every focusable window:
+the main window, chat windows, the detached browser and picture in picture. When the last one goes
+and the setting is on, the app goes to the accessory policy at once. The main window page stays
+loaded for `BACKGROUND_PARK_DELAY_MS` (5 minutes), so a quick reopen is instant and loses nothing. A
+window that shows again cancels the wait. Then the page must not be busy: a live microphone track
+(`src/renderer/src/page-busy.ts` counts the tracks from `getUserMedia`) or an attachment import that
+is still running keeps the page, and the check runs again after 30 seconds. The park loads
+`about:blank` first, so `beforeunload` and `pagehide` run and the drafts of the chat and of Marion
+Code are saved, and then destroys the window. When the browser host uses the window for its tabs,
+the window stays hidden with `about:blank`. The Dynamic Island and agent dock windows stay open.
+With the setting off, nothing of this runs: a close hides the window and keeps its page.
+
+Cmd+Q closes to the background. Quit Marion Agent Completely (Option-Cmd-Q, or the menu bar icon)
+quits at once when no bot works. When agents, missions or Builder runs work, it asks once and names
+how many. A signal, sign-out or shutdown goes through `before-quit` and never waits for this question.
+
+A restart passes the arguments from `relaunchArguments`: `--marion-background` is there only when the
+app is in the background at that moment. An update install in background mode also writes
+`background-relaunch.json`, so the relaunch starts in the background; with the window open the
+update removes that file.
 
 Known limits: saved browser tabs make the host window at start; renderer events that loop over
 `BrowserWindow.getAllWindows()` reach the phone only after the main window exists once.

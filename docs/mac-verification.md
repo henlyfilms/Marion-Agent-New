@@ -318,10 +318,19 @@ register a real service.
 - [ ] Click the Dock or Finder icon, open a `marion-agent://` link and click a notification: each one
       opens the window in the same process (same PID in Activity Monitor), with the Dock icon.
 - [ ] Close the window, then press Cmd+Q: the Dock icon goes away and the menu bar icon stays. The
-      menu item says "Close and Keep Running", and Settings does not show "Hold ⌘Q to quit". "Quit Marion Agent Completely" (Option-Cmd-Q) stops the
+      menu item says "Close and Keep Running", and Settings does not show "Hold ⌘Q to quit". Reopen
+      within 5 minutes: the window shows at once, with the text you typed. Close it for more than 5
+      minutes: Activity Monitor shows less memory, and the typed text is still there when it opens.
+- [ ] Start a mission, then choose Quit Marion Agent Completely: a question names how many bots work.
+      Cancel keeps it running. With no work, it quits at once. Shut down the Mac while a bot works:
+      the shutdown does not wait for a question.
+- [ ] Open the window after a sign-in start, then restart Marion Agent from the update or the idle
+      restart: it comes back with the window. Do the same with the window closed: it comes back with
+      no window. "Quit Marion Agent Completely" (Option-Cmd-Q) stops the
       process, and macOS does not start it again until the next sign-in.
-- [ ] Force quit the background process in Activity Monitor: macOS starts it again after about 60
-      seconds, once. A crash loop at start stops after three tries with a notification, and macOS does
+- [ ] Sign out and in, so launchd starts Marion Agent. Then force quit it in Activity Monitor: macOS
+      starts it again after about 60 seconds, once. Open Marion Agent from Finder instead and force
+      quit it: macOS does not start it again until the next sign-in (launchd did not start it). A crash loop at start stops after three tries with a notification, and macOS does
       not start it again.
 - [ ] Install an update while only the background process runs and no mission or turn is active:
       the app reopens in the background (no window). Move the app to another folder, then back: the
