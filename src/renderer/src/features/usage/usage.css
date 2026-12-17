@@ -42,6 +42,36 @@
   gap: var(--marion-space-2);
   margin-inline-start: auto;
 }
+@container (max-width: 1000px) {
+  .usage-prices-label {
+    display: none;
+  }
+}
+.agent-usage-controls .ui-select.usage-period-select {
+  display: none;
+  width: auto;
+  flex-shrink: 0;
+}
+.agent-usage-controls .usage-period-select .ui-select-trigger {
+  width: max-content;
+}
+@media (max-width: 720px) {
+  .agent-usage-controls .usage-period-tabs {
+    display: none;
+  }
+  .agent-usage-controls .ui-select.usage-period-select {
+    display: flex;
+  }
+}
+@media (min-width: 721px) {
+  .app-window > .app-frame-edge .agent-usage-header .usage-period-tabs,
+  .app-window > .app-frame-edge .agent-usage-header .usage-prices-label {
+    display: none;
+  }
+  .app-window > .app-frame-edge .agent-usage-header .ui-select.usage-period-select {
+    display: flex;
+  }
+}
 .ui-button.usage-prices-button svg {
   width: var(--marion-space-4);
   height: var(--marion-space-4);
@@ -187,4 +217,9 @@
 
 .app-window > .app-loading {
   position: fixed;
+}
+.agent-usage-body > .scroll-edges,
+.agent-usage-body > .agent-usage-report,
+.agent-usage-body > .usage-limits-view {
+  flex-shrink: 0;
 }

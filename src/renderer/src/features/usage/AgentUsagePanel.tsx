@@ -43,7 +43,7 @@ import { usageShownResult } from "@marion/ui/features/usage/usage-visibility";
 import { PageHeader } from "@marion/ui/features/window/PageHeader";
 import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, createStore, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, onCleanup, onSettled, Show, snapshot } from "solid-js";
 import { useAgents } from "../agents/agents-context";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import { createBackgroundRefresh } from "./background-refresh";
@@ -256,17 +256,19 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
           model,
           modelOptions().find((option) => option.provider === provider && option.id === model)?.name,
         );
-  const shownResult = () => {
+  const shownResult = createMemo(() => {
     const report = reports.state.value;
     return report?.serverId === props.serverId && report.result
-      ? usageShownResult(report.result, agentStatus().providers)
+      ? usageShownResult(snapshot(report.result), agentStatus().providers)
       : null;
-  };
+  });
   const providerOptions = () => {
     const result = shownResult();
     return result ? [...new Set(usageSpendOf(result).providers.map((row) => row.provider))] : [];
   };
   const hidden = () => new Set(state.hiddenProviders);
+  const shownLimitRows = (rows: readonly AccountUsageProviderRow[]) =>
+    rows.filter((row) => !hidden().has(row.provider));
   const shownProviders = () => {
     const set = hidden();
     const options = providerOptions();
@@ -393,12 +395,32 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
         <div class="agent-usage-controls">
           <Show when={state.view === "overview"}>
             <UsageTabs
+              class="usage-period-tabs"
               label={t("usage.panel.period")}
               options={usagePeriods}
               optionLabels={usagePeriodLabels}
               value={state.period}
               onChange={showPeriod}
             />
+            <Select
+              class="usage-period-select"
+              options={[...usagePeriods]}
+              value={state.period}
+              onChange={(value) => {
+                const next = usagePeriods.find((period) => period === value);
+                if (next) showPeriod(next);
+              }}
+              itemComponent={(itemProps) => (
+                <SelectItem item={itemProps.item}>{t(usagePeriodLabels[itemProps.item.rawValue])}</SelectItem>
+              )}
+            >
+              <SelectTrigger aria-label={t("usage.panel.period")} size="sm" class="usage-crumb-select">
+                <SelectValue<UsagePeriod>>
+                  {(selection) => t(usagePeriodLabels[selection.selectedOption()])}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent />
+            </Select>
           </Show>
           <UsageTabs
             label={t("usage.view.label")}
@@ -415,9 +437,18 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
           />
           <Show when={props.onSetPrices}>
             {(setPrices) => (
-              <Button variant="ghost" size="sm" type="button" class="usage-prices-button" onClick={() => setPrices()()}>
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                class="usage-prices-button"
+                aria-label={t("usage.prices.open")}
+                onClick={() => setPrices()()}
+              >
                 <SlidersHorizontal aria-hidden="true" />
-                <span>{t("usage.prices.open")}</span>
+                <span class="usage-prices-label" aria-hidden="true">
+                  {t("usage.prices.open")}
+                </span>
               </Button>
             )}
           </Show>
@@ -445,7 +476,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
                     )}
                   </Show>
                   <UsageLimitsPooled
-                    rows={limits().rows}
+                    rows={shownLimitRows(limits().rows)}
                     accountName={(row) => row.name}
                     actions={limits().actions}
                     now={now()}
@@ -460,7 +491,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
           }
         >
           <Show when={props.limits?.rows}>
-            {(rows) => <UsageQuotaStrip rows={rows()} now={now()} onOpen={() => showView("limits")} />}
+            {(rows) => <UsageQuotaStrip rows={shownLimitRows(rows())} now={now()} onOpen={() => showView("limits")} />}
           </Show>
           <Show when={loading() && !reports.state.value}>
             <div class="agent-usage-loading" role="status">
