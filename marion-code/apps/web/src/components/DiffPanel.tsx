@@ -1758,7 +1758,7 @@ export default function DiffPanel({
           <ToggleGroup
             aria-label={gt`Diff layout`}
             className="shrink-0"
-            data-diff-layout=""
+            data-phone-narrow-hidden=""
             variant="segmented"
             value={[diffLayout]}
             onValueChange={(value) => {
@@ -1800,6 +1800,7 @@ export default function DiffPanel({
               }
               variant="ghost"
               size="sm"
+              data-phone-narrow-hidden=""
               pressed={diffIgnoreWhitespace}
               onPressedChange={(pressed) => {
                 useDiffPanelSessionStore.getState().setIgnoreWhitespace(Boolean(pressed));

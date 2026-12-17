@@ -64,6 +64,8 @@ const teachTask = standard("teach-task-e2e");
 const semanticMemory = standard("semantic-memory-e2e");
 const messagingGateways = standard("messaging-gateways-e2e");
 const workflowChannelOutput = standard("workflow-channel-output-e2e");
+const phoneMarionCode = standard("phone-marion-code-e2e");
+const backgroundMode = standard("background-mode-e2e");
 
 function ownDevApp() {
   return readDevInstanceRecords().find(
@@ -243,7 +245,7 @@ export const room6: Room = {
     },
     {
       id: "6.6",
-      text: "A taught task keeps inputs and repeats its steps, search finds meaning and other chats, and a workflow posts to outside chats",
+      text: "A taught task keeps inputs and repeats its steps, search finds meaning and other chats, a workflow posts to outside chats, and Marion Code loads on the iPhone, also with no window",
       prove: async (room) => {
         const teach = requireReport(await teachTask(room));
         const cases = Array.isArray(teach.cases) ? teach.cases : [];
@@ -261,7 +263,22 @@ export const room6: Room = {
           /^tokens and the mail password stay out of the database, logs, views and files$/u,
         ]);
         requireReport(await workflowChannelOutput(room));
-        return `teach-task-e2e: ${cases.length} cases passed; ${search}; ${gateways}; workflow channel output passed`;
+        const phone = requireChecks(await phoneMarionCode(room), [
+          /^phone opens Marion Code and sees Builder threads$/u,
+          /^unpaired phone: HTTP is refused$/u,
+          /^phone reads a project file and nothing outside the project$/u,
+          /^phone approves a command$/u,
+          /^no Marion Code token, cookie or port in any byte the phone got$/u,
+          /^Marion Code works on the phone with no main window$/u,
+        ]);
+        const background = requireChecks(await backgroundMode(room), [
+          /^A due routine runs with no window$/u,
+          /^A mission takes a step with no window$/u,
+          /^The webhook event starts a run with no window$/u,
+          /^Closing the window goes back to the background and hides the Dock icon$/u,
+          /^The focus watcher found no fault$/u,
+        ]);
+        return `teach-task-e2e: ${cases.length} cases passed; ${search}; ${gateways}; workflow channel output passed; ${phone}; ${background}`;
       },
     },
   ],
