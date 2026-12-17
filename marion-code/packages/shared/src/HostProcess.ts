@@ -119,6 +119,11 @@ export const Arguments = Context.Reference<ReadonlyArray<string>>(
   },
 );
 
+export const CanRunSelf = Context.Reference<boolean>("@marion-code/shared/HostProcess/CanRunSelf", {
+  defaultValue: () =>
+    process.versions.electron === undefined || process.env.ELECTRON_RUN_AS_NODE === "1",
+});
+
 /** Original shell command spelling; argv[0] and execPath instead identify the resolved binary. */
 export const InvokedAs = Context.Reference<string>("@marion-code/shared/HostProcess/InvokedAs", {
   defaultValue: () => process.argv0,

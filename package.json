@@ -375,6 +375,7 @@
     "marion-code:stage": "bun scripts/stage-marion-code-runtime.ts",
     "test:marion-code": "bun scripts/marion-code-e2e.ts",
     "test:marion-code:staged": "bun scripts/marion-code-e2e.ts --staged",
+    "test:marion-code:installed-helpers": "bun scripts/marion-code-installed-helpers-e2e.ts",
     "bench:marion-agent": "tsx scripts/marion-agent-bench.ts",
     "package": "bun run voice:prepare-runtime && bun run prepare:cua-driver && bun run marion-code:stage --rebuild && bun run test:marion-code:staged && bun run build && electron-builder --dir --mac",
     "verify:package": "bun scripts/verify-macos-package.ts",

@@ -17,6 +17,7 @@ import { MarionCodeClient } from "../../src/main/marion-code/marion-code-client"
 import {
   type MarionCodeProcessHandle,
   MarionCodeService,
+  type MarionCodeSpawner,
   nodeMarionCodeSpawner,
 } from "../../src/main/marion-code/marion-code-service";
 
@@ -36,6 +37,7 @@ const FakeLogEntrySchema = Schema.Struct({
   edited: Schema.optionalKey(Schema.String),
   cwd: Schema.optionalKey(Schema.String),
   mcpServers: Schema.optionalKey(Schema.Array(Schema.String)),
+  mcpTransports: Schema.optionalKey(Schema.Array(Schema.String)),
   argv: Schema.optionalKey(Schema.Array(Schema.String)),
   env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   options: Schema.optionalKey(Schema.String),
@@ -75,9 +77,15 @@ function serverEntry(): string {
   return entry;
 }
 
+export interface BuilderThreadHarnessServer {
+  readonly entryPath: string;
+  readonly spawner: (environment: NodeJS.ProcessEnv) => MarionCodeSpawner;
+}
+
 export async function startBuilderThreadHarness(
   name: string,
   ollamaHost = "127.0.0.1:9",
+  server?: BuilderThreadHarnessServer,
 ): Promise<BuilderThreadHarness> {
   const root = mkdtempSync(join(tmpdir(), `${name}-`));
   const bin = join(root, "bin");
@@ -96,15 +104,16 @@ export async function startBuilderThreadHarness(
   shim("codex", `BUILDER_FAKE_LOG="${logPath}" exec "${process.execPath}" "${join(FAKES, "codex.ts")}" "$@"`);
   shim("gemini", `echo spawned >> "${geminiMarker}"\nexit 1`);
   const searchPath = [bin, dirname(node), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":");
-  const spawnServer = nodeMarionCodeSpawner(node, { HOME: home, OLLAMA_HOST: ollamaHost });
-  let server: MarionCodeProcessHandle | null = null;
+  const createSpawner = server?.spawner ?? ((environment) => nodeMarionCodeSpawner(node, environment));
+  const spawnServer = createSpawner({ HOME: home, OLLAMA_HOST: ollamaHost });
+  let running: MarionCodeProcessHandle | null = null;
   let broken = false;
   const service = new MarionCodeService({
     dataDir: join(root, "marion-code"),
-    serverEntryPath: serverEntry(),
+    serverEntryPath: server?.entryPath ?? serverEntry(),
     spawner: (entryPath, ...rest) => {
-      server = spawnServer(broken ? join(root, "broken-server.mjs") : entryPath, ...rest);
-      return server;
+      running = spawnServer(broken ? join(root, "broken-server.mjs") : entryPath, ...rest);
+      return running;
     },
     restartDelaysMs: [200, 400, 800],
     launchPath: async () => searchPath,
@@ -224,7 +233,7 @@ export async function startBuilderThreadHarness(
             .flatMap((line) => Option.toArray(decodeFakeLogEntry(JSON.parse(line))))
         : [],
     release: (holdName) => writeFileSync(join(root, `release-${holdName}`), ""),
-    killServer: () => server?.forceKill(),
+    killServer: () => running?.forceKill(),
     breakServer: (next) => {
       broken = next;
     },

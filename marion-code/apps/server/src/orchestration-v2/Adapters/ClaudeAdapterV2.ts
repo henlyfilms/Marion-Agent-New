@@ -92,6 +92,7 @@ import {
 import { AgentScope } from "@marion-code/shared/AgentScope";
 import * as LaunchedChild from "../../process/launchedChild.ts";
 import * as ProviderProcesses from "../../process/providerProcesses.ts";
+import { runSelfHelper } from "../../process/SelfHelper.ts";
 import * as SpawnWorker from "../../process/SpawnWorker.ts";
 import * as HostProcess from "@marion-code/shared/HostProcess";
 import { applyClaudePromptEffortPrefix } from "@marion-code/shared/model";
@@ -177,7 +178,6 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
@@ -211,7 +211,6 @@ import * as PortScanner from "../../preview/PortScanner.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import { expandHomePath } from "@marion-code/provider-core/server/pathExpansion";
-import { spawnAndCollect } from "@marion-code/provider-core/server/snapshotProbe";
 import { signalProcessGroup } from "@marion-code/provider-core/server/processGroup";
 import {
   claudeLocalSettingsDirectory,
@@ -1635,6 +1634,8 @@ const claudeConfigDirOf = (
 
 // The SDK reads CLAUDE_CONFIG_DIR from process.env. Isolate custom homes in a
 // worker so concurrent providers keep the server's environment.
+const CLAUDE_FORK_OUTPUT_BYTES = 8 * 1024 * 1024;
+
 const runClaudeWorker = Effect.fn("runClaudeWorker")(function* (input: {
   readonly method: "forkSession" | "getSessionMessages";
   readonly sessionId: string;
@@ -1643,40 +1644,34 @@ const runClaudeWorker = Effect.fn("runClaudeWorker")(function* (input: {
 }) {
   const path = yield* Path.Path;
   const fromSource = import.meta.url.endsWith(".ts");
-  // A single executable hosts the worker itself; it has no sibling script.
-  const workerArguments = (yield* HostProcess.IsExecutable)
-    ? ["__claude-history"]
-    : [
-        ...(fromSource ? ["--experimental-strip-types"] : []),
-        yield* path.fromFileUrl(
-          new URL(
-            fromSource ? "../../claude-history-worker.ts" : "./claude-history-worker.mjs",
-            import.meta.url,
-          ),
+  const isExecutable = yield* HostProcess.IsExecutable;
+  const entry = isExecutable
+    ? undefined
+    : yield* path.fromFileUrl(
+        new URL(
+          fromSource ? "../../claude-history-worker.ts" : "./claude-history-worker.mjs",
+          import.meta.url,
         ),
-      ];
-  const executablePath = yield* HostProcess.ExecutablePath;
-  const result = yield* spawnAndCollect(
-    executablePath,
-    ChildProcess.make(
-      executablePath,
-      [...workerArguments, input.method, input.sessionId, encodeClaudeJson(input.options ?? {})],
-      {
-        env: {
-          ...input.environment,
-          ELECTRON_RUN_AS_NODE: "1",
-        },
-      },
-    ),
-    // Complete session histories have no status-probe size limit; stderr stays bounded.
-    input.method === "getSessionMessages"
-      ? { maxStdoutBytes: Number.POSITIVE_INFINITY }
-      : undefined,
-  ).pipe(Effect.timeout("30 seconds"));
-  if (result.code !== 0) {
+      );
+  const result = yield* runSelfHelper({
+    entry,
+    args: [
+      ...(isExecutable ? ["__claude-history"] : []),
+      input.method,
+      input.sessionId,
+      encodeClaudeJson(input.options ?? {}),
+    ],
+    environment: input.environment,
+    ...(fromSource ? { execArgv: ["--experimental-strip-types"] } : {}),
+    ...(input.method === "getSessionMessages" ? {} : { maxStdoutBytes: CLAUDE_FORK_OUTPUT_BYTES }),
+  }).pipe(
+    Effect.timeout("30 seconds"),
+    Effect.mapError((cause) => new ClaudeAgentSdkQueryRunnerError({ method: input.method, cause })),
+  );
+  if (result.exitCode !== 0) {
     return yield* new ClaudeAgentSdkQueryRunnerError({
       method: input.method,
-      cause: result.stderr.trim() || `Claude history worker exited with code ${result.code}.`,
+      cause: result.stderr.trim() || `Claude history worker exited with code ${result.exitCode}.`,
     });
   }
   return result.stdout;

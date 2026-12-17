@@ -59,6 +59,7 @@ serveFakeAcpAgent(
         method: "session/new",
         cwd: request.params.cwd,
         mcpServers: serverNames(request),
+        mcpTransports: (request.params.mcpServers ?? []).map((server) => server.type ?? "stdio"),
       });
       peer.reply(request, { sessionId: `agy-${process.pid}-${sessions}`, models: MODELS, configOptions: CONFIG });
     },

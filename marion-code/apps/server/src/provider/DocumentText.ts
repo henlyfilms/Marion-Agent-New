@@ -1,5 +1,4 @@
 // @effect-diagnostics nodeBuiltinImport:off -- the isolated parser process is an external runtime boundary.
-import * as NodeChildProcess from "node:child_process";
 import * as NodeURL from "node:url";
 import * as Cache from "effect/Cache";
 import * as Clock from "effect/Clock";
@@ -10,6 +9,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as HostProcess from "@marion-code/shared/HostProcess";
+
+import { runSelfHelper } from "../process/SelfHelper.ts";
 
 const extensions = new Set(["docx", "xlsx", "pptx", "odt", "ods", "odp", "rtf", "epub", "ipynb"]);
 
@@ -45,7 +46,6 @@ export class DocumentText extends Context.Service<
 
 const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const executable = yield* HostProcess.ExecutablePath;
   const isExecutable = yield* HostProcess.IsExecutable;
   const environment = yield* HostProcess.Environment;
   const clock = yield* Clock.Clock;
@@ -65,39 +65,31 @@ const make = Effect.gen(function* () {
     if ((failed.get(path) ?? 0) > clock.currentTimeMillisUnsafe()) return;
     const info = yield* fs.stat(path);
     if (Number(info.size) > 16 * 1024 * 1024) return;
-    const content = yield* Effect.tryPromise({
-      try: (signal) =>
-        new Promise<string>((resolve, reject) => {
-          NodeChildProcess.execFile(
-            executable,
-            [...(isExecutable ? [] : [entry]), "__document-text", path, `.${extension}`],
-            {
-              signal,
-              timeout: 15_000,
-              maxBuffer: 4 * 1024 * 1024 + 1024,
-              encoding: "utf8",
-              windowsHide: true,
-              env: {
-                ...environment,
-                ELECTRON_RUN_AS_NODE: "1",
-                NODE_OPTIONS: `${environment.NODE_OPTIONS ?? ""} --max-old-space-size=192`,
-              },
-            },
-            (error, stdout) => (error ? reject(error) : resolve(stdout)),
-          );
-        }),
-      catch: (cause) => new DocumentTextError({ operation: "extract", path, extension, cause }),
+    const content = yield* runSelfHelper({
+      entry: isExecutable ? undefined : entry,
+      args: ["__document-text", path, `.${extension}`],
+      environment,
+      maxOldGenerationSizeMb: 192,
+      maxStdoutBytes: 4 * 1024 * 1024 + 1024,
     }).pipe(
-      Effect.tapError(({ cause }) => {
+      Effect.timeout("15 seconds"),
+      Effect.mapError((cause) => ({ cause, rejected: false })),
+      Effect.flatMap((result) =>
+        result.exitCode === 0
+          ? Effect.succeed(result.stdout)
+          : Effect.fail({
+              cause: new Error(`The document text helper exited with code ${result.exitCode}.`),
+              rejected: result.exitCode === 2,
+            }),
+      ),
+      Effect.tapError(({ rejected }) => {
         if (failed.size >= 1024) failed.delete(failed.keys().next().value!);
-        failed.set(
-          path,
-          cause instanceof Error && "code" in cause && cause.code === 2
-            ? Infinity
-            : clock.currentTimeMillisUnsafe() + 1_000,
-        );
+        failed.set(path, rejected ? Infinity : clock.currentTimeMillisUnsafe() + 1_000);
         return Effect.logWarning("Document text extraction failed.", { extension });
       }),
+      Effect.mapError(
+        ({ cause }) => new DocumentTextError({ operation: "extract", path, extension, cause }),
+      ),
     );
     const pending = `${sidecar}.${attempt++}.part`;
     yield* fs

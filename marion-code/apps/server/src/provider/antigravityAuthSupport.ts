@@ -60,7 +60,29 @@ const browserHelperSource =
   `process.stderr.on("error",()=>process.exit(0)).write(` +
   `"${ANTIGRAVITY_AUTH_BROWSER_MARKER}"+JSON.stringify(process.argv[1])+"\\n",` +
   `()=>process.exit(0))`;
+const posixBrowserHelperScript =
+  `trap "" PIPE; ` +
+  `printf '${ANTIGRAVITY_AUTH_BROWSER_MARKER}"%.65536s"\\n' ` +
+  `"$(printf '%.65536s' "$1" | command -p sed 's/[\\\\"]/\\\\&/g')" >&2; exit 0`;
 const browserPreflightUrl = "https://example.invalid/mc-antigravity-browser-preflight";
+
+const windowsBrowserHelperArguments = Effect.fn("windowsBrowserHelperArguments")(function* (
+  runtimeExecutablePath: string | undefined,
+  baseEnv: NodeJS.ProcessEnv | undefined,
+) {
+  const executable =
+    runtimeExecutablePath ??
+    (yield* resolveNodeExecutable("Antigravity sign-in", baseEnv).pipe(
+      Effect.mapError(
+        (cause) =>
+          new AcpErrors.AcpTransportError({
+            detail: nodeRuntimeUnavailableMessage("Antigravity sign-in"),
+            cause,
+          }),
+      ),
+    ));
+  return [executable.replaceAll("\\", "/"), "-e", browserHelperSource, "--", "%s"];
+});
 
 const removedEnvironmentKeys = new Set([
   "GEMINI_API_KEY",
@@ -471,27 +493,21 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
       input.baseEnv ?? process.env,
       yield* HostProcess.HomeDirectory,
     );
-  const runtimeExecutablePath =
-    input.runtimeExecutablePath ??
-    (yield* resolveNodeExecutable("Antigravity sign-in", input.baseEnv).pipe(
-      Effect.mapError(
-        (cause) =>
-          new AcpErrors.AcpTransportError({
-            detail: nodeRuntimeUnavailableMessage("Antigravity sign-in"),
-            cause,
-          }),
-      ),
-    ));
-  const helperExecutable =
-    platform === "win32" ? runtimeExecutablePath.replaceAll("\\", "/") : runtimeExecutablePath;
-  const browserArguments = [helperExecutable, "-e", browserHelperSource, "--", "%s"];
+  const browserArguments =
+    platform === "win32"
+      ? yield* windowsBrowserHelperArguments(input.runtimeExecutablePath, input.baseEnv)
+      : ["/bin/sh", "-c", posixBrowserHelperScript, "sh", "%s"];
   const browserCommand = browserArguments.map(quoteBrowserArgument).join(" ");
   if (
     browserCommand.includes(platform === "win32" ? ";" : ":") ||
-    helperExecutable.includes("\r") ||
-    helperExecutable.includes("\n") ||
-    helperExecutable.includes("\0") ||
-    helperExecutable.includes("%s")
+    browserArguments.some(
+      (argument) =>
+        argument !== "%s" &&
+        (argument.includes("\r") ||
+          argument.includes("\n") ||
+          argument.includes("\0") ||
+          argument.includes("%s")),
+    )
   ) {
     return yield* authSupportError(
       "The Marion Code runtime path cannot be used to suppress Antigravity browser launches.",
@@ -511,8 +527,11 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
   };
   const environment = antigravityEnvironment(profile, input.baseEnv ?? process.env, auth);
   yield* Effect.gen(function* () {
+    const [preflightCommand, ...preflightArguments] = browserArguments.map((argument) =>
+      argument === "%s" ? browserPreflightUrl : argument,
+    );
     const child = yield* spawner.spawn(
-      ChildProcess.make(helperExecutable, ["-e", browserHelperSource, "--", browserPreflightUrl], {
+      ChildProcess.make(preflightCommand!, preflightArguments, {
         env: environment,
         extendEnv: false,
         shell: false,

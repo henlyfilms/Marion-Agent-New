@@ -62,6 +62,14 @@ export const makeCodexManagedRuntime = Effect.fn("makeCodexManagedRuntime")(func
   );
   const homePath = homeLayout.effectiveHomePath ?? homeLayout.sharedHomePath;
   const resolve = Effect.gen(function* () {
+    if (!invocation.runnable) {
+      return yield* new ProviderSetupError({
+        instanceId: options.instanceId,
+        operation: "runtime",
+        detail:
+          "Managed Codex sign-in is not available in Marion Agent. Use a Codex account that signs in with the Codex CLI.",
+      });
+    }
     // Establish renewal availability before auth.access can consume a refresh token.
     const endpoint = yield* broker.endpoint.pipe(
       Effect.mapError(

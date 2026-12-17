@@ -992,7 +992,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
   );
 
   it.effect.skipIf(windowsHost)(
-    "shows a missing Node.js runtime on the provider instead of asking for the API key",
+    "does not ask for Node.js outside Windows, where the browser helper runs in the system shell",
     () =>
       Effect.gen(function* () {
         const h = yield* makeHarness({
@@ -1000,13 +1000,15 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           environment: [{ name: "PATH", value: "/nonexistent-mc-node-free-bin" }],
         });
         yield* h.instance.snapshot.refresh;
-        const error = yield* h
+        yield* h
           .refresh()
-          .pipe(Effect.provideService(HostProcess.IsExecutable, true), Effect.flip);
-        expect(error.detail).toContain("requires Node.js");
+          .pipe(
+            Effect.provideService(HostProcess.IsExecutable, true),
+            Effect.provideService(HostProcess.CanRunSelf, false),
+          );
         const snapshot = yield* h.instance.snapshot.getSnapshot;
-        expect(snapshot.message).toContain("requires Node.js");
-        expect(snapshot.status).toBe("error");
+        expect(snapshot.message ?? "").not.toContain("requires Node.js");
+        expect(snapshot.status).not.toBe("error");
       }),
   );
 
