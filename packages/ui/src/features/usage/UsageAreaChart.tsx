@@ -42,16 +42,17 @@ export function UsageAreaChart(props: {
   const { t, format } = text;
   const chart = createMemo(() => {
     const metric = props.metric;
-    const series = props.providers;
+    const amount = (point: UsagePanelPoint, provider: string) => {
+      const value = point.values[provider];
+      return value ? (metric === "cost" ? value.costUsd : value.tokens) : 0;
+    };
+    const series = props.providers.filter((provider) => props.points.some((point) => amount(point, provider) > 0));
     const rows = props.points.map((point) => {
       const row: Record<string, string | number> = { key: point.key };
-      for (const provider of series) {
-        const value = point.values[provider];
-        row[provider] = value ? (metric === "cost" ? value.costUsd : value.tokens) : 0;
-      }
+      for (const provider of series) row[provider] = amount(point, provider);
       return row;
     });
-    const top = Math.max(0, ...props.points.map((point) => (metric === "cost" ? point.costUsd : point.tokens)));
+    const top = Math.max(0, ...props.points.flatMap((point) => series.map((provider) => amount(point, provider))));
     return {
       rows,
       series,
@@ -146,7 +147,6 @@ export function UsageAreaChart(props: {
               <Area
                 type="monotone"
                 dataKey={provider}
-                stackId="usage"
                 stroke={color(provider)}
                 strokeWidth={1.5}
                 fill={color(provider)}

@@ -683,7 +683,7 @@ export function UsagePage() {
           }}
         />
       ) : null}
-      <MarionAgentReturnCompact className="absolute bottom-2 left-1 z-10" />
+      <MarionAgentReturnCompact className="absolute bottom-2 left-1 z-10 md:hidden" />
     </AppRouteModal>
   );
 }
