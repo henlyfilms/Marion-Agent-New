@@ -685,6 +685,7 @@ const marionApi: MarionDesktopApi = {
     agentMemoryLimitPreference: decodeAgentMemoryLimitPreference,
     getAppBehaviorPreference: decodeAppBehaviorPreference,
     setAppBehaviorPreference: decodeAppBehaviorPreference,
+    openLoginItemsSettings: decodeVoid,
     getAppLanguagePreference: decodeAppLanguagePreference,
     setAppLanguagePreference: decodeAppLanguagePreference,
     appLanguagePreference: decodeAppLanguagePreference,

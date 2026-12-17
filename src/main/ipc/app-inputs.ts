@@ -274,6 +274,7 @@ export function parseIdleRestartTarget(input: unknown): IdleRestartTarget {
 
 const APP_BEHAVIOR_SWITCHES = [
   "launchAtLogin",
+  "backgroundService",
   "keepRunningInBackground",
   "keepAwake",
   "keepAwakeOnBattery",

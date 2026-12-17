@@ -29,6 +29,7 @@ export const SETTING_LINK_SCOPES = {
   "voice.codex-live": "app",
   "voice.server": "app",
   "app.launch-at-login": "app",
+  "app.background-service": "app",
   "app.restore-workspace": "app",
   "app.keep-awake": "app",
   "app.keep-awake-on-battery": "app",

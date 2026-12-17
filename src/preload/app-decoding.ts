@@ -12,6 +12,7 @@ import {
   type ApprovalAutomationPreference,
   type AppSetupState,
   type AppThemePalette,
+  BACKGROUND_SERVICE_STATES,
   type BitwardenConnectorStatus,
   type BusyMessageModePreference,
   type ChatBackgroundColor,
@@ -388,6 +389,7 @@ export function decodeAppBehaviorPreference(value: unknown): AppBehaviorPreferen
   const preference = decodeRecord(value, "app behavior preference");
   return {
     launchAtLogin: nullableBoolean(preference, "launchAtLogin"),
+    backgroundService: decodeBackgroundServiceState(preference.backgroundService),
     keepRunningInBackground: nullableBoolean(preference, "keepRunningInBackground"),
     keepAwake: nullableBoolean(preference, "keepAwake"),
     keepAwakeOnBattery: nullableBoolean(preference, "keepAwakeOnBattery"),
@@ -406,6 +408,12 @@ function decodeRoutineWakeStatus(value: unknown): AppBehaviorPreference["routine
   if (status.state === "needs-command")
     return { state: "needs-command", runAt, command: requiredString(status, "command") };
   throw new Error("Invalid routineWakeStatus.");
+}
+
+function decodeBackgroundServiceState(value: unknown): AppBehaviorPreference["backgroundService"] {
+  if (value === null) return null;
+  if (!isOneOf(BACKGROUND_SERVICE_STATES, value)) throw new Error("Invalid backgroundService.");
+  return value;
 }
 
 function decodeQuitGuard(value: unknown): AppBehaviorPreference["quitGuard"] {

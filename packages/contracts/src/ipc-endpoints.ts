@@ -688,6 +688,7 @@ export const IPC_ENDPOINTS = {
     setAppBehaviorPreference: request<AppBehaviorPreferenceChange, AppBehaviorPreference>()(
       "app:set-behavior-preference",
     ),
+    openLoginItemsSettings: request<undefined, void>()("app:open-login-items-settings"),
     getAppLanguagePreference: request<undefined, AppLanguagePreference>()("app:get-language-preference"),
     setAppLanguagePreference: request<SetAppLanguagePreferenceInput, AppLanguagePreference>()(
       "app:set-language-preference",
