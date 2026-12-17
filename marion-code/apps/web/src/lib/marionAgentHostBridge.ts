@@ -8,6 +8,7 @@ export type MarionAgentHostIncomingMessage =
       readonly workspaceRoot: string;
       readonly threadId: string;
     }
+  | { readonly type: "marion-code:open-usage-prices"; readonly model: string | null }
   | {
       readonly type: "marion-code:pick-folder-result";
       readonly requestId: string;
@@ -49,12 +50,14 @@ export type MarionAgentHostOutgoingMessage =
 
 export type MarionAgentOpenRequest =
   | { readonly kind: "workspace"; readonly workspaceRoot: string }
-  | { readonly kind: "thread"; readonly workspaceRoot: string; readonly threadId: string };
+  | { readonly kind: "thread"; readonly workspaceRoot: string; readonly threadId: string }
+  | { readonly kind: "usage-prices"; readonly model: string | null };
 
 export const MARION_AGENT_HOST_ORIGIN_PARAM = "hostOrigin";
 
 const MAX_WORKSPACE_ROOT_LENGTH = 4096;
 const MAX_THREAD_ID_LENGTH = 512;
+const MAX_MODEL_LENGTH = 512;
 const MARION_AGENT_APP_ORIGIN = "marion-app://app";
 const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -180,6 +183,10 @@ export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncom
       if (workspaceRoot === null || threadId === null) return null;
       return { type: "marion-code:open-thread", workspaceRoot, threadId };
     }
+    case "marion-code:open-usage-prices": {
+      if (data.model !== null && data.model !== undefined && typeof data.model !== "string") return null;
+      return { type: "marion-code:open-usage-prices", model: boundedText(data.model, MAX_MODEL_LENGTH) };
+    }
     case "marion-code:pick-folder-result": {
       if (typeof data.requestId !== "string" || data.requestId.length === 0) return null;
       const path = data.path;
@@ -206,6 +213,9 @@ export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncom
 
 export function parseMarionAgentStartupOpenRequest(search: string): MarionAgentOpenRequest | null {
   const params = new URLSearchParams(search);
+  if (params.get("openUsagePrices") === "1") {
+    return { kind: "usage-prices", model: boundedText(params.get("usagePriceModel"), MAX_MODEL_LENGTH) };
+  }
   const workspaceRoot = boundedText(params.get("openWorkspace"), MAX_WORKSPACE_ROOT_LENGTH);
   if (workspaceRoot === null) return null;
   const rawThreadId = params.get("openThread");
@@ -286,6 +296,10 @@ export function installMarionAgentHostBridge(): void {
           workspaceRoot: message.workspaceRoot,
           threadId: message.threadId,
         });
+        return;
+      }
+      case "marion-code:open-usage-prices": {
+        deliverOpenRequest({ kind: "usage-prices", model: message.model });
         return;
       }
       case "marion-code:set-theme": {

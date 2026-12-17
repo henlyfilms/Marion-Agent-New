@@ -4,6 +4,11 @@ import type { UsageChartMetric } from "./UsageProviderChart";
 import { resolveShortcutCommand, type ShortcutEventLike } from "../../keybindings";
 
 export type UsageMetric = UsageChartMetric | "limits";
+export type UsageView = "overview" | "limits";
+export const VIEW_OPTIONS = [
+  { value: "overview", label: msg("Overview") },
+  { value: "limits", label: msg("Limits") },
+] as const satisfies readonly { value: UsageView; label: string }[];
 export const METRIC_OPTIONS = [
   { value: "cost", label: msg("Cost"), command: "usage.cost" },
   { value: "tokens", label: msg("Tokens"), command: "usage.tokens" },
@@ -15,6 +20,7 @@ export const WINDOW_OPTIONS = [
   { days: 7, label: msg("7 days"), command: "usage.period.week" },
   { days: 30, label: msg("30 days"), command: "usage.period.month" },
   { days: 90, label: msg("90 days"), command: "usage.period.quarter" },
+  { days: 365, label: msg("1 year"), command: "usage.period.year" },
 ] as const;
 
 export function resolveUsageShortcut(
