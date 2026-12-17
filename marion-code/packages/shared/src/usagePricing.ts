@@ -11,6 +11,16 @@ export function isUsageBillingKind(value: unknown): value is UsageBillingKind {
   return USAGE_BILLING_KINDS.some((kind) => kind === value);
 }
 
+const FREE_MODEL_IDS = new Set(["opencode/big-pickle"]);
+
+export function usageBillingKindOfModel(provider: string, model: string): UsageBillingKind {
+  const name = model.trim().toLowerCase();
+  if (name.endsWith(":free") || /\bfree$/u.test(name) || FREE_MODEL_IDS.has(name)) return "free";
+  if (provider === "opencode" && name.startsWith("opencode-go/")) return "subscription";
+  if (provider === "opencode" && name.startsWith("opencode/")) return "api";
+  return "unknown";
+}
+
 export type UsagePricingSpeed = "standard" | "fast" | "ultrafast";
 
 export type UsagePricingCostSource = "providerReported" | "modelPriced" | "unpriced";

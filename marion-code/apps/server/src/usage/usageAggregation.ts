@@ -12,6 +12,7 @@ import type {
 import { EMPTY_TOTALS, type UsageRecord } from "@marion-code/provider-core/server/usage";
 import { lookupRate, priceUsageWithCacheSavings, type RateTable } from "./usagePricing.ts";
 
+import { usageBillingKindOfModel } from "@marion-code/shared/usagePricing";
 export { resolveModelAliases } from "@marion-code/shared/usagePricing";
 
 // en-CA gives ISO-ordered parts in the requested zone; Date getters are host-local.
@@ -614,6 +615,7 @@ export class UsageAggregator {
         unpricedRecords: bucket.unpricedRecords,
         unpricedTokens: bucket.unpricedTokens,
         sessions: bucket.sessions.size,
+        billingKind: usageBillingKindOfModel(provider, model),
       });
     }
     buckets.sort(
