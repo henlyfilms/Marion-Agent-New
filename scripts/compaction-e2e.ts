@@ -277,11 +277,19 @@ interface CompactionReport {
   repeated?: { compactions: number; sameSession: boolean };
   crash?: { reservedBeforeRestart: boolean; reservedAfterRestart: boolean; compactionsAfterRestart: number };
   handoffFailure?: { summaryCalls: number; sameSession: boolean; notices: number; lastChat: string };
+  handoffTask?: {
+    newSession: boolean;
+    checkpointDelivered: boolean;
+    mainSessionKept: boolean;
+    budgetShown: boolean;
+    states: string[];
+  };
   handoffSuccess?: { summaryCalls: number; newSession: boolean; checkpointDelivered: boolean };
 }
 
 const report: CompactionReport = { passed: false };
 const errors: { code: string; agentId?: string }[] = [];
+const threadStates: { threadId: string; status: string | null; autoCompactAt: number | null }[] = [];
 
 function openService() {
   const database = new MarionDatabase(userData);
@@ -298,6 +306,16 @@ function openService() {
     credentials: { apiKey: () => null, customProviders: () => [endpoint], mcpServers: () => [] },
   });
   agents.on("event", (event: AgentEvent) => {
+    if (event.type === "runtime-snapshot")
+      for (const { threadId, compaction, usage } of [
+        ...(event.snapshot.contextStates ?? []),
+        ...(event.snapshot.threadContextStates ?? []),
+      ])
+        threadStates.push({
+          threadId,
+          status: compaction?.status ?? null,
+          autoCompactAt: usage?.autoCompactAt ?? null,
+        });
     if (event.type === "error") errors.push({ code: event.code, ...(event.agentId ? { agentId: event.agentId } : {}) });
   });
   return { database, store, agents };
@@ -482,6 +500,42 @@ try {
   assert.equal(success.summaryCalls, 2, "handoff: no second summary call");
   assert.ok(success.newSession, "handoff: no new session after a valid summary");
   assert.ok(success.checkpointDelivered, "handoff: the new session did not get the checkpoint");
+
+  const task = await runCauseEffect(service.agents.startTask({ agentId: local.id, text: "usage:2000" }));
+  const taskIdle = () =>
+    !service.agents
+      .listQueue(local.id)
+      .deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
+  const taskSession = () => service.database.activeProviderSession(task.threadId, "ollama")?.externalSessionId ?? null;
+  const firstTaskSession = await waitFor("the first task turn", () => (taskIdle() ? taskSession() : null));
+  const mainSession = service.store.activeProviderSession(local.id)?.externalSessionId;
+  await runCauseEffect(service.agents.sendMessage({ agentId: local.id, taskId: task.id, text: "usage:150000" }));
+  await waitFor("the new session of the task", () => {
+    const id = taskSession();
+    return id !== null && id !== firstTaskSession && taskIdle();
+  });
+  await runCauseEffect(service.agents.sendMessage({ agentId: local.id, taskId: task.id, text: "usage:2500" }));
+  await waitFor("the next task turn", () => (ollama.chats.at(-1) ?? "").includes("usage:2500") && taskIdle());
+  const ofTask = threadStates.filter((state) => state.threadId === task.threadId);
+  const taskResult = {
+    newSession: taskSession() !== firstTaskSession,
+    checkpointDelivered: (ollama.chats.at(-1) ?? "").includes("--- checkpoint ---"),
+    mainSessionKept: service.store.activeProviderSession(local.id)?.externalSessionId === mainSession,
+    budgetShown: ofTask.some((state) => state.autoCompactAt !== null),
+    states: [...new Set(ofTask.flatMap((state) => (state.status === null ? [] : [state.status])))],
+  };
+  report.handoffTask = taskResult;
+  assert.ok(taskResult.checkpointDelivered, "task: the new session did not get the checkpoint");
+  assert.ok(taskResult.mainSessionKept, "task: the main chat changed its session");
+  assert.ok(taskResult.budgetShown, "task: the compaction point is not shown");
+  assert.deepEqual(taskResult.states, ["running", "completed"], "task: the compaction shows a wrong state");
+  const chatStates = threadStates.filter((state) => state.threadId === service.store.get(local.id)?.threadId);
+  assert.ok(
+    chatStates
+      .slice(chatStates.findLastIndex((state) => state.status === "running"))
+      .every((state) => state.status !== "failed"),
+    "handoff: a chat that moved to a new session shows a failed compaction",
+  );
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -8,6 +8,7 @@ import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger } from "@marion/logging";
 import { Effect } from "effect";
 import { RequestTimeoutError } from "./agent-client";
+import { startAwakeTimer } from "./awake-timer";
 import type { SpawnTarget } from "./process-confinement";
 import { type ProviderClientOperationError, providerFailure } from "./provider-client-effects";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP } from "./provider-process-group";
@@ -154,23 +155,23 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
       const timer =
         timeoutMs === null
           ? undefined
-          : setTimeout(() => {
+          : startAwakeTimer(timeoutMs, () => {
               this.#pending.delete(id);
               resume(Effect.fail(providerFailure(new RequestTimeoutError("Pi", String(command.type)))));
-            }, timeoutMs);
+            });
       this.#pending.set(id, (result) => {
-        clearTimeout(timer);
+        timer?.cancel();
         resume(result);
       });
       try {
         this.send({ ...command, id });
       } catch (cause) {
-        clearTimeout(timer);
+        timer?.cancel();
         this.#pending.delete(id);
         resume(Effect.fail(providerFailure(cause)));
       }
       return Effect.sync(() => {
-        clearTimeout(timer);
+        timer?.cancel();
         this.#pending.delete(id);
       });
     });
