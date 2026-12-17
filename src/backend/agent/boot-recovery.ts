@@ -44,6 +44,7 @@ export interface BootRecoveryHooks {
   taskThreads?(): Array<{ id: string; threadId: string }>;
   deliveryThreadId?(deliveryId: string): string | null;
   deliverySettled?(deliveryId: string, terminal: "completed" | "failed" | "interrupted"): void;
+  builderUnsettled?(agentId: string, runId: string): boolean;
   keepsOwnerDecision?(agentId: string, messageId: string): boolean;
   taskOpen(taskId: string): boolean;
   quietRoutineDelivery(deliveryId: string): boolean;
@@ -459,7 +460,9 @@ export class BootRecovery {
             markIncompleteMediaGeneration(changed, "interrupted");
           }
           const stopped = stopRunningSubagents(changed.subagents, new Date().toISOString(), { background: true });
-          const stoppedWork = stopRunningWorkRun(changed.workRun);
+          const keepsWork =
+            changed.workRun !== undefined && this.#hooks.builderUnsettled?.(agent.id, changed.workRun.id) === true;
+          const stoppedWork = keepsWork ? null : stopRunningWorkRun(changed.workRun);
           if (stoppedWork) changed.workRun = stoppedWork;
           return stopped ||
             stoppedWork !== null ||

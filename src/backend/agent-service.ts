@@ -632,6 +632,8 @@ export interface AgentServiceOptions {
 
 const USER_SEND_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const LIVE_VOICE_RELAYED_LIMIT = 50;
+const HELD_REPLY_RETRY_MS = 2_000;
+const HELD_REPLY_RETRY_LIMIT_MS = 5 * 60_000;
 const FROM_CHROME_LIMIT = 200;
 const CODER_MCP_USER_AGENT = "claude-code-mcp-client";
 
@@ -765,6 +767,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #poolReading = new Set<AgentProvider>();
   #initialized = false;
   #stopping = false;
+  #heldReplyRetryWaits = false;
+  #heldReplyRetries = 0;
 
   constructor(options: AgentServiceOptions) {
     super();
@@ -1639,6 +1643,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         quietRunDelivery: (deliveryId) => this.#routines.quietRunForDelivery(deliveryId),
         retriesAfterRestart: (deliveryId) => this.#routines.retriesAfterRestart(deliveryId),
         deliverySettled: () => this.#reconcileBuilderHolds(),
+        builderUnsettled: (agentId, runId) => this.#builderUnsettled(agentId, runId),
         keepsOwnerDecision: (agentId, messageId) => this.#attention.ownerDecisionKept(agentId, messageId),
         isRoutineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
         executionThreads: () => this.channels.store.executionThreads(),
@@ -2023,8 +2028,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         mayFailOver: (agentId) => this.#mayFailOver(agentId),
         turnEnded: (turnId) => this.#turn.hasEnded(turnId),
         turnEndSettled: (turnId) => this.#turn.awaitCompletion(turnId),
-        earlyEndedDeliveries: (agentId, turnId, deliveryIds) =>
-          this.#turn.settleEarlyEndedDeliveries(agentId, turnId, deliveryIds),
+        earlyEndedDeliveries: (agentId, _turnId, deliveryIds) =>
+          this.#turn.settleEarlyEndedDeliveries(agentId, deliveryIds),
         staleTurnSettlement: (agentId, threadId, turnId, channelLaneId) =>
           this.#turnRunsNowhere(agentId, turnId, channelLaneId)
             ? this.#settleStaleTurn(agentId, threadId, turnId, channelLaneId)
@@ -2173,6 +2178,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         emitError: (code, error, agentId, context, link) => this.#emitError(code, error, agentId, context, link),
         emitRuntimeSnapshot: () => this.#emitRuntimeSnapshot(),
         scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
+        builderUnsettled: (agentId, runId) => this.#builderUnsettled(agentId, runId),
+        heldReplyUnsent: () => this.#retryHeldReplies(),
         steerAgentMessage: (recipientAgentId, deliveryId) =>
           this.#steerAgentMessage(recipientAgentId, deliveryId, false).pipe(Effect.asVoid),
         dropRefusedSession: (agentId, externalThreadId) =>
@@ -2958,9 +2965,37 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.catchCause((cause) =>
           Effect.sync(() => this.#emitError("builder_reply_hold_failed", Cause.squash(cause))),
         ),
+        Effect.tap(() =>
+          Effect.sync(() => {
+            if (this.#turn.hasUnsentBuilderReplies()) this.#retryHeldReplies();
+            else this.#heldReplyRetries = 0;
+          }),
+        ),
         Effect.forkIn(this.#scope, { startImmediately: true }),
       ),
     );
+  }
+
+  #retryHeldReplies(): void {
+    if (this.#heldReplyRetryWaits || this.#stopping) return;
+    this.#heldReplyRetryWaits = true;
+    const wait = Math.min(HELD_REPLY_RETRY_LIMIT_MS, HELD_REPLY_RETRY_MS * 2 ** this.#heldReplyRetries);
+    this.#heldReplyRetries += 1;
+    Effect.runFork(
+      Effect.sleep(wait).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            this.#heldReplyRetryWaits = false;
+            this.#reconcileBuilderHolds();
+          }),
+        ),
+        Effect.forkIn(this.#scope, { startImmediately: true }),
+      ),
+    );
+  }
+
+  #builderUnsettled(agentId: string, runId: string): boolean {
+    return this.#personalTools?.coder.unsettled?.(agentId, runId) ?? false;
   }
 
   #builderRuns(): boolean {

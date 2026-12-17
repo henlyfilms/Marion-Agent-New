@@ -330,6 +330,7 @@ export interface CoderHost {
   folderApproved(agentId: string, folder: string): boolean;
   approveFolder(agentId: string, folder: string): Effect.Effect<void>;
   running(): ReadonlyArray<{ runId: string; agentId: string; folder: string; provider?: CoderProvider }>;
+  unsettled?(agentId: string, runId: string): boolean;
   folderBusy?(folder: string): boolean;
   stop?(agentId: string, runId?: string): number;
   start(

@@ -367,6 +367,11 @@ export class CoderRelay implements CoderHost {
       );
   }
 
+  unsettled(agentId: string, runId: string): boolean {
+    const entry = this.#recovery.get().runs[runId];
+    return this.#runs.get(runId)?.agentId === agentId || (entry?.agentId === agentId && !entry.reported);
+  }
+
   folderBusy(folder: string): boolean {
     return this.#folderTurns.waiting(folder);
   }
