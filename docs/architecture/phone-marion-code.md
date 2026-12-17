@@ -94,7 +94,8 @@ iPhone", and nothing starts Marion Code. When the owner turns it off, open proxy
 Tailscale, a fake Codex in a temporary home, the real Marion Code server and a real WebKit phone. It
 writes `.marion-build/phone-marion-code-e2e/report.json` and screenshots in
 `.marion-build/dev-automation/phonecode/`. Each refusal has a control request that passes with the
-right cookie, Origin or Host. Unit tests are in `src/main/phone-access/phone-code-proxy.test.ts`.
+right cookie, Origin or Host. Unit tests are in `src/main/phone-access/phone-code-proxy.test.ts`. A
+Test Room room runs it with `room.script("phone-marion-code-e2e", { report: ".marion-build/phone-marion-code-e2e/report.json" })`.
 
 Only a real iPhone can prove that Tailscale Serve sends the Host and `X-Forwarded-Host` that the
 proxy expects, that Safari sends the pairing cookie to the second port, and how the keyboard and safe

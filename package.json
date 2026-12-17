@@ -217,6 +217,7 @@
     "test:agent-mcp-tools": "bun scripts/agent-mcp-tools-e2e.ts",
     "test:agent-update-agents": "bun scripts/agent-update-agents-e2e.ts",
     "test:ui-blocks": "bun scripts/ui-blocks-e2e.ts",
+    "test:phone-marion-code": "bun scripts/phone-marion-code-e2e.ts",
     "test:ui-polish": "bun scripts/ui-polish-e2e.ts",
     "test:composer-attachments": "bun scripts/composer-attachments-e2e.ts",
     "test:agent-api-keys": "bun scripts/agent-api-keys-e2e.ts",
