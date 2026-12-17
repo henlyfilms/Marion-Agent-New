@@ -12,7 +12,7 @@ import { isTrustedRendererUrl } from "./trusted-renderer";
 import { followAppearance, windowBackgroundColor } from "./window-appearance";
 
 interface BrowserPictureInPictureOptions {
-  mainWindow: BrowserWindow;
+  mainWindow: () => BrowserWindow | null;
   browser: BrowserHost;
   preloadPath: string;
   iconPath: string;
@@ -48,7 +48,7 @@ export class BrowserPictureInPicture {
 
     const bounds = constrainBrowserPictureInPictureBounds(
       savedBounds,
-      this.#options.mainWindow.getBounds(),
+      this.#options.mainWindow()?.getBounds() ?? screen.getPrimaryDisplay().workArea,
       screen.getAllDisplays().map((display) => display.workArea),
     );
     const window = new BrowserWindow({

@@ -55,6 +55,7 @@ import {
   autoUpdater,
   BrowserWindow,
   desktopCapturer,
+  type Input,
   Menu,
   nativeImage,
   net,
@@ -162,6 +163,7 @@ import { AppearanceService } from "./appearance-service";
 import { ApprovalAutomation, readApprovalAutomation } from "./approval-automation-store";
 import { AttachmentPreviews } from "./attachment-previews";
 import { AutomationServer } from "./automation-server";
+import { backgroundServiceRegistrarFor } from "./background-service";
 import { windowsStayInBackground } from "./background-windows";
 import { managedBitwardenCli } from "./bitwarden-cli-installer";
 import { BitwardenConnectorService } from "./bitwarden-connector-service";
@@ -384,7 +386,7 @@ import {
 } from "./release-ready-notifier";
 import { RemoteChatContentPreferenceStore } from "./remote-chat-content-preference-store";
 import { appendRemoteDiagnosticLog } from "./remote-diagnostics";
-import { sendToDesktopRenderer, sendToRenderer, setRendererMirror } from "./renderer-ipc";
+import { broadcastToRenderers, sendToDesktopRenderer, sendToRenderer, setRendererMirror } from "./renderer-ipc";
 import { RequestedUpdate } from "./requested-update";
 import { ResourceMonitor } from "./resource-monitor";
 import { StatementTimings } from "./resource-summary";
@@ -614,7 +616,6 @@ const TEARDOWN_ORDER = {
 } as const;
 
 export interface ApplicationServiceContext {
-  mainWindow: BrowserWindow;
   windows: MainWindowController;
   appIconPath: string;
   appVariant: AppVariant;
@@ -632,6 +633,7 @@ export interface ApplicationServiceContext {
   forwardWorkflowNotice: (notice: WorkflowNotice) => void;
   prepareForUpdateInstall: () => Promise<void>;
   quitting: () => boolean;
+  relaunchArguments: () => string[];
 }
 
 export interface ApplicationServices {
@@ -761,7 +763,6 @@ function computerUseCapability(state: ComputerUseState): CapabilityState {
 }
 
 export async function createApplicationServices({
-  mainWindow,
   windows,
   appIconPath,
   appVariant,
@@ -779,6 +780,7 @@ export async function createApplicationServices({
   forwardWorkflowNotice,
   prepareForUpdateInstall,
   quitting,
+  relaunchArguments,
 }: ApplicationServiceContext): Promise<ApplicationServices> {
   performance.mark("marion:services.start");
   teardown.push(
@@ -940,7 +942,7 @@ export async function createApplicationServices({
   const learningPreference = new LearningPreferenceStore(join(app.getPath("userData"), LEARNING_PREFERENCE_FILE));
   await runCauseEffect(learningPreference.load());
   const learningChanged = () => {
-    for (const window of BrowserWindow.getAllWindows()) sendToRenderer(window, IPC_ENDPOINTS.learning.changed);
+    broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.learning.changed);
   };
   const store = new AgentStore(
     app.getPath("userData"),
@@ -1030,39 +1032,48 @@ export async function createApplicationServices({
   };
   const teachRecorder = new TaskTeachRecorder();
   let taskTeach: TaskTeachService | null = null;
-  const browser = new BrowserHost(mainWindow, store.downloadsRoot, join(app.getPath("userData"), BROWSER_STATE_FILE), {
-    teachRecorder,
-    memoryLow: () => false,
-    memoryCritical: () => false,
-    browserProfile: (agentId) => {
-      const agent = store.get(agentId);
-      return agent ? agentBrowserProfile(agent) : { kind: "shared" };
-    },
-    profileExists: (profileId) => browserProfileStore.get(profileId) !== undefined,
-    agentChat: (threadId) => browserAgentChat(store, agentThreads, threadId),
-    profileProxy: (profileId) => browserProxyConnection(browserProxyStore, browserProxyCipher, profileId),
-    onProxyStatusChanged: () => browserProxyStatusChanged(),
-    quitShortcut: (input) => windows.handleQuitShortcut(mainWindow, input),
-    pagePreload: join(__dirname, "../preload/browserPage.cjs"),
-    siteMemories: (agentId, hostname) =>
-      agentMemoryOn(agentId)
-        ? siteMemoryStore
-            .forHost(agentId, hostname)
-            .flatMap(({ id, site, text }) => (site ? [{ id, site, text: redactSecrets(text) }] : []))
-        : [],
-    userBrowsing: {
-      enabled: () => browsingMemory.get().enabled,
-      record: (agentId, step) => {
-        if (agentMemoryOn(agentId)) Effect.runFork(userBrowsing.record(agentId, step));
+  const quitShortcutOfMainWindow = (input: Input) => {
+    const window = windows.getMainWindow();
+    return window !== null && windows.handleQuitShortcut(window, input);
+  };
+  const browser = new BrowserHost(
+    windows.hostWindow,
+    store.downloadsRoot,
+    join(app.getPath("userData"), BROWSER_STATE_FILE),
+    {
+      teachRecorder,
+      memoryLow: () => false,
+      memoryCritical: () => false,
+      browserProfile: (agentId) => {
+        const agent = store.get(agentId);
+        return agent ? agentBrowserProfile(agent) : { kind: "shared" };
       },
+      profileExists: (profileId) => browserProfileStore.get(profileId) !== undefined,
+      agentChat: (threadId) => browserAgentChat(store, agentThreads, threadId),
+      profileProxy: (profileId) => browserProxyConnection(browserProxyStore, browserProxyCipher, profileId),
+      onProxyStatusChanged: () => browserProxyStatusChanged(),
+      quitShortcut: quitShortcutOfMainWindow,
+      pagePreload: join(__dirname, "../preload/browserPage.cjs"),
+      siteMemories: (agentId, hostname) =>
+        agentMemoryOn(agentId)
+          ? siteMemoryStore
+              .forHost(agentId, hostname)
+              .flatMap(({ id, site, text }) => (site ? [{ id, site, text: redactSecrets(text) }] : []))
+          : [],
+      userBrowsing: {
+        enabled: () => browsingMemory.get().enabled,
+        record: (agentId, step) => {
+          if (agentMemoryOn(agentId)) Effect.runFork(userBrowsing.record(agentId, step));
+        },
+      },
+      hideFromWindowSwitchers: hidePanelFromWindowSwitchers,
     },
-    hideFromWindowSwitchers: hidePanelFromWindowSwitchers,
-  });
+  );
   teardown.push(TEARDOWN_ORDER.browser, "the browser", () => runCauseEffect(browser.destroy()));
   await runCauseEffect(browser.restore(store.list().map((agent) => ({ id: agent.id, threadId: agent.threadId }))));
   performance.mark("marion:services.browser");
   const browserPictureInPicture = new BrowserPictureInPicture({
-    mainWindow,
+    mainWindow: windows.getMainWindow,
     browser,
     preloadPath: join(__dirname, "../preload/index.cjs"),
     iconPath: appIconPath,
@@ -1075,7 +1086,7 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.browserPictureInPicture, "picture in picture", () => browserPictureInPicture.destroy());
   const detachedBrowserWindow = new DetachedBrowserWindow({
-    mainWindow,
+    mainWindow: windows.getMainWindow,
     browser,
     preloadPath: join(__dirname, "../preload/index.cjs"),
     iconPath: appIconPath,
@@ -1092,10 +1103,10 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.detachedBrowserWindow, "the browser window", () => detachedBrowserWindow.destroy());
   const browserDock = new BrowserDockOverlay({
-    mainWindow,
+    mainWindow: windows.getMainWindow,
     preloadPath: join(__dirname, "../preload/index.cjs"),
     load: loadBrowserDockRenderer,
-    forwardShortcut: (input) => windows.handleQuitShortcut(mainWindow, input) || browser.forwardDockShortcut(input),
+    forwardShortcut: (input) => quitShortcutOfMainWindow(input) || browser.forwardDockShortcut(input),
   });
   browser.setMainPageListener((page) => browserDock.setPage(page));
   teardown.push(TEARDOWN_ORDER.browserDock, "the browser dock", () => {
@@ -1174,6 +1185,12 @@ export async function createApplicationServices({
     offersKeepAwake: process.platform !== "linux",
     offersQuitGuard: process.platform === "darwin",
     routineWakeStatus: process.platform === "darwin" ? () => routineWakePlanner.status() : null,
+    backgroundService: backgroundServiceRegistrarFor({
+      platform: process.platform,
+      isPackaged: app.isPackaged,
+      environment: process.env,
+      api: app,
+    }),
   });
   const routineWakePlanner = new RoutineWakePlanner({
     reader: macWakeScheduleReader(),
@@ -1222,6 +1239,9 @@ export async function createApplicationServices({
     );
   void Effect.runPromise(appBehavior.refreshLoginItem()).catch((error) =>
     logger.warn("The login item did not refresh.", toLogValue(error)),
+  );
+  void Effect.runPromise(appBehavior.refreshBackgroundService()).catch((error) =>
+    logger.warn("The background service did not refresh.", toLogValue(error)),
   );
   const updatePreference = await runCauseEffect(readUpdatePreference(updatePreferenceFile));
   const fullAccess = new FullAccessPreferenceStore(join(app.getPath("userData"), FULL_ACCESS_PREFERENCE_FILE));
@@ -1836,8 +1856,7 @@ export async function createApplicationServices({
     observeControl: (agentId, control, probe) => taskTeach?.observeLinux(agentId, control, probe),
     teachProbe: (agentId) => taskTeach?.recordsFor(agentId) === true,
     changed: (overview) => {
-      for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.linuxComputer.changed, overview);
+      broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.linuxComputer.changed, overview);
     },
   });
   linuxComputers.start();
@@ -1863,8 +1882,7 @@ export async function createApplicationServices({
     onError: (message, error) => logger.warn(message, toLogValue(error)),
   });
   localMemory.onSnapshot((snapshot) => {
-    for (const window of BrowserWindow.getAllWindows())
-      sendToRenderer(window, IPC_ENDPOINTS.marionStats.memoryChanged, snapshot);
+    broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.marionStats.memoryChanged, snapshot);
   });
   let modelServer: LocalMemorySnapshot["modelServer"] | null = null;
   localMemory.onSnapshot((snapshot) => {
@@ -2257,8 +2275,7 @@ export async function createApplicationServices({
     }),
     changed: () => {
       const views = messagingGateways.list();
-      for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.messagingGateways.changed, views);
+      broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.messagingGateways.changed, views);
     },
   });
   teardown.push(TEARDOWN_ORDER.messaging, "the messaging gateways", () => messagingGateways.stop());
@@ -2287,8 +2304,7 @@ export async function createApplicationServices({
             : null;
         },
         progress: (progress) => {
-          for (const window of BrowserWindow.getAllWindows())
-            sendToRenderer(window, IPC_ENDPOINTS.taskTeach.progress, progress);
+          broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.taskTeach.progress, progress);
         },
       }),
       filePath: (attachmentId) =>
@@ -2385,8 +2401,7 @@ export async function createApplicationServices({
     skills: { save: (agentId, draft) => localSkillLearner(skills).save(agentId, draft) },
     agentName: (agentId) => store.get(agentId)?.name ?? null,
     state: (state) => {
-      for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.taskTeach.changed, state);
+      broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.taskTeach.changed, state);
     },
   });
   taskTeach = teach;
@@ -2431,8 +2446,7 @@ export async function createApplicationServices({
       workingAgents: service.workingAgents().length,
     }),
     changed: (state) => {
-      for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.marionLife.changed, state);
+      broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.marionLife.changed, state);
     },
   });
   marionLife.start();
@@ -2673,8 +2687,7 @@ export async function createApplicationServices({
   const webhookRelay = new WebhookRelayClient({
     receive: (delivery) => events.receive(delivery),
     changed: (status) => {
-      for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.webhookRelay.changed, status);
+      broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.webhookRelay.changed, status);
     },
   });
   teardown.push(TEARDOWN_ORDER.webhookRelay, "the webhook relay", () => Effect.runPromise(webhookRelay.dispose()));
@@ -3284,7 +3297,8 @@ export async function createApplicationServices({
             readNotInstalledUpdate(join(app.getPath("userData"), UPDATE_INSTALL_RECORD_FILE), app.getVersion()),
           ),
           appBundlePath: join(app.getPath("exe"), "..", "..", ".."),
-          restartFromInstalledCopy: (bundlePath: string) => restartFromInstalledCopy(app, bundlePath, currentVersion),
+          restartFromInstalledCopy: (bundlePath: string) =>
+            restartFromInstalledCopy(app, bundlePath, currentVersion, relaunchArguments),
           ...(updaterEnabled
             ? {
                 stageInstall: () =>
@@ -3391,7 +3405,7 @@ export async function createApplicationServices({
       }
     },
     relaunch: () => {
-      if (app.isPackaged) relaunchApp(app, process.argv.slice(1));
+      if (app.isPackaged) relaunchApp(app, relaunchArguments());
       app.quit();
     },
     log: (message) => logger.info(message),

@@ -246,6 +246,16 @@ export const messages = defineMessages("settings", {
   "settings.fullAccess.saveFailed": "Full access did not change. Try again.",
   "settings.launchAtLogin.title": "Launch Marion Agent at login",
   "settings.launchAtLogin.description": "Open the app when you sign in to this computer.",
+  "settings.backgroundService.title": "Always run in the background",
+  "settings.backgroundService.description":
+    "Marion Agent starts at sign-in with no window. Routines, missions, webhooks, messages and the phone page keep working after you close the window or press ⌘Q. To stop all, choose Quit Marion Agent Completely (⌥⌘Q).",
+  "settings.backgroundService.sleep":
+    "A Mac that sleeps does not run routines. To run them on time, use Keep this computer awake or Wake this Mac for night routines.",
+  "settings.backgroundService.needsApproval":
+    "macOS must allow Marion Agent first. In Login Items, turn on Marion Agent under Allow in the Background.",
+  "settings.backgroundService.unavailable":
+    "macOS could not set up the background start. Move Marion Agent to the Applications folder, then turn this off and on again.",
+  "settings.backgroundService.openLoginItems": "Open Login Items",
   "settings.keepRunning.title": "Keep Marion Agent running in the background",
   "settings.keepRunning.description": "Keep active tasks running after you close the window.",
   "settings.menuBar.title": "Show Marion Agent in the menu bar",

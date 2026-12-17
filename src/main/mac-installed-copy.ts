@@ -89,6 +89,7 @@ export function restartFromInstalledCopy(
   app: Pick<App, "getPath" | "quit" | "relaunch">,
   runningBundle: string,
   currentVersion: string,
+  args: () => string[],
 ): Effect.Effect<boolean> {
   return prepareInstalledCopy(runningBundle, currentVersion).pipe(
     Effect.map((copyPath) => {
@@ -96,7 +97,7 @@ export function restartFromInstalledCopy(
       logger.info("Marion Agent restarts from its installed copy to install the update.");
       app.relaunch({
         execPath: join(copyPath, "Contents", "MacOS", basename(app.getPath("exe"))),
-        args: process.argv.slice(1),
+        args: args(),
       });
       app.quit();
       return true;

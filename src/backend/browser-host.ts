@@ -591,7 +591,8 @@ export interface BrowserAgentChat {
 
 export class BrowserHost {
   static readonly CONTROL_IDLE_GRACE_MS = BrowserControlSessions.IDLE_GRACE_MS;
-  readonly #window: BrowserWindow;
+  readonly #windowSource: () => BrowserWindow;
+  #resolvedWindow: BrowserWindow | null = null;
   readonly #session: Session;
   readonly #tabSessions = new Map<string, Session>();
   readonly #browserProfile: (agentId: string) => AgentBrowserProfile;
@@ -668,7 +669,7 @@ export class BrowserHost {
   readonly #webPreferences: ReturnType<typeof browserWebPreferences>;
 
   constructor(
-    window: BrowserWindow,
+    window: BrowserWindow | (() => BrowserWindow),
     downloadsRoot: string,
     statePath: string,
     options: {
@@ -697,17 +698,8 @@ export class BrowserHost {
     this.#teachRecorder.onChange((state) => {
       if (state.phase === "idle" && this.#teach) this.#teachEnded();
     });
-    this.#window = window;
-    if (USES_BACKGROUND_WINDOW) {
-      const syncBackgroundWindow = () => {
-        if (this.#syncBackgroundWindow()) this.#syncAttachedView();
-      };
-      window.on("hide", syncBackgroundWindow);
-      window.on("show", syncBackgroundWindow);
-      window.on("minimize", syncBackgroundWindow);
-      window.on("restore", syncBackgroundWindow);
-      window.once("closed", () => this.#closeBackgroundWindow());
-    }
+    this.#windowSource = typeof window === "function" ? window : () => window;
+    if (typeof window !== "function") this.#resolveWindow(window);
     this.#memoryLow = options.memoryLow ?? (() => false);
     this.#memoryCritical = options.memoryCritical ?? (() => false);
     this.#tabLimit = options.tabLimit ?? (() => INPUT_LIMITS.browserTabs);
@@ -755,6 +747,25 @@ export class BrowserHost {
       );
     }, options.tabSleep?.sweepMs ?? IDLE_TAB_SWEEP_MS);
     this.#idleTabSweep.unref();
+  }
+
+  get #window(): BrowserWindow {
+    return this.#resolvedWindow ?? this.#resolveWindow(this.#windowSource());
+  }
+
+  #resolveWindow(window: BrowserWindow): BrowserWindow {
+    this.#resolvedWindow = window;
+    if (USES_BACKGROUND_WINDOW) {
+      const syncBackgroundWindow = () => {
+        if (this.#syncBackgroundWindow()) this.#syncAttachedView();
+      };
+      window.on("hide", syncBackgroundWindow);
+      window.on("show", syncBackgroundWindow);
+      window.on("minimize", syncBackgroundWindow);
+      window.on("restore", syncBackgroundWindow);
+      window.once("closed", () => this.#closeBackgroundWindow());
+    }
+    return window;
   }
 
   readonly restore = Effect.fn("BrowserHost.restore")(function* (
@@ -4700,7 +4711,8 @@ export class BrowserHost {
   }
 
   #blockMainPinchZoom(blocked: boolean): void {
-    if (!this.#window.isDestroyed()) blockPinchZoom(this.#window.webContents, blocked);
+    const window = this.#resolvedWindow;
+    if (window && !window.isDestroyed()) blockPinchZoom(window.webContents, blocked);
   }
 
   #syncAgentPinchZoom(state: BrowserControlState): void {
@@ -4711,7 +4723,12 @@ export class BrowserHost {
 
   #syncAttachedView(): void {
     const tab = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : null;
-    const targetWindow = this.#target === "picture-in-picture" ? this.#pictureInPictureWindow : this.#window;
+    const targetWindow =
+      this.#target === "picture-in-picture"
+        ? this.#pictureInPictureWindow
+        : this.#visible
+          ? this.#window
+          : this.#resolvedWindow;
     if (
       !this.#visible ||
       !this.#bounds ||

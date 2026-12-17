@@ -1,6 +1,12 @@
 import { IPC_ENDPOINTS } from "@marion/contracts/ipc";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type RendererIpcWindow, sendToDesktopRenderer, sendToRenderer, setRendererMirror } from "./renderer-ipc";
+import {
+  broadcastToRenderers,
+  type RendererIpcWindow,
+  sendToDesktopRenderer,
+  sendToRenderer,
+  setRendererMirror,
+} from "./renderer-ipc";
 
 function fakeWindow(): RendererIpcWindow & { sent: unknown[][] } {
   const sent: unknown[][] = [];
@@ -39,5 +45,17 @@ describe("renderer IPC", () => {
     expect(sendToDesktopRenderer(window, IPC_ENDPOINTS.marionCode.changed, status)).toBe(true);
     expect(mirror).not.toHaveBeenCalled();
     expect(window.sent).toEqual([[IPC_ENDPOINTS.marionCode.changed.channel, status]]);
+  });
+
+  it("sends a broadcast to the phone once, with no window or with many", () => {
+    const mirror = vi.fn();
+    setRendererMirror(mirror);
+    broadcastToRenderers([], IPC_ENDPOINTS.marionCode.changed, status);
+    expect(mirror).toHaveBeenCalledExactlyOnceWith(null, IPC_ENDPOINTS.marionCode.changed.channel, [status]);
+    mirror.mockClear();
+    const windows = [fakeWindow(), fakeWindow()];
+    broadcastToRenderers(windows, IPC_ENDPOINTS.marionCode.changed, status);
+    expect(mirror).toHaveBeenCalledOnce();
+    for (const window of windows) expect(window.sent).toEqual([[IPC_ENDPOINTS.marionCode.changed.channel, status]]);
   });
 });

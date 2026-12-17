@@ -39,6 +39,7 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "voice.codex-live": { tab: "voice", row: "settings.voice.speech.codexLive.title" },
   "voice.server": { tab: "voice", row: "settings.voice.server.section" },
   "app.launch-at-login": { tab: "app-behavior", row: "settings.launchAtLogin.title" },
+  "app.background-service": { tab: "app-behavior", row: "settings.backgroundService.title" },
   "app.restore-workspace": { tab: "app-behavior", row: "settings.restoreWorkspace.title" },
   "app.keep-awake": { tab: "app-behavior", row: "settings.keepAwake.title" },
   "app.keep-awake-on-battery": { tab: "app-behavior", row: "settings.keepAwakeOnBattery.title" },

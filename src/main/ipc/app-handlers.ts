@@ -22,6 +22,7 @@ import type { AgentMemoryLimitSetting } from "../agent-memory-limit-preference-s
 import type { AppBehaviorService } from "../app-behavior-service";
 import type { AppearanceService } from "../appearance-service";
 import type { ApprovalAutomation } from "../approval-automation-store";
+import { LOGIN_ITEMS_SETTINGS_URL } from "../background-service";
 import type { BusyMessageModePreferenceStore } from "../busy-message-mode-preference-store";
 import type { ExternalLinkOpener, ExternalLinkPreferenceStore } from "../external-link-opener";
 import type { FullAccessPreferenceStore } from "../full-access-preference-store";
@@ -98,6 +99,7 @@ export interface AppIpcDependencies {
   externalLinkPreference: ExternalLinkPreferenceStore;
   externalLinks: ExternalLinkOpener;
   openLink: (url: string) => Promise<void>;
+  openSystemSettings: (url: string) => Promise<void>;
   appBehavior: AppBehaviorService;
   language: LanguageService;
   logoColor: LogoColorService;
@@ -129,6 +131,7 @@ export function appIpcHandlers({
   externalLinkPreference,
   externalLinks,
   openLink,
+  openSystemSettings,
   appBehavior,
   language,
   logoColor,
@@ -200,6 +203,7 @@ export function appIpcHandlers({
       setAppBehaviorPreference: payloadHandler(parseAppBehaviorPreferenceChange, (parsed) =>
         runCauseEffect(appBehavior.set(parsed)),
       ),
+      openLoginItemsSettings: handler(() => openSystemSettings(LOGIN_ITEMS_SETTINGS_URL)),
       getAppLanguagePreference: handler(() => language.preference),
       setAppLanguagePreference: payloadHandler(parseAppLanguagePreference, (parsed) =>
         runCauseEffect(language.set(parsed)),

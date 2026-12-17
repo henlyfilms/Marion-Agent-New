@@ -22,6 +22,7 @@ import type { MailboxStore } from "../../backend/mailbox-store";
 import { openWithXdg } from "../external-link-opener";
 import { localFilePreview } from "../file-preview";
 import { filePreviewPages } from "../file-preview-pages";
+import { pageWork } from "../page-work";
 import {
   agentRequest,
   parseAttachmentData,
@@ -85,12 +86,12 @@ export function attachmentIpcHandlers({
   return {
     attachmentImports: {
       importAttachments: scopedHandler(parseImportAttachments, (parsed) =>
-        runCauseEffect(service.prepareImportedAttachments(parsed.paths, parsed.data)),
+        pageWork(() => runCauseEffect(service.prepareImportedAttachments(parsed.paths, parsed.data))),
       ),
     },
     agentAttachments: {
       importAttachmentData: scopedHandler(parseAttachmentData, (data) =>
-        runCauseEffect(service.prepareImportedAttachments([], data)),
+        pageWork(() => runCauseEffect(service.prepareImportedAttachments([], data))),
       ),
       releaseFilePreview: payloadHandler(parseFilePreviewPageUrl, (pageUrl) => filePreviewPages.release(pageUrl)),
       addPreviewPage: payloadHandler(
@@ -98,22 +99,26 @@ export function attachmentIpcHandlers({
         (html) =>
           filePreviewPages.add("text/html", new TextEncoder().encode(html), filePreviewPages.generation) ?? null,
       ),
-      chooseAttachments: payloadHandler(agentRequest(parseChooseAttachments), async (parsed) => {
-        const mainWindow = getMainWindow();
-        const {
-          serverId,
-          payload: { filter },
-        } = parsed;
-        const options: OpenDialogOptions = { properties: ["openFile", "multiSelections"] };
-        if (filter === "images") {
-          options.filters = [{ name: translate("dialog.filter.images"), extensions: [...IMAGE_ATTACHMENT_EXTENSIONS] }];
-        }
-        const result = mainWindow
-          ? await dialog.showOpenDialog(mainWindow, options)
-          : await dialog.showOpenDialog(options);
-        if (result.canceled) return [];
-        return routeToServer(serverId, () => runCauseEffect(service.prepareAttachments(result.filePaths)));
-      }),
+      chooseAttachments: payloadHandler(agentRequest(parseChooseAttachments), (parsed) =>
+        pageWork(async () => {
+          const mainWindow = getMainWindow();
+          const {
+            serverId,
+            payload: { filter },
+          } = parsed;
+          const options: OpenDialogOptions = { properties: ["openFile", "multiSelections"] };
+          if (filter === "images") {
+            options.filters = [
+              { name: translate("dialog.filter.images"), extensions: [...IMAGE_ATTACHMENT_EXTENSIONS] },
+            ];
+          }
+          const result = mainWindow
+            ? await dialog.showOpenDialog(mainWindow, options)
+            : await dialog.showOpenDialog(options);
+          if (result.canceled) return [];
+          return routeToServer(serverId, () => runCauseEffect(service.prepareAttachments(result.filePaths)));
+        }),
+      ),
       discardDraftAttachment: scopedHandler(parseAttachmentId, (attachmentId) =>
         runCauseEffect(service.discardDraftAttachment(attachmentId)),
       ),

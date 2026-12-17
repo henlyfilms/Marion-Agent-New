@@ -8,8 +8,13 @@ export type RoutineWakeStatus =
   | { state: "ready"; runAt: string }
   | { state: "needs-command"; runAt: string; command: string };
 
+export const PAGE_BUSY_GLOBAL = "marionPageBusy";
+export const BACKGROUND_SERVICE_STATES = ["off", "on", "needs-approval", "unavailable"] as const;
+export type BackgroundServiceState = (typeof BACKGROUND_SERVICE_STATES)[number];
+
 export interface AppBehaviorPreference {
   launchAtLogin: boolean | null;
+  backgroundService: BackgroundServiceState | null;
   keepRunningInBackground: boolean | null;
   keepAwake: boolean | null;
   keepAwakeOnBattery: boolean | null;
@@ -20,6 +25,7 @@ export interface AppBehaviorPreference {
 
 export interface AppBehaviorPreferenceChange {
   launchAtLogin?: boolean;
+  backgroundService?: boolean;
   keepRunningInBackground?: boolean;
   keepAwake?: boolean;
   keepAwakeOnBattery?: boolean;

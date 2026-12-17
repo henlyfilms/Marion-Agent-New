@@ -49,6 +49,15 @@ export function sendToDesktopRenderer<Payload>(
   return deliver(window, endpoint.channel, args);
 }
 
+export function broadcastToRenderers<Payload>(
+  windows: readonly RendererIpcWindow[],
+  endpoint: EventEndpoint<string, Payload>,
+  ...args: EventArgs<NoInfer<Payload>>
+): void {
+  rendererMirror?.(null, endpoint.channel, args);
+  for (const window of windows) deliver(window, endpoint.channel, args);
+}
+
 function deliver(window: RendererIpcWindow | null | undefined, channel: string, args: readonly unknown[]): boolean {
   if (!window || window.isDestroyed()) return false;
 

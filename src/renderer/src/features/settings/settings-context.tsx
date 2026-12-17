@@ -164,6 +164,7 @@ const Settings = createSimpleContext({
     let agentMemoryLimitChanged = false;
     let externalLinkTargetChanged = false;
     let launchAtLoginChanged = false;
+    let backgroundServiceChanged = false;
     let keepRunningInBackgroundChanged = false;
     let keepAwakeChanged = false;
     let keepAwakeOnBatteryChanged = false;
@@ -259,6 +260,14 @@ const Settings = createSimpleContext({
           "launchAtLogin",
           settingsPort().setAppBehaviorPreference({ launchAtLogin: value.launchAtLogin }),
           (preference) => preference.launchAtLogin,
+        );
+      }
+      if (value.backgroundService !== null && previous.backgroundService !== value.backgroundService) {
+        backgroundServiceChanged = true;
+        persistField(
+          "backgroundService",
+          settingsPort().setAppBehaviorPreference({ backgroundService: value.backgroundService !== "off" }),
+          (preference) => preference.backgroundService,
         );
       }
       if (
@@ -533,6 +542,7 @@ const Settings = createSimpleContext({
             setGeneralSettings((current) => ({
               ...current,
               launchAtLogin: launchAtLoginChanged ? current.launchAtLogin : preference.launchAtLogin,
+              backgroundService: backgroundServiceChanged ? current.backgroundService : preference.backgroundService,
               keepRunningInBackground: keepRunningInBackgroundChanged
                 ? current.keepRunningInBackground
                 : preference.keepRunningInBackground,

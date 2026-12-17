@@ -8,6 +8,7 @@ import { FuseV1Options, getCurrentFuseWire } from "@electron/fuses";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { isMissingFileError } from "../src/backend/file-errors";
+import { BACKGROUND_SERVICE_PLIST, backgroundServicePlist } from "../src/main/background-service";
 
 const logger = createMarionLogger("verify-macos-package");
 
@@ -142,6 +143,13 @@ if (!helperEntitlements.includes("com.apple.security.automation.apple-events")) 
     "The helper app has no Automation entitlement, so commands that agents run cannot control other apps.",
   );
 }
+
+const launchAgentPath = resolve(appPath, "Contents/Library/LaunchAgents", BACKGROUND_SERVICE_PLIST);
+expectEqual(
+  await readFile(launchAgentPath, "utf8"),
+  backgroundServicePlist({ executableName: "Marion Agent", bundleId: "app.marion.agent.next" }),
+  "background service plist",
+);
 
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
 if (!isDynamicRecord(packageJson)) throw new Error("package.json is not a JSON object.");

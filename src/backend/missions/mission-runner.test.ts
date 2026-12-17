@@ -222,6 +222,7 @@ it("sends a mission turn again after 15, 45 and 120 seconds, and delivers it onc
     expect(host.waits()).toEqual([wait * SECOND]);
     expect(runner.list(AGENT_ID)[0]).toMatchObject({ state: "running", blockedReason: null });
     expect(runner.hasRunning()).toBe(true);
+    expect(runner.runningAgentIds()).toEqual([AGENT_ID]);
     host.advance(wait * SECOND - 1);
     expect(host.delivered.size).toBe(0);
     host.advance(1);
