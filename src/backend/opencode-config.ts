@@ -14,6 +14,7 @@ export interface CustomProviderConfig {
   readonly models: readonly CustomProviderModel[];
   readonly headers: readonly CustomProviderHeader[];
   readonly harness?: CustomProviderHarness;
+  readonly automatic?: boolean;
   readonly withoutReasoning?: readonly string[];
 }
 

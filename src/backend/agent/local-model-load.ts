@@ -1,4 +1,9 @@
-import { customProviderHarnessOf, customProviderOfModel, savedCustomModelId } from "@marion/contracts/ipc";
+import {
+  customProviderHarnessOf,
+  customProviderOfModel,
+  type MemoryWorkload,
+  savedCustomModelId,
+} from "@marion/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect, Schema } from "effect";
 import { readLimitedBody } from "../limited-body";
@@ -48,6 +53,17 @@ export function localModelTarget(
   );
   if (!model) return null;
   return { root, model: model.id, headers: endpoint.headers, apiKey: endpoint.apiKey };
+}
+
+const OLLAMA_CLOUD_MODEL = /[:-]cloud$/iu;
+
+export function modelWorkload(
+  modelId: string | null | undefined,
+  providers: readonly CustomProviderConfig[],
+): MemoryWorkload {
+  const endpoint = customProviderOfModel(modelId, providers);
+  if (!modelId || !endpoint || !isLoopback(endpoint.baseUrl)) return "cloud";
+  return customProviderHarnessOf(endpoint) === "ollama" && OLLAMA_CLOUD_MODEL.test(modelId) ? "cloud" : "local";
 }
 
 function ollamaModelName(name: string): string {

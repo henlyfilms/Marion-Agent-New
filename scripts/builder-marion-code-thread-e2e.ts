@@ -3,12 +3,12 @@ import { join, resolve } from "node:path";
 import { Effect, Option, Schema } from "effect";
 import type { CoderRecovery, CoderRunUsage } from "../src/backend/agent/personal-tools";
 import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
+import { checkOllamaServer, ollamaServerAddress } from "../src/backend/ollama-server";
 import {
   BuilderProviderInstances,
   builderSavedKeyEnvironment,
 } from "../src/main/marion-code/builder-provider-instances";
 import { isTerminalRunStatus, type MarionCodeRun } from "../src/main/marion-code/marion-code-wire";
-import { checkOllamaServer, ollamaServerAddress } from "../src/main/marion-code/ollama-server";
 import { runBuilder, startBuilderThreadHarness, waitUntil } from "./builder-thread-fakes/harness";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/builder-marion-code-thread-e2e");
