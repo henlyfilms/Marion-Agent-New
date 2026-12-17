@@ -1091,14 +1091,15 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
       yield* ensureEligible(asset.version);
       // Release IDs are 64 hex characters, so a release is named by its SHA-512's prefix.
       const releaseId = asset.sha512.slice(0, 64);
-      yield* resolveNodeExecutable("Antigravity", environment).pipe(
-        Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.provideService(Path.Path, path),
-        Effect.provideService(HostProcess.Platform, platform),
-        Effect.mapError((cause) =>
-          installationError("verify", nodeRuntimeUnavailableMessage("Antigravity"), cause),
-        ),
-      );
+      if (platform === "win32")
+        yield* resolveNodeExecutable("Antigravity", environment).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, path),
+          Effect.provideService(HostProcess.Platform, platform),
+          Effect.mapError((cause) =>
+            installationError("verify", nodeRuntimeUnavailableMessage("Antigravity"), cause),
+          ),
+        );
       const report = (phase: ProviderInstallState["phase"], message: string | null) =>
         SubscriptionRef.update(state, (current) => ({ ...current, phase, message }));
       yield* ensureRealManagedRoot("install");

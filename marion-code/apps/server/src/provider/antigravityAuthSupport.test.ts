@@ -377,13 +377,40 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       const profile = yield* prepareAntigravityProfile({
         profileDirectory: path.join(directory, "profile"),
         baseEnv: { PATH: path.dirname(process.execPath) },
+        platform: "win32",
       });
       expect(profile.browserCommand).not.toContain("/packaged/t3");
+      expect(profile.browserCommand).toContain(process.execPath.replaceAll("\\", "/"));
       expect(yield* fs.exists(profile.acpDirectory)).toBe(true);
     }).pipe(
       Effect.provideService(HostProcess.IsExecutable, true),
       Effect.provideService(HostProcess.ExecutablePath, "/packaged/t3"),
     ),
+  );
+
+  it.effect.skipIf(process.platform === "win32")(
+    "runs the browser helper with the system shell when the host cannot run itself as Node",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const directory = yield* fs.makeTempDirectoryScoped();
+        const profile = yield* prepareAntigravityProfile({
+          profileDirectory: path.join(directory, "profile"),
+          baseEnv: { PATH: "/nonexistent-mc-node-free-bin" },
+        });
+        expect(profile.browserCommand.startsWith("'/bin/sh' '-c' ")).toBe(true);
+        expect(profile.browserCommand).not.toContain("Marion Agent Helper");
+        expect(profile.browserCommand.endsWith(" 'sh' '%s'")).toBe(true);
+        expect(yield* fs.exists(profile.acpDirectory)).toBe(true);
+      }).pipe(
+        Effect.provideService(HostProcess.IsExecutable, false),
+        Effect.provideService(HostProcess.CanRunSelf, false),
+        Effect.provideService(
+          HostProcess.ExecutablePath,
+          "/Applications/Marion Agent.app/Contents/Frameworks/Marion Agent Helper.app/Contents/MacOS/Marion Agent Helper",
+        ),
+      ),
   );
 
   it.effect("preflights the no-browser helper and creates private directories only", () =>
