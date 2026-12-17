@@ -36,7 +36,7 @@ import type { TaskTeachRecorder } from "../backend/task-teach/teach-recorder";
 const logger = createMarionLogger("task-teach");
 const TIME_CHECK_MS = 1_000;
 
-export class TaskTeachFailed extends Schema.TaggedError<TaskTeachFailed>()("TaskTeachFailed", {
+class TaskTeachFailed extends Schema.TaggedError<TaskTeachFailed>()("TaskTeachFailed", {
   cause: Schema.Defect(),
 }) {}
 

@@ -24,7 +24,7 @@ export function scrubTeachText(text: string, limit = TEACH_TEXT_CHARACTERS): str
   return stepText(redactText(text).replace(EMAIL, "[email]"), limit);
 }
 
-export function isSecretField(info: TaskTeachFieldInfo): boolean {
+function isSecretField(info: TaskTeachFieldInfo): boolean {
   if ((info.inputType ?? "").toLowerCase() === "password") return true;
   if (SECRET_AUTOCOMPLETE.test((info.autocomplete ?? "").toLowerCase())) return true;
   return [info.label, info.fieldName, info.placeholder].some(
@@ -32,7 +32,7 @@ export function isSecretField(info: TaskTeachFieldInfo): boolean {
   );
 }
 
-export function teachFieldType(info: TaskTeachFieldInfo): TaskTeachFieldType {
+function teachFieldType(info: TaskTeachFieldInfo): TaskTeachFieldType {
   if (isSecretField(info)) return "secret";
   const type = (info.inputType ?? "").toLowerCase();
   const hint = `${info.autocomplete ?? ""} ${info.fieldName ?? ""} ${info.label ?? ""}`.toLowerCase();
@@ -57,7 +57,7 @@ function snakeName(text: string): string {
     .replace(/_+$/u, "");
 }
 
-export function teachFieldLabel(info: TaskTeachFieldInfo, fallback: string): string {
+function teachFieldLabel(info: TaskTeachFieldInfo, fallback: string): string {
   const source = [info.label, info.placeholder, info.fieldName].find((value) => value?.trim());
   const label = source ? scrubTeachText(source, 60) : "";
   return label || fallback;

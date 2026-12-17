@@ -129,7 +129,7 @@ export function compileTaskTeachGraph(input: {
   return { nodes, edges, strokes: [] };
 }
 
-export function teachRunInputExample(parameters: readonly TaskTeachParameter[]): string {
+function teachRunInputExample(parameters: readonly TaskTeachParameter[]): string {
   const example = Object.fromEntries(
     parameters
       .filter((parameter) => parameter.type !== "secret")

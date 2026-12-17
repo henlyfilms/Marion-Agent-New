@@ -16,7 +16,7 @@ import { useText } from "@marion/ui/text";
 import { createSignal, onCleanup } from "solid-js";
 import { taskTeachPort } from "./task-teach-port";
 
-export function mergeTaskTeachReports(before: TaskTeachRunReport, next: TaskTeachRunReport): TaskTeachRunReport {
+function mergeTaskTeachReports(before: TaskTeachRunReport, next: TaskTeachRunReport): TaskTeachRunReport {
   const steps = new Map(before.steps.map((step) => [step.id, step]));
   for (const step of next.steps) steps.set(step.id, step);
   const repairs = new Map(before.repairs.map((repair) => [repair.id, repair]));
@@ -24,7 +24,7 @@ export function mergeTaskTeachReports(before: TaskTeachRunReport, next: TaskTeac
   return { steps: [...steps.values()], repairs: [...repairs.values()] };
 }
 
-export function taskTeachRunState(draft: TaskTeachDraft, progress: TaskTeachRunProgress): TaskTeachRunState {
+function taskTeachRunState(draft: TaskTeachDraft, progress: TaskTeachRunProgress): TaskTeachRunState {
   const { report, current } = progress;
   const failed = report.steps.find((step) => step.status === "failed");
   if (failed) {

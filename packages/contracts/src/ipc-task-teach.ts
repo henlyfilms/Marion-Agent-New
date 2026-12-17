@@ -17,16 +17,16 @@ const ID_CHARACTERS = 64;
 const COORDINATE_LIMIT = 100_000;
 const MAX_TABS = 20;
 
-export const TASK_TEACH_FIELD_TYPES = ["text", "email", "number", "date", "phone", "url", "secret"] as const;
+const TASK_TEACH_FIELD_TYPES = ["text", "email", "number", "date", "phone", "url", "secret"] as const;
 export type TaskTeachFieldType = (typeof TASK_TEACH_FIELD_TYPES)[number];
 
-export const TASK_TEACH_APPROVALS = ["external-send", "spending", "deletion", "publishing", "submit"] as const;
+const TASK_TEACH_APPROVALS = ["external-send", "spending", "deletion", "publishing", "submit"] as const;
 export type TaskTeachApproval = (typeof TASK_TEACH_APPROVALS)[number];
 
-export const TASK_TEACH_TAB_ACTIONS = ["new", "switch", "popup"] as const;
+const TASK_TEACH_TAB_ACTIONS = ["new", "switch", "popup"] as const;
 export type TaskTeachTabAction = (typeof TASK_TEACH_TAB_ACTIONS)[number];
 
-export const TASK_TEACH_SELECTOR_KINDS = ["testId", "id", "role", "text", "css", "point"] as const;
+const TASK_TEACH_SELECTOR_KINDS = ["testId", "id", "role", "text", "css", "point"] as const;
 export type TaskTeachSelectorKind = (typeof TASK_TEACH_SELECTOR_KINDS)[number];
 
 export interface TaskTeachTarget {
@@ -42,7 +42,7 @@ export interface TaskTeachTarget {
   window?: string;
 }
 
-export interface TaskTeachExpect {
+interface TaskTeachExpect {
   path?: string;
 }
 
@@ -67,8 +67,6 @@ export type TaskTeachStep =
   | (TaskTeachStepBase & { kind: "key"; key: string; approval?: TaskTeachApproval })
   | (TaskTeachStepBase & { kind: "type"; target: TaskTeachTarget; parameter: string });
 
-export type TaskTeachStepKind = TaskTeachStep["kind"];
-
 export interface TaskTeachParameter {
   name: string;
   label: string;
@@ -83,7 +81,7 @@ export interface TaskTeachDraft {
   parameters: TaskTeachParameter[];
 }
 
-export type TaskTeachPhase = "idle" | "recording" | "paused";
+type TaskTeachPhase = "idle" | "recording" | "paused";
 export type TaskTeachLimit = "steps" | "time";
 
 export interface TaskTeachState {
@@ -128,7 +126,7 @@ export interface TaskTeachMacro {
 
 export const TASK_TEACH_MACRO_FIELD = "macro";
 
-export type TaskTeachStepRunStatus = "done" | "fallback" | "failed" | "skipped";
+type TaskTeachStepRunStatus = "done" | "fallback" | "failed" | "skipped";
 
 export interface TaskTeachStepRun {
   id: string;

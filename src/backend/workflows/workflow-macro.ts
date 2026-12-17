@@ -16,7 +16,7 @@ const AGENT_POLL = Duration.millis(500);
 const ENDED = new Set(["completed", "failed", "cancelled", "interrupted"]);
 const FAILED_ANSWER = /\bFAILED\b/u;
 
-export interface WorkflowMacroRequest {
+interface WorkflowMacroRequest {
   workflowId: string;
   runId: string;
   stepId: string;
@@ -28,7 +28,7 @@ export interface WorkflowMacroRequest {
   askAgent: (text: string, stepKey: string) => Effect.Effect<boolean>;
 }
 
-export interface WorkflowMacroOutcome {
+interface WorkflowMacroOutcome {
   ok: boolean;
   failedStep: string | null;
   report: TaskTeachRunReport;

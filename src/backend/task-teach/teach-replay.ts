@@ -18,8 +18,6 @@ export type TaskTeachSelector =
 
 export type TaskTeachActStep = Extract<TaskTeachStep, { kind: "click" | "type" | "select" | "check" }>;
 
-export type TaskTeachActResult = "done" | "missing" | "failed";
-
 export interface TaskTeachDriver {
   readonly surface: TaskTeachSurface;
   open(step: Extract<TaskTeachStep, { kind: "open" }>): Effect.Effect<boolean>;
@@ -49,7 +47,7 @@ function cssString(value: string): string {
   return `"${value.replace(/["\\]/gu, "\\$&").replace(/\n/gu, "\\a ")}"`;
 }
 
-export function teachSelectors(target: TaskTeachTarget): TaskTeachSelector[] {
+function teachSelectors(target: TaskTeachTarget): TaskTeachSelector[] {
   const selectors: TaskTeachSelector[] = [];
   if (target.testId) selectors.push({ kind: "testId", css: `[data-testid=${cssString(target.testId)}]` });
   if (target.id) selectors.push({ kind: "id", css: `[id=${cssString(target.id)}]` });

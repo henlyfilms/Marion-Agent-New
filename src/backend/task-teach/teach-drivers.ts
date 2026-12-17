@@ -28,7 +28,7 @@ export interface TeachBrowserHost {
   teachTargetUsed(tabId: string, since: number): TaskTeachTarget | null;
 }
 
-export function browserTargetOf(selector: TaskTeachSelector): BrowserTarget {
+function browserTargetOf(selector: TaskTeachSelector): BrowserTarget {
   switch (selector.kind) {
     case "testId":
     case "id":
