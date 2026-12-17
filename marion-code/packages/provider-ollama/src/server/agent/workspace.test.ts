@@ -188,6 +188,7 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("the folder limit", 
           const result = yield* runTool(access, name, input);
           assert.isTrue(result.failed, `${name} ${target}`);
           assert.include(result.text, "outside the folders of this thread", `${name} ${target}`);
+          assert.include(result.text, `The working directory is ${access.cwd}`, `${name} ${target}`);
           assert.notInclude(result.text, "top secret");
         }
       }

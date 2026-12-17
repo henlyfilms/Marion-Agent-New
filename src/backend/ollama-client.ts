@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { composedCustomModelId, customProviderOfModel } from "@marion/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { type DynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, redactText } from "@marion/logging";
 import { Cause, Effect, Exit, Option, Schema, Scope } from "effect";
@@ -10,7 +10,6 @@ import { prepareImageFile } from "./agent/image-fit";
 import type { ImageFitter } from "./agent/image-reader";
 import { TurnContext } from "./agent/turn-context";
 import type { AgentClient, AgentProvider, DiagnosticOrigin } from "./agent-client";
-import type { DynamicToolNamespace } from "./local-mcp-bridge";
 import { beginOllamaUse } from "./ollama-activity";
 import {
   discoverOllamaModels,
@@ -21,6 +20,14 @@ import {
   ollamaRootUrl,
 } from "./ollama-http";
 import { OLLAMA_STREAM_LIMITS, type OllamaStreamLimits, postOllamaStream } from "./ollama-stream";
+import {
+  NO_OLLAMA_TOOLS,
+  type OllamaTool,
+  type OllamaToolSet,
+  ollamaToolCall,
+  ollamaToolSet,
+  toolArguments,
+} from "./ollama-tools";
 import { type CustomProviderConfig, type CustomProviderSource, customProviderSecretValues } from "./opencode-config";
 import { PendingServerRequests } from "./pending-server-requests";
 import {
@@ -72,21 +79,6 @@ interface OllamaMessage {
   images?: string[];
   tool_calls?: OllamaToolCall[];
   tool_name?: string;
-}
-
-interface OllamaTool {
-  type: "function";
-  function: { name: string; description: string; parameters: unknown };
-}
-
-interface ToolTarget {
-  readonly namespace: string;
-  readonly tool: string;
-}
-
-interface OllamaToolSet {
-  readonly tools: OllamaTool[];
-  readonly targets: ReadonlyMap<string, ToolTarget>;
 }
 
 interface OllamaInput {
@@ -171,8 +163,6 @@ const OllamaRunningModels = Schema.Struct({
     }),
   ),
 });
-
-const NO_TOOLS: OllamaToolSet = { tools: [], targets: new Map() };
 
 export class OllamaAgentClient extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider: AgentProvider = "ollama";
@@ -329,7 +319,7 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
     const id = requested ?? randomUUID();
     const instructions = getString(params, "developerInstructions") ?? "";
     const tools = this.#options.profileGeneration
-      ? NO_TOOLS
+      ? NO_OLLAMA_TOOLS
       : ollamaToolSet(getArray(params, "dynamicTools").filter(isDynamicToolNamespace));
     const known = this.#threads.get(id);
     if (known) {
@@ -489,7 +479,7 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
     const toollessSince = this.#toolless.get(modelKey);
     let tools =
       toollessSince !== undefined && stream.limits.now() - toollessSince < TOOLLESS_RECHECK_MS
-        ? NO_TOOLS
+        ? NO_OLLAMA_TOOLS
         : thread.tools;
     let toolRounds = 0;
     let text = "";
@@ -554,7 +544,7 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
         this.#notify(thread, "item/completed", { item: reasoning });
       }
       if (Exit.isFailure(outcome) && tools.tools.length > 0 && toolsUnsupported(outcome.cause) && !turn.stopped) {
-        tools = NO_TOOLS;
+        tools = NO_OLLAMA_TOOLS;
         this.#toolless.set(modelKey, stream.limits.now());
         if (toollessSince === undefined)
           this.#notify(thread, "warning", {
@@ -643,8 +633,7 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
   ) {
     const callId = `${turn.id}:tool:${round}:${index}`;
     const name = call.function.name;
-    const target = tools.targets.get(name);
-    const args = toolArguments(call.function.arguments);
+    const { target, args } = ollamaToolCall(tools, name, call.function.arguments);
     const started = {
       id: callId,
       type: "dynamicToolCall",
@@ -914,37 +903,6 @@ const userPrompt = Effect.fn("OllamaAgentClient.userPrompt")(function* (
     return yield* providerFailure(new Error(sourceText("error.provider.ollamaEmptyInput")));
   return { text, images, problems };
 });
-
-function ollamaToolSet(namespaces: readonly DynamicToolNamespace[]): OllamaToolSet {
-  const seen = new Map<string, number>();
-  for (const namespace of namespaces)
-    for (const tool of namespace.tools) seen.set(tool.name, (seen.get(tool.name) ?? 0) + 1);
-  const tools: OllamaTool[] = [];
-  const targets = new Map<string, ToolTarget>();
-  for (const namespace of namespaces)
-    for (const tool of namespace.tools) {
-      const plain = (seen.get(tool.name) ?? 0) > 1 ? `${namespace.name}_${tool.name}` : tool.name;
-      const name = plain.replace(/[^A-Za-z0-9_-]/gu, "_").slice(0, 64);
-      if (targets.has(name)) continue;
-      targets.set(name, { namespace: namespace.name, tool: tool.name });
-      tools.push({
-        type: "function",
-        function: { name, description: tool.description ?? "", parameters: tool.inputSchema },
-      });
-    }
-  return { tools, targets };
-}
-
-function toolArguments(value: unknown): DynamicRecord {
-  if (isDynamicRecord(value)) return value;
-  if (!isString(value)) return {};
-  try {
-    const parsed = JSON.parse(value);
-    return isDynamicRecord(parsed) ? parsed : { input: value };
-  } catch {
-    return { input: value };
-  }
-}
 
 function textResult(text: string, success: boolean): DynamicToolResult {
   return { contentItems: [{ type: "inputText", text }], success };
