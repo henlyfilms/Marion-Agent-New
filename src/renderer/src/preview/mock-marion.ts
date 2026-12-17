@@ -264,6 +264,7 @@ import { createMockSkills, type MockSkillsOptions } from "./mock-skills";
 import { mockMarionStats } from "./mock-stats";
 import { createMockStorage } from "./mock-storage";
 import { clone, type Listener, type MockRuntime } from "./mock-support";
+import { mockTaskTeach } from "./mock-task-teach";
 import { createMockVault } from "./mock-vault";
 import { createMockVoice, type MockVoiceOptions } from "./mock-voice";
 import { type MockWorkflowSeed, mockWorkflows } from "./mock-workflows";
@@ -1562,6 +1563,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         onChanged: () => () => undefined,
       };
     })(),
+    taskTeach: mockTaskTeach(),
     learning: {
       overview: async () => ({
         settings: {

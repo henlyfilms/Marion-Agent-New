@@ -106,6 +106,7 @@ export interface LinuxComputerServiceOptions {
   agents(): readonly LinuxComputerAgentSource[];
   changed(overview: LinuxComputerOverview): void;
   now?: (() => number) | undefined;
+  observeControl?: ((agentId: string, control: LinuxComputerControl) => void) | undefined;
   sweepMs?: number | undefined;
   idle?: IdleHibernation | undefined;
 }
@@ -158,6 +159,16 @@ export class LinuxComputerService {
     return Effect.tryPromise(() => mkdir(folder, { recursive: true })).pipe(
       Effect.as<string | null>(folder),
       Effect.catch(() => Effect.succeed<string | null>(null)),
+    );
+  }
+
+  viewerOpen(agentId: string): boolean {
+    const seen = this.#viewerSeen.get(agentId);
+    return (
+      this.#agent(agentId) !== null &&
+      this.settings(agentId).enabled &&
+      seen !== undefined &&
+      this.#now() - seen <= LINUX_COMPUTER_VIEWER_WINDOW_MS
     );
   }
 
@@ -421,6 +432,7 @@ export class LinuxComputerService {
             ? runtime.key(agentId, control.keys)
             : runtime.scroll(agentId, control);
     yield* action.pipe(Effect.mapError(fromComputer));
+    this.#options.observeControl?.(agentId, control);
     this.#idle.touch(agentId, this.#now());
   });
 

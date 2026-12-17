@@ -112,6 +112,8 @@ import { RoutineFlowStore } from "../backend/routine-flows/routine-flow-store";
 import { createRoutineFlows, routineFlowNoticeEvent } from "../backend/routine-flows/routine-flows";
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { StorageUsageScanner, StorageUsageService } from "../backend/storage-usage";
+import { taskTeachMacroRunner } from "../backend/task-teach/teach-macro-runner";
+import { TaskTeachRecorder } from "../backend/task-teach/teach-recorder";
 import { UserBrowsingLog } from "../backend/user-browsing-log";
 import { WORKFLOW_FOLDERS_FILE, WorkflowFoldersStore } from "../backend/workflow-folders-store";
 import { clearFlatBackground } from "../backend/workflows/flat-background";
@@ -398,6 +400,7 @@ import { SkillMarketplaceService } from "./skill-marketplace-service";
 import { SpeechPreferenceStore } from "./speech-preference-store";
 import { AGENT_CERTIFICATES_FILE, agentCertificateEnvironment } from "./system-certificates";
 import { createSystemCliTracker } from "./system-cli-tracker";
+import { TaskTeachService } from "./task-teach-service";
 import { LEGACY_TEAM_STORE_FILE, TEAM_STORE_FILE, TeamStore } from "./team-store";
 import type { TeardownRegistry } from "./teardown-registry";
 import { THEME_PALETTE_DIRECTORY } from "./theme-palette-files";
@@ -623,6 +626,7 @@ export interface ApplicationServices {
   githubConnector: GitHubConnectorService;
   marionLife: MarionLifeService;
   linuxComputers: LinuxComputerService;
+  taskTeach: TaskTeachService;
   linkAccount: LinkAccountService;
   onePasswordConnector: OnePasswordConnectorService;
   bitwardenConnector: BitwardenConnectorService;
@@ -1002,7 +1006,10 @@ export async function createApplicationServices({
     const agent = store.get(agentId);
     return agent === undefined || agentMemoryEnabled(agent);
   };
+  const teachRecorder = new TaskTeachRecorder();
+  let taskTeach: TaskTeachService | null = null;
   const browser = new BrowserHost(mainWindow, store.downloadsRoot, join(app.getPath("userData"), BROWSER_STATE_FILE), {
+    teachRecorder,
     memoryLow: () => false,
     memoryCritical: () => false,
     browserProfile: (agentId) => {
@@ -1797,6 +1804,7 @@ export async function createApplicationServices({
       },
     }),
     agents: () => service.listAgents(),
+    observeControl: (agentId, control) => taskTeach?.observeLinux(agentId, control),
     changed: (overview) => {
       for (const window of BrowserWindow.getAllWindows())
         sendToRenderer(window, IPC_ENDPOINTS.linuxComputer.changed, overview);
@@ -2213,6 +2221,14 @@ export async function createApplicationServices({
       },
       turnAnswer,
       sendHandoff: (input) => service.enqueueRoutineHandoff(input),
+      runMacro: taskTeachMacroRunner({
+        browser: () => browser,
+        computer: (agentId) => (linuxComputers.toolsHost.enabled(agentId) ? linuxComputers.toolsHost.runtime : null),
+        progress: (progress) => {
+          for (const window of BrowserWindow.getAllWindows())
+            sendToRenderer(window, IPC_ENDPOINTS.taskTeach.progress, progress);
+        },
+      }),
       filePath: (attachmentId) =>
         mailbox.resolveAttachment(attachmentId).pipe(Effect.map((file) => file?.path ?? null)),
       stopDelivery: stopHandoff,
@@ -2276,6 +2292,20 @@ export async function createApplicationServices({
     }),
   );
   const workflowFoldersService = new WorkflowFoldersService({ store: workflowFolders, workflows: workflowRuntime });
+  const teach = new TaskTeachService({
+    recorder: teachRecorder,
+    browser,
+    linux: linuxComputers,
+    workflows: workflowRuntime,
+    skills: { save: (agentId, draft) => localSkillLearner(skills).save(agentId, draft) },
+    agentName: (agentId) => store.get(agentId)?.name ?? null,
+    state: (state) => {
+      for (const window of BrowserWindow.getAllWindows())
+        sendToRenderer(window, IPC_ENDPOINTS.taskTeach.changed, state);
+    },
+  });
+  taskTeach = teach;
+  teardown.push(TEARDOWN_ORDER.workflows, "the task recording", () => Promise.resolve(teach.dispose()));
   const workflowFiles = createWorkflowFileExporter({
     agents: () => service.listAgents(),
     channelName: (channelId) =>
@@ -3293,6 +3323,7 @@ export async function createApplicationServices({
     service,
     marionLife,
     linuxComputers,
+    taskTeach: teach,
     pluginCatalog,
     workflows: workflowRuntime,
     workflowFiles,

@@ -25,8 +25,9 @@ import type {
   BrowserTeachStep,
   BrowserViewTarget,
   BrowserVisibilityInput,
+  TaskTeachStep,
 } from "@marion/contracts/ipc";
-import { isNumber, isString } from "@marion/contracts/runtime-values";
+import { isDynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
 import type { BrowserSignInStorage } from "@marion/contracts/team-protocol/browser-sign-in-storage-v1";
 import {
   type BrowserSignInCookie,
@@ -179,6 +180,7 @@ import {
   runTabFillFields,
   skipActionResult,
 } from "./browser-tab-operations";
+import { type TeachElement, teachElementFrom, teachFocusElement } from "./browser-teach-capture";
 import {
   type BrowserCardVault,
   type BrowserDynamicToolHooks,
@@ -210,6 +212,8 @@ import { isWebProtocol, websiteMatchesOrigin } from "./password-vault";
 import { allowPinchZoom, blockPinchZoom } from "./pinch-zoom";
 import type { DynamicToolCallParams, DynamicToolResult } from "./protocol";
 import { isRecord } from "./protocol";
+import { scrubTeachTarget } from "./task-teach/teach-fields";
+import { type TaskTeachObserved, TaskTeachRecorder } from "./task-teach/teach-recorder";
 import { stepPlace, stepText, type UserBrowsingStep } from "./user-browsing-log";
 import type { VaultCardSecret } from "./vault-items";
 
@@ -496,12 +500,41 @@ export interface BrowserUserBrowsing {
 export type BrowserUserControlHolder = { kind: "local" } | { kind: "member"; memberId: string; sessionId: string };
 export type { BrowserTeachStep };
 
-const TEACH_MAX_STEPS = 200;
-const TEACH_MAX_DURATION_MS = 10 * 60 * 1000;
+const TEACH_CHECK_READ_MS = 120;
+const TEACH_SELECT_POLL_MS = 250;
+const TEACH_SELECT_POLLS = 120;
 interface BrowserTeachRecording {
   holder: BrowserUserControlHolder;
-  startedAt: number;
-  steps: BrowserTeachStep[];
+  agentId: string;
+  startTabId: string;
+  activeTabId: string;
+  tabs: Map<string, number>;
+  reading: Set<string>;
+  watching: Set<string>;
+}
+type BrowserTeachObserved = TaskTeachObserved extends infer Observed
+  ? Observed extends TaskTeachObserved
+    ? Omit<Observed, "surface" | "tab">
+    : never
+  : never;
+function teachStepsV1(steps: readonly TaskTeachStep[]): BrowserTeachStep[] {
+  const places = new Map<number, { host: string; path: string }>();
+  const result: BrowserTeachStep[] = [];
+  for (const step of steps) {
+    const tab = step.tab ?? 0;
+    if (step.kind === "open") {
+      const place = stepPlace(step.url);
+      if (!place) continue;
+      places.set(tab, place);
+      result.push({ kind: "page", ...place, ...(step.title ? { title: stepText(step.title) } : {}) });
+    } else if (step.kind === "click" && step.target.role) {
+      const place = places.get(tab);
+      if (!place) continue;
+      const name = step.target.name;
+      result.push({ kind: "click", ...place, role: step.target.role, ...(name ? { name } : {}) });
+    }
+  }
+  return result;
 }
 function sameUserControlHolder(left: BrowserUserControlHolder, right: BrowserUserControlHolder): boolean {
   if (left.kind === "local" || right.kind === "local") return left.kind === right.kind;
@@ -593,7 +626,9 @@ export class BrowserHost {
   readonly #takeoverTabIds = new Set<string>();
   readonly #takeoverSignInTabIds = new Set<string>();
   readonly #userControlTabIds = new Map<string, BrowserUserControlHolder>();
-  readonly #teachRecordings = new Map<string, BrowserTeachRecording>();
+  #teach: BrowserTeachRecording | null = null;
+  readonly #teachRecorder: TaskTeachRecorder;
+  readonly #teachLock = Semaphore.makeUnsafe(1);
   readonly #userControlWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
   readonly #cacheTaintedOrigins = new WeakMap<Session, Set<string>>();
   readonly #originPurges = new WeakMap<Session, Map<string, Promise<boolean>>>();
@@ -635,8 +670,13 @@ export class BrowserHost {
       siteMemories?: (agentId: string, hostname: string) => BrowserSiteMemory[];
       userBrowsing?: BrowserUserBrowsing;
       hideFromWindowSwitchers?: (window: BaseWindow) => void;
+      teachRecorder?: TaskTeachRecorder;
     } = {},
   ) {
+    this.#teachRecorder = options.teachRecorder ?? new TaskTeachRecorder();
+    this.#teachRecorder.onChange((state) => {
+      if (state.phase === "idle" && this.#teach) this.#teachEnded();
+    });
     this.#window = window;
     if (USES_BACKGROUND_WINDOW) {
       const syncBackgroundWindow = () => {
@@ -1086,6 +1126,7 @@ export class BrowserHost {
     this.#tabs.set(tab.id, tab);
     this.#bindTabEvents(tab);
     this.#activeTabId = tab.id;
+    if (ownerAgentId !== null && ownerAgentId === this.#teach?.agentId) this.#teachAdopt(tab, "new");
     tab.focusOnVisible = focus;
     tab.focusOnCommit = focus;
     this.#syncAttachedView();
@@ -1119,7 +1160,7 @@ export class BrowserHost {
               this.#tabs.delete(tab.id);
               this.#forgetLocation(tab.id);
               this.#userControlTabIds.delete(tab.id);
-              this.#teachRecordings.delete(tab.id);
+              this.#teachForgetTab(tab.id);
               this.#completeUserControlWaiters(tab.id);
               yield* tab.engine.destroy();
               tab.contents.close();
@@ -1163,8 +1204,9 @@ export class BrowserHost {
     this: BrowserHost,
     tabId: string,
   ): Effect.fn.Return<void, BrowserOperationError> {
-    yield* this.#requireTab(tabId);
+    const tab = yield* this.#requireTab(tabId);
     this.#activeTabId = tabId;
+    this.#teachAdopt(tab, "switch");
     this.#syncAttachedView();
     this.#emitChanged();
     yield* this.#persistState();
@@ -1432,7 +1474,7 @@ export class BrowserHost {
     this.#takeoverTabIds.delete(tabId);
     this.#takeoverSignInTabIds.delete(tabId);
     this.#userControlTabIds.delete(tabId);
-    this.#teachRecordings.delete(tabId);
+    this.#teachForgetTab(tabId);
     this.#completeUserControlWaiters(tabId);
 
     if (this.#activeTabId === tabId) {
@@ -1556,6 +1598,10 @@ export class BrowserHost {
     this.#endUserControl(tabId);
   }
 
+  get teachRecorder(): TaskTeachRecorder {
+    return this.#teachRecorder;
+  }
+
   readonly startTeach = Effect.fn("BrowserHost.startTeach")(function* (
     this: BrowserHost,
     tabId: string,
@@ -1563,40 +1609,197 @@ export class BrowserHost {
   ): Effect.fn.Return<void, BrowserOperationError> {
     const tab = this.#tabs.get(tabId);
     if (!tab || tab.closing) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
-    if (tab.ownerAgentId === null || tab.privateSession)
+    const agentId = tab.ownerAgentId;
+    if (agentId === null || tab.privateSession)
       return yield* browserFailure(new Error(sourceText("error.backend.browserTeachUnavailable")));
     const held = this.#userControlTabIds.get(tabId);
-    if (held && !sameUserControlHolder(held, holder))
+    if (
+      (held && !sameUserControlHolder(held, holder)) ||
+      this.#teach ||
+      (this.#teachRecorder.isRecording() && !this.#teachRecorder.recordsFor(agentId))
+    )
       return yield* browserFailure(new Error(sourceText("error.backend.browserTeachBusy")));
     yield* this.takeUserControl(tabId, holder);
     const current = this.#userControlTabIds.get(tabId);
     if (this.#tabs.get(tabId) !== tab || !current || !sameUserControlHolder(current, holder))
       return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
-    this.#teachRecordings.set(tabId, { holder: current, startedAt: Date.now(), steps: [] });
-    const place = stepPlace(tab.engine.scrubText(tab.contents.getURL()));
-    const title = stepText(tab.engine.scrubText(tab.contents.getTitle()));
-    if (place) this.#recordTeachStep(tab, { kind: "page", ...place, ...(title ? { title } : {}) });
+    if (this.#teach || (!this.#teachRecorder.recordsFor(agentId) && !this.#teachRecorder.start("browser", agentId))) {
+      this.releaseUserControl(tabId);
+      return yield* browserFailure(new Error(sourceText("error.backend.browserTeachBusy")));
+    }
+    this.#teach = {
+      holder: current,
+      agentId,
+      startTabId: tabId,
+      activeTabId: tabId,
+      tabs: new Map([[tabId, 0]]),
+      reading: new Set(),
+      watching: new Set(),
+    };
+    this.#teachRecord(tab, {
+      kind: "open",
+      url: tab.engine.scrubText(tab.contents.getURL()),
+      title: tab.engine.scrubText(tab.contents.getTitle()),
+    });
   }).bind(this);
 
   stopTeach(tabId: string, holder: BrowserUserControlHolder, save: boolean): BrowserTeachStep[] {
-    const recording = this.#teachRecordings.get(tabId);
-    if (!recording || !sameUserControlHolder(recording.holder, holder)) return [];
-    this.#teachRecordings.delete(tabId);
-    this.releaseUserControl(tabId);
-    return save ? recording.steps : [];
+    const teach = this.#teach;
+    if (!teach || teach.startTabId !== tabId || !sameUserControlHolder(teach.holder, holder)) return [];
+    const draft = this.#teachRecorder.stop(save);
+    return draft ? teachStepsV1(draft.steps) : [];
   }
 
-  #recordTeachStep(tab: BrowserHostTab, step: BrowserTeachStep): boolean {
-    const recording = this.#teachRecordings.get(tab.id);
-    if (!recording) return false;
-    if (tab.secret || tab.privateSession || tab.contents.isDestroyed()) return true;
-    if (recording.steps.length >= TEACH_MAX_STEPS || Date.now() - recording.startedAt > TEACH_MAX_DURATION_MS)
-      return true;
-    const last = recording.steps.at(-1);
-    if (step.kind === "page" && last?.kind === "page" && last.host === step.host && last.path === step.path) {
-      if (step.title !== undefined) recording.steps[recording.steps.length - 1] = step;
-    } else recording.steps.push(step);
+  teachingTab(tabId: string): boolean {
+    return this.#teach?.tabs.has(tabId) === true;
+  }
+
+  readonly teachTargetAtPointer = Effect.fn("BrowserHost.teachTargetAtPointer")(function* (
+    this: BrowserHost,
+    tabId: string,
+  ) {
+    const tab = this.#tabs.get(tabId);
+    const point = tab?.engine.lastPointer();
+    if (!tab || !point || tab.closing || tab.contents.isDestroyed()) return null;
+    const read = yield* tab.engine.clickTargetAt(point.x, point.y, true);
+    const element = read ? teachElementFrom(read.detail, read.role, read.name) : null;
+    return element ? scrubTeachTarget(this.#scrubTeachElement(tab, element).target) : null;
+  });
+
+  #teachEnded(): void {
+    const teach = this.#teach;
+    this.#teach = null;
+    if (!teach) return;
+    for (const tabId of teach.tabs.keys()) {
+      const holder = this.#userControlTabIds.get(tabId);
+      if (holder && sameUserControlHolder(holder, teach.holder)) this.releaseUserControl(tabId);
+    }
+  }
+
+  #teachForgetTab(tabId: string): void {
+    const teach = this.#teach;
+    if (!teach?.tabs.has(tabId)) return;
+    if (tabId === teach.startTabId) {
+      this.#teachRecorder.stop(false);
+      return;
+    }
+    teach.tabs.delete(tabId);
+    if (teach.activeTabId === tabId) teach.activeTabId = teach.startTabId;
+  }
+
+  #teachIndex(tab: BrowserHostTab): number | null {
+    const teach = this.#teach;
+    if (!teach || tab.secret || tab.privateSession || tab.contents.isDestroyed()) return null;
+    return teach.tabs.get(tab.id) ?? null;
+  }
+
+  #teachRecord(tab: BrowserHostTab, observed: BrowserTeachObserved): boolean {
+    const index = this.#teachIndex(tab);
+    if (index === null) return false;
+    this.#teachRecorder.record({ ...observed, surface: "browser", tab: index });
     return true;
+  }
+
+  #teachAdopt(tab: BrowserHostTab, action: "new" | "popup" | "switch"): void {
+    const teach = this.#teach;
+    if (!teach || tab.ownerAgentId !== teach.agentId || tab.secret || tab.privateSession) return;
+    if (teach.tabs.has(tab.id)) {
+      if (teach.activeTabId === tab.id) return;
+      teach.activeTabId = tab.id;
+      this.#teachRecord(tab, { kind: "tab", action: "switch" });
+      return;
+    }
+    const index = Math.max(...teach.tabs.values()) + 1;
+    teach.tabs.set(tab.id, index);
+    teach.activeTabId = tab.id;
+    this.#teachRecord(tab, { kind: "tab", action });
+    Effect.runFork(this.takeUserControl(tab.id, teach.holder).pipe(Effect.ignore));
+  }
+
+  #scrubTeachElement(tab: BrowserHostTab, element: TeachElement): TeachElement {
+    const scrub = (value: string | undefined) => (value === undefined ? undefined : tab.engine.scrubText(value));
+    const target = { ...element.target };
+    for (const key of ["name", "text"] as const) {
+      const clean = scrub(target[key]);
+      if (clean) target[key] = clean;
+      else delete target[key];
+    }
+    return { ...element, target, option: scrub(element.option) ?? "" };
+  }
+
+  #teachRead(tab: BrowserHostTab, read: Effect.Effect<void>): void {
+    Effect.runFork(this.#teachLock.withPermit(read).pipe(Effect.forkIn(tab.scope, { startImmediately: true })));
+  }
+
+  #teachClick(tab: BrowserHostTab, role: string, name: string | undefined, detail: unknown): void {
+    const read = teachElementFrom(detail, role, name);
+    if (!read) return;
+    const element = this.#scrubTeachElement(tab, read);
+    this.#teachRecord(tab, { kind: "click", target: element.target });
+    if (element.kind === "check") this.#teachReadCheck(tab, element);
+    if (element.kind === "select") this.#teachWatchSelect(tab, element);
+  }
+
+  #teachReadCheck(tab: BrowserHostTab, element: TeachElement): void {
+    const css = element.target.css;
+    if (!css) return;
+    this.#teachRead(
+      tab,
+      Effect.gen({ self: this }, function* () {
+        yield* Effect.sleep(TEACH_CHECK_READ_MS);
+        const state = teachElementFrom(yield* tab.engine.teachState(css));
+        if (state?.kind === "check")
+          this.#teachRecord(tab, { kind: "check", target: element.target, checked: state.checked });
+      }),
+    );
+  }
+
+  #teachWatchSelect(tab: BrowserHostTab, element: TeachElement): void {
+    const teach = this.#teach;
+    const css = element.target.css;
+    const key = `${tab.id} ${css}`;
+    if (!teach || !css || teach.watching.has(key)) return;
+    teach.watching.add(key);
+    const watch = Effect.gen({ self: this }, function* () {
+      for (let poll = 0; poll < TEACH_SELECT_POLLS && this.#teach === teach; poll += 1) {
+        yield* Effect.sleep(TEACH_SELECT_POLL_MS);
+        const state = teachElementFrom(yield* tab.engine.teachState(css));
+        if (state?.kind !== "select" || !state.option || state.option === element.option) continue;
+        const option = tab.engine.scrubText(state.option);
+        if (option) this.#teachRecord(tab, { kind: "select", target: element.target, option });
+        return;
+      }
+    }).pipe(Effect.ensuring(Effect.sync(() => teach.watching.delete(key))));
+    Effect.runFork(watch.pipe(Effect.forkIn(tab.scope, { startImmediately: true })));
+  }
+
+  #teachKey(tab: BrowserHostTab, key: string | null): void {
+    const teach = this.#teach;
+    if (!teach) return;
+    if (key === null) {
+      if (teach.reading.has(tab.id)) return;
+      teach.reading.add(tab.id);
+    }
+    this.#teachRead(
+      tab,
+      Effect.gen({ self: this }, function* () {
+        const read = teachFocusElement(yield* tab.engine.teachFocus());
+        if (key === null) teach.reading.delete(tab.id);
+        const focus = read ? this.#scrubTeachElement(tab, read) : null;
+        if (key !== null) {
+          this.#teachRecord(tab, {
+            kind: "key",
+            key,
+            submits: key === "Enter" && focus?.kind === "text" && focus.submits,
+          });
+          return;
+        }
+        if (!focus) return;
+        if (focus.kind === "text") this.#teachRecord(tab, { kind: "type", target: focus.target, field: focus.field });
+        else if (focus.kind === "select") this.#teachWatchSelect(tab, focus);
+        else if (focus.kind === "check") this.#teachReadCheck(tab, focus);
+      }).pipe(Effect.ensuring(Effect.sync(() => (key === null ? teach.reading.delete(tab.id) : undefined)))),
+    );
   }
 
   releaseUserControlHeldBy(owner: BrowserUserControlOwner): void {
@@ -1653,7 +1856,7 @@ export class BrowserHost {
 
   #endUserControl(tabId: string): void {
     this.#userControlTabIds.delete(tabId);
-    this.#teachRecordings.delete(tabId);
+    this.#teachForgetTab(tabId);
     this.#completeUserControlWaiters(tabId);
     this.#emitChanged();
   }
@@ -4270,6 +4473,7 @@ export class BrowserHost {
           }
           this.#tabs.set(popup.id, popup);
           this.#bindTabEvents(popup);
+          if (this.#teach?.tabs.has(tab.id)) this.#teachAdopt(popup, "popup");
           tab.popupFailure = undefined;
           this.#activeTabId = popup.id;
           popup.focusOnVisible = this.#tabHasFocus();
@@ -4869,15 +5073,22 @@ export class BrowserHost {
   }
 
   #recordUserStep(tab: BrowserHostTab, step: BrowserTeachStep): void {
-    if (this.#recordTeachStep(tab, step)) return;
     const agentId = this.#userBrowsingAgent(tab);
     if (agentId !== null) this.#userBrowsing?.record(agentId, step);
   }
 
   #bindUserBrowsing(tab: BrowserHostTab): void {
     const contents = tab.contents;
-    const records = () => this.#teachRecordings.has(tab.id) || this.#userBrowsingAgent(tab) !== null;
+    const records = () => this.#teachIndex(tab) !== null || this.#userBrowsingAgent(tab) !== null;
     const recordPage = () => {
+      if (
+        this.#teachRecord(tab, {
+          kind: "open",
+          url: tab.engine.scrubText(contents.getURL()),
+          title: tab.engine.scrubText(contents.getTitle()),
+        })
+      )
+        return;
       const place = records() ? stepPlace(tab.engine.scrubText(contents.getURL())) : null;
       if (!place) return;
       const title = stepText(tab.engine.scrubText(contents.getTitle()));
@@ -4904,6 +5115,23 @@ export class BrowserHost {
     });
     contents.on("input-event", (_event, input) => {
       if (input.type === "mouseDown" && press) press.inPage = true;
+      if (input.type !== "mouseWheel" || this.#teachIndex(tab) === null) return;
+      if (!isDynamicRecord(input)) return;
+      const { deltaX, deltaY } = input;
+      if (!isNumber(deltaX) || !isNumber(deltaY)) return;
+      this.#teachRecord(tab, { kind: "scroll", deltaX: -deltaX, deltaY: -deltaY });
+    });
+    contents.on("before-input-event", (_event, input) => {
+      if (input.type !== "keyDown" || this.#teachIndex(tab) === null) return;
+      const named = input.key === "Enter" || input.key === "Tab" || input.key === "Escape";
+      const paste = (input.meta || input.control) && input.key.toLowerCase() === "v";
+      const typing =
+        paste ||
+        (!input.meta &&
+          !input.control &&
+          (input.key.length === 1 || input.key === "Backspace" || input.key === "Delete"));
+      if (named) this.#teachKey(tab, input.key);
+      else if (typing) this.#teachKey(tab, null);
     });
   }
 
@@ -4914,15 +5142,20 @@ export class BrowserHost {
   ): void {
     if (tab.closing || tab.contents.isDestroyed()) return;
     const record = Effect.map(tab.engine.clickTargetAt(press.x, press.y, press.inPage), (target) => {
-      if (target)
-        this.#recordUserStep(tab, {
-          kind: "click",
-          ...place,
-          ...target,
-          ...(target.name === undefined ? {} : { name: tab.engine.scrubText(target.name) }),
-        });
+      if (!target) return;
+      const name = target.name === undefined ? undefined : tab.engine.scrubText(target.name);
+      if (this.#teachIndex(tab) !== null) {
+        this.#teachClick(tab, target.role, name, target.detail);
+        return;
+      }
+      this.#recordUserStep(tab, {
+        kind: "click",
+        ...place,
+        role: target.role,
+        ...(name === undefined ? {} : { name }),
+      });
     });
-    Effect.runFork(record.pipe(Effect.forkIn(tab.scope, { startImmediately: true })));
+    Effect.runFork(this.#teachLock.withPermit(record).pipe(Effect.forkIn(tab.scope, { startImmediately: true })));
   }
 
   #noteSiteVisit(tab: BrowserHostTab, url: string): void {

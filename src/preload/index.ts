@@ -333,6 +333,14 @@ import {
   decodeSkillDetail,
   decodeSkillDetails,
 } from "./skills-decoding";
+import {
+  decodeTaskTeachDraft,
+  decodeTaskTeachRepaired,
+  decodeTaskTeachRunProgress,
+  decodeTaskTeachSaved,
+  decodeTaskTeachState,
+  decodeTaskTeachSurfaces,
+} from "./task-teach-decoding";
 import { decodeVaultCodes, decodeVaultImportResult, decodeVaultSecret, decodeVaultState } from "./vault-decoding";
 import { decodeWebhookRelayStatus } from "./webhook-relay-decoding";
 import {
@@ -858,6 +866,20 @@ const marionApi: MarionDesktopApi = {
     frame: decodeLinuxComputerFrame,
     control: decodeVoid,
     changed: decodeLinuxComputerOverview,
+  }),
+  taskTeach: bridgeGroup(IPC_ENDPOINTS.taskTeach, {
+    surfaces: decodeTaskTeachSurfaces,
+    state: decodeTaskTeachState,
+    start: decodeTaskTeachState,
+    pause: decodeTaskTeachState,
+    resume: decodeTaskTeachState,
+    undo: decodeTaskTeachState,
+    stop: decodeTaskTeachDraft,
+    save: decodeTaskTeachSaved,
+    run: decodeWorkflowRunDetail,
+    repair: decodeTaskTeachRepaired,
+    changed: decodeTaskTeachState,
+    progress: decodeTaskTeachRunProgress,
   }),
   learning: bridgeGroup(IPC_ENDPOINTS.learning, {
     overview: decodeLearningOverview,

@@ -101,6 +101,7 @@ import { describeBrowserTarget, stopLoadingAndWait, waitForLoading } from "./bro
 import { guardedPress } from "./browser-press-guard";
 import { createFramePacer } from "./browser-screencast-pacing";
 import { probeSettle, SETTLE_BUSY_WAIT_MS, SETTLE_RESERVE_MS, waitForSettle } from "./browser-settle";
+import { readTeachFocus, readTeachState } from "./browser-teach-capture";
 import { CLICK_READ_TIMEOUT_MS, readClickTarget } from "./browser-user-click";
 import { BROWSER_VALUE_TOO_LARGE } from "./model-text-limit";
 import type { VaultCardSecret } from "./vault-items";
@@ -2792,6 +2793,26 @@ export class BrowserCdpEngine {
   viewPress(): PointerPoint | null {
     return this.#viewPress;
   }
+
+  lastPointer(): PointerPoint | null {
+    return this.#pointer && this.#pointer.sessionId === undefined ? this.#pointer.point : null;
+  }
+
+  readonly teachFocus = Effect.fn("BrowserCdp.teachFocus")(function* (this: BrowserCdpEngine) {
+    return yield* this.#leaseEffect((send) => readTeachFocus(send)).pipe(
+      Effect.timeoutOption(CLICK_READ_TIMEOUT_MS),
+      Effect.map(Option.getOrNull),
+      Effect.catch(() => Effect.succeed(null)),
+    );
+  });
+
+  readonly teachState = Effect.fn("BrowserCdp.teachState")(function* (this: BrowserCdpEngine, css: string) {
+    return yield* this.#leaseEffect((send) => readTeachState(send, css)).pipe(
+      Effect.timeoutOption(CLICK_READ_TIMEOUT_MS),
+      Effect.map(Option.getOrNull),
+      Effect.catch(() => Effect.succeed(null)),
+    );
+  });
 
   readonly viewportSelectionText = Effect.fn("BrowserCdp.viewportSelectionText")(function* (
     this: BrowserCdpEngine,
