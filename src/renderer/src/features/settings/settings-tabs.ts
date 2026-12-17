@@ -129,6 +129,10 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
         titleKey: "settings.connections.webhookRelay.title",
         descriptionKey: "settings.connections.webhookRelay.description",
       },
+      {
+        titleKey: "settings.connections.messaging.title",
+        descriptionKey: "settings.connections.messaging.description",
+      },
     ],
   },
   {

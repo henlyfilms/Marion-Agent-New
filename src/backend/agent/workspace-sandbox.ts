@@ -94,6 +94,7 @@ export function confinedWritesAllowed(
 
 export type CodexSandboxPolicy =
   | { type: "dangerFullAccess" }
+  | { type: "readOnly" }
   | {
       type: "workspaceWrite";
       writableRoots: string[];

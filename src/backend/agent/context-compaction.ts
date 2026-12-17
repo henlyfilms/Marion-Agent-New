@@ -676,7 +676,7 @@ export class ContextCompaction {
     reason?: AgentContextCompactionReason,
   ): boolean {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
-    const client = agent ? this.#providers.clientForAgent(agent) : null;
+    const client = agent ? this.#providers.clientForThread(agent, threadId) : null;
     if (!agent || !client || !compactsWhenAsked(client, reason)) return false;
     if (client.contextCompaction === "handoff" && !this.#rotatesSession(agentId, threadId)) return false;
     const automatic = !manual || reason === "cacheExpiry";
@@ -718,7 +718,7 @@ export class ContextCompaction {
     if (reservation) reservation.turnId = null;
     const budget = this.#budgets.get(threadId);
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
-    const client = agent ? this.#providers.clientForAgent(agent) : null;
+    const client = agent ? this.#providers.clientForThread(agent, threadId) : null;
     if (
       budget?.phase !== "requested" ||
       !agent ||

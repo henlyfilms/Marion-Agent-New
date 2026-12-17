@@ -101,6 +101,7 @@ import { marionLifeIpcHandlers } from "./ipc/marion-life-handlers";
 import { marionStatsIpcHandlers } from "./ipc/marion-stats-handlers";
 import { mcpServerIpcHandlers } from "./ipc/mcp-server-handlers";
 import { memoryIpcHandlers } from "./ipc/memory-handlers";
+import { messagingGatewaysIpcHandlers } from "./ipc/messaging-gateways-handlers";
 import { missionIpcHandlers } from "./ipc/mission-handlers";
 import { notificationIpcHandlers } from "./ipc/notification-handlers";
 import { onePasswordConnectorIpcHandlers } from "./ipc/onepassword-connector-handlers";
@@ -706,6 +707,7 @@ function registerIpcHandlers({
   marionLife,
   linuxComputers,
   webhookRelaySettings,
+  messagingGateways,
   phoneAccess,
   marionCode,
 }: ApplicationServices): void {
@@ -901,6 +903,7 @@ function registerIpcHandlers({
     }),
     ...marionLifeIpcHandlers(marionLife),
     ...webhookRelayIpcHandlers(webhookRelaySettings),
+    ...messagingGatewaysIpcHandlers(messagingGateways),
     ...phoneAccessIpcHandlers(phoneAccess),
     ...missionIpcHandlers(() => service.missions),
     ...marionCodeIpcHandlers({ marionCode, getMainWindow: getDialogParent }),
@@ -1411,7 +1414,10 @@ if (!hasSingleInstanceLock) {
       powerMonitor.on("suspend", () => routineWake.suspend());
       powerMonitor.on("resume", () => routineWake.resume());
       teardown.push(0, "routine wake", () => routineWake.dispose());
-      const webhookRelayResumed = () => built.webhookRelay.wake();
+      const webhookRelayResumed = () => {
+        built.webhookRelay.wake();
+        built.messagingGateways.wake();
+      };
       powerMonitor.on("resume", webhookRelayResumed);
       powerMonitor.on("unlock-screen", webhookRelayResumed);
       teardown.push(0, "webhook relay wake", () => {
@@ -1421,7 +1427,10 @@ if (!hasSingleInstanceLock) {
       const outages = new OutageMonitor({
         isOnline: () => net.isOnline(),
         notify: (notice) => {
-          if (notice.kind !== "offline") built.webhookRelay.wake();
+          if (notice.kind !== "offline") {
+            built.webhookRelay.wake();
+            built.messagingGateways.wake();
+          }
           for (const window of BrowserWindow.getAllWindows())
             sendToRenderer(window, IPC_ENDPOINTS.marionLife.connectivity, notice);
         },

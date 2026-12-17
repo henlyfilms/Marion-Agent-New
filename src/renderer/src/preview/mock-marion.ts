@@ -6,6 +6,8 @@ import type {
   AgentProviderRef,
   AgentSessionSettings,
   CreateAgentInput,
+  GatewayPlatform,
+  GatewayView,
   HiddenAgentsSnapshot,
   ListArchivedAgentTasksInput,
   MarionCodeStatus,
@@ -124,6 +126,8 @@ import {
   type FilePreview,
   type FullAccessPreference,
   folderInside,
+  GATEWAY_PLAIN_FIELDS,
+  GATEWAY_PLATFORMS,
   type GeminiReserveSetting,
   hostAgentMemoryLimit,
   hostBrowsingMemory,
@@ -1845,6 +1849,70 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
           return status;
         },
         test: async () => status,
+        onChanged: () => () => undefined,
+      };
+    })(),
+    messagingGateways: (() => {
+      let views: GatewayView[] = GATEWAY_PLATFORMS.map((platform) => ({
+        platform,
+        enabled: false,
+        savedSecrets: [],
+        fields: Object.fromEntries(GATEWAY_PLAIN_FIELDS[platform].map((key) => [key, ""])),
+        state: "off",
+        reason: null,
+        accountName: null,
+        agentId: null,
+        allowed: [],
+        blocked:
+          platform === "telegram"
+            ? [{ id: "4410", chatId: "4410", name: "Sam", attempts: 2, lastAt: new Date().toISOString(), reason: null }]
+            : [],
+        sendsAnswers: platform !== "email",
+      }));
+      const change = (platform: GatewayPlatform, edit: (view: GatewayView) => GatewayView) => {
+        views = views.map((view) => (view.platform === platform ? edit(view) : view));
+        return views;
+      };
+      return {
+        list: async () => views,
+        save: async (input) =>
+          change(input.platform, (view) => {
+            const savedSecrets = [
+              ...new Set([
+                ...view.savedSecrets,
+                ...Object.keys(input.secrets ?? {}).filter((key) => input.secrets?.[key]),
+              ]),
+            ];
+            const enabled = input.enabled ?? view.enabled;
+            return {
+              ...view,
+              enabled,
+              savedSecrets,
+              fields: { ...view.fields, ...input.fields },
+              agentId: input.agentId === undefined ? view.agentId : input.agentId,
+              state: !enabled
+                ? "off"
+                : savedSecrets.length === 0 && view.platform !== "imessage"
+                  ? "not-set-up"
+                  : "connected",
+              accountName: enabled ? "@marion_preview_bot" : view.accountName,
+            };
+          }),
+        test: async () => ({ ok: true, reason: null, accountName: "@marion_preview_bot" }),
+        forget: async (platform) =>
+          change(platform, (view) => ({ ...view, enabled: false, savedSecrets: [], state: "off", accountName: null })),
+        allow: async (input) =>
+          change(input.platform, (view) => ({
+            ...view,
+            allowed: [
+              ...view.allowed.filter((sender) => sender.id !== input.id),
+              { ...input, name: input.name || input.id },
+            ],
+            blocked: view.blocked.filter((sender) => sender.id !== input.id),
+          })),
+        removeSender: async ({ platform, id }) =>
+          change(platform, (view) => ({ ...view, allowed: view.allowed.filter((sender) => sender.id !== id) })),
+        places: async () => [],
         onChanged: () => () => undefined,
       };
     })(),

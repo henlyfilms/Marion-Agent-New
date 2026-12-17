@@ -19,6 +19,7 @@ import { wokenWaitsPromptText } from "../agent-waits/agent-waits";
 import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
 import type { DeliveryContext } from "../mailbox-store";
 import type { LiveVoiceRelayed } from "./live-voice";
+import { isOutsideChatRoutine, outsideChatPrompt } from "./outside-chat";
 import { quietRoutineRun, ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
 
 export function responseAttachmentMessageId(threadId: string, turnId: string, callId: string): string {
@@ -528,6 +529,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       ROUTINE_TASK_END,
       wokenWaitsPromptText(wokenWaits) ?? "The wait closed before this message. Do nothing more for it.",
     ].join("\n");
+  } else if (delivery.sender.kind === "routine" && isOutsideChatRoutine(delivery.sender.routineId)) {
+    text = outsideChatPrompt(delivery.sender.routineName, displayText);
   } else if (delivery.sender.kind === "routine") {
     const run = sources.routineRun;
     const testRun = run !== null && !quietRoutineRun(run);

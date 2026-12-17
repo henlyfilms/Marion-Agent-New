@@ -386,7 +386,7 @@ export function SettingsModal(props: SettingsModalProps) {
         </Panel>
 
         <Panel value="connections">
-          <SettingsConnectionsTab />
+          <SettingsConnectionsTab selectMount={menuMount()} />
         </Panel>
 
         <Panel value="phone">

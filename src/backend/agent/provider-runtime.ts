@@ -75,7 +75,7 @@ import { McpHandoffLog } from "./../mcp-handoff-log";
 import { grokMcpServerName, providerMcpServerName } from "./../mcp-provider-shapes";
 import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
 import { readOpenCodeGoUsage } from "./../opencode-usage";
-import type { ProcessConfinement } from "../process-confinement";
+import { codexHomeDirectory, type ProcessConfinement } from "../process-confinement";
 import { stopProcessTree } from "../process-tree";
 import {
   type AccountLoginCompletedResult,
@@ -110,6 +110,7 @@ import { CliCodeLoginFailed, type CliCodePrompt, PROMPT_TIMEOUT_MS, startCliCode
 import { CliLoginFailed, CliLoginFlow, type CliLoginProcess, toCliLoginFailed } from "./cli-login-flow";
 import { CodexLoginFlow, toCodexLoginFailed } from "./codex-login";
 import { readCodexRoutesToOpenai } from "./codex-model-source";
+import { CodexOutsideHomeUnavailable, prepareCodexOutsideHome } from "./codex-outside-home";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { FailureContext } from "./failure-signal";
 import { modelWorkload, ollamaCloudModel } from "./local-model-load";
@@ -287,13 +288,21 @@ export type AgentClientFactory = (
   accountEnvironment?: Readonly<Record<string, string>>,
 ) => AgentClient;
 
+const OUTSIDE_CHAT_PROCESS = "outside-chat:";
+
+function outsideChatProcessId(agentId: string): string {
+  return `${OUTSIDE_CHAT_PROCESS}${agentId}`;
+}
+
 interface OwnProcess {
   readonly reporter: ReporterSandbox | null;
   readonly confinement?: ProcessConfinement;
   readonly account?: StoredProviderAccount;
+  readonly outsideHome?: string;
 }
 
 interface ConfinedClient {
+  readonly agentId: string;
   readonly client: AgentClient;
   readonly key: string;
   readonly accountId: string | null;
@@ -315,6 +324,7 @@ export interface ProviderHooks {
   afterIdleCheck?(): Effect.Effect<void>;
   onAgentClientLost(agentId: string, client: AgentClient): Effect.Effect<void>;
   sharedRoot(): string;
+  outsideChatHomes?(): string;
   onProviderResumed(provider: AgentProvider): void;
   onProviderHeld?(provider: AgentProvider): void;
   releasePersonWaits?(provider: AgentProvider): void;
@@ -333,6 +343,7 @@ export interface ProviderPort {
   isReady(): boolean;
   clientFor(provider: AgentProvider): AgentClient | null;
   clientForAgent(agent: AgentSummary): AgentClient | null;
+  clientForThread(agent: AgentSummary, externalThreadId: string | null | undefined): AgentClient | null;
   listModels(): AgentModelOption[];
 }
 
@@ -582,10 +593,10 @@ export class ProviderRuntime implements ProviderPort {
             )?.client ?? null,
           isAccountBusy: (provider, accountId) =>
             [...this.#confined].some(
-              ([agentId, confined]) =>
+              ([, confined]) =>
                 confined.client.provider === provider &&
                 confined.accountId === accountId &&
-                this.#hooks.isAgentBusy(agentId),
+                this.#hooks.isAgentBusy(confined.agentId),
             ),
           stopAgentClients: (provider, accountId) =>
             Effect.forEach(
@@ -933,15 +944,16 @@ export class ProviderRuntime implements ProviderPort {
       logger.info("Stopped an idle provider CLI.", { provider });
       yield* this.#releaseClient(provider, client);
     }
-    for (const [agentId, confined] of this.#confined) {
+    for (const [processId, confined] of this.#confined) {
       if (confined.client.canReleaseProcess?.() === false) {
         confined.lastUsed = now;
         continue;
       }
+      const agentId = confined.agentId;
       if (this.#hooks.isAgentBusy(agentId)) confined.lastUsed = now;
       if (now - confined.lastUsed < PROVIDER_IDLE_RELEASE_MS) continue;
       logger.info("Stopped an idle Workspace only provider process.", { provider: confined.client.provider, agentId });
-      yield* this.#stopConfined(agentId, confined);
+      yield* this.#stopConfined(processId, confined);
     }
   }, Effect.uninterruptible);
 
@@ -2725,10 +2737,61 @@ export class ProviderRuntime implements ProviderPort {
     this: ProviderRuntime,
     agentId: string,
   ) {
-    yield* this.#awaitConfinedStart(agentId);
-    const confined = this.#confined.get(agentId);
-    if (confined) yield* this.#stopConfined(agentId, confined);
+    for (const processId of [agentId, outsideChatProcessId(agentId)]) {
+      yield* this.#awaitConfinedStart(processId);
+      const confined = this.#confined.get(processId);
+      if (confined) yield* this.#stopConfined(processId, confined);
+    }
   }, Effect.uninterruptible).bind(this);
+
+  clientForThread(agent: AgentSummary, externalThreadId: string | null | undefined): AgentClient | null {
+    const loaded = externalThreadId ? this.#conversation.loadedClientFor(externalThreadId) : undefined;
+    return loaded ?? this.clientForAgent(agent);
+  }
+
+  readonly ensureOutsideChatClient = Effect.fn("ProviderRuntime.ensureOutsideChatClient")(function* (
+    this: ProviderRuntime,
+    agent: AgentSummary,
+  ) {
+    const provider = providerForAgent(agent);
+    if (provider !== "codex") return yield* this.ensureAgentClient(agent);
+    yield* this.ensureProvider(provider);
+    const processId = outsideChatProcessId(agent.id);
+    yield* this.#awaitConfinedStart(processId);
+    const own = yield* providerStep(() => this.#outsideProcessFor(agent, provider));
+    const key = this.#confinedKey(provider, own);
+    const current = this.#confined.get(processId);
+    if (current && current.key === key && !(yield* this.#mustReplace(current.client))) {
+      current.lastUsed = Date.now();
+      return current.client;
+    }
+    if (current) yield* this.#stopConfined(processId, current);
+    const completion = Deferred.makeUnsafe<AgentClient, ProviderOperationFailed>();
+    this.#confinedStarts.set(processId, completion);
+    const exit = yield* Effect.exit(this.#startConfined(processId, agent.id, provider, own, key));
+    yield* Deferred.done(completion, exit);
+    if (this.#confinedStarts.get(processId) === completion) this.#confinedStarts.delete(processId);
+    return yield* exit;
+  }, Effect.uninterruptible).bind(this);
+
+  #outsideProcessFor(agent: AgentSummary, provider: AgentProvider): OwnProcess {
+    const account = this.#providerAccounts?.account(provider, agent.providerAccountId) ?? null;
+    const accountHome = account ? this.#providerAccounts?.environment(account).CODEX_HOME : undefined;
+    const sourceHome =
+      accountHome ?? this.#credentials.providerEnvironment?.("codex")?.CODEX_HOME?.trim() ?? codexHomeDirectory();
+    const homes = this.#hooks.outsideChatHomes?.();
+    if (!homes) throw new ProviderSignInError({ message: sourceText("error.agent.outsideChatCodexSignIn") });
+    try {
+      return {
+        reporter: null,
+        outsideHome: prepareCodexOutsideHome(homes, sourceHome),
+        ...(account ? { account } : {}),
+      };
+    } catch (error) {
+      if (!(error instanceof CodexOutsideHomeUnavailable)) throw error;
+      throw new ProviderSignInError({ message: sourceText("error.agent.outsideChatCodexSignIn") });
+    }
+  }
 
   readonly #awaitConfinedStart = Effect.fn("ProviderRuntime.awaitConfinedStart")(function* (
     this: ProviderRuntime,
@@ -2808,7 +2871,7 @@ export class ProviderRuntime implements ProviderPort {
     if (!own || !key) return yield* providerStep(() => this.requireReadyClient(provider));
     const completion = Deferred.makeUnsafe<AgentClient, ProviderOperationFailed>();
     this.#confinedStarts.set(agent.id, completion);
-    const exit = yield* Effect.exit(this.#startConfined(agent.id, provider, own, key));
+    const exit = yield* Effect.exit(this.#startConfined(agent.id, agent.id, provider, own, key));
     yield* Deferred.done(completion, exit);
     if (this.#confinedStarts.get(agent.id) === completion) this.#confinedStarts.delete(agent.id);
     return yield* exit;
@@ -2862,11 +2925,13 @@ export class ProviderRuntime implements ProviderPort {
       own.confinement?.excludedFolders ?? null,
       own.account?.id ?? null,
       own.reporter,
+      own.outsideHome ?? null,
     ]);
   }
 
   readonly #startConfined = Effect.fn("ProviderRuntime.startConfined")(function* (
     this: ProviderRuntime,
+    processId: string,
     agentId: string,
     provider: AgentProvider,
     own: OwnProcess,
@@ -2882,7 +2947,8 @@ export class ProviderRuntime implements ProviderPort {
         cause: new Error(sourceText("error.provider.accountsUnsupported", { provider: providerLabel(provider) })),
       });
     const disposals = this.#disposals;
-    const accountEnvironment = own.account ? this.#providerAccounts?.environment(own.account) : undefined;
+    const ownEnvironment = own.account ? this.#providerAccounts?.environment(own.account) : undefined;
+    const accountEnvironment = own.outsideHome ? { ...ownEnvironment, CODEX_HOME: own.outsideHome } : ownEnvironment;
     const { client, account } = yield* this.#authenticateClient(provider, cli, {
       startTimeoutMs: this.#longStartWaitMs(provider),
       ...(own.confinement ? { confinement: own.confinement } : {}),
@@ -2907,7 +2973,8 @@ export class ProviderRuntime implements ProviderPort {
         cause: new Error(sourceText("error.provider.stoppedBeforeAgentProcess", { provider: providerLabel(provider) })),
       });
     }
-    this.#confined.set(agentId, {
+    this.#confined.set(processId, {
+      agentId,
       client,
       key,
       accountId: own.account?.id ?? null,
@@ -2922,6 +2989,7 @@ export class ProviderRuntime implements ProviderPort {
       confined: own.confinement !== undefined,
       reporter: own.reporter !== null,
       account: own.account !== undefined,
+      outsideChat: own.outsideHome !== undefined,
     });
     return client;
   }, Effect.uninterruptible);
@@ -2942,8 +3010,8 @@ export class ProviderRuntime implements ProviderPort {
   #handleConfinedExit(client: AgentClient, error: Error): boolean {
     const entry = [...this.#confined].find(([, confined]) => confined.client === client);
     if (!entry) return false;
-    const [agentId] = entry;
-    this.#confined.delete(agentId);
+    const [processId, { agentId }] = entry;
+    this.#confined.delete(processId);
     if (this.#hooks.isStopping()) return true;
     Effect.runFork(client.stop().pipe(Effect.ignore, Effect.forkIn(this.#scope)));
     this.#conversation.unloadClientThreads(client);

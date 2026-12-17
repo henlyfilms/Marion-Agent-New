@@ -101,6 +101,10 @@ import { MailboxStore } from "../backend/mailbox-store";
 import { MarionDatabase } from "../backend/marion-database";
 import { MarionStatsStore } from "../backend/marion-stats/marion-stats-store";
 import { McpOAuth } from "../backend/mcp-oauth-provider";
+import { GatewayCredentialStore } from "../backend/messaging-gateways/gateway-credential-store";
+import { GatewayStore } from "../backend/messaging-gateways/gateway-store";
+import { gatewayAgentPort, gatewayDrivers } from "../backend/messaging-gateways/gateway-wiring";
+import { MessagingGateways } from "../backend/messaging-gateways/messaging-gateways";
 import { ollamaInUse } from "../backend/ollama-activity";
 import { checkOllamaServer, ollamaServerAddress } from "../backend/ollama-server";
 import { PASSWORD_MANAGER_BRANDS } from "../backend/password-vault";
@@ -349,6 +353,7 @@ import { EncryptedRecordStore } from "./password-managers/encrypted-record-store
 import { PasswordManagersService } from "./password-managers/password-managers-service";
 import { managedProtonPassCli } from "./password-managers/proton-pass-cli-installer";
 import { ProtonPassDriver, protonPassRecordSchema } from "./password-managers/proton-pass-driver";
+import { createIMessageSender } from "./phone-access/imessage-sender";
 import type { PhoneAccess } from "./phone-access/phone-access";
 import { createPhoneServices } from "./phone-services";
 import { catalogPluginSlug, loadCatalogPluginServers } from "./plugin-catalog-servers";
@@ -463,6 +468,18 @@ const SETUP_FILE = "marion-setup-v2.json";
 const APPROVAL_AUTOMATION_FILE = "marion-approval-automation-v3.json";
 const V2_APPROVAL_AUTOMATION_FILE = "marion-approval-automation-v2.json";
 const ROUTINE_FEED_FILE = "marion-routine-feed-v1.json";
+const MESSAGING_GATEWAYS_FILE = "marion-messaging-gateways-v1.json";
+
+function developmentGatewayBases(): { telegram?: string; slack?: string; discord?: string } {
+  const telegram = process.env.MARION_DEV_GATEWAY_TELEGRAM_BASE;
+  const slack = process.env.MARION_DEV_GATEWAY_SLACK_BASE;
+  const discord = process.env.MARION_DEV_GATEWAY_DISCORD_BASE;
+  return {
+    ...(telegram ? { telegram } : {}),
+    ...(slack ? { slack } : {}),
+    ...(discord ? { discord } : {}),
+  };
+}
 const LEGACY_APPROVAL_AUTOMATION_FILE = "marion-approval-automation-v1.json";
 const LANGUAGE_PREFERENCE_FILE = "marion-language-preference-v1.json";
 const LOGO_COLOR_PREFERENCE_FILE = "marion-logo-color-preference-v1.json";
@@ -697,6 +714,7 @@ export interface ApplicationServices {
   webhookPrincipal: () => string | null;
   webhookRelay: WebhookRelayClient;
   webhookRelaySettings: WebhookRelaySettings;
+  messagingGateways: MessagingGateways;
   phoneAccess: PhoneAccess;
   marionCode: MarionCodeService;
   customProviders: CustomProviderStore;
@@ -2200,6 +2218,30 @@ export async function createApplicationServices({
   });
   const workflowGitHub = workflowGitHubDirectory(() => githubConnector.workflowCatalog(), githubRest);
   const workflowNotices = new EventEmitter<{ notice: [WorkflowNotice] }>();
+  const gatewayCredentials = new GatewayCredentialStore(
+    join(app.getPath("userData"), MESSAGING_GATEWAYS_FILE),
+    secretCipher,
+  );
+  await gatewayCredentials.load();
+  const imessageSender = createIMessageSender();
+  const messagingGateways: MessagingGateways = new MessagingGateways({
+    store: new GatewayStore(store.database),
+    credentials: gatewayCredentials,
+    agents: gatewayAgentPort(service, store.database),
+    drivers: gatewayDrivers({
+      imessageDatabasePath:
+        (!app.isPackaged && process.env.MARION_DEV_GATEWAY_IMESSAGE_DB) ||
+        join(app.getPath("home"), "Library", "Messages", "chat.db"),
+      imessageSender: { send: (recipient, text) => Effect.runPromise(imessageSender.send(recipient, text)) },
+      ...(app.isPackaged ? {} : { testBases: developmentGatewayBases() }),
+    }),
+    changed: () => {
+      const views = messagingGateways.list();
+      for (const window of BrowserWindow.getAllWindows())
+        sendToRenderer(window, IPC_ENDPOINTS.messagingGateways.changed, views);
+    },
+  });
+  teardown.push(TEARDOWN_ORDER.messaging, "the messaging gateways", () => messagingGateways.stop());
   const workflowRuntime = await Effect.runPromise(
     createWorkflows({
       store: workflowStore,
@@ -2269,6 +2311,8 @@ export async function createApplicationServices({
         forwardWorkflowNotice(notice);
       },
       channelPost: (input) => service.channels.postNote(input),
+      connectionOn: (connectionId) => messagingGateways.connectionOn(connectionId),
+      post: (connectionId, placeId, text) => Effect.promise(() => messagingGateways.post(connectionId, placeId, text)),
       changed: (workflowId, agentId) => service.notifyWorkflowsChanged(workflowId, agentId),
       rearm: () => service.armRoutines(),
       timezone: () => serverTimezone.effective(),
@@ -3218,6 +3262,7 @@ export async function createApplicationServices({
       yield* automation.sync();
       yield* routineFlowRuntime.sweep();
       yield* workflowRuntime.sweep();
+      yield* Effect.sync(() => messagingGateways.start());
     }),
   );
   const describeRestartReadiness = (): RestartReadiness =>
@@ -3376,6 +3421,7 @@ export async function createApplicationServices({
     webhookPrincipal,
     webhookRelay,
     webhookRelaySettings,
+    messagingGateways,
     phoneAccess,
     marionCode,
     customProviders,
