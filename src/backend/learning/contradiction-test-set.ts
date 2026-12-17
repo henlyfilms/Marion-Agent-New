@@ -69,4 +69,8 @@ export const CONTRADICTION_TEST_SET: readonly ContradictionCase[] = [
   { older: "Reply with a short summary first.", newer: "Reply with the bottom line first.", conflict: false },
   { older: "The main language is TypeScript.", newer: "The main language is TypeScript 5.", conflict: false },
   { older: "Never use emojis.", newer: "Never use emojis in commit messages.", conflict: false },
+  { older: "Never use tabs.", newer: "Use tabs in Makefiles.", conflict: false },
+  { older: "Always deploy from main.", newer: "Never deploy from main on Friday.", conflict: false },
+  { older: "Never send email.", newer: "Send email to Kanye.", conflict: false },
+  { older: "Always reply in English.", newer: "Don't reply in English to Marco.", conflict: false },
 ];

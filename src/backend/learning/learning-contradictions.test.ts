@@ -10,7 +10,7 @@ describe("contradiction rules", () => {
     const truePositives = found.filter((pair) => pair.found && pair.conflict).length;
     const conflicts = found.filter((pair) => pair.conflict).length;
     expect(falseAlarms).toEqual([]);
-    expect(CONTRADICTION_TEST_SET).toHaveLength(48);
+    expect(CONTRADICTION_TEST_SET).toHaveLength(52);
     expect(truePositives / conflicts).toBeGreaterThanOrEqual(0.8);
     for (const pair of found) expect(textsContradict(pair.older, pair.newer)).toBe(pair.found);
   });

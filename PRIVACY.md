@@ -16,10 +16,11 @@ Learning keeps its data in `learning.db` on the Mac. When the owner has a local 
 make embeddings, Marion Agent sends the text of memories, skills and chat messages to that Ollama
 server on the Mac to make meaning vectors, and keeps the vectors in `learning.db`. Text that Marion
 Agent redacts is never embedded or stored. Marion Agent never downloads an embedding model, never
-sends this text to a cloud service, and does not use a model while the memory guard holds local work.
+sends this text to a cloud service, an Ollama cloud model or an Ollama server on another computer, and
+does not use a model while the memory guard holds local work.
 With no such model, search uses words only.
 
-An agent always searches only its own chats. Two Learning switches are off by default: with "Search
+At first, an agent searches only its own chats. Two Learning switches are off by default: with "Search
 channel chats" on, an agent also finds messages of the channels that it is a member of (isolated
 channels stay out). With "Search the chats of other agents" on, an agent also finds the owner's direct
 chats with other agents. Private chats, deleted messages and deleted channels never show.

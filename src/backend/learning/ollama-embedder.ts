@@ -1,5 +1,6 @@
 import { isDynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
 import { Effect, Option, Schema } from "effect";
+import { isLoopback, ollamaCloudModel } from "../agent/local-model-load";
 import { readLimitedBody } from "../limited-body";
 import type { Embedder, EmbeddingPurpose, Embeddings } from "./embedder";
 
@@ -62,7 +63,7 @@ function listedModels(value: unknown): ListedModel[] {
   return value.models.flatMap((entry) => {
     if (!isDynamicRecord(entry)) return [];
     const name = isString(entry.name) ? entry.name : isString(entry.model) ? entry.model : "";
-    return name ? [{ name, digest: isString(entry.digest) ? entry.digest : "" }] : [];
+    return name && !ollamaCloudModel(name) ? [{ name, digest: isString(entry.digest) ? entry.digest : "" }] : [];
   });
 }
 
@@ -134,7 +135,7 @@ export class OllamaEmbedder implements Embedder {
     texts: readonly string[],
     purpose: EmbeddingPurpose,
   ): Effect.fn.Return<Embeddings | null> {
-    if (texts.length === 0) return null;
+    if (texts.length === 0 || !isLoopback(this.#options.origin)) return null;
     const model = yield* this.#model();
     if (!model || !(yield* this.#options.mayEmbed(model.name, purpose))) return null;
     const answer = yield* postJson(

@@ -95,14 +95,9 @@ function contains(outer: readonly string[], inner: readonly string[]): boolean {
   return inner.every((word) => outer.includes(word));
 }
 
-function sameSubject(left: readonly string[], right: readonly string[]): boolean {
-  const [small, large] = left.length <= right.length ? [left, right] : [right, left];
-  return small.length > 0 && contains(large, small) && large.length - small.length <= 1;
-}
-
 function claimsConflict(left: Claim, right: Claim): boolean {
   if (left.kind === "rule" && right.kind === "rule")
-    return left.positive !== right.positive && sameSubject(left.subject, right.subject);
+    return left.positive !== right.positive && sameSet(left.subject, right.subject);
   if (left.kind === "value" && right.kind === "value")
     return sameSet(left.key, right.key) && !contains(left.value, right.value) && !contains(right.value, left.value);
   return false;
