@@ -691,15 +691,15 @@ async function run(): Promise<Record<string, unknown>> {
       }),
     );
     check(
-      JSON.stringify(opencodeOff.disabledDrivers) === JSON.stringify(["ollama", "opencode"]),
-      `OpenCode off must turn Ollama off too: ${JSON.stringify(opencodeOff)}`,
+      JSON.stringify(opencodeOff.disabledDrivers) === JSON.stringify(["opencode"]),
+      `OpenCode off must leave Ollama on: ${JSON.stringify(opencodeOff)}`,
     );
     const settingsOpencodeOff = record(await client.call("server.getSettings", {}));
     const instancesOff = record(settingsOpencodeOff.providerInstances);
     check(
       record(instancesOff.opencode).enabled === false &&
-        record(instancesOff.ollama).enabled === false,
-      `The provider list must show OpenCode and Ollama as off: ${JSON.stringify(instancesOff).slice(0, 800)}`,
+        record(instancesOff.ollama ?? {}).enabled !== false,
+      `The provider list must show OpenCode as off and Ollama as on: ${JSON.stringify(instancesOff).slice(0, 800)}`,
     );
     await client.call("server.setHostProviderDriverEnabled", { driver: "opencode", enabled: true });
     const ollamaOff = record(

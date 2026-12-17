@@ -187,6 +187,7 @@ import {
   type Routine,
   type RoutineRun,
   type RoutineSchedule,
+  type RoutineWakeStatus,
   type SendMessageInput,
   type SetAgentAvatarInput,
   type SetMessageReactionInput,
@@ -504,11 +505,18 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
   const shownModels = new Map<string, readonly string[]>();
   const agentMemoryLimitListeners = new Set<(preference: AgentMemoryLimitPreference) => void>();
   let externalLinks: ExternalLinkPreference = clone(DEFAULT_EXTERNAL_LINK_PREFERENCE);
+  const routineWakeStatus = (): RoutineWakeStatus => ({
+    state: "needs-command",
+    runAt: new Date(Date.now() + 8 * 3_600_000).toISOString(),
+    command: "sudo pmset repeat wakeorpoweron MTWRFSU 02:55:00",
+  });
   let appBehavior: AppBehaviorPreference = {
     launchAtLogin: false,
     keepRunningInBackground: false,
     keepAwake: false,
     keepAwakeOnBattery: false,
+    wakeForRoutines: false,
+    routineWakeStatus: null,
     quitGuard: "working",
   };
   let languagePreference = clone<AppLanguagePreference>(options.languagePreference ?? { language: "system" });
@@ -1339,6 +1347,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     getAppBehaviorPreference: async () => clone(appBehavior),
     setAppBehaviorPreference: async (change) => {
       appBehavior = { ...appBehavior, ...change };
+      appBehavior.routineWakeStatus = appBehavior.wakeForRoutines ? routineWakeStatus() : null;
       return clone(appBehavior);
     },
     getExternalLinkPreference: async () => clone(externalLinks),
@@ -2243,9 +2252,9 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         if (!agent) throw new Error("Agent not found.");
         return mockAgentAnalytics(input, agent);
       },
-      getUsage: async (agentId) => {
-        if (!agentId) return clone(usage);
-        const agent = agents.find((candidate) => candidate.id === agentId);
+      getUsage: async (request) => {
+        if (typeof request !== "string") return clone(usage);
+        const agent = agents.find((candidate) => candidate.id === request);
         return clone({
           limits: agent ? usage.limits.filter((limit) => limit.id === agent.provider) : [],
         });

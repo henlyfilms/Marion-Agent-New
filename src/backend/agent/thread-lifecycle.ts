@@ -300,6 +300,7 @@ export class ThreadLifecycle {
       roleOf: ({ agentId, cwd }) => this.#agentForRoleKey(agentId, cwd)?.roleMode,
       reporterUses: (provider) =>
         this.#store.list().some((agent) => agent.provider === provider && !agentEditsProjects(agent)),
+      sharedFolder: () => this.#store.sharedRoot,
     });
   }
 
@@ -1512,11 +1513,19 @@ export class ThreadLifecycle {
     this.#hooks.logRecovery(agentId, agent.provider, "replaced");
   }, Effect.uninterruptible).bind(this);
 
+  #rotatableThread(agent: AgentSummary, publicThreadId: string): boolean {
+    return (
+      publicThreadId === agent.threadId ||
+      this.#conversation.isTaskThread(publicThreadId) ||
+      this.#channelThread(publicThreadId)
+    );
+  }
+
   rotatesSession(agentId: string, externalThreadId: string): boolean {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     if (!agent) return false;
     const publicThreadId = this.#conversation.publicThreadId(agentId, externalThreadId);
-    if (publicThreadId !== agent.threadId && !this.#channelThread(publicThreadId)) return false;
+    if (!this.#rotatableThread(agent, publicThreadId)) return false;
     return (
       this.#store.database.activeProviderSession(publicThreadId, agent.provider)?.externalSessionId === externalThreadId
     );
@@ -1556,7 +1565,7 @@ export class ThreadLifecycle {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     if (!agent) return null;
     const publicThreadId = this.#conversation.publicThreadId(agentId, externalThreadId);
-    if (publicThreadId !== agent.threadId && !this.#channelThread(publicThreadId)) return null;
+    if (!this.#rotatableThread(agent, publicThreadId)) return null;
     const session = this.#store.database.activeProviderSession(publicThreadId, client.provider);
     if (session?.externalSessionId !== externalThreadId) return null;
     const steps = yield* this.readWorkSteps(session);

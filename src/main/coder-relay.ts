@@ -34,6 +34,7 @@ import type {
 } from "../backend/agent/personal-tools";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { endWorkRun, startWorkRun } from "../backend/agent/work-run-cards";
+import type { OllamaServerCheck } from "../backend/ollama-server";
 import { CoderFolderTurns } from "./coder-folder-turns";
 import { type CoderRecoveryEntry, type CoderRecoveryState, decodeCoderRecovery } from "./coder-recovery";
 import {
@@ -57,7 +58,6 @@ import {
 } from "./marion-code/builder-thread-runs";
 import { cleanBuilderWorktree } from "./marion-code/builder-worktree-cleanup";
 import { type MarionCodeRequestFailed, marionCodeHostOptions } from "./marion-code/marion-code-client";
-import type { OllamaServerCheck } from "./marion-code/ollama-server";
 import { ParkedCoderRequests } from "./parked-coder-requests";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
 
@@ -407,14 +407,7 @@ export class CoderRelay implements CoderHost {
     const off = builderEngineProviders(run.provider).find((engine) => this.#offProviders().includes(engine));
     if (off !== undefined)
       return yield* new ToolOperationFailed({
-        cause: new Error(
-          off === coderRunnerProvider(run.provider)
-            ? sourceText("error.provider.off", { provider: CODER_DEFAULTS[off].label })
-            : sourceText("error.agent.coderEngineOff", {
-                label: CODER_DEFAULTS[run.provider].label,
-                engine: CODER_DEFAULTS[off].label,
-              }),
-        ),
+        cause: new Error(sourceText("error.provider.off", { provider: CODER_DEFAULTS[off].label })),
       });
     const followed = worktree && !run.newSession && run.followRunId ? this.#followedThread(run, run.followRunId) : null;
     if (followed === null && worktree && !run.newSession && run.followRunId)
@@ -428,15 +421,13 @@ export class CoderRelay implements CoderHost {
         ),
       });
     const ollama = coderRunnerProvider(run.provider) === "ollama";
-    if (!(yield* this.#commandAvailable(route.command)))
+    if (route.command !== null && !(yield* this.#commandAvailable(route.command)))
       return yield* new ToolOperationFailed({
         cause: new Error(
-          ollama
-            ? sourceText("error.agent.coderOllamaNeedsOpenCode")
-            : sourceText("error.agent.coderProviderMissing", {
-                label: CODER_DEFAULTS[run.provider].label,
-                command: route.command,
-              }),
+          sourceText("error.agent.coderProviderMissing", {
+            label: CODER_DEFAULTS[run.provider].label,
+            command: route.command,
+          }),
         ),
       });
     const ollamaServer = ollama && this.#ollamaServer ? yield* this.#ollamaServer() : null;

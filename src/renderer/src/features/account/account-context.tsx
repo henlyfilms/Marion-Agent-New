@@ -113,11 +113,11 @@ const Auth = createSimpleContext({
       if (hasSuccessfulUsageReading(usage)) hoverRefresh.markRefreshed();
     }
 
-    async function refreshAccountUsage(targetKey: string): Promise<AccountUsage> {
+    async function refreshAccountUsage(targetKey: string, fresh = false): Promise<AccountUsage> {
       selectAccountUsageTarget(targetKey);
       const generation = ++accountUsageRequestGeneration;
       accountUsageEventIds = new Set();
-      const usage = await accountPort().agent.getUsage();
+      const usage = await accountPort().agent.getUsage(fresh ? { fresh: true } : undefined);
       if (generation === accountUsageRequestGeneration && accountUsageTarget === targetKey) {
         setAccountUsageState((state) => {
           const shown = new Map((state.data?.limits ?? []).map((limit) => [usageLimitKey(limit), limit]));

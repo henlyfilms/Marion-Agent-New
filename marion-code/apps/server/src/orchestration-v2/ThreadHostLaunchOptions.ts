@@ -278,7 +278,7 @@ const DRIVER_SUPPORT: Readonly<
   ollama: {
     mcpServers: APPLIED,
     additionalDirectories: APPLIED,
-    compactionWindowTokens: NO_COMPACTION_WINDOW,
+    compactionWindowTokens: APPLIED,
   },
 };
 

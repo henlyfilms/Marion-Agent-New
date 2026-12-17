@@ -75,7 +75,10 @@ function serverEntry(): string {
   return entry;
 }
 
-export async function startBuilderThreadHarness(name: string): Promise<BuilderThreadHarness> {
+export async function startBuilderThreadHarness(
+  name: string,
+  ollamaHost = "127.0.0.1:9",
+): Promise<BuilderThreadHarness> {
   const root = mkdtempSync(join(tmpdir(), `${name}-`));
   const bin = join(root, "bin");
   const home = join(root, "home");
@@ -93,7 +96,7 @@ export async function startBuilderThreadHarness(name: string): Promise<BuilderTh
   shim("codex", `BUILDER_FAKE_LOG="${logPath}" exec "${process.execPath}" "${join(FAKES, "codex.ts")}" "$@"`);
   shim("gemini", `echo spawned >> "${geminiMarker}"\nexit 1`);
   const searchPath = [bin, dirname(node), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":");
-  const spawnServer = nodeMarionCodeSpawner(node, { HOME: home });
+  const spawnServer = nodeMarionCodeSpawner(node, { HOME: home, OLLAMA_HOST: ollamaHost });
   let server: MarionCodeProcessHandle | null = null;
   let broken = false;
   const service = new MarionCodeService({

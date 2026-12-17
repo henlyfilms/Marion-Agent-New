@@ -1,8 +1,10 @@
 import type { AgentProvider } from "../agent-client";
+import type { SleepSafeClock } from "../wake-clock";
 
 const DELAYS_MS: readonly number[] = [5 * 60_000, 15 * 60_000, 30 * 60_000];
 
 export interface RoutineStartRetryOptions {
+  clock: SleepSafeClock;
   retry(deliveryId: string, agentId: string, provider: AgentProvider): void;
 }
 
@@ -10,58 +12,59 @@ interface Wait {
   readonly agentId: string;
   readonly provider: AgentProvider;
   readonly attempts: number;
-  timer: ReturnType<typeof setTimeout> | null;
+  cancelTimer: (() => void) | null;
 }
 
 export class RoutineStartRetry {
+  readonly #clock: SleepSafeClock;
   readonly #retry: RoutineStartRetryOptions["retry"];
   readonly #waits = new Map<string, Wait>();
 
   constructor(options: RoutineStartRetryOptions) {
+    this.#clock = options.clock;
     this.#retry = options.retry;
   }
 
   schedule(deliveryId: string, agentId: string, provider: AgentProvider, repeatLast = false): boolean {
     const current = this.#waits.get(deliveryId);
-    if (current?.timer) clearTimeout(current.timer);
+    current?.cancelTimer?.();
     const attempts = current?.attempts ?? 0;
     const delayMs = DELAYS_MS[attempts] ?? (repeatLast ? DELAYS_MS.at(-1) : undefined);
     if (delayMs === undefined) {
-      if (current) current.timer = null;
+      if (current) current.cancelTimer = null;
       return false;
     }
-    const timer = setTimeout(() => {
-      const wait = this.#waits.get(deliveryId);
-      if (wait?.timer !== timer) return;
-      wait.timer = null;
+    const wait: Wait = { agentId, provider, attempts: attempts + 1, cancelTimer: null };
+    wait.cancelTimer = this.#clock.schedule(this.#clock.now() + delayMs, () => {
+      if (this.#waits.get(deliveryId) !== wait) return;
+      wait.cancelTimer = null;
       this.#retry(deliveryId, agentId, provider);
-    }, delayMs);
-    timer.unref?.();
-    this.#waits.set(deliveryId, { agentId, provider, attempts: attempts + 1, timer });
+    });
+    this.#waits.set(deliveryId, wait);
     return true;
   }
 
   waiting(deliveryId: string, provider: AgentProvider): boolean {
     const wait = this.#waits.get(deliveryId);
-    return Boolean(wait?.timer) && wait?.provider === provider;
+    return Boolean(wait?.cancelTimer) && wait?.provider === provider;
   }
 
   agentWaits(agentId: string): boolean {
-    for (const wait of this.#waits.values()) if (wait.agentId === agentId && wait.timer) return true;
+    for (const wait of this.#waits.values()) if (wait.agentId === agentId && wait.cancelTimer) return true;
     return false;
   }
 
   providerResumed(provider: AgentProvider): void {
     for (const wait of this.#waits.values()) {
-      if (wait.provider !== provider || !wait.timer) continue;
-      clearTimeout(wait.timer);
-      wait.timer = null;
+      if (wait.provider !== provider || !wait.cancelTimer) continue;
+      wait.cancelTimer();
+      wait.cancelTimer = null;
     }
   }
 
   forget(deliveryId: string): void {
     const wait = this.#waits.get(deliveryId);
-    if (wait?.timer) clearTimeout(wait.timer);
+    wait?.cancelTimer?.();
     this.#waits.delete(deliveryId);
   }
 

@@ -33,13 +33,16 @@ reads its name and version. The row shows the version.
 | Off | macOS blocked the test (`EPERM` or `EACCES`), or macOS reports that the permission is off. |
 | Not asked | macOS did not ask you yet. Select **Ask macOS**. |
 | Not installed | The app is not on this Mac. |
-| Not open | The app is not open. Open it, then select **Check again**. |
+| Not open | The app is not open. Select **Ask macOS**, or open the app and select **Check again**. For DaVinci Resolve, open the app. |
 | Check failed | The test failed for a different reason, or did not finish in time. |
 
 ### Rules of the check
 
 - A check never shows a macOS dialog. A check never opens or quits an app.
-- Only the **Ask macOS** button can show a macOS dialog. It never opens or quits an app.
+- Only the **Ask macOS** button can show a macOS dialog.
+- macOS can ask for Automation only when the app is open. When the app is closed, **Ask macOS** opens
+  it hidden and in the background, asks, shows the answer, and closes the app if it is still hidden.
+  After that the row shows **Not open** at the next check. Marion Agent never opens DaVinci Resolve.
 - Each file test has a deadline of 3 seconds. The Automation test has a deadline of 15 seconds.
 - The tests run in the Marion Agent process, or in an `osascript` child process. macOS gives the
   result of the child process to Marion Agent, because Marion Agent is the responsible process.
@@ -54,6 +57,8 @@ reads its name and version. The row shows the version.
   state from `TCCAccessPreflight` (a private TCC function). This function does not show a dialog.
 - A volume that macOS does not protect, such as a second internal volume, can show **Not asked**
   when Full Disk Access is off.
+- macOS gives a new Screen Recording permission to Marion Agent only after a restart of Marion Agent.
+  Until then macOS reports **Off**, and the row tells you to quit Marion Agent and open it again.
 - Accessibility has no "not asked" state in macOS. When it is not on, the row shows **Off**.
 
 ## Local signing

@@ -1,5 +1,6 @@
 import {
   DEFAULT_WORKLOAD_SETTINGS,
+  heldWork,
   type LocalMemorySnapshot,
   type MarionDesktopApi,
   type MarionStatsAgent,
@@ -11,8 +12,8 @@ import {
   type MarionStatsSummary,
   type MarionStatsWrapped,
   type MarionStatsWrappedInput,
+  type PausedWork,
   parseWorkloadSettings,
-  ramCeilingPaused,
   type WorkloadSettings,
 } from "@marion/contracts/ipc";
 
@@ -286,13 +287,15 @@ export function mockStatsSummary(input: MarionStatsInput, agents: readonly MockS
 export function mockLocalMemory(
   usedPercent: number,
   settings: WorkloadSettings = DEFAULT_WORKLOAD_SETTINGS,
-  options: { paused?: boolean; pressure?: LocalMemorySnapshot["pressure"]; models?: boolean } = {},
+  options: { pausedWork?: PausedWork | null; pressure?: LocalMemorySnapshot["pressure"]; models?: boolean } = {},
 ): LocalMemorySnapshot {
   const usedBytes = Math.round((MOCK_TOTAL_BYTES * usedPercent) / 100);
   const pressure = options.pressure ?? (usedPercent >= 90 ? "critical" : usedPercent >= 80 ? "warning" : "normal");
   const models = options.models ?? true;
-  const paused =
-    options.paused ?? ramCeilingPaused(false, { usedPercent, pressure, localModelsLoaded: models }, settings);
+  const pausedWork =
+    options.pausedWork === undefined
+      ? heldWork(null, { usedPercent, pressure, localModelsLoaded: models }, settings)
+      : options.pausedWork;
   return {
     totalBytes: MOCK_TOTAL_BYTES,
     availableBytes: MOCK_TOTAL_BYTES - usedBytes,
@@ -306,8 +309,9 @@ export function mockLocalMemory(
           { name: "nomic-embed-text", sizeBytes: Math.round(0.6 * GIB), gpuBytes: 0, expiresAt: null },
         ]
       : [],
-    paused,
-    pausedSince: paused ? new Date(Date.now() - 90_000).toISOString() : null,
+    pausedWork,
+    workWaiting: pausedWork !== null,
+    pausedSince: pausedWork ? new Date(Date.now() - 90_000).toISOString() : null,
     ceilingPercent: settings.ramCeilingPercent,
     resumePercent: settings.ramResumePercent,
     checkedAt: new Date().toISOString(),
@@ -320,14 +324,14 @@ function mockMemorySource(): Pick<
 > {
   let settings = DEFAULT_WORKLOAD_SETTINGS;
   let step = 0;
-  let paused = false;
+  let pausedWork: PausedWork | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   const listeners = new Set<(snapshot: LocalMemorySnapshot) => void>();
   const read = () => {
     const usedPercent = Math.round((61 + Math.sin(step / 3) * 4) * 10) / 10;
     const pressure = usedPercent >= 90 ? "critical" : usedPercent >= 80 ? "warning" : "normal";
-    paused = ramCeilingPaused(paused, { usedPercent, pressure, localModelsLoaded: true }, settings);
-    return mockLocalMemory(usedPercent, settings, { paused, pressure });
+    pausedWork = heldWork(pausedWork, { usedPercent, pressure, localModelsLoaded: true }, settings);
+    return mockLocalMemory(usedPercent, settings, { pausedWork, pressure });
   };
   const publish = () => {
     const snapshot = read();
@@ -336,8 +340,8 @@ function mockMemorySource(): Pick<
   return {
     memory: async () => read(),
     runDespiteMemory: async () => {
-      paused = false;
-      return mockLocalMemory(61, settings, { paused: false });
+      pausedWork = null;
+      return mockLocalMemory(61, settings, { pausedWork: null });
     },
     workloadSettings: async () => settings,
     setWorkloadSettings: async (next) => {

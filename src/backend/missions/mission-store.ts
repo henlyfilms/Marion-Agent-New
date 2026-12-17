@@ -31,6 +31,11 @@ export interface MissionRuntime {
   sequence: number;
   sendAttempts: number;
   answer: string | null;
+  retryKind: MissionTurnKind | null;
+  failedTurns: number;
+  failedReports: number;
+  turnQueuedAt: string | null;
+  withdrawnDeliveryId: string | null;
   messages: MissionMessageRecord[];
 }
 
@@ -52,6 +57,11 @@ export function emptyMissionRuntime(): MissionRuntime {
     sequence: 0,
     sendAttempts: 0,
     answer: null,
+    retryKind: null,
+    failedTurns: 0,
+    failedReports: 0,
+    turnQueuedAt: null,
+    withdrawnDeliveryId: null,
     messages: [],
   };
 }
@@ -79,6 +89,11 @@ function decodeRuntime(value: unknown): MissionRuntime {
     sequence: count(value.sequence),
     sendAttempts: count(value.sendAttempts),
     answer: nullableString(value.answer),
+    retryKind: isMissionMessageKind(value.retryKind) ? value.retryKind : null,
+    failedTurns: count(value.failedTurns),
+    failedReports: count(value.failedReports),
+    turnQueuedAt: nullableString(value.turnQueuedAt),
+    withdrawnDeliveryId: nullableString(value.withdrawnDeliveryId),
     messages: Array.isArray(value.messages) ? value.messages.filter(isMissionMessageRecord).slice(-TURN_ID_LIMIT) : [],
   };
 }

@@ -2,7 +2,13 @@ import { isAbsolute, resolve } from "node:path";
 import { type DynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { isPathInside } from "../path-containment";
 import { getArray, getRecord, getString, isRecord } from "../protocol";
-import { REPORTER_BUILD_GUARD_REASON, reporterEditRefusal, reporterGuardApplies } from "./reporter-build-guard";
+import {
+  REPORTER_BUILD_GUARD_REASON,
+  reporterCommandRefusal,
+  reporterEditRefusal,
+  reporterGuardApplies,
+} from "./reporter-build-guard";
+import { shellQuoted } from "./shell-effects";
 
 type CodexRefusalResult =
   | { readonly decision: "decline" }
@@ -23,7 +29,9 @@ interface GuardedThread {
   readonly agentId: string | null;
 }
 
+const COMMAND_METHODS: ReadonlySet<string> = new Set(["item/commandExecution/requestApproval", "execCommandApproval"]);
 const GUARDED_METHODS: ReadonlySet<string> = new Set([
+  ...COMMAND_METHODS,
   "item/fileChange/requestApproval",
   "item/permissions/requestApproval",
   "applyPatchApproval",
@@ -85,11 +93,11 @@ export class CodexReporterGuard {
     if (threadId === null) return null;
     const thread = this.#folderOf(threadId, parentOf);
     if (thread === null) return null;
-    const paths = this.#targetPaths(method, params, threadId);
-    const repository =
-      method === "item/permissions/requestApproval"
-        ? writeGrantOutsideWorkspace(thread, paths)
-        : reporterEditRefusal(thread, thread.cwd, paths);
+    const repository = COMMAND_METHODS.has(method)
+      ? commandRefusal(thread, params)
+      : method === "item/permissions/requestApproval"
+        ? writeGrantOutsideWorkspace(thread, this.#targetPaths(method, params, threadId))
+        : reporterEditRefusal(thread, thread.cwd, this.#targetPaths(method, params, threadId));
     if (repository === null) return null;
     return { threadId, turnId: getString(params, "turnId"), repository, result: refusalResult(method) };
   }
@@ -139,6 +147,13 @@ export function sandboxedTurnParams(params: DynamicRecord): DynamicRecord {
   return roots.length === params.runtimeWorkspaceRoots.length ? params : { ...params, runtimeWorkspaceRoots: roots };
 }
 
+function commandRefusal(thread: GuardedThread, params: DynamicRecord): string | null {
+  const command =
+    getString(params, "command") ?? getArray(params, "command").filter(isString).map(shellQuoted).join(" ");
+  if (command === "") return null;
+  return reporterCommandRefusal(thread, command, getString(params, "cwd") ?? thread.cwd, thread.cwd, "unsandboxed");
+}
+
 function writeGrantOutsideWorkspace(thread: GuardedThread, paths: readonly string[]): string | null {
   if (!reporterGuardApplies(thread)) return null;
   const { cwd } = thread;
@@ -147,6 +162,7 @@ function writeGrantOutsideWorkspace(thread: GuardedThread, paths: readonly strin
 
 function refusalResult(method: string): CodexRefusalResult {
   if (method === "item/permissions/requestApproval") return { permissions: {}, scope: "turn" };
-  if (method === "applyPatchApproval") return { decision: { denied: { rejection: REPORTER_BUILD_GUARD_REASON } } };
+  if (method === "applyPatchApproval" || method === "execCommandApproval")
+    return { decision: { denied: { rejection: REPORTER_BUILD_GUARD_REASON } } };
   return { decision: "decline" };
 }

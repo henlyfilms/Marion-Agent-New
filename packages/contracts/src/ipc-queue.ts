@@ -46,6 +46,7 @@ export interface QueueDelivery {
   sender:
     | { kind: "user" }
     | { kind: "agent"; agentId: string }
+    | { kind: "mission"; missionId: string }
     | { kind: "routine"; routineId: string; runId: string; routineName: string; scheduledFor: string };
   text: string;
   attachments: AttachmentSummary[];
@@ -111,6 +112,7 @@ function isQueueSender(value: unknown): value is QueueDelivery["sender"] {
   if (!isDynamicRecord(value)) return false;
   if (value.kind === "user") return true;
   if (value.kind === "agent") return isIdentifier(value.agentId);
+  if (value.kind === "mission") return isIdentifier(value.missionId);
   return (
     value.kind === "routine" &&
     isIdentifier(value.routineId) &&

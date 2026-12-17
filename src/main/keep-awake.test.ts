@@ -66,3 +66,34 @@ it("stops its checks on dispose", () => {
   vi.advanceTimersByTime(10 * 60_000);
   expect(mac.log).toEqual([]);
 });
+
+it.each([
+  { work: "agents that work", enabled: false, agentsWorking: true },
+  { work: "routines that wait", enabled: true, agentsWorking: false },
+  { work: "both", enabled: true, agentsWorking: true },
+])("lets the Mac sleep on battery with $work unless the owner allows battery use", ({ enabled, agentsWorking }) => {
+  const log: string[] = [];
+  let battery = false;
+  let batteryToo = false;
+  const keepAwake = new KeepAwake({
+    enabled: () => enabled,
+    agentsWorking: () => agentsWorking,
+    onBatteryToo: () => batteryToo,
+    onBattery: () => battery,
+    start: () => {
+      log.push("awake");
+      return 1;
+    },
+    stop: () => {
+      log.push("may sleep");
+    },
+    log: () => undefined,
+  });
+  keepAwake.sync();
+  battery = true;
+  keepAwake.sync();
+  expect(log).toEqual(["awake", "may sleep"]);
+  batteryToo = true;
+  keepAwake.sync();
+  expect(log).toEqual(["awake", "may sleep", "awake"]);
+});

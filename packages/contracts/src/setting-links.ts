@@ -32,6 +32,7 @@ export const SETTING_LINK_SCOPES = {
   "app.restore-workspace": "app",
   "app.keep-awake": "app",
   "app.keep-awake-on-battery": "app",
+  "app.wake-for-routines": "app",
   "island.show": "app",
   "dock.show": "app",
   "dock.agents": "app",

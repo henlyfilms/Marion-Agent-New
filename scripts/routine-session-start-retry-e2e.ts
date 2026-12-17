@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { WakeClock } from "../src/backend/wake-clock";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/routine-session-start-retry-e2e");
 const root = await mkdtemp(join(tmpdir(), "marion-routine-start-retry-"));
@@ -15,15 +16,16 @@ const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const fakeHang = join(root, "hang");
 
-const ROUTINE_WAITS_MS = new Set([5 * 60_000, 15 * 60_000, 30 * 60_000]);
+const ROUTINE_WAITS_MS = [5 * 60_000, 15 * 60_000, 30 * 60_000];
 const SPEED = 300;
-const nativeSetTimeout = globalThis.setTimeout;
-function fasterSetTimeout(...args: Parameters<typeof setTimeout>) {
-  const [handler, delay, ...rest] = args;
-  const faster = typeof delay === "number" && ROUTINE_WAITS_MS.has(delay) ? delay / SPEED : delay;
-  return nativeSetTimeout(handler, faster, ...rest);
+
+class FasterRoutineClock extends WakeClock {
+  override schedule(at: number, run: () => void): () => void {
+    const wait = at - this.now();
+    const routineWait = ROUTINE_WAITS_MS.some((ms) => Math.abs(ms - wait) < 100);
+    return super.schedule(routineWait ? this.now() + wait / SPEED : at, run);
+  }
 }
-Object.defineProperty(globalThis, "setTimeout", { value: fasterSetTimeout, configurable: true, writable: true });
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -152,7 +154,7 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
     const value = read();
     if (value) return value;
     if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => nativeSetTimeout(done, 50));
+    await new Promise((done) => setTimeout(done, 50));
   }
 }
 
@@ -180,6 +182,7 @@ const agents = new AgentService({
   mailbox,
   browser,
   preferredProvider: "codex",
+  wakeClock: new FasterRoutineClock(),
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
 });
 

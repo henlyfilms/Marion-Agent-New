@@ -1,6 +1,13 @@
 import type { AccountUsage, AccountUsageLimit, AccountUsageWindow, Mission } from "@marion/contracts/ipc";
 import { expect, it } from "vitest";
-import { missionStepAfterTurn, missionTimeUsed, nextPlanSpent, planWindowPercent } from "./mission-rules";
+import {
+  missionFailureKind,
+  missionStepAfterFailure,
+  missionStepAfterTurn,
+  missionTimeUsed,
+  nextPlanSpent,
+  planWindowPercent,
+} from "./mission-rules";
 
 const NOW = Date.parse("2026-06-01T12:00:00.000Z");
 const MINUTE = 60_000;
@@ -255,4 +262,38 @@ it("returns null when only other accounts have a limit", () => {
 
 it("returns a used percent of zero as a value, not as missing", () => {
   expect(planWindowPercent(usage(limit({ primary: window(0, 300) })), "claude", undefined)).toBe(0);
+});
+
+it("sorts a failed turn into temporary, lasting and quota", () => {
+  expect(missionFailureKind(null)).toBe("temporary");
+  expect(missionFailureKind("fetch failed")).toBe("temporary");
+  expect(missionFailureKind("503 Service Unavailable")).toBe("temporary");
+  expect(missionFailureKind("401 Unauthorized")).toBe("lasting");
+  expect(missionFailureKind("You've hit your usage limit. Try again later.")).toBe("quota");
+});
+
+it("doubles the wait after each failure up to 15 minutes, and blocks at the cap", () => {
+  const failed = (failedTurns: number, failure: "temporary" | "lasting" | "quota" = "temporary") =>
+    missionStepAfterFailure({
+      mission: mission(),
+      turnKind: "continue",
+      failure,
+      ran: true,
+      progressed: false,
+      failedTurns,
+      failedReports: 0,
+      now: NOW,
+    });
+  const waits = [0, 1, 2, 3, 4, 5, 15].map((count) => {
+    const { step: next } = failed(count);
+    return next.kind === "turn" ? next.delayMs : next.kind;
+  });
+  expect(waits).toEqual([30_000, 60_000, 2 * MINUTE, 4 * MINUTE, 8 * MINUTE, 15 * MINUTE, 15 * MINUTE]);
+  expect(failed(16).step).toEqual({ kind: "block" });
+  expect(failed(2, "lasting").step).toEqual({ kind: "block" });
+  expect(failed(16, "quota")).toEqual({
+    step: { kind: "turn", turn: "continue", delayMs: 15 * MINUTE },
+    failedTurns: 16,
+    failedReports: 0,
+  });
 });

@@ -2743,7 +2743,11 @@ export class MarionToolRouter {
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     return (
       deliveries.length > 0 &&
-      deliveries.every(({ delivery }) => delivery.sender.kind === "user" && !this.#remoteMember(delivery.messageId)) &&
+      deliveries.every(
+        ({ delivery }) =>
+          delivery.sender.kind === "mission" ||
+          (delivery.sender.kind === "user" && !this.#remoteMember(delivery.messageId)),
+      ) &&
       (!this.#conversation.isExecutionThread(executionThreadId) ||
         (this.#tasks.isPersonThread(agentId, executionThreadId) &&
           !this.#channels.store.channelForThread(executionThreadId)))
@@ -2783,7 +2787,7 @@ export class MarionToolRouter {
   #turnRequesters(agentId: string, turnId: string): string[] {
     const ids = new Set<string>();
     for (const { delivery } of this.#mailbox.findDeliveriesByTurn(agentId, turnId)) {
-      if (delivery.sender.kind !== "user") continue;
+      if (delivery.sender.kind !== "user" && delivery.sender.kind !== "mission") continue;
       ids.add(this.#mailbox.senderMember(delivery.messageId)?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID);
     }
     return [...ids];

@@ -113,6 +113,8 @@ export const messages = defineMessages("settings", {
   "settings.macAccess.skipped": "Skipped for now: {items}. Review again when you need them.",
   "settings.macAccess.allAllowed": "Marion Agent has all the Mac access it uses.",
   "settings.macAccess.blocked": "Turn these on in System Settings: {items}.",
+  "settings.macAccess.blockedRestart":
+    "Turn these on in System Settings: {items}. Then quit Marion Agent and open it again.",
   "settings.macAccess.openSettings": "Open System Settings",
   "settings.macAccess.failed": "macOS did not answer. Try again.",
   "settings.macAccess.item.microphone": "Microphone",
@@ -158,9 +160,12 @@ export const messages = defineMessages("settings", {
   "settings.macHealth.reason.probeTimeout": "The test did not finish in time. Select Check again.",
   "settings.macHealth.reason.macosReportsDenied": "macOS reports that it is off. Turn it on in System Settings.",
   "settings.macHealth.reason.macosNotAsked": "macOS did not ask yet. Select Ask macOS.",
+  "settings.macHealth.reason.screenRecordingOff":
+    "macOS reports that it is off. Turn it on in System Settings. Then quit Marion Agent and open it again.",
   "settings.macHealth.reason.noVolumes": "No external volume is connected. Connect one to test it.",
   "settings.macHealth.reason.appNotInstalled": "This app is not on this Mac.",
-  "settings.macHealth.reason.appNotRunning": "Marion Agent tests only apps that are open. Open an app to test it.",
+  "settings.macHealth.reason.appNotRunning":
+    "Marion Agent tests only apps that are open. Ask macOS opens an app in the background and closes it again.",
   "settings.macHealth.reason.appleEventOk": "The app answered a real Apple event.",
   "settings.macHealth.reason.appleEventFailed": "Access is on, but the app did not answer an Apple event.",
   "settings.macHealth.reason.unsupportedPlatform": "These permissions are on macOS only.",
@@ -228,7 +233,7 @@ export const messages = defineMessages("settings", {
   "settings.fullAccess.title": "Full access",
   "settings.memoryPause.title": "Pause work when memory is high",
   "settings.memoryPause.description":
-    "When on, new agent work waits while macOS memory pressure is very high or a local model fills memory. Turn off to always run.",
+    "When on, new work on local models waits while memory is high. All new work waits while macOS memory pressure is very high. Turn off to always run.",
   "settings.memoryPause.on": "On.",
   "settings.memoryPause.off": "Off.",
   "settings.memoryPause.loadFailed": "Could not read this setting.",
@@ -250,7 +255,20 @@ export const messages = defineMessages("settings", {
     "Routines run on time while the computer is connected to power. The display can still turn off.",
   "settings.keepAwakeOnBattery.title": "Also on battery",
   "settings.keepAwakeOnBattery.description":
-    "Keep the computer awake on battery power too. The battery runs down faster.",
+    "Keep the computer awake on battery power too, also while bots work. The battery runs down faster. If this is off, the computer can sleep on battery and the work continues when it wakes.",
+  "settings.wakeForRoutines.title": "Wake this Mac for night routines",
+  "settings.wakeForRoutines.description":
+    "Marion Agent checks if this Mac wakes before the next routine at night. Only an administrator of this Mac can set the wake time.",
+  "settings.wakeForRoutines.status": "Wake time",
+  "settings.wakeForRoutines.noRoutine": "No active routine runs at night.",
+  "settings.wakeForRoutines.onBattery":
+    "The next night routine runs at {time}. Connect this Mac to power. On battery it does not wake for routines.",
+  "settings.wakeForRoutines.ready": "This Mac wakes before the next night routine at {time}.",
+  "settings.wakeForRoutines.needsCommand":
+    "This Mac does not wake for the night routine at {time}. Run this command in Terminal. Terminal asks for your Mac password. The command replaces each repeating wake or sleep time of this Mac.",
+  "settings.wakeForRoutines.checkFailed": "Could not read the wake time. Try again.",
+  "settings.wakeForRoutines.copy": "Copy command",
+  "settings.wakeForRoutines.check": "Check again",
   "settings.restoreWorkspace.title": "Restore the last workspace on launch",
   "settings.restoreWorkspace.description": "Open the workspace and tasks from your previous session.",
   "settings.quitGuard.title": "Hold ⌘Q to quit",

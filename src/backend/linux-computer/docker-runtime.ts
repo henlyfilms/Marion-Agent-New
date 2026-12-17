@@ -57,6 +57,7 @@ export interface DockerRuntimeOptions {
   image: string;
   owner: string;
   shareFolder(agentId: string): Effect.Effect<string | null>;
+  mayStart?: (() => boolean) | undefined;
   startWaitMs?: number | undefined;
   now?: (() => number) | undefined;
 }
@@ -74,6 +75,8 @@ function computerFailure(code: ComputerFailureCode, text = ""): ComputerFailed {
       return new ComputerFailed({ code, message: sourceText("error.computerUse.linuxDockerDown") });
     case "image-missing":
       return new ComputerFailed({ code, message: sourceText("error.computerUse.linuxImageMissing") });
+    case "memory-high":
+      return new ComputerFailed({ code, message: sourceText("error.computerUse.linuxMemoryHigh") });
     case "invalid-input":
       return new ComputerFailed({ code, message: text });
     case "start-failed":
@@ -200,6 +203,7 @@ export function makeDockerRuntime(options: DockerRuntimeOptions): ComputerRuntim
   const ensureUnlocked = Effect.fn("DockerRuntime.ensureUnlocked")(function* (agentId: string) {
     const running = yield* inspectRunning(agentId);
     if (running === true) return { agentId, name: computerName(agentId), started: false };
+    if (options.mayStart?.() === false) return yield* computerFailure("memory-high");
     starting.add(agentId);
     yield* Effect.gen(function* () {
       if (running === null) yield* create(agentId);

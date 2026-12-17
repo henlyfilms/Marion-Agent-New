@@ -24,14 +24,19 @@ function settingsPane(item: MacAccessItem) {
 }
 
 type Outcome =
-  | { kind: "blocked"; items: MacAccessItem[] }
+  | { kind: "blocked"; items: MacAccessItem[]; restart: boolean }
   | { kind: "skipped"; items: MacAccessItem[] }
   | { kind: "allowed" }
   | { kind: "failed" };
 
 function settleMacAccess(results: readonly MacAccessResult[], skipped: readonly MacAccessItem[]): Outcome {
   const blocked = results.filter((result) => result.status !== "granted").map((result) => result.item);
-  if (blocked.length > 0) return { kind: "blocked", items: blocked };
+  if (blocked.length > 0)
+    return {
+      kind: "blocked",
+      items: blocked,
+      restart: results.some((result) => result.status === "restart-needed"),
+    };
   return skipped.length > 0 ? { kind: "skipped", items: [...skipped] } : { kind: "allowed" };
 }
 
@@ -81,7 +86,9 @@ export function MacAccessRow(props: { gate?: PermissionGate }) {
     if (current?.kind === "allowed") return t("settings.macAccess.allAllowed");
     if (current?.kind === "failed") return t("settings.macAccess.failed");
     if (current?.kind === "blocked")
-      return t("settings.macAccess.blocked", { items: format.list(current.items.map(itemName)) });
+      return t(current.restart ? "settings.macAccess.blockedRestart" : "settings.macAccess.blocked", {
+        items: format.list(current.items.map(itemName)),
+      });
     if (current?.kind === "skipped")
       return t("settings.macAccess.skipped", { items: format.list(current.items.map(itemName)) });
     return t("settings.macAccess.description");

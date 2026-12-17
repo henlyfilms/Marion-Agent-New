@@ -8,7 +8,10 @@ function nowIso(): string {
 }
 
 function refuse(
-  key: Exclude<Extract<keyof SourceMessages, `error.mission.${string}`>, "error.mission.sendFailed">,
+  key: Exclude<
+    Extract<keyof SourceMessages, `error.mission.${string}`>,
+    "error.mission.sendFailed" | "error.mission.turnFailed"
+  >,
 ): never {
   throw new Error(sourceText(key));
 }

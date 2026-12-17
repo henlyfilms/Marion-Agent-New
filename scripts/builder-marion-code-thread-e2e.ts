@@ -1,23 +1,31 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { Effect, Option, Schema } from "effect";
 import {
   type CoderRecovery,
   type CoderRunReport,
+  type CoderRunStart,
   type CoderRunUsage,
   resumedCoderRun,
 } from "../src/backend/agent/personal-tools";
 import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
+import { checkOllamaServer, ollamaServerAddress } from "../src/backend/ollama-server";
+import type { CoderRelayOptions } from "../src/main/coder-relay";
 import {
   BuilderProviderInstances,
   builderSavedKeyEnvironment,
 } from "../src/main/marion-code/builder-provider-instances";
 import { BuilderThreadRuns } from "../src/main/marion-code/builder-thread-runs";
 import { isTerminalRunStatus, type MarionCodeRun } from "../src/main/marion-code/marion-code-wire";
-import { checkOllamaServer, ollamaServerAddress } from "../src/main/marion-code/ollama-server";
 import { runBuilder, startBuilderThreadHarness, waitUntil } from "./builder-thread-fakes/harness";
+import {
+  type FakeOllamaChat,
+  type FakeOllamaReply,
+  fakeOllamaToolResults,
+  startFakeOllamaServer,
+} from "./builder-thread-fakes/ollama";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/builder-marion-code-thread-e2e");
 
@@ -54,7 +62,8 @@ function failureText(error: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-const harness = await startBuilderThreadHarness("builder-thread-e2e");
+const ollama = await startFakeOllamaServer();
+const harness = await startBuilderThreadHarness("builder-thread-e2e", ollama.address);
 const { relayPath } = harness;
 
 function activeRun(threadId: string, timeoutMs = 30_000): Promise<MarionCodeRun> {
@@ -98,6 +107,31 @@ function threadRuns(threadId: string): Promise<MarionCodeRun[]> {
       },
     });
   });
+}
+
+function openRequest(threadId: string): Promise<string> {
+  return new Promise((resolveRequest, reject) => {
+    const timer = setTimeout(() => reject(new Error("No request in the thread.")), 20_000);
+    const subscription = harness.secondClient().subscribeThread(threadId, {
+      item: (item) => {
+        const items = item.kind === "snapshot" ? item.snapshot.turnItems : [];
+        const request = items.findLast((entry) => entry.type === "approval_request" && entry.requestId);
+        if (!request?.requestId) return;
+        clearTimeout(timer);
+        subscription.close();
+        resolveRequest(request.requestId);
+      },
+    });
+  });
+}
+
+function processRuns(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 try {
@@ -691,19 +725,7 @@ try {
     ]);
     if (outcome === "waiting") {
       const threadId = waiting()?.marionCodeThreadId ?? "";
-      const requestId = await new Promise<string>((resolveRequest, reject) => {
-        const timer = setTimeout(() => reject(new Error("No request in the thread.")), 20_000);
-        const subscription = harness.secondClient().subscribeThread(threadId, {
-          item: (item) => {
-            const items = item.kind === "snapshot" ? item.snapshot.turnItems : [];
-            const request = items.find((entry) => entry.type === "approval_request" && entry.requestId);
-            if (!request?.requestId) return;
-            clearTimeout(timer);
-            subscription.close();
-            resolveRequest(request.requestId);
-          },
-        });
-      });
+      const requestId = await openRequest(threadId);
       await Effect.runPromise(harness.secondClient().respondToRequest(threadId, requestId, { decision: "accept" }));
       answered = true;
     }
@@ -725,24 +747,163 @@ try {
     return message;
   });
 
-  await step("An Ollama Builder names OpenCode or the Ollama server when one is missing", async () => {
-    const ollamaRun = () => harness.run(folder, { provider: "ollama", model: "default" });
-    const failure = async (target: typeof relay) => {
-      const outcome = await Effect.runPromise(Effect.result(target.start(ollamaRun(), () => undefined)));
-      expect(outcome._tag === "Failure", "The Ollama run started.");
-      return outcome._tag === "Failure" ? String(outcome.failure.cause) : "";
-    };
-    const noOpenCode = await failure(relay);
-    expect(noOpenCode.includes("OpenCode") && noOpenCode.includes("opencode"), `message ${noOpenCode}`);
+  await step("An Ollama Builder names the Ollama server when it does not answer", async () => {
     const address = ollamaServerAddress({ OLLAMA_HOST: "127.0.0.1:9" });
-    const serverRelay = harness.relay({
-      commandAvailable: () => Effect.succeed(true),
-      ollamaServer: () => checkOllamaServer(address, 2_000),
-    });
+    const serverRelay = harness.relay({ ollamaServer: () => checkOllamaServer(address, 2_000) });
     await Effect.runPromise(serverRelay.load());
-    const noServer = await failure(serverRelay);
-    expect(noServer.includes("Ollama server") && noServer.includes(address), `message ${noServer}`);
-    return `${noOpenCode} / ${noServer}`;
+    const outcome = await Effect.runPromise(
+      Effect.result(serverRelay.start(harness.run(folder, { provider: "ollama", model: "default" }), () => undefined)),
+    );
+    const message = outcome._tag === "Failure" ? String(outcome.failure.cause) : "";
+    expect(message.includes("Ollama server") && message.includes(address), `message ${message}`);
+    return message;
+  });
+
+  const ollamaRelay = (options: Partial<CoderRelayOptions> = {}) =>
+    harness.relay({
+      offProviders: () => ["opencode"],
+      ollamaServer: () => checkOllamaServer(ollama.address, 5_000),
+      ...options,
+    });
+  const ollamaRun = (runFolder: string, overrides: Partial<CoderRunStart> = {}) =>
+    harness.run(runFolder, { provider: "ollama", model: "qwen3:8b", ...overrides });
+  const script =
+    (...replies: readonly FakeOllamaReply[]) =>
+    (chat: FakeOllamaChat) =>
+      replies[fakeOllamaToolResults(chat).length] ?? { content: "The script ended." };
+  const ollamaFolder = harness.repository("ollama-repo");
+  const ollamaAuto = ollamaRelay();
+  await Effect.runPromise(ollamaAuto.load());
+  let ollamaThread = "";
+
+  await step("An Ollama Builder edits a file and runs a command in a worktree with no OpenCode", async () => {
+    const treeFolder = harness.repository("ollama-tree-repo");
+    const installed = await Effect.runPromise(harness.service.commandAvailable("opencode"));
+    expect(!installed, "An opencode command is on the PATH of the test.");
+    await Effect.runPromise(harness.client.setProviderEnabled("opencode", false));
+    await Effect.runPromise(harness.client.setDefaultRuntimeMode("full-access"));
+    try {
+      const fullRelay = ollamaRelay({ fullAccess: () => true });
+      await Effect.runPromise(fullRelay.load());
+      ollama.state.reply = script(
+        { call: ["read_file", { path: "README.md" }] },
+        { call: ["edit_file", { path: "README.md", old_text: "# ollama-tree-repo", new_text: "# Changed" }] },
+        { call: ["run_command", { command: "pwd -P; git rev-parse --git-dir; git diff --stat; cat README.md" }] },
+        { content: "OK from fake Ollama" },
+      );
+      const { report } = await runBuilder(fullRelay, ollamaRun(treeFolder, { worktree: true }));
+      expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+      expect(report.text.includes("OK from fake Ollama"), `text ${report.text}`);
+      const last = ollama.chats.at(-1);
+      const command = fakeOllamaToolResults(last)[2] ?? "";
+      const workFolder = command.split("\n")[0] ?? "";
+      expect(workFolder !== treeFolder && existsSync(join(workFolder, ".git")), `The run worked in ${workFolder}.`);
+      expect(command.includes("/worktrees/") && command.includes("[Exit code 0]"), `command result ${command}`);
+      expect(readFileSync(join(workFolder, "README.md"), "utf8") === "# Changed\n", "The file did not change.");
+      expect(
+        readFileSync(join(treeFolder, "README.md"), "utf8") === "# ollama-tree-repo\n",
+        "The main folder changed.",
+      );
+      expect(last?.keep_alive === "90s", `keep_alive ${last?.keep_alive}`);
+      const items = await Effect.runPromise(harness.client.transcript(report.usage?.marionCodeThreadId ?? ""));
+      const types = new Set(items.map((item) => item.type));
+      expect(types.has("file_change") && types.has("command_execution"), `items ${[...types].join(", ")}`);
+      const hostTools = last?.tools?.filter((tool) => tool.function.name.startsWith("mcp__marion-code__")) ?? [];
+      expect(hostTools.length > 0, "The model did not get the Marion Code tools.");
+      const requestSize = Math.ceil(JSON.stringify([last?.messages, last?.tools]).length / 3.5);
+      return `worked in ${workFolder}; ${hostTools.length} Marion Code tools; about ${requestSize} of ${last?.options.num_ctx} tokens`;
+    } finally {
+      await Effect.runPromise(harness.client.setDefaultRuntimeMode("auto"));
+    }
+  });
+
+  await step("An Ollama Builder without full access stays in its folder and asks before a command", async () => {
+    const secret = join(harness.root, "secret.txt");
+    writeFileSync(secret, "top secret");
+    symlinkSync(harness.root, join(ollamaFolder, "link"));
+    ollama.state.reply = script(
+      { call: ["read_file", { path: "../secret.txt" }] },
+      { call: ["write_file", { path: "link/secret.txt", content: "changed" }] },
+      { call: ["write_file", { path: "inside.txt", content: "made" }] },
+      { call: ["run_command", { command: "touch ran.txt" }] },
+      { content: "The word is pear." },
+    );
+    let threadId = "";
+    let question = "";
+    const pending = runBuilder(ollamaAuto, ollamaRun(ollamaFolder), 90_000, (usage) => {
+      threadId = usage.marionCodeThreadId ?? threadId;
+      if (typeof usage.waitingForOwner === "string") question = usage.waitingForOwner;
+    });
+    await Promise.race([pending, waitUntil(() => question !== "", 30_000, "the request on the card")]);
+    expect(question !== "", "The run did not ask for the command.");
+    expect(readFileSync(join(ollamaFolder, "inside.txt"), "utf8") === "made", "The edit in the folder was not made.");
+    expect(!existsSync(join(ollamaFolder, "ran.txt")), "The command ran before the answer.");
+    await Effect.runPromise(
+      harness.secondClient().respondToRequest(threadId, await openRequest(threadId), { decision: "accept" }),
+    );
+    const { report } = await pending;
+    expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+    expect(existsSync(join(ollamaFolder, "ran.txt")), "The command did not run after the answer.");
+    const refused = fakeOllamaToolResults(ollama.chats.at(-1)).slice(0, 2);
+    expect(
+      refused.length === 2 && refused.every((text) => text.includes("outside the folders of this thread")),
+      `tool results ${refused.join(" / ")}`,
+    );
+    expect(readFileSync(secret, "utf8") === "top secret", "A file outside the folder changed.");
+    ollamaThread = threadId;
+    return `card showed "${question}"; outside paths: ${refused[0]}`;
+  });
+
+  await step("A stop ends the command of an Ollama Builder", async () => {
+    const stopFolder = harness.repository("ollama-stop-repo");
+    await Effect.runPromise(harness.client.setDefaultRuntimeMode("full-access"));
+    try {
+      const stopRelay = ollamaRelay({ fullAccess: () => true });
+      await Effect.runPromise(stopRelay.load());
+      ollama.state.reply = script({ call: ["run_command", { command: "sleep 600 & echo $! > pid.txt; wait" }] });
+      const pending = runBuilder(stopRelay, ollamaRun(stopFolder));
+      const pidFile = join(stopFolder, "pid.txt");
+      await waitUntil(() => existsSync(pidFile) && readFileSync(pidFile, "utf8").trim() !== "", 60_000, "the command");
+      const pid = Number(readFileSync(pidFile, "utf8"));
+      stopRelay.stop("agent-1");
+      const { report } = await pending;
+      expect(report.status === "stopped", `status ${report.status}`);
+      await waitUntil(() => !processRuns(pid), 10_000, "the end of the command");
+      return `status ${report.status}; process ${pid} ended`;
+    } finally {
+      await Effect.runPromise(harness.client.setDefaultRuntimeMode("auto"));
+    }
+  });
+
+  await step("An Ollama thread continues its history after a server restart", async () => {
+    const status = await Effect.runPromise(harness.service.restart());
+    expect(status.state === "ready", `Marion Code is ${status.state}.`);
+    await Effect.runPromise(harness.client.setProviderEnabled("opencode", false));
+    ollama.state.reply = () => ({ content: "It is pear." });
+    const { report } = await runBuilder(ollamaAuto, ollamaRun(ollamaFolder, { prompt: "Which word?" }));
+    expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+    expect(report.usage?.marionCodeThreadId === ollamaThread, "The follow-up used another thread.");
+    const roles = ollama.chats.at(-1)?.messages.map((message) => message.role) ?? [];
+    expect(roles.filter((role) => role === "tool").length === 4, `history ${roles.join(" ")}`);
+    return `history ${roles.join(" ")}`;
+  });
+
+  await step("An Ollama thread with a session that cannot resume starts fresh with its history", async () => {
+    const sessions = [...new Bun.Glob("**/ollama-sessions/ollama-*.json").scanSync(harness.root)];
+    expect(sessions.length > 0, "No saved Ollama session.");
+    await Effect.runPromise(harness.service.restart());
+    for (const session of sessions) rmSync(join(harness.root, session));
+    const { report } = await runBuilder(ollamaAuto, ollamaRun(ollamaFolder, { prompt: "Which word now?" }));
+    expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+    expect(report.usage?.marionCodeThreadId === ollamaThread, "The follow-up used another thread.");
+    const messages = ollama.chats.at(-1)?.messages ?? [];
+    expect(!messages.some((message) => message.role === "tool"), "The old session was used.");
+    expect(
+      messages.some((message) => message.role === "user" && message.content.includes("The word is pear.")),
+      "The history did not reach the fresh session.",
+    );
+    const items = await Effect.runPromise(harness.client.transcript(ollamaThread));
+    return `items ${[...new Set(items.map((item) => item.type))].join(", ")}`;
   });
 
   await step("A Builder run continues in its thread after the server is killed", async () => {
@@ -914,6 +1075,7 @@ try {
   });
 } finally {
   await harness.dispose();
+  await ollama.close();
 }
 
 mkdirSync(OUT, { recursive: true });

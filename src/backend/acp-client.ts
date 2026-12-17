@@ -68,8 +68,9 @@ import {
   MCP_PROVIDER_FAILURE_TEXT,
   mcpProviderFailureKind,
 } from "./agent/provider-diagnostics";
-import { REPORTER_BUILD_GUARD_REASON, reporterEditRefusal } from "./agent/reporter-build-guard";
+import { REPORTER_BUILD_GUARD_REASON, reporterCommandRefusal, reporterEditRefusal } from "./agent/reporter-build-guard";
 import { ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
+import { shellQuoted } from "./agent/shell-effects";
 import {
   endSubagentTurn,
   newSubagentState,
@@ -86,6 +87,7 @@ import {
   ProviderSessionBusyError,
   ProviderStoppedError,
   ProviderTurnActiveError,
+  type SpawnGuard,
 } from "./agent-client";
 import { type AgentCliInfo, cliPathEnvironment, compareReleases, isVersion, olderVersion } from "./cli";
 import { runCauseEffect } from "./effect-boundary";
@@ -640,6 +642,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #models: AcpModel[] = [];
   #lastTurnStartedAt = 0;
   #signedIn = false;
+  #spawnGuard: SpawnGuard | null = null;
   readonly #subagents = newSubagentState();
   readonly #subagentThreads = new Map<string, string>();
   readonly #openCodeLaunches: OpenCodeLaunches = new Map();
@@ -680,6 +683,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
+  guardSpawn(guard: SpawnGuard): void {
+    this.#spawnGuard = guard;
+  }
+
   #newTransport(exit: (error: Error) => void, sessionArgv: readonly string[] = []): AcpConnection {
     return new AcpConnection({
       provider: this.options.provider,
@@ -687,7 +694,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       argv: [...this.options.argv, ...sessionArgv],
       env: this.options.env,
       extraEnv: this.options.extraEnv,
-      confine: this.options.confine,
+      confine: (target) => (this.options.confine ?? this.#spawnGuard)?.(target) ?? target,
       causeLine: this.options.causeLine,
       privateTemp: this.options.privateTemp,
       label: () => this.#label,
@@ -4737,6 +4744,19 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return update.status === "failed" && turn.approvedEditsRan.has(id) && sweep.test(toolOutputText(update.rawOutput));
   }
 
+  #reporterCommandRefusal(thread: AcpThread, input: unknown): string | null {
+    const command = shellCommandOf(input);
+    if (command === null) return null;
+    const folder = ["cwd", "Cwd", "workdir", "directory"].map((key) => getString(input, key)).find(isString);
+    return reporterCommandRefusal(
+      { agentId: thread.agentId, cwd: thread.cwd },
+      command,
+      folder ? resolve(thread.cwd, folder) : thread.cwd,
+      thread.cwd,
+      this.options.confine || this.#spawnGuard ? "sandboxed" : "unsandboxed",
+    );
+  }
+
   readonly #requestPermission = Effect.fn("AcpAgentClient.requestPermission")(function* (
     this: AcpAgentClient,
     params: RequestPermissionRequest,
@@ -4787,7 +4807,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             ...filePaths,
             ...editInputPaths(toolCall.rawInput),
           ])
-        : null;
+        : thread && kind === "command"
+          ? this.#reporterCommandRefusal(thread, toolCall.rawInput)
+          : null;
     if (repository !== null) {
       logger.info("Marion Agent declined a Reporter's change of a project repository.", {
         provider: this.provider,
@@ -5081,6 +5103,18 @@ function editInputPaths(input: unknown): string[] {
     const value = input[key];
     return isString(value) && value.trim() !== "" ? [value] : [];
   });
+}
+
+function shellCommandOf(input: unknown): string | null {
+  if (isString(input)) return input;
+  if (!isRecord(input)) return null;
+  for (const key of ["command", "CommandLine", "cmd", "script"]) {
+    const value = input[key];
+    if (isString(value)) return value;
+    const words = Array.isArray(value) ? value.filter(isString) : [];
+    if (words.length > 0) return words.map(shellQuoted).join(" ");
+  }
+  return null;
 }
 
 function printableInput(value: unknown): string | null {

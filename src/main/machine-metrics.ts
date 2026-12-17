@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { readFile, statfs } from "node:fs/promises";
 import { cpus, freemem, totalmem } from "node:os";
 import type { MachineMetrics } from "@marion/contracts/ipc";
-import { Effect } from "effect";
+import { Effect, Semaphore } from "effect";
 import { readCgroupRoot, readLinuxMemory } from "./server-memory";
 
 const VM_STAT_TIMEOUT_MS = 5_000;
@@ -30,13 +30,32 @@ export class MachineMetricsSampler {
   readonly #dataPath: string;
   readonly #platform: NodeJS.Platform;
   #previous: CpuSample | null = null;
+  #last: { metrics: MachineMetrics; at: number } | null = null;
+  readonly #lock = Semaphore.makeUnsafe(1);
 
   constructor(dataPath: string, platform: NodeJS.Platform = process.platform) {
     this.#dataPath = dataPath;
     this.#platform = platform;
+    if (platform !== "linux") this.#previous = machineCpu();
   }
 
-  readonly read = Effect.fn("MachineMetrics.read")(function* (this: MachineMetricsSampler) {
+  read(): Effect.Effect<MachineMetrics> {
+    return this.#lock.withPermit(
+      Effect.suspend(() => {
+        const last = this.#last;
+        if (last && Math.abs(Date.now() - last.at) < CPU_FIRST_SAMPLE_MS) return Effect.succeed(last.metrics);
+        return this.#sample().pipe(
+          Effect.tap((metrics) =>
+            Effect.sync(() => {
+              this.#last = { metrics, at: Date.now() };
+            }),
+          ),
+        );
+      }),
+    );
+  }
+
+  readonly #sample = Effect.fn("MachineMetrics.sample")(function* (this: MachineMetricsSampler) {
     const [disk, memory, cpu] = yield* Effect.all(
       [readDisk(this.#dataPath), readMachineMemory(this.#platform), this.#cpu()],
       {

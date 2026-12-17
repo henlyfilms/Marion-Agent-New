@@ -318,6 +318,7 @@ export interface TurnHooks {
   ): Effect.Effect<void>;
   turnStopped(agentId: string, taskId: string | null, turnId: string): boolean;
   hasOpenWait(agentId: string, deliveryIds: readonly string[]): boolean;
+  continuesMissionTurn(deliveryId: string): boolean;
   closeRoutineSession(externalThreadId: string, archive?: boolean): Effect.Effect<void>;
   routineAnswered(agentId: string, deliveryId: string, answer: string): Effect.Effect<void>;
   attachAnswerFiles(
@@ -863,6 +864,7 @@ export class TurnLifecycle {
         ({ delivery, channelId }) =>
           channelId === undefined &&
           (delivery.sender.kind === "user" ||
+            (delivery.sender.kind === "mission" && this.#hooks.continuesMissionTurn(delivery.id)) ||
             (delivery.sender.kind === "agent" &&
               (delivery.sender.agentId === agentId || this.#mailbox.answersRequestOf(agentId, delivery.messageId)))),
       )
@@ -1220,7 +1222,10 @@ export class TurnLifecycle {
   ): void {
     if (
       this.#conversation.isExecutionThread(this.#conversation.publicThreadId(agentId, threadId)) ||
-      !deliveries.every(({ delivery, channelId }) => delivery.sender.kind === "user" && channelId === undefined) ||
+      !deliveries.every(
+        ({ delivery: { sender }, channelId }) =>
+          (sender.kind === "user" || sender.kind === "mission") && channelId === undefined,
+      ) ||
       messages.some((message) => message.turnId === turnId && showsOutput(message)) ||
       (!workedBesidesReaction &&
         deliveries.some(

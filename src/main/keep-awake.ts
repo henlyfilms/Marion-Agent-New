@@ -19,9 +19,8 @@ export class KeepAwake {
   }
 
   sync(): void {
-    const hold =
-      this.#options.agentsWorking() ||
-      (this.#options.enabled() && (this.#options.onBatteryToo() || !this.#options.onBattery()));
+    const wanted = this.#options.agentsWorking() || this.#options.enabled();
+    const hold = wanted && (this.#options.onBatteryToo() || !this.#options.onBattery());
     if (hold && this.#blocker === null) {
       this.#blocker = this.#options.start();
       this.#options.log("Keeping this computer awake.");

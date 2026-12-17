@@ -5,6 +5,7 @@ import {
   type LocalMemorySnapshot,
   type LocalModelMemory,
   MEMORY_PRESSURE_LEVELS,
+  PAUSED_WORK,
   type WorkloadSettings,
 } from "@marion/contracts/ipc";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
@@ -59,7 +60,8 @@ export function decodeLocalMemorySnapshot(value: unknown): LocalMemorySnapshot {
   if (!isDynamicRecord(value)) invalid();
   if (!Array.isArray(value.models) || value.models.length > LOCAL_MEMORY_LIMITS.models) invalid();
   if (value.pressure !== null && !isOneOf(MEMORY_PRESSURE_LEVELS, value.pressure)) invalid();
-  if (!isOneOf(LOCAL_MODEL_SERVER_STATES, value.modelServer) || !isBoolean(value.paused)) invalid();
+  if (!isOneOf(LOCAL_MODEL_SERVER_STATES, value.modelServer) || !isBoolean(value.workWaiting)) invalid();
+  if (value.pausedWork !== null && !isOneOf(PAUSED_WORK, value.pausedWork)) invalid();
   return {
     totalBytes: nullableBytes(value.totalBytes),
     availableBytes: nullableBytes(value.availableBytes),
@@ -68,7 +70,8 @@ export function decodeLocalMemorySnapshot(value: unknown): LocalMemorySnapshot {
     pressure: value.pressure,
     modelServer: value.modelServer,
     models: value.models.map(decodeModel),
-    paused: value.paused,
+    pausedWork: value.pausedWork,
+    workWaiting: value.workWaiting,
     pausedSince: nullableDate(value.pausedSince),
     ceilingPercent: percent(value.ceilingPercent),
     resumePercent: percent(value.resumePercent),
