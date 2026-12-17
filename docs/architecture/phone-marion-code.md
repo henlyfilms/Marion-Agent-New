@@ -14,6 +14,9 @@ sees diffs, and goes back with "Back to Marion Agent". The Mac keeps every crede
   Marion Code server is on the allow-list, the refused list or the terminal list.
   `phone-code-actions.test.ts` reads every RPC name from the Marion Code contracts and fails when a
   name has no decision, so a new RPC must get one.
+- `marion-code/apps/server/src/auth/PhoneWorkspaceGuard.ts`: in the Marion Code server, checks each
+  path, `cwd` and folder of a phone request. `PhoneWorkspaceGuard.test.ts` walks the payload schema
+  of every action on the phone allow-list and fails when a path-like field has no decision.
 - `src/main/phone-access/tailscale-name.ts`: reads the Tailscale name again, at most once in 5 s,
   when it is not known yet (Tailscale came up after Marion Agent).
 - `src/main/phone-access/phone-code-origins.ts`: the map between the phone app origin and the Marion
@@ -89,7 +92,22 @@ Attackers that the design stops:
    without server-only fields. `orchestration.launchThread` is allowed only without `hostOptions`
    (MCP servers are commands). With the terminal off, the only way to run a command on the Mac is
    the Builder itself, with its normal approvals.
-7. **A phone removed while a request waits.** A start of Marion Code can take seconds. After that
+7. **A file of the Mac outside the projects.** The proxy adds `x-marion-agent-phone: 1` to every
+   upstream request and socket and replaces any value that the phone sent. For a socket with this
+   mark, the Marion Code server checks every path before the action runs: a `cwd` or a thread folder
+   must be a known workspace (a Marion Code project, a tracked folder, a managed worktree or a
+   worktree that Git lists for a project), and a file must lie inside one. The server resolves
+   symlinks first (`realpath`), so `..`, an absolute path, `~` and a link out of the project are
+   refused. The check is in the server, not in the proxy, because only the server knows its
+   projects and worktrees, and it checks the real path just before it reads. Pictures that an agent
+   shows from outside the projects show as "not available" on the phone. The phone cannot set or
+   remove the mark: the proxy is its only way to the server, and the server listens on loopback
+   with a key that only the Mac has.
+8. **Fields that only the server sets.** Each allowed command has a list of the fields that the
+   Marion Code page sends. Any other field is refused, for example `notification`,
+   `guestMessageId`, `scheduledTaskId`, `senderThreadId`, `linkedSender`, `delegatedCompletion`,
+   `createdAt` of a fork, `context.guest` and `createdBy` other than `user`.
+9. **A phone removed while a request waits.** A start of Marion Code can take seconds. After that
    wait the proxy checks the pairing and the setting again before it sends the request or opens
    the socket.
 
@@ -112,6 +130,34 @@ ping each 30 s, and back-pressure at 8 MB of unsent data.
 
 Approvals use the same rules as on the Mac. The proxy never answers an approval itself.
 
+Full access (`runtimeMode: "full-access"`) follows the rule of the normal phone page. The phone page
+can turn on Full access of Marion Agent: Settings > General shows the same switch on the phone
+(`src/renderer/src/features/settings/SettingsGeneralTab.tsx`), and `app:set-full-access` is a trusted
+channel that the phone can call (`src/main/ipc/app-handlers.ts`, `src/main/trusted-ipc.ts`). So the
+phone can also start or switch a Marion Code thread to full access.
+
+### Path fields of allowed actions
+
+| Action and field | Decision |
+| --- | --- |
+| `projects.readFile` `cwd`, `relativePath`; `projects.listEntries` `cwd`, `directoryPath` | Known root; file inside a known root |
+| `projects.listIgnoredFiles`, `searchContents`, `searchEntries` `cwd` | Known root |
+| `vcs.listRefs`, `refreshBranch`, `refreshStatus`, `subscribeVcsStatus`, `subscribeVcsBranch` `cwd` | Known root |
+| `server.reportClientActivity` `scopes[].cwd`, `server.getProviderRuntimeModeLimits` `cwd` | Known root |
+| `review.getBranchCommits` `cwd`; `review.getDiffPreview` `cwd`, `file.path`, `file.previousPath`; `review.getDiffFileContents` `cwd`, `oldPath`, `newPath` | Known root; files inside a known root |
+| `assets.createUrl` `media-file` `path` | Inside a known root (relative to the thread folder), else refused |
+| `assets.createUrl` `draft-workspace-file` `cwd`, `path` | Known root; file inside a known root |
+| `assets.createUrl` `project-favicon` `cwd`, `github-media` `cwd` | Known root |
+| `assets.createUrl` `workspace-file` `path`, `project-favicon` `path`, `github-media` `url` | The server keeps these in the thread folder, the project record or the known hosts |
+| `assets.createUrl` `native-app-icon` `app-path` | Refused |
+| `orchestration.getWorkflowScript` `scriptPath` | The server reads only inside the workflow folder |
+| `orchestration.dispatchCommand` `thread.create` and `thread.metadata.update` `worktreePath` | Known root |
+| `orchestration.launchThread` `workspaceStrategy` `worktreePath`, `repositories[].path` | Known root |
+| `orchestration.launchThread` `hostOptions`, `thread.create` `initialMessage`, `message.dispatch` `defer_start`, `thread.metadata.update` `linkedPullRequest` | Refused |
+| `server.listTextGeneratorModels` `config.baseUrl` | Refused |
+| Message context records, attachment sources, `persistChatAttachments` `dataUrl` | Text or inline data; the server reads no file from them |
+| `getWorktreeThreadIds` `worktreePath`, `expectedWorktreePath` | Compared only; nothing is read |
+
 ## Off state
 
 When phone access is off, the proxy does not listen. When Marion Code for the iPhone is off
@@ -127,8 +173,7 @@ writes `.marion-build/phone-marion-code-e2e/report.json` and screenshots in
 right cookie, Origin or Host. The test also sends `terminal.open` in a binary frame, without an id
 and as unreadable text, each with a control that reaches the server when the terminal is on.
 Before it starts, the test checks that the Marion Code build and the app build exist and are newer
-than their sources. If not, it stops with the command to run (`bun run marion-code:stage` or
-`bun run build`). Unit tests are in `src/main/phone-access/phone-code-proxy.test.ts`. A
+than their sources. If not, it stops with the command to run (the Marion Code web and server build, or `bun run build`). Unit tests are in `src/main/phone-access/phone-code-proxy.test.ts`. A
 Test Room room runs it with `room.script("phone-marion-code-e2e", { report: ".marion-build/phone-marion-code-e2e/report.json" })`.
 
 Only a real iPhone can prove that Tailscale Serve sends the Host and `X-Forwarded-Host` that the

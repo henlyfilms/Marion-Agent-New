@@ -11,6 +11,8 @@
 - On the iPhone, Marion Code accepts only the actions the Builder needs. Settings, installs, source control and other
   changes to the Mac stay on the Mac, and a message that the Mac cannot read closes the connection.
 - A removed iPhone can no longer send a request while Marion Code is starting.
+- On the iPhone, Marion Code reads and lists files only inside your projects and their worktrees. A path outside, a
+  link that leads outside or your home folder is refused.
 
 ### Fixed
 
