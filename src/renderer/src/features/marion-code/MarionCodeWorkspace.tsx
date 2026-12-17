@@ -5,11 +5,14 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack }
 import { appPort } from "../../app-port";
 import { currentShortcut } from "../../keyboard-shortcut-preference";
 import { usePlatform } from "../../platform";
+import { useSettings } from "../settings/settings-context";
+import { runWorkspaceShortcut } from "../window/workspace-shortcuts";
 import { useMarionCode } from "./marion-code-context";
 import {
   type DragStrip,
   decodeFrameMessage,
   embeddedFrameUrl,
+  type FrameShortcutChord,
   type HostAppearance,
   type HostToMarionCodeMessage,
   isSafeExternalUrl,
@@ -20,6 +23,10 @@ import {
 } from "./marion-code-frame";
 
 const FRAME_READY_TIMEOUT_MS = 30_000;
+
+function frameChord(chord: FrameShortcutChord): FrameShortcutChord {
+  return { code: chord.code, ctrl: chord.ctrl, alt: chord.alt, shift: chord.shift, meta: chord.meta };
+}
 const MIN_TITLE_STRIP_HEIGHT = 36;
 
 interface CardPlace {
@@ -49,6 +56,7 @@ function readHostAppearance(): HostAppearance {
 export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined }) {
   const { t } = useText();
   const marionCode = useMarionCode();
+  const settings = useSettings();
   const platform = usePlatform();
   const [iframeElement, setIframeElement] = createSignal<HTMLIFrameElement>();
   const [frameReadyCount, setFrameReadyCount] = createSignal(0);
@@ -152,9 +160,30 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
     () => [frameReadyCount(), currentShortcut("toggleMarionCode"), expectedOrigin()] as const,
     ([ready, chord, origin]) => {
       if (!ready || !origin) return;
+      postToFrame({ type: "marion-code:set-toggle-shortcut", shortcut: frameChord(chord) });
+    },
+  );
+
+  createEffect(
+    () =>
+      [
+        frameReadyCount(),
+        currentShortcut("showShortcuts"),
+        currentShortcut("newAgent"),
+        platform.appInfo()?.platform,
+        expectedOrigin(),
+      ] as const,
+    ([ready, showShortcuts, newAgent, hostPlatform, origin]) => {
+      if (!ready || !origin) return;
+      const mac =
+        hostPlatform === undefined ? navigator.platform.toLowerCase().includes("mac") : hostPlatform === "darwin";
       postToFrame({
-        type: "marion-code:set-toggle-shortcut",
-        shortcut: { code: chord.code, ctrl: chord.ctrl, alt: chord.alt, shift: chord.shift, meta: chord.meta },
+        type: "marion-code:set-host-shortcuts",
+        shortcuts: [
+          { command: "openSettings", shortcut: { code: "Comma", ctrl: !mac, alt: false, shift: false, meta: mac } },
+          { command: "showShortcuts", shortcut: frameChord(showShortcuts) },
+          { command: "newAgent", shortcut: frameChord(newAgent) },
+        ],
       });
     },
   );
@@ -199,6 +228,11 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
         }
         case "marion-code:toggle-host": {
           marionCode.toggleMarionCode();
+          return;
+        }
+        case "marion-code:host-shortcut": {
+          if (message.command === "openSettings") settings.openAppSettings();
+          else runWorkspaceShortcut(message.command);
           return;
         }
         case "marion-code:open-external": {

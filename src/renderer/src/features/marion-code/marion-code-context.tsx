@@ -12,6 +12,24 @@ const INITIAL_STATUS: MarionCodeStatus = {
 };
 
 const PREWARM_DELAY_MS = 2_500;
+const SURFACE_SELECTOR = ".marion-code-surface";
+
+function focusOutsideSurface(): HTMLElement | null {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || active === document.body || active.tagName === "IFRAME") return null;
+  return active.closest(SURFACE_SELECTOR) ? null : active;
+}
+
+function canTakeFocus(element: HTMLElement | null): element is HTMLElement {
+  return element?.isConnected === true && !element.closest("[inert]") && element.getClientRects().length > 0;
+}
+
+function returnFocusAfterClose(opener: HTMLElement | null): void {
+  if (focusOutsideSurface()) return;
+  const composer = document.querySelector<HTMLElement>(".app-window [role=textbox][contenteditable=true]");
+  const target = [opener, composer].find(canTakeFocus);
+  target?.focus({ preventScroll: true });
+}
 
 const context = createSimpleContext({
   name: "MarionCodeProvider",
@@ -37,6 +55,7 @@ const context = createSimpleContext({
       document.documentElement.dataset.marionPhone === undefined;
     const port = marionCodePort();
     let disposed = false;
+    let opener: HTMLElement | null = null;
 
     if (available) {
       const unsubscribe = port.onChanged((next) => {
@@ -92,6 +111,7 @@ const context = createSimpleContext({
       if (!available) return;
       const workspaceRoot = folder?.trim() || null;
       const normalizedThreadId = threadId?.trim() || null;
+      if (!untrack(() => state.open)) opener = focusOutsideSurface();
       setState((draft) => {
         draft.open = true;
         draft.everOpened = true;
@@ -110,6 +130,11 @@ const context = createSimpleContext({
       if (!untrack(() => state.open)) return;
       setState((draft) => {
         draft.open = false;
+      });
+      const returnTo = opener;
+      opener = null;
+      requestAnimationFrame(() => {
+        if (!disposed && !untrack(() => state.open)) returnFocusAfterClose(returnTo);
       });
     }
 

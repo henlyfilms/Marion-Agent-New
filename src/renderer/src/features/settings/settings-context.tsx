@@ -362,7 +362,8 @@ const Settings = createSimpleContext({
     }
 
     function openAppSettings(trigger?: HTMLElement | null, tab?: SettingsTab): void {
-      const target = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      const active = document.activeElement;
+      const target = trigger ?? (active instanceof HTMLElement && active.tagName !== "IFRAME" ? active : null);
       appSettingsRestoreTarget = target;
       setAppSettingsTab(tab);
       setAppSettingsOpen(true);

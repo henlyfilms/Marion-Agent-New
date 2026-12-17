@@ -110,9 +110,18 @@ function readHashDeepLink(): PhoneDeepLink | null {
   }
 }
 
+function removeAfterExit(element: HTMLElement): void {
+  const ends = element.getAnimations({ subtree: true }).map((animation) => {
+    const timing = animation.effect?.getComputedTiming();
+    const end = Number(timing?.endTime ?? 0);
+    return Number.isFinite(end) ? end - Number(timing?.localTime ?? 0) : 0;
+  });
+  window.setTimeout(() => element.remove(), ends.length === 0 ? SHEET_EXIT_MS : Math.max(0, ...ends));
+}
+
 function closeSheet(sheet: HTMLElement): void {
   sheet.classList.add("is-closing");
-  window.setTimeout(() => sheet.remove(), SHEET_EXIT_MS);
+  removeAfterExit(sheet);
 }
 
 function sheetShell(labelKey: AppTextKey): { sheet: HTMLElement; panel: HTMLElement } {
@@ -204,7 +213,7 @@ function toast(message: string): void {
   document.body.append(note);
   window.setTimeout(() => {
     note.classList.add("is-leaving");
-    window.setTimeout(() => note.remove(), SHEET_EXIT_MS);
+    removeAfterExit(note);
   }, 3_200);
 }
 

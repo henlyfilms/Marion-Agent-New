@@ -1,6 +1,9 @@
 :root[data-marion-color-scheme="light"] {
   color-scheme: light;
 
+  --marion-bg-native-canvas: #f5f5f6;
+  --marion-bg-chrome-glass: rgba(255, 255, 255, 0.96);
+  --marion-border-chrome-glass: rgba(20, 20, 20, 0.08);
   --marion-bg-canvas: #f5f5f6;
   --marion-bg-canvas-clear: rgba(245, 245, 246, 0);
   --marion-bg-frame: #e8e8eb;
@@ -46,6 +49,9 @@
   --marion-surface-light: #1c1c1e;
   --marion-text-on-light: #ffffff;
   --marion-text-muted-on-light: rgba(255, 255, 255, 0.64);
+  --marion-action: #1c1c1e;
+  --marion-action-foreground: #ffffff;
+  --marion-action-hover: #3a3a3c;
   --marion-text-dim-on-light: rgba(255, 255, 255, 0.4);
   --marion-border-on-light: rgba(255, 255, 255, 0.16);
 
@@ -129,6 +135,9 @@
 }
 
 :root[data-marion-color-scheme="light"][data-marion-tone="soft"] {
+  --marion-bg-native-canvas: #efede9;
+  --marion-bg-chrome-glass: rgba(247, 246, 243, 0.96);
+  --marion-border-chrome-glass: rgba(46, 43, 39, 0.1);
   --marion-bg-canvas: #efede9;
   --marion-bg-canvas-clear: rgba(239, 237, 233, 0);
   --marion-bg-frame: #e4e1dc;
@@ -170,6 +179,10 @@
   --marion-text-placeholder: #6f6a63;
   --marion-text-readable: rgba(46, 43, 39, 0.62);
   --marion-settings-text-muted: rgba(46, 43, 39, 0.7);
+
+  --marion-action: #2e2b27;
+  --marion-action-foreground: #f7f6f3;
+  --marion-action-hover: #4a4640;
 
   --marion-data-table-border: #e0dcd5;
   --marion-data-table-header-text: #77716a;

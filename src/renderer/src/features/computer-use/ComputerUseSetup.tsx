@@ -149,16 +149,18 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
 
   const content = () => (
     <>
-      <Show when={loading() && state() === null}>
-        <ItemGroup class="computer-use-card computer-use-loading" aria-label={t("computerUse.checking")}>
+      <Show when={state() === null && error() === null}>
+        <ItemGroup class="computer-use-card computer-use-loading" aria-busy="true">
           <For each={[0, 1]}>
-            {() => (
+            {(row) => (
               <Item class="computer-use-row">
                 <ItemMedia>
                   <Skeleton class="computer-use-skeleton-icon" />
                 </ItemMedia>
                 <ItemContent>
-                  <Skeleton class="computer-use-skeleton-title" />
+                  <Show when={row === 0} fallback={<Skeleton class="computer-use-skeleton-title" />}>
+                    <ItemTitle>{t("computerUse.checking")}</ItemTitle>
+                  </Show>
                   <Skeleton class="computer-use-skeleton-description" />
                 </ItemContent>
               </Item>
