@@ -168,12 +168,12 @@ interface MacTeachElement {
   empty: boolean;
 }
 
-export interface MacTeachPlace {
+interface MacTeachPlace {
   app: string;
   window?: string;
 }
 
-export type MacTeachWindow = { pid: number; windowId: number; title: string } | "none" | "many";
+type MacTeachWindow = { pid: number; windowId: number; title: string } | "none" | "many";
 
 export interface MacTeachPort {
   find(target: TaskTeachTarget): Effect.Effect<MacTeachElement | null>;
@@ -185,7 +185,7 @@ export interface MacTeachPort {
   activate(app: string): Effect.Effect<boolean>;
 }
 
-export function macTeachPlace(steps: readonly TaskTeachStep[], stepId: string): MacTeachPlace | null {
+function macTeachPlace(steps: readonly TaskTeachStep[], stepId: string): MacTeachPlace | null {
   for (let index = steps.findIndex((step) => step.id === stepId); index >= 0; index -= 1) {
     const step = steps[index];
     if (step?.surface !== "mac") continue;
