@@ -15,7 +15,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { AgentModelId } from "@marion/contracts/ipc";
+import { type AgentModelId, PAGE_BUSY_GLOBAL } from "@marion/contracts/ipc";
 import {
   decodePhoneServerMessage,
   encodePhoneMessage,
@@ -25,9 +25,10 @@ import {
 import { type DynamicRecord, isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { translateFor } from "@marion/i18n";
 import { createMarionLogger } from "@marion/logging";
-import { chromium } from "playwright-core";
+import { type Browser, chromium, type Frame, type Page } from "playwright-core";
 import WebSocket from "ws";
 import { startBunWebhookRelay } from "../relay/src/bun-server";
+import { BACKGROUND_PARK_DELAY_ENV } from "../src/main/background-park";
 import { BACKGROUND_LAUNCH_SWITCH, BACKGROUND_SERVICE_TEST_FILE_ENV } from "../src/main/background-service";
 import { PHONE_ACCESS_SETTINGS_FILE } from "../src/main/phone-access/phone-access";
 import { START_ATTEMPTS_FILE } from "../src/main/start-attempts";
@@ -36,6 +37,7 @@ import { writeFakeCodex } from "./dev-automation/bench-fake-codex";
 import { InspectorClient } from "./dev-automation/inspector-client";
 import { findAvailablePort } from "./dev-services";
 import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
+import { FakeTelegram } from "./messaging-gateway-fakes";
 import { writeFakeTailscale } from "./phone-real-page-harness";
 import { seedDevelopmentState } from "./seed-dev-state";
 
@@ -47,6 +49,17 @@ const APP_BEHAVIOR_FILE = "marion-app-behavior-preference-v1.json";
 const START_TIMEOUT_MS = 90_000;
 const PROCESS_BREAKDOWN = `(() => { const { app, webContents } = require("electron"); const owners = new Map(webContents.getAllWebContents().map((contents) => [contents.getOSProcessId(), contents.getURL().replace(/^marion-app:\\/\\/app\\//, "").slice(0, 60)])); return app.getAppMetrics().map((metric) => metric.type + " " + Math.round(metric.memory.workingSetSize / 1024) + " MB" + (owners.has(metric.pid) ? " " + owners.get(metric.pid) : "")); })()`;
 const ROUTINE_TIMEOUT_MS = 150_000;
+const PARK_DELAY_MS = 8_000;
+const CHAT_DRAFT_ONE = "Draft before the close";
+const CHAT_DRAFT_TWO = " and more";
+const CODE_DRAFT = "Code draft before the close";
+const TELEGRAM_TOKEN = `123456789:${"T".repeat(20)}backgroundTelegram`;
+const QUIT_ACCELERATOR = "Command+Q";
+const QUIT_COMPLETELY_ACCELERATOR = "Command+Alt+Q";
+const MAIN_WINDOW = `require("electron").BrowserWindow.getAllWindows().find((candidate) => { const url = candidate.webContents.getURL(); return candidate.isFocusable() && !url.includes("surface="); })`;
+const CLOSE_MAIN_WINDOW = `(() => { const window = ${MAIN_WINDOW}; if (!window) return false; window.close(); return true; })()`;
+const FAKE_VOICE_START = `(async () => { MediaDevices.prototype.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream; window.__fakeVoice = await navigator.mediaDevices.getUserMedia({ audio: true }); return window.__fakeVoice.getTracks().map((track) => track.readyState); })()`;
+const FAKE_VOICE_STOP = `(() => { for (const track of window.__fakeVoice?.getTracks() ?? []) track.stop(); return true; })()`;
 
 interface Check {
   name: string;
@@ -146,6 +159,63 @@ async function waitFor<T>(what: string, probe: () => Promise<T | null> | T | nul
       throw new Error(`Timed out waiting for ${what}.${last instanceof Error ? ` Last error: ${last.message}` : ""}`);
     await new Promise((done) => setTimeout(done, 250));
   }
+}
+
+async function mainWindowState(main: InspectorClient): Promise<{ visible: boolean; page: string }> {
+  const value = await main.evaluate(
+    `(() => { const window = ${MAIN_WINDOW}; return window ? { visible: window.isVisible(), page: window.webContents.getURL() } : { visible: false, page: "" }; })()`,
+  );
+  return isDynamicRecord(value) && typeof value.visible === "boolean" && isString(value.page)
+    ? { visible: value.visible, page: value.page }
+    : { visible: false, page: "" };
+}
+
+async function menuLabels(main: InspectorClient): Promise<{ quit: string | null; quitCompletely: string | null }> {
+  const value = await main.evaluate(
+    `(() => { const found = {}; const walk = (menu) => { for (const item of menu.items) { if (item.submenu) walk(item.submenu); if (item.accelerator) found[item.accelerator] = item.label || item.role || ""; } }; const menu = require("electron").Menu.getApplicationMenu(); if (menu) walk(menu); return found; })()`,
+  );
+  const labels = isDynamicRecord(value) ? value : {};
+  const quit = labels[QUIT_ACCELERATOR];
+  const quitCompletely = labels[QUIT_COMPLETELY_ACCELERATOR];
+  return { quit: isString(quit) ? quit : null, quitCompletely: isString(quitCompletely) ? quitCompletely : null };
+}
+
+async function clickMenu(main: InspectorClient, accelerator: string, byKey: boolean): Promise<string | null> {
+  const label = await main.evaluate(
+    `(() => { let found = null; const walk = (menu) => { for (const item of menu.items) { if (item.submenu) walk(item.submenu); if (item.accelerator === ${JSON.stringify(accelerator)}) found = item; } }; const menu = require("electron").Menu.getApplicationMenu(); if (menu) walk(menu); if (!found) return null; const window = ${MAIN_WINDOW}; found.click({ triggeredByAccelerator: ${byKey} }, window ?? undefined, window?.webContents); return found.label; })()`,
+  );
+  return isString(label) ? label : null;
+}
+
+async function findAppPage(browser: Browser): Promise<Page | null> {
+  for (const candidate of browser.contexts().flatMap((context) => context.pages())) {
+    if (!candidate.url().startsWith("marion-app://app/index.html") || candidate.url().includes("surface=")) continue;
+    if ((await candidate.evaluate("typeof window.marion").catch(() => "")) === "object") return candidate;
+  }
+  return null;
+}
+
+const marionCodeOpen = (page: Page) =>
+  page.evaluate(() => document.querySelector(".app-window-marion-code-open") !== null);
+
+async function openMarionCode(page: Page): Promise<Frame> {
+  await page
+    .getByRole("button", { name: text("app.rail.switchToMarionCode") })
+    .first()
+    .click();
+  await waitFor("Marion Code to open", async () => ((await marionCodeOpen(page)) ? true : null), 15_000);
+  return waitFor(
+    "the Marion Code page",
+    async () => {
+      const ready = await page.evaluate(
+        () => document.querySelector(".marion-code-frame")?.getAttribute("data-ready") === "true",
+      );
+      if (!ready) return null;
+      const element = await page.$(".marion-code-frame");
+      return (await element?.contentFrame()) ?? null;
+    },
+    90_000,
+  );
 }
 
 function sleep(ms: number): Promise<void> {
@@ -324,6 +394,8 @@ async function main(): Promise<void> {
   const relayPort = await findAvailablePort(9_741, new Set(), new Set());
   const relay = startBunWebhookRelay({ token: relayToken, port: relayPort, hostname: "127.0.0.1" });
   const relayBase = `http://127.0.0.1:${relayPort}`;
+  const telegram = new FakeTelegram(TELEGRAM_TOKEN);
+  await telegram.start();
   let failure: string | null = null;
   try {
     const watcherFile = openSync(watcherLog, "a", 0o600);
@@ -349,6 +421,10 @@ async function main(): Promise<void> {
     );
     const tailscale = await writeFakeTailscale(join(root, "tailscale"));
     const codex = await writeFakeCodex(join(root, "codex"), { deltaMs: 5, deltas: 4 });
+    const codexHome = join(root, "codex", "codex-home");
+    mkdirSync(codexHome, { recursive: true });
+    writeFileSync(join(codexHome, "auth.json"), '{"auth_mode":"apikey","OPENAI_API_KEY":"fake-e2e"}', { mode: 0o600 });
+    writeFileSync(join(codexHome, "auth.lock"), "");
     const debugPort = await findAvailablePort(9_633, new Set(), new Set([relayPort]));
     const environment = {
       MARION_APP_VARIANT: "preview",
@@ -357,6 +433,8 @@ async function main(): Promise<void> {
       MARION_DEV_TAILSCALE_CLI: tailscale.cli,
       MARION_FAKE_TAILSCALE_STATE: tailscale.statePath,
       [BACKGROUND_SERVICE_TEST_FILE_ENV]: serviceFile,
+      [BACKGROUND_PARK_DELAY_ENV]: String(PARK_DELAY_MS),
+      MARION_DEV_GATEWAY_TELEGRAM_BASE: telegram.base,
       ...codex.environment,
     };
     const phoneBase = async () => {
@@ -482,6 +560,19 @@ async function main(): Promise<void> {
     if (!agentId) throw new Error("No agent to test with.");
     const pageResponse = await fetch(new URL("/", secondBase), { headers: { Cookie: cookie } });
     check("The phone page answers with no window", pageResponse.status === 200, String(pageResponse.status));
+    await phone.call("messaging-gateways:save", {
+      platform: "telegram",
+      secrets: { botToken: TELEGRAM_TOKEN },
+      agentId,
+      enabled: true,
+    });
+    await phone.call("messaging-gateways:allow", {
+      platform: "telegram",
+      id: "501",
+      kind: "contact",
+      name: "Ada",
+      mode: "reply",
+    });
 
     const slot = nextOnceSlot(new Date());
     const routine = await phone.scoped("agent:create-routine", {
@@ -633,36 +724,91 @@ async function main(): Promise<void> {
     memory.backgroundThenWindowMb = treeRssMb(readTree(second.pid));
     breakdown.withWindow = strings(await main.evaluate(PROCESS_BREAKDOWN));
 
-    await main.evaluate(
-      `(() => { const window = require("electron").BrowserWindow.getAllWindows().find((candidate) => { const url = candidate.webContents.getURL(); return url.startsWith("marion-app://app/index.html") && !url.includes("surface="); }); if (!window) return false; window.close(); return true; })()`,
-    );
+    const desktopAgain = await chromium.connectOverCDP(`http://127.0.0.1:${debugPort}`);
+    let appWindow = await waitFor("the opened app page", () => findAppPage(desktopAgain));
+    const composer = () => appWindow.locator(".app-window [role=textbox][contenteditable=true]").first();
+    await composer().waitFor({ timeout: 60_000 });
+    await appWindow.evaluate("window.__backgroundKeep = 'same page'");
+    await composer().click();
+    await appWindow.keyboard.press("Meta+KeyA");
+    await appWindow.keyboard.press("Backspace");
+    await appWindow.keyboard.type(CHAT_DRAFT_ONE);
+    await main.evaluate(CLOSE_MAIN_WINDOW);
     await waitFor("the window to close to the background", () =>
       backgroundLog().includes("Marion Agent runs on with no Dock icon") ? true : null,
     );
-    check("Closing the window goes back to the background", alive(second.pid));
-    const unloaded = await waitFor(
-      "the main window page to unload",
-      async () => {
-        const urls = strings(
-          await main.evaluate(
-            `require("electron").BrowserWindow.getAllWindows().map((window) => window.isVisible() + " " + window.webContents.getURL())`,
-          ),
-        );
-        return urls.some((entry) => entry.includes("app/index.html")) ? null : urls;
-      },
-      15_000,
-    ).catch(() => null);
+    check("Closing the window goes back to the background and hides the Dock icon", alive(second.pid));
+    await sleep(1_000);
     check(
-      "The closed window frees its page",
-      unloaded !== null && backgroundLog().includes("to free memory"),
-      JSON.stringify(unloaded),
+      "The closed window keeps its page for a while",
+      (await mainWindowState(main)).page.includes("app/index.html") && !backgroundLog().includes("to free memory"),
+      JSON.stringify(await mainWindowState(main)),
     );
+    const quickOpener = startApp({ profile, logPath, environment, args: [] });
+    check("A quick reopen hands over and exits", (await quickOpener.exited) === 0);
+    await waitFor("the quick reopen", async () => ((await mainWindowState(main)).visible ? true : null), 30_000);
+    const sameDocument = await appWindow.evaluate("window.__backgroundKeep").catch(() => null);
+    check(
+      "A quick reopen shows the same page with the draft, so nothing is lost",
+      sameDocument === "same page" && (await composer().innerText()).includes(CHAT_DRAFT_ONE),
+      `${String(sameDocument)} ${JSON.stringify(await composer().innerText())}`,
+    );
+
+    let codeUrl: string | null = null;
+    let codeTyped = false;
+    try {
+      const codeFrame = await openMarionCode(appWindow);
+      if (!(await codeFrame.evaluate(() => document.querySelector("[contenteditable=true]") !== null)))
+        await codeFrame.getByRole("button", { name: "Start without a project" }).click();
+      await waitFor(
+        "a Marion Code draft",
+        async () =>
+          (await codeFrame.evaluate(() => document.querySelector("[contenteditable=true]") !== null)) ? true : null,
+        30_000,
+      );
+      await codeFrame.evaluate(() => document.querySelector<HTMLElement>("[contenteditable=true]")?.focus());
+      await sleep(300);
+      await appWindow.keyboard.type(CODE_DRAFT);
+      codeUrl = await codeFrame.evaluate(() => location.href);
+      codeTyped = (
+        await codeFrame.evaluate(() => document.querySelector("[contenteditable=true]")?.textContent ?? "")
+      ).includes(CODE_DRAFT);
+      await appWindow.keyboard.press("Meta+Shift+KeyM");
+      await waitFor("Marion Code to close", async () => ((await marionCodeOpen(appWindow)) ? null : true), 10_000);
+    } catch (error) {
+      logger.warn("Marion Code could not take a draft.", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    check("Marion Code takes a draft before the close", codeTyped, codeUrl ?? "no Marion Code page");
+    await composer().click();
+    await appWindow.keyboard.press("End");
+    await appWindow.keyboard.type(CHAT_DRAFT_TWO);
+    await appWindow.evaluate(FAKE_VOICE_START);
+    const voiceLive = await appWindow.evaluate(`globalThis.${PAGE_BUSY_GLOBAL}()`);
+    await main.evaluate(CLOSE_MAIN_WINDOW);
+    const parkLogStart = backgroundLog().length;
+    await sleep(PARK_DELAY_MS + 3_000);
+    const heldState = await mainWindowState(main);
+    check(
+      "A voice session keeps the hidden page loaded",
+      heldState.page.includes("app/index.html") &&
+        backgroundLog().slice(parkLogStart).includes("it is busy: microphone"),
+      `${JSON.stringify(voiceLive)} ${JSON.stringify(heldState)}`,
+    );
+    await appWindow.evaluate(FAKE_VOICE_STOP);
+    const parked = await waitFor(
+      "the page to unload after the voice session",
+      () => (backgroundLog().slice(parkLogStart).includes("The main window was closed to free memory") ? true : null),
+      PARK_DELAY_MS * 2 + 15_000,
+    ).catch(() => false);
+    check("The page unloads after the voice session ends", parked, JSON.stringify(await mainWindowState(main)));
     const afterClose = await phone.scoped("agent:list", null).then(
       () => true,
       () => false,
     );
     check("Work goes on after the window closes", afterClose);
-    await sleep(10_000);
+    await sleep(5_000);
     memory.afterCloseMb = treeRssMb(readTree(second.pid));
     breakdown.afterClose = strings(await main.evaluate(PROCESS_BREAKDOWN));
 
@@ -679,9 +825,117 @@ async function main(): Promise<void> {
       30_000,
     ).catch(() => false);
     check("The deep link opens the window in the same process", reopened && alive(second.pid));
+    appWindow = await waitFor("the new app page", () => findAppPage(desktopAgain));
+    await composer().waitFor({ timeout: 60_000 });
+    const restored = await waitFor(
+      "the restored chat draft",
+      async () => {
+        const value = await composer().innerText();
+        return value.includes(CHAT_DRAFT_ONE) && value.includes(CHAT_DRAFT_TWO) ? value : null;
+      },
+      20_000,
+    ).catch(async () => null);
+    check(
+      "The chat draft typed before the close is there after the page unloads and the window opens",
+      restored !== null,
+      JSON.stringify(await composer().innerText()),
+    );
+    let codeRestored = "";
+    try {
+      const codeFrame = await openMarionCode(appWindow);
+      const readCode = () =>
+        codeFrame.evaluate(() => document.querySelector("[contenteditable=true]")?.textContent ?? "");
+      const found = await waitFor(
+        "the Marion Code draft",
+        async () => ((await readCode()).includes(CODE_DRAFT) ? true : null),
+        10_000,
+      ).catch(() => false);
+      if (!found && codeUrl) await codeFrame.goto(codeUrl);
+      codeRestored = await waitFor(
+        "the Marion Code draft after the page unload",
+        async () => {
+          const value = await readCode();
+          return value.includes(CODE_DRAFT) ? value : null;
+        },
+        30_000,
+      ).catch(async () => readCode());
+      await appWindow.keyboard.press("Meta+Shift+KeyM");
+    } catch (error) {
+      codeRestored = error instanceof Error ? error.message : String(error);
+    }
+    check(
+      "The Marion Code draft is there after the page unloads and the window opens",
+      codeRestored.includes(CODE_DRAFT),
+      JSON.stringify(codeRestored.slice(0, 200)),
+    );
 
-    const backgroundAgain = startApp({ profile, logPath, environment, args: [`--${BACKGROUND_LAUNCH_SWITCH}`] });
-    check("A second background start changes nothing", (await backgroundAgain.exited) === 0);
+    const labelsOn = await menuLabels(main);
+    check(
+      "With background mode on, Cmd+Q closes to the background and Option-Cmd+Q quits completely",
+      labelsOn.quit === text("menu.closeToBackground") && labelsOn.quitCompletely === text("menu.quitCompletely"),
+      JSON.stringify(labelsOn),
+    );
+    const cmdQLogStart = backgroundLog().length;
+    await clickMenu(main, QUIT_ACCELERATOR, true);
+    const closedByCmdQ = await waitFor(
+      "Cmd+Q to close to the background",
+      async () =>
+        !(await mainWindowState(main)).visible &&
+        backgroundLog().slice(cmdQLogStart).includes("Marion Agent runs on with no Dock icon")
+          ? true
+          : null,
+      15_000,
+    ).catch(() => false);
+    check("Cmd+Q from the menu closes to the background", closedByCmdQ && alive(second.pid));
+
+    const telegramMessage = telegram.push({ fromId: 501, fromName: "Ada", chatId: 501, text: "Status, please." });
+    const telegramAnswer = await waitFor(
+      "the Telegram answer",
+      () => telegram.sent.find((entry) => entry.chat_id === "501" || entry.chat_id === 501) ?? null,
+      60_000,
+    ).catch(() => null);
+    check(
+      "A Telegram message gets an answer with no window",
+      telegramAnswer !== null,
+      telegramAnswer ? JSON.stringify(telegramAnswer).slice(0, 160) : `update ${telegramMessage} has no answer`,
+    );
+
+    await main.evaluate(`(() => { require("electron").powerMonitor.emit("suspend"); return true; })()`);
+    await sleep(2_000);
+    const sentBeforeWake = telegram.sent.length;
+    telegram.push({ fromId: 501, fromName: "Ada", chatId: 501, text: "Are you awake?" });
+    await main.evaluate(`(() => { require("electron").powerMonitor.emit("resume"); return true; })()`);
+    const wokeAnswer = await waitFor(
+      "the Telegram answer after the wake",
+      () => (telegram.sent.length > sentBeforeWake ? true : null),
+      60_000,
+    ).catch(() => false);
+    const relayAfterWake = await waitFor(
+      "the relay after the wake",
+      async () => {
+        const status = await phone.call("webhook-relay:get-status", null);
+        return isDynamicRecord(status) && status.connection === "connected" ? true : null;
+      },
+      30_000,
+    ).catch(() => false);
+    check("After a sleep and wake, messages and the relay work again", wokeAnswer && relayAfterWake);
+
+    const workingMission = missionId
+      ? records(await phone.call("missions:list", agentId)).find((entry) => entry.id === missionId)
+      : undefined;
+    const quitAskStart = backgroundLog().length;
+    await clickMenu(main, QUIT_COMPLETELY_ACCELERATOR, false);
+    const asked = await waitFor(
+      "the quit question",
+      () => (backgroundLog().slice(quitAskStart).includes("Quit completely was cancelled") ? true : null),
+      15_000,
+    ).catch(() => false);
+    const askedText = backgroundLog().slice(quitAskStart);
+    check(
+      "Quit completely asks first when a bot works, and Cancel keeps it running",
+      asked && alive(second.pid) && askedText.includes(text("menu.quitWorkingTitle", { count: 1 })),
+      `mission ${String(workingMission?.state)}; ${askedText.slice(0, 300)}`,
+    );
 
     const offResult = await phone.call("app:set-behavior-preference", { backgroundService: false }).then(
       (value) => value,
@@ -696,12 +950,66 @@ async function main(): Promise<void> {
         service.calls.includes("unregister"),
       typeof offResult === "string" ? offResult : JSON.stringify(service),
     );
-    phone.close();
-    main.close();
+    const labelsOff = await waitFor(
+      "the menu with the mode off",
+      async () => {
+        const labels = await menuLabels(main);
+        return labels.quitCompletely === null ? labels : null;
+      },
+      10_000,
+    ).catch(async () => menuLabels(main));
+    check(
+      "With background mode off, Cmd+Q is Quit and there is no Quit Completely",
+      labelsOff.quit === text("menu.quit") && labelsOff.quitCompletely === null,
+      JSON.stringify(labelsOff),
+    );
+    const offOpener = startApp({ profile, logPath, environment, args: [] });
+    await offOpener.exited;
+    await waitFor(
+      "the window with the mode off",
+      async () => ((await mainWindowState(main)).visible ? true : null),
+      30_000,
+    );
+    const offLogStart = backgroundLog().length;
+    await main.evaluate(CLOSE_MAIN_WINDOW);
+    await sleep(PARK_DELAY_MS + 3_000);
+    const offState = await mainWindowState(main);
+    const offLog = backgroundLog().slice(offLogStart);
+    check(
+      "With background mode off, a close hides the window and keeps the page as before",
+      !offState.visible &&
+        offState.page.includes("app/index.html") &&
+        !offLog.includes("Marion Agent runs on with no Dock icon") &&
+        !offLog.includes("to free memory"),
+      JSON.stringify(offState),
+    );
 
-    const quitCode = await stopApp(second);
+    await phone.call("app:set-behavior-preference", { backgroundService: true });
+    if (missionId) await phone.call("missions:act", { missionId, action: "stop" }).catch(() => null);
+    await waitFor(
+      "no working bot",
+      async () => {
+        const list = missionId ? records(await phone.call("missions:list", agentId)) : [];
+        return list.every((entry) => entry.state !== "running") ? true : null;
+      },
+      30_000,
+    ).catch(() => null);
+    await sleep(2_000);
+    phone.close();
+    await desktopAgain.close().catch(() => undefined);
+    const quitLogStart = backgroundLog().length;
+    await clickMenu(main, QUIT_COMPLETELY_ACCELERATOR, false).catch(() => null);
+    main.close();
+    const quitCode = await Promise.race([second.exited, sleep(45_000).then(() => "timeout" as const)]);
+    if (quitCode === "timeout") await stopApp(second, "SIGKILL");
     running.pop();
-    check("Quit completely ends the process", quitCode === 0 && !alive(second.pid), String(quitCode));
+    check(
+      "Quit completely with no work quits at once",
+      quitCode === 0 &&
+        !alive(second.pid) &&
+        !backgroundLog().slice(quitLogStart).includes("Quit completely asks first"),
+      String(quitCode),
+    );
     check("The single instance lock is free", !existsSync(join(profile, "SingletonLock")));
     const databases = checkDatabases(profile);
     check(
@@ -712,6 +1020,33 @@ async function main(): Promise<void> {
     check(
       "No database keeps a write-ahead log after quit",
       databases.every((database) => database.walBytes === 0),
+    );
+
+    writeFileSync(
+      join(profile, APP_BEHAVIOR_FILE),
+      JSON.stringify({ version: 1, menuBar: true, runInBackground: false, quitGuard: "never" }),
+    );
+    const offServed = parseRecord(readFileSync(tailscale.statePath, "utf8"));
+    writeFileSync(tailscale.statePath, JSON.stringify({ ...offServed, served: {} }));
+    const offInspectorPort = await findAvailablePort(9_933, new Set(), new Set([relayPort, debugPort, inspectorPort]));
+    const offLogStartAll = logText(logPath).length;
+    const offApp = startApp({ profile, logPath, environment, args: [`--inspect=127.0.0.1:${offInspectorPort}`] });
+    running.push(offApp);
+    const offMain = await waitFor("the inspector with the mode off", () => InspectorClient.connect(offInspectorPort));
+    await waitFor("the window with the mode off", async () => ((await mainWindowState(offMain)).visible ? true : null));
+    const offLabels = await menuLabels(offMain);
+    await clickMenu(offMain, QUIT_ACCELERATOR, true).catch(() => null);
+    offMain.close();
+    const offQuit = await Promise.race([offApp.exited, sleep(45_000).then(() => "timeout" as const)]);
+    if (offQuit === "timeout") await stopApp(offApp, "SIGKILL");
+    running.pop();
+    check(
+      "With background mode off, Cmd+Q quits as before",
+      offQuit === 0 &&
+        offLabels.quit === text("menu.quit") &&
+        offLabels.quitCompletely === null &&
+        !logText(logPath).slice(offLogStartAll).includes("Marion Agent runs on with no Dock icon"),
+      `${String(offQuit)} ${JSON.stringify(offLabels)}`,
     );
 
     writeFileSync(
@@ -752,6 +1087,7 @@ async function main(): Promise<void> {
     for (const row of parseProcessTable(execFileSync("ps", ["-axo", "pid=,ppid=,rss=,command="], { encoding: "utf8" })))
       if (row.command.includes(root)) process.kill(row.pid, "SIGTERM");
     await relay.stop();
+    await telegram.stop();
     if (watcher?.pid !== undefined) {
       process.kill(watcher.pid, "SIGTERM");
       await new Promise((done) => watcher?.once("exit", done));
