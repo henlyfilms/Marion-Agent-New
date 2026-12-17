@@ -306,7 +306,7 @@ interface Bucket {
 function bucket(): Bucket {
   return { values: emptyAnalyticsTotals(), sessions: new Set(), turns: new Set(), usageTurns: new Set() };
 }
-export function processed(tokens: UsageTokens): number {
+function processed(tokens: UsageTokens): number {
   return usageTokenBreakdown({
     uncachedInputTokens: tokens.uncachedInput ?? 0,
     cachedInputTokens: tokens.cachedInput ?? 0,

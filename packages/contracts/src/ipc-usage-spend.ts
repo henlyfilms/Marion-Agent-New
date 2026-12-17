@@ -7,14 +7,14 @@ import {
   usageTokenBreakdown,
 } from "./usage-pricing";
 
-export interface UsageSpendTokens {
+interface UsageSpendTokens {
   uncachedInput: number;
   cachedInput: number;
   cacheCreation: number;
   output: number;
 }
 
-export interface UsageSpendCost {
+interface UsageSpendCost {
   input: number;
   cacheRead: number;
   cacheWrite: number;
@@ -22,7 +22,7 @@ export interface UsageSpendCost {
   unsplit: number;
 }
 
-export interface UsageSpendBilling {
+interface UsageSpendBilling {
   costUsd: number;
   processedTokens: number;
   records: number;
@@ -43,7 +43,7 @@ export interface UsageSpendTotals {
   records: number;
 }
 
-export interface UsageSpendUnpricedModel {
+interface UsageSpendUnpricedModel {
   provider: string;
   model: string;
   processedTokens: number;
@@ -75,7 +75,7 @@ export interface UsageSpendEntry {
   billing: UsageBillingKind;
 }
 
-export function usageSpendBreakdown(tokens: UsageSpendEntry["tokens"]): UsageTokenBreakdown {
+function usageSpendBreakdown(tokens: UsageSpendEntry["tokens"]): UsageTokenBreakdown {
   return usageTokenBreakdown({
     uncachedInputTokens: tokens.uncachedInput ?? 0,
     cachedInputTokens: tokens.cachedInput ?? 0,
