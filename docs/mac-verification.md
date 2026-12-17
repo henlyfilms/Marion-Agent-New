@@ -312,12 +312,13 @@ register a real service.
       no focus change. The menu bar icon shows. A routine that was due while the Mac was off runs once.
 - [ ] With no window open: a routine runs at its time, a mission takes its next step, a webhook test
       gets `202` and a run, the phone page answers, and a messaging gateway starts.
-- [ ] Activity Monitor shows one Marion Agent process and no "Marion Agent Helper (Renderer)" process
-      before the first window opens.
+- [ ] Before the first window opens, Activity Monitor shows Marion Agent with at most one small
+      "Marion Agent Helper (Renderer)" process (about 60 MB, an empty Chromium spare process). The
+      whole app uses about 400 to 600 MB, not the 2.5 GB it uses with the window open.
 - [ ] Click the Dock or Finder icon, open a `marion-agent://` link and click a notification: each one
       opens the window in the same process (same PID in Activity Monitor), with the Dock icon.
 - [ ] Close the window, then press Cmd+Q: the Dock icon goes away and the menu bar icon stays. The
-      menu item says "Close and Keep Running". "Quit Marion Agent Completely" (Option-Cmd-Q) stops the
+      menu item says "Close and Keep Running", and Settings does not show "Hold ⌘Q to quit". "Quit Marion Agent Completely" (Option-Cmd-Q) stops the
       process, and macOS does not start it again until the next sign-in.
 - [ ] Force quit the background process in Activity Monitor: macOS starts it again after about 60
       seconds, once. A crash loop at start stops after three tries with a notification, and macOS does
