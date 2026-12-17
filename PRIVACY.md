@@ -80,9 +80,16 @@ Marion Agent connects only to these destinations:
   - **iMessage**: no outside host. Marion Agent reads `~/Library/Messages/chat.db` on the Mac, read
     only, and only while iMessage is on here. Messages on the Mac sends the answers.
 
-  Only messages from senders that the owner allows start a turn. The agent's answer to such a message
-  goes back to the same chat, so that app's service gets the answer text. Marion Agent sends no
-  answer to other senders, and it keeps only a short "blocked" line (name, ID, count) for them.
+  Only messages from senders that the owner allows start a turn. A mail also needs a passing DMARC,
+  DKIM or SPF result from the owner's own mail server. The agent's answer to such a message goes back
+  to the same chat, so that app's service gets the answer text. Marion Agent sends no answer to other
+  senders, and it keeps only a short "blocked" line (name, ID, count, reason) for them.
+
+  The model provider of the agent gets the outside text, the agent's name, title and role, and the
+  earlier messages of that same chat. It gets no memories, other chats, instruction files or
+  workspace path from Marion Agent. Only Codex, Claude and Ollama agents can answer, with their own
+  tools (shell, files, web, plugins, other MCP servers) turned off; Codex can still read the owner's
+  global `~/.codex/AGENTS.md`.
 - **The model price list** (`raw.githubusercontent.com` and `api.github.com`, the public LiteLLM
   price file). Marion Code downloads it when it reads usage and its saved copy is more than 24 hours
   old. The request sends no usage, prompt or key. Marion Agent sends no request for prices: it reads

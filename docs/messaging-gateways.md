@@ -9,7 +9,8 @@ from Telegram, Slack, Discord, iMessage or mail. Each app is off at first.
    Slack uses Socket Mode. Discord uses its gateway websocket. Mail uses IMAP IDLE, or polling when the
    server has no IDLE. iMessage reads new rows of the Messages database, read only.
 2. A sender that is not on the allowed list gets no answer and starts no turn. The owner sees a
-   "Blocked" line with an Allow button.
+   "Blocked" line with an Allow button. An allowed "chat" (a group) lets each member of that chat
+   write to the agent; Settings says so on the line of that chat.
 3. A message from an allowed sender goes to the agent that the owner picked. Each outside chat gets
    its own task, named with the app and the sender.
 4. The answer goes back to the same chat or thread. A long answer is split at the limit of the app.
@@ -24,13 +25,47 @@ wakes. Messages from bots, and from the bot itself, are ignored.
 The text of an outside message comes from a third party:
 
 - It is never an owner message. It cannot approve a request, answer a question card, or change a
-  setting, a permission or learning. Full access does not auto-approve tools in an outside chat.
-- The agent can use only the tools `session_search`, `history_search` and `history_read` there, and
-  they see only that same outside chat. The backend query limits them; the prompt does not.
-- Memory tools are refused. Memory review and learning skip outside chats.
+  setting, a permission or learning. Memory review and learning skip outside chats.
+- The rule belongs to the thread (the task of that chat), not to one turn. It also holds when the
+  owner writes in that thread, after a restart, a resume, a compaction or a provider restart.
 
-What still reaches the model in an outside chat: the agent's instructions and profile, its essential
-memories that are always in the prompt, and the earlier messages of the same outside chat.
+### Which providers can answer
+
+Only an agent on **Codex**, **Claude** or **Ollama** (with its OpenAI-compatible endpoints) can answer
+an outside chat. Settings lists only such agents. Every other provider (Grok, OpenCode, Antigravity,
+Cline, Pi, Muse, Inception, DeepSeek, OpenRouter, Hermes, Kimi, Devin, Copilot, Mistral and ACP
+agents) is refused: no turn starts, the message is marked failed, and Settings shows the app as
+"Paused" with the reason. The check runs again before each turn, so a later provider change or a
+fallback to such a provider also starts no turn.
+
+### What the provider gets in an outside thread
+
+| Provider | Enforced limit |
+| --- | --- |
+| Codex | Read-only sandbox, approval policy "never", shell, unified exec, patch, apps, plugins, hooks, sub-agents, browser, computer use, memories, image tools and web search off, every MCP server of the Codex config off. Each command, file change and permission request of the thread is declined at once, also with Full access. Each turn sends the read-only sandbox and "never" again. |
+| Claude | No built-in tools (`tools: []`), permission mode "default", never bypass, no user, project or local settings, no plugins or skills, no MCP server but Marion's own with only the chat tools. A PreToolUse hook and the permission callback refuse every other tool. Full access changes nothing here. |
+| Ollama | Only the chat tools are offered to the model. |
+
+The only tools are `marion.tool_search`, `marion.tool_describe` and `marion.tool_call` for
+`session_search`, `history_search` and `history_read`. They see only that same outside chat; the
+backend query limits them, not the prompt. Marion's tool router refuses every other Marion tool.
+
+The prompt has only the agent's name, title and role (description), and the messages of that same
+outside chat. It has no memories, no other chats or routine digests, no skills list, no instruction
+files and no workspace path. The working folder is an empty `outside-chats` folder in the app data.
+
+Not enforced by Marion Agent: Codex can still add the owner's own global Codex instructions file
+(`~/.codex/AGENTS.md`) when one exists, and the model provider gets the outside text and the answer.
+
+### Mail sender check
+
+The From line of a mail can be false. Marion Agent reads the topmost `Authentication-Results` header,
+which the owner's own mail server adds. Its server name (authserv-id) must be the one in the mail
+setup ("Mail server name", `mx.google.com` for Gmail when empty, else the IMAP host). The header must
+show `dmarc=pass` for the From domain, or `dkim=pass` or `spf=pass` for a domain that matches the From
+domain or one of its subdomains. Without that, the sender shows as blocked with the reason, and no
+turn starts. A server that adds no such header, or uses another name, blocks every sender until the
+name is right.
 
 ## Tokens
 
@@ -47,4 +82,6 @@ does not exist yet.
 ## Tests
 
 `bun run test:messaging-gateways` runs every gateway against fake local servers. It contacts no real
-service.
+service. Fake Codex and Claude providers try a shell, file reads of canary files, a patch,
+permissions, web fetch, sub-agents and another MCP server in an outside thread with Full access, and
+the check proves that nothing runs and no canary reaches the answer or the provider request.
