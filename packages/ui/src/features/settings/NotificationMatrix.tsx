@@ -312,7 +312,11 @@ function ServerNotes(props: { server: NotificationMatrixServer }) {
   };
   return (
     <Show when={notes().length > 0}>
-      <ItemDescription class="notification-matrix-notes" aria-live="polite">
+      <ItemDescription
+        class="notification-matrix-notes"
+        aria-live="polite"
+        aria-busy={!props.server.offline && props.server.agents.status === "loading" ? "true" : undefined}
+      >
         {notes().join(" · ")}
       </ItemDescription>
     </Show>

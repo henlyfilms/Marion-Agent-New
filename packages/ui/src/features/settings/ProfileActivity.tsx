@@ -213,7 +213,7 @@ export function ProfileActivity(props: {
     <>
       <Show when={props.phase === "loading" && !props.stats}>
         <SettingsSection title={t("settings.profile.activity.title")}>
-          <div class="profile-card profile-activity-placeholder" role="status">
+          <div class="profile-card profile-activity-placeholder" role="status" aria-busy="true">
             <Text tone="muted">{t("settings.profile.activity.loading")}</Text>
           </div>
         </SettingsSection>

@@ -19,10 +19,11 @@ import {
   SwitchField,
 } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { useI18n } from "../../i18n-context";
 import { settingsPort } from "./settings-port";
+import { whileSettingsTabActive } from "./settings-tab-activity";
 
 const KIND_TEXT = {
   "action-card": "settings.alerts.kind.actionCard",
@@ -211,7 +212,8 @@ export function UrgentAlertsSection() {
       .catch((failure: unknown) => setLoadError(failureText(failure, "error.connector.phoneAlertSettingsFailed")));
   }
 
-  onSettled(() => {
+  whileSettingsTabActive(() => {
+    shown = true;
     const phone = settingsPort().phoneAccess;
     fetchSettings();
     void phone
@@ -271,7 +273,7 @@ export function UrgentAlertsSection() {
     <Show
       when={draft()}
       fallback={
-        <Show when={loadError()}>
+        <Show when={loadError()} fallback={<div class="settings-section-pending" aria-busy="true" />}>
           {(message) => (
             <SettingsSection title={i18n.t("settings.alerts.title")}>
               <ItemGroup class="settings-modal-card">
