@@ -1,4 +1,17 @@
 import type { UsageTokens } from "@marion/contracts/ipc";
+import {
+  bareModelName,
+  cacheSavingsAt,
+  costByCategory,
+  lookupRate,
+  type ModelRate,
+  ratesForPrompt,
+  sumCategoryCost,
+  type TokenRates,
+  type UsagePricingCategoryCost,
+  type UsagePricingTotals,
+} from "@marion/contracts/usage-pricing";
+import { NO_USAGE_PRICE_SOURCES, type UsagePriceSources } from "./usage-price-catalog";
 
 const EFFECTIVE_DATE = "2026-10-21";
 const OPENAI = "https://developers.openai.com/api/docs/pricing";
@@ -159,6 +172,209 @@ export function inputPrice(provider: string, model: string): number | null {
   return priceOf(provider, model)?.short.input ?? null;
 }
 
+const CACHE_WRITE_5M_MULTIPLE = 1.25;
+const LITELLM_PROVIDER_PREFIX: Readonly<Record<string, string>> = {
+  antigravity: "gemini",
+  claude: "anthropic",
+  codex: "openai",
+  grok: "xai",
+  kimi: "moonshot",
+  mistral: "mistral",
+};
+const EFFORT_SUFFIX = /-(?:minimal|low|medium|high)$/u;
+const CONTEXT_VARIANT = /\[[^\]]*\]$/u;
+
+export type UsageEstimateReason = "cacheWriteDefault" | "contextTier" | "partialTokens";
+
+export interface UsageCostEstimate {
+  cost: number | null;
+  basis: string | null;
+  estimated: boolean;
+  categories: UsagePricingCategoryCost | null;
+  cacheSavings: number;
+}
+
+const UNPRICED: UsageCostEstimate = { cost: null, basis: null, estimated: false, categories: null, cacheSavings: 0 };
+
+export interface ResolvedRate {
+  pricing: "override" | "catalog" | "curated";
+  rateModel: string;
+  rate: ModelRate;
+  defaultedCacheWrite: boolean;
+  effectiveDate?: string;
+  url?: string;
+}
+
+function unique(values: readonly (string | undefined)[]): string[] {
+  const seen = new Set<string>();
+  for (const value of values) {
+    const trimmed = value?.trim();
+    if (trimmed) seen.add(trimmed);
+  }
+  return [...seen];
+}
+
+function modelNames(provider: string, model: string, aliases: ReadonlyMap<string, string>): string[] {
+  const plain = model.trim().replace(CONTEXT_VARIANT, "");
+  const effortless = provider === "antigravity" ? plain.replace(EFFORT_SUFFIX, "") : plain;
+  return unique([aliases.get(model.trim()), aliases.get(plain), model, plain, effortless, bareModelName(effortless)]);
+}
+
+function catalogNames(provider: string, model: string, aliases: ReadonlyMap<string, string>): string[] {
+  const names = modelNames(provider, model, aliases);
+  const prefix = LITELLM_PROVIDER_PREFIX[provider];
+  const bare = bareModelName(names.at(-1) ?? model);
+  return unique([
+    aliases.get(model.trim()),
+    `${provider}/${model.trim()}`,
+    prefix ? `${prefix}/${bare}` : undefined,
+    ...names,
+  ]);
+}
+
+function tokenRates(rates: Rates, cacheWrite: number): TokenRates {
+  return {
+    inputCostPerToken: rates.input / 1_000_000,
+    outputCostPerToken: rates.output / 1_000_000,
+    cacheReadCostPerToken: rates.cached / 1_000_000,
+    cacheCreationCostPerToken: cacheWrite / 1_000_000,
+    cacheCreation1hCostPerToken: cacheWrite / 1_000_000,
+  };
+}
+
+function curatedRate(price: Price, occurredAt: string): { rate: ModelRate; defaulted: boolean; effectiveDate: string } {
+  const changed = price.change && occurredAt >= price.change.on ? price.change : null;
+  const short = changed?.short ?? price.short;
+  const writeOf = (rates: Rates) => rates.cacheWrite ?? rates.input * CACHE_WRITE_5M_MULTIPLE;
+  const base = tokenRates(short, writeOf(short));
+  const long = price.long;
+  return {
+    rate: {
+      ...base,
+      fast: null,
+      ultrafast: null,
+      contextTiers: long
+        ? [
+            {
+              thresholdTokens: long.from - 1,
+              rate: { ...tokenRates(long, writeOf(long)), fast: null, ultrafast: null },
+            },
+          ]
+        : [],
+    },
+    defaulted: short.cacheWrite === undefined || (long !== undefined && long.cacheWrite === undefined),
+    effectiveDate: changed?.on ?? price.verified ?? EFFECTIVE_DATE,
+  };
+}
+
+function resolveRate(
+  provider: string,
+  model: string,
+  occurredAt: string,
+  sources: UsagePriceSources,
+): ResolvedRate | null {
+  for (const name of modelNames(provider, model, sources.aliases)) {
+    const rate = sources.overrides.get(name);
+    if (rate) return { pricing: "override", rateModel: name, rate, defaultedCacheWrite: false };
+  }
+  for (const name of catalogNames(provider, model, sources.aliases)) {
+    const rate = lookupRate(sources.rates, name);
+    if (rate) return { pricing: "catalog", rateModel: name, rate, defaultedCacheWrite: false };
+  }
+  const price = priceOf(provider, model);
+  if (!price) return null;
+  const curated = curatedRate(price, occurredAt);
+  return {
+    pricing: "curated",
+    rateModel: model,
+    rate: curated.rate,
+    defaultedCacheWrite: curated.defaulted,
+    effectiveDate: curated.effectiveDate,
+    url: price.source,
+  };
+}
+
+function requestPrompt(
+  rate: ModelRate,
+  input: number,
+  lastRequestInputTokens: number | null,
+  smallestRequestInputTokens: number | null,
+): { prompt: number; estimated: boolean } {
+  const thresholds = rate.contextTiers.map((tier) => tier.thresholdTokens);
+  if (thresholds.length === 0) return { prompt: input, estimated: false };
+  const lowest = Math.min(...thresholds);
+  if (input <= lowest || input === lastRequestInputTokens) return { prompt: input, estimated: false };
+  if (smallestRequestInputTokens !== null && smallestRequestInputTokens > lowest)
+    return { prompt: smallestRequestInputTokens, estimated: thresholds.length > 1 };
+  return { prompt: lowest, estimated: true };
+}
+
+export interface UsagePrice {
+  cost: number;
+  estimated: boolean;
+  reasons: UsageEstimateReason[];
+  categories: UsagePricingCategoryCost;
+  cacheSavings: number;
+  resolved: ResolvedRate;
+  rates: TokenRates;
+}
+
+const resolvedRates = new WeakMap<UsagePriceSources, Map<string, ResolvedRate | null>>();
+
+function cachedRate(provider: string, model: string, occurredAt: string, sources: UsagePriceSources) {
+  let known = resolvedRates.get(sources);
+  if (!known) {
+    known = new Map();
+    resolvedRates.set(sources, known);
+  }
+  const key = `${provider}\u0000${model}\u0000${occurredAt.slice(0, 10)}`;
+  let resolved = known.get(key);
+  if (resolved === undefined) {
+    resolved = resolveRate(provider, model, occurredAt, sources);
+    known.set(key, resolved);
+  }
+  return resolved;
+}
+
+export function priceUsageTokens(
+  provider: string,
+  model: string,
+  tokens: UsageTokens,
+  lastRequestInputTokens: number | null,
+  smallestRequestInputTokens: number | null,
+  occurredAt: string,
+  sources: UsagePriceSources,
+  onlyOverride = false,
+): UsagePrice | null {
+  const known = [tokens.uncachedInput, tokens.cachedInput, tokens.cacheCreation, tokens.output];
+  if (known.every((value) => value === null)) return null;
+  const resolved = cachedRate(provider, model, occurredAt, sources);
+  if (!resolved || (onlyOverride && resolved.pricing !== "override")) return null;
+  const totals: UsagePricingTotals = {
+    uncachedInputTokens: tokens.uncachedInput ?? 0,
+    cachedInputTokens: tokens.cachedInput ?? 0,
+    cacheCreationTokens: tokens.cacheCreation ?? 0,
+    outputTokens: tokens.output ?? 0,
+  };
+  const input = totals.uncachedInputTokens + totals.cachedInputTokens + totals.cacheCreationTokens;
+  const tier = requestPrompt(resolved.rate, input, lastRequestInputTokens, smallestRequestInputTokens);
+  const rates = ratesForPrompt(resolved.rate, "standard", tier.prompt);
+  const categories = costByCategory(totals, rates);
+  const reasons: UsageEstimateReason[] = [];
+  if (known.some((value) => value === null)) reasons.push("partialTokens");
+  if (tier.estimated) reasons.push("contextTier");
+  if (resolved.defaultedCacheWrite && totals.cacheCreationTokens > 0) reasons.push("cacheWriteDefault");
+  return {
+    cost: sumCategoryCost(categories),
+    estimated: reasons.length > 0,
+    reasons,
+    categories,
+    cacheSavings: cacheSavingsAt(totals, rates),
+    resolved,
+    rates,
+  };
+}
+
 export function estimateUsageCost(
   provider: string,
   model: string,
@@ -166,44 +382,37 @@ export function estimateUsageCost(
   lastRequestInputTokens: number | null,
   smallestRequestInputTokens: number | null = null,
   occurredAt: string = new Date().toISOString(),
-): { cost: number | null; basis: string | null } {
-  const price = priceOf(provider, model);
-  if (
-    !price ||
-    tokens.uncachedInput === null ||
-    tokens.cachedInput === null ||
-    tokens.cacheCreation === null ||
-    tokens.output === null
-  )
-    return { cost: null, basis: null };
-  const input = tokens.uncachedInput + tokens.cachedInput + tokens.cacheCreation;
-  const long = price.long;
-  const context =
-    !long || input < long.from
-      ? "short"
-      : input === lastRequestInputTokens ||
-          (smallestRequestInputTokens !== null && smallestRequestInputTokens >= long.from)
-        ? "long"
-        : null;
-  const changed = price.change && occurredAt >= price.change.on ? price.change : null;
-  const rates = context === "short" ? (changed?.short ?? price.short) : context === "long" ? long : null;
-  if (!rates || (tokens.cacheCreation !== 0 && rates.cacheWrite === undefined)) return { cost: null, basis: null };
+  sources: UsagePriceSources = NO_USAGE_PRICE_SOURCES,
+): UsageCostEstimate {
+  const price = priceUsageTokens(
+    provider,
+    model,
+    tokens,
+    lastRequestInputTokens,
+    smallestRequestInputTokens,
+    occurredAt,
+    sources,
+  );
+  if (!price) return UNPRICED;
+  const { resolved, rates, reasons } = price;
+  const perMillion = (value: number) => Math.round(value * 1_000_000 * 1e9) / 1e9;
   return {
-    cost:
-      (tokens.uncachedInput * rates.input +
-        tokens.cachedInput * rates.cached +
-        tokens.cacheCreation * (rates.cacheWrite ?? 0) +
-        tokens.output * rates.output) /
-      1_000_000,
+    cost: price.cost,
     basis: JSON.stringify({
-      effectiveDate: changed?.on ?? price.verified ?? EFFECTIVE_DATE,
+      pricing: resolved.pricing,
+      ...(resolved.effectiveDate ? { effectiveDate: resolved.effectiveDate } : {}),
       model,
-      context,
-      input: rates.input,
-      cached: rates.cached,
-      ...(rates.cacheWrite === undefined ? {} : { cacheWrite: rates.cacheWrite }),
-      output: rates.output,
-      source: price.source,
+      ...(resolved.rateModel === model ? {} : { rateModel: resolved.rateModel }),
+      context: rates === resolved.rate ? "short" : "long",
+      input: perMillion(rates.inputCostPerToken),
+      cached: perMillion(rates.cacheReadCostPerToken),
+      cacheWrite: perMillion(rates.cacheCreationCostPerToken),
+      output: perMillion(rates.outputCostPerToken),
+      ...(resolved.url ? { source: resolved.url } : {}),
+      ...(reasons.length > 0 ? { estimated: reasons } : {}),
     }),
+    estimated: price.estimated,
+    categories: price.categories,
+    cacheSavings: price.cacheSavings,
   };
 }
