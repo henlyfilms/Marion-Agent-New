@@ -1718,6 +1718,7 @@ export async function createApplicationServices({
     commandAvailable: (command) => marionCodeForBuilders?.commandAvailable(command) ?? Effect.succeed(false),
     ollamaServer: () =>
       checkOllamaServer(ollamaServerAddress({ ...process.env, ...githubConnector.agentEnvironment() })),
+    localMemory: () => localMemory,
     providerInstance: (agentId, provider) => builderProviderInstances.instanceFor(agentId, provider),
     compactionWindowTokens: () => claudeCompactWindow.get().tokens,
     agentCompaction: (agentId) => service.listAgents().find((agent) => agent.id === agentId)?.compaction,
@@ -1808,7 +1809,7 @@ export async function createApplicationServices({
     unloading: {
       inUse: () =>
         Effect.suspend(() =>
-          ollamaInUse() || service.runsLocalModel() || coderRelay.running().some((run) => run.provider === "ollama")
+          ollamaInUse() || service.runsLocalModel() || coderRelay.usesLocalModel()
             ? Effect.succeed(true)
             : otherOllamaClient(),
         ),

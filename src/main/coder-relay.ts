@@ -21,6 +21,7 @@ import {
   marionCodeBuilderModel,
 } from "../backend/agent/coder-relay-rules";
 import { withPlanLimit } from "../backend/agent/coder-usage-meter";
+import { isLoopback, ollamaCloudModel } from "../backend/agent/local-model-load";
 import type {
   CoderContinuation,
   CoderFinished,
@@ -34,6 +35,7 @@ import type {
 } from "../backend/agent/personal-tools";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { endWorkRun, startWorkRun } from "../backend/agent/work-run-cards";
+import type { HostMemory } from "../backend/host-memory";
 import type { OllamaServerCheck } from "../backend/ollama-server";
 import { CoderFolderTurns } from "./coder-folder-turns";
 import { type CoderRecoveryEntry, type CoderRecoveryState, decodeCoderRecovery } from "./coder-recovery";
@@ -110,6 +112,7 @@ export interface CoderRelayOptions {
   prepare?: (() => Effect.Effect<void, ToolOperationFailed>) | undefined;
   commandAvailable?: ((command: string) => Effect.Effect<boolean>) | undefined;
   ollamaServer?: (() => Effect.Effect<OllamaServerCheck>) | undefined;
+  localMemory?: (() => LocalMemory) | undefined;
   providerInstance?:
     | ((agentId: string, provider: CoderRunnerProvider) => Effect.Effect<string, MarionCodeRequestFailed>)
     | undefined;
@@ -125,6 +128,8 @@ export interface CoderRelayOptions {
   builderSkillsDirectory?: string | undefined;
 }
 
+type LocalMemory = Pick<HostMemory, "level" | "noteWaiting" | "subscribe">;
+
 interface WorktreeBase {
   baseRef: string;
   baseCommit: string | null;
@@ -138,6 +143,7 @@ interface ActiveRun {
   provider: CoderRunStart["provider"];
   stoppedByOwner: boolean;
   threadId: string | null;
+  usesLocalModel: boolean;
 }
 
 function worktreeBase(folder: string): Promise<WorktreeBase | null> {
@@ -169,6 +175,7 @@ export class CoderRelay implements CoderHost {
   readonly #prepare: () => Effect.Effect<void, ToolOperationFailed>;
   readonly #commandAvailable: (command: string) => Effect.Effect<boolean>;
   readonly #ollamaServer: (() => Effect.Effect<OllamaServerCheck>) | undefined;
+  readonly #localMemory: (() => LocalMemory) | undefined;
   readonly #providerInstance: (
     agentId: string,
     provider: CoderRunnerProvider,
@@ -215,6 +222,7 @@ export class CoderRelay implements CoderHost {
     this.#prepare = options.prepare ?? (() => Effect.void);
     this.#commandAvailable = options.commandAvailable ?? (() => Effect.succeed(true));
     this.#ollamaServer = options.ollamaServer;
+    this.#localMemory = options.localMemory;
     this.#providerInstance =
       options.providerInstance ?? ((_agentId, provider) => Effect.succeed(MARION_CODE_PROVIDERS[provider].instanceId));
     this.#compactionWindowTokens = options.compactionWindowTokens ?? (() => null);
@@ -376,6 +384,10 @@ export class CoderRelay implements CoderHost {
     return this.#folderTurns.waiting(folder);
   }
 
+  usesLocalModel(): boolean {
+    return [...this.#runs.values()].some((run) => run.usesLocalModel);
+  }
+
   running(): ReadonlyArray<{ runId: string; agentId: string; folder: string; provider: CoderRunStart["provider"] }> {
     return [...this.#runs.values()].map(({ runId, agentId, folder, provider }) => ({
       runId,
@@ -443,7 +455,12 @@ export class CoderRelay implements CoderHost {
       provider: run.provider,
       stoppedByOwner: false,
       threadId: null,
+      usesLocalModel: false,
     };
+    const localModel =
+      ollama && !ollamaCloudModel(run.model) && (ollamaServer === null || isLoopback(ollamaServer.address))
+        ? run.model
+        : null;
     this.#runs.set(runId, active);
     yield* Effect.tryPromise({
       try: () => stat(run.folder),
@@ -592,7 +609,21 @@ export class CoderRelay implements CoderHost {
     const guarded = Effect.suspend(() =>
       controller.signal.aborted ? Effect.fail(new Error(sourceText("error.agent.coderRunStoppedBeforeStart"))) : launch,
     );
-    const execution = worktree ? guarded : this.#folderTurns.take(run.folder, guarded, controller.signal);
+    const started = Effect.suspend(() => {
+      if (localModel !== null && !controller.signal.aborted) {
+        if (!this.#memoryFree(localModel)) return Effect.succeed(null);
+        active.usesLocalModel = true;
+      }
+      return guarded;
+    });
+    const attempt = worktree ? started : this.#folderTurns.take(run.folder, started, controller.signal);
+    const execution = Effect.gen({ self: this }, function* () {
+      for (;;) {
+        if (localModel !== null) yield* this.#untilMemoryFree(localModel, controller.signal);
+        const outcome = yield* attempt;
+        if (outcome !== null) return outcome;
+      }
+    });
     const work = execution.pipe(
       Effect.result,
       Effect.tap(() =>
@@ -662,7 +693,16 @@ export class CoderRelay implements CoderHost {
       recovery,
     };
     const controller = new AbortController();
-    const active: ActiveRun = { runId, agentId, folder, controller, provider, stoppedByOwner: false, threadId };
+    const active: ActiveRun = {
+      runId,
+      agentId,
+      folder,
+      controller,
+      provider,
+      stoppedByOwner: false,
+      threadId,
+      usesLocalModel: coderRunnerProvider(provider) === "ollama" && !ollamaCloudModel(run.model),
+    };
     this.#runs.set(runId, active);
     resumed.changed();
     const base = { runId, label: run.label, provider, model: run.model, folder };
@@ -718,6 +758,37 @@ export class CoderRelay implements CoderHost {
         }),
       ),
     );
+  }
+
+  #memoryFree(localModel: string): boolean {
+    const memory = this.#localMemory?.();
+    return !memory || memory.level("local", localModel) === "ok";
+  }
+
+  #untilMemoryFree(localModel: string, signal: AbortSignal): Effect.Effect<void> {
+    return Effect.callback<void>((resume) => {
+      const memory = this.#localMemory?.();
+      if (!memory) {
+        resume(Effect.void);
+        return;
+      }
+      const close = () => {
+        unsubscribe();
+        signal.removeEventListener("abort", check);
+      };
+      const check = () => {
+        if (!signal.aborted && !this.#memoryFree(localModel)) {
+          memory.noteWaiting?.("local");
+          return;
+        }
+        close();
+        resume(Effect.void);
+      };
+      const unsubscribe = memory.subscribe(check);
+      signal.addEventListener("abort", check);
+      check();
+      return Effect.sync(close);
+    });
   }
 
   #rememberRecoveryThread(runId: string, threadId: string): Effect.Effect<void> {
