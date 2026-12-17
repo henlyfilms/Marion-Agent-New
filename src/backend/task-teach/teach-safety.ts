@@ -59,7 +59,7 @@ function roleName(value: string | undefined): string {
   return normalized(value).replace(/^ax/u, "");
 }
 
-export function teachWordsApproval(label: string): TaskTeachApproval | null {
+function teachWordsApproval(label: string): TaskTeachApproval | null {
   if (!label.trim()) return null;
   for (const [pattern, approval] of APPROVAL_WORDS) if (pattern.test(label)) return approval;
   return null;

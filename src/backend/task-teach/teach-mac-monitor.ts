@@ -161,7 +161,7 @@ export function macTeachMonitor(options: MacTeachMonitorOptions): TaskTeachObser
   };
 }
 
-export interface MacTeachElement {
+interface MacTeachElement {
   live: TaskTeachLive;
   handle: string;
 }

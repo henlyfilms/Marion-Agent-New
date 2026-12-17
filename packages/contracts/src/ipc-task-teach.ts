@@ -30,7 +30,7 @@ const TASK_TEACH_APPROVALS = [
   "owner",
 ] as const;
 export type TaskTeachApproval = (typeof TASK_TEACH_APPROVALS)[number];
-export const TASK_TEACH_WAIVABLE = ["submit", "unnamed"] as const;
+const TASK_TEACH_WAIVABLE = ["submit", "unnamed"] as const;
 export type TaskTeachWaivable = (typeof TASK_TEACH_WAIVABLE)[number];
 
 export function isTaskTeachWaivable(approval: TaskTeachApproval): approval is TaskTeachWaivable {

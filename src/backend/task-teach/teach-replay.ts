@@ -83,7 +83,7 @@ function teachSelectors(target: TaskTeachTarget): TaskTeachSelector[] {
   return selectors;
 }
 
-export function isActStep(step: TaskTeachStep): step is TaskTeachActStep {
+function isActStep(step: TaskTeachStep): step is TaskTeachActStep {
   return step.kind === "click" || step.kind === "type" || step.kind === "select" || step.kind === "check";
 }
 

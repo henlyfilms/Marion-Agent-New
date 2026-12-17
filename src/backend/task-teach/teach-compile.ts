@@ -22,7 +22,7 @@ function isLineBreakOrControl(code: number): boolean {
   return code < 32 || (code >= 127 && code < 160) || code === 0x2028 || code === 0x2029;
 }
 
-export function teachPageLabel(text: string | undefined, maximum = LABEL_CHARACTERS): string {
+function teachPageLabel(text: string | undefined, maximum = LABEL_CHARACTERS): string {
   if (!text) return "";
   const flat = [...text.normalize("NFKC")]
     .map((character) => (isLineBreakOrControl(character.codePointAt(0) ?? 0) ? " " : character))

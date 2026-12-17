@@ -7,9 +7,9 @@ import { createMarionLogger } from "@marion/logging";
 const logger = createMarionLogger("build-teach-monitor");
 const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 
-export const TEACH_MONITOR_SOURCE = join(projectRoot, "native", "teach-monitor", "main.swift");
+const TEACH_MONITOR_SOURCE = join(projectRoot, "native", "teach-monitor", "main.swift");
 
-export function teachMonitorOutput(root = projectRoot, architecture: string = process.arch): string {
+function teachMonitorOutput(root = projectRoot, architecture: string = process.arch): string {
   return join(root, "build", "teach-monitor", "darwin", architecture, "marion-teach-monitor");
 }
 

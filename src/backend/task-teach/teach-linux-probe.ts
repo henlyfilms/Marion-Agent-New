@@ -11,7 +11,7 @@ const HASH_SIZE = 8;
 const PROBE_TIMEOUT_SECONDS = 5;
 const WINDOW_CHARACTERS = 120;
 
-export function teachLinuxProbeCommand(x: number, y: number): string {
+function teachLinuxProbeCommand(x: number, y: number): string {
   const left = Math.max(0, Math.round(x) - PROBE_SIZE / 2);
   const top = Math.max(0, Math.round(y) - PROBE_SIZE / 2);
   return [
@@ -22,7 +22,7 @@ export function teachLinuxProbeCommand(x: number, y: number): string {
   ].join("; ");
 }
 
-export function teachFingerprint(pixels: readonly number[]): string | null {
+function teachFingerprint(pixels: readonly number[]): string | null {
   if (pixels.length !== HASH_SIZE * HASH_SIZE) return null;
   const average = pixels.reduce((sum, value) => sum + value, 0) / pixels.length;
   let hex = "";
@@ -34,7 +34,7 @@ export function teachFingerprint(pixels: readonly number[]): string | null {
   return hex;
 }
 
-export function teachLinuxProbeFrom(output: string): TeachLinuxProbe {
+function teachLinuxProbeFrom(output: string): TeachLinuxProbe {
   const probe: TeachLinuxProbe = {};
   for (const line of output.split("\n")) {
     if (line.startsWith("window:")) {
