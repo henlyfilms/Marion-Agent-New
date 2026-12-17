@@ -152,7 +152,7 @@ export const LOCAL_SKILL_TOOL_DEFINITIONS = [
   },
   {
     name: "list_local_skills",
-    description: "List shared skills on this computer with their current revisions. A query sorts by best match.",
+    description: "List shared skills on this computer with their revisions. A query sorts by match.",
     shape: listSkillsSchema.shape,
   },
   {
