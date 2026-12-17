@@ -71,6 +71,7 @@ export interface AgentSession {
   messages: ReadonlyArray<OllamaMessage>;
   tokenRatio: number;
   turn: ActiveTurn | undefined;
+  deleted: boolean;
   mcp: { readonly toolset: McpToolset; readonly close: Effect.Effect<void> } | undefined;
 }
 

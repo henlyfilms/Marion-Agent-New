@@ -149,6 +149,7 @@ const serveAgent = Effect.fn("OllamaAgent.serve")(function* (config: OllamaAgent
       messages: stored?.messages ?? [],
       tokenRatio: previous?.tokenRatio ?? 1,
       turn: previous?.turn,
+      deleted: false,
       mcp: undefined,
     };
     sessions.set(id, session);
@@ -247,6 +248,7 @@ const serveAgent = Effect.fn("OllamaAgent.serve")(function* (config: OllamaAgent
     Effect.gen(function* () {
       const session = sessions.get(request.sessionId);
       sessions.delete(request.sessionId);
+      if (session !== undefined) session.deleted = true;
       if (session?.turn !== undefined) yield* Deferred.succeed(session.turn.cancel, undefined);
       if (session !== undefined) yield* closeMcp(session);
       yield* removeSession(config.sessionDirectory, request.sessionId);
@@ -315,7 +317,7 @@ const serveAgent = Effect.fn("OllamaAgent.serve")(function* (config: OllamaAgent
             })
             .pipe(Effect.ignore);
         }
-        if (sessions.has(session.id)) {
+        if (!session.deleted) {
           yield* saveSession(host, session).pipe(
             Effect.catchCause((cause) =>
               Effect.logWarning("The history of an Ollama session was not saved", { cause }),
