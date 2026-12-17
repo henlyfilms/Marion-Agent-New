@@ -372,6 +372,34 @@ describe("redactText", () => {
   });
 });
 
+describe("messaging gateway secrets", () => {
+  it("redacts Telegram, Slack Socket Mode and Discord bot tokens", () => {
+    const run64 = (length: number) => "aZ0_-".repeat(length).slice(0, length);
+    const telegram = `7012345678:AAH${run64(32)}`;
+    expect(redactText(`POST https://api.telegram.org/bot${telegram}/getUpdates failed`)).toBe(
+      "POST https://api.telegram.org/[redacted]/getUpdates failed",
+    );
+    expect(
+      redactText("app xapp-1-A0123456789-1234567890123-abcdef0123 and bot xoxb-1234567890-0987654321-AbCdEf"),
+    ).toBe("app [redacted] and bot [redacted]");
+    const discord = `MTA5ODc2NTQzMjEwOTg3NjU0.GhIjKl.${run64(38)}`;
+    expect(redactText(`identify with ${discord} refused`)).toBe("identify with [redacted] refused");
+    expect(redactText(JSON.stringify({ op: 2, d: { token: discord } }))).not.toContain(discord);
+  });
+
+  it("does not take a plain version or file name for a Discord token", () => {
+    expect(redactText("Marion.Agent.v3 and Notes.backup.2026-12-17.json")).toBe(
+      "Marion.Agent.v3 and Notes.backup.2026-12-17.json",
+    );
+  });
+
+  it("masks a registered mail password", () => {
+    const password = "imap-Pw-7Hk2-qq9";
+    registerSecretValue(password);
+    expect(redactText(`LOGIN "${password}" failed`)).toBe('LOGIN "[redacted]" failed');
+  });
+});
+
 describe("registerSecretValue", () => {
   it("masks a registered value in every form a log line can carry it", () => {
     const secret = 'x7Kq"9Lm/2Pz';

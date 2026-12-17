@@ -5,6 +5,7 @@ import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
 import { migrateMarionDatabase } from "./marion-database-schema";
 import { CRM_SCHEMA_SQL } from "./migrations/0063-crm";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
+import { MESSAGING_GATEWAY_TABLES_AFTER_MIGRATION } from "./migrations/0078-messaging-gateways";
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -60,7 +61,7 @@ function crmObjects(db: DatabaseSync) {
 }
 
 function expectHealthy(db: DatabaseSync): void {
-  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 77 });
+  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 78 });
   expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -158,6 +159,7 @@ describe("CRM migration", () => {
         imported_stat_messages: [],
         imported_stat_runs: [],
         agent_missions: [],
+        ...MESSAGING_GATEWAY_TABLES_AFTER_MIGRATION,
       });
       expectHealthy(db);
     },
@@ -185,6 +187,7 @@ describe("CRM migration", () => {
       imported_stat_messages: [],
       imported_stat_runs: [],
       agent_missions: [],
+      ...MESSAGING_GATEWAY_TABLES_AFTER_MIGRATION,
     });
     expectHealthy(db);
   });
@@ -193,9 +196,9 @@ describe("CRM migration", () => {
     const db = databaseAt(62);
     seed(db, 62);
     const before = contents(db);
-    db.exec("INSERT INTO schema_migrations VALUES(78,'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(79,'now')");
     expect(() => migrateMarionDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version=78; DELETE FROM schema_migrations WHERE version=20");
+    db.exec("DELETE FROM schema_migrations WHERE version=79; DELETE FROM schema_migrations WHERE version=20");
     expect(() => migrateMarionDatabase(db)).toThrow("missing version 20");
     expect(contents(db)).toEqual(before);
     expect(crmObjects(db)).toEqual([]);
@@ -205,7 +208,7 @@ describe("CRM migration", () => {
     const db = migrated();
     insertCustomer(db);
     const after = contents(db);
-    db.exec("INSERT INTO schema_migrations VALUES(78,'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(79,'now')");
     expect(() => migrateMarionDatabase(db)).toThrow("newer than this application supports");
     expect(contents(db)).toEqual(after);
   });

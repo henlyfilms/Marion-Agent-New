@@ -91,6 +91,7 @@ export interface ChatSearchScope {
   readonly agentId: string;
   readonly channelIds: readonly string[];
   readonly directAgentIds: readonly string[];
+  readonly threadId?: string;
 }
 
 const CHANNEL_OWNER_PREFIX = "channel:";
@@ -104,6 +105,8 @@ export function indexedChannelId(ownerId: string): string | null {
 }
 
 export function chatScopeFilter(scope: ChatSearchScope): ChatScopeFilter {
+  if (scope.threadId !== undefined)
+    return { sql: "(m.agent_id = ? AND m.thread_id = ?)", params: [scope.agentId, scope.threadId] };
   const channels = scope.channelIds.map(channelIndexOwner);
   const others = scope.directAgentIds.filter(
     (agentId) => agentId !== scope.agentId && indexedChannelId(agentId) === null,

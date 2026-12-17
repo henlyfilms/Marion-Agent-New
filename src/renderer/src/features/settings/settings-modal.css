@@ -196,3 +196,28 @@
   width: var(--marion-icon-sm);
   height: var(--marion-icon-sm);
 }
+
+.settings-modal .settings-modal-steps {
+  white-space: pre-line;
+}
+
+.settings-modal .settings-modal-field {
+  display: grid;
+  gap: var(--marion-space-1);
+}
+
+.settings-modal .settings-modal-field + .settings-modal-field {
+  margin-top: var(--marion-space-2);
+}
+
+.settings-modal .settings-modal-field-name {
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
+}
+
+@media (max-width: 520px) {
+  .app-settings-modal-shell .settings-modal-row.ui-item > .ui-item-content:has(> .ui-input, > .settings-modal-field) {
+    align-self: stretch;
+  }
+}
