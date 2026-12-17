@@ -123,6 +123,7 @@
 }
 
 .task-teach-step-ask {
+  order: 1;
   flex-basis: 100%;
   padding-inline-start: var(--marion-space-4);
 }
