@@ -44,6 +44,7 @@ import { useI18n } from "../../i18n-context";
 import { useInterfaceSizeChoice } from "../../interface-size";
 import { useLayout } from "../../layout";
 import { useLogoColorChoice } from "../../logo-color";
+import { BackgroundServiceRows } from "./BackgroundServiceRow";
 import { ChatBackdropSetting } from "./ChatBackdropSetting";
 import { ExternalLinkSelect } from "./ExternalLinkSelect";
 import { FullAccessSwitch } from "./FullAccessSwitch";
@@ -168,6 +169,14 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
       <Show when={props.part === "app-behavior"}>
         <SettingsSection title={i18n.t("settings.appBehavior.startTitle")}>
           <ItemGroup class="settings-modal-card">
+            <Show when={props.value.backgroundService}>
+              {(state) => (
+                <BackgroundServiceRows
+                  state={state()}
+                  onChange={(next) => props.onUpdateSetting("backgroundService", next)}
+                />
+              )}
+            </Show>
             <Show when={props.value.launchAtLogin !== null}>
               <SwitchField
                 data-settings-row="settings.launchAtLogin.title"

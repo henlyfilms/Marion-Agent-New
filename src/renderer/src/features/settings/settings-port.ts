@@ -35,6 +35,7 @@ export interface SettingsPort {
   onOpenSettings: MarionDesktopApi["onOpenSettings"];
   onOpenUpdateSettings: MarionDesktopApi["onOpenUpdateSettings"];
   setAppBehaviorPreference: MarionDesktopApi["setAppBehaviorPreference"];
+  openLoginItemsSettings: MarionDesktopApi["openLoginItemsSettings"];
   setExternalLinkPreference: MarionDesktopApi["setExternalLinkPreference"];
   agent: Pick<
     MarionDesktopApi["agent"],
