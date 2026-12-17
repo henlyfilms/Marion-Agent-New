@@ -292,8 +292,10 @@ recorder:
   are secret.
 - A select (also by type-ahead) and a checkbox become steps. Named keys (Enter, Tab, Escape, the
   arrows, Home, End, Page Up, Page Down, Delete, Backspace, the F keys) and shortcuts with Control,
-  Alt or Meta become `key` steps (`teach-keys.ts`). In a field, the keys that edit the text are part
-  of the `type` step. A character outside a field, or a key with no name, becomes a `gap` step. The
+  Alt or Meta become `key` steps (`teach-keys.ts`). In a field, the keys that edit the text (also
+  with a modifier, such as Alt+Backspace or Meta+ArrowLeft) are part of the `type` step, and F1 to
+  F12 stay `key` steps. A character with Alt, Alt+Shift or Control+Alt (AltGr) is typing, never a
+  key step. A character outside a field, or a key with no name, becomes a `gap` step. The
   bar and the sheet show a gap, and a task with a gap cannot be saved. A wheel or a scroll gesture
   becomes one `scroll` step with the change of the page position.
 - The bar shows the step count, the time without pauses, Pause, Undo last step and a message at the

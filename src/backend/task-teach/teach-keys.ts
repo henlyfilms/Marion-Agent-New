@@ -19,7 +19,7 @@ const NAMED_KEYS = new Set([
   "Space",
   ...Array.from({ length: 24 }, (_, index) => `F${index + 1}`),
 ]);
-const FIELD_KEYS = new Set(["Enter", "Tab", "Escape"]);
+const FIELD_KEYS = new Set(["Enter", "Tab", "Escape", ...Array.from({ length: 24 }, (_, index) => `F${index + 1}`)]);
 const FIELD_SHORTCUTS = new Set(["a", "c", "v", "x", "z", "y"]);
 
 export function teachKeyName(
@@ -43,18 +43,22 @@ function split(key: string): { modifiers: string[]; base: string } {
   return { modifiers: parts, base: base === "" && key.endsWith("+") ? "+" : base };
 }
 
+function typesText(modifiers: readonly string[]): boolean {
+  if (modifiers.includes("Meta")) return false;
+  if (modifiers.includes("Control")) return modifiers.includes("Alt");
+  return true;
+}
+
 export function teachKeyAction(key: string, inField: boolean): TeachKeyAction {
   const { modifiers, base } = split(key);
   if (!base || MODIFIER_KEYS.has(base)) return "ignore";
-  const command = modifiers.some((modifier) => modifier !== "Shift");
   const named = NAMED_KEYS.has(base);
   const printable = [...base].length === 1;
   if (!named && !printable) return "gap-key";
+  if (!named && typesText(modifiers)) return inField ? "typing" : "gap-typing";
   if (inField) {
-    if (!command && (!named || !FIELD_KEYS.has(base))) return "typing";
-    if (command && printable && FIELD_SHORTCUTS.has(base.toLowerCase())) return "typing";
-    return "step";
+    if (named) return FIELD_KEYS.has(base) ? "step" : "typing";
+    return FIELD_SHORTCUTS.has(base.toLowerCase()) ? "typing" : "step";
   }
-  if (!command && printable) return "gap-typing";
   return "step";
 }

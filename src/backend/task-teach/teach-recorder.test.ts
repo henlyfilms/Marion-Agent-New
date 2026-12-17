@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { scrubTeachTarget, teachParameter, teachPathMatches, teachUrl } from "./teach-fields";
+import { teachKeyAction } from "./teach-keys";
 import { linuxTeachKey } from "./teach-observers";
 import { TaskTeachRecorder } from "./teach-recorder";
 import { teachClickApproval, teachKeepLockedApprovals } from "./teach-safety";
@@ -131,6 +132,39 @@ describe("task teach keys", () => {
     ).toEqual(["ArrowDown", "Control+s", "Meta+Shift+z", "Backspace", "Control+Enter", "gap:typing", "gap:key"]);
     expect(steps[3]).toMatchObject({ approval: "deletion" });
     expect(steps[4]).toMatchObject({ approval: "submit" });
+  });
+
+  it("treats Option and AltGr characters as typing and never keeps them", () => {
+    expect(teachKeyAction("Alt+@", true)).toBe("typing");
+    expect(teachKeyAction("Alt+@", false)).toBe("gap-typing");
+    expect(teachKeyAction("Alt+Shift+l", false)).toBe("gap-typing");
+    expect(teachKeyAction("Control+Alt+@", true)).toBe("typing");
+    expect(teachKeyAction("Meta+Alt+i", false)).toBe("step");
+    expect(teachKeyAction("Control+s", false)).toBe("step");
+    const { recorder: teach } = recorder();
+    teach.start("browser", "agent-1");
+    teach.record({ kind: "key", surface: "browser", tab: 0, key: "Alt+@", inField: false, submits: false });
+    teach.record({ kind: "key", surface: "browser", tab: 0, key: "Control+Alt+€", inField: false, submits: false });
+    const draft = teach.stop(true);
+    expect(draft?.steps.map((step) => step.kind)).toEqual(["gap"]);
+    expect(JSON.stringify(draft)).not.toMatch(/@|€/u);
+  });
+
+  it("keeps edit keys with a modifier in the field, and records function keys there", () => {
+    expect(teachKeyAction("Alt+Backspace", true)).toBe("typing");
+    expect(teachKeyAction("Meta+Backspace", true)).toBe("typing");
+    expect(teachKeyAction("Alt+ArrowLeft", true)).toBe("typing");
+    expect(teachKeyAction("Shift+Home", true)).toBe("typing");
+    expect(teachKeyAction("F5", true)).toBe("step");
+    expect(teachKeyAction("Alt+ArrowLeft", false)).toBe("step");
+    const { recorder: teach } = recorder();
+    teach.start("browser", "agent-1");
+    const target = { role: "textbox", name: "Title", css: "#t" };
+    teach.record({ kind: "type", surface: "browser", tab: 0, target, field: { label: "Title" } });
+    for (const key of ["Alt+Backspace", "Meta+Backspace", "Alt+ArrowLeft", "F5"])
+      teach.record({ kind: "key", surface: "browser", tab: 0, key, inField: true, submits: false });
+    const steps = teach.stop(true)?.steps ?? [];
+    expect(steps.map((step) => (step.kind === "key" ? step.key : step.kind))).toEqual(["type", "F5"]);
   });
 
   it("asks before a Linux press and a Linux Enter by default", () => {
