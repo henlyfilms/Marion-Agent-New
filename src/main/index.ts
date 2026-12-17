@@ -47,6 +47,7 @@ import {
   createApplicationServices,
 } from "./application-services";
 import { BackgroundMode, rememberUpdateRelaunch, takeBackgroundRelaunch } from "./background-mode";
+import { BackgroundPark, backgroundParkDelay } from "./background-park";
 import { isBackgroundLaunch, relaunchArguments } from "./background-service";
 import { type BackgroundTray, createBackgroundTray } from "./background-tray";
 import { windowsStayInBackground } from "./background-windows";
@@ -539,6 +540,44 @@ function workingAgents(): AgentSummary[] {
   return services.service.workingAgents();
 }
 
+function workingBotCount(): number {
+  if (!services) return 0;
+  const ids = new Set(workingAgents().map((agent) => agent.id));
+  for (const id of services.service.missions.runningAgentIds()) ids.add(id);
+  return ids.size;
+}
+
+let quitWhileWorkingAsked = false;
+
+function quitCompletely(source: "menu" | "tray"): void {
+  const count = workingBotCount();
+  if (count === 0) {
+    quitFor(source);
+    return;
+  }
+  if (quitWhileWorkingAsked) return;
+  quitWhileWorkingAsked = true;
+  const translate = services?.language.translate ?? translateFor(resolveLocale("system", app.getLocale()));
+  logger.info(`Quit completely asks first: ${count} bots are working.`);
+  void dialog
+    .showMessageBox({
+      type: "warning",
+      message: translate("menu.quitWorkingTitle", { count }),
+      detail: translate("menu.quitWorkingBody"),
+      buttons: [translate("menu.quitWorkingConfirm"), translate("common.cancel")],
+      defaultId: 1,
+      cancelId: 1,
+    })
+    .then(({ response }) => {
+      if (response === 0 && !isQuitting) quitFor(source);
+      else logger.info("Quit completely was cancelled. Marion Agent keeps running in the background.");
+    })
+    .catch((error: unknown) => logger.warn("The quit question could not show.", toLogValue(error)))
+    .finally(() => {
+      quitWhileWorkingAsked = false;
+    });
+}
+
 function quitGuard(): QuitGuard {
   if (runsInBackground()) return "never";
   return services?.appBehavior.quitGuard ?? DEFAULT_QUIT_GUARD;
@@ -553,20 +592,57 @@ function quitOrStayInBackground(source: MenuQuitSource): void {
   else quitFor(source);
 }
 
-function returnToBackground(): void {
-  for (const chatWindow of windows.getChatWindows()) chatWindow.close();
-  const window = windowHolder.current;
-  if (window && !window.isDestroyed()) {
-    window.hide();
-    windows.parkMainWindow(window);
-  }
-  backgroundMode.enterBackground();
+function isUserWindow(window: BrowserWindow): boolean {
+  return !window.isDestroyed() && window.isFocusable();
 }
 
-function closedToBackground(window: BrowserWindow): void {
-  if (!runsInBackground() || windows.getChatWindows().some((chatWindow) => chatWindow.isVisible())) return;
-  windows.parkMainWindow(window);
-  backgroundMode.enterBackground();
+function visibleUserWindows(): BrowserWindow[] {
+  return BrowserWindow.getAllWindows().filter(
+    (window) => isUserWindow(window) && (window.isVisible() || window.isMinimized()),
+  );
+}
+
+const backgroundPark = new BackgroundPark({
+  delayMs: backgroundParkDelay(process.env, app.isPackaged),
+  host: {
+    runsInBackground,
+    visibleWindows: () => visibleUserWindows().length,
+    enterBackground: () => backgroundMode.enterBackground(),
+    pageBusy: () => windows.pageBusy(),
+    park: async () => {
+      const window = windowHolder.current;
+      if (window && !window.isDestroyed() && !window.isVisible()) await windows.parkMainWindow(window);
+    },
+    log: (message) => logger.info(message),
+  },
+});
+
+app.on("browser-window-created", (_event, window) => {
+  const hidden = () =>
+    setImmediate(() => {
+      if (process.platform === "darwin" && app.isHidden()) return;
+      backgroundPark.windowHidden();
+    });
+  window.on("hide", hidden);
+  window.on("closed", hidden);
+  window.on("show", () => {
+    if (!isUserWindow(window)) return;
+    backgroundPark.windowShown();
+    if (runsInBackground()) void backgroundMode.enterForeground();
+  });
+});
+
+function returnToBackground(): void {
+  const main = windowHolder.current;
+  for (const window of visibleUserWindows()) {
+    if (window === main) window.hide();
+    else window.close();
+  }
+  backgroundPark.windowHidden();
+}
+
+function closedToBackground(): void {
+  backgroundPark.windowHidden();
 }
 
 const windows = createMainWindowController({
@@ -1395,7 +1471,7 @@ if (!hasSingleInstanceLock) {
           workingAgents,
           quitGuard,
           quitOrStayInBackground,
-          runsInBackground() ? () => quitFor("menu") : null,
+          runsInBackground() ? () => quitCompletely("menu") : null,
         );
       rebuildApplicationMenu();
       backgroundTray = createBackgroundTray({
@@ -1403,7 +1479,7 @@ if (!hasSingleInstanceLock) {
         menuBarIcon: loadMenuBarIcon(),
         translate: language.translate,
         open: reopenMainWindow,
-        quit: () => quitFor("tray"),
+        quit: () => (runsInBackground() ? quitCompletely("tray") : quitFor("tray")),
         quitsCompletely: runsInBackground,
       });
       const tray = backgroundTray;

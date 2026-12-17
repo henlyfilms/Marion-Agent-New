@@ -7,8 +7,10 @@ import {
   IPC_ENDPOINTS,
   type MacPermissionId,
   type OwnerProfile,
+  PAGE_BUSY_GLOBAL,
   type QuitGuard,
 } from "@marion/contracts/ipc";
+import { isString } from "@marion/contracts/runtime-values";
 import type { AppTextKey, AppTranslate, LayoutDirection } from "@marion/i18n";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
@@ -58,6 +60,7 @@ import {
 import { createQuitShortcut, isQuitGuarded, type QuitShortcut } from "./quit-shortcut";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 import { sendToRenderer } from "./renderer-ipc";
+import { rendererCallsInFlight } from "./trusted-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 import type { UpdateService } from "./update-service";
 import { followAppearance, followWindowGlass, glassWindowOptions, windowBackgroundColor } from "./window-appearance";
@@ -140,7 +143,8 @@ export interface MainWindowController {
   getMainWindow: () => BrowserWindow | null;
   getMainWindowWithPage: () => BrowserWindow | null;
   hostWindow: () => BrowserWindow;
-  parkMainWindow: (window: BrowserWindow) => void;
+  parkMainWindow: (window: BrowserWindow) => Promise<void>;
+  pageBusy: () => Promise<string[]>;
   getChatWindows: () => BrowserWindow[];
   applyInterfaceSize: (zoomFactor: number) => void;
   chatWindowTarget: (window: BrowserWindow) => ChatWindowTarget | null;
@@ -478,20 +482,43 @@ export function createMainWindowController({
     return window;
   }
 
-  function parkMainWindow(window: BrowserWindow): void {
+  async function parkMainWindow(window: BrowserWindow): Promise<void> {
     if (window.isDestroyed() || !windowPages.has(window) || pageLoads.has(window)) return;
-    if (!hostedWindows.has(window)) {
-      logger.info("The main window was closed to free memory. Marion Agent runs in the background.");
-      setImmediate(() => {
-        if (!window.isDestroyed()) window.destroy();
-      });
-      return;
-    }
     windowPages.delete(window);
-    logger.info("The main window page was closed to free memory. Marion Agent runs in the background.");
-    window.webContents
-      .loadURL("about:blank")
-      .catch((error: unknown) => reportError("The main window page did not close:", error));
+    const allowUnload = (event: Electron.Event) => event.preventDefault();
+    window.webContents.on("will-prevent-unload", allowUnload);
+    try {
+      await window.webContents.loadURL("about:blank");
+      logger.info("The main window page was closed to free memory. Marion Agent runs in the background.");
+    } catch (error) {
+      reportError("The main window page did not close:", error);
+    } finally {
+      if (!window.isDestroyed()) window.webContents.off("will-prevent-unload", allowUnload);
+    }
+    if (
+      window.isDestroyed() ||
+      hostedWindows.has(window) ||
+      window.isVisible() ||
+      windowPages.has(window) ||
+      pageLoads.has(window)
+    )
+      return;
+    logger.info("The main window was closed to free memory.");
+    window.destroy();
+  }
+
+  function pageBusy(): Promise<string[]> {
+    const window = holder.current;
+    if (!window || window.isDestroyed() || !windowPages.has(window)) return Promise.resolve([]);
+    const reasons = rendererCallsInFlight(PAGE_BUSY_CHANNELS) > 0 ? ["upload"] : [];
+    return Promise.race([
+      window.webContents
+        .executeJavaScript(PAGE_BUSY_PROBE, false)
+        .then((value: unknown) => (Array.isArray(value) ? value.filter(isString) : [])),
+      new Promise<string[]>((done) => setTimeout(() => done(["no answer"]), PAGE_BUSY_TIMEOUT_MS)),
+    ])
+      .catch(() => [])
+      .then((found) => [...reasons, ...found]);
   }
 
   function presentWithPage(window: BrowserWindow): boolean {
@@ -592,6 +619,7 @@ export function createMainWindowController({
     },
     hostWindow,
     parkMainWindow,
+    pageBusy,
     getChatWindows: () =>
       [...chatWindows.values()].map((chat) => chat.window).filter((window) => !window.isDestroyed()),
     applyInterfaceSize: (zoomFactor: number) => {
@@ -1000,6 +1028,13 @@ export function sendComputerUseHighlightPlacement(
 
 let windowsKeptHidden = false;
 let backgroundWindows = false;
+const PAGE_BUSY_CHANNELS = [
+  IPC_ENDPOINTS.attachmentImports.importAttachments.channel,
+  IPC_ENDPOINTS.agentAttachments.importAttachmentData.channel,
+  IPC_ENDPOINTS.agentAttachments.chooseAttachments.channel,
+];
+const PAGE_BUSY_PROBE = `typeof globalThis.${PAGE_BUSY_GLOBAL} === "function" ? globalThis.${PAGE_BUSY_GLOBAL}() : []`;
+const PAGE_BUSY_TIMEOUT_MS = 5_000;
 const windowPages = new WeakSet<BrowserWindow>();
 const hostedWindows = new WeakSet<BrowserWindow>();
 let presentWithoutPage: ((window: BrowserWindow) => boolean) | null = null;
