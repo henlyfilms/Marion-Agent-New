@@ -7,7 +7,7 @@ import type {
 } from "@marion/contracts/ipc";
 import { TASK_TEACH_NAME_CHARACTERS } from "@marion/contracts/ipc";
 import { Badge, Button, Dialog, Field, Input, NativeSelect, SwitchField, X } from "@marion/ui";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { taskTeachStepAsks, taskTeachStepText } from "./task-teach-words";
 
@@ -39,9 +39,10 @@ export interface TaskTeachSheetProps {
 export function TaskTeachSheet(props: TaskTeachSheetProps) {
   const { t } = useText();
   const [name, setName] = createSignal("");
-  const [agentId, setAgentId] = createSignal(props.draft.agentId);
-  const [steps, setSteps] = createSignal<readonly TaskTeachStep[]>(props.draft.steps);
-  const [parameters, setParameters] = createSignal<readonly TaskTeachParameter[]>(props.draft.parameters);
+  const start = untrack(() => props.draft);
+  const [agentId, setAgentId] = createSignal(start.agentId);
+  const [steps, setSteps] = createSignal<readonly TaskTeachStep[]>(start.steps);
+  const [parameters, setParameters] = createSignal<readonly TaskTeachParameter[]>(start.parameters);
   const [values, setValues] = createSignal<Record<string, string>>({});
   const [pending, setPending] = createSignal(false);
   const used = createMemo(() => {
@@ -215,6 +216,12 @@ export function TaskTeachSheet(props: TaskTeachSheetProps) {
                       <span class="task-teach-step-text">{taskTeachStepText(t, step, index() + 1, parameters())}</span>
                       <Show when={taskTeachStepAsks(step, parameters())}>
                         <Badge variant="secondary">{t("browser.teach.step.asks")}</Badge>
+                      </Show>
+                      <Show when={statusOf(step.id)?.status === "done"}>
+                        <Badge variant="outline">{t("browser.teach.run.stepDone")}</Badge>
+                      </Show>
+                      <Show when={statusOf(step.id)?.status === "failed"}>
+                        <Badge variant="outline">{t("browser.teach.run.stepFailed")}</Badge>
                       </Show>
                       <Show when={statusOf(step.id)?.status === "fallback"}>
                         <Badge variant="outline">{t("browser.teach.run.fallback")}</Badge>

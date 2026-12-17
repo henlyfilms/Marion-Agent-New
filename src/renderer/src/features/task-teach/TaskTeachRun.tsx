@@ -13,7 +13,7 @@ import {
   type TaskTeachSheetAgent,
 } from "@marion/ui/features/task-teach/TaskTeachSheet";
 import { useText } from "@marion/ui/text";
-import { createSignal, onCleanup } from "solid-js";
+import { createSignal, onCleanup, untrack } from "solid-js";
 import { taskTeachPort } from "./task-teach-port";
 
 function mergeTaskTeachReports(before: TaskTeachRunReport, next: TaskTeachRunReport): TaskTeachRunReport {
@@ -45,16 +45,21 @@ export function TaskTeachRun(props: {
   const { t, errorMessage } = useText();
   const taskTeach = taskTeachPort();
   const [saved, setSaved] = createSignal<(TaskTeachSaved & { agentName: string }) | null>(null);
-  const [draft, setDraft] = createSignal(props.draft);
+  const [draft, setDraft] = createSignal(untrack(() => props.draft));
   const [runId, setRunId] = createSignal<string | null>(null);
   const [run, setRun] = createSignal<TaskTeachRunState>({ phase: "idle" });
   const [repaired, setRepaired] = createSignal(false);
+  const early = new Map<string, TaskTeachRunProgress[]>();
+  const apply = (progress: TaskTeachRunProgress) => {
+    const before = run();
+    const merged = before.phase === "idle" ? progress.report : mergeTaskTeachReports(before.report, progress.report);
+    setRun(taskTeachRunState(draft(), { ...progress, report: merged }));
+  };
   onCleanup(
     taskTeach.onProgress((progress) => {
-      if (progress.runId !== runId()) return;
-      const before = run();
-      const merged = before.phase === "idle" ? progress.report : mergeTaskTeachReports(before.report, progress.report);
-      setRun(taskTeachRunState(draft(), { ...progress, report: merged }));
+      const id = runId();
+      if (id === progress.runId) apply(progress);
+      else if (id === null) early.set(progress.runId, [...(early.get(progress.runId) ?? []), progress]);
     }),
   );
   const agents = () => props.agents;
@@ -82,14 +87,18 @@ export function TaskTeachRun(props: {
         const current = saved();
         if (!current) return;
         setRepaired(false);
+        setRunId(null);
+        early.clear();
         try {
           const started = await taskTeach.run({
             workflowId: current.workflowId,
             requestId: crypto.randomUUID(),
             values,
           });
-          setRunId(started.run.id);
           setRun({ phase: "running", report: { steps: [], repairs: [] }, current: null });
+          setRunId(started.run.id);
+          for (const progress of early.get(started.run.id) ?? []) apply(progress);
+          early.clear();
         } catch (error) {
           toast(errorMessage(error, t("browser.teach.run.error")));
         }

@@ -170,6 +170,8 @@ export const messages = defineMessages("browser", {
   "browser.teach.run.waiting": "The task waits for your approval in Workflows.",
   "browser.teach.run.fallback": "The agent did this step",
   "browser.teach.run.skipped": "You type this",
+  "browser.teach.run.stepDone": "This step is done",
+  "browser.teach.run.stepFailed": "This step did not work",
   "browser.teach.run.repair": "Save the new place of the moved steps",
   "browser.teach.run.repaired": "Saved as a new version of the task.",
   "browser.teach.run.error": "The task could not start.",

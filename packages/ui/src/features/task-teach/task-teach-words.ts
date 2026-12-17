@@ -4,9 +4,9 @@ import type { AppTranslate } from "@marion/i18n";
 function placeOf(url: string): string {
   try {
     const parsed = new URL(url);
-    return `\`${parsed.host}${parsed.pathname}\``;
+    return `${parsed.host}${parsed.pathname}`;
   } catch {
-    return `\`${url}\``;
+    return url;
   }
 }
 
