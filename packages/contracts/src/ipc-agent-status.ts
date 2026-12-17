@@ -23,6 +23,7 @@ export type AgentProviderState =
 
 export interface AgentProviderStatus {
   off?: boolean;
+  hidden?: boolean;
   id: AgentProviderId;
   displayName?: string;
   state: AgentProviderState;
@@ -125,6 +126,7 @@ function isAgentProviderStatus(value: unknown): value is AgentProviderStatus {
     (value.cliIncomplete === undefined || typeof value.cliIncomplete === "boolean") &&
     (value.otherCliVersion === undefined || isBoundedString(value.otherCliVersion, 160)) &&
     (value.off === undefined || typeof value.off === "boolean") &&
+    (value.hidden === undefined || typeof value.hidden === "boolean") &&
     (value.restartPending === undefined || typeof value.restartPending === "boolean") &&
     (value.endpointsPending === undefined || typeof value.endpointsPending === "boolean") &&
     (value.apiKeyInUse === undefined || typeof value.apiKeyInUse === "boolean") &&
