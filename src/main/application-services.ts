@@ -1270,6 +1270,7 @@ export async function createApplicationServices({
   const providerRuntimesRoot = providerRuntimeRoot({
     appData: app.getPath("appData"),
     userDataOverride: app.commandLine.getSwitchValue("user-data-dir"),
+    developmentStore: app.isPackaged ? undefined : process.env.MARION_DEV_PROVIDER_RUNTIMES,
   });
   const providerDownloads = join(app.getPath("userData"), "provider-runtimes", ".downloads");
   const hermesInstaller = new HermesInstaller({

@@ -125,9 +125,15 @@ export interface ProviderRuntimeManagerOptions {
   ) => Effect.Effect<void, ProviderRuntimeFailure>;
 }
 
-export function providerRuntimeRoot(input: { appData: string; userDataOverride: string }): string {
+export function providerRuntimeRoot(input: {
+  appData: string;
+  userDataOverride: string;
+  developmentStore?: string | undefined;
+}): string {
   const override = input.userDataOverride.trim();
   if (override) return join(resolve(override), "provider-runtimes");
+  const developmentStore = input.developmentStore?.trim();
+  if (developmentStore) return resolve(developmentStore);
   return join(input.appData, "Marion Agent Next", "provider-runtimes");
 }
 

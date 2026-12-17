@@ -451,7 +451,8 @@ path the packaged app always used: its `userData` is `appData/Marion`. Developme
 per renderer port and per worktree, so a store inside `userData` started empty in each
 one, fell back to the user's own CLI, and offered and downloaded the managed copy again. An explicit
 `--user-data-dir` still keeps its own store, so automation and packaged smoke checks stay
-self-contained. Partial downloads stay in the profile: two instances appending to one `.partial`
+self-contained. `MARION_DEV_PROVIDER_RUNTIMES=<folder>` gives an unpackaged run its own store, so it
+writes no use stamp in the shared one; the packaged app ignores it. Partial downloads stay in the profile: two instances appending to one `.partial`
 would interleave their bytes.
 
 Several instances can therefore write to one store, and they do not all carry this manager: a

@@ -88,7 +88,11 @@ async function claudeSignedIn(appDataRoot: string): Promise<boolean> {
 
 function managedClaudeExecutable(appDataRoot: string): string | null {
   const runtimes = new ProviderRuntimeManager({
-    root: providerRuntimeRoot({ appData: appDataRoot, userDataOverride: "" }),
+    root: providerRuntimeRoot({
+      appData: appDataRoot,
+      userDataOverride: "",
+      developmentStore: process.env.MARION_DEV_PROVIDER_RUNTIMES,
+    }),
   });
   return runtimes.executablePath("claude");
 }
