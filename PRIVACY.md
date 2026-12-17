@@ -81,6 +81,11 @@ The pairing secret is kept encrypted on the Mac, and "Unpair all" makes every pa
 again. A paired device sees and controls the same data as the Mac window. Files that agents make open
 in a sandbox, so they cannot act as the app.
 
+**Marion Code on the iPhone** (Settings > Phone > Marion Code, on by default) uses a second local
+server that Tailscale shares on its own HTTPS port. Only a paired device gets through. The key and
+cookie of Marion Code stay on the Mac and never go to the phone. The terminal is off on the phone
+unless the owner turns it on, because it can run any command on the Mac.
+
 **Phone alerts** go out only through the channels that the owner turns on in Settings >
 Notifications > Urgent alerts:
 
