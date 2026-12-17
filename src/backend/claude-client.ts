@@ -667,7 +667,6 @@ type SessionHistoryReader = (sessionId: string, options?: { dir?: string }) => P
 type ClaudeEffortCapability = { supported: ClaudeEffort[]; defaultEffort: ClaudeEffort } | null;
 
 const queryLogger = createMarionLogger("claude-query");
-const CLAUDE_CONTEXT_USAGE_TIMEOUT = "15 seconds";
 const CLAUDE_COMPACT_WINDOW_VARIABLE = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
 const lastAuthStatuses = new Map<string, DynamicRecord>();
 
@@ -2739,29 +2738,29 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const status = interrupted ? "interrupted" : message.subtype === "success" && !apiError ? "completed" : "failed";
     yield* this.#completeTurn(runtime, status, errors.length > 0 ? errors.join("\n") : apiError ? fallback : null);
     const contextRequest = ++runtime.contextRequest;
+    const wanted = () =>
+      this.#threads.get(runtime.id) === runtime &&
+      runtime.contextRequest === contextRequest &&
+      runtime.activeTurn === null;
     if (runtime.query.getContextUsage)
       yield* Effect.forkIn(
         providerCall(() => runtime.query.getContextUsage?.({ detail: "summary" })).pipe(
-          Effect.timeout(CLAUDE_CONTEXT_USAGE_TIMEOUT),
           Effect.tap((usage) =>
             Effect.sync(() => {
-              if (
-                this.#threads.get(runtime.id) !== runtime ||
-                runtime.contextRequest !== contextRequest ||
-                runtime.activeTurn ||
-                !isRecord(usage)
-              )
-                return;
+              if (!wanted() || !isRecord(usage)) return;
               this.#emitContextUsage(runtime, usage.totalTokens, usage.rawMaxTokens, claudeContextCategories(usage));
             }),
           ),
           Effect.catch((failure) =>
-            Effect.sync(() =>
-              queryLogger.warn("Claude did not report the context usage after a turn. The next turn reads it again.", {
-                timeout: CLAUDE_CONTEXT_USAGE_TIMEOUT,
-                error: failure,
-              }),
-            ),
+            Effect.sync(() => {
+              if (wanted())
+                queryLogger.warn(
+                  "Claude could not report the context usage after a turn. The next turn reads it again.",
+                  {
+                    error: failure,
+                  },
+                );
+            }),
           ),
         ),
         this.#scope,
