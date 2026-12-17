@@ -38,6 +38,7 @@ export interface TaskTeachDriver {
   key(step: Extract<TaskTeachStep, { kind: "key" }>): Effect.Effect<boolean>;
   app(step: Extract<TaskTeachStep, { kind: "app" }>): Effect.Effect<boolean>;
   scroll(step: Extract<TaskTeachStep, { kind: "scroll" }>): Effect.Effect<boolean>;
+  locate?(step: Extract<TaskTeachStep, { kind: "key" | "scroll" }>): Effect.Effect<"ok" | "agent" | "stop">;
   reached(tab: number | undefined, path: string): Effect.Effect<boolean>;
   recapture(step: TaskTeachActStep, since: number): Effect.Effect<TaskTeachTarget | null>;
   place(tab: number | undefined): string | null;
@@ -193,6 +194,12 @@ export const replayTaskTeach = Effect.fn("TaskTeach.replay")(function* (
         if (step.kind === "key") {
           const live = missing(teachRequiredApprovals(step, { submits: yield* driver.submits(step) }));
           if (live.length > 0) return ask(live);
+        }
+        const where = driver.locate ? yield* driver.locate(step) : "ok";
+        if (where === "agent" && (yield* fallback())) continue;
+        if (where !== "ok") {
+          runs.push({ id: step.id, status: "failed" });
+          return finish(false, step.id);
         }
         const done = step.kind === "key" ? yield* driver.key(step) : yield* driver.scroll(step);
         if (!done) {

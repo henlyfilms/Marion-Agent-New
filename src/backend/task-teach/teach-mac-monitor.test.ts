@@ -1,9 +1,12 @@
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import type { TaskTeachStep } from "@marion/contracts/ipc";
+import type { TaskTeachApproval, TaskTeachStep } from "@marion/contracts/ipc";
+import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import {
+  type CuaCall,
+  cuaMacTeachPort,
   MacTeachAccessMissing,
   type MacTeachPort,
   type MacTeachProcess,
@@ -11,10 +14,10 @@ import {
   macTeachObservedFrom,
   teachMacDriver,
 } from "./teach-mac-monitor";
+import { taskTeachMacroRunner } from "./teach-macro-runner";
 import type { TaskTeachObserved } from "./teach-recorder";
 import { TaskTeachRecorder } from "./teach-recorder";
 import { replayTaskTeach } from "./teach-replay";
-import type { TaskTeachLive } from "./teach-safety";
 
 const CANARY = "CANARY-mac-71c0";
 
@@ -118,17 +121,64 @@ describe("Mac recording helper process", () => {
   });
 });
 
-function fakePort(live: TaskTeachLive | null) {
-  const pressed: string[] = [];
-  const port: MacTeachPort = {
-    find: () => Effect.succeed(live ? { live, handle: "s1:4" } : null),
-    press: (handle) => Effect.sync(() => pressed.push(handle) > 0),
-    type: (handle) => Effect.sync(() => pressed.push(`type:${handle}`) > 0),
-    key: (_app, key) => Effect.sync(() => pressed.push(`key:${key}`) > 0),
-    scroll: () => Effect.succeed(true),
-    activate: () => Effect.succeed(true),
+interface FakeWindow {
+  pid: number;
+  window_id: number;
+  app_name?: string;
+  title: string;
+}
+
+interface FakeElement {
+  label: string;
+  role: string;
+  value?: string;
+}
+
+function fakeCua(
+  windows: FakeWindow[],
+  elements: FakeElement[] = [{ label: "Archive", role: "AXButton" }],
+  stalls: ReadonlySet<string> = new Set(),
+) {
+  const actions: Array<{ name: string; args: DynamicRecord }> = [];
+  const call: CuaCall = (name, args) => {
+    if (name === "list_windows") return Effect.succeed({ windows });
+    if (name === "get_window_state")
+      return Effect.succeed({
+        elements: elements.map((element, index) => ({ ...element, element_token: `s0000000${index}:${index}` })),
+      });
+    actions.push({ name, args });
+    if (stalls.has(name)) return Effect.fail(new Error("The Computer Use driver did not answer in time."));
+    return Effect.succeed({ effect: "done" });
   };
-  return { port, pressed };
+  return { port: cuaMacTeachPort(call), actions };
+}
+
+const MAIL: FakeWindow = { pid: 11, window_id: 101, app_name: "Mail", title: "Inbox" };
+const NOTES: FakeWindow = { pid: 22, window_id: 202, app_name: "Notes", title: "Notes" };
+
+function replayMac(
+  steps: TaskTeachStep[],
+  port: MacTeachPort,
+  options: {
+    from?: number;
+    approved?: ReadonlyMap<string, ReadonlySet<TaskTeachApproval>>;
+    askAgent?: () => Effect.Effect<boolean>;
+  } = {},
+) {
+  return Effect.runPromise(
+    replayTaskTeach(
+      steps,
+      [{ name: "title", label: "Title", type: "text" }],
+      { title: "Shopping" },
+      {
+        driver: () => teachMacDriver(port, steps),
+        askAgent: options.askAgent ?? (() => Effect.succeed(false)),
+        progress: () => undefined,
+        ...(options.approved ? { approved: options.approved } : {}),
+      },
+      { from: options.from ?? 0, to: steps.length },
+    ),
+  );
 }
 
 describe("Mac replay", () => {
@@ -138,59 +188,152 @@ describe("Mac replay", () => {
     kind: "click",
     target: { role: "AXButton", name: "Archive", app: "Mail", window: "Inbox" },
   };
+  const notesSteps: TaskTeachStep[] = [
+    { id: "n1", surface: "mac", kind: "app", app: "Notes" },
+    {
+      id: "n2",
+      surface: "mac",
+      kind: "click",
+      target: { role: "AXButton", name: "New note", app: "Notes", window: "Notes" },
+    },
+    { id: "n3", surface: "mac", kind: "key", key: "Enter", approval: "unnamed" },
+  ];
+  const enterApproved = new Map([["n3", new Set<TaskTeachApproval>(["unnamed"])]]);
 
   it("presses the same control through the driver", async () => {
-    const { port, pressed } = fakePort({ role: "AXButton", name: "Archive", app: "Mail", window: "Inbox" });
-    const result = await Effect.runPromise(
-      replayTaskTeach(
-        [archive],
-        [],
-        {},
-        {
-          driver: () => teachMacDriver(port),
-          askAgent: () => Effect.succeed(false),
-          progress: () => undefined,
-        },
-      ),
-    );
+    const { port, actions } = fakeCua([MAIL, NOTES]);
+    const result = await replayMac([archive], port);
     expect(result.ok).toBe(true);
-    expect(pressed).toEqual(["s1:4"]);
+    expect(actions).toEqual([{ name: "click", args: { pid: 11, element_token: "s00000000:0" } }]);
   });
 
   it("never presses a control with another name and asks the agent", async () => {
-    const { port, pressed } = fakePort({ role: "AXButton", name: "Delete", app: "Mail", window: "Inbox" });
+    const { port, actions } = fakeCua([MAIL], [{ label: "Delete", role: "AXButton" }]);
     let asked = 0;
-    await Effect.runPromise(
-      replayTaskTeach(
-        [archive],
-        [],
-        {},
-        {
-          driver: () => teachMacDriver(port),
-          askAgent: () => Effect.sync(() => ++asked > 0),
-          progress: () => undefined,
-        },
-      ),
+    await replayMac([archive], port, { askAgent: () => Effect.sync(() => ++asked > 0) });
+    expect(actions).toEqual([]);
+    expect(asked).toBe(1);
+  });
+
+  it("sends an Enter after an approval to the recorded app, with two apps open", async () => {
+    const { port, actions } = fakeCua([MAIL, NOTES]);
+    const result = await replayMac(notesSteps, port, { from: 2, approved: enterApproved });
+    expect(result.ok).toBe(true);
+    expect(actions).toEqual([{ name: "press_key", args: { pid: 22, window_id: 202, key: "return" } }]);
+  });
+
+  it("finds the app of a macro that is split over nodes", async () => {
+    const { port, actions } = fakeCua([MAIL, NOTES]);
+    const split: TaskTeachStep[] = [
+      { id: "p1", surface: "mac", kind: "app", app: "Notes", window: "Notes" },
+      { id: "p2", surface: "mac", kind: "key", key: "Meta+s" },
+      { id: "p3", surface: "mac", kind: "scroll", deltaX: 0, deltaY: 3 },
+    ];
+    const result = await replayMac(split, port, { from: 1 });
+    expect(result.ok).toBe(true);
+    expect(actions.map((action) => [action.name, action.args.pid, action.args.window_id])).toEqual([
+      ["hotkey", 22, 202],
+      ["scroll", 22, 202],
+    ]);
+  });
+
+  it("presses nothing when no app is known for a key", async () => {
+    const { port, actions } = fakeCua([{ pid: 33, window_id: 303, title: "" }, MAIL, NOTES]);
+    let asked = 0;
+    const result = await replayMac(
+      [{ id: "k1", surface: "mac", kind: "key", key: "Enter", approval: "unnamed" }],
+      port,
+      {
+        approved: new Map([["k1", new Set<TaskTeachApproval>(["unnamed"])]]),
+        askAgent: () => Effect.sync(() => ++asked > 0),
+      },
     );
-    expect(pressed).toEqual([]);
+    expect(result.ok).toBe(false);
+    expect(actions).toEqual([]);
+    expect(asked).toBe(0);
+  });
+
+  it("trusts only the app name of each window, and asks the agent when the window is not clear", async () => {
+    const unnamed = fakeCua([{ pid: 33, window_id: 303, title: "Notes" }, MAIL]);
+    expect(await replayMac(notesSteps, unnamed.port, { from: 2, approved: enterApproved })).toMatchObject({
+      ok: false,
+    });
+    expect(unnamed.actions).toEqual([]);
+    const twice = fakeCua([NOTES, { ...NOTES, window_id: 203 }]);
+    let asked = 0;
+    await replayMac(notesSteps, twice.port, {
+      from: 2,
+      approved: enterApproved,
+      askAgent: () => Effect.sync(() => ++asked > 0),
+    });
+    expect(twice.actions).toEqual([]);
+    expect(asked).toBe(1);
+    const other = fakeCua([NOTES, { ...NOTES, window_id: 204, title: "Recipes" }]);
+    await replayMac(notesSteps, other.port, { from: 2, approved: enterApproved });
+    expect(other.actions).toEqual([{ name: "press_key", args: { pid: 22, window_id: 202, key: "return" } }]);
+  });
+
+  it("never repeats a press that timed out", async () => {
+    const { port, actions } = fakeCua([MAIL], undefined, new Set(["click"]));
+    let asked = 0;
+    const result = await replayMac([archive], port, { askAgent: () => Effect.sync(() => ++asked > 0) });
+    expect(result).toMatchObject({ ok: false, failedStep: "m1" });
+    expect(actions.map((action) => action.name)).toEqual(["click"]);
+    expect(asked).toBe(0);
+  });
+
+  it("types only into an empty field, and gives a field with text to the agent", async () => {
+    const typeStep: TaskTeachStep = {
+      id: "t1",
+      surface: "mac",
+      kind: "type",
+      target: { role: "AXTextField", name: "Title", app: "Notes", window: "Notes" },
+      parameter: "title",
+    };
+    const empty = fakeCua([NOTES], [{ label: "Title", role: "AXTextField", value: "" }]);
+    expect(await replayMac([typeStep], empty.port)).toMatchObject({ ok: true });
+    expect(empty.actions).toEqual([
+      { name: "type_text", args: { pid: 22, element_token: "s00000000:0", text: "Shopping" } },
+    ]);
+    const filled = fakeCua([NOTES], [{ label: "Title", role: "AXTextField", value: "Old" }]);
+    let asked = 0;
+    await replayMac([typeStep], filled.port, { askAgent: () => Effect.sync(() => ++asked > 0) });
+    expect(filled.actions).toEqual([]);
     expect(asked).toBe(1);
   });
 
   it("asks the owner before a live delete control", async () => {
-    const { port, pressed } = fakePort({ role: "AXButton", name: "Archive", text: "Delete all", app: "Mail" });
-    const result = await Effect.runPromise(
-      replayTaskTeach(
-        [archive],
-        [],
-        {},
-        {
-          driver: () => teachMacDriver(port),
-          askAgent: () => Effect.succeed(true),
-          progress: () => undefined,
-        },
-      ),
-    );
+    const { port, actions } = fakeCua([MAIL], [{ label: "Delete draft", role: "AXButton" }]);
+    const deleting: TaskTeachStep = { ...archive, target: { ...archive.target, name: "Delete draft" } };
+    const result = await replayMac([deleting], port);
     expect(result.ask?.approvals).toEqual(["deletion"]);
-    expect(pressed).toEqual([]);
+    expect(actions).toEqual([]);
+  });
+
+  it("refuses Mac steps when Computer Use is off for the agent", async () => {
+    let asked = 0;
+    const runner = taskTeachMacroRunner({
+      browser: () => null,
+      computer: () => null,
+      mac: (agentId) => (agentId === "agent-off" ? "off" : fakeCua([MAIL]).port),
+      progress: () => undefined,
+    });
+    const outcome = await Effect.runPromise(
+      runner({
+        workflowId: "w1",
+        runId: "r1",
+        stepId: "s1",
+        agentId: "agent-off",
+        macro: { steps: [archive], parameters: [] },
+        from: 0,
+        to: 1,
+        values: {},
+        approved: new Map(),
+        askAgent: () => Effect.sync(() => ++asked > 0),
+      }),
+    );
+    expect(outcome).toMatchObject({ ok: false, failedStep: "m1", ask: null });
+    expect(outcome.error).toContain("Computer Use is off");
+    expect(asked).toBe(0);
   });
 });

@@ -164,24 +164,44 @@ export function macTeachMonitor(options: MacTeachMonitorOptions): TaskTeachObser
 interface MacTeachElement {
   live: TaskTeachLive;
   handle: string;
+  pid: number;
+  empty: boolean;
 }
+
+export interface MacTeachPlace {
+  app: string;
+  window?: string;
+}
+
+export type MacTeachWindow = { pid: number; windowId: number; title: string } | "none" | "many";
 
 export interface MacTeachPort {
   find(target: TaskTeachTarget): Effect.Effect<MacTeachElement | null>;
-  press(handle: string): Effect.Effect<boolean>;
-  type(handle: string, value: string): Effect.Effect<boolean>;
-  key(app: string | undefined, key: string): Effect.Effect<boolean>;
-  scroll(app: string | undefined, deltaY: number): Effect.Effect<boolean>;
+  window(place: MacTeachPlace): Effect.Effect<MacTeachWindow>;
+  press(element: MacTeachElement): Effect.Effect<boolean>;
+  type(element: MacTeachElement, value: string): Effect.Effect<boolean>;
+  key(place: MacTeachPlace, key: string): Effect.Effect<boolean>;
+  scroll(place: MacTeachPlace, deltaY: number): Effect.Effect<boolean>;
   activate(app: string): Effect.Effect<boolean>;
 }
 
-function appOf(step: TaskTeachStep): string | undefined {
-  return "target" in step ? step.target?.app : undefined;
+export function macTeachPlace(steps: readonly TaskTeachStep[], stepId: string): MacTeachPlace | null {
+  for (let index = steps.findIndex((step) => step.id === stepId); index >= 0; index -= 1) {
+    const step = steps[index];
+    if (step?.surface !== "mac") continue;
+    if (step.kind === "app") return { app: step.app, ...(step.window ? { window: step.window } : {}) };
+    const target = "target" in step ? step.target : undefined;
+    if (target?.app) return { app: target.app, ...(target.window ? { window: target.window } : {}) };
+  }
+  return null;
 }
 
-export function teachMacDriver(port: MacTeachPort): TaskTeachDriver {
-  const handles = new Map<string, string>();
-  let lastApp: string | undefined;
+export function teachMacDriver(port: MacTeachPort, steps: readonly TaskTeachStep[]): TaskTeachDriver {
+  const elements = new Map<string, MacTeachElement>();
+  const placed = (stepId: string, act: (place: MacTeachPlace) => Effect.Effect<boolean>) => {
+    const place = macTeachPlace(steps, stepId);
+    return place ? act(place) : Effect.succeed(false);
+  };
   return {
     surface: "mac",
     place: () => null,
@@ -190,36 +210,40 @@ export function teachMacDriver(port: MacTeachPort): TaskTeachDriver {
     find: (step, selector) =>
       selector.kind === "role" || selector.kind === "text"
         ? Effect.map(port.find(step.target), (found) => {
-            if (!found) return null;
-            handles.set(step.id, found.handle);
-            lastApp = step.target.app ?? lastApp;
+            elements.delete(step.id);
+            if (!found || (step.kind === "type" && !found.empty)) return null;
+            elements.set(step.id, found);
             return found.live;
           })
         : Effect.succeed(null),
     act: (step, _selector, value) => {
-      const handle = handles.get(step.id);
-      if (!handle) return Effect.succeed(false);
-      if (step.kind === "type") return port.type(handle, value ?? "");
-      if (step.kind === "click") return port.press(handle);
+      const element = elements.get(step.id);
+      elements.delete(step.id);
+      if (!element) return Effect.succeed(false);
+      if (step.kind === "type") return port.type(element, value ?? "");
+      if (step.kind === "click") return port.press(element);
       return Effect.succeed(false);
     },
-    submits: () => Effect.succeed(null),
-    key: (step) => port.key(lastApp, step.key),
-    scroll: (step) => port.scroll(appOf(step) ?? lastApp, step.deltaY),
-    app: (step) => {
-      lastApp = step.app;
-      return port.activate(step.app);
+    locate: (step) => {
+      const place = macTeachPlace(steps, step.id);
+      if (!place) return Effect.succeed("stop");
+      return Effect.map(port.window(place), (window) => (isString(window) ? "agent" : "ok"));
     },
+    submits: () => Effect.succeed(null),
+    key: (step) => placed(step.id, (place) => port.key(place, step.key)),
+    scroll: (step) => placed(step.id, (place) => port.scroll(place, step.deltaY)),
+    app: (step) => port.activate(step.app),
     reached: () => Effect.succeed(true),
     recapture: () => Effect.succeed(null),
   };
 }
 
-type CuaCall = (name: string, args: DynamicRecord) => Effect.Effect<unknown>;
+export type CuaCall = (name: string, args: DynamicRecord) => Effect.Effect<unknown, unknown>;
 
 interface CuaWindow {
   pid: number;
   windowId: number;
+  app: string;
   title: string;
 }
 
@@ -228,118 +252,140 @@ function normalized(value: unknown): string {
 }
 
 function cuaWindows(value: unknown): CuaWindow[] {
-  const list =
-    isDynamicRecord(value) && Array.isArray(value.windows) ? value.windows : Array.isArray(value) ? value : [];
+  const list = isDynamicRecord(value) && Array.isArray(value.windows) ? value.windows : [];
   const windows: CuaWindow[] = [];
   for (const entry of list) {
     if (!isDynamicRecord(entry) || !isNumber(entry.pid) || !isNumber(entry.window_id)) continue;
-    windows.push({ pid: entry.pid, windowId: entry.window_id, title: isString(entry.title) ? entry.title : "" });
+    windows.push({
+      pid: entry.pid,
+      windowId: entry.window_id,
+      app: isString(entry.app_name) ? entry.app_name : "",
+      title: isString(entry.title) ? entry.title : "",
+    });
   }
   return windows;
 }
 
+const CUA_NAMES: Readonly<Record<string, string>> = {
+  Control: "ctrl",
+  Alt: "option",
+  Meta: "cmd",
+  Shift: "shift",
+  Enter: "return",
+  Backspace: "delete",
+  Delete: "forwarddelete",
+  Escape: "escape",
+  Tab: "tab",
+  Space: "space",
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  PageUp: "pageup",
+  PageDown: "pagedown",
+  Home: "home",
+  End: "end",
+};
+
 function cuaKeys(key: string): { modifiers: string[]; base: string } {
-  const names: Readonly<Record<string, string>> = {
-    Control: "ctrl",
-    Alt: "option",
-    Meta: "cmd",
-    Shift: "shift",
-    Enter: "return",
-    Backspace: "delete",
-    Delete: "forwarddelete",
-    Escape: "escape",
-    Tab: "tab",
-    Space: "space",
-    ArrowUp: "up",
-    ArrowDown: "down",
-    ArrowLeft: "left",
-    ArrowRight: "right",
-    PageUp: "pageup",
-    PageDown: "pagedown",
-    Home: "home",
-    End: "end",
-  };
-  const parts = key.split("+").map((part) => names[part] ?? part.toLowerCase());
+  const parts = key.split("+").map((part) => CUA_NAMES[part] ?? part.toLowerCase());
   const base = parts.pop() ?? "";
   return { modifiers: parts, base };
 }
 
+const NOT_DONE = new Set(["refused", "suspected_noop"]);
+
+function acted(value: unknown): boolean {
+  if (!isDynamicRecord(value) || value.isError === true) return false;
+  return !(isString(value.effect) && NOT_DONE.has(value.effect));
+}
+
 export function cuaMacTeachPort(call: CuaCall): MacTeachPort {
-  const windowOf = (app: string | undefined, title: string | undefined) =>
-    Effect.map(call("list_windows", app ? { app } : {}), (value) => {
-      const windows = cuaWindows(value);
-      if (title) return windows.find((window) => normalized(window.title) === normalized(title)) ?? null;
-      return windows[0] ?? null;
-    });
-  const succeeded = (effect: Effect.Effect<unknown>) =>
-    effect.pipe(
-      Effect.map((value) => !(isDynamicRecord(value) && value.isError === true)),
+  const read = <A>(effect: Effect.Effect<A, unknown>, fallback: A) => effect.pipe(Effect.orElseSucceed(() => fallback));
+  const act = (name: string, args: DynamicRecord) =>
+    call(name, args).pipe(
+      Effect.map(acted),
       Effect.orElseSucceed(() => false),
     );
+  const windowOf = (place: MacTeachPlace): Effect.Effect<MacTeachWindow> =>
+    normalized(place.app) === ""
+      ? Effect.succeed("none")
+      : read(
+          Effect.map(call("list_windows", { app: place.app }), (value) => {
+            const own = cuaWindows(value).filter((window) => normalized(window.app) === normalized(place.app));
+            const candidates = place.window
+              ? own.filter((window) => normalized(window.title) === normalized(place.window))
+              : own;
+            if (candidates.length === 0) return "none";
+            if (candidates.length > 1) return "many";
+            return candidates[0] ?? "none";
+          }),
+          "none",
+        );
+  const placed = (place: MacTeachPlace, send: (window: { pid: number; windowId: number }) => Effect.Effect<boolean>) =>
+    Effect.flatMap(windowOf(place), (window) => (isString(window) ? Effect.succeed(false) : send(window)));
   return {
+    window: windowOf,
     find: (target) =>
-      Effect.gen(function* () {
-        if (!target.name) return null;
-        const window = yield* windowOf(target.app, target.window);
-        if (!window) return null;
-        const state = yield* call("get_window_state", {
+      read(
+        Effect.gen(function* () {
+          if (!target.name || !target.app) return null;
+          const window = yield* windowOf({ app: target.app, ...(target.window ? { window: target.window } : {}) });
+          if (isString(window)) return null;
+          const state = yield* call("get_window_state", {
+            pid: window.pid,
+            window_id: window.windowId,
+            query: target.name,
+            tree_format: "elements",
+            include_screenshot: false,
+          });
+          const elements = isDynamicRecord(state) && Array.isArray(state.elements) ? state.elements : [];
+          const matches = elements.filter(
+            (element) =>
+              isDynamicRecord(element) &&
+              normalized(element.label) === normalized(target.name) &&
+              isString(element.element_token),
+          );
+          const match = matches.length === 1 ? matches[0] : null;
+          if (!isDynamicRecord(match) || !isString(match.element_token)) return null;
+          const role = isString(match.role) ? match.role : undefined;
+          const field = role ? /textfield|textarea|combobox|searchfield/iu.test(role) : false;
+          const kind: TaskTeachLive["kind"] = field ? "text" : "other";
+          const found: MacTeachElement = {
+            handle: match.element_token,
+            pid: window.pid,
+            empty: match.value === undefined || match.value === null || match.value === "",
+            live: {
+              ...(role ? { role } : {}),
+              ...(isString(match.label) ? { name: match.label } : {}),
+              app: target.app,
+              window: window.title,
+              kind,
+              secure: isString(match.subrole) && /secure/iu.test(match.subrole),
+            },
+          };
+          return found;
+        }),
+        null,
+      ),
+    press: (element) => act("click", { pid: element.pid, element_token: element.handle }),
+    type: (element, value) => act("type_text", { pid: element.pid, element_token: element.handle, text: value }),
+    key: (place, key) =>
+      placed(place, (window) => {
+        const { modifiers, base } = cuaKeys(key);
+        return modifiers.length > 0
+          ? act("hotkey", { pid: window.pid, window_id: window.windowId, keys: [...modifiers, base] })
+          : act("press_key", { pid: window.pid, window_id: window.windowId, key: base });
+      }),
+    scroll: (place, deltaY) =>
+      placed(place, (window) =>
+        act("scroll", {
           pid: window.pid,
           window_id: window.windowId,
-          query: target.name,
-          tree_format: "elements",
-          include_screenshot: false,
-        });
-        const elements = isDynamicRecord(state) && Array.isArray(state.elements) ? state.elements : [];
-        const matches = elements.filter(
-          (element) =>
-            isDynamicRecord(element) &&
-            normalized(element.label) === normalized(target.name) &&
-            isString(element.element_token),
-        );
-        const match = matches.length === 1 ? matches[0] : null;
-        if (!isDynamicRecord(match) || !isString(match.element_token)) return null;
-        const role = isString(match.role) ? match.role : undefined;
-        const field = role ? /textfield|textarea|combobox|searchfield/iu.test(role) : false;
-        const kind: TaskTeachLive["kind"] = field ? "text" : "other";
-        const found: MacTeachElement = {
-          handle: match.element_token,
-          live: {
-            ...(role ? { role } : {}),
-            ...(isString(match.label) ? { name: match.label } : {}),
-            ...(target.app ? { app: target.app } : {}),
-            window: window.title,
-            kind,
-            secure: isString(match.subrole) && /secure/iu.test(match.subrole),
-          },
-        };
-        return found;
-      }).pipe(Effect.orElseSucceed(() => null)),
-    press: (handle) => succeeded(call("click", { element_token: handle })),
-    type: (handle, value) => succeeded(call("type_text", { element_token: handle, text: value })),
-    key: (app, key) =>
-      Effect.gen(function* () {
-        const window = yield* windowOf(app, undefined);
-        if (!window) return false;
-        const { modifiers, base } = cuaKeys(key);
-        return yield* succeeded(
-          modifiers.length > 0
-            ? call("hotkey", { pid: window.pid, keys: [...modifiers, base] })
-            : call("press_key", { pid: window.pid, key: base }),
-        );
-      }).pipe(Effect.orElseSucceed(() => false)),
-    scroll: (app, deltaY) =>
-      Effect.gen(function* () {
-        const window = yield* windowOf(app, undefined);
-        if (!window) return false;
-        return yield* succeeded(
-          call("scroll", {
-            pid: window.pid,
-            direction: deltaY >= 0 ? "down" : "up",
-            amount: Math.max(1, Math.min(10, Math.round(Math.abs(deltaY)))),
-          }),
-        );
-      }).pipe(Effect.orElseSucceed(() => false)),
-    activate: (app) =>
-      Effect.map(windowOf(app, undefined), (window) => window !== null).pipe(Effect.orElseSucceed(() => false)),
+          direction: deltaY >= 0 ? "down" : "up",
+          amount: Math.max(1, Math.min(10, Math.round(Math.abs(deltaY)))),
+        }),
+      ),
+    activate: (app) => Effect.map(windowOf({ app }), (window) => window !== "none"),
   };
 }
