@@ -26,6 +26,7 @@ export function AgentRoleGlyph(props: { mode: AgentRoleMode }) {
 export function AgentRoleBadge(props: {
   mode: AgentRoleMode;
   decorative?: boolean | undefined;
+  hint?: boolean | undefined;
   class?: string | undefined;
 }) {
   const { t } = useText();
@@ -45,7 +46,12 @@ export function AgentRoleBadge(props: {
         </span>
       }
     >
-      <span class={["agent-role-mark", props.class]} data-role={props.mode} aria-hidden="true" title={name()}>
+      <span
+        class={["agent-role-mark", props.class]}
+        data-role={props.mode}
+        aria-hidden="true"
+        title={props.hint ? name() : undefined}
+      >
         <AgentRoleGlyph mode={props.mode} />
       </span>
     </Show>
