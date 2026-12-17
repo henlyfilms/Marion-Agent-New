@@ -59,7 +59,7 @@ interface ProcessRow {
   command: string;
 }
 
-export function parseProcessTable(table: string): ProcessRow[] {
+function parseProcessTable(table: string): ProcessRow[] {
   const rows: ProcessRow[] = [];
   for (const line of table.split("\n")) {
     const match = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/u.exec(line);
@@ -74,7 +74,7 @@ export function parseProcessTable(table: string): ProcessRow[] {
   return rows;
 }
 
-export function processTree(rows: readonly ProcessRow[], root: number): ProcessRow[] {
+function processTree(rows: readonly ProcessRow[], root: number): ProcessRow[] {
   const tree: ProcessRow[] = [];
   const parents = new Set([root]);
   let grown = true;
@@ -91,7 +91,7 @@ export function processTree(rows: readonly ProcessRow[], root: number): ProcessR
   return tree;
 }
 
-export function rendererProcesses(tree: readonly ProcessRow[]): ProcessRow[] {
+function rendererProcesses(tree: readonly ProcessRow[]): ProcessRow[] {
   return tree.filter((row) => row.command.includes("--type=renderer"));
 }
 
@@ -102,11 +102,11 @@ function readTree(root: number): ProcessRow[] {
   );
 }
 
-export function treeRssMb(tree: readonly ProcessRow[]): number {
+function treeRssMb(tree: readonly ProcessRow[]): number {
   return Math.round(tree.reduce((sum, row) => sum + row.rssKb, 0) / 1024);
 }
 
-export function checkDatabases(profile: string): { name: string; integrity: string; walBytes: number }[] {
+function checkDatabases(profile: string): { name: string; integrity: string; walBytes: number }[] {
   return readdirSync(profile)
     .filter((name) => name.endsWith(".db"))
     .map((name) => {

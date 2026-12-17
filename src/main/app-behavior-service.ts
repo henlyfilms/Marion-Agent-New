@@ -279,7 +279,7 @@ export class AppBehaviorService {
   }
 }
 
-export function backgroundServiceState(status: BackgroundServiceStatus): BackgroundServiceState {
+function backgroundServiceState(status: BackgroundServiceStatus): BackgroundServiceState {
   if (status === "enabled") return "on";
   if (status === "requires-approval") return "needs-approval";
   return "unavailable";

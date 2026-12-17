@@ -2,7 +2,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDynamicRecord, isNumber } from "@marion/contracts/runtime-values";
 
-export const BACKGROUND_RELAUNCH_FILE = "background-relaunch.json";
+const BACKGROUND_RELAUNCH_FILE = "background-relaunch.json";
 const BACKGROUND_RELAUNCH_LIMIT_MS = 15 * 60 * 1_000;
 
 export interface BackgroundModeApp {

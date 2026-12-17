@@ -4,14 +4,14 @@ import { Effect, Schema } from "effect";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 
 export const BACKGROUND_LAUNCH_SWITCH = "marion-background";
-export const BACKGROUND_SERVICE_LABEL = "app.marion.agent.next.background";
+const BACKGROUND_SERVICE_LABEL = "app.marion.agent.next.background";
 export const BACKGROUND_SERVICE_PLIST = `${BACKGROUND_SERVICE_LABEL}.plist`;
-export const BACKGROUND_SERVICE_THROTTLE_SECONDS = 60;
-export const BACKGROUND_SERVICE_EXIT_TIMEOUT_SECONDS = 45;
+const BACKGROUND_SERVICE_THROTTLE_SECONDS = 60;
+const BACKGROUND_SERVICE_EXIT_TIMEOUT_SECONDS = 45;
 export const LOGIN_ITEMS_SETTINGS_URL = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";
 export const BACKGROUND_SERVICE_TEST_FILE_ENV = "MARION_TEST_BACKGROUND_SERVICE_FILE";
 
-export const BACKGROUND_SERVICE_STATUSES = ["not-registered", "enabled", "requires-approval", "not-found"] as const;
+const BACKGROUND_SERVICE_STATUSES = ["not-registered", "enabled", "requires-approval", "not-found"] as const;
 export type BackgroundServiceStatus = (typeof BACKGROUND_SERVICE_STATUSES)[number];
 
 export class BackgroundServiceFailure extends Schema.TaggedError<BackgroundServiceFailure>()(
