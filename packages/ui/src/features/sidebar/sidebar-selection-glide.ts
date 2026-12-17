@@ -17,6 +17,7 @@ function visibleRow(element: Element | null): HTMLElement | null {
 export interface SidebarSelectionGlideOptions {
   activeSelector?: string;
   rowOf?: (container: HTMLElement, key: string) => HTMLElement | null;
+  handoff?: "fade" | "instant";
 }
 
 function placeGlider(host: HTMLElement, target: DOMRect): HTMLElement {
@@ -41,26 +42,19 @@ export function createSidebarSelectionGlide(
 ) {
   const activeSelector = options.activeSelector ?? ACTIVE_ROW;
   let previousRow: HTMLElement | null = null;
-  let previousKey = "";
+  let previousKey: string | null = null;
   let handoffTimer = 0;
   let glideFrame = 0;
+  let current: HTMLElement | null = null;
 
-  function glide(container: HTMLElement, from: DOMRect, row: HTMLElement): void {
-    const to = row.getBoundingClientRect();
-    if (Math.abs(from.top - to.top) < 1 && Math.abs(from.left - to.left) < 1) return;
-    const glider = placeGlider(container, to);
-    container.setAttribute(GLIDING_ATTRIBUTE, "");
-    glider.animate(
-      [
-        {
-          transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)`,
-          width: `${from.width}px`,
-          height: `${from.height}px`,
-        },
-        { transform: "none", width: `${to.width}px`, height: `${to.height}px` },
-      ],
-      { duration: GLIDE_MS, easing: GLIDE_EASING },
-    );
+  function settle(container: HTMLElement, glider: HTMLElement): void {
+    if (current !== glider) return;
+    current = null;
+    container.removeAttribute(GLIDING_ATTRIBUTE);
+    glider.remove();
+  }
+
+  function fadeOut(container: HTMLElement, glider: HTMLElement): void {
     window.clearTimeout(handoffTimer);
     handoffTimer = window.setTimeout(() => {
       container.removeAttribute(GLIDING_ATTRIBUTE);
@@ -73,17 +67,58 @@ export function createSidebarSelectionGlide(
     }, GLIDE_MS - HANDOFF_LEAD_MS);
   }
 
-  function followSelection(container: HTMLElement, key: string): void {
+  function glide(container: HTMLElement, from: DOMRect, row: HTMLElement): void {
+    const to = row.getBoundingClientRect();
+    if (Math.abs(from.top - to.top) < 1 && Math.abs(from.left - to.left) < 1) return;
+    const glider = placeGlider(container, to);
+    current = glider;
+    container.setAttribute(GLIDING_ATTRIBUTE, "");
+    const motion = glider.animate(
+      [
+        {
+          transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)`,
+          width: `${from.width}px`,
+          height: `${from.height}px`,
+        },
+        { transform: "none", width: `${to.width}px`, height: `${to.height}px` },
+      ],
+      { duration: GLIDE_MS, easing: GLIDE_EASING },
+    );
+    if (options.handoff !== "instant") {
+      fadeOut(container, glider);
+      return;
+    }
+    motion.finished.then(
+      () => settle(container, glider),
+      () => settle(container, glider),
+    );
+  }
+
+  function stopRunning(container: HTMLElement): DOMRect | undefined {
+    const running = container.querySelector<HTMLElement>(`:scope > .${GLIDER_CLASS}`);
+    const box = running?.getBoundingClientRect();
+    running?.remove();
+    current = null;
+    container.removeAttribute(GLIDING_ATTRIBUTE);
+    return box;
+  }
+
+  function followSelection(container: HTMLElement, key: string, lastTry: boolean): boolean {
     const row = visibleRow(container.querySelector(activeSelector));
-    const from = previousRow?.isConnected || !options.rowOf ? previousRow : options.rowOf(container, previousKey);
+    const known = previousRow?.isConnected ? previousRow : null;
+    const from =
+      known ?? (options.rowOf && previousKey !== null ? visibleRow(options.rowOf(container, previousKey)) : null);
+    if (!lastTry && previousKey !== null && key !== previousKey && row !== null && row === from) return false;
     previousRow = row;
     previousKey = key;
-    if (!row || !from || from === row || typeof row.animate !== "function") return;
-    if (prefersReducedMotion()) return;
-    const running = container.querySelector<HTMLElement>(`:scope > .${GLIDER_CLASS}`);
-    const start = running?.getBoundingClientRect() ?? visibleRow(from)?.getBoundingClientRect();
-    running?.remove();
-    if (start) glide(container, start, row);
+    if (!row || !from || from === row || typeof row.animate !== "function") return true;
+    if (prefersReducedMotion()) {
+      stopRunning(container);
+      return true;
+    }
+    const start = stopRunning(container) ?? from.getBoundingClientRect();
+    glide(container, start, row);
+    return true;
   }
 
   createEffect(
@@ -91,7 +126,8 @@ export function createSidebarSelectionGlide(
     ([container, key]) => {
       window.cancelAnimationFrame(glideFrame);
       if (!container) return;
-      glideFrame = window.requestAnimationFrame(() => followSelection(container, key));
+      if (followSelection(container, key, false)) return;
+      glideFrame = window.requestAnimationFrame(() => followSelection(container, key, true));
     },
   );
 

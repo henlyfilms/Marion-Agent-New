@@ -122,6 +122,7 @@ function keyboardMove(event: KeyboardEvent, ids: readonly string[], id: string):
 }
 
 export interface SimpleSidebarProps {
+  inert?: boolean;
   account: () => OwnerProfile;
   collapsed: () => boolean;
   onToggleCollapse: () => void;
@@ -831,6 +832,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
 
   return (
     <aside
+      inert={props.inert}
       class={["simple-sidebar", { "is-collapsed": props.collapsed(), "has-marion-code": marionCode.available }]}
       aria-label={t("app.rail.agents")}
     >

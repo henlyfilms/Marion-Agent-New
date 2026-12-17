@@ -12,8 +12,9 @@ import {
   MacPermissionsHealthRows,
   macHealthTargetKey,
 } from "@marion/ui/features/settings/MacPermissionsHealth";
-import { createStore, onSettled } from "solid-js";
+import { createStore, onCleanup } from "solid-js";
 import { appPort } from "../../app-port";
+import { whileSettingsTabActive } from "./settings-tab-activity";
 
 const SETTINGS_PANE = {
   "full-disk-access": "mac-full-disk-access",
@@ -84,14 +85,14 @@ export function MacPermissionsHealthPanel() {
       });
   }
 
-  onSettled(() => {
+  onCleanup(() => {
+    disposed = true;
+  });
+  whileSettingsTabActive(() => {
     const recheck = () => void check();
     window.addEventListener("focus", recheck);
     void check();
-    return () => {
-      disposed = true;
-      window.removeEventListener("focus", recheck);
-    };
+    return () => window.removeEventListener("focus", recheck);
   });
 
   return (
@@ -176,7 +177,10 @@ export function LocalSigningCard() {
     }
   }
 
-  onSettled(() => {
+  onCleanup(() => {
+    disposed = true;
+  });
+  whileSettingsTabActive(() => {
     const stop = appPort().macAutomation.onSigningProgress((step) => {
       if (setupRunning)
         setState((draft) => {
@@ -184,10 +188,7 @@ export function LocalSigningCard() {
         });
     });
     void load();
-    return () => {
-      disposed = true;
-      stop();
-    };
+    return stop;
   });
 
   return (

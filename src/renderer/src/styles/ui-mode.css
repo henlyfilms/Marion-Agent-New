@@ -1181,7 +1181,7 @@
 .simple-settings-backdrop {
   position: absolute;
   inset: 0;
-  z-index: 40;
+  z-index: var(--marion-layer-dialog);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -1,8 +1,8 @@
 import type { OwnerProfile } from "@marion/contracts/ipc";
-import { Button, ChevronLeft } from "@marion/ui";
+import { Button, ChevronLeft, InlineDialog } from "@marion/ui";
 import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, onCleanup, type ParentProps, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, type ParentProps, Show } from "solid-js";
 import { useLayout } from "../../layout";
 import { CONVERSATION_MIN_WIDTH } from "../../layout-constants";
 import { usePlatform } from "../../platform";
@@ -43,6 +43,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
   const windowPage = useWindowPage();
   let mainElement: HTMLDivElement | undefined;
   let settingsElement: HTMLDivElement | undefined;
+  const settingsTitleId = createUniqueId();
   const [mobileChatOpen, setMobileChatOpen] = createSignal(false);
   const mobileMedia = typeof window !== "undefined" ? window.matchMedia("(max-width: 700px)") : null;
   const [mobileLayout, setMobileLayout] = createSignal(mobileMedia?.matches ?? false);
@@ -52,8 +53,8 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
     onCleanup(() => mobileMedia.removeEventListener("change", onChange));
   }
 
-  onCleanup(bindViewSwapHost(() => mainElement));
   const settingsOpen = () => props.settingsOpen;
+  onCleanup(bindViewSwapHost((area) => (area === "page" && settingsOpen() ? undefined : mainElement)));
   const fullPageOpen = () => windowPageKind(props.windowPage) !== "agents";
   const pageOpen = () => fullPageOpen() || settingsOpen();
   const marionCode = useOptionalMarionCode();
@@ -109,6 +110,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
       ]}
     >
       <SimpleSidebar
+        inert={settingsOpen()}
         account={props.account}
         collapsed={collapsed}
         onToggleCollapse={toggleCollapse}
@@ -116,7 +118,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
         onOpenPage={() => setMobileChatOpen(true)}
       />
 
-      <div class="simple-main">
+      <div class="simple-main" inert={settingsOpen()}>
         <div class="simple-mobile-topbar">
           <Button
             type="button"
@@ -154,7 +156,11 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
       </div>
 
       <Show when={settingsOpen()}>
-        <div ref={(element) => (settingsElement = element)} class="simple-settings-backdrop">
+        <div
+          ref={(element) => (settingsElement = element)}
+          class="simple-settings-backdrop"
+          data-settings-menu-layer=""
+        >
           <Button
             type="button"
             variant="ghost"
@@ -163,10 +169,12 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
             tabindex={-1}
             onClick={() => windowPage.showAgents()}
           />
-          <section class="simple-settings-modal" aria-label={t("app.rail.settings")}>
+          <InlineDialog class="simple-settings-modal" labelledBy={settingsTitleId}>
             <div class="simple-settings-modal-header">
               <div class="simple-settings-modal-spacer" aria-hidden="true" />
-              <span class="simple-settings-modal-title">{t("app.rail.settings")}</span>
+              <span id={settingsTitleId} class="simple-settings-modal-title">
+                {t("app.rail.settings")}
+              </span>
               <div class="simple-settings-modal-actions">
                 <Button
                   type="button"
@@ -180,7 +188,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
               </div>
             </div>
             <div class="simple-settings-modal-body">{props.settings}</div>
-          </section>
+          </InlineDialog>
         </div>
       </Show>
 

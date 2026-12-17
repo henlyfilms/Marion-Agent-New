@@ -21,9 +21,10 @@ import {
   SwitchField,
   TriangleAlert,
 } from "@marion/ui";
-import { createSignal, onSettled, Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { settingsPort } from "./settings-port";
+import { whileSettingsTabActive } from "./settings-tab-activity";
 import { WebhookRelaySection } from "./WebhookRelaySection";
 
 export function SettingsConnectionsTab() {
@@ -37,7 +38,7 @@ export function SettingsConnectionsTab() {
   const [error, setError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
 
-  onSettled(() => {
+  whileSettingsTabActive(() => {
     let active = true;
     const port = settingsPort();
     void port.marionLife.get().then((loaded) => {
