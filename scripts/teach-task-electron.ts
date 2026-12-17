@@ -326,6 +326,6 @@ async function writeReport(status: "passed" | "failed"): Promise<void> {
   await mkdir(dirname(reportPath), { recursive: true });
   await writeFile(
     reportPath,
-    `${JSON.stringify({ status, runId, sourceSha: argument("source-sha"), cases }, null, 2)}\n`,
+    `${JSON.stringify({ status, passed: status === "passed", runId, sourceSha: argument("source-sha"), cases }, null, 2)}\n`,
   );
 }
