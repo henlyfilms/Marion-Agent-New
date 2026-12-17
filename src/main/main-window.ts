@@ -57,10 +57,10 @@ import {
   resolveMainWindowBounds,
   writeMainWindowBounds,
 } from "./main-window-state";
+import { pageWorkActive } from "./page-work";
 import { createQuitShortcut, isQuitGuarded, type QuitShortcut } from "./quit-shortcut";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 import { sendToRenderer } from "./renderer-ipc";
-import { rendererCallsInFlight } from "./trusted-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 import type { UpdateService } from "./update-service";
 import { followAppearance, followWindowGlass, glassWindowOptions, windowBackgroundColor } from "./window-appearance";
@@ -510,7 +510,7 @@ export function createMainWindowController({
   function pageBusy(): Promise<string[]> {
     const window = holder.current;
     if (!window || window.isDestroyed() || !windowPages.has(window)) return Promise.resolve([]);
-    const reasons = rendererCallsInFlight(PAGE_BUSY_CHANNELS) > 0 ? ["upload"] : [];
+    const reasons = pageWorkActive() ? ["upload"] : [];
     return Promise.race([
       window.webContents
         .executeJavaScript(PAGE_BUSY_PROBE, false)
@@ -1028,11 +1028,6 @@ export function sendComputerUseHighlightPlacement(
 
 let windowsKeptHidden = false;
 let backgroundWindows = false;
-const PAGE_BUSY_CHANNELS = [
-  IPC_ENDPOINTS.attachmentImports.importAttachments.channel,
-  IPC_ENDPOINTS.agentAttachments.importAttachmentData.channel,
-  IPC_ENDPOINTS.agentAttachments.chooseAttachments.channel,
-];
 const PAGE_BUSY_PROBE = `typeof globalThis.${PAGE_BUSY_GLOBAL} === "function" ? globalThis.${PAGE_BUSY_GLOBAL}() : []`;
 const PAGE_BUSY_TIMEOUT_MS = 5_000;
 const windowPages = new WeakSet<BrowserWindow>();

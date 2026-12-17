@@ -69,31 +69,6 @@ export function invokeFromPhone(channel: string, payload: unknown, reply: PhoneR
     .then(reply.done, reply.failed);
 }
 
-const rendererCalls = new Map<string, number>();
-
-function countInFlight<Result>(channel: string, run: () => Result): Result {
-  const change = (step: number) => {
-    const next = (rendererCalls.get(channel) ?? 0) + step;
-    if (next > 0) rendererCalls.set(channel, next);
-    else rendererCalls.delete(channel);
-  };
-  change(1);
-  let result: Result;
-  try {
-    result = run();
-  } catch (error) {
-    change(-1);
-    throw error;
-  }
-  if (result instanceof Promise) void result.finally(() => change(-1)).catch(() => undefined);
-  else change(-1);
-  return result;
-}
-
-export function rendererCallsInFlight(channels: readonly string[]): number {
-  return channels.reduce((total, channel) => total + (rendererCalls.get(channel) ?? 0), 0);
-}
-
 export function setIpcCallObserver(observer: ((call: IpcCallRecord) => void) | null): void {
   ipcCallObserver = observer;
 }
@@ -169,7 +144,7 @@ export function handleTrusted(channel: string, ...registration: TrustedRegistrat
     if (!isTrustedRendererUrl(event.senderFrame?.url)) {
       throw new Error("Rejected IPC request from an untrusted renderer.");
     }
-    return countInFlight(channel, () => run(payload));
+    return run(payload);
   });
 }
 
