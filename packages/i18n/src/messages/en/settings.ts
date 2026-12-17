@@ -1156,6 +1156,8 @@ export const messages = defineMessages("settings", {
   "settings.learning.skillProposals.added": "Adds",
   "settings.learning.skillProposals.accept": "Accept",
   "settings.learning.skillProposals.decline": "Decline",
+  "settings.learning.skillProposals.acceptLabel": "Accept the change to {skill}",
+  "settings.learning.skillProposals.declineLabel": "Decline the change to {skill}",
   "settings.learning.conflicts.title": "Memories that do not agree",
   "settings.learning.conflicts.description":
     "When a newer statement does not agree with an older one, the newer one stays. Learning never deletes in silence.",

@@ -727,11 +727,12 @@ export class LearningService {
       return { ok: false, reason: "locked" } satisfies LearningResult;
     }
     const current = yield* this.#options.targets.skill(refinement.skillId);
-    if (
-      !current ||
-      current.revision !== refinement.baseRevision ||
-      current.instructions !== refinement.beforeInstructions
-    ) {
+    if (!current) {
+      store.decideSkillRefinement(proposalId, "stale", "expired", at);
+      this.#changed();
+      return { ok: false, reason: "missing" } satisfies LearningResult;
+    }
+    if (current.revision !== refinement.baseRevision || current.instructions !== refinement.beforeInstructions) {
       store.decideSkillRefinement(proposalId, "stale", "expired", at);
       this.#changed();
       return { ok: false, reason: "conflict" } satisfies LearningResult;

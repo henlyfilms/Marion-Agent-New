@@ -134,6 +134,7 @@ function SkillProposalCard(props: {
           size="sm"
           type="button"
           disabled={busy()}
+          aria-label={t("settings.learning.skillProposals.declineLabel", { skill: props.proposal.skillName })}
           onClick={() => void props.onDecide(props.proposal.proposalId, false)}
         >
           {t("settings.learning.skillProposals.decline")}
@@ -142,6 +143,7 @@ function SkillProposalCard(props: {
           size="sm"
           type="button"
           disabled={busy()}
+          aria-label={t("settings.learning.skillProposals.acceptLabel", { skill: props.proposal.skillName })}
           onClick={() => void props.onDecide(props.proposal.proposalId, true)}
         >
           {t("settings.learning.skillProposals.accept")}

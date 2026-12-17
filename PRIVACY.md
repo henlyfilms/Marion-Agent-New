@@ -12,6 +12,18 @@ is the source of truth. Secrets are kept encrypted with the macOS keychain.
 Local diagnostics (logs, the trace file, resource samples and exported diagnostics archives) are files
 on the Mac. Marion Agent does not upload them. A diagnostics export goes only where the owner saves it.
 
+Learning keeps its data in `learning.db` on the Mac. When the owner has a local Ollama model that can
+make embeddings, Marion Agent sends the text of memories, skills and chat messages to that Ollama
+server on the Mac to make meaning vectors, and keeps the vectors in `learning.db`. Text that Marion
+Agent redacts is never embedded or stored. Marion Agent never downloads an embedding model, never
+sends this text to a cloud service, and does not use a model while the memory guard holds local work.
+With no such model, search uses words only.
+
+An agent always searches only its own chats. Two Learning switches are off by default: with "Search
+channel chats" on, an agent also finds messages of the channels that it is a member of (isolated
+channels stay out). With "Search the chats of other agents" on, an agent also finds the owner's direct
+chats with other agents. Private chats, deleted messages and deleted channels never show.
+
 Stats that the owner imports from the old Marion Agent app (message times, token counts, run
 records, agent names and avatars, no message text) stay in the local database. The copy of those
 stats goes only to the Downloads folder.
