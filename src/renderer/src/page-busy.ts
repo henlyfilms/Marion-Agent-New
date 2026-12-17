@@ -2,7 +2,7 @@ import { PAGE_BUSY_GLOBAL } from "@marion/contracts/ipc";
 
 const capturedTracks = new Set<MediaStreamTrack>();
 
-export function pageBusyReasons(): string[] {
+function pageBusyReasons(): string[] {
   for (const track of capturedTracks) if (track.readyState === "ended") capturedTracks.delete(track);
   return capturedTracks.size > 0 ? ["microphone"] : [];
 }

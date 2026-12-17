@@ -1,5 +1,5 @@
 export const BACKGROUND_PARK_DELAY_MS = 5 * 60 * 1_000;
-export const BACKGROUND_PARK_RETRY_MS = 30 * 1_000;
+const BACKGROUND_PARK_RETRY_MS = 30 * 1_000;
 export const BACKGROUND_PARK_DELAY_ENV = "MARION_DEV_BACKGROUND_PARK_MS";
 
 export interface BackgroundParkHost {
