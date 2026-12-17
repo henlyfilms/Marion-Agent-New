@@ -17,6 +17,7 @@ import {
 } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, registerSecretValue } from "@marion/logging";
+import { OUTSIDE_CHAT_ROUTINE_PREFIX } from "../agent/outside-chat";
 import type { GatewayDriver, GatewayDriverContext, GatewayReplyPlace, InboundMessage } from "./gateway-driver";
 import type { GatewayStore, InboxRecord } from "./gateway-store";
 import { backoffDelay, GATEWAY_BACKOFF, type GatewayClock, SYSTEM_GATEWAY_CLOCK } from "./gateway-timing";
@@ -35,19 +36,12 @@ const PLATFORM_NAMES: Readonly<Record<GatewayPlatform, string>> = {
   email: "Mail",
 };
 
-export const GATEWAY_ROUTINE_PREFIX = "messaging:";
-
 export function gatewayRoutineId(platform: GatewayPlatform, chatId: string): string {
-  return `${GATEWAY_ROUTINE_PREFIX}${platform}:${chatId}`;
-}
-
-export function isGatewayRoutineId(routineId: string): boolean {
-  return routineId.startsWith(GATEWAY_ROUTINE_PREFIX);
+  return `${OUTSIDE_CHAT_ROUTINE_PREFIX}${platform}:${chatId}`;
 }
 
 export interface GatewayEnqueueInput {
   agentId: string;
-  channelId: string | null;
   routineId: string;
   sourceName: string;
   chatTitle: string;
@@ -66,7 +60,6 @@ export interface GatewayAgentPort {
   delivery(deliveryId: string): GatewayDeliveryState | null;
   answer(agentId: string, turnId: string): string | null;
   agentExists(agentId: string): boolean;
-  channelExists(channelId: string): boolean;
 }
 
 export interface GatewayCredentialPort {
@@ -251,7 +244,7 @@ export class MessagingGateways {
       state,
       reason: state === "error" || state === "reconnecting" || state === "needs-access" ? (live?.reason ?? null) : null,
       accountName: record.accountName,
-      target: record.channelId ? { kind: "channel", id: record.channelId } : { kind: "agent", id: record.agentId },
+      agentId: record.agentId,
       allowed: this.#store.allowed(platform),
       blocked: this.#store.blocked(platform),
       sendsAnswers: OUTBOUND.has(platform),
@@ -284,11 +277,7 @@ export class MessagingGateways {
         restart = true;
       }
     }
-    if (input.target) {
-      const id = input.target.id;
-      if (input.target.kind === "channel") this.#store.setTarget(platform, null, id, now);
-      else this.#store.setTarget(platform, id, null, now);
-    }
+    if (input.agentId !== undefined) this.#store.setTarget(platform, input.agentId, null, now);
     if (input.enabled !== undefined && input.enabled !== this.#store.connection(platform).enabled) {
       this.#store.setEnabled(platform, input.enabled, now);
       restart = true;
@@ -428,10 +417,8 @@ export class MessagingGateways {
   async #enqueue(platform: GatewayPlatform, message: InboundMessage, sender: GatewayAllowedSender): Promise<void> {
     const connectionId = gatewayConnectionId(platform);
     const record = this.#store.connection(platform);
-    const targetMissing = record.channelId
-      ? !this.#agents.channelExists(record.channelId)
-      : !record.agentId || !this.#agents.agentExists(record.agentId);
-    if (targetMissing) {
+    const agentId = record.agentId;
+    if (!agentId || !this.#agents.agentExists(agentId)) {
       this.#store.update(connectionId, message.key, { status: "failed", error: "target" }, this.#now());
       return;
     }
@@ -439,8 +426,7 @@ export class MessagingGateways {
     const chatTitle = message.isDirect ? name : message.chatName || name;
     try {
       const deliveryId = await this.#agents.enqueue({
-        agentId: record.agentId ?? "",
-        channelId: record.channelId,
+        agentId,
         routineId: gatewayRoutineId(platform, message.chatId),
         sourceName: sourceText("status.messaging.gateway.source", { platform: PLATFORM_NAMES[platform], name }),
         chatTitle: sourceText("status.messaging.gateway.source", {

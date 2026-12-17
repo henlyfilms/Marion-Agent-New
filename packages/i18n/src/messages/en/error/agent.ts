@@ -29,6 +29,8 @@ export const messages = defineMessages("error.agent", {
     "A separate copy needs a git repository with one commit or more. {folder} is not one.",
   "error.agent.coderThreadContinued":
     "The owner continued this Builder thread in Marion Code. This is the result of that run.",
+  "error.agent.outsideChatTool":
+    "This chat came from a messaging app. Here you can read only this chat. Other tools, memories, chats and channels are not available.",
   "error.agent.historyUnavailable":
     "History is unavailable for this request. Read recent history again, or use channel_history for channel work.",
   "error.agent.historyArgumentsInvalid":

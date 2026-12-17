@@ -983,6 +983,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const reviewSkillsFull = options.reviewSkillsFull;
     const skillLearner = options.skillLearner;
     this.#memoryReview = new MemoryReview({
+      outsideChat: (threadId) => this.#outsideChat(threadId),
       memories: this.#memories,
       profileClients: this.#profileClients,
       listAgents: () => this.listAgents(),
@@ -1455,6 +1456,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       conversation: this.#conversation,
       browser: this.#browser,
       routines: this.#routines,
+      messagingThread: (threadId) => this.#outsideChat(threadId),
       ...(approvalAutomation === undefined ? {} : { approvalAutomation }),
       workspaceSandboxed: (agentId) => {
         const agent = store.get(agentId);
@@ -2692,17 +2694,28 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
   }
 
-  #sessionSearch(agentId: string, query: string, limit: number) {
+  #outsideChat(threadId: string): boolean {
+    const agentId = this.#conversation.agentForThread(threadId);
+    return this.#tasks.outsideChat(agentId ? this.#conversation.publicThreadId(agentId, threadId) : threadId);
+  }
+
+  #sessionSearch(agentId: string, query: string, limit: number, threadId?: string) {
     const learning = this.#learning;
     if (!learning) return Effect.succeed<readonly SessionSearchHit[]>([]);
     const agents = this.listAgents();
     const channels = this.channels.store;
-    const scope = sessionSearchScope({
-      agentId,
-      settings: this.#learningSettings(),
-      agents,
-      channels: channels.ids().map((channelId) => channels.get(channelId)),
-    });
+    const outsideThreadId =
+      threadId !== undefined && this.#outsideChat(threadId)
+        ? this.#conversation.publicThreadId(agentId, threadId)
+        : null;
+    const scope = outsideThreadId
+      ? { agentId, channelIds: [], directAgentIds: [], threadId: outsideThreadId }
+      : sessionSearchScope({
+          agentId,
+          settings: this.#learningSettings(),
+          agents,
+          channels: channels.ids().map((channelId) => channels.get(channelId)),
+        });
     for (const channelId of learning.indexedChannels())
       if (!channels.exists(channelId)) learning.forgetChannel(channelId);
     for (const channelId of scope.channelIds) this.#indexChannel(channelId);
@@ -2714,6 +2727,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         limit,
         scope,
         visible: (hit) => {
+          if (outsideThreadId) return hit.agentId === agentId && hit.threadId === outsideThreadId;
           if (hit.agentId === agentId) return true;
           const channelId = indexedChannelId(hit.agentId);
           if (channelId !== null)
@@ -2862,6 +2876,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return learning.enabled(agentId) && agent !== undefined && agentMemoryEnabled(agent);
       },
       ownerMessage: (agentId, threadId, turnId) => {
+        if (this.#outsideChat(threadId)) return null;
         const publicId = this.#conversation.publicThreadId(agentId, threadId);
         const snapshot =
           (this.#conversation.isExecutionThread(publicId)
@@ -2874,7 +2889,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return owner ? { id: owner.id, text: owner.text } : null;
       },
       submit: (drafts, evidence) => learning.submit(drafts, evidence),
-      searchChat: (agentId, query, limit) => this.#sessionSearch(agentId, query, limit),
+      searchChat: (agentId, query, limit, threadId) => this.#sessionSearch(agentId, query, limit, threadId),
       prepareQuery: (query) => (this.#semantic ? Effect.asVoid(this.#semantic.queryVector(query)) : Effect.void),
       rankSkills: (query, skills) =>
         Effect.gen({ self: this }, function* () {
@@ -3437,6 +3452,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     text: string;
     sourcePaths?: readonly string[];
     idempotencyKey: string;
+    threadTitle?: string;
   }): Effect.Effect<string, AgentLifecycleFailed> {
     return this.#routines
       .enqueueHandoff(input)
@@ -7565,6 +7581,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
   }).bind(this);
+
+  outsideDelivery(deliveryId: string): { agentId: string; status: string; turnId: string | null } | null {
+    const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
+    return delivery ? { agentId: delivery.recipientAgentId, status: delivery.status, turnId: delivery.turnId } : null;
+  }
 
   #liveVoiceReply(agentId: string, deliveryId: string): LiveVoiceReply | null {
     const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;

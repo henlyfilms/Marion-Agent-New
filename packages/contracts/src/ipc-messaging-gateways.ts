@@ -34,9 +34,6 @@ export type GatewaySenderKind = (typeof GATEWAY_SENDER_KINDS)[number];
 export const GATEWAY_SENDER_MODES = ["reply", "read"] as const;
 export type GatewaySenderMode = (typeof GATEWAY_SENDER_MODES)[number];
 
-export const GATEWAY_TARGET_KINDS = ["agent", "channel"] as const;
-export type GatewayTargetKind = (typeof GATEWAY_TARGET_KINDS)[number];
-
 export const GATEWAY_SECRET_FIELDS: Readonly<Record<GatewayPlatform, readonly string[]>> = {
   telegram: ["botToken"],
   slack: ["appToken", "botToken"],
@@ -62,11 +59,6 @@ export const GATEWAY_LIMITS = {
   blocked: 50,
 } as const;
 
-export interface GatewayTarget {
-  kind: GatewayTargetKind;
-  id: string | null;
-}
-
 export interface GatewayAllowedSender {
   id: string;
   kind: GatewaySenderKind;
@@ -90,7 +82,7 @@ export interface GatewayView {
   state: GatewayState;
   reason: GatewayErrorReason | null;
   accountName: string | null;
-  target: GatewayTarget;
+  agentId: string | null;
   allowed: GatewayAllowedSender[];
   blocked: GatewayBlockedSender[];
   sendsAnswers: boolean;
@@ -101,7 +93,7 @@ export interface SaveGatewayInput {
   enabled?: boolean;
   secrets?: Record<string, string>;
   fields?: Record<string, string>;
-  target?: GatewayTarget;
+  agentId?: string | null;
 }
 
 export interface GatewaySenderInput {
@@ -144,12 +136,6 @@ function isStringRecord(value: unknown): value is Record<string, string> {
   return isDynamicRecord(value) && Object.values(value).every(isString);
 }
 
-function isTarget(value: unknown): value is GatewayTarget {
-  return (
-    isDynamicRecord(value) && isOneOf(GATEWAY_TARGET_KINDS, value.kind) && (value.id === null || isString(value.id))
-  );
-}
-
 function isAllowedSender(value: unknown): value is GatewayAllowedSender {
   return (
     isDynamicRecord(value) &&
@@ -182,7 +168,7 @@ export function isGatewayView(value: unknown): value is GatewayView {
     isOneOf(GATEWAY_STATES, value.state) &&
     (value.reason === null || isOneOf(GATEWAY_ERROR_REASONS, value.reason)) &&
     (value.accountName === null || isString(value.accountName)) &&
-    isTarget(value.target) &&
+    (value.agentId === null || isString(value.agentId)) &&
     Array.isArray(value.allowed) &&
     value.allowed.every(isAllowedSender) &&
     Array.isArray(value.blocked) &&

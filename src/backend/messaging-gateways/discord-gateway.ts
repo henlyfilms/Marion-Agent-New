@@ -39,13 +39,7 @@ function parseCursor(cursor: string | null): DiscordCursor | null {
   if (!cursor) return null;
   try {
     const value = JSON.parse(cursor);
-    if (
-      isDynamicRecord(value) &&
-      isString(value.sessionId) &&
-      isNumber(value.sequence) &&
-      isString(value.resumeUrl) &&
-      value.resumeUrl.startsWith("wss://")
-    )
+    if (isDynamicRecord(value) && isString(value.sessionId) && isNumber(value.sequence) && isString(value.resumeUrl))
       return { sessionId: value.sessionId, sequence: value.sequence, resumeUrl: value.resumeUrl };
   } catch {
     return null;

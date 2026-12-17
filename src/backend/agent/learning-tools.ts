@@ -80,7 +80,12 @@ export interface LearningToolHost {
     drafts: readonly ProposalDraft[],
     evidence: readonly LearningEvidence[],
   ): Effect.Effect<SubmitSummary, unknown>;
-  searchChat(agentId: string, query: string, limit: number): Effect.Effect<readonly SessionSearchHit[], unknown>;
+  searchChat(
+    agentId: string,
+    query: string,
+    limit: number,
+    threadId?: string,
+  ): Effect.Effect<readonly SessionSearchHit[], unknown>;
   prepareQuery(query: string): Effect.Effect<void>;
   rankSkills<T extends { id: string; name: string; description: string }>(
     query: string,
@@ -219,7 +224,9 @@ function sessionSearch(
   const parsed = sessionSearchSchema.safeParse(isDynamicRecord(params.arguments) ? params.arguments : {});
   if (!parsed.success)
     return Effect.succeed(marionToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`));
-  return Effect.suspend(() => host.searchChat(agentId, parsed.data.query, parsed.data.limit ?? 5)).pipe(
+  return Effect.suspend(() =>
+    host.searchChat(agentId, parsed.data.query, parsed.data.limit ?? 5, params.threadId || undefined),
+  ).pipe(
     Effect.map((hits) =>
       marionToolResult({
         results: hits.map((hit) => ({
