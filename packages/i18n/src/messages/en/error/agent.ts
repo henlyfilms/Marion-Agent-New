@@ -19,6 +19,11 @@ export const messages = defineMessages("error.agent", {
     "{label} Builders use {engine}, and {engine} is off in Marion Agent. Turn on {engine} in Settings > Providers first.",
   "error.agent.coderStalled":
     "The Builder run made no progress for {minutes} minutes. Marion Agent stopped it and freed the folder. Open the thread in Marion Code to see where it stopped.",
+  "error.agent.coderServerRestarted":
+    "Marion Code restarted while the Builder worked, and the run could not continue. The changes that the Builder made are still in the folder.",
+  "error.agent.coderConnectionLost":
+    "Marion Agent had no connection to Marion Code for {minutes} minutes, so it stopped following the Builder run. Open the thread in Marion Code to see where it stopped.",
+  "error.agent.coderThreadLost": "Marion Agent cannot follow the Builder run in Marion Code. {detail}",
   "error.agent.coderSettleFailed":
     "The Builder run ended, but Marion Agent could not record its result. Open the thread in Marion Code to read the answer.",
   "error.agent.coderMarionCodeUnavailable": "Marion Code did not start, so the Builder cannot run. {detail}",

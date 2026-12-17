@@ -1660,7 +1660,9 @@ export async function createApplicationServices({
       cause: new Error(sourceText("error.agent.coderMarionCodeUnavailable", { detail })),
     });
   const marionCodeClient = new MarionCodeClient({
-    connect: () => marionCodeForBuilders?.connection() ?? Effect.succeed(null),
+    connect: (mode) =>
+      (mode === "start" ? marionCodeForBuilders?.startedConnection() : marionCodeForBuilders?.connection()) ??
+      Effect.succeed(null),
   });
   const selfBuildSessions = new SelfBuildSessions({
     connection: () => marionCodeForBuilders?.connection() ?? Effect.succeed(null),

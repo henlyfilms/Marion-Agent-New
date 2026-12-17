@@ -536,12 +536,11 @@ export class CoderRelay implements CoderHost {
         hostOptions: marionCodeHostOptions(
           run.mcpServers,
           run.addDirs,
-          runner === "claude"
-            ? builderRunCompactionTokens(
-                { compaction: this.#agentCompaction(run.agentId) },
-                this.#compactionWindowTokens(),
-              )
-            : null,
+          builderRunCompactionTokens(
+            { compaction: this.#agentCompaction(run.agentId) },
+            this.#compactionWindowTokens(),
+            runner,
+          ),
         ),
         signal: controller.signal,
         stallTimeoutMs: this.#stallTimeoutMs(),

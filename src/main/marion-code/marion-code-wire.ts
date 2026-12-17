@@ -40,6 +40,9 @@ const Run = Schema.Struct({
   status: Schema.String,
   userMessageId: Schema.String,
   modelSelection: Schema.optionalKey(ModelSelection),
+  startedAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  queueHeld: Schema.optionalKey(Schema.Boolean),
+  restartContinuationOfRunId: Schema.optionalKey(Schema.String),
 });
 export type MarionCodeRun = typeof Run.Type;
 
@@ -165,14 +168,14 @@ const Projection = Schema.Struct({
   providerTurns: Schema.optionalKey(Schema.Array(Schema.Unknown)),
 });
 
+const HostOptionsOutcome = Schema.Struct({
+  notApplied: Schema.Array(Schema.Struct({ option: Schema.String, reason: Schema.String })),
+});
+
 const LaunchResult = Schema.Struct({
   threadId: Schema.String,
   projection: Projection,
-  hostOptions: Schema.optionalKey(
-    Schema.Struct({
-      notApplied: Schema.Array(Schema.Struct({ option: Schema.String, reason: Schema.String })),
-    }),
-  ),
+  hostOptions: Schema.optionalKey(HostOptionsOutcome),
 });
 
 const StreamEnvelope = Schema.Struct({
@@ -246,6 +249,7 @@ const decodeProviderTurn = Schema.decodeUnknownOption(ProviderTurn);
 const decodeThread = Schema.decodeUnknownOption(Thread);
 const decodeProjection = Schema.decodeUnknownOption(Projection);
 const decodeLaunchResult = Schema.decodeUnknownOption(LaunchResult);
+const decodeHostOptionsOutcome = Schema.decodeUnknownOption(HostOptionsOutcome);
 const decodeEnvelope = Schema.decodeUnknownOption(StreamEnvelope);
 const decodeTranscript = Schema.decodeUnknownOption(Transcript);
 const decodeFrame = Schema.decodeUnknownOption(RpcFrame);
@@ -358,10 +362,16 @@ export function decodeCreatedProject(value: unknown): MarionCodeProject | null {
   return Option.getOrNull(decodeProject(value));
 }
 
+export type MarionCodeUnusedOptions = readonly { readonly option: string; readonly reason: string }[];
+
 export interface MarionCodeLaunchResult {
   threadId: string;
   snapshot: MarionCodeThreadSnapshot;
-  notApplied: readonly { readonly option: string; readonly reason: string }[];
+  notApplied: MarionCodeUnusedOptions;
+}
+
+export function decodeUnusedOptions(value: unknown): MarionCodeUnusedOptions {
+  return Option.getOrNull(decodeHostOptionsOutcome(value))?.notApplied ?? [];
 }
 
 export function decodeLaunch(value: unknown): MarionCodeLaunchResult | null {

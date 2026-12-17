@@ -45,6 +45,7 @@ function fakeThreads(outcome: Partial<BuilderThreadOutcome> = {}) {
         ...outcome,
       });
     },
+    follow: () => Effect.succeed(null),
     watch: () => ({ close: () => undefined }),
   };
   return { starts, threads };
