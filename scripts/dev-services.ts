@@ -72,7 +72,7 @@ function createDevelopmentServiceSpec(environment: NodeJS.ProcessEnv = process.e
   return {
     name: "app",
     executable: electronVite,
-    args: ["dev", "--watch", "--outDir", outputDirectory, "--entry", join(outputDirectory, "main", "start.js")],
+    args: ["dev", "--watch", "--outDir", outputDirectory, "--entry", join("scripts", "dev-electron-entry.mjs")],
     cwd: projectRoot,
     env: {
       ...childEnvironment,
