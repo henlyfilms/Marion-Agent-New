@@ -336,6 +336,7 @@ async function checkSimpleDialog(target: Page): Promise<SimpleDialogReport> {
 }
 
 mkdirSync(OUT, { recursive: true });
+await page.locator(".app-window").first().waitFor({ timeout: 60_000 });
 const startMode = await currentMode(page);
 const reports: ModeReport[] = [];
 let failure: string | null = null;
@@ -346,6 +347,7 @@ try {
   }
 } catch (error) {
   failure = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  await page.screenshot({ path: resolve(OUT, `failure-${LABEL}.png`) }).catch(() => undefined);
 } finally {
   await page.emulateMedia({ reducedMotion: null });
   await switchMode(page, startMode).catch(() => undefined);
