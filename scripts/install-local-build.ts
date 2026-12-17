@@ -125,6 +125,7 @@ if (!skipBuild) {
   run("bun", ["run", "prepare:cua-driver"]);
   run("bun", ["run", "marion-code:stage", "--rebuild"]);
   run("bun", ["run", "test:marion-code:staged"]);
+  run("bun", ["run", "test:marion-code:installed-helpers"]);
   run("bun", ["run", "build"]);
   run("bun", [
     "x",
