@@ -20,3 +20,10 @@
   (Processed, Cached, Uncached, Output and Cache savings), cost by type and tokens by type, and
   breakdown tabs for model, agent, skill and day or hour. Select a model to see its details.
 - Marion Code usage has a new **1 year** period. You can give it a shortcut in Settings, Keybindings.
+- **Past 24h** in Marion Agent now covers the last 24 hours everywhere: the totals, the providers,
+  the models, the agents, the sessions and the models with no price. The hourly chart has one area
+  for each provider and follows the provider choice.
+- The provider choice also shows on **Limits**. Limits hides only the agent and the period.
+- A provider whose use has no known price shows **Unpriced** instead of $0.00.
+- Provider icons in the row of plan limits and on Limits are light on dark themes. The reset time
+  on a limit bar stays readable next to the even-pace line.

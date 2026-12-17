@@ -200,11 +200,9 @@ function UsageHero(props: {
         </div>
       </div>
       <p class="usage-hero-quiet">
-        <Show when={props.report.resolution === "day"}>
-          <span>
-            {t("usage.sessions", { count: figures().sessions, sessions: usageNumber(figures().sessions, text) })}
-          </span>
-        </Show>
+        <span>
+          {t("usage.sessions", { count: figures().sessions, sessions: usageNumber(figures().sessions, text) })}
+        </span>
         <Show when={figures().freeTokens > 0}>
           <span>{t("usage.hero.free", { tokens: usageCompact(figures().freeTokens, text) })}</span>
         </Show>
@@ -416,14 +414,12 @@ export function AgentUsageReport(props: {
                       </span>
                       <span class="usage-provider-name">
                         <span>{usageProviderName(provider.provider)}</span>
-                        <Show when={!hourly()}>
-                          <small>
-                            {t("usage.sessions", {
-                              count: provider.sessions,
-                              sessions: usageNumber(provider.sessions, text),
-                            })}
-                          </small>
-                        </Show>
+                        <small>
+                          {t("usage.sessions", {
+                            count: provider.sessions,
+                            sessions: usageNumber(provider.sessions, text),
+                          })}
+                        </small>
                       </span>
                       <span class="usage-provider-amount">
                         <Show
