@@ -4,7 +4,7 @@ export interface MailHeaders {
   get(name: string): string;
 }
 
-export function parseHeaders(text: string): MailHeaders {
+function parseHeaders(text: string): MailHeaders {
   const values = new Map<string, string>();
   const unfolded = text.replace(/\r?\n[ \t]+/gu, " ");
   for (const line of unfolded.split(/\r?\n/u)) {
@@ -37,7 +37,7 @@ function quotedPrintable(text: string): Buffer {
   return Buffer.from(bytes);
 }
 
-export function decodeWords(value: string): string {
+function decodeWords(value: string): string {
   return value.replace(/=\?([^?]+)\?([bBqQ])\?([^?]*)\?=/gu, (_match, charset: string, kind: string, data: string) => {
     const bytes = kind.toUpperCase() === "B" ? Buffer.from(data, "base64") : quotedPrintable(data.replace(/_/gu, " "));
     return decodeCharset(bytes, charset);

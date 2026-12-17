@@ -4,7 +4,7 @@ import { failureOf, requestJson, sendWithRateRetry } from "./gateway-http";
 import type { GatewayClock } from "./gateway-timing";
 import { LoopingDriver } from "./looping-driver";
 
-export const TELEGRAM_API_BASE = "https://api.telegram.org";
+const TELEGRAM_API_BASE = "https://api.telegram.org";
 const POLL_SECONDS = 25;
 
 export interface TelegramGatewayOptions {
@@ -20,7 +20,7 @@ function personName(user: DynamicRecord): string {
   return isString(user.username) ? user.username : String(user.id ?? "");
 }
 
-export function telegramInbound(update: DynamicRecord): InboundMessage | null {
+function telegramInbound(update: DynamicRecord): InboundMessage | null {
   const message = update.message;
   if (!isNumber(update.update_id) || !isDynamicRecord(message)) return null;
   const from = message.from;

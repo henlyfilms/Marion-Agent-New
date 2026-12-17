@@ -19,7 +19,7 @@ import {
 } from "../database/database-rows";
 import type { MarionDatabase } from "../marion-database";
 
-export const INBOX_STATUSES = ["received", "queued", "answered", "sending", "sent", "failed", "skipped"] as const;
+const INBOX_STATUSES = ["received", "queued", "answered", "sending", "sent", "failed", "skipped"] as const;
 export type InboxStatus = (typeof INBOX_STATUSES)[number];
 
 export interface GatewayConnectionRecord {

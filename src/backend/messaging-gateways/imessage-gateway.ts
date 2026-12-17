@@ -24,7 +24,7 @@ export interface IMessageGatewayOptions {
   pollMs?: number;
 }
 
-export function attributedBodyText(blob: Uint8Array): string {
+function attributedBodyText(blob: Uint8Array): string {
   const bytes = Buffer.from(blob);
   const marker = bytes.indexOf(STREAM_MARKER);
   if (marker < 0) return "";

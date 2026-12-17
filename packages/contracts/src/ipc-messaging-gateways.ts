@@ -3,7 +3,7 @@ import { isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 export const GATEWAY_PLATFORMS = ["telegram", "slack", "discord", "imessage", "email"] as const;
 export type GatewayPlatform = (typeof GATEWAY_PLATFORMS)[number];
 
-export const GATEWAY_STATES = [
+const GATEWAY_STATES = [
   "off",
   "not-set-up",
   "connecting",
@@ -14,7 +14,7 @@ export const GATEWAY_STATES = [
 ] as const;
 export type GatewayState = (typeof GATEWAY_STATES)[number];
 
-export const GATEWAY_ERROR_REASONS = [
+const GATEWAY_ERROR_REASONS = [
   "token",
   "intent",
   "conflict",
@@ -32,7 +32,7 @@ export const GATEWAY_SENDER_KINDS = ["contact", "group"] as const;
 export type GatewaySenderKind = (typeof GATEWAY_SENDER_KINDS)[number];
 
 export const GATEWAY_SENDER_MODES = ["reply", "read"] as const;
-export type GatewaySenderMode = (typeof GATEWAY_SENDER_MODES)[number];
+type GatewaySenderMode = (typeof GATEWAY_SENDER_MODES)[number];
 
 export const GATEWAY_SECRET_FIELDS: Readonly<Record<GatewayPlatform, readonly string[]>> = {
   telegram: ["botToken"],

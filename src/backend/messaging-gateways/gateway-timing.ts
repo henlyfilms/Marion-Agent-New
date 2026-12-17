@@ -26,7 +26,7 @@ export interface GatewayBackoff {
 }
 
 export const GATEWAY_BACKOFF: GatewayBackoff = { firstMs: 1_000, maxMs: 60_000 };
-export const GATEWAY_RETRY_AFTER_MAX_MS = 15 * 60_000;
+const GATEWAY_RETRY_AFTER_MAX_MS = 15 * 60_000;
 export const GATEWAY_SEND_ATTEMPTS = 4;
 
 export function backoffDelay(attempt: number, backoff: GatewayBackoff, random: number): number {

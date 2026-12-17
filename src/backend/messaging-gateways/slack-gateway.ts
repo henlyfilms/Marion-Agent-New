@@ -6,7 +6,7 @@ import type { GatewayClock } from "./gateway-timing";
 import { LoopingDriver } from "./looping-driver";
 import { socketClosed } from "./socket-session";
 
-export const SLACK_API_BASE = "https://slack.com/api";
+const SLACK_API_BASE = "https://slack.com/api";
 const MAX_FRAME_BYTES = 1024 * 1024;
 const NORMAL_CLOSE: ReadonlySet<number> = new Set([1000]);
 const PLAIN_SUBTYPES: ReadonlySet<string> = new Set(["file_share", "thread_broadcast"]);
@@ -18,7 +18,7 @@ export interface SlackGatewayOptions {
   apiBase?: string;
 }
 
-export function slackInbound(payload: DynamicRecord, botUserId: string | null): InboundMessage | null {
+function slackInbound(payload: DynamicRecord, botUserId: string | null): InboundMessage | null {
   const event = payload.event;
   if (!isDynamicRecord(event) || (event.type !== "message" && event.type !== "app_mention")) return null;
   if (isString(event.subtype) && !PLAIN_SUBTYPES.has(event.subtype)) return null;

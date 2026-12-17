@@ -6,7 +6,7 @@ import type { GatewayClock } from "./gateway-timing";
 import { LoopingDriver } from "./looping-driver";
 import { socketClosed } from "./socket-session";
 
-export const DISCORD_API_BASE = "https://discord.com/api/v10";
+const DISCORD_API_BASE = "https://discord.com/api/v10";
 const GATEWAY_QUERY = "?v=10&encoding=json";
 const INTENTS = (1 << 9) | (1 << 12) | (1 << 15);
 const MAX_FRAME_BYTES = 4 * 1024 * 1024;
@@ -47,7 +47,7 @@ function parseCursor(cursor: string | null): DiscordCursor | null {
   return null;
 }
 
-export function discordInbound(message: DynamicRecord, selfId: string | null): InboundMessage | null {
+function discordInbound(message: DynamicRecord, selfId: string | null): InboundMessage | null {
   const author = message.author;
   if (!isDynamicRecord(author) || !isString(author.id) || !isString(message.id) || !isString(message.channel_id))
     return null;

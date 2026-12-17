@@ -36,11 +36,11 @@ const PLATFORM_NAMES: Readonly<Record<GatewayPlatform, string>> = {
   email: "Mail",
 };
 
-export function gatewayRoutineId(platform: GatewayPlatform, chatId: string): string {
+function gatewayRoutineId(platform: GatewayPlatform, chatId: string): string {
   return `${OUTSIDE_CHAT_ROUTINE_PREFIX}${platform}:${chatId}`;
 }
 
-export interface GatewayEnqueueInput {
+interface GatewayEnqueueInput {
   agentId: string;
   routineId: string;
   sourceName: string;
@@ -49,7 +49,7 @@ export interface GatewayEnqueueInput {
   idempotencyKey: string;
 }
 
-export interface GatewayDeliveryState {
+interface GatewayDeliveryState {
   agentId: string;
   status: string;
   turnId: string | null;
