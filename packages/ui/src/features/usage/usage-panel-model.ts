@@ -70,7 +70,6 @@ export interface UsagePanelReport {
   unpricedModels: { provider: string; model: string; tokens: number }[];
   providerOptions: string[];
   rowsCoverAllProviders: boolean;
-  rowsCoverTwoDays: boolean;
   empty: boolean;
 }
 
@@ -194,6 +193,11 @@ function usagePanelTotals(totals: UsageSpendTotals, sessions: number): UsagePane
 }
 
 const HOUR_MS = 3_600_000;
+const MINUTE_MS = 60_000;
+
+export function usagePanelSince(now: number): string {
+  return new Date(Math.floor(now / MINUTE_MS) * MINUTE_MS - 24 * HOUR_MS).toISOString();
+}
 
 function hourKey(time: number, timeZone: string): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -208,9 +212,9 @@ function hourKey(time: number, timeZone: string): string {
   return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}`;
 }
 
-export function usagePanelHourKeys(now: number, timeZone: string): string[] {
+function usagePanelHourKeys(now: number, timeZone: string): string[] {
   const keys: string[] = [];
-  for (let step = 23; step >= 0; step -= 1) {
+  for (let step = 24; step >= 0; step -= 1) {
     const key = hourKey(now - step * HOUR_MS, timeZone);
     if (!keys.includes(key)) keys.push(key);
   }
@@ -268,6 +272,32 @@ function dayPoints(
   return { points: [...points.values()], providers };
 }
 
+function hourPoints(
+  rows: UsageSpend["hours"],
+  keys: readonly string[],
+  shown: (provider: string) => boolean,
+): { points: UsagePanelPoint[]; providers: string[] } {
+  const points = new Map<string, UsagePanelPoint>(keys.map((key) => [key, { key, costUsd: 0, tokens: 0, values: {} }]));
+  const totals = new Map<string, number>();
+  for (const row of rows) {
+    if (!shown(row.provider)) continue;
+    const point = points.get(row.hour);
+    if (!point) continue;
+    const value = point.values[row.provider] ?? { costUsd: 0, tokens: 0 };
+    value.costUsd += row.costUsd;
+    value.tokens += row.processedTokens;
+    point.values[row.provider] = value;
+    point.costUsd += row.costUsd;
+    point.tokens += row.processedTokens;
+    totals.set(row.provider, (totals.get(row.provider) ?? 0) + row.processedTokens + row.costUsd);
+  }
+  const providers = [...totals.entries()]
+    .filter(([, amount]) => amount > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([provider]) => provider);
+  return { points: [...points.values()], providers };
+}
+
 function share(part: number, whole: number): number {
   return whole > 0 ? part / whole : 0;
 }
@@ -293,13 +323,11 @@ export function usagePanelReport(input: {
     sessionsByModel.set(`${model.provider}\n${model.model}`, model.sessions);
   }
   const shownProviders = spend.providers.filter((row) => shown(row.provider));
-  const hourKeys = hourly ? usagePanelHourKeys(input.now, result.timeZone) : [];
-  const hours = hourly ? spend.hours.filter((row) => hourKeys.includes(row.hour)) : [];
-  const totals = hourly ? sumSpend(hours) : filtered ? sumSpend(shownProviders) : spend.totals;
+  const totals = filtered ? sumSpend(shownProviders) : spend.totals;
   const sessions = filtered
     ? shownProviders.reduce((sum, row) => sum + (sessionsByProvider.get(row.provider) ?? 0), 0)
     : result.totals.sessions;
-  const figures = usagePanelFigures(usagePanelTotals(totals, hourly ? 0 : sessions));
+  const figures = usagePanelFigures(usagePanelTotals(totals, sessions));
   const rowCost = shownProviders.reduce((sum, row) => sum + row.costUsd, 0);
   const rowTokens = shownProviders.reduce((sum, row) => sum + row.processedTokens, 0);
   const providers = shownProviders
@@ -350,18 +378,7 @@ export function usagePanelReport(input: {
     );
   const bucket = usageBucket(hourly ? 1 : usagePanelPeriodDays(input.period));
   const chart = hourly
-    ? {
-        points: hourKeys.map((key) => {
-          const row = hours.find((candidate) => candidate.hour === key);
-          return {
-            key,
-            costUsd: row?.costUsd ?? 0,
-            tokens: row?.processedTokens ?? 0,
-            values: { all: { costUsd: row?.costUsd ?? 0, tokens: row?.processedTokens ?? 0 } },
-          };
-        }),
-        providers: hours.some((row) => row.processedTokens > 0 || row.costUsd > 0) ? ["all"] : [],
-      }
+    ? hourPoints(spend.hours, usagePanelHourKeys(input.now, result.timeZone), shown)
     : dayPoints(result, shown, bucket);
   return {
     figures,
@@ -379,7 +396,6 @@ export function usagePanelReport(input: {
       .map((row) => ({ provider: row.provider, model: row.model, tokens: row.processedTokens })),
     providerOptions,
     rowsCoverAllProviders: filtered,
-    rowsCoverTwoDays: hourly,
     empty: figures.processedTokens <= 0 && figures.totalCostUsd <= 0,
   };
 }

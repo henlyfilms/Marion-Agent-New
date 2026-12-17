@@ -24,13 +24,7 @@ import {
   usageNumber,
   usageProviderName,
 } from "./usage-format";
-import {
-  type UsageBucket,
-  type UsagePanelModel,
-  type UsagePanelReport,
-  usagePanelHourKeys,
-  usagePanelReport,
-} from "./usage-panel-model";
+import { type UsageBucket, type UsagePanelModel, type UsagePanelReport, usagePanelReport } from "./usage-panel-model";
 
 const TREND_TITLES = {
   cost: {
@@ -297,15 +291,15 @@ export function AgentUsageReport(props: {
     model ? (props.modelName?.(provider, model) ?? modelLabelOrId(model)) : t("usage.unknownModel");
   const trendTitle = () => t(TREND_TITLES[props.metric][hourly() ? "hour" : report().bucket]);
   const timeRows = createMemo((): TimeRow[] => {
-    if (hourly()) {
-      const hours = props.result.spend?.hours ?? [];
-      return usagePanelHourKeys(props.now, props.result.timeZone)
-        .map((key) => {
-          const row = hours.find((hour) => hour.hour === key);
-          return { key, label: key.slice(11), costUsd: row?.costUsd ?? 0, tokens: row?.processedTokens ?? 0 };
-        })
+    if (hourly())
+      return report()
+        .points.map((point) => ({
+          key: point.key,
+          label: point.key.slice(11),
+          costUsd: point.costUsd,
+          tokens: point.tokens,
+        }))
         .reverse();
-    }
     const shown = (provider: string) => props.providers === null || props.providers.has(provider);
     const byDay = new Map<string, { costUsd: number; tokens: number }>();
     for (const cell of props.result.providerDaily) {
@@ -379,9 +373,8 @@ export function AgentUsageReport(props: {
   const breakdown = (): Breakdown => (state.breakdown === "skill" && !report().skills ? "model" : state.breakdown);
   const breakdownNote = () => {
     const tab = breakdown();
-    if (report().rowsCoverTwoDays && tab !== "day") return t("usage.breakdown.twoDays");
     if (!report().rowsCoverAllProviders) return null;
-    if (tab === "agent" || tab === "skill" || (tab === "day" && hourly())) return t("usage.breakdown.allProviders");
+    if (tab === "agent" || tab === "skill") return t("usage.breakdown.allProviders");
     return null;
   };
   const setPrices = () => {

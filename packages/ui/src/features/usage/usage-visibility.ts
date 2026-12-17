@@ -85,6 +85,10 @@ function shownSpend(spend: UsageSpend, rows: readonly ProviderVisibilityRow[] | 
       ),
       (row) => `${row.provider}\n${row.model}`,
     ),
+    hours: mergeSpendRows(
+      spend.hours.map((row) => (hidden(row.provider) ? { ...row, provider: OTHER_PROVIDERS_KEY } : row)),
+      (row) => `${row.hour}\n${row.provider}`,
+    ),
     unpriced: mergeBy(
       spend.unpriced.map((row) =>
         hidden(row.provider) ? { ...row, provider: OTHER_PROVIDERS_KEY, model: OTHER_PROVIDERS_KEY } : row,

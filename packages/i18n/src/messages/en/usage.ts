@@ -54,7 +54,6 @@ export const messages = defineMessages("usage", {
   "usage.breakdown.byHour": "Hourly usage and cost",
   "usage.breakdown.empty": "No use in this range.",
   "usage.breakdown.allProviders": "This table shows all providers.",
-  "usage.breakdown.twoDays": "Hourly data has no split by provider. Providers and tables show today and yesterday.",
   "usage.chart.hourlyCost": "Hourly cost",
   "usage.chart.hourlyTokens": "Hourly tokens",
   "usage.chart.allProviders": "All providers",

@@ -38,7 +38,7 @@ import {
   usageViewLabels,
   usageViews,
 } from "@marion/ui/features/usage/usage-format";
-import { usageSpendOf } from "@marion/ui/features/usage/usage-panel-model";
+import { usagePanelSince, usageSpendOf } from "@marion/ui/features/usage/usage-panel-model";
 import { usageShownResult } from "@marion/ui/features/usage/usage-visibility";
 import { PageHeader } from "@marion/ui/features/window/PageHeader";
 import { useText } from "@marion/ui/text";
@@ -120,8 +120,8 @@ const FIRST_CHOICE: UsageChoice = {
 const keptChoices = new Map<string, UsageChoice>();
 
 function reportKey(request: UsageRequest): string {
-  const { agentId, startDate, endDate } = request.range;
-  return JSON.stringify([request.serverId, agentId ?? "", startDate, endDate]);
+  const { agentId, startDate, endDate, since } = request.range;
+  return JSON.stringify([request.serverId, agentId ?? "", startDate, endDate, since ?? ""]);
 }
 
 function rememberReport(request: UsageRequest, report: UsageReport): void {
@@ -137,7 +137,10 @@ function rememberReport(request: UsageRequest, report: UsageReport): void {
 
 function usageRange(period: UsagePeriod, agentId: string | undefined): HostAnalyticsInput {
   const { startDate, endDate, timeZone } = analyticsRange("", usageRequestDays(period));
-  return agentId === undefined ? { startDate, endDate, timeZone } : { startDate, endDate, timeZone, agentId };
+  const window = period === "24h" ? { since: usagePanelSince(Date.now()) } : {};
+  return agentId === undefined
+    ? { startDate, endDate, timeZone, ...window }
+    : { startDate, endDate, timeZone, ...window, agentId };
 }
 
 export function AgentUsagePanel(props: AgentUsagePanelProps) {
@@ -174,10 +177,11 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
   });
   const agents = () => reports.state.value?.agents ?? [];
   const loading = () => reports.state.phase === "loading";
-  function load(range: HostAnalyticsInput, serverId: string): void {
+  function load(range: HostAnalyticsInput, serverId: string): Promise<void> {
     setNow(Date.now());
-    void reports.load({ serverId, range: { ...range } });
+    const loaded = reports.load({ serverId, range: { ...range } });
     loadedServer = serverId;
+    return loaded;
   }
   const showAgent = (agentId: string | undefined) => {
     setState((draft) => {
@@ -218,15 +222,27 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
   );
   createEffect(
     () =>
-      [state.range.agentId, props.serverId, state.range.startDate, state.range.endDate, state.range.timeZone] as const,
-    ([agentId, serverId, startDate, endDate, timeZone]) => {
+      [
+        state.range.agentId,
+        props.serverId,
+        state.range.startDate,
+        state.range.endDate,
+        state.range.timeZone,
+        state.range.since,
+      ] as const,
+    ([agentId, serverId, startDate, endDate, timeZone, since]) => {
+      const window = since === undefined ? {} : { since };
       const range: HostAnalyticsInput =
-        agentId === undefined ? { startDate, endDate, timeZone } : { startDate, endDate, timeZone, agentId };
-      load(range, serverId);
+        agentId === undefined
+          ? { startDate, endDate, timeZone, ...window }
+          : { startDate, endDate, timeZone, ...window, agentId };
+      void load(range, serverId);
     },
   );
   onSettled(() => {
-    const refresh = createBackgroundRefresh(() => reports.refresh());
+    const refresh = createBackgroundRefresh(() =>
+      state.period === "24h" ? load(usageRange(state.period, state.range.agentId), props.serverId) : reports.refresh(),
+    );
     const unsubscribe = port().agent.onScopedEvent(({ serverId, event }) => {
       if (
         serverId === props.serverId &&
@@ -297,7 +313,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
     });
   };
   const refreshAll = () => {
-    if (state.view === "overview") load(usageRange(state.period, state.range.agentId), props.serverId);
+    if (state.view === "overview") void load(usageRange(state.period, state.range.agentId), props.serverId);
     props.limits?.onRefresh();
   };
   const environments = () => props.environments ?? [];
@@ -505,7 +521,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
                 {t("usage.panel.loadFailed")}
                 <ErrorReference reference={reports.state.errorReference} />
               </p>
-              <Button variant="secondary" size="sm" onClick={() => load(state.range, props.serverId)}>
+              <Button variant="secondary" size="sm" onClick={() => void load(state.range, props.serverId)}>
                 {t("common.retry")}
               </Button>
             </div>

@@ -58,7 +58,7 @@ export interface UsageSpend {
   agents: (UsageSpendTotals & { agentId: string })[];
   skills: (UsageSpendTotals & { skill: string })[];
   days: (UsageSpendTotals & { date: string })[];
-  hours: (UsageSpendTotals & { hour: string })[];
+  hours: (UsageSpendTotals & { hour: string; provider: string })[];
 }
 
 export interface UsageSpendEntry {
@@ -222,6 +222,10 @@ export function decodeUsageSpend(value: unknown): UsageSpend {
     agents: rows(spend.agents).map((row) => ({ ...decodeTotals(row), agentId: name(row.agentId) })),
     skills: rows(spend.skills).map((row) => ({ ...decodeTotals(row), skill: name(row.skill) })),
     days: rows(spend.days).map((row) => ({ ...decodeTotals(row), date: name(row.date) })),
-    hours: rows(spend.hours).map((row) => ({ ...decodeTotals(row), hour: name(row.hour) })),
+    hours: rows(spend.hours).map((row) => ({
+      ...decodeTotals(row),
+      hour: name(row.hour),
+      provider: row.provider === undefined ? "" : name(row.provider),
+    })),
   };
 }

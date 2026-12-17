@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 
 const Row = Schema.Struct({
   day: Schema.String,
+  at: Schema.String,
   provider: UsageProviderKind,
   model: Schema.String,
   billing: UsageBillingKind,
@@ -29,6 +30,7 @@ type Row = typeof Row.Type;
 const Query = Schema.Struct({
   since: Schema.String,
   until: Schema.String,
+  sinceTime: Schema.optional(Schema.String),
   hidden: Schema.Array(Schema.String),
 });
 type Query = typeof Query.Type;
@@ -43,13 +45,16 @@ function summary(rows: readonly Row[], query: Query, readAt: string): UsageSumma
   const buckets = new Map<string, UsageBucket>();
   for (const row of rows) {
     if (row.day < query.since || row.day > query.until || query.hidden.includes(row.provider)) continue;
-    const key = `${row.day}\n${row.provider}\n${row.model}`;
+    if (query.sinceTime !== undefined && row.at < query.sinceTime) continue;
+    const hourStart = query.sinceTime === undefined ? undefined : `${row.at.slice(0, 13)}:00:00.000Z`;
+    const key = `${row.day}\n${hourStart ?? ""}\n${row.provider}\n${row.model}`;
     const before = buckets.get(key);
     const tokens = row.tokens;
     const total = tokens.uncachedInput + tokens.cachedInput + tokens.cacheCreation + tokens.output;
     const unpriced = row.cost === null;
     buckets.set(key, {
       day: UsageDay.make(row.day),
+      ...(hourStart === undefined ? {} : { hourStart }),
       provider: row.provider,
       model: row.model,
       totals: {

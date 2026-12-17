@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import type { HostAnalytics, HostAnalyticsInput } from "@marion/contracts/ipc";
 import type { ProviderVisibilityRow } from "@marion/contracts/provider-visibility";
 import { type UsagePanelFigures, type UsagePanelPeriod, usagePanelPeriodDays } from "@marion/contracts/usage-panel";
-import { usagePanelReport } from "@marion/ui/features/usage/usage-panel-model";
+import { usagePanelReport, usagePanelSince } from "@marion/ui/features/usage/usage-panel-model";
 import { usageShownResult } from "@marion/ui/features/usage/usage-visibility";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MarionDatabase } from "../src/backend/marion-database";
@@ -17,6 +17,7 @@ const OUT = join(ROOT, ".marion-build/usage-panels-e2e");
 const DAY_MS = 86_400_000;
 const DAYS = 60;
 const TIME_ZONE = "UTC";
+const RECENT_STEP_MS = 40 * 60 * 1000;
 const CODE_SCRIPT = join(ROOT, "marion-code/scripts/usage-panel-figures.ts");
 
 type Billing = "api" | "subscription" | "free" | "unknown";
@@ -89,6 +90,7 @@ const FIGURES: (keyof UsagePanelFigures)[] = [
 
 interface Seeded {
   day: string;
+  at: string;
   use: Use;
   agent: string;
   session: string;
@@ -115,32 +117,37 @@ function seed(database: MarionDatabase, now: number): Seeded[] {
     `INSERT INTO agent_usage_records (agent_id, record_id, session_id, turn_id, provider, model, occurred_at, tokens_json, estimated_cost_usd, rate_basis, recorded_at, billing_mode, account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const seeded: Seeded[] = [];
+  const put = (id: string, at: string, use: Use, agent: string) => {
+    insert.run(
+      agent,
+      `r-${id}`,
+      `s-${id}`,
+      `t-${id}`,
+      use.provider,
+      use.model,
+      at,
+      JSON.stringify(use.tokens),
+      use.cost,
+      "list",
+      at,
+      use.billing,
+      null,
+    );
+    seeded.push({ day: at.slice(0, 10), at, use, agent, session: `s-${id}` });
+  };
   db.exec("BEGIN");
   for (let offset = 0; offset < DAYS; offset++) {
     const day = dayOf(offset, now);
     USES.forEach((use, index) => {
       if (offset % (index + 2) === 1) return;
       const agent = offset % 2 === 0 ? "agent-a" : "agent-b";
-      const session = `s-${offset}-${index}`;
-      const at = `${day}T${String(10 + index).padStart(2, "0")}:15:00.000Z`;
-      insert.run(
-        agent,
-        `r-${offset}-${index}`,
-        session,
-        `t-${offset}-${index}`,
-        use.provider,
-        use.model,
-        at,
-        JSON.stringify(use.tokens),
-        use.cost,
-        "list",
-        at,
-        use.billing,
-        null,
-      );
-      seeded.push({ day, use, agent, session });
+      put(`${offset}-${index}`, `${day}T${String(10 + index).padStart(2, "0")}:15:00.000Z`, use, agent);
     });
   }
+  USES.forEach((use, index) => {
+    put(`recent-${index}`, new Date(now - (index + 1) * RECENT_STEP_MS).toISOString(), use, "agent-a");
+    put(`old-${index}`, new Date(now - DAY_MS - (index + 1) * RECENT_STEP_MS).toISOString(), use, "agent-b");
+  });
   db.exec("COMMIT");
   return seeded;
 }
@@ -163,6 +170,7 @@ function codeOutput(value: unknown): Record<string, number>[] {
 interface CodeQuery {
   since: string;
   until: string;
+  sinceTime?: string;
   hidden: string[];
 }
 
@@ -171,6 +179,7 @@ function codeFigures(rows: Seeded[], queries: CodeQuery[]): Record<string, numbe
     readAt: new Date().toISOString(),
     rows: rows.map((row) => ({
       day: row.day,
+      at: row.at,
       provider: row.use.provider,
       model: row.use.model,
       billing: row.use.billing,
@@ -235,12 +244,14 @@ async function main(): Promise<void> {
     const rows = seed(database, now);
     report.seeded.records = rows.length;
     const until = dayOf(0, now);
+    const recent = usagePanelSince(now);
     const read = (period: UsagePanelPeriod, agentId?: string): HostAnalytics => {
       const days = usagePanelPeriodDays(period);
       const input: HostAnalyticsInput = {
-        startDate: dayOf(days - 1, now),
+        startDate: dayOf(period === "24h" ? 1 : days - 1, now),
         endDate: until,
         timeZone: TIME_ZONE,
+        ...(period === "24h" ? { since: recent } : {}),
         ...(agentId === undefined ? {} : { agentId }),
       };
       return usageShownResult(database.usage.readHost(input), HIDDEN);
@@ -256,6 +267,8 @@ async function main(): Promise<void> {
         hidden: [],
       })),
       { since: thirty, until, hidden: ["codex"] },
+      { since: dayOf(1, now), until, sinceTime: recent, hidden: [] },
+      { since: dayOf(1, now), until, sinceTime: recent, hidden: ["codex"] },
     ]);
     COMPARED_PERIODS.forEach((period, index) => {
       compare(period, agentFigures(period, null), code[index], "all");
@@ -276,6 +289,31 @@ async function main(): Promise<void> {
     );
     compare("30d", agentFigures("30d", withoutCodex), code[COMPARED_PERIODS.length], "no codex");
     report.checks.push("a provider filter gives the same figures in both panels");
+
+    const day = read("24h");
+    const dayWithoutCodex = new Set(
+      usagePanelReport({ result: day, providers: null, period: "24h", metric: "cost", now }).providerOptions.filter(
+        (provider) => provider !== "codex",
+      ),
+    );
+    const dayAll = agentFigures("24h", null);
+    const dayFiltered = agentFigures("24h", dayWithoutCodex);
+    compare("24h", dayAll, code[COMPARED_PERIODS.length + 1], "all");
+    compare("24h", dayFiltered, code[COMPARED_PERIODS.length + 2], "no codex");
+    const recentRows = rows.filter((row) => row.at >= recent);
+    assert.equal(
+      round(dayAll.apiSpendUsd),
+      round(recentRows.filter((row) => row.use.billing === "api").reduce((sum, row) => sum + (row.use.cost ?? 0), 0)),
+      "24h API spend covers only the rolling 24 hours",
+    );
+    const hourly = usagePanelReport({ result: day, providers: dayWithoutCodex, period: "24h", metric: "cost", now });
+    assert.ok(hourly.pointProviders.length > 1, "the 24h chart draws one series per provider");
+    assert.ok(!hourly.pointProviders.includes("codex"), "the 24h chart follows the provider filter");
+    assert.ok(
+      !hourly.models.some((row) => row.provider === "codex"),
+      "the 24h model table follows the provider filter",
+    );
+    report.checks.push("24h: both panels agree for all providers and with a provider filter; rows cover 24 hours");
 
     const full = agentFigures("30d", null);
     assert.ok(full.apiSpendUsd > 0, "API spend must be above zero");
@@ -324,6 +362,7 @@ async function main(): Promise<void> {
       control("Period", from, to, agentFigures(from, null), agentFigures(to, null));
     }
     control("Providers", "All providers", "No Codex", full, agentFigures("30d", withoutCodex));
+    control("Providers at 24h", "All providers", "No Codex", dayAll, dayFiltered);
     control("Agent", "All agents", "agent-a", full, agentFigures("30d", null, "agent-a"));
     report.checks.push("period, provider and agent each change the figures");
 

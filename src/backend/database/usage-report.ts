@@ -142,8 +142,11 @@ export function readUsageReport(
   );
   const turnBilling = new Map<string, UsageBillingKind>();
   let updatedAt: string | null = null;
+  const since = input.since === undefined ? null : Date.parse(input.since);
+  const inWindow = (occurred: string) => since === null || Date.parse(occurred) >= since;
   const targets = (row: DynamicRecord): { targets: Bucket[]; cell: AnalyticsProviderDay | null } => {
     const occurred = requiredStringColumn(row, "occurred_at");
+    if (!inWindow(occurred)) return { targets: [], cell: null };
     const date = dateOf(occurred);
     const day = days.get(date);
     if (!day) return { targets: [], cell: null };
@@ -219,7 +222,7 @@ export function readUsageReport(
   let skillTokens = 0;
   for (const row of readRange("agent_usage_skill_loads")) {
     const occurred = requiredStringColumn(row, "occurred_at");
-    if (!days.has(dateOf(occurred))) continue;
+    if (!days.has(dateOf(occurred)) || !inWindow(occurred)) continue;
     const name = requiredStringColumn(row, "skill");
     let entry = skills.get(name);
     if (!entry) {
@@ -408,7 +411,7 @@ class UsageSpendBuilder {
   readonly #agents = new Map<string, UsageSpendTotals & { agentId: string }>();
   readonly #skills = new Map<string, UsageSpendTotals & { skill: string }>();
   readonly #days = new Map<string, UsageSpendTotals & { date: string }>();
-  readonly #hours = new Map<string, UsageSpendTotals & { hour: string }>();
+  readonly #hours = new Map<string, UsageSpendTotals & { hour: string; provider: string }>();
   readonly #unpriced = new Map<string, { provider: string; model: string; processedTokens: number; records: number }>();
   readonly #hourOf: ((occurred: string) => string) | null;
 
@@ -440,7 +443,7 @@ class UsageSpendBuilder {
     if (this.#hourOf) {
       const hour = this.#hourOf(requiredStringColumn(row, "occurred_at"));
       addUsageSpend(
-        rowFor(this.#hours, hour, () => ({ hour })),
+        rowFor(this.#hours, JSON.stringify([hour, provider]), () => ({ hour, provider })),
         entry,
       );
     }
@@ -470,7 +473,9 @@ class UsageSpendBuilder {
       agents: byCost(this.#agents.values()),
       skills: byCost(this.#skills.values()),
       days: [...this.#days.values()].sort((a, b) => a.date.localeCompare(b.date)),
-      hours: [...this.#hours.values()].sort((a, b) => a.hour.localeCompare(b.hour)),
+      hours: [...this.#hours.values()].sort(
+        (a, b) => a.hour.localeCompare(b.hour) || a.provider.localeCompare(b.provider),
+      ),
     };
   }
 }
