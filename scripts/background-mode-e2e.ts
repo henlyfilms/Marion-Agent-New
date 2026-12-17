@@ -748,6 +748,9 @@ async function main(): Promise<void> {
     logger.error(failure);
   } finally {
     for (const app of running.splice(0)) await stopApp(app, "SIGKILL");
+    await sleep(2_000);
+    for (const row of parseProcessTable(execFileSync("ps", ["-axo", "pid=,ppid=,rss=,command="], { encoding: "utf8" })))
+      if (row.command.includes(root)) process.kill(row.pid, "SIGTERM");
     await relay.stop();
     if (watcher?.pid !== undefined) {
       process.kill(watcher.pid, "SIGTERM");
