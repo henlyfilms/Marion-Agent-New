@@ -468,13 +468,25 @@ export function createMainWindowController({
 
   function hostWindow(): BrowserWindow {
     const existing = holder.current;
-    if (existing && !existing.isDestroyed()) return existing;
+    if (existing && !existing.isDestroyed()) {
+      hostedWindows.add(existing);
+      return existing;
+    }
     logger.info("The main window was made without its page, because a service needs it.");
-    return openMainWindow();
+    const window = openMainWindow();
+    hostedWindows.add(window);
+    return window;
   }
 
   function parkMainWindow(window: BrowserWindow): void {
     if (window.isDestroyed() || !windowPages.has(window) || pageLoads.has(window)) return;
+    if (!hostedWindows.has(window)) {
+      logger.info("The main window was closed to free memory. Marion Agent runs in the background.");
+      setImmediate(() => {
+        if (!window.isDestroyed()) window.destroy();
+      });
+      return;
+    }
     windowPages.delete(window);
     logger.info("The main window page was closed to free memory. Marion Agent runs in the background.");
     window.webContents
@@ -989,6 +1001,7 @@ export function sendComputerUseHighlightPlacement(
 let windowsKeptHidden = false;
 let backgroundWindows = false;
 const windowPages = new WeakSet<BrowserWindow>();
+const hostedWindows = new WeakSet<BrowserWindow>();
 let presentWithoutPage: ((window: BrowserWindow) => boolean) | null = null;
 let beforePresent: () => void = () => {};
 
