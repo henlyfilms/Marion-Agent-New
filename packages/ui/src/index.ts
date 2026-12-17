@@ -11,6 +11,7 @@ export * from "./error-reference";
 export * from "./form";
 export * from "./icons";
 export * from "./image-remove-button";
+export * from "./inline-dialog";
 export * from "./item";
 export * from "./marker";
 export * from "./message";
