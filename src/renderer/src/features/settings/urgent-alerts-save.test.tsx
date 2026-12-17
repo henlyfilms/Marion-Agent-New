@@ -39,6 +39,8 @@ beforeEach(() => {
       pairingUrl: null,
       connectedDevices: 0,
       pushDevices: 0,
+      marionCode: true,
+      marionCodeTerminal: false,
     }),
     onChanged: () => () => undefined,
     getAlertSettings: async () => structuredClone(stored),

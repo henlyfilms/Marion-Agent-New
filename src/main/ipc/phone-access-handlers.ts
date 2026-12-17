@@ -7,6 +7,7 @@ import {
   type SendTestAlertInput,
   type SetPhoneAccessInput,
   type SetPhoneAlertSettingsInput,
+  type SetPhoneMarionCodeInput,
 } from "@marion/contracts/ipc";
 import { isOneOf } from "@marion/contracts/runtime-values";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -23,6 +24,12 @@ const TOKEN_LIMIT = 512;
 function parseSetPhoneAccess(value: unknown): SetPhoneAccessInput {
   if (!isObject(value) || typeof value.enabled !== "boolean") throw new Error("Phone access needs an on or off value.");
   return { enabled: value.enabled };
+}
+
+function parseSetMarionCode(value: unknown): SetPhoneMarionCodeInput {
+  if (!isObject(value) || typeof value.enabled !== "boolean" || typeof value.terminal !== "boolean")
+    throw new Error("Marion Code on the phone needs on or off values.");
+  return { enabled: value.enabled, terminal: value.terminal };
 }
 
 function requireBoolean(value: unknown, field: string): boolean {
@@ -110,6 +117,7 @@ export interface PhoneAccessIpc {
   readonly setEnabled: Method<PhoneAccess, "setEnabled">;
   readonly linkTailscale: Method<PhoneAccess, "linkTailscale">;
   readonly resetPairing: Method<PhoneAccess, "resetPairing">;
+  readonly setMarionCode: Method<PhoneAccess, "setMarionCode">;
   readonly pushSubscribe: Method<PhoneAccess, "pushSubscribe">;
   readonly pushUnsubscribe: Method<PhoneAccess, "pushUnsubscribe">;
   readonly alerts: {
@@ -130,6 +138,9 @@ export function phoneAccessIpcHandlers(phoneAccess: PhoneAccessIpc): Pick<IpcGro
       ),
       linkTailscale: eventHandler(() => runCauseEffect(phoneAccess.linkTailscale())),
       resetPairing: eventHandler(() => runCauseEffect(phoneAccess.resetPairing())),
+      setMarionCode: eventPayloadHandler(parseSetMarionCode, (_event, input) =>
+        runCauseEffect(phoneAccess.setMarionCode(input.enabled, input.terminal)),
+      ),
       getAlertSettings: eventHandler(() => alerts.settings()),
       setAlertSettings: eventPayloadHandler(parseAlertSettings, (_event, input) =>
         runCauseEffect(alerts.setSettings(input)),

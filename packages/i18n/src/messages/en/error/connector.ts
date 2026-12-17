@@ -114,6 +114,10 @@ export const messages = defineMessages("error.connector", {
   "error.connector.phonePageAgain": "Pair again",
   "error.connector.phonePageOpening": "Pairing this iPhone…",
   "error.connector.phoneRequestFailed": "Marion Agent could not answer this request. Try again.",
+  "error.connector.phoneMarionCodeOff": "Marion Code is off for the iPhone. Turn it on in Settings > Phone on the Mac.",
+  "error.connector.phoneMarionCodeNoAddress":
+    "Open Marion Agent from its Tailscale address on the iPhone to use Marion Code.",
+  "error.connector.phoneMarionCodeRefused": "This action works only on the Mac.",
   "error.connector.phoneAlertSettingsFailed": "Marion Agent could not save the alert settings. Try again.",
   "error.connector.phoneAlertSettingsInvalid": "Check the alert settings. A field is not valid.",
   "error.connector.phoneAlertNtfyUrl": "Enter an https address for the ntfy server.",

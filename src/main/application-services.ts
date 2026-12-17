@@ -314,6 +314,7 @@ import { BuilderProviderInstances, builderSavedKeyEnvironment } from "./marion-c
 import { BuilderThreadRuns } from "./marion-code/builder-thread-runs";
 import { MarionCodeClient } from "./marion-code/marion-code-client";
 import { removeStaleMarionCodeCookies } from "./marion-code/marion-code-cookies";
+import { marionCodeDevHome } from "./marion-code/marion-code-dev-home";
 import { spawnElectronMarionCodeServer } from "./marion-code/marion-code-electron-spawner";
 import { rememberMarionCodeOrigin } from "./marion-code/marion-code-origin";
 import { sendMarionCodeProviderSwitches, switchedOffForMarionCode } from "./marion-code/marion-code-provider-switches";
@@ -2735,6 +2736,7 @@ export async function createApplicationServices({
       session.defaultSession.fetch(url, range === null ? {} : { headers: { Range: range } }),
     agentService: () => service,
     localPerson: () => person,
+    marionCode: () => marionCodeForBuilders,
     changed: (status) => {
       for (const window of BrowserWindow.getAllWindows())
         sendToDesktopRenderer(window, IPC_ENDPOINTS.phoneAccess.changed, status);
@@ -2754,6 +2756,8 @@ export async function createApplicationServices({
     setRendererMirror(null);
     await runCauseEffect(phoneAccess.dispose());
   });
+  const marionCodeHome = marionCodeDevHome(app.isPackaged, process.env);
+  if (marionCodeHome !== null) logger.info("Marion Code uses the home folder from the development setting.");
   const marionCode = new MarionCodeService({
     dataDir: join(app.getPath("userData"), "marion-code"),
     serverEntryPath: resolveMarionCodeServerEntry({
@@ -2762,11 +2766,13 @@ export async function createApplicationServices({
       sourceRoot: resolve(__dirname, "../.."),
     }),
     spawner: spawnElectronMarionCodeServer,
-    launchPath: () => Effect.runPromise(agentLaunchPath()),
-    providerExecutable: (runtime) => providerRuntimes.executablePath(runtime),
+    launchPath: () =>
+      marionCodeHome === null ? Effect.runPromise(agentLaunchPath()) : Promise.resolve(marionCodeHome.searchPath),
+    providerExecutable: (runtime) =>
+      marionCodeHome === null ? providerRuntimes.executablePath(runtime) : marionCodeHome.executable(runtime),
     providerCommandLinked: (runtime) => !marionCodeSwitchedOff().some((provider) => provider === runtime),
-    geminiHome: antigravityGeminiHome(process.env),
-    environment: () => githubConnector.agentEnvironment(),
+    geminiHome: marionCodeHome === null ? antigravityGeminiHome(process.env) : undefined,
+    environment: () => ({ ...githubConnector.agentEnvironment(), ...marionCodeHome?.environment }),
     defaultRuntimeMode: () => (fullAccess.enabled() ? "full-access" : "auto"),
     changed: (status) => {
       rememberMarionCodeOrigin(status);
@@ -2781,6 +2787,7 @@ export async function createApplicationServices({
       }
       for (const window of BrowserWindow.getAllWindows())
         sendToDesktopRenderer(window, IPC_ENDPOINTS.marionCode.changed, status);
+      phone.marionCodeChanged(status);
     },
   });
   marionCodeForBuilders = marionCode;

@@ -242,6 +242,85 @@
     visibility 0ms linear;
 }
 
+:root[data-marion-agent-phone] {
+  --text-2xs: 0.8125rem;
+  --text-xs: 0.8125rem;
+  --workspace-controls-left-inset: calc(
+    var(--sidebar-content-inset) + 0.5rem - (var(--workspace-titlebar-control-size) - 1rem) / 2 +
+      2.75rem
+  );
+}
+
+:root[data-marion-agent-phone] .marion-agent-return-collapsed {
+  top: calc(var(--workspace-controls-top) + (var(--workspace-topbar-height) - 2.75rem) / 2);
+  bottom: auto;
+}
+
+:root[data-marion-agent-phone] [data-slot="button"]::after {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  content: "";
+}
+
+:root[data-marion-agent-phone]
+  :is(button[aria-label], [role="button"][aria-label]):not(
+    [data-slot="button"],
+    [data-slot="sidebar-rail"]
+  )::after {
+  position: absolute;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  content: "";
+}
+
+:root[data-marion-agent-phone] [data-approval-action] {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+:root[data-marion-agent-phone] .marion-agent-return {
+  height: auto;
+  min-height: 2.75rem;
+}
+
+:root[data-marion-agent-phone] .marion-agent-return > span:last-child {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+:root[data-marion-agent-phone] nav > ol > li:not([aria-current]):not([aria-hidden]) {
+  min-width: 1.5rem;
+  flex-shrink: 1000;
+}
+
+:root[data-marion-agent-phone] nav > ol > li[aria-current="page"] {
+  flex: 1 1 auto;
+}
+
+@media (max-width: 40rem) {
+  :root[data-marion-agent-phone]
+    nav
+    > ol
+    > li:not([aria-current]):not([aria-hidden])
+    [data-slot="workspace-breadcrumb-text"] {
+    display: none;
+  }
+
+  :root[data-marion-agent-phone]:has([data-right-panel-tabbar]) [data-sidebar-control],
+  :root[data-marion-agent-phone] [data-phone-narrow-hidden] {
+    display: none;
+  }
+}
+
+:root[data-marion-agent-phone] .marion-agent-return-compact {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .marion-agent-return-arrow,
   .marion-agent-return-collapsed,

@@ -1773,6 +1773,8 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         pairingUrl: null,
         connectedDevices: 0,
         pushDevices: 0,
+        marionCode: true,
+        marionCodeTerminal: false,
       };
       let alertSettings: PhoneAlertSettings = {
         showDetails: true,
@@ -1789,6 +1791,8 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         pairingUrl: enabled ? "https://mac.example.ts.net:10443/pair#code=preview" : null,
         connectedDevices: 0,
         pushDevices: enabled ? 1 : 0,
+        marionCode: status.marionCode,
+        marionCodeTerminal: status.marionCodeTerminal,
       });
       return {
         getStatus: async () => status,
@@ -1798,6 +1802,10 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         },
         linkTailscale: async () => status,
         resetPairing: async () => status,
+        setMarionCode: async ({ enabled, terminal }) => {
+          status = { ...status, marionCode: enabled, marionCodeTerminal: enabled && terminal };
+          return status;
+        },
         onChanged: () => () => undefined,
         getAlertSettings: async () => alertSettings,
         setAlertSettings: async (input) => {

@@ -32,10 +32,8 @@ const context = createSimpleContext({
     });
 
     const platform = usePlatform();
-    const available =
-      platform.chatWindow === null &&
-      !platform.landingPreview &&
-      document.documentElement.dataset.marionPhone === undefined;
+    const available = platform.chatWindow === null && !platform.landingPreview;
+    const phone = document.documentElement.dataset.marionPhone !== undefined;
     const port = marionCodePort();
     let disposed = false;
     let opener: HTMLElement | null = null;
@@ -63,7 +61,7 @@ const context = createSimpleContext({
       disposed = true;
     });
 
-    if (available) {
+    if (available && !phone) {
       const prewarm = setTimeout(() => {
         if (disposed) return;
         setState((draft) => {

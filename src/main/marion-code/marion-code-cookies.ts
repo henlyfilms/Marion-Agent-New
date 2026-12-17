@@ -4,11 +4,15 @@ import type { Session } from "electron";
 const SESSION_COOKIE_PREFIX = "mc_dev_session_";
 const LOOPBACK_HOST = "127.0.0.1";
 
+export function marionCodeTokenCookieName(token: string): string {
+  return `${SESSION_COOKIE_PREFIX}${createHash("sha256").update(token).digest("hex")}`;
+}
+
 export function marionCodeSessionCookieName(embeddedUrl: string): string | null {
   try {
     const token = new URLSearchParams(new URL(embeddedUrl).hash.replace(/^#/, "")).get("token");
     if (!token) return null;
-    return `${SESSION_COOKIE_PREFIX}${createHash("sha256").update(token).digest("hex")}`;
+    return marionCodeTokenCookieName(token);
   } catch {
     return null;
   }

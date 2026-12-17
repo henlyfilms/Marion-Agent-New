@@ -335,6 +335,28 @@ describe("resolveMarionAgentHostOrigin", () => {
     expect(isAllowedMarionAgentHostOrigin("http://localhost:5173/path")).toBe(false);
     expect(isAllowedMarionAgentHostOrigin("http://[::1]:5173")).toBe(true);
   });
+
+  it("accepts the paired phone app only on the same Tailscale name and another port", () => {
+    const page = { protocol: "https:", hostname: "mac.example.ts.net", port: "10445" };
+    expect(
+      resolveMarionAgentHostOrigin({
+        ancestorOrigins: ["https://mac.example.ts.net:10443"],
+        search: "",
+        page,
+      }),
+    ).toBe("https://mac.example.ts.net:10443");
+    expect(isAllowedMarionAgentHostOrigin("https://mac.example.ts.net:10443", page)).toBe(true);
+    expect(isAllowedMarionAgentHostOrigin("https://mac.example.ts.net:10443")).toBe(false);
+    expect(isAllowedMarionAgentHostOrigin("https://mac.example.ts.net:10445", page)).toBe(false);
+    expect(isAllowedMarionAgentHostOrigin("https://other.example.ts.net:10443", page)).toBe(false);
+    expect(isAllowedMarionAgentHostOrigin("http://mac.example.ts.net:10443", page)).toBe(false);
+    expect(
+      isAllowedMarionAgentHostOrigin("https://mac.example.ts.net:10443", {
+        ...page,
+        protocol: "http:",
+      }),
+    ).toBe(false);
+  });
 });
 
 describe("the space for the window buttons", () => {

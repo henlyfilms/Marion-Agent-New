@@ -6,6 +6,7 @@ import type { ComposerAttachmentInsertion } from "../composerAttachmentInsertion
 import { DESKTOP_PASTE_AS_TEXT_EVENT } from "../../lib/desktopPasteAsText";
 import {
   isMarionAgentEmbedded,
+  isMarionAgentPhoneSurface,
   requestMarionAgentPickFolder,
 } from "../../lib/marionAgentHostBridge";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
@@ -3589,7 +3590,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const preparedConnection = usePreparedConnection(environmentId);
   const pickFolder =
     window.desktopBridge?.pickFolder ??
-    (isMarionAgentEmbedded()
+    (isMarionAgentEmbedded() && !isMarionAgentPhoneSurface()
       ? (options?: { readonly initialPath?: string }) =>
           requestMarionAgentPickFolder(options?.initialPath)
       : undefined);

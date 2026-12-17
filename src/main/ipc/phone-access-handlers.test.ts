@@ -36,6 +36,8 @@ const STATUS: PhoneAccessStatus = {
   pairingUrl: "https://mac.example.ts.net:10443/pair#code=secret-link-code",
   connectedDevices: 1,
   pushDevices: 1,
+  marionCode: true,
+  marionCodeTerminal: false,
   shortCode: { code: "12345678", expiresAt: 1 },
 };
 
@@ -66,6 +68,7 @@ function fakePhoneAccess(changes: string[]): PhoneAccessIpc {
     setEnabled: (enabled: boolean) => change(`enabled:${enabled}`, STATUS),
     linkTailscale: () => change("link", STATUS),
     resetPairing: () => change("reset", STATUS),
+    setMarionCode: (enabled: boolean, terminal: boolean) => change(`marion-code:${enabled}:${terminal}`, STATUS),
     pushSubscribe: () => Effect.succeed(STATUS),
     pushUnsubscribe: () => Effect.succeed(STATUS),
     alerts: {
@@ -97,6 +100,7 @@ describe("phone access channels from a paired phone", () => {
       [channels.setEnabled.channel, { enabled: false }],
       [channels.linkTailscale.channel, undefined],
       [channels.resetPairing.channel, undefined],
+      [channels.setMarionCode.channel, { enabled: true, terminal: true }],
       [channels.getAlertSettings.channel, undefined],
       [channels.setAlertSettings.channel, ATTACKER_SETTINGS],
       [channels.sendTestAlert.channel, { channel: "imessage" }],
@@ -133,6 +137,8 @@ describe("phone access channels from a paired phone", () => {
         pairingUrl: null,
         connectedDevices: 1,
         pushDevices: 1,
+        marionCode: true,
+        marionCodeTerminal: false,
       });
     }
   });

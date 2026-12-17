@@ -62,12 +62,20 @@ export type MarionCodeToHostMessage =
   | { readonly type: "marion-code:open-external"; readonly url: string }
   | { readonly type: "marion-code:pick-folder"; readonly requestId: string; readonly initialPath?: string };
 
-export function parseLoopbackOrigin(rawUrl: string | null): string | null {
+export interface PhoneFrameHost {
+  readonly protocol: string;
+  readonly hostname: string;
+  readonly port: string;
+}
+
+export function parseFrameOrigin(rawUrl: string | null, phoneHost: PhoneFrameHost | null): string | null {
   if (!rawUrl) return null;
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "http:" || parsed.hostname !== "127.0.0.1") return null;
-    return parsed.origin;
+    if (phoneHost === null)
+      return parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" ? parsed.origin : null;
+    const sameHost = parsed.protocol === phoneHost.protocol && parsed.hostname === phoneHost.hostname;
+    return sameHost && parsed.port !== phoneHost.port && parsed.port !== "" ? parsed.origin : null;
   } catch {
     return null;
   }
@@ -78,12 +86,14 @@ interface EmbeddedFrameUrlInput {
   readonly appearance: HostAppearance;
   readonly hostOrigin: string;
   readonly target: MarionCodeOpenTarget | null;
+  readonly phoneHost: PhoneFrameHost | null;
 }
 
 export function embeddedFrameUrl(input: EmbeddedFrameUrlInput): string | null {
-  if (parseLoopbackOrigin(input.serverUrl) === null) return null;
+  if (parseFrameOrigin(input.serverUrl, input.phoneHost) === null) return null;
   const parsed = new URL(input.serverUrl);
   parsed.searchParams.set("embedded", "marion-agent");
+  if (input.phoneHost !== null) parsed.searchParams.set("hostSurface", "phone");
   parsed.searchParams.set("appearance", input.appearance);
   parsed.searchParams.set("hostOrigin", input.hostOrigin);
   const target = input.target;

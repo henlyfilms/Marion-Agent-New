@@ -827,6 +827,7 @@ const marionApi: MarionDesktopApi = {
     setEnabled: decodePhoneAccessStatus,
     linkTailscale: decodePhoneAccessStatus,
     resetPairing: decodePhoneAccessStatus,
+    setMarionCode: decodePhoneAccessStatus,
     changed: decodePhoneAccessStatus,
     getAlertSettings: decodePhoneAlertSettings,
     setAlertSettings: decodePhoneAlertSettings,

@@ -474,6 +474,17 @@ restarts and is replaced. These checks stay for the owner's Mac:
 - [ ] Lock the iPhone for a minute, then open the app again. It reconnects and shows new messages.
 - [ ] Click "Unpair all". The iPhone shows the pairing page.
 - [ ] Turn phone access off. `tailscale serve status` no longer lists port 10443.
+- [ ] With phone access on, `tailscale serve status` also lists port 10445 for `127.0.0.1:8792`.
+- [ ] On the iPhone, tap Code. Marion Code opens and fills the screen. The back arrow at the top left
+      and "Back to Marion Agent" in the thread list go back to Marion Agent.
+- [ ] Start a Builder on the Mac. On the iPhone, the thread updates while it works. Send, steer,
+      approve, refuse and stop from the iPhone, and type with the keyboard open.
+- [ ] Lock the iPhone for a minute, or change from Wi-Fi to mobile data, then open it again. Marion
+      Code reconnects.
+- [ ] In Settings > Phone, turn off "Marion Code on the iPhone". The iPhone shows that it is off.
+      Turn it on again. Marion Code opens without a reload.
+- [ ] Click "Unpair all" while Marion Code is open on the iPhone. It stops at once and asks for a
+      new pairing.
 
 ## Select All in the side-panel file preview
 
