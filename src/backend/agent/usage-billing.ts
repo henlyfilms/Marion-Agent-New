@@ -61,5 +61,6 @@ function openCodeBillingMode(model: string): UsageBillingKind {
   if (isFreeOpencodeModel(id, id.slice(id.indexOf("/") + 1))) return "free";
   if (id.startsWith("opencode-go/")) return "subscription";
   if (id.startsWith("opencode/")) return "api";
+  if (KEY_ONLY_PROVIDERS.some((provider) => id.startsWith(`${provider}/`))) return "api";
   return "unknown";
 }

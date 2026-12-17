@@ -12,12 +12,14 @@ export function isUsageBillingKind(value: unknown): value is UsageBillingKind {
 }
 
 const FREE_MODEL_IDS = new Set(["opencode/big-pickle"]);
+const KEY_ONLY_ROUTERS = ["openrouter", "deepseek", "inception"];
 
 export function usageBillingKindOfModel(provider: string, model: string): UsageBillingKind {
   const name = model.trim().toLowerCase();
   if (name.endsWith(":free") || /\bfree$/u.test(name) || FREE_MODEL_IDS.has(name)) return "free";
   if (provider === "opencode" && name.startsWith("opencode-go/")) return "subscription";
   if (provider === "opencode" && name.startsWith("opencode/")) return "api";
+  if (provider === "opencode" && KEY_ONLY_ROUTERS.some((router) => name.startsWith(`${router}/`))) return "api";
   return "unknown";
 }
 
