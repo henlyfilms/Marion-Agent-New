@@ -58,7 +58,7 @@ import {
 import { createSidebarPendingStore } from "@marion/ui/features/sidebar/stores/pending-store";
 import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { useLayout } from "../../layout";
 import { useNavigation } from "../../navigation";
@@ -168,18 +168,18 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     agentId: string;
     sectionId: string | null;
   } | null>(null);
-  let scrollElement: HTMLDivElement | undefined;
+  const [scrollElement, setScrollElement] = createSignal<HTMLDivElement>();
   let moveToken = 0;
   let persistQueue: Promise<unknown> = Promise.resolve();
 
   const listReorder = createSimpleReorder({
     disabled: () => false,
-    scroller: () => scrollElement,
+    scroller: scrollElement,
     onMove: (move) => moveListedAgent(move),
   });
   const pinnedReorder = createSimpleReorder({
     disabled: () => false,
-    scroller: () => scrollElement,
+    scroller: scrollElement,
     onMove: (move) => movePinnedAgent(move),
   });
   const dragActive = () => listReorder.dragging() || pinnedReorder.dragging();
@@ -399,8 +399,9 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
 
   let pendingSlide: { before: Map<string, DOMRect>; until: number } | undefined;
   const slideAfter = (change: () => void) => {
-    if (scrollElement)
-      pendingSlide = { before: reorderItemRects(scrollElement), until: performance.now() + SECTION_SLIDE_WAIT_MS };
+    const scroller = scrollElement();
+    if (scroller)
+      pendingSlide = { before: reorderItemRects(scroller), until: performance.now() + SECTION_SLIDE_WAIT_MS };
     change();
   };
 
@@ -413,7 +414,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     const channelId = channels.state.selectedId;
     return channelId ? `channel:${channelId}` : activeAgentId();
   };
-  createSidebarSelectionGlide(() => scrollElement, selectionKey, {
+  createSidebarSelectionGlide(scrollElement, selectionKey, {
     activeSelector: SIMPLE_SELECTED_ROW,
     rowOf: (container, key) =>
       key
@@ -423,18 +424,22 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
         : null,
   });
   createEffect(
-    () => ({
-      order: `${pinnedAgents().map((agent) => agent.id)}|${visibleListedIds()}|${channelOrder()}`,
-      collapsed: props.collapsed(),
-      before: scrollElement ? reorderItemRects(scrollElement) : undefined,
-    }),
+    () => {
+      const scroller = untrack(scrollElement);
+      return {
+        order: `${pinnedAgents().map((agent) => agent.id)}|${visibleListedIds()}|${channelOrder()}`,
+        collapsed: props.collapsed(),
+        before: scroller ? reorderItemRects(scroller) : undefined,
+      };
+    },
     (next, previous) => {
-      if (!scrollElement || !previous || next.order === previous.order) return;
+      const scroller = scrollElement();
+      if (!scroller || !previous || next.order === previous.order) return;
       const asked = pendingSlide && performance.now() <= pendingSlide.until ? pendingSlide.before : undefined;
       pendingSlide = undefined;
-      if (asked) slideReorderItems(scrollElement, asked, SECTION_SLIDE_MS);
+      if (asked) slideReorderItems(scroller, asked, SECTION_SLIDE_MS);
       else if (next.before && next.collapsed === previous.collapsed && !dragActive())
-        slideReorderItems(scrollElement, next.before, SECTION_SLIDE_MS);
+        slideReorderItems(scroller, next.before, SECTION_SLIDE_MS);
     },
   );
 
@@ -927,7 +932,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
       </div>
 
       <div class="simple-sidebar-list">
-        <div class="simple-sidebar-scroll" ref={(element) => (scrollElement = element)}>
+        <div class="simple-sidebar-scroll" ref={setScrollElement}>
           <Show when={pinnedAgents().length + pinnedChannels().length > 0}>
             <section class="simple-pinned-group" aria-label={t("sidebar.pinned.label")}>
               <div
