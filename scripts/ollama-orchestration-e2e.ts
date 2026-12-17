@@ -627,6 +627,7 @@ async function servicePhase(): Promise<void> {
     await tick();
     const streaming = await send(local.id, "WAIT-stream please");
     await waitFor("the local stream", () => fake.chats.at(-1)?.messages.at(-1)?.content.includes("WAIT-stream"));
+    fake.loaded.set(IDLE_MODEL, new Date(Date.now() + 24 * HOUR).toISOString());
     for (let sample = 0; sample < 3; sample += 1) await tick();
     check("no model is unloaded while Marion streams", fake.unloads.length === 0 && ollamaInUse(), fake.unloads);
     const steerText = "Steer: answer in one word.";
@@ -640,6 +641,8 @@ async function servicePhase(): Promise<void> {
       fake.chats.at(-1)?.messages.slice(-3),
     );
     streamingElsewhere = true;
+    fake.loaded.clear();
+    fake.loaded.set(IDLE_MODEL, new Date(Date.now() + 24 * HOUR).toISOString());
     await tick();
     await tick();
     check("no model is unloaded while another app streams", fake.unloads.length === 0, fake.unloads);
