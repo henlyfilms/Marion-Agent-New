@@ -2781,7 +2781,7 @@ export async function createApplicationServices({
     reportDirectory: join(app.getPath("userData"), MARION_IMPORT_REPORT_DIRECTORY),
   });
   const marionStats = new MarionStatsService({
-    store: new MarionStatsStore({ database: store.database }),
+    store: new MarionStatsStore({ database: store.database, prices: () => store.database.usage.priceSources() }),
     agents: () =>
       Effect.sync(() =>
         service.listAgents().map((agent) => ({

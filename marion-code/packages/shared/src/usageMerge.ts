@@ -9,6 +9,8 @@ import {
   type UsageTokenTotals,
 } from "@marion-code/contracts";
 import {
+  billedUsagePrice,
+  FREE_USAGE_PRICE,
   type UsageBillingKind,
   usageBillingKindOfModel,
   usageTokenBreakdown,
@@ -299,6 +301,34 @@ function ownedContribution(
   };
 }
 
+export function chargedUsageBucket(bucket: UsageBucket): UsageBucket {
+  const billingKind = bucket.billingKind ?? usageBillingKindOfModel(bucket.provider, bucket.model);
+  const price = billedUsagePrice(billingKind, {
+    costUsd: bucket.costUsd,
+    categories: bucket.categoryCostUsd ?? null,
+    cacheSavingsUsd: bucket.cacheSavingsUsd,
+    estimated: false,
+  });
+  if (price !== FREE_USAGE_PRICE) return { ...bucket, billingKind };
+  const {
+    fastCostUsd: _fast,
+    ultrafastCostUsd: _ultrafast,
+    speedPremiumUsd: _premium,
+    categoryCostUsd: _categories,
+    ...rest
+  } = bucket;
+  return {
+    ...rest,
+    billingKind,
+    costUsd: 0,
+    cacheSavingsUsd: 0,
+    ...(price.categories === null ? {} : { categoryCostUsd: price.categories }),
+    costSource: "modelPriced",
+    unpricedRecords: 0,
+    unpricedTokens: 0,
+  };
+}
+
 function bucketTokens(bucket: UsageBucket): number {
   return usageTokenBreakdown(bucket.totals).processed;
 }
@@ -453,7 +483,8 @@ export function mergeUsage(
       providerAccumulator.set(providerKind, provider);
     }
 
-    for (const bucket of buckets) {
+    for (const listed of buckets) {
+      const bucket = chargedUsageBucket(listed);
       const tokens = bucketTokens(bucket);
 
       costUsd += bucket.costUsd;
@@ -463,7 +494,7 @@ export function mergeUsage(
       cacheCreationTokens += bucket.totals.cacheCreationTokens;
       outputTokens += bucket.totals.outputTokens;
       reasoningTokens += bucket.totals.reasoningTokens;
-      const kind = bucket.billingKind ?? usageBillingKindOfModel(bucket.provider, bucket.model);
+      const kind = bucket.billingKind ?? "unknown";
       const spend = billing[kind];
       billing[kind] = {
         costUsd: spend.costUsd + bucket.costUsd,

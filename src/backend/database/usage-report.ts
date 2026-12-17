@@ -17,6 +17,8 @@ import {
 } from "@marion/contracts/ipc";
 import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import {
+  type BilledUsagePrice,
+  billedUsagePrice,
   isUsageBillingKind,
   type UsageBillingKind,
   type UsagePricingCategoryCost,
@@ -310,13 +312,6 @@ export function processed(tokens: UsageTokens): number {
   }).processed;
 }
 
-interface RecordPrice {
-  costUsd: number | null;
-  categories: UsagePricingCategoryCost | null;
-  cacheSavingsUsd: number;
-  estimated: boolean;
-}
-
 const ESTIMATED_BASIS = '"estimated":[';
 
 function scaledCategories(
@@ -334,7 +329,11 @@ function scaledCategories(
   };
 }
 
-export function recordPrice(row: DynamicRecord, tokens: UsageTokens, sources: UsagePriceSources): RecordPrice {
+export function recordPrice(row: DynamicRecord, tokens: UsageTokens, sources: UsagePriceSources): BilledUsagePrice {
+  return billedUsagePrice(billingOf(row), listedRecordPrice(row, tokens, sources));
+}
+
+function listedRecordPrice(row: DynamicRecord, tokens: UsageTokens, sources: UsagePriceSources): BilledUsagePrice {
   const provider = requiredStringColumn(row, "provider");
   const model = requiredStringColumn(row, "model");
   const occurredAt = requiredStringColumn(row, "occurred_at");

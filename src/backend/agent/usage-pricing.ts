@@ -30,13 +30,17 @@ interface Price {
   short: Rates;
   long?: Rates & { from: number };
   change?: { on: string; short: Rates };
+  hourWritesWhenUnsplit?: true;
 }
 const OPENAI_LONG = 272_001;
 const GROK_LONG = 200_000;
 const HAIKU_5_5_LONG = 100_001;
+const CACHE_WRITE_5M_MULTIPLE = 1.25;
+const CACHE_WRITE_1H_MULTIPLE = 2;
 const claude = (input: number, cached: number, output: number): Price => ({
   source: CLAUDE,
-  short: { input, cached, cacheWrite: input * 2, output },
+  short: { input, cached, cacheWrite: input * CACHE_WRITE_5M_MULTIPLE, output },
+  hourWritesWhenUnsplit: true,
 });
 const ANTIGRAVITY_VERIFIED = "2026-10-28";
 const antigravityClaude = (input: number, cached: number, output: number): Price => ({
@@ -125,8 +129,9 @@ const PRICES: Readonly<Record<string, Price>> = {
   "claude:claude-sonnet-4-6": claude(3, 0.3, 15),
   "claude:claude-haiku-5-5": {
     source: CLAUDE,
-    short: { input: 0.1, cached: 0.01, cacheWrite: 0.2, output: 0.5 },
-    long: { from: HAIKU_5_5_LONG, input: 0.5, cached: 0.05, cacheWrite: 1, output: 2.5 },
+    short: { input: 0.1, cached: 0.01, cacheWrite: 0.1 * CACHE_WRITE_5M_MULTIPLE, output: 0.5 },
+    long: { from: HAIKU_5_5_LONG, input: 0.5, cached: 0.05, cacheWrite: 0.5 * CACHE_WRITE_5M_MULTIPLE, output: 2.5 },
+    hourWritesWhenUnsplit: true,
   },
   "claude:claude-haiku-4-5": claude(1, 0.1, 5),
   "antigravity:gemini-4-argon": {
@@ -172,7 +177,6 @@ export function inputPrice(provider: string, model: string): number | null {
   return priceOf(provider, model)?.short.input ?? null;
 }
 
-const CACHE_WRITE_5M_MULTIPLE = 1.25;
 const LITELLM_PROVIDER_PREFIX: Readonly<Record<string, string>> = {
   antigravity: "gemini",
   claude: "anthropic",
@@ -201,6 +205,7 @@ export interface ResolvedRate {
   rateModel: string;
   rate: ModelRate;
   defaultedCacheWrite: boolean;
+  hourWritesWhenUnsplit?: boolean;
   effectiveDate?: string;
   url?: string;
 }
@@ -238,7 +243,7 @@ function tokenRates(rates: Rates, cacheWrite: number): TokenRates {
     outputCostPerToken: rates.output / 1_000_000,
     cacheReadCostPerToken: rates.cached / 1_000_000,
     cacheCreationCostPerToken: cacheWrite / 1_000_000,
-    cacheCreation1hCostPerToken: cacheWrite / 1_000_000,
+    cacheCreation1hCostPerToken: (rates.input * CACHE_WRITE_1H_MULTIPLE) / 1_000_000,
   };
 }
 
@@ -289,6 +294,7 @@ function resolveRate(
     rateModel: model,
     rate: curated.rate,
     defaultedCacheWrite: curated.defaulted,
+    hourWritesWhenUnsplit: price.hourWritesWhenUnsplit === true,
     effectiveDate: curated.effectiveDate,
     url: price.source,
   };
@@ -345,6 +351,7 @@ export function priceUsageTokens(
   occurredAt: string,
   sources: UsagePriceSources,
   onlyOverride = false,
+  cacheCreation1hTokens: number | null = null,
 ): UsagePrice | null {
   const known = [tokens.uncachedInput, tokens.cachedInput, tokens.cacheCreation, tokens.output];
   if (known.every((value) => value === null)) return null;
@@ -359,7 +366,8 @@ export function priceUsageTokens(
   const input = totals.uncachedInputTokens + totals.cachedInputTokens + totals.cacheCreationTokens;
   const tier = requestPrompt(resolved.rate, input, lastRequestInputTokens, smallestRequestInputTokens);
   const rates = ratesForPrompt(resolved.rate, "standard", tier.prompt);
-  const categories = costByCategory(totals, rates);
+  const hourWrites = cacheCreation1hTokens ?? (resolved.hourWritesWhenUnsplit ? totals.cacheCreationTokens : 0);
+  const categories = costByCategory(totals, rates, hourWrites);
   const reasons: UsageEstimateReason[] = [];
   if (known.some((value) => value === null)) reasons.push("partialTokens");
   if (tier.estimated) reasons.push("contextTier");
@@ -383,6 +391,7 @@ export function estimateUsageCost(
   smallestRequestInputTokens: number | null = null,
   occurredAt: string = new Date().toISOString(),
   sources: UsagePriceSources = NO_USAGE_PRICE_SOURCES,
+  cacheCreation1hTokens: number | null = null,
 ): UsageCostEstimate {
   const price = priceUsageTokens(
     provider,
@@ -392,6 +401,8 @@ export function estimateUsageCost(
     smallestRequestInputTokens,
     occurredAt,
     sources,
+    false,
+    cacheCreation1hTokens,
   );
   if (!price) return UNPRICED;
   const { resolved, rates, reasons } = price;
@@ -407,6 +418,9 @@ export function estimateUsageCost(
       input: perMillion(rates.inputCostPerToken),
       cached: perMillion(rates.cacheReadCostPerToken),
       cacheWrite: perMillion(rates.cacheCreationCostPerToken),
+      ...(cacheCreation1hTokens !== null && cacheCreation1hTokens > 0
+        ? { cacheWrite1h: perMillion(rates.cacheCreation1hCostPerToken), cacheWrite1hTokens: cacheCreation1hTokens }
+        : {}),
       output: perMillion(rates.outputCostPerToken),
       ...(resolved.url ? { source: resolved.url } : {}),
       ...(reasons.length > 0 ? { estimated: reasons } : {}),

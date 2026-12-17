@@ -83,7 +83,11 @@ function environment(id: string, usageSummary: UsageSummary): EnvironmentUsage {
 
 describe("mergeUsage", () => {
   it("splits spend by billing kind and counts cache reads in processed tokens", () => {
-    const opencode = { provider: "opencode" as const, hostId: "mac", homePath: "/home/theo/.opencode" };
+    const opencode = {
+      provider: "opencode" as const,
+      hostId: "mac",
+      homePath: "/home/theo/.opencode",
+    };
     const merged = mergeUsage(
       [
         environment(
@@ -114,6 +118,64 @@ describe("mergeUsage", () => {
     expect(merged.billing.api.costUsd).toBe(5);
     expect(merged.billing.free.totalTokens).toBe(1160);
     expect(merged.billing.unknown.records).toBe(0);
+  });
+
+  it("keeps free and local use at $0 and out of the unpriced counts", () => {
+    const opencode = {
+      provider: "opencode" as const,
+      hostId: "mac",
+      homePath: "/home/theo/.opencode",
+    };
+    const merged = mergeUsage(
+      [
+        environment(
+          "env-a",
+          summary(
+            [
+              bucket({
+                provider: "opencode",
+                model: "opencode/claude-sonnet",
+                costUsd: 4,
+                cacheSavingsUsd: 1,
+              }),
+              bucket({
+                provider: "opencode",
+                model: "opencode/beam-free",
+                costUsd: 2,
+                cacheSavingsUsd: 3,
+                categoryCostUsd: { input: 1, cacheRead: 0.5, cacheWrite: 0, output: 0.5 },
+              }),
+              bucket({
+                provider: "opencode",
+                model: "lab/qwen-coder:7b",
+                billingKind: "free",
+                costUsd: 0,
+                cacheSavingsUsd: 0,
+                costSource: "unpriced",
+                unpricedRecords: 5,
+                unpricedTokens: 1160,
+              }),
+            ],
+            [opencode],
+          ),
+        ),
+      ],
+      USAGE_CONTRACT_VERSION,
+    );
+
+    expect(merged.costUsd).toBe(4);
+    expect(merged.billing.free).toEqual({
+      costUsd: 0,
+      totalTokens: 2 * 1160,
+      records: 10,
+      unpricedRecords: 0,
+    });
+    expect(merged.costQuality.unpricedShare).toBe(0);
+    expect(merged.costQuality.cacheSavingsUsd).toBe(1);
+    expect(
+      merged.categoryCost.input + merged.categoryCost.cacheRead + merged.categoryCost.output,
+    ).toBe(0);
+    expect(merged.models.every((model) => model.unpricedRecords === 0)).toBe(true);
   });
 
   it("counts a shared transcript directory once", () => {

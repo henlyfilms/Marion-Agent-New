@@ -468,6 +468,7 @@ interface ThreadRuntime {
   usageCost: number;
   resumedUsage: boolean;
   requestUsage: Map<string, { model: string; usage: unknown }>;
+  hourCacheWrites: Map<string, { model: string; tokens: number }>;
   contextRequest: number;
   compacting: boolean;
   config: ThreadConfig;
@@ -1862,6 +1863,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       usageCost: 0,
       resumedUsage: resume,
       requestUsage: new Map(),
+      hourCacheWrites: new Map(),
       contextRequest: 0,
       compacting: false,
       config,
@@ -2329,6 +2331,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const model = getString(message.message, "model");
       if (runtime.resumedUsage && id && model && isRecord(message.message))
         runtime.requestUsage.set(id, { model, usage: message.message.usage });
+      const hourWrite = claudeHourCacheWriteTokens(message.message);
+      if (id && model && hourWrite !== null) runtime.hourCacheWrites.set(id, { model, tokens: hourWrite });
       const cacheTtl = message.parent_tool_use_id ? null : claudeCacheWriteTtlMs(message.message);
       if (cacheTtl !== null) this.#cacheTtls.set(runtime.id, cacheTtl);
     }
@@ -2653,10 +2657,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           counterId: runtime.usageCounterId,
           modelUsage: message.modelUsage,
           ...(runtime.resumedUsage ? { turnModelUsage: claudeTurnModelUsage(runtime.requestUsage.values()) } : {}),
+          ...(runtime.hourCacheWrites.size > 0
+            ? { hourCacheWrites: claudeHourCacheWrites(runtime.hourCacheWrites.values()) }
+            : {}),
         },
       });
       runtime.resumedUsage = false;
       runtime.requestUsage.clear();
+      runtime.hourCacheWrites.clear();
     }
     const fallback = message.subtype === "success" ? message.result : "";
     const errors = message.errors ?? [];
@@ -3908,6 +3916,17 @@ function normalizeClaudeEffort(effort: string): ClaudeEffort {
 function promptUuid(runtime: ThreadRuntime, requested: string | null | undefined): UUID {
   const run = requested && isUuid(requested) ? untakenRunId(requested, runtime.promptIds) : null;
   return run && isUuid(run) ? run : randomUUID();
+}
+
+function claudeHourCacheWriteTokens(message: unknown): number | null {
+  const value = getRecord(getRecord(message, "usage"), "cache_creation")?.ephemeral_1h_input_tokens;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function claudeHourCacheWrites(writes: Iterable<{ model: string; tokens: number }>): Record<string, number> {
+  const models: Record<string, number> = {};
+  for (const { model, tokens } of writes) models[model] = (models[model] ?? 0) + tokens;
+  return models;
 }
 
 function claudeCacheWriteTtlMs(message: unknown): number | null {
