@@ -184,6 +184,8 @@ async function measureMode(target: Page, mode: Mode, reducedMotion: boolean): Pr
       for (const key of [...server.keys.slice(1), server.keys[0] ?? ""]) {
         if (!key || key === shown) continue;
         report.serverSwitches.push(await pressSettingsTab(target, shown, key, reducedMotion));
+        if (shown === "vault" && (await target.locator('.settings-modal-tab-panel[data-tab="vault"]').count()) > 0)
+          report.problems.push("The Vault page stays loaded after another section opens.");
         shown = key;
       }
     }

@@ -15,7 +15,19 @@ export type MarionAgentHostIncomingMessage =
     }
   | { readonly type: "marion-code:focus" }
   | { readonly type: "marion-code:set-window-controls"; readonly controls: WindowControlsSpace }
-  | { readonly type: "marion-code:set-toggle-shortcut"; readonly shortcut: ToggleShortcut };
+  | { readonly type: "marion-code:set-toggle-shortcut"; readonly shortcut: ToggleShortcut }
+  | {
+      readonly type: "marion-code:set-host-shortcuts";
+      readonly shortcuts: readonly HostShortcut[];
+    };
+
+export const HOST_SHORTCUT_COMMANDS = ["openSettings", "showShortcuts", "newAgent"] as const;
+export type HostShortcutCommand = (typeof HOST_SHORTCUT_COMMANDS)[number];
+
+export interface HostShortcut {
+  readonly command: HostShortcutCommand;
+  readonly shortcut: ToggleShortcut;
+}
 
 export interface WindowControlsSpace {
   readonly left: number;
@@ -39,6 +51,7 @@ export interface ToggleShortcut {
 export type MarionAgentHostOutgoingMessage =
   | { readonly type: "marion-code:ready" }
   | { readonly type: "marion-code:toggle-host" }
+  | { readonly type: "marion-code:host-shortcut"; readonly command: HostShortcutCommand }
   | { readonly type: "marion-code:drag-gaps"; readonly strip: WindowDragStrip }
   | {
       readonly type: "marion-code:pick-folder";
@@ -65,6 +78,8 @@ const queuedOpenRequests: MarionAgentOpenRequest[] = [];
 let bridgeInstalled = false;
 let pickSequence = 0;
 let toggleShortcut: ToggleShortcut | null = null;
+let hostShortcuts: readonly HostShortcut[] = [];
+let pageOwnsShortcut: (event: KeyboardEvent) => boolean = () => false;
 let resolvedHostOrigin: string | null | undefined;
 let unknownHostOriginReported = false;
 
@@ -85,6 +100,36 @@ function parseToggleShortcut(value: unknown): ToggleShortcut | null {
     return null;
   }
   return { code, ctrl, alt, shift, meta };
+}
+
+const MAX_HOST_SHORTCUTS = HOST_SHORTCUT_COMMANDS.length;
+
+function parseHostShortcuts(value: unknown): HostShortcut[] | null {
+  if (!Array.isArray(value) || value.length > MAX_HOST_SHORTCUTS) return null;
+  const parsed: HostShortcut[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) return null;
+    const command = HOST_SHORTCUT_COMMANDS.find((candidate) => candidate === entry.command);
+    const shortcut = parseToggleShortcut(entry.shortcut);
+    if (command === undefined || shortcut === null) return null;
+    parsed.push({ command, shortcut });
+  }
+  return parsed;
+}
+
+export function hostShortcutForEvent(
+  event: KeyboardEvent,
+  shortcuts: readonly HostShortcut[],
+): HostShortcutCommand | null {
+  const found = shortcuts.find((entry) => matchesToggleShortcut(event, entry.shortcut));
+  return found ? found.command : null;
+}
+
+export function setMarionCodeShortcutOwner(owns: (event: KeyboardEvent) => boolean): () => void {
+  pageOwnsShortcut = owns;
+  return () => {
+    if (pageOwnsShortcut === owns) pageOwnsShortcut = () => false;
+  };
 }
 
 const MAX_WINDOW_CONTROLS_SPACE = 400;
@@ -195,6 +240,10 @@ export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncom
       const shortcut = parseToggleShortcut(data.shortcut);
       return shortcut === null ? null : { type: "marion-code:set-toggle-shortcut", shortcut };
     }
+    case "marion-code:set-host-shortcuts": {
+      const shortcuts = parseHostShortcuts(data.shortcuts);
+      return shortcuts === null ? null : { type: "marion-code:set-host-shortcuts", shortcuts };
+    }
     case "marion-code:set-window-controls": {
       const controls = parseWindowControlsSpace(data.controls);
       return controls === null ? null : { type: "marion-code:set-window-controls", controls };
@@ -302,6 +351,10 @@ export function installMarionAgentHostBridge(): void {
         toggleShortcut = message.shortcut;
         return;
       }
+      case "marion-code:set-host-shortcuts": {
+        hostShortcuts = message.shortcuts;
+        return;
+      }
       case "marion-code:set-window-controls": {
         applyWindowControlsSpace(message.controls);
         return;
@@ -323,6 +376,13 @@ export function installMarionAgentHostBridge(): void {
       },
       true,
     );
+    window.addEventListener("keydown", (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const command = hostShortcutForEvent(event, hostShortcuts);
+      if (command === null || pageOwnsShortcut(event)) return;
+      event.preventDefault();
+      if (!event.repeat) postToMarionAgentHost({ type: "marion-code:host-shortcut", command });
+    });
     const openInBrowser = (href: string): boolean => {
       if (!href.startsWith("https://") && !href.startsWith("http://")) return false;
       if (href.startsWith(window.location.origin)) return false;

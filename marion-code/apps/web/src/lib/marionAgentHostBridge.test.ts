@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  hostShortcutForEvent,
   isAllowedMarionAgentHostOrigin,
   matchesToggleShortcut,
   parseMarionAgentHostMessage,
@@ -148,6 +149,55 @@ describe("parseMarionAgentHostMessage", () => {
     ).toBeNull();
     expect(parseMarionAgentHostMessage("marion-code:focus")).toBeNull();
     expect(parseMarionAgentHostMessage(null)).toBeNull();
+  });
+});
+
+describe("host shortcuts", () => {
+  const commandComma: ToggleShortcut = {
+    code: "Comma",
+    ctrl: false,
+    alt: false,
+    shift: false,
+    meta: true,
+  };
+  const commandSlash: ToggleShortcut = {
+    code: "Slash",
+    ctrl: false,
+    alt: false,
+    shift: false,
+    meta: true,
+  };
+  const shortcuts = [
+    { command: "openSettings", shortcut: commandComma },
+    { command: "showShortcuts", shortcut: commandSlash },
+  ] as const;
+
+  it("accepts the Marion Agent shortcut list and refuses unknown commands", () => {
+    expect(
+      parseMarionAgentHostMessage({ type: "marion-code:set-host-shortcuts", shortcuts }),
+    ).toEqual({
+      type: "marion-code:set-host-shortcuts",
+      shortcuts,
+    });
+    expect(
+      parseMarionAgentHostMessage({
+        type: "marion-code:set-host-shortcuts",
+        shortcuts: [{ command: "runCommand", shortcut: commandComma }],
+      }),
+    ).toBeNull();
+    expect(
+      parseMarionAgentHostMessage({ type: "marion-code:set-host-shortcuts", shortcuts: "all" }),
+    ).toBeNull();
+  });
+
+  it("finds the Marion Agent command for a pressed chord", () => {
+    expect(
+      hostShortcutForEvent(keyEvent({ key: ",", code: "Comma", metaKey: true }), shortcuts),
+    ).toBe("openSettings");
+    expect(
+      hostShortcutForEvent(keyEvent({ key: "/", code: "Slash", metaKey: true }), shortcuts),
+    ).toBe("showShortcuts");
+    expect(hostShortcutForEvent(keyEvent({ key: "/", code: "Slash" }), shortcuts)).toBeNull();
   });
 });
 

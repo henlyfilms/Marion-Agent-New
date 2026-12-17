@@ -203,7 +203,8 @@
   display: none;
 }
 
-.app-settings-modal-shell .settings-modal-tab-panel:not([data-shown]) {
+.app-settings-modal-shell .settings-modal-tab-panel:not([data-shown]),
+.server-settings-modal-shell .settings-modal-tab-panel:not([data-shown]) {
   display: none;
 }
 

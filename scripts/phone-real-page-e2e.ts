@@ -24,7 +24,12 @@ const SIZES = [
 ] as const;
 const THEMES = ["light", "soft", "dark"] as const satisfies readonly AppAppearance[];
 const PHONE_THEMES = ["dark", "light"] as const satisfies readonly AppAppearance[];
-type PhoneTheme = (typeof PHONE_THEMES)[number];
+type PhoneTheme = AppAppearance;
+const SHELL_SIZES = [
+  { width: 390, height: 844, name: "portrait" },
+  { width: 844, height: 390, name: "landscape" },
+] as const;
+const PHONE_SETTINGS_LIST_MAX_WIDTH = 720;
 
 interface FlowResult {
   name: string;
@@ -76,7 +81,7 @@ interface PhoneRun {
 
 async function flow(phone: PhoneRun, name: string, action: () => Promise<unknown>): Promise<void> {
   const { page, width, theme } = phone;
-  const screenshot = join(OUT, `phone-${theme}-${width}-${name}.png`);
+  const screenshot = join(OUT, `phone-${theme}-${width}-${name.replace(/[^a-z0-9]+/giu, "-")}.png`);
   const result: FlowResult = { name, width, theme, passed: false, screenshot: null };
   report.flows.push(result);
   try {
@@ -175,7 +180,7 @@ function boxesOverlap(
 
 async function phonePass(
   run: PhoneRealPage,
-  theme: PhoneTheme,
+  theme: (typeof PHONE_THEMES)[number],
   width: number,
   height: number,
   photo: string,
@@ -442,6 +447,252 @@ async function phonePass(
   await context.close();
 }
 
+interface ExitTiming {
+  animationMs: number;
+  removedAfterMs: number;
+}
+
+async function watchExit(page: Page, selector: string): Promise<void> {
+  await page.evaluate((wanted) => {
+    const root = document.documentElement;
+    delete root.dataset.exitTiming;
+    let start = 0;
+    let animation = 0;
+    let watched: Element | null = null;
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (watched || !(node instanceof HTMLElement) || !node.matches(wanted)) continue;
+          watched = node;
+          start = performance.now();
+          const ends = node.getAnimations({ subtree: true }).map((running) => {
+            const timing = running.effect?.getComputedTiming();
+            return Number(timing?.endTime ?? 0) - Number(timing?.localTime ?? 0);
+          });
+          animation = Math.max(0, ...ends.filter((end) => Number.isFinite(end)));
+        }
+        for (const node of record.removedNodes) {
+          if (node !== watched) continue;
+          root.dataset.exitTiming = JSON.stringify({
+            animationMs: animation,
+            removedAfterMs: performance.now() - start,
+          });
+          observer.disconnect();
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }, selector);
+}
+
+async function readExit(page: Page): Promise<ExitTiming> {
+  await page.waitForFunction(() => document.documentElement.dataset.exitTiming !== undefined, null, {
+    timeout: 5_000,
+  });
+  const raw = await page.evaluate(() => document.documentElement.dataset.exitTiming ?? "{}");
+  const parsed: { animationMs?: number; removedAfterMs?: number } = JSON.parse(raw);
+  return { animationMs: Math.round(parsed.animationMs ?? -1), removedAfterMs: Math.round(parsed.removedAfterMs ?? -1) };
+}
+
+function assertExitMatches(timing: ExitTiming, what: string): void {
+  assert.ok(timing.animationMs > 0, `${what} has no exit animation.`);
+  assert.ok(
+    timing.removedAfterMs >= timing.animationMs - 16,
+    `${what} is removed after ${timing.removedAfterMs} ms, before its ${timing.animationMs} ms exit ends.`,
+  );
+  assert.ok(
+    timing.removedAfterMs <= timing.animationMs + 120,
+    `${what} stays ${timing.removedAfterMs} ms for a ${timing.animationMs} ms exit.`,
+  );
+}
+
+async function shellPass(run: PhoneRealPage, theme: PhoneTheme, size: (typeof SHELL_SIZES)[number]): Promise<void> {
+  const { width, height } = size;
+  await run.desktop.evaluate((appearance) => window.marion.setAppAppearancePreference({ appearance }), theme);
+  const context = await run.newPhone(width, height, theme === "dark" ? "dark" : "light");
+  const page = await context.newPage();
+  const phone: PhoneRun = { page, width, theme };
+  await pairPhone(run, page);
+  await page.waitForTimeout(1_500);
+  await flow(phone, `shell-${size.name}-sheet-theme`, async () => {
+    const sheet = page.locator(".marion-phone-sheet-panel");
+    await sheet.waitFor({ timeout: 10_000 });
+    await page.waitForTimeout(600);
+    const colors = await page.evaluate(() => {
+      const resolve = (property: "backgroundColor" | "color", value: string) => {
+        const probe = document.createElement("div");
+        probe.style[property] = value;
+        document.body.append(probe);
+        const resolved = getComputedStyle(probe)[property];
+        probe.remove();
+        return resolved;
+      };
+      const panel = document.querySelector(".marion-phone-sheet-panel");
+      const title = document.querySelector(".marion-phone-sheet-title");
+      if (!panel || !title) throw new Error("No phone sheet.");
+      return {
+        scheme: document.documentElement.dataset.marionColorScheme ?? "",
+        tone: document.documentElement.dataset.marionTone ?? "",
+        panel: getComputedStyle(panel).backgroundColor,
+        sheetToken: resolve("backgroundColor", "var(--marion-bg-sheet)"),
+        title: getComputedStyle(title).color,
+        textToken: resolve("color", "var(--marion-text-primary)"),
+      };
+    });
+    assert.equal(colors.scheme, theme === "dark" ? "dark" : "light", "The phone page has the wrong colour scheme.");
+    assert.equal(colors.panel, colors.sheetToken, `The sheet is ${colors.panel}, not the theme sheet colour.`);
+    assert.equal(colors.title, colors.textToken, `The sheet title is ${colors.title}, not the theme text colour.`);
+    const channels = colors.panel.match(/[\d.]+/gu)?.map(Number) ?? [];
+    const brightness = ((channels[0] ?? 0) + (channels[1] ?? 0) + (channels[2] ?? 0)) / 3;
+    assert.ok(theme === "dark" ? brightness < 80 : brightness > 200, `The ${theme} sheet is ${colors.panel}.`);
+    return colors;
+  });
+  await flow(phone, `shell-${size.name}-sheet-exit`, async () => {
+    const raw = await page.evaluate(
+      (label) =>
+        new Promise<string>((done, fail) => {
+          const sheet = document.querySelector(".marion-phone-sheet");
+          const later = [...document.querySelectorAll<HTMLButtonElement>(".marion-phone-sheet button")].find(
+            (button) => button.textContent?.trim() === label,
+          );
+          if (!sheet || !later) return fail(new Error("No install sheet with Later."));
+          const start = performance.now();
+          let animation = 0;
+          new MutationObserver((_records, observer) => {
+            if (sheet.isConnected) return;
+            observer.disconnect();
+            done(JSON.stringify({ animationMs: animation, removedAfterMs: performance.now() - start }));
+          }).observe(document.body, { childList: true });
+          later.click();
+          const ends = sheet.getAnimations({ subtree: true }).map((running) => {
+            const timing = running.effect?.getComputedTiming();
+            return Number(timing?.endTime ?? 0) - Number(timing?.localTime ?? 0);
+          });
+          animation = Math.max(0, ...ends.filter((end) => Number.isFinite(end)));
+        }),
+      t("webClient.phone.install.later"),
+    );
+    const parsed: { animationMs?: number; removedAfterMs?: number } = JSON.parse(raw);
+    const timing = {
+      animationMs: Math.round(parsed.animationMs ?? -1),
+      removedAfterMs: Math.round(parsed.removedAfterMs ?? -1),
+    };
+    assertExitMatches(timing, "The closing phone sheet");
+    return timing;
+  });
+  await dismissNotices(page);
+  await flow(phone, `shell-${size.name}-safe-area`, async () => {
+    const padding = await page.evaluate(() => {
+      const shell = document.querySelector(".simple-shell");
+      const root = document.getElementById("root");
+      if (!shell || !root) throw new Error("No Simple shell.");
+      const shellStyle = getComputedStyle(shell);
+      const rootStyle = getComputedStyle(root);
+      return {
+        shell: [shellStyle.paddingLeft, shellStyle.paddingRight],
+        root: [rootStyle.paddingLeft, rootStyle.paddingRight],
+      };
+    });
+    assert.deepEqual(padding.shell, ["0px", "0px"], `The Simple shell adds its own side insets: ${padding.shell}.`);
+    return padding;
+  });
+  await flow(phone, `shell-${size.name}-touch-targets`, async () => {
+    const found = await page.evaluate(() => {
+      const wide: string[] = [];
+      const icon: string[] = [];
+      for (const button of document.querySelectorAll<HTMLElement>("button, [role=button]")) {
+        const box = button.getBoundingClientRect();
+        if (box.width === 0 || box.height === 0) continue;
+        const after = getComputedStyle(button, "::after");
+        const grows =
+          after.content !== "none" &&
+          after.position === "absolute" &&
+          Number.parseFloat(after.width) >= 44 &&
+          Number.parseFloat(after.height) >= 44 &&
+          Math.min(box.width, box.height) < 44;
+        const copy = button.cloneNode(true);
+        if (copy instanceof HTMLElement) for (const hidden of copy.querySelectorAll(".sr-only")) hidden.remove();
+        const iconOnly = button.dataset.size?.startsWith("icon") === true || copy.textContent?.trim() === "";
+        if (grows && !iconOnly) wide.push(button.getAttribute("aria-label") ?? button.textContent?.trim() ?? "");
+        if (grows && iconOnly) icon.push(button.getAttribute("aria-label") ?? "");
+      }
+      return { wide, icon };
+    });
+    assert.deepEqual(found.wide, [], `Text buttons take a 44 px touch area: ${found.wide.join(", ")}`);
+    if (width > height) assert.ok(found.icon.length > 0, "No small icon button has a 44 px touch area.");
+    return found;
+  });
+  await flow(phone, `shell-${size.name}-settings`, async () => {
+    await page.getByRole("button", { name: t("app.rail.settings") }).click();
+    const frame = page.locator(".settings-page");
+    await frame.waitFor({ timeout: 10_000 });
+    await page.waitForTimeout(500);
+    if (width > PHONE_SETTINGS_LIST_MAX_WIDTH) {
+      const both = await page.evaluate(() =>
+        [".settings-page-nav", ".settings-page-content"].map(
+          (selector) => document.querySelector(selector)?.getBoundingClientRect().width ?? 0,
+        ),
+      );
+      assert.ok(
+        both.every((value) => value > 0),
+        "The wide phone settings do not show the list and the page.",
+      );
+      return { split: both };
+    }
+    const list = await page.evaluate(() => {
+      const root = document.querySelector<HTMLElement>(".settings-page");
+      const sections = document.querySelector(".settings-page-sections");
+      const content = document.querySelector(".settings-page-content");
+      const rows = [...document.querySelectorAll(".settings-page-sections [role=tab]")]
+        .map((tab) => tab.getBoundingClientRect())
+        .filter((box) => box.width > 0);
+      return {
+        view: root?.dataset.phoneView ?? "",
+        rows: rows.length,
+        sameLine: rows.filter((box) => Math.abs(box.top - (rows[0]?.top ?? 0)) < 2).length,
+        narrowest: Math.round(Math.min(...rows.map((box) => box.width))),
+        sections: sections?.getBoundingClientRect().height ?? 0,
+        contentShown: content ? getComputedStyle(content).display !== "none" : false,
+        viewport: window.innerHeight,
+      };
+    });
+    assert.equal(list.view, "list", "Phone settings do not start on the list.");
+    assert.equal(list.contentShown, false, "Phone settings show the page under the list.");
+    assert.ok(list.sections > list.viewport * 0.5, `The settings list is only ${list.sections} px high.`);
+    assert.ok(list.rows > 2 && list.sameLine === 1, `The settings sections sit in one row: ${JSON.stringify(list)}.`);
+    assert.ok(list.narrowest > width * 0.6, `The settings rows are only ${list.narrowest} px wide.`);
+    await page.getByRole("tab", { name: t("settings.tab.phone.title") }).click();
+    await page.waitForTimeout(500);
+    const back = page.locator(".settings-page-phone-back");
+    await back.waitFor();
+    const detail = await page.evaluate(() => {
+      const nav = document.querySelector(".settings-page-nav");
+      const button = document.querySelector(".settings-page-phone-back");
+      return {
+        view: document.querySelector<HTMLElement>(".settings-page")?.dataset.phoneView ?? "",
+        navShown: nav ? getComputedStyle(nav).display !== "none" : true,
+        backHeight: button?.getBoundingClientRect().height ?? 0,
+      };
+    });
+    assert.equal(detail.view, "detail", "Picking a section does not open its page.");
+    assert.equal(detail.navShown, false, "The list stays above the chosen page.");
+    assert.ok(detail.backHeight >= 44, `The Back button is ${detail.backHeight} px high.`);
+    await back.click();
+    await page.waitForTimeout(500);
+    const after = await page.evaluate(() => document.querySelector<HTMLElement>(".settings-page")?.dataset.phoneView);
+    assert.equal(after, "list", "Back does not return to the settings list.");
+    return { list, detail };
+  });
+  await flow(phone, `shell-${size.name}-settings-exit`, async () => {
+    await watchExit(page, ".simple-settings-backdrop[data-closing]");
+    await page.getByRole("button", { name: t("common.done") }).click();
+    const timing = await readExit(page);
+    assertExitMatches(timing, "The closing settings copy");
+    return timing;
+  });
+  await context.close();
+}
+
 async function desktopShot(run: PhoneRealPage, theme: string, state: string, expected: string): Promise<void> {
   const desktop = run.desktop;
   await openDesktopPhoneSettings(desktop);
@@ -548,14 +799,17 @@ const root = await mkdtemp(join(tmpdir(), "marion-phone-real-"));
 let run: PhoneRealPage | null = null;
 try {
   run = await startPhoneRealPage({ root });
-  await pushPath(run);
-  if (!process.argv.includes("--push-only")) {
+  if (process.argv.includes("--shell-only")) {
+    for (const theme of THEMES) for (const size of SHELL_SIZES) await shellPass(run, theme, size);
+  } else await pushPath(run);
+  if (!process.argv.includes("--push-only") && !process.argv.includes("--shell-only")) {
     const photo = makeHeicPhoto(root);
     await pairingChecks(run);
     for (const theme of PHONE_THEMES) {
       await run.desktop.evaluate((appearance) => window.marion.setAppAppearancePreference({ appearance }), theme);
       for (const size of SIZES) await phonePass(run, theme, size.width, size.height, photo);
     }
+    for (const theme of THEMES) for (const size of SHELL_SIZES) await shellPass(run, theme, size);
     await desktopStates(run);
   }
   report.passed = report.flows.every((entry) => entry.passed);

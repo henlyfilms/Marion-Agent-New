@@ -41,6 +41,7 @@ import type { HostGeminiQuotaOptions, ProviderGeminiQuotaSource } from "../setti
 import type { HostModelVisibilityOptions, ProviderModelVisibilitySource } from "../settings/provider-model-visibility";
 import type { HostPromptCacheTtlOptions, ProviderPromptCacheSource } from "../settings/provider-prompt-cache";
 import { SERVER_NAV_SECTIONS, SERVER_SECTION_TEXT } from "../settings/settings-search-index";
+import { revealPanelWhenReady } from "../settings/settings-tab-activity";
 import { type ServerVaultOptions, ServerVaultPanel } from "../vault/ServerVaultPanel";
 import { createServerAgentsSection, type ServerAgentDefaultsOptions } from "./ServerAgentsSection";
 import type { ServerBrowsingMemoryOptions } from "./ServerBrowsingMemorySetting";
@@ -124,10 +125,13 @@ const sections = SERVER_SECTION_TEXT;
 const NAV_SECTIONS = SERVER_NAV_SECTIONS;
 
 const DEFAULT_SECTION: Section = "providers";
+const UNLOADED_WHEN_LEFT: ReadonlySet<Section> = new Set(["vault"]);
 
 export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const { t, errorMessage } = useText();
   const [section, setSection] = createSignal<Section>(DEFAULT_SECTION);
+  const [shownSection, setShownSection] = createSignal<Section>(DEFAULT_SECTION);
+  const [visited, setVisited] = createSignal<ReadonlySet<Section>>(new Set([DEFAULT_SECTION]));
   createEffect(
     () => ({ shown: section(), notify: props.onSectionChange }),
     ({ shown, notify }) => {
@@ -157,6 +161,32 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   };
   const [busy, setBusy] = createSignal<string | null>(null);
   const [modalElement, setModalElement] = createSignal<HTMLElement | undefined>();
+  createEffect(section, (value) => {
+    setVisited((kept) => (kept.has(value) ? kept : new Set(kept).add(value)));
+  });
+  createEffect(shownSection, () => {
+    const selected = untrack(section);
+    setVisited((kept) => new Set([...kept].filter((value) => value === selected || !UNLOADED_WHEN_LEFT.has(value))));
+  });
+  createEffect(
+    () => ({ open: props.open, value: section() }),
+    ({ open, value }) => {
+      if (open) return;
+      setVisited(new Set([value]));
+      setShownSection(value);
+    },
+  );
+  createEffect(
+    () => ({ value: section(), shown: shownSection(), root: modalElement() }),
+    ({ value, shown, root }) => {
+      if (value === shown) return;
+      if (!root) {
+        setShownSection(value);
+        return;
+      }
+      return revealPanelWhenReady(root, `.settings-modal-tab-panel[data-tab="${value}"]`, () => setShownSection(value));
+    },
+  );
   const menuMount = () => {
     const element = modalElement();
     return element?.closest<HTMLElement>("[data-settings-menu-layer]") ?? element;
@@ -397,10 +427,10 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         class="server-settings-modal-shell"
         page={props.page}
         open={props.open}
-        title={t(sections[section()].title)}
+        title={t(sections[shownSection()].title)}
         crumb={crumbDetail()}
-        description={t(sections[section()].description)}
-        contentKey={`${props.server.id}:${section()}`}
+        description={t(sections[shownSection()].description)}
+        contentKey={`${props.server.id}:${shownSection()}`}
         restoreFocusTarget={props.restoreFocusTarget}
         onContentElement={(element) => setModalElement(element)}
         floatingContent={
@@ -488,11 +518,23 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
           </Tabs.List>
         }
       >
-        <Tabs.Content value="general" class="settings-modal-tab-panel server-settings-panel" data-tab="general">
+        <Tabs.Content
+          value="general"
+          forceMount={visited().has("general")}
+          data-shown={shownSection() === "general" ? "" : undefined}
+          class="settings-modal-tab-panel server-settings-panel"
+          data-tab="general"
+        >
           <general.Panel />
         </Tabs.Content>
         <Show when={memory.available()}>
-          <Tabs.Content value="memory" class="settings-modal-tab-panel server-settings-panel" data-tab="memory">
+          <Tabs.Content
+            value="memory"
+            forceMount={visited().has("memory")}
+            data-shown={shownSection() === "memory" ? "" : undefined}
+            class="settings-modal-tab-panel server-settings-panel"
+            data-tab="memory"
+          >
             <memory.Panel />
           </Tabs.Content>
         </Show>
@@ -500,6 +542,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
           {(options) => (
             <Tabs.Content
               value="personality"
+              forceMount={visited().has("personality")}
+              data-shown={shownSection() === "personality" ? "" : undefined}
               class="settings-modal-tab-panel server-settings-panel"
               data-tab="personality"
             >
@@ -518,26 +562,50 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
           )}
         </Show>
         <Show when={agents.available()}>
-          <Tabs.Content value="agents" class="settings-modal-tab-panel server-settings-panel" data-tab="agents">
+          <Tabs.Content
+            value="agents"
+            forceMount={visited().has("agents")}
+            data-shown={shownSection() === "agents" ? "" : undefined}
+            class="settings-modal-tab-panel server-settings-panel"
+            data-tab="agents"
+          >
             <agents.Panel />
           </Tabs.Content>
         </Show>
         <Show when={props.vault}>
           {(vault) => (
-            <Tabs.Content value="vault" class="settings-modal-tab-panel server-settings-panel" data-tab="vault">
+            <Tabs.Content
+              value="vault"
+              forceMount={visited().has("vault")}
+              data-shown={shownSection() === "vault" ? "" : undefined}
+              class="settings-modal-tab-panel server-settings-panel"
+              data-tab="vault"
+            >
               <ServerVaultPanel {...vault()} menuMount={menuMount()} onDetailChange={setVaultDetail} />
             </Tabs.Content>
           )}
         </Show>
         <Show when={props.storage}>
           {(storage) => (
-            <Tabs.Content value="storage" class="settings-modal-tab-panel server-settings-panel" data-tab="storage">
+            <Tabs.Content
+              value="storage"
+              forceMount={visited().has("storage")}
+              data-shown={shownSection() === "storage" ? "" : undefined}
+              class="settings-modal-tab-panel server-settings-panel"
+              data-tab="storage"
+            >
               <ServerStoragePanel serverId={props.server.id} {...storage()} />
             </Tabs.Content>
           )}
         </Show>
         <Show when={props.providers || props.onSwitchToManageProviders}>
-          <Tabs.Content value="providers" class="settings-modal-tab-panel server-settings-panel" data-tab="providers">
+          <Tabs.Content
+            value="providers"
+            forceMount={visited().has("providers")}
+            data-shown={shownSection() === "providers" ? "" : undefined}
+            class="settings-modal-tab-panel server-settings-panel"
+            data-tab="providers"
+          >
             <Show
               when={props.providers}
               fallback={
@@ -578,7 +646,13 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         </Show>
         <Show when={props.agentImport}>
           {(agentImport) => (
-            <Tabs.Content value="import" class="settings-modal-tab-panel server-settings-panel" data-tab="import">
+            <Tabs.Content
+              value="import"
+              forceMount={visited().has("import")}
+              data-shown={shownSection() === "import" ? "" : undefined}
+              class="settings-modal-tab-panel server-settings-panel"
+              data-tab="import"
+            >
               <Show when={props.server.id} keyed>
                 {(serverId) => (
                   <ServerImportPanel
@@ -596,7 +670,13 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         </Show>
         <Show when={props.instanceTransfer}>
           {(instanceTransfer) => (
-            <Tabs.Content value="transfer" class="settings-modal-tab-panel server-settings-panel" data-tab="transfer">
+            <Tabs.Content
+              value="transfer"
+              forceMount={visited().has("transfer")}
+              data-shown={shownSection() === "transfer" ? "" : undefined}
+              class="settings-modal-tab-panel server-settings-panel"
+              data-tab="transfer"
+            >
               <Show when={props.server.id} keyed>
                 {(serverId) => <ServerTransferPanel serverId={serverId} {...instanceTransfer()} />}
               </Show>
@@ -605,7 +685,13 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         </Show>
         <Show when={props.routineFeed}>
           {(routineFeed) => (
-            <Tabs.Content value="routines" class="settings-modal-tab-panel server-settings-panel" data-tab="routines">
+            <Tabs.Content
+              value="routines"
+              forceMount={visited().has("routines")}
+              data-shown={shownSection() === "routines" ? "" : undefined}
+              class="settings-modal-tab-panel server-settings-panel"
+              data-tab="routines"
+            >
               <ServerRoutineFeedPanel
                 {...routineFeed()}
                 busy={busy}
@@ -620,6 +706,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
           {(browserProfiles) => (
             <Tabs.Content
               value="browser-profiles"
+              forceMount={visited().has("browser-profiles")}
+              data-shown={shownSection() === "browser-profiles" ? "" : undefined}
               class="settings-modal-tab-panel server-settings-panel"
               data-tab="browser-profiles"
             >
@@ -631,6 +719,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
           {(crm) => (
             <Tabs.Content
               value="experimental"
+              forceMount={visited().has("experimental")}
+              data-shown={shownSection() === "experimental" ? "" : undefined}
               class="settings-modal-tab-panel server-settings-panel"
               data-tab="experimental"
             >

@@ -1096,6 +1096,7 @@ export const messages = defineMessages("settings", {
   "settings.tab.linuxComputer.description": "Docker, the desktop image and the disks of agent computers.",
   "settings.linuxComputer.title": "Linux computers",
   "settings.linuxComputer.failed": "Marion Agent could not do this. Try again.",
+  "settings.linuxComputer.checking": "Checking…",
   "settings.linuxComputer.docker.title": "Docker",
   "settings.linuxComputer.docker.found": "Docker is running.",
   "settings.linuxComputer.docker.notRunning":

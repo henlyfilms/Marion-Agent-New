@@ -1002,7 +1002,7 @@ textarea {
 }
 
 .sidebar-icon-button.sidebar-new-button:hover {
-  background: var(--marion-text-secondary);
+  background: var(--marion-action-hover);
   color: var(--marion-action-foreground);
 }
 

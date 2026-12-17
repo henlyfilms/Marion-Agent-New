@@ -194,6 +194,14 @@ export function WorkspaceShell(props: {
     />
   );
 
+  if (!chatWindow && marionCode.available) {
+    createEffect(settings.appSettingsOpenRequest, () => marionCode.closeMarionCode(), { defer: true });
+    createEffect(layout.uiMode, () => marionCode.closeMarionCode(), { defer: true });
+    createEffect(agentSetupOpen, (open) => {
+      if (open) marionCode.closeMarionCode();
+    });
+  }
+
   if (!chatWindow) {
     const handsOffEntry = useHandsOffEntry();
     useWorkspaceShortcuts({
@@ -203,6 +211,7 @@ export function WorkspaceShell(props: {
       },
       newAgent: () => {
         if (!activeServer() || platform.landingPreview) return false;
+        marionCode.closeMarionCode();
         channels.close();
         openAgentSetup();
         return true;

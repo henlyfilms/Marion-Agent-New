@@ -9,6 +9,7 @@ import {
 } from "../hooks/useSettings";
 import { useTheme } from "../hooks/useTheme";
 import { applyMarionAgentAppearance } from "../lib/marionAgentAppearance";
+import { hasCommandForKeyDown } from "../shortcuts/dispatcher";
 import {
   claimEmbeddedPanelMotionDefault,
   EMBEDDED_PANEL_ANIMATION_DURATION_MS,
@@ -17,6 +18,7 @@ import {
   installMarionAgentHostBridge,
   isMarionAgentEmbedded,
   postToMarionAgentHost,
+  setMarionCodeShortcutOwner,
   type MarionAgentOpenRequest,
   subscribeMarionAgentOpenRequests,
   subscribeMarionAgentThemeSync,
@@ -67,6 +69,8 @@ export function MarionAgentBridgeCoordinator() {
     applyMarionAgentAppearance(appearance);
     refreshTheme();
   });
+
+  useEffect(() => setMarionCodeShortcutOwner(hasCommandForKeyDown), []);
 
   useEffect(() => {
     installMarionAgentHostBridge();

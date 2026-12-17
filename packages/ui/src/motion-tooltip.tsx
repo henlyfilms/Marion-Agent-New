@@ -44,7 +44,7 @@ export function MotionTooltip(props: MotionTooltipProps) {
   );
   let trigger: HTMLElement | undefined;
   let pressed = () => false;
-  keepPointerInHost(() => open() && !props.suppressed);
+  const watchPointer = keepPointerInHost(() => open() && !props.suppressed);
   const place = (): MotionPlace | undefined => {
     const group = trigger?.parentElement;
     return trigger && group ? { trigger, group } : undefined;
@@ -64,6 +64,7 @@ export function MotionTooltip(props: MotionTooltipProps) {
         ref={(element: HTMLElement) => {
           trigger = element;
           pressed = hidesAfterPress(element, () => setOpen(false));
+          watchPointer(element);
         }}
         class="ui-motion-tooltip-trigger"
         onPointerEnter={(event: PointerEvent) => {
