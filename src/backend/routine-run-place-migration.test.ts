@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
 import { migrateMarionDatabase } from "./marion-database-schema";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
+import { MESSAGING_GATEWAY_TABLES_AFTER_MIGRATION } from "./migrations/0078-messaging-gateways";
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -78,6 +79,7 @@ const LATER_TABLES = {
   imported_stat_messages: [],
   imported_stat_runs: [],
   agent_missions: [],
+  ...MESSAGING_GATEWAY_TABLES_AFTER_MIGRATION,
 };
 
 function withChatRunPlace(before: Contents): Contents {
@@ -95,7 +97,7 @@ function columns(db: DatabaseSync, table: string): string[] {
 }
 
 function expectHealthy(db: DatabaseSync): void {
-  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 77 });
+  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 78 });
   expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -153,9 +155,9 @@ describe("agent routine run place migration", () => {
     seed(db);
     const before = contents(db);
     const columnsBefore = columns(db, "projection_agent_routines");
-    db.exec("INSERT INTO schema_migrations VALUES(78,'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(79,'now')");
     expect(() => migrateMarionDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version=78; DELETE FROM schema_migrations WHERE version=54");
+    db.exec("DELETE FROM schema_migrations WHERE version=79; DELETE FROM schema_migrations WHERE version=54");
     expect(() => migrateMarionDatabase(db)).toThrow("missing version 54");
     expect(contents(db)).toEqual(before);
     expect(columns(db, "projection_agent_routines")).toEqual(columnsBefore);
@@ -166,7 +168,7 @@ describe("agent routine run place migration", () => {
     seed(db);
     migrateMarionDatabase(db);
     const after = contents(db);
-    db.exec("INSERT INTO schema_migrations VALUES(78,'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(79,'now')");
     expect(() => migrateMarionDatabase(db)).toThrow("newer than this application supports");
     expect(contents(db)).toEqual(after);
   });
