@@ -9,7 +9,6 @@ import { mergeProviderInstanceEnvironment } from "@marion-code/provider-core/ser
 import { withInstanceIdentity } from "@marion-code/provider-core/server/instanceIdentity";
 import { makeManualOnlyProviderMaintenanceCapabilities } from "@marion-code/provider-core/server/maintenanceResolver";
 import { makeManagedServerProvider } from "@marion-code/provider-core/server/managedProvider";
-import { expandHomePath } from "@marion-code/provider-core/server/pathExpansion";
 import {
   haveProviderSnapshotSettingsChanged,
   makeProviderSnapshotSettingsSource,
@@ -20,7 +19,6 @@ import * as HostProcess from "@marion-code/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { OllamaSettings } from "../settings.ts";
 import { OllamaAdapterV2Driver, type OllamaAdapterV2DriverEnv } from "./adapter.ts";
@@ -70,7 +68,6 @@ export const OllamaDriver: ProviderDriver<OllamaSettings, OllamaDriverEnv> = {
     enabled,
     config,
   }) {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const httpClient = yield* HttpClient.HttpClient;
     const processEnv = yield* mergeProviderInstanceEnvironment(
       environment,
@@ -87,11 +84,7 @@ export const OllamaDriver: ProviderDriver<OllamaSettings, OllamaDriverEnv> = {
       accentColor,
       continuationGroupKey: continuationIdentity.continuationKey,
     });
-    const effectiveConfig = {
-      ...config,
-      enabled,
-      binaryPath: expandHomePath(config.binaryPath, yield* HostProcess.HomeDirectory),
-    } satisfies OllamaSettings;
+    const effectiveConfig = { ...config, enabled } satisfies OllamaSettings;
     const probe = probeOllama(resolveOllamaBaseUrl(effectiveConfig, processEnv)).pipe(
       Effect.provideService(HttpClient.HttpClient, httpClient),
     );
@@ -103,9 +96,8 @@ export const OllamaDriver: ProviderDriver<OllamaSettings, OllamaDriverEnv> = {
       haveSettingsChanged: haveProviderSnapshotSettingsChanged,
       initialSnapshot: (settings) =>
         buildInitialOllamaProviderSnapshot(settings.provider).pipe(Effect.map(stampIdentity)),
-      checkProvider: checkOllamaProviderStatus(effectiveConfig, processEnv, probe).pipe(
+      checkProvider: checkOllamaProviderStatus(effectiveConfig, probe).pipe(
         Effect.map(stampIdentity),
-        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       ),
     }).pipe(
       Effect.mapError(

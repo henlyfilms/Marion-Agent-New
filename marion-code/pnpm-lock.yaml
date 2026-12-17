@@ -1281,9 +1281,6 @@ importers:
       '@marion-code/provider-acp':
         specifier: workspace:*
         version: link:../provider-acp
-      '@marion-code/provider-acp-registry':
-        specifier: workspace:*
-        version: link:../provider-acp-registry
       '@marion-code/provider-core':
         specifier: workspace:*
         version: link:../provider-core

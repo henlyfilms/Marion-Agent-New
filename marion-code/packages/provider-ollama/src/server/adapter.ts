@@ -4,14 +4,18 @@ import {
   type ProviderInstanceId,
   ProviderSetupError,
 } from "@marion-code/contracts";
-import { extractOpenCodeElicitationForm } from "@marion-code/provider-acp-registry/server/opencodeAcp";
-import type * as AcpSessionRuntime from "@marion-code/provider-acp/server/AcpSessionRuntime";
+import * as AcpSessionRuntime from "@marion-code/provider-acp/server/AcpSessionRuntime";
 import {
   AcpProviderCapabilitiesV2,
   makeAcpAdapterV2,
   type AcpAdapterV2Flavor,
   type AcpAdapterV2RuntimeInput,
 } from "@marion-code/provider-acp/server/adapter";
+import {
+  acpPermissionDisposition,
+  type AcpPermissionDisposition,
+  unknownRecord,
+} from "@marion-code/provider-acp/server/clientPolicy";
 import { makeAcpNativeLoggerFactory } from "@marion-code/provider-acp/server/nativeLogging";
 import {
   ProviderAdapterDriverCreateError,
@@ -23,48 +27,70 @@ import type * as IdAllocator from "@marion-code/provider-core/server/IdAllocator
 import { mergeProviderInstanceEnvironment } from "@marion-code/provider-core/server/instanceEnvironment";
 import type * as McpProviderSessions from "@marion-code/provider-core/server/McpProviderSessions";
 import * as ProviderEventLoggers from "@marion-code/provider-core/server/ProviderEventLoggers";
-import type * as ProviderHost from "@marion-code/provider-core/server/ProviderHost";
+import type * as ProviderAdapter from "@marion-code/provider-core/server/ProviderAdapter";
+import * as ProviderHost from "@marion-code/provider-core/server/ProviderHost";
 import * as HostProcess from "@marion-code/shared/HostProcess";
 import { readCustomModelEntries } from "@marion-code/shared/model";
-import { resolveSelfInvocation, type SelfInvocation } from "@marion-code/shared/nodeRuntime";
+import {
+  resolveSelfInvocation,
+  selfInvocationArgs,
+  type SelfInvocation,
+} from "@marion-code/shared/nodeRuntime";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
-import type * as Path from "effect/Path";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as HttpClient from "effect/http/HttpClient";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpErrors from "effect-acp/errors";
 
-import { OllamaSettings } from "../settings.ts";
+import { ollamaContextWindow, OllamaSettings } from "../settings.ts";
+import {
+  OLLAMA_AGENT_ACCESS_OPTION,
+  OLLAMA_AGENT_COMMAND,
+  OLLAMA_AGENT_CONFIG_ENV,
+  OLLAMA_AGENT_FULL_ACCESS,
+  OLLAMA_AGENT_STEER_METHOD,
+  OLLAMA_AGENT_WORKSPACE_ACCESS,
+  OllamaAgentConfigJson,
+} from "./agent/agentConfig.ts";
 import {
   OLLAMA_DEFAULT_MODEL_SLUG,
   ollamaInvalidAnswerMessage,
   ollamaModelName,
   ollamaNoModelsMessage,
   ollamaNotRunningMessage,
-  openCodeModelId,
   probeOllama,
   resolveOllamaBaseUrl,
   type OllamaProbeResult,
 } from "./ollamaApi.ts";
-import {
-  buildOpenCodeOllamaConfig,
-  makeOllamaAcpRuntime,
-  ollamaHarnessCommand,
-  OPENCODE_CONFIG_CONTENT_ENV,
-} from "./openCodeHarness.ts";
 
 export const OLLAMA_PROVIDER = ProviderDriverKind.make("ollama");
 const DEFAULT_OLLAMA_SETTINGS = Schema.decodeSync(OllamaSettings)({});
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
+const encodeAgentConfig = Schema.encodeEffect(OllamaAgentConfigJson);
+const HOST_MCP_SERVER = "marion-code";
+const SESSION_FOLDER = "ollama-sessions";
 
 const OllamaProviderCapabilitiesV2 = {
   ...AcpProviderCapabilitiesV2,
   sessions: {
     ...AcpProviderCapabilitiesV2.sessions,
     supportsModelSwitchInSession: true,
+  },
+  turns: {
+    ...AcpProviderCapabilitiesV2.turns,
+    supportsActiveSteering: true,
+    activeSteeringInterruptsTools: false,
+    activeSteeringAcceptsAttachments: false,
+  },
+  tools: {
+    ...AcpProviderCapabilitiesV2.tools,
+    supportsMcpTools: true,
   },
 };
 
@@ -73,14 +99,16 @@ export interface OllamaAdapterV2Options {
   readonly settings: OllamaSettings;
   readonly environment: NodeJS.ProcessEnv;
   readonly selfInvocation: SelfInvocation;
+  readonly sessionDirectory: string;
+  readonly totalMemoryBytes: number;
   readonly probe: Effect.Effect<OllamaProbeResult>;
   readonly nativeLogging?: Parameters<typeof makeAcpAdapterV2>[0]["nativeLogging"];
 }
 
 export interface OllamaLaunchPlan {
   readonly baseUrl: string;
-  readonly modelNames: ReadonlyArray<string>;
-  readonly defaultModelName: string;
+  readonly models: ReadonlyArray<{ readonly name: string; readonly sizeBytes?: number }>;
+  readonly defaultModel: string;
 }
 
 export function planOllamaLaunch(
@@ -95,15 +123,48 @@ export function planOllamaLaunch(
   if (probe.status === "invalid") {
     return { _tag: "blocked", detail: ollamaInvalidAnswerMessage(probe.baseUrl) };
   }
-  const modelNames = [
-    ...new Set([...probe.models.map((model) => model.name), ...customModelNames]),
-  ];
-  const defaultModelName = modelNames[0];
-  if (defaultModelName === undefined) {
+  const sizes = new Map(probe.models.map((model) => [model.name, model.sizeBytes]));
+  const models = [...new Set([...sizes.keys(), ...customModelNames])].map((name) => {
+    const sizeBytes = sizes.get(name);
+    return { name, ...(sizeBytes === undefined ? {} : { sizeBytes }) };
+  });
+  const defaultModel = models[0]?.name;
+  if (defaultModel === undefined) {
     return { _tag: "blocked", detail: ollamaNoModelsMessage(probe.modelsWithoutTools) };
   }
-  return { _tag: "ready", plan: { baseUrl: probe.baseUrl, modelNames, defaultModelName } };
+  return { _tag: "ready", plan: { baseUrl: probe.baseUrl, models, defaultModel } };
 }
+
+const hasOwnAccessRules = (policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy): boolean =>
+  policy.approvalPolicy !== undefined || policy.sandboxPolicy !== undefined;
+
+export const ollamaFileAccess = (policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy): string =>
+  policy.runtimeMode === "full-access" && !hasOwnAccessRules(policy)
+    ? OLLAMA_AGENT_FULL_ACCESS
+    : OLLAMA_AGENT_WORKSPACE_ACCESS;
+
+const isHostToolCall = (request: EffectAcpSchema.RequestPermissionRequest): boolean =>
+  unknownRecord(request.toolCall._meta)?.is_mcp_tool_call === true &&
+  unknownRecord(request.toolCall.rawInput)?.server === HOST_MCP_SERVER;
+
+export function ollamaPermissionDisposition(
+  policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+  request: EffectAcpSchema.RequestPermissionRequest,
+): AcpPermissionDisposition {
+  const asksForSomeActions =
+    !hasOwnAccessRules(policy) &&
+    (policy.runtimeMode === "auto" || policy.runtimeMode === "auto-accept-edits");
+  if (!asksForSomeActions) return acpPermissionDisposition(policy, request);
+  return isHostToolCall(request)
+    ? "allow"
+    : acpPermissionDisposition({ ...policy, runtimeMode: "auto-accept-edits" }, request);
+}
+
+const sendSteer = (
+  runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
+  sessionId: string,
+  text: string,
+) => runtime.request(OLLAMA_AGENT_STEER_METHOD, { sessionId, text }).pipe(Effect.as(undefined));
 
 function ollamaPromptFailure(cause: unknown) {
   return makeProviderFailure({
@@ -117,7 +178,7 @@ function makeOllamaAcpAdapterFlavor(options: OllamaAdapterV2Options): AcpAdapter
   const customModelNames = readCustomModelEntries(options.settings.customModels).map((entry) =>
     ollamaModelName(entry.slug),
   );
-  const command = ollamaHarnessCommand(options.settings);
+  const contextWindow = ollamaContextWindow(options.settings);
   const makeRuntime = (
     input: AcpAdapterV2RuntimeInput,
   ): Effect.Effect<
@@ -126,7 +187,7 @@ function makeOllamaAcpAdapterFlavor(options: OllamaAdapterV2Options): AcpAdapter
     ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
   > =>
     Effect.gen(function* () {
-      const { runtimePolicy: _runtimePolicy, processEnvironment, ...runtimeInput } = input;
+      const { runtimePolicy, processEnvironment, ...runtimeInput } = input;
       const launch = planOllamaLaunch(yield* options.probe, customModelNames);
       if (launch._tag === "blocked") {
         yield* Effect.logWarning("Ollama session start refused", {
@@ -134,7 +195,7 @@ function makeOllamaAcpAdapterFlavor(options: OllamaAdapterV2Options): AcpAdapter
           detail: launch.detail,
         });
         return yield* new EffectAcpErrors.AcpSpawnError({
-          command,
+          command: OLLAMA_AGENT_COMMAND,
           cause: new ProviderSetupError({
             instanceId: options.instanceId,
             operation: "OllamaAdapterV2.makeRuntime",
@@ -142,30 +203,59 @@ function makeOllamaAcpAdapterFlavor(options: OllamaAdapterV2Options): AcpAdapter
           }),
         });
       }
-      return yield* makeOllamaAcpRuntime({
-        ...runtimeInput,
-        settings: options.settings,
-        environment: {
-          ...options.environment,
-          ...processEnvironment,
-          [OPENCODE_CONFIG_CONTENT_ENV]: buildOpenCodeOllamaConfig(launch.plan),
-        },
-      });
+      const agentConfig = yield* encodeAgentConfig({
+        ...launch.plan,
+        ...(contextWindow === undefined ? {} : { contextWindow }),
+        ...(runtimePolicy.compactionWindowTokens === undefined
+          ? {}
+          : { compactionWindow: runtimePolicy.compactionWindowTokens }),
+        totalMemoryBytes: options.totalMemoryBytes,
+        sessionDirectory: options.sessionDirectory,
+      }).pipe(
+        Effect.mapError(
+          (cause) => new EffectAcpErrors.AcpSpawnError({ command: OLLAMA_AGENT_COMMAND, cause }),
+        ),
+      );
+      const context = yield* Layer.build(
+        AcpSessionRuntime.layer({
+          ...runtimeInput,
+          resumeMethod: "resume",
+          spawn: {
+            command: options.selfInvocation.command,
+            args: [...selfInvocationArgs(options.selfInvocation, [OLLAMA_AGENT_COMMAND])],
+            cwd: input.cwd,
+            env: {
+              ...options.environment,
+              ...processEnvironment,
+              ELECTRON_RUN_AS_NODE: "1",
+              [OLLAMA_AGENT_CONFIG_ENV]: agentConfig,
+            },
+          },
+        }),
+      );
+      return yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(
+        Effect.provide(context),
+      );
     });
   return {
     driver: OLLAMA_PROVIDER,
     runtimeHarness: "Ollama",
     capabilities: OllamaProviderCapabilitiesV2,
-    customModels: customModelNames.map(openCodeModelId),
+    customModels: customModelNames,
     compactViaAdvertisedCommand: true,
-    extractElicitationForm: extractOpenCodeElicitationForm,
+    preferResumeSession: true,
+    mcpOverHttp: true,
+    deferMcpTools: "proxy",
+    steering: { send: sendSteer },
+    permissionDisposition: ollamaPermissionDisposition,
+    sessionConfigForPolicy: (policy) => [
+      { id: OLLAMA_AGENT_ACCESS_OPTION, value: ollamaFileAccess(policy) },
+    ],
     makeRuntime,
     promptFailure: ollamaPromptFailure,
     resolveModelId: (selection: ModelSelection) => {
       const requested = ollamaModelName(selection.model);
-      return requested.length > 0 && requested !== OLLAMA_DEFAULT_MODEL_SLUG
-        ? openCodeModelId(requested)
-        : "";
+      return requested.length > 0 && requested !== OLLAMA_DEFAULT_MODEL_SLUG ? requested : "";
     },
   };
 }
@@ -206,6 +296,8 @@ export const OllamaAdapterV2Driver: ProviderAdapterDriver<
       const providerEventLoggers = yield* ProviderEventLoggers.ProviderEventLoggers;
       const makeNativeLogger = yield* makeAcpNativeLoggerFactory();
       const httpClient = yield* HttpClient.HttpClient;
+      const host = yield* ProviderHost.ProviderHost;
+      const path = yield* Path.Path;
       const environment = yield* mergeProviderInstanceEnvironment(
         input.environment,
         hostEnvironment,
@@ -216,6 +308,8 @@ export const OllamaAdapterV2Driver: ProviderAdapterDriver<
         settings: { ...input.config, enabled: input.enabled },
         environment,
         selfInvocation,
+        sessionDirectory: path.join(host.paths.stateDir, SESSION_FOLDER),
+        totalMemoryBytes: yield* HostProcess.TotalMemoryBytes,
         probe: probeOllama(baseUrl).pipe(Effect.provideService(HttpClient.HttpClient, httpClient)),
         nativeLogging: (threadId) =>
           makeNativeLogger({
@@ -232,7 +326,7 @@ export const OllamaAdapterV2Driver: ProviderAdapterDriver<
             new ProviderAdapterDriverCreateError({
               driver: OLLAMA_PROVIDER,
               instanceId: input.instanceId,
-              detail: "Failed to create Ollama ACP adapter.",
+              detail: "Failed to create Ollama adapter.",
               cause,
             }),
         ),

@@ -60,6 +60,13 @@ export const GlibcVersion = Context.Reference<string | undefined>(
   },
 );
 
+export const TotalMemoryBytes = Context.Reference<number>(
+  "@marion-code/shared/HostProcess/TotalMemoryBytes",
+  {
+    defaultValue: () => NodeOS.totalmem(),
+  },
+);
+
 export const Hostname = Context.Reference<string>("@marion-code/shared/HostProcess/Hostname", {
   defaultValue: () => NodeOS.hostname(),
 });
