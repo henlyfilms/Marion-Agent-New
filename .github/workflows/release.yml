@@ -63,6 +63,7 @@ jobs:
           set -euo pipefail
           bun run voice:prepare-runtime
           bun run prepare:cua-driver
+          bun run prepare:teach-monitor
           bun run marion-code:stage
           bun run test:marion-code:staged
           bun run build
