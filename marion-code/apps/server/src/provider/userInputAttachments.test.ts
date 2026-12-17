@@ -183,27 +183,21 @@ describe("question answer paths", () => {
   it.effect.each([false])("limits the child heap for standalone=%s", (standalone) =>
     Effect.acquireUseRelease(
       Effect.promise(async () => {
-        const { execFile } = await vi.importActual<typeof NodeChildProcess>("node:child_process");
-        const probe = vi.spyOn(NodeChildProcess, "execFile");
+        const { spawn } = await vi.importActual<typeof NodeChildProcess>("node:child_process");
+        const probe = vi.spyOn(NodeChildProcess, "spawn");
         probe.mockImplementation(((
           file: string,
           _args: readonly string[],
-          options: NodeChildProcess.ExecFileOptionsWithStringEncoding,
-          callback: (
-            error: NodeChildProcess.ExecFileException | null,
-            stdout: string,
-            stderr: string,
-          ) => void,
+          options: NodeChildProcess.SpawnOptions,
         ) =>
-          execFile(
+          spawn(
             file,
             [
               "-e",
               'process.stdout.write(String(require("node:v8").getHeapStatistics().heap_size_limit))',
             ],
             options,
-            callback,
-          )) as typeof NodeChildProcess.execFile);
+          )) as typeof NodeChildProcess.spawn);
         return probe;
       }),
       () =>
