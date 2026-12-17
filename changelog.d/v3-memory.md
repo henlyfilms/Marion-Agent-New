@@ -1,6 +1,0 @@
-### Added
-
-- Search by meaning. When you have a local Ollama model that can make embeddings, agents find memories, skills and earlier chats by meaning, not only by words. The text and the vectors stay on this Mac. Marion Agent never downloads a model. With no such model, or when the memory guard holds local work, search uses words only, with no wait and no error.
-- In Settings > Learning, "Search channel chats" lets an agent also find messages of the channels that it is a member of. "Search the chats of other agents" lets an agent also find your direct chats with other agents. Both are off at first. Private chats, isolated channels, deleted messages and deleted channels never show. Each result names its source.
-- When a newer statement of yours does not agree with an older memory, the newer one stays and learning puts the older one away. Learning never deletes in silence: "Memories that do not agree" in Settings > Learning shows each case, and you can put the older memory back. The check finds clear cases only, so it does not find each disagreement.
-- "Suggest changes to your skills" in Settings > Learning (off at first). Learning then shows a change to a skill that you or the team own as a card. Nothing changes until you press Accept. If more turns fail after a change that you accepted, learning undoes it. A change never touches a locked rule.
