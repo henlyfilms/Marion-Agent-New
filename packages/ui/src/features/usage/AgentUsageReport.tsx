@@ -1,4 +1,10 @@
-import { type AnalyticsTotals, analyticsTokens, type HostAnalytics, modelLabelOrId } from "@marion/contracts/ipc";
+import {
+  type AnalyticsTotals,
+  analyticsTokenBreakdown,
+  analyticsTokens,
+  type HostAnalytics,
+  modelLabelOrId,
+} from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import { Button, ChartNoAxesColumnIncreasing, SlidingTabs } from "@marion/ui";
 import { createMemo, createStore, For, Show } from "solid-js";
@@ -23,7 +29,6 @@ import {
 } from "./usage-format";
 
 type UsageTotalField =
-  | "processedTokens"
   | "cachedInput"
   | "uncachedInput"
   | "cacheCreation"
@@ -32,7 +37,6 @@ type UsageTotalField =
   | "assistantMessages";
 
 const TOTAL_ROWS = [
-  { field: "processedTokens", label: "usage.totals.processedTokens" },
   { field: "cachedInput", label: "usage.totals.cachedInput" },
   { field: "uncachedInput", label: "usage.totals.uncachedInput" },
   { field: "cacheCreation", label: "usage.totals.cacheCreation" },
@@ -176,6 +180,20 @@ export function AgentUsageReport(props: {
                   {t("usage.sessions", { count: totals().sessions, sessions: usageNumber(totals().sessions, text) })} ·{" "}
                   {cost() ? t("usage.costEstimate") : t("usage.knownTokens")}
                 </p>
+                <Show when={cost() && props.result.spend}>
+                  {(spend) => (
+                    <p class="agent-usage-secondary">
+                      {t("usage.spend.split", {
+                        api: usageCost(spend().totals.billing.api.costUsd, text),
+                        subscription: usageCost(spend().totals.billing.subscription.costUsd, text),
+                      })}
+                      <Show when={spend().totals.unpricedTokens > 0}>
+                        {" · "}
+                        {t("usage.spend.unpriced", { tokens: usageCompact(spend().totals.unpricedTokens, text) })}
+                      </Show>
+                    </p>
+                  )}
+                </Show>
               </div>
               <div class="agent-usage-providers">
                 <For each={providers()}>
@@ -236,7 +254,19 @@ export function AgentUsageReport(props: {
               <div>
                 <dt>{t("usage.totals.tokens")}</dt>
                 <dd>
-                  <Amount value={analyticsTokens(totals())} />
+                  <Amount value={analyticsTokenBreakdown(totals()).processed} />
+                </dd>
+              </div>
+              <div>
+                <dt>{t("usage.totals.cached")}</dt>
+                <dd>
+                  <Amount value={analyticsTokenBreakdown(totals()).cached} />
+                </dd>
+              </div>
+              <div>
+                <dt>{t("usage.totals.uncached")}</dt>
+                <dd>
+                  <Amount value={analyticsTokenBreakdown(totals()).uncached} />
                 </dd>
               </div>
               <For each={TOTAL_ROWS}>
