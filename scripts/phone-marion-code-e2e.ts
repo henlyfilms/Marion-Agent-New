@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { connect } from "node:net";
@@ -33,6 +33,18 @@ const SIZES = [
 const MIN_TEXT_PX = 13;
 const SOCKET_PATH = "/ws?orchestrationProtocol=2";
 const MIN_TOUCH_PX = 44;
+const BUILDS = [
+  {
+    files: ["marion-code/apps/server/dist/bin.mjs", "marion-code/apps/server/dist/client/index.html"],
+    sources: ["marion-code/apps/web/src", "marion-code/apps/server/src", "marion-code/packages/contracts/src"],
+    command: "bun run marion-code:stage",
+  },
+  {
+    files: ["out/main/index.js", "out/renderer/index.html"],
+    sources: ["src", "packages/contracts/src", "packages/i18n/src"],
+    command: "bun run build",
+  },
+] as const;
 const t = translateFor("en");
 
 const PHONE_MARION_CODE_CHECKS = [
@@ -50,6 +62,10 @@ const PHONE_MARION_CODE_CHECKS = [
   "absolute-form and CONNECT are refused",
   "server-only routes stay on the Mac",
   "terminal is refused unless the owner allows it",
+  "terminal in a binary frame is refused unless the owner allows it",
+  "terminal request with no id closes the socket unless the owner allows it",
+  "unreadable text closes the socket",
+  "a Mac setting change is refused",
   "phone opens Marion Code and sees Builder threads",
   "live update reaches the phone",
   "phone sends a message",
@@ -152,6 +168,37 @@ function nextFrame(client: WebSocket, timeoutMs = 10_000): Promise<string> {
       clearTimeout(timer);
       done(data.toString());
     });
+  });
+}
+
+interface TerminalFields {
+  readonly id?: string | null;
+  readonly isNotification?: boolean;
+}
+
+interface SocketAnswer {
+  readonly frames: string;
+  readonly closeCode: number | null;
+}
+
+function socketAnswer(client: WebSocket, send: () => void, waitFor: string | null): Promise<SocketAnswer> {
+  return new Promise((done) => {
+    const frames: string[] = [];
+    let finished = false;
+    const finish = (closeCode: number | null) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      if (closeCode === null) client.close();
+      done({ frames: frames.join("\n"), closeCode });
+    };
+    const timer = setTimeout(() => finish(null), 6_000);
+    client.on("message", (data) => {
+      frames.push(data.toString());
+      if (waitFor !== null && frames.some((frame) => frame.includes(waitFor))) finish(null);
+    });
+    client.once("close", (code) => finish(code));
+    send();
   });
 }
 
@@ -336,6 +383,8 @@ async function sendText(page: Page, frame: Frame, text: string, button: string |
 
 async function measure(frame: Frame): Promise<{
   covered: string[];
+  cut: string[];
+  terminalButton: boolean;
   overflow: number;
   smallText: string[];
   smallTargets: string[];
@@ -379,6 +428,23 @@ async function measure(frame: Frame): Promise<{
             `${Math.round(box.width)}x${Math.round(box.height)} ${button.getAttribute("aria-label") ?? button.tagName}`,
           );
       }
+      for (const action of document.querySelectorAll("[data-approval-action]")) {
+        if (!shown(action)) continue;
+        const box = action.getBoundingClientRect();
+        if (box.height < minTouch || box.width < minTouch)
+          smallTargets.push(`${Math.round(box.width)}x${Math.round(box.height)} ${(action.textContent ?? "").trim()}`);
+      }
+      const cut: string[] = [];
+      const labels = [
+        ...document.querySelectorAll("[data-marion-agent-return] > span:last-child"),
+        ...document.querySelectorAll("nav li[aria-current='page'] h2"),
+      ];
+      for (const label of labels) {
+        if (!shown(label)) continue;
+        if (label.scrollWidth > label.clientWidth + 1 || label.scrollHeight > label.clientHeight + 1)
+          cut.push((label.textContent ?? "").trim());
+      }
+      const terminalButton = [...document.querySelectorAll("button[aria-label^='Toggle terminal drawer']")].some(shown);
       const covered: string[] = [];
       const scrolled = (element: Element) => {
         for (let parent = element.parentElement; parent; parent = parent.parentElement) {
@@ -406,6 +472,8 @@ async function measure(frame: Frame): Promise<{
       }
       return {
         covered: [...new Set(covered)],
+        cut,
+        terminalButton,
         overflow: document.documentElement.scrollWidth - innerWidth,
         smallText: [...new Set(smallText)],
         smallTargets: [...new Set(smallTargets)],
@@ -413,6 +481,27 @@ async function measure(frame: Frame): Promise<{
     },
     { minText: MIN_TEXT_PX, minTouch: MIN_TOUCH_PX },
   );
+}
+
+function newestSource(directory: string): number {
+  let newest = 0;
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) newest = Math.max(newest, newestSource(path));
+    else if (entry.isFile()) newest = Math.max(newest, statSync(path).mtimeMs);
+  }
+  return newest;
+}
+
+function buildProblem(): string | null {
+  for (const build of BUILDS) {
+    const missing = build.files.find((file) => !existsSync(join(REPOSITORY, file)));
+    if (missing !== undefined) return `${missing} is missing. Run \`${build.command}\``;
+    const built = Math.min(...build.files.map((file) => statSync(join(REPOSITORY, file)).mtimeMs));
+    const stale = build.sources.find((folder) => newestSource(join(REPOSITORY, folder)) > built);
+    if (stale !== undefined) return `${stale} changed after the last build. Run \`${build.command}\``;
+  }
+  return null;
 }
 
 async function runPhoneMarionCodeE2e(): Promise<Report> {
@@ -641,6 +730,85 @@ async function runPhoneMarionCodeE2e(): Promise<Report> {
       return "refused when off, passed to Marion Code when on";
     });
 
+    const answerTo = async (send: (socket: WebSocket) => void, waitFor: string | null) => {
+      const socket = await upgrade(`ws://${codeHost}${SOCKET_PATH}`, { cookie: paired.Cookie, origin: codeBase });
+      if (!(socket instanceof WebSocket)) throw new CheckFailed(`The upgrade gave ${socket}.`);
+      return socketAnswer(socket, () => send(socket), waitFor);
+    };
+    const terminalRequest = (fields: TerminalFields) =>
+      JSON.stringify({ _tag: "Request", tag: "terminal.open", payload: {}, headers: [], ...fields });
+    const refusalText = t("error.connector.phoneMarionCodeRefused");
+    const reachedServer = (answer: SocketAnswer, id: string) =>
+      answer.closeCode === null && answer.frames.includes(`"${id}"`) && !answer.frames.includes(refusalText);
+    await check("terminal in a binary frame is refused unless the owner allows it", async () => {
+      const send = (id: string) => (socket: WebSocket) =>
+        socket.send(Buffer.from(terminalRequest({ id })), { binary: true });
+      const off = await answerTo(send("911"), '"911"');
+      await setCode(true, true);
+      const on = await answerTo(send("912"), '"912"');
+      await setCode(true, false);
+      expect(
+        off.frames.includes(refusalText),
+        `The binary terminal frame was not refused: ${off.frames.slice(0, 200)}`,
+      );
+      expect(reachedServer(on, "912"), `With the terminal on, Marion Code did not answer: ${on.frames.slice(0, 200)}`);
+      return "refused when off; Marion Code answered the same binary frame when on";
+    });
+    await check("terminal request with no id closes the socket unless the owner allows it", async () => {
+      const shapes: TerminalFields[] = [{}, { id: null }, { isNotification: true }];
+      const closes: (number | null)[] = [];
+      for (const fields of shapes) {
+        const answer = await answerTo((socket) => socket.send(terminalRequest(fields)), null);
+        closes.push(answer.closeCode);
+      }
+      expect(
+        closes.every((code) => code === 1008),
+        `The socket did not close with 1008: ${closes.join(", ")}`,
+      );
+      await setCode(true, true);
+      const on = await answerTo((socket) => socket.send(terminalRequest({})), "Invalid request id");
+      await setCode(true, false);
+      expect(
+        on.closeCode === null && on.frames.includes("Invalid request id"),
+        `With the terminal on, Marion Code did not get the request: ${on.frames.slice(0, 200)}`,
+      );
+      return "closed with 1008 for 3 shapes when off; Marion Code read the same request when on";
+    });
+    await check("unreadable text closes the socket", async () => {
+      const frames = ["{not json", '{"_tag":"Request","id":"921","tag":7}', '[{"_tag":"Ping"},"terminal.open"]'];
+      const closes: (number | null)[] = [];
+      for (const frame of frames) closes.push((await answerTo((socket) => socket.send(frame), null)).closeCode);
+      const bytes = await answerTo((socket) => socket.send(Buffer.from([0xff, 0xfe, 0x7b]), { binary: true }), null);
+      closes.push(bytes.closeCode);
+      expect(
+        closes.every((code) => code === 1008),
+        `The socket did not close with 1008: ${closes.join(", ")}`,
+      );
+      await setCode(true, true);
+      const control = await answerTo((socket) => socket.send(terminalRequest({ id: "922" })), '"922"');
+      await setCode(true, false);
+      expect(
+        reachedServer(control, "922"),
+        `The readable control did not reach Marion Code: ${control.frames.slice(0, 200)}`,
+      );
+      return `${closes.length} unreadable frames closed with 1008; the readable request reached Marion Code`;
+    });
+    await check("a Mac setting change is refused", async () => {
+      const change = (id: string, tag: string) => (socket: WebSocket) =>
+        socket.send(JSON.stringify({ _tag: "Request", id, tag, payload: { patch: {} }, headers: [] }));
+      const refused = await answerTo(change("931", "server.updateSettings"), '"931"');
+      const control = await answerTo(change("932", "server.getSettings"), '"932"');
+      expect(
+        refused.frames.includes(refusalText),
+        `server.updateSettings was not refused: ${refused.frames.slice(0, 200)}`,
+      );
+      expect(
+        reachedServer(control, "932"),
+        `server.getSettings did not reach Marion Code: ${control.frames.slice(0, 200)}`,
+      );
+      return "server.updateSettings refused; server.getSettings answered by Marion Code";
+    });
+
     builder = builderClient(() => codeConnection(desktop));
     const streamThread = startThread(
       builder.threads,
@@ -716,13 +884,18 @@ async function runPhoneMarionCodeE2e(): Promise<Report> {
       const shot = join(SHOTS, "approval-dark-portrait.png");
       await page.screenshot({ path: shot });
       report.screenshots.push(shot);
+      const sized = await measure(view);
+      const approvalProblems = [...sized.smallTargets, ...sized.covered].filter((entry) =>
+        /Approve|Decline|approval/u.test(entry),
+      );
+      expect(approvalProblems.length === 0, `Approval buttons: ${approvalProblems.join("; ")}`);
       await view.getByRole("button", { name: "Approve", exact: true }).click();
       await waitFor(
         () => fakeLog(logPath).some((entry) => entry.method === "approval" && entry.decision === "accept"),
         20_000,
         "accept",
       );
-      return "decision accept reached the provider";
+      return "Approve and Decline are 44 px or more and free; decision accept reached the provider";
     });
     await check("phone sees the changed file", async () => {
       const view = codeFrame(page, phoneBase);
@@ -815,6 +988,8 @@ async function runPhoneMarionCodeE2e(): Promise<Report> {
           await page.screenshot({ path: shot });
           report.screenshots.push(shot);
           if (found.covered.length > 0) problems.push(`${theme} ${size.name}: covered ${found.covered.join(", ")}`);
+          if (found.cut.length > 0) problems.push(`${theme} ${size.name}: cut ${found.cut.join(", ")}`);
+          if (found.terminalButton) problems.push(`${theme} ${size.name}: the terminal button shows while it is off`);
           if (found.overflow > 0) problems.push(`${theme} ${size.name}: ${found.overflow}px sideways scroll`);
           if (found.smallText.length > 0)
             problems.push(`${theme} ${size.name}: text under 13px ${found.smallText.join(", ")}`);
@@ -891,6 +1066,11 @@ async function runPhoneMarionCodeE2e(): Promise<Report> {
 }
 
 if (import.meta.main) {
+  const problem = buildProblem();
+  if (problem !== null) {
+    process.stdout.write(`STOP phone-marion-code-e2e: ${problem}, then run this test again.\n`);
+    process.exit(2);
+  }
   const report = await runPhoneMarionCodeE2e();
   for (const entry of report.checks)
     process.stdout.write(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}: ${entry.detail}\n`);

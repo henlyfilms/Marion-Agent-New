@@ -8,3 +8,12 @@
 
 - Marion Code on the iPhone goes through its own HTTPS port. Only a paired iPhone gets through, and "Unpair all" closes
   open connections at once. The key of Marion Code stays on the Mac.
+- On the iPhone, Marion Code accepts only the actions the Builder needs. Settings, installs, source control and other
+  changes to the Mac stay on the Mac, and a message that the Mac cannot read closes the connection.
+- A removed iPhone can no longer send a request while Marion Code is starting.
+
+### Fixed
+
+- Marion Code on the iPhone works after Tailscale starts later than Marion Agent, without opening Settings on the Mac.
+- On the iPhone, "Back to Marion Agent" and the thread title show in full, the terminal button is gone while the
+  terminal is off, and Approve and Decline are easier to tap.
