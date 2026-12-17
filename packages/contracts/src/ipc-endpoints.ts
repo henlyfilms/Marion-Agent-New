@@ -91,6 +91,7 @@ import type {
 import type { AskSideQuestionInput } from "./ipc-agent-side-question";
 import type {
   AccountUsage,
+  AccountUsageRequest,
   AgentProviderId,
   AgentStatus,
   ConnectProviderAccountInput,
@@ -1246,7 +1247,7 @@ export const IPC_ENDPOINTS = {
     getRuntimeSnapshot: scopedQuery<AgentRuntimeSnapshot | null>()("agent:get-runtime-snapshot"),
     getAnalytics: scopedRequest<AgentAnalyticsInput, AgentAnalytics | null, "required">()("agent:get-analytics"),
     getHostAnalytics: scopedRequest<HostAnalyticsInput, HostAnalytics | null, "required">()("host:get-analytics"),
-    getUsage: scopedRequest<string | undefined, AccountUsage>()("agent:get-usage"),
+    getUsage: scopedRequest<AccountUsageRequest | undefined, AccountUsage>()("agent:get-usage"),
     listModels: scopedQuery<ClientAgentModelOption[]>()("agent:list-models"),
     listAgents: scopedQuery<ClientAgentSummary[]>()("agent:list"),
     readAgentSessionSettings: scopedRequest<string, AgentSessionSettings>()("agent:session-settings:read"),

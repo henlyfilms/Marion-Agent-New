@@ -1,12 +1,15 @@
-import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HookInput } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentRoleMode } from "@marion/contracts/ipc";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { CodexReporterGuard } from "./codex-reporter-guard";
 import { builderInstruction } from "./developer-instructions";
+import { setOwnerFullAccessSource } from "./owner-full-access";
 import {
+  projectFolderOfCommand,
+  projectFolderOfEdit,
   projectRepositoryOfEdit,
   REPORTER_BUILD_GUARD_REASON,
   reporterBuildGuardHook,
@@ -25,6 +28,10 @@ const repo = join(root, "Projects", "site");
 const notes = join(root, "Documents");
 for (const folder of [workspace, shared, notes, join(repo, ".git"), join(repo, "src")])
   mkdirSync(folder, { recursive: true });
+const plain = join(root, "Projects", "plain");
+mkdirSync(join(plain, "src"), { recursive: true });
+writeFileSync(join(plain, "package.json"), "{}");
+symlinkSync(repo, join(workspace, "site-link"));
 
 function useRoles(roles: Readonly<Record<string, AgentRoleMode>>, byFolder: Readonly<Record<string, string>> = {}) {
   setAgentRoleSource({
@@ -32,6 +39,8 @@ function useRoles(roles: Readonly<Record<string, AgentRoleMode>>, byFolder: Read
     reporterUses: (provider) => provider === "opencode" && Object.values(roles).includes("reporter"),
   });
 }
+
+afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 describe("Reporter build guard", () => {
   afterEach(() => setAgentRoleSource(null));
@@ -193,6 +202,78 @@ describe("Reporter build guard", () => {
     const change = (threadId: string) => ({ threadId, turnId: "u1", itemId: "i1", grantRoot: repo });
     expect(guard.refusal("item/fileChange/requestApproval", change("r1"), noParent)?.repository).toBe(repo);
     expect(guard.refusal("item/fileChange/requestApproval", change("b1"), noParent)).toBeNull();
+  });
+
+  it("finds a project without git and a project behind a link", () => {
+    setAgentRoleSource({ roleOf: () => "reporter", reporterUses: () => true, sharedFolder: () => shared });
+    expect(projectFolderOfEdit(workspace, [join(plain, "src", "new.ts")])).toBe(plain);
+    expect(projectFolderOfEdit(workspace, ["site-link/src/app.ts"])).toBe(repo);
+    expect(projectFolderOfEdit(workspace, [join(notes, "report.md")])).toBeNull();
+    writeFileSync(join(shared, "package.json"), "{}");
+    expect(projectFolderOfEdit(workspace, [join(shared, "handoff.md")])).toBeNull();
+  });
+
+  it("finds the project that a Reporter's command changes and lets read commands run", () => {
+    setAgentRoleSource({ roleOf: () => "reporter", reporterUses: () => true, sharedFolder: () => shared });
+    const project = (command: string, cwd = workspace) => projectFolderOfCommand(command, cwd, workspace, "sandboxed");
+    for (const command of [
+      `echo x > ${repo}/a.txt`,
+      `cd ${repo} && echo x >> a.txt`,
+      `cd ${repo} && sed -i '' s/a/b/ src/app.ts`,
+      `cp notes.md ${repo}/src/`,
+      `rm -rf ${repo}/src`,
+      `git -C ${repo} commit -m x`,
+      `cd ${repo} && git checkout main`,
+      `bash -c "touch ${repo}/a.txt"`,
+      `tee ${repo}/a.txt < notes.md`,
+      `echo x > site-link/a.txt`,
+    ])
+      expect(project(command), command).toBe(repo);
+    expect(project(`echo x > ${plain}/a.txt`)).toBe(plain);
+    expect(project("touch src/a.ts", repo)).toBe(repo);
+    for (const command of [
+      `cd ${repo} && git log --oneline -5 && git status && git diff HEAD~1`,
+      `ls -la ${repo} 2>/dev/null | head`,
+      `cat ${repo}/src/app.ts > notes.md`,
+      `cp ${repo}/README.md ./copy.md`,
+      `rg "echo x > a" ${repo}`,
+      `cd ${repo} && bun test 2>&1 | tail -5`,
+      `cat ${repo}/a.txt > ${shared}/a.txt`,
+    ])
+      expect(project(command), command).toBeNull();
+  });
+
+  it("stops an unclear command in a project only where no sandbox exists and no owner is asked", () => {
+    const run = (check: "sandboxed" | "unsandboxed") =>
+      projectFolderOfCommand(`cd ${repo} && python3 change.py`, workspace, workspace, check);
+    setOwnerFullAccessSource(() => true);
+    expect(run("unsandboxed")).toBe(repo);
+    expect(run("sandboxed")).toBeNull();
+    setOwnerFullAccessSource(() => false);
+    expect(run("unsandboxed")).toBeNull();
+    setOwnerFullAccessSource(() => false);
+  });
+
+  it("declines a Codex Reporter's command that changes a project", () => {
+    useRoles({ c: "reporter" }, { [workspace]: "c" });
+    const guard = new CodexReporterGuard();
+    const noParent = () => undefined;
+    guard.noteRequest("thread/start", { cwd: workspace }, { thread: { id: "t1" } });
+    const ask = (command: string) =>
+      guard.refusal(
+        "item/commandExecution/requestApproval",
+        { threadId: "t1", turnId: "u1", itemId: "i1", command, cwd: workspace },
+        noParent,
+      );
+    expect(ask(`/bin/zsh -lc 'echo x > ${repo}/a.txt'`)?.result).toEqual({ decision: "decline" });
+    expect(ask(`/bin/zsh -lc 'git -C ${repo} log'`)).toBeNull();
+    expect(
+      guard.refusal(
+        "execCommandApproval",
+        { conversationId: "t1", command: ["bash", "-lc", `rm ${repo}/a.txt`], cwd: workspace },
+        noParent,
+      )?.result,
+    ).toEqual({ decision: { denied: { rejection: REPORTER_BUILD_GUARD_REASON } } });
   });
 
   it("tells each role its Builder location", () => {

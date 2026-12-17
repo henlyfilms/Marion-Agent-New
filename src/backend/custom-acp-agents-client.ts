@@ -13,6 +13,7 @@ import {
   AgentProcessExitError,
   CUSTOM_ACP_CONTEXT_COMPACTION,
   type DiagnosticOrigin,
+  type SpawnGuard,
 } from "./agent-client";
 import { agentLaunchPath } from "./cli";
 import { causeHelpers } from "./effect-boundary";
@@ -144,6 +145,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   readonly #startReads = new Map<string, StartModelsRead>();
   readonly #lateModels = new Set<string>();
   #running = false;
+  #spawnGuard: SpawnGuard | null = null;
 
   constructor(
     source: CustomAgentSource,
@@ -158,6 +160,10 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     this.#resolve = resolve;
     this.#history = history;
     this.#confined = confined;
+  }
+
+  guardSpawn(guard: SpawnGuard): void {
+    this.#spawnGuard = guard;
   }
 
   get running(): boolean {
@@ -613,6 +619,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
             };
       const created = yield* customStep(() => this.#createChild(config, executable, folder, history, launchPath));
       child = created;
+      if (this.#spawnGuard) created.guardSpawn?.(this.#spawnGuard);
       const route = (sessionId: string) => this.#routedSessionId(created, prefix, sessionId);
       created.on("notification", (notification) => {
         const message = notification.method === "error" ? getString(notification.params, "message") : null;

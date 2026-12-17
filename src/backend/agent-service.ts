@@ -1083,7 +1083,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             if (notification.method === "marion/sessionSettings/updated") {
               const threadId = getString(notification.params, "threadId");
               const agentId = threadId ? this.#conversation.agentForThread(threadId) : undefined;
-              if (agentId) this.#emit({ type: "agent-session-settings-changed", agentId });
+              if (agentId) {
+                this.#sessionSettings.forget(agentId);
+                this.#emit({ type: "agent-session-settings-changed", agentId });
+              }
               return;
             }
             if (isStreamingDelta(notification.method)) {
@@ -2559,6 +2562,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             }
           : undefined,
       )
+      .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "get usage", cause: failure.cause })));
+  }).bind(this);
+
+  readonly getShownUsage = Effect.fn("AgentService.getShownUsage")(function* (this: AgentService, fresh = false) {
+    return yield* this.#providers
+      .shownUsage(fresh)
       .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "get usage", cause: failure.cause })));
   }).bind(this);
 

@@ -218,6 +218,8 @@ export interface AccountUsageLimit {
   readFailed?: true;
 }
 
+export type AccountUsageRequest = string | { fresh: true };
+
 export interface AccountUsage {
   limits: AccountUsageLimit[];
 }

@@ -380,12 +380,13 @@ describe("provider modes with the owner's Full access", () => {
     }
   });
 
-  it("gives a Reporter the same Codex rules as other roles when Full access is off", () => {
+  it("keeps a Reporter in the workspace sandbox with the owner's approvals when Full access is off", () => {
     setOwnerFullAccessSource(() => false);
     const reporter = { ...workspaceAgent, roleMode: "reporter" as const };
     expect(codexSandboxMode(reporter)).toBe("workspace-write");
     expect(codexApprovalPolicy(reporter)).toBe("on-request");
-    expect(codexSandboxMode({ ...reporter, access: "full" })).toBe("danger-full-access");
+    expect(codexSandboxMode({ ...reporter, access: "full" })).toBe("workspace-write");
+    expect(codexSandboxMode({ ...reporter, access: "full", roleMode: "builder" })).toBe("danger-full-access");
     expect(codexApprovalPolicy({ ...reporter, access: "full" })).toBe("untrusted");
   });
 });

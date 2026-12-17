@@ -60,7 +60,14 @@ import {
   startClaudePlanTurn,
 } from "./agent/plan-updates";
 import { isBalanceDiagnostic, isPlanLimitDiagnostic, isSpentBalanceDiagnostic } from "./agent/provider-diagnostics";
-import { reporterBuildGuardHook, reporterGuardApplies } from "./agent/reporter-build-guard";
+import {
+  projectFolderOfEdit,
+  type ReporterShellSandbox,
+  reporterBuildGuardHook,
+  reporterGuardApplies,
+  reporterSandboxNoteHook,
+  reporterSharedFolder,
+} from "./agent/reporter-build-guard";
 import { ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
 import {
   endSubagentTurn,
@@ -98,6 +105,7 @@ import {
   isClaudeNoResponsePlaceholder,
 } from "./claude-history";
 import { claudePushedWindows, claudeRateLimits, claudeResetSeconds, claudeScopedWindows } from "./claude-rate-limits";
+import { claudeReporterShell } from "./claude-reporter-shell";
 import { readClaudeStoredSignIn } from "./claude-stored-sign-in";
 import { claudePermissionMode, decideUndecidedClaudeTool, type UndecidedClaudeTool } from "./claude-tool-permission";
 import {
@@ -190,9 +198,22 @@ function withReporterBuildGuard(
   hooks: NonNullable<Options["hooks"]>,
   cwd: string,
   agentId: string | null,
+  shell: ReporterShellSandbox | undefined,
 ): NonNullable<Options["hooks"]> {
-  const guard = reporterBuildGuardHook(cwd, () => reporterGuardApplies({ agentId, cwd }));
-  return { ...hooks, PreToolUse: [guard, ...(hooks.PreToolUse ?? [])] };
+  const applies = () => reporterGuardApplies({ agentId, cwd });
+  const note = reporterSandboxNoteHook(applies);
+  return {
+    ...hooks,
+    PreToolUse: [reporterBuildGuardHook(cwd, applies, shell), ...(hooks.PreToolUse ?? [])],
+    PostToolUse: [note, ...(hooks.PostToolUse ?? [])],
+    PostToolUseFailure: [note, ...(hooks.PostToolUseFailure ?? [])],
+  };
+}
+
+function claudeShellRoots(config: ThreadConfig): readonly string[] {
+  return reporterGuardApplies({ agentId: config.agentId, cwd: config.cwd })
+    ? config.additionalDirectories.filter((folder) => projectFolderOfEdit(config.cwd, [folder]) === null)
+    : config.additionalDirectories;
 }
 
 function withFullAccessSync(
@@ -646,7 +667,6 @@ type SessionHistoryReader = (sessionId: string, options?: { dir?: string }) => P
 type ClaudeEffortCapability = { supported: ClaudeEffort[]; defaultEffort: ClaudeEffort } | null;
 
 const queryLogger = createMarionLogger("claude-query");
-const CLAUDE_CONTEXT_USAGE_TIMEOUT = "15 seconds";
 const CLAUDE_COMPACT_WINDOW_VARIABLE = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
 const lastAuthStatuses = new Map<string, DynamicRecord>();
 
@@ -1717,8 +1737,18 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         : {}),
     };
     const sandbox = config.workspaceOnly
-      ? yield* claudeWorkspaceSandbox(config.additionalDirectories, config.excludedFolders, config.writeAreas)
+      ? yield* claudeWorkspaceSandbox(claudeShellRoots(config), config.excludedFolders, config.writeAreas)
       : null;
+    const reporterShell =
+      config.workspaceOnly || config.profileGeneration
+        ? null
+        : claudeReporterShell({
+            stateDirectory,
+            agentId: config.agentId,
+            cwd: config.cwd,
+            additionalDirectories: config.additionalDirectories,
+            sharedFolder: reporterSharedFolder(),
+          });
     const settingsFile =
       Object.keys(signInSettings).length > 0
         ? stateDirectory
@@ -1800,6 +1830,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               ),
               config.cwd,
               config.agentId,
+              reporterShell ?? undefined,
             ),
             () => runCauseEffect(this.#applyFullAccess(threadId)),
           ),
@@ -1808,6 +1839,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           mcpServers,
           env: {
             ...withClaudeClientLabels(cliEnvironment),
+            ...reporterShell?.environment,
             ...(handoff ? claudeMcpStartupEnvironment(cliEnvironment) : {}),
             ...(resume && cliEnvironment.MCP_CONNECTION_NONBLOCKING === undefined
               ? { MCP_CONNECTION_NONBLOCKING: "0" }
@@ -2706,29 +2738,29 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const status = interrupted ? "interrupted" : message.subtype === "success" && !apiError ? "completed" : "failed";
     yield* this.#completeTurn(runtime, status, errors.length > 0 ? errors.join("\n") : apiError ? fallback : null);
     const contextRequest = ++runtime.contextRequest;
+    const wanted = () =>
+      this.#threads.get(runtime.id) === runtime &&
+      runtime.contextRequest === contextRequest &&
+      runtime.activeTurn === null;
     if (runtime.query.getContextUsage)
       yield* Effect.forkIn(
         providerCall(() => runtime.query.getContextUsage?.({ detail: "summary" })).pipe(
-          Effect.timeout(CLAUDE_CONTEXT_USAGE_TIMEOUT),
           Effect.tap((usage) =>
             Effect.sync(() => {
-              if (
-                this.#threads.get(runtime.id) !== runtime ||
-                runtime.contextRequest !== contextRequest ||
-                runtime.activeTurn ||
-                !isRecord(usage)
-              )
-                return;
+              if (!wanted() || !isRecord(usage)) return;
               this.#emitContextUsage(runtime, usage.totalTokens, usage.rawMaxTokens, claudeContextCategories(usage));
             }),
           ),
           Effect.catch((failure) =>
-            Effect.sync(() =>
-              queryLogger.warn("Claude did not report the context usage after a turn. The next turn reads it again.", {
-                timeout: CLAUDE_CONTEXT_USAGE_TIMEOUT,
-                error: failure,
-              }),
-            ),
+            Effect.sync(() => {
+              if (wanted())
+                queryLogger.warn(
+                  "Claude could not report the context usage after a turn. The next turn reads it again.",
+                  {
+                    error: failure,
+                  },
+                );
+            }),
           ),
         ),
         this.#scope,

@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import { getArray, getRecord, getString, isRecord } from "../../../src/backend/protocol";
 import { logEntry } from "../acp-agent";
+import { runFakeShell } from "../shell";
 
 const NL = "\n";
 const args = process.argv.slice(2);
@@ -120,6 +121,12 @@ async function useTool(tool: "Edit" | "Bash", target: string, run: () => void) {
   return tool === "Edit" ? "EDITED" : "RAN";
 }
 
+function shellLaunch(command: string): string[] {
+  const prefix = process.env.CLAUDE_CODE_SHELL_PREFIX;
+  const body = `eval '${command.replaceAll("'", "'\\''")}' && pwd -P >| /dev/null`;
+  return prefix ? ["/bin/sh", "-c", `"${prefix}" "$0"`, body] : ["/bin/sh", "-c"];
+}
+
 async function answer(message: DynamicRecord): Promise<void> {
   const userMessageId = getString(message, "uuid");
   const content = getRecord(message, "message")?.content;
@@ -152,6 +159,9 @@ async function answer(message: DynamicRecord): Promise<void> {
       }),
     );
   if (command) results.push(await useTool("Bash", command, () => undefined));
+  const shell = /\bSHELL ([^\n]+)/u.exec(prompt)?.[1];
+  if (shell)
+    results.push(await useTool("Bash", shell, () => void runFakeShell(shell, process.cwd(), shellLaunch(shell))));
   const reply = results.length > 0 ? results.join(" ") : "NOTED";
   assistant([{ type: "text", text: reply }], userMessageId);
   write(

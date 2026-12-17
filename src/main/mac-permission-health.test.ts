@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   askMacPermission,
+  askScreenRecording,
   checkMacPermissionHealth,
   type FsProbe,
   fsProbeFromError,
@@ -19,6 +20,8 @@ interface FakeMac {
   preflight?: Record<string, number>;
   apps?: Record<string, { installed: boolean; running: boolean; code: number | null; version?: string }>;
   jxaFails?: boolean;
+  screen?: string[];
+  launchFails?: boolean;
 }
 
 function fakeProbes(mac: FakeMac) {
@@ -26,6 +29,9 @@ function fakeProbes(mac: FakeMac) {
   const waited: { path: string; deadlineMs: number }[] = [];
   const jxa: JxaRequest[] = [];
   const asked: string[] = [];
+  const launched: string[] = [];
+  const quit: string[] = [];
+  const screen = [...(mac.screen ?? ["not-determined"])];
   const probes: MacHealthProbes = {
     platform: "darwin",
     home: "/Users/owner",
@@ -43,7 +49,11 @@ function fakeProbes(mac: FakeMac) {
       return JSON.stringify({
         preflight: request.services ? (mac.preflight ?? {}) : null,
         apps: request.apps.map((app) => {
-          const found = mac.apps?.[app.bundleId] ?? { installed: true, running: false, code: null };
+          const known = mac.apps?.[app.bundleId] ?? { installed: true, running: false, code: null };
+          const found =
+            launched.includes(app.bundleId) && !quit.includes(app.bundleId)
+              ? { ...known, running: true, code: 0 }
+              : known;
           return {
             bundleId: app.bundleId,
             installed: found.installed,
@@ -60,12 +70,20 @@ function fakeProbes(mac: FakeMac) {
       if (askIfNeeded) asked.push("accessibility");
       return false;
     },
-    screenStatus: () => "not-determined",
+    screenStatus: () => (screen.length > 1 ? (screen.shift() ?? null) : (screen[0] ?? null)),
     requestScreen: async () => {
       asked.push("screen-recording");
     },
+    launchHidden: async (bundleId) => {
+      if (mac.launchFails) throw new Error("open failed");
+      launched.push(bundleId);
+    },
+    quitIfHidden: async (bundleId) => {
+      quit.push(bundleId);
+    },
+    sleep: async () => {},
   };
-  return { probes, listed, jxa, asked, waited };
+  return { probes, listed, jxa, asked, waited, launched, quit };
 }
 
 const TCC_DB = `/Users/owner/${TCC_DATABASE_PATH}`;
@@ -193,8 +211,12 @@ describe("macOS permission health", () => {
   });
 
   it("asks macOS only through an explicit ask, and only for the named app", async () => {
-    const { probes, jxa, asked } = fakeProbes({});
+    const { probes, jxa, asked, launched, quit } = fakeProbes({
+      apps: { [MAC_HEALTH_BUNDLE_IDS.terminal]: { installed: true, running: true, code: -1744 } },
+    });
     await askMacPermission(probes, { capability: "automation", app: "terminal" });
+    expect(jxa.shift()?.ask).toBe(false);
+    expect([...launched, ...quit]).toEqual([]);
     expect(jxa[0]).toEqual({
       services: null,
       apps: [{ bundleId: MAC_HEALTH_BUNDLE_IDS.terminal, query: false }],
@@ -203,6 +225,50 @@ describe("macOS permission health", () => {
     expect(jxa.slice(1).every((request) => request.ask === false)).toBe(true);
     await askMacPermission(probes, { capability: "accessibility", app: null });
     expect(asked).toEqual(["accessibility"]);
+  });
+
+  it("opens a closed app in the background to ask, shows the answer, and closes the app again", async () => {
+    const { probes, jxa, launched, quit } = fakeProbes({});
+    const health = await askMacPermission(probes, { capability: "automation", app: "mail" });
+    expect(launched).toEqual([MAC_HEALTH_BUNDLE_IDS.mail]);
+    expect(quit).toEqual([MAC_HEALTH_BUNDLE_IDS.mail]);
+    expect(jxa.filter((request) => request.ask)).toHaveLength(1);
+    expect(health.checks.find((check) => check.app === "mail")).toMatchObject({ state: "granted" });
+  });
+
+  it("does not open an app that is missing, and never opens DaVinci Resolve", async () => {
+    const missing = fakeProbes({
+      apps: { [MAC_HEALTH_BUNDLE_IDS.notes]: { installed: false, running: false, code: null } },
+    });
+    await askMacPermission(missing.probes, { capability: "automation", app: "notes" });
+    await askMacPermission(missing.probes, { capability: "automation", app: "davinci-resolve" });
+    expect([...missing.launched, ...missing.quit]).toEqual([]);
+  });
+
+  it("keeps the clear not-open state when the app cannot open", async () => {
+    const { probes, quit } = fakeProbes({ launchFails: true });
+    const health = await askMacPermission(probes, { capability: "automation", app: "mail" });
+    expect(health.checks.find((check) => check.app === "mail")).toMatchObject({
+      state: "not-running",
+      reason: "app-not-running",
+    });
+    expect(quit).toEqual([]);
+  });
+
+  it("does not call a new Screen Recording grant denied before the app restarts", async () => {
+    const before = fakeProbes({ screen: ["denied"] });
+    expect(await askScreenRecording(before.probes)).toBe("restart-needed");
+    expect(before.asked).toEqual(["screen-recording"]);
+    const now = fakeProbes({ screen: ["denied", "granted"] });
+    expect(await askScreenRecording(now.probes)).toBe("granted");
+    const already = fakeProbes({ screen: ["granted"] });
+    expect(await askScreenRecording(already.probes)).toBe("granted");
+    expect(already.asked).toEqual([]);
+    const health = await checkMacPermissionHealth(fakeProbes({ screen: ["denied"] }).probes);
+    expect(health.checks.find((check) => check.capability === "screen-recording")).toMatchObject({
+      state: "denied",
+      reason: "screen-recording-off",
+    });
   });
 
   it("gives the owner time to answer a folder or drive dialog", async () => {

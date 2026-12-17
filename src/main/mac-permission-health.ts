@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   MAC_HEALTH_AUTOMATION_APPS,
   MAC_HEALTH_FOLDERS,
+  type MacAccessStatus,
   type MacHealthAutomationApp,
   type MacHealthCapability,
   type MacHealthDetail,
@@ -28,6 +29,9 @@ export const MAC_HEALTH_BUNDLE_IDS: Record<MacHealthAutomationApp, string> = {
   "davinci-resolve": "com.blackmagic-design.DaVinciResolve",
   ...MAC_AUTOMATION_BUNDLE_IDS,
 };
+
+const LAUNCH_DEADLINE_MS = 10_000;
+const LAUNCH_POLL_MS = 250;
 
 const QUERIED_APPS: ReadonlySet<MacHealthAutomationApp> = new Set(["davinci-resolve"]);
 
@@ -106,6 +110,19 @@ export interface MacHealthProbes {
   accessibilityTrusted: (askIfNeeded: boolean) => boolean | null;
   screenStatus: () => string | null;
   requestScreen: () => Promise<void>;
+  launchHidden: (bundleId: string) => Promise<void>;
+  quitIfHidden: (bundleId: string) => Promise<void>;
+  sleep: (ms: number) => Promise<void>;
+}
+
+export async function askScreenRecording(
+  probes: Pick<MacHealthProbes, "screenStatus" | "requestScreen">,
+): Promise<MacAccessStatus> {
+  if (probes.screenStatus() === "granted") return "granted";
+  await probes.requestScreen();
+  const status = probes.screenStatus();
+  if (status === null) return "failed";
+  return status === "granted" ? "granted" : "restart-needed";
 }
 
 export function fsProbeFromError(error: unknown): Exclude<FsProbe, "ok" | "timeout"> {
@@ -227,6 +244,34 @@ export function runJxa(request: JxaRequest, deadlineMs: number): Promise<string>
   });
 }
 
+const QUIT_HIDDEN_JXA = [
+  'ObjC.import("AppKit");',
+  "function run(argv) {",
+  "  const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(argv[0]);",
+  "  for (let index = 0; index < apps.count; index += 1) {",
+  "    const app = apps.objectAtIndex(index);",
+  "    if (!app.active && (app.hidden || Number(app.activationPolicy) !== 0)) app.terminate;",
+  "  }",
+  "}",
+].join("\n");
+
+function runTool(command: string, args: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    execFile(command, args, { timeout: LAUNCH_DEADLINE_MS }, (error, _stdout, stderr) => {
+      if (error) reject(new Error(`${command} failed: ${stderr.trim() || error.message}`));
+      else resolve();
+    });
+  });
+}
+
+export function launchHidden(bundleId: string): Promise<void> {
+  return runTool("open", ["-g", "-j", "-b", bundleId]);
+}
+
+export function quitIfHidden(bundleId: string): Promise<void> {
+  return runTool("osascript", ["-l", "JavaScript", "-e", QUIT_HIDDEN_JXA, bundleId]);
+}
+
 function optionalNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isInteger(value) ? value : null;
 }
@@ -315,7 +360,8 @@ function verdictFromAccessibility(trusted: boolean | null): Verdict {
 
 function verdictFromScreenStatus(status: string | null): Verdict {
   if (status === "granted") return { state: "granted", reason: "probe-ok" };
-  if (status === "denied" || status === "restricted") return { state: "denied", reason: "macos-reports-denied" };
+  if (status === "denied") return { state: "denied", reason: "screen-recording-off" };
+  if (status === "restricted") return { state: "denied", reason: "macos-reports-denied" };
   if (status === "not-determined") return { state: "not-asked", reason: "macos-not-asked" };
   return { state: "failed", reason: "probe-error" };
 }
@@ -473,17 +519,53 @@ async function askVolumes(probes: MacHealthProbes): Promise<void> {
   for (const volume of volumes ?? []) if (!volume.boot) await probes.listFolder(volume.path, ASK_SCRIPT_DEADLINE_MS);
 }
 
-async function askAutomation(probes: MacHealthProbes, app: MacHealthAutomationApp): Promise<void> {
-  await readJxa(probes, { services: null, apps: automationRequest([app]), ask: true }, ASK_SCRIPT_DEADLINE_MS);
+async function readApp(probes: MacHealthProbes, app: MacHealthAutomationApp): Promise<JxaAppAnswer | null> {
+  const answer = await readJxa(
+    probes,
+    { services: null, apps: [{ bundleId: MAC_HEALTH_BUNDLE_IDS[app], query: false }], ask: false },
+    HEALTH_SCRIPT_DEADLINE_MS,
+  );
+  return answer?.apps[0] ?? null;
+}
+
+async function openHidden(probes: MacHealthProbes, app: MacHealthAutomationApp): Promise<boolean> {
+  if (QUERIED_APPS.has(app)) return false;
+  const found = await readApp(probes, app);
+  if (!found?.installed || found.running) return false;
+  try {
+    await probes.launchHidden(MAC_HEALTH_BUNDLE_IDS[app]);
+  } catch (error) {
+    logger.warn("The app could not be opened in the background.", { app, cause: toLogValue(error) });
+    return false;
+  }
+  for (let waited = 0; waited < LAUNCH_DEADLINE_MS; waited += LAUNCH_POLL_MS) {
+    if ((await readApp(probes, app))?.running) return true;
+    await probes.sleep(LAUNCH_POLL_MS);
+  }
+  logger.warn("The app did not open in time.", { app });
+  return true;
+}
+
+async function askAutomation(probes: MacHealthProbes, app: MacHealthAutomationApp): Promise<MacPermissionHealth> {
+  const opened = await openHidden(probes, app);
+  try {
+    await readJxa(probes, { services: null, apps: automationRequest([app]), ask: true }, ASK_SCRIPT_DEADLINE_MS);
+    return await checkMacPermissionHealth(probes);
+  } finally {
+    if (opened)
+      await probes
+        .quitIfHidden(MAC_HEALTH_BUNDLE_IDS[app])
+        .catch((error) => logger.warn("The app could not be closed.", { app, cause: toLogValue(error) }));
+  }
 }
 
 export async function askMacPermission(probes: MacHealthProbes, target: MacHealthTarget): Promise<MacPermissionHealth> {
   if (probes.platform === "darwin") {
+    if (target.capability === "automation" && target.app) return askAutomation(probes, target.app);
     if (target.capability === "files-and-folders") await askFolders(probes);
     if (target.capability === "removable-volumes") await askVolumes(probes);
     if (target.capability === "accessibility") probes.accessibilityTrusted(true);
-    if (target.capability === "screen-recording") await probes.requestScreen();
-    if (target.capability === "automation" && target.app) await askAutomation(probes, target.app);
+    if (target.capability === "screen-recording") await askScreenRecording(probes);
   }
   return checkMacPermissionHealth(probes);
 }

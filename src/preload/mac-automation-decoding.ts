@@ -8,6 +8,7 @@ import {
   type LocalSigningStep,
   MAC_ACCESS_ITEMS,
   MAC_ACCESS_STATES,
+  MAC_ACCESS_STATUSES,
   MAC_AUTOMATION_STATUSES,
   MAC_AUTOMATION_TARGETS,
   MAC_HEALTH_AUTOMATION_APPS,
@@ -43,7 +44,7 @@ export function decodeMacAccessResult(value: unknown): MacAccessResult {
   if (
     !isDynamicRecord(value) ||
     !isOneOf(MAC_ACCESS_ITEMS, value.item) ||
-    !isOneOf(MAC_AUTOMATION_STATUSES, value.status)
+    !isOneOf(MAC_ACCESS_STATUSES, value.status)
   ) {
     throw new Error("Invalid Mac access answer.");
   }

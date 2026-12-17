@@ -12,6 +12,7 @@ import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Schema } from "effect";
 import type { AgentClient, AgentProvider } from "../agent-client";
+import { type AwakeTimer, startAwakeTimer } from "../awake-timer";
 import { causeHelpers } from "../effect-boundary";
 import { decodeRecordResponse, getRecord } from "../protocol";
 import { finiteNumberOrNull } from "./account-usage";
@@ -244,8 +245,7 @@ export class ContextCompaction {
   readonly #durations = new Map<string, number>();
   readonly #changed: () => void;
   readonly #compacted: (threadId: string) => void;
-  readonly #timers = new Map<string, NodeJS.Timeout>();
-  readonly #deadlines = new Map<string, number>();
+  readonly #timers = new Map<string, AwakeTimer>();
   readonly #retriedThreads = new Set<string>();
   readonly #reasons = new Map<string, AgentContextCompactionReason>();
   readonly #cacheExpiry: CacheExpiryCompaction;
@@ -348,14 +348,11 @@ export class ContextCompaction {
         const session = agent ? this.#store.database.activeProviderSession(threadId, agent.provider) : null;
         const display = session ? this.#display.get(session.externalSessionId) : null;
         if (!agent || !display || !session) return [];
-        // A task thread of a handoff client cannot rotate its session, so it never compacts.
-        const handoff = this.#providers.clientForAgent(agent)?.contextCompaction === "handoff";
-        const usage = display.usage && handoff ? { ...display.usage, autoCompactAt: null } : display.usage;
         return [
           {
             agentId,
             threadId,
-            usage: this.#truthfulUsage(agentId, usage),
+            usage: this.#truthfulUsage(agentId, display.usage),
             compaction: display.compaction,
           },
         ];
@@ -837,8 +834,7 @@ export class ContextCompaction {
     )
       return true;
     this.#retriedThreads.add(threadId);
-    const deadline = this.#deadlines.get(threadId);
-    if (deadline === undefined || deadline - Date.now() > this.#retryTimeoutMs)
+    if ((this.#timers.get(threadId)?.remainingMs() ?? Number.POSITIVE_INFINITY) > this.#retryTimeoutMs)
       this.#armDeadline(agentId, threadId, hold.client, this.#retryTimeoutMs);
     this.#emitError("context_compaction_retrying", sourceText("error.backend.contextCompactionRetrying"), agentId, {
       provider: hold.client.provider,
@@ -961,9 +957,8 @@ export class ContextCompaction {
     this.#reasons.clear();
     if (this.#usageTimer) clearTimeout(this.#usageTimer);
     this.#usageTimer = null;
-    for (const timer of this.#timers.values()) clearTimeout(timer);
+    for (const timer of this.#timers.values()) timer.cancel();
     this.#timers.clear();
-    this.#deadlines.clear();
     this.#retriedThreads.clear();
     this.#compacting.clear();
     this.#automaticReservations.clear();
@@ -984,9 +979,10 @@ export class ContextCompaction {
     const budget = this.#budgets.get(threadId);
     if (!budget) return;
     budget.phase = "stopping";
-    const timer = setTimeout(() => this.#abandon(agentId, threadId), this.#graceMs);
-    timer.unref?.();
-    this.#timers.set(threadId, timer);
+    this.#timers.set(
+      threadId,
+      startAwakeTimer(this.#graceMs, () => this.#abandon(agentId, threadId)),
+    );
     Effect.runFork(
       client.request("turn/interrupt", { threadId, turnId }, decodeRecordResponse).pipe(
         Effect.catch(() =>
@@ -1061,7 +1057,8 @@ export class ContextCompaction {
     }
     const budget = this.#budgets.get(threadId);
     if (budget && next === null) budget.lastCompactedTokens = budget.usedTokens;
-    if (budget) this.observeCompaction(threadId, "failed");
+    if (next) this.#display.delete(threadId);
+    else if (budget) this.observeCompaction(threadId, "failed");
     this.#release(agentId, threadId);
     this.#emitChanged();
     this.#scheduleDrain(agentId);
@@ -1069,7 +1066,7 @@ export class ContextCompaction {
 
   #armDeadline(agentId: string, threadId: string, client: AgentClient, ms: number): void {
     this.#clearTimer(threadId);
-    const timer = setTimeout(() => {
+    const timer = startAwakeTimer(ms, () => {
       this.#countFailure(
         threadId,
         agentId,
@@ -1080,10 +1077,8 @@ export class ContextCompaction {
       const turnId = budget?.compactionTurnId;
       if (budget?.phase === "running" && turnId) this.#stop(agentId, threadId, client, turnId);
       else this.#abandon(agentId, threadId);
-    }, ms);
-    timer.unref?.();
+    });
     this.#timers.set(threadId, timer);
-    this.#deadlines.set(threadId, Date.now() + ms);
   }
 
   #abandon(agentId: string, threadId: string): void {
@@ -1122,10 +1117,8 @@ export class ContextCompaction {
   }
 
   #clearTimer(threadId: string): void {
-    const timer = this.#timers.get(threadId);
-    if (timer) clearTimeout(timer);
+    this.#timers.get(threadId)?.cancel();
     this.#timers.delete(threadId);
-    this.#deadlines.delete(threadId);
   }
 }
 

@@ -2,14 +2,20 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { ToolKind } from "@agentclientprotocol/sdk";
 import { getRecord, getString } from "../../../src/backend/protocol";
-import { type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpHandler, type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { runFakeShell } from "../shell";
 
 const openCode = process.env.FAKE_PROVIDER === "opencode";
+const grok = process.env.FAKE_PROVIDER === "grok";
 const launchArgs = process.argv.slice(2);
 const skipsPermissions = launchArgs.includes("--dangerously-skip-permissions");
 const MODELS = openCode
   ? { availableModels: [{ modelId: "opencode/fake-free", name: "Fake Free" }], currentModelId: "opencode/fake-free" }
-  : { availableModels: [{ modelId: "gemini-fake", name: "Gemini Fake" }], currentModelId: "gemini-fake" };
+  : grok
+    ? { availableModels: [{ modelId: "grok-fake", name: "Grok Fake" }], currentModelId: "grok-fake" }
+    : { availableModels: [{ modelId: "gemini-fake", name: "Gemini Fake" }], currentModelId: "gemini-fake" };
+const folders = new Map<string, string>();
+const held = new Map<string, AcpRequest>();
 let sessions = 0;
 let toolCalls = 0;
 
@@ -92,6 +98,11 @@ async function useTool(
   return allowed;
 }
 
+if (launchArgs.includes("--version")) {
+  process.stdout.write("grok 1.0.70 (fake)\n");
+  process.exit(0);
+}
+
 logEntry({
   event: "launch",
   args: launchArgs,
@@ -100,19 +111,23 @@ logEntry({
   bash: permissions.bash,
 });
 
-serveFakeAcpAgent({
+const handlers: Record<string, AcpHandler> = {
   initialize: (request, peer) =>
     peer.reply(request, {
       protocolVersion: 1,
       agentInfo: openCode
         ? { name: "OpenCode", version: "2.3.0" }
-        : { name: "Antigravity ACP Server", version: "1.5.30" },
+        : grok
+          ? { name: "grok", version: "1.0.70" }
+          : { name: "Antigravity ACP Server", version: "1.5.30" },
       agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } },
       authMethods: [],
     }),
   "session/new": (request, peer) => {
     sessions += 1;
-    peer.reply(request, { sessionId: `ses-${process.pid}-${sessions}`, models: MODELS });
+    const sessionId = `ses-${process.pid}-${sessions}`;
+    folders.set(sessionId, request.params.cwd ?? process.cwd());
+    peer.reply(request, { sessionId, models: MODELS });
   },
   "session/resume": (request, peer) => peer.reply(request, { models: MODELS }),
   "session/load": (request, peer) => peer.reply(request, { models: MODELS }),
@@ -120,6 +135,10 @@ serveFakeAcpAgent({
     const sessionId = request.params.sessionId ?? "";
     const text = promptText(request.params.prompt);
     logEntry({ event: "prompt", sessionId, text });
+    if (/\bHOLD\b/u.test(text)) {
+      held.set(sessionId, request);
+      return;
+    }
     const edit = /\bEDIT (\S+)/u.exec(text)?.[1];
     const command = /\bRUN ([^\n]+)/u.exec(text)?.[1];
     const results: string[] = [];
@@ -134,7 +153,26 @@ serveFakeAcpAgent({
       const done = await useTool(peer, sessionId, "bash", command, () => undefined);
       results.push(done ? "RAN" : "NOT RUN");
     }
+    const shell = /\bSHELL ([^\n]+)/u.exec(text)?.[1];
+    if (shell) {
+      const cwd = folders.get(sessionId) ?? process.cwd();
+      const done = await useTool(peer, sessionId, "bash", shell, () => void runFakeShell(shell, cwd));
+      results.push(done ? "RAN" : "NOT RUN");
+    }
     peer.say(sessionId, results.length > 0 ? results.join(" ") : "NOTED");
     peer.reply(request, { stopReason: "end_turn" });
+  },
+};
+
+serveFakeAcpAgent(handlers, {
+  onNotification: (method, params) => {
+    const sessionId = params.sessionId ?? "";
+    const request = held.get(sessionId);
+    if (method !== "session/cancel" || !request) return;
+    held.delete(sessionId);
+    logEntry({ event: "cancel", sessionId });
+    process.stdout.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id: request.id, result: { stopReason: "cancelled" } })}\n`,
+    );
   },
 });
