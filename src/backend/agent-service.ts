@@ -286,7 +286,7 @@ import type { LearningToolHost } from "./agent/learning-tools";
 import type { AgentLibraryFolders } from "./agent/library-folder-tools";
 import type { LinuxComputerToolsHost } from "./agent/linux-computer-tools";
 import { LiveVoice, type LiveVoiceOwner, type LiveVoiceRelayed, type LiveVoiceReply } from "./agent/live-voice";
-import { localModelTarget } from "./agent/local-model-load";
+import { localModelTarget, modelWorkload } from "./agent/local-model-load";
 import { MailboxSync } from "./agent/mailbox-sync";
 import {
   type AgentFeedback,
@@ -443,7 +443,7 @@ import type { MessageDeleteAccess, MessageDeleteRefused } from "./message-delete
 import type { MessagePinRefused } from "./message-pins";
 import { type MissionClock, MissionOperationFailed, MissionRunner } from "./missions/mission-runner";
 import { MissionStore } from "./missions/mission-store";
-import type { CustomProviderConfig } from "./opencode-config";
+import type { CustomProviderConfig, CustomProviderSource } from "./opencode-config";
 import type { PasswordVault } from "./password-vault";
 import { canConfineProcesses } from "./process-confinement";
 import {
@@ -677,6 +677,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #pendingUserSends = new Map<string, Deferred.Deferred<QueuedMessageReceipt, AgentLifecycleFailed>>();
   readonly #pendingTaskStarts = new Map<string, Deferred.Deferred<AgentTask, AgentLifecycleFailed>>();
   readonly #pendingAgentCreates = new Map<string, Deferred.Deferred<AgentSummary, AgentLifecycleFailed>>();
+  readonly #customProviders: CustomProviderSource;
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
   readonly #browser: AgentBrowserHost;
@@ -802,6 +803,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     } = options;
     setOwnerFullAccessSource(() => approvalAutomation?.fullAccess() ?? false);
     this.#developmentDefaults = developmentDefaults;
+    this.#customProviders = credentials.customProviders;
     this.#busyMessageMode = busyMessageMode;
     this.#defaultTaskLimit = () => hostTurnLimits?.agentTaskLimit() ?? AGENT_TASK_LIMIT_DEFAULT;
     this.#localSkillTools = localSkillTools;
@@ -1904,6 +1906,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#memoryHold = new MemoryHold({
       memory: hostMemory ?? localMemory,
       chosenTurnLimit: () => hostTurnLimits?.turnLimit() ?? null,
+      workload: (agentId) => modelWorkload(this.#store.get(agentId)?.model, credentials.customProviders()),
       hooks: {
         scheduleAll: () => this.#drain.scheduleDrains(this.#store.list().map((agent) => agent.id)),
         retryWaiting: () => this.#drain.retrySlotWaiters(),
@@ -2414,15 +2417,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             Effect.catch(() => Effect.succeed({})),
           ),
         customEndpoints: () =>
-          credentials.customProviders().map((endpoint) => {
-            const provider = customProviderHarnessOf(endpoint);
-            return {
-              id: endpoint.id,
-              name: endpoint.name,
-              provider,
-              loading: this.#endpoints.waits(provider, endpoint.id),
-            };
-          }),
+          credentials
+            .customProviders()
+            .filter((endpoint) => !endpoint.automatic || endpoint.models.length > 0)
+            .map((endpoint) => {
+              const provider = customProviderHarnessOf(endpoint);
+              return {
+                id: endpoint.id,
+                name: endpoint.name,
+                provider,
+                loading: this.#endpoints.waits(provider, endpoint.id),
+              };
+            }),
         preferredProvider: () => this.preferredProvider(),
         modelDefaults: () => this.modelDefaults(),
         setModelDefaults: (change) => this.setModelDefaults(change).pipe(toToolOperationFailed),
@@ -2960,6 +2966,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.forkIn(this.#scope, { startImmediately: true }),
       ),
     );
+  }
+
+  runsLocalModel(): boolean {
+    const providers = this.#customProviders();
+    return this.#store
+      .list()
+      .some((agent) => modelWorkload(agent.model, providers) === "local" && this.#runsTurn(agent.id));
   }
 
   #builderRuns(): boolean {

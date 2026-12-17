@@ -12,6 +12,7 @@ import type {
   BrowserDisplayState,
   CapabilityState,
   ComputerUseState,
+  LocalMemorySnapshot,
   OwnerProfile,
   ProviderRuntimeSnapshot,
   SpeechModelStatus,
@@ -83,6 +84,7 @@ import { AgentRoutineStore } from "../backend/agent-routine-store";
 import { AgentLifecycleFailed, AgentService } from "../backend/agent-service";
 import { AgentStore } from "../backend/agent-store";
 import { AgentThreadStore } from "../backend/agent-threads/agent-thread-store";
+import { withAutomaticOllama } from "../backend/automatic-ollama";
 import { type BrowserAgentChat, BrowserHost } from "../backend/browser-host";
 import { BrowserProfileStore } from "../backend/browser-profiles/browser-profile-store";
 import { BrowserProxyStore } from "../backend/browser-profiles/browser-proxy-store";
@@ -100,6 +102,8 @@ import { MailboxStore } from "../backend/mailbox-store";
 import { MarionDatabase } from "../backend/marion-database";
 import { MarionStatsStore } from "../backend/marion-stats/marion-stats-store";
 import { McpOAuth } from "../backend/mcp-oauth-provider";
+import { ollamaInUse } from "../backend/ollama-activity";
+import { checkOllamaServer, ollamaServerAddress } from "../backend/ollama-server";
 import { PASSWORD_MANAGER_BRANDS } from "../backend/password-vault";
 import { passwordVaultRouter } from "../backend/password-vault-router";
 import { perfTime } from "../backend/perf-probe-hooks";
@@ -257,6 +261,7 @@ import { aboveAppsWindowKind, setAboveAppsXWayland, x11OverlaysShow } from "./li
 import { LocalRamGuard } from "./local-memory/local-ram-guard";
 import { memoryPressureReader } from "./local-memory/memory-pressure";
 import { ollamaModelsReader } from "./local-memory/ollama-models";
+import { ollamaModelUnloader, otherOllamaClients } from "./local-memory/ollama-unload";
 import { WORKLOAD_SETTINGS_FILE, WorkloadSettingsStore } from "./local-memory/workload-settings-store";
 import { LocalPerson } from "./local-person";
 import { localRoutineFeedDocument } from "./local-routine-calendar";
@@ -303,7 +308,6 @@ import { removeStaleMarionCodeCookies } from "./marion-code/marion-code-cookies"
 import { spawnElectronMarionCodeServer } from "./marion-code/marion-code-electron-spawner";
 import { rememberMarionCodeOrigin } from "./marion-code/marion-code-origin";
 import { MarionCodeService, resolveMarionCodeServerEntry } from "./marion-code/marion-code-service";
-import { checkOllamaServer, ollamaServerAddress } from "./marion-code/ollama-server";
 import { SELF_BUILD_SESSIONS_FILE, SelfBuildSessions } from "./marion-code/self-build-sessions";
 import { MARION_IMPORT_LEDGER_FILE, MarionImportLedger } from "./marion-import/import-ledger";
 import { mappedColor, marionLedgerKey } from "./marion-import/import-plan";
@@ -1768,6 +1772,11 @@ export async function createApplicationServices({
       image: LINUX_COMPUTER_IMAGE,
       owner: linuxComputerOwnerId,
       shareFolder: (agentId) => linuxComputers.shareFolder(agentId),
+      mayStart: () => {
+        if (localMemory.level("local") === "ok") return true;
+        localMemory.noteWaiting("local");
+        return false;
+      },
     }),
     agents: () => service.listAgents(),
     changed: (overview) => {
@@ -1777,11 +1786,22 @@ export async function createApplicationServices({
   });
   linuxComputers.start();
   teardown.push(TEARDOWN_ORDER.linuxComputers, "the Linux computers", () => linuxComputers.dispose());
+  const ollamaAddress = ollamaServerAddress(process.env);
+  const otherOllamaClient = otherOllamaClients(ollamaAddress, process.platform);
   const localMemory = new LocalRamGuard({
     readings: {
       memory: () => readMachineMemory(process.platform),
       pressure: memoryPressureReader(process.platform),
-      models: ollamaModelsReader(),
+      models: ollamaModelsReader(ollamaAddress),
+    },
+    unloading: {
+      inUse: () =>
+        Effect.suspend(() =>
+          ollamaInUse() || service.runsLocalModel() || coderRelay.running().some((run) => run.provider === "ollama")
+            ? Effect.succeed(true)
+            : otherOllamaClient(),
+        ),
+      unload: ollamaModelUnloader(ollamaAddress),
     },
     settings: () => workloadSettings.get(),
     onError: (message, error) => logger.warn(message, toLogValue(error)),
@@ -1789,6 +1809,12 @@ export async function createApplicationServices({
   localMemory.onSnapshot((snapshot) => {
     for (const window of BrowserWindow.getAllWindows())
       sendToRenderer(window, IPC_ENDPOINTS.marionStats.memoryChanged, snapshot);
+  });
+  let modelServer: LocalMemorySnapshot["modelServer"] | null = null;
+  localMemory.onSnapshot((snapshot) => {
+    const started = modelServer === "absent" && snapshot.modelServer === "running";
+    modelServer = snapshot.modelServer;
+    if (started) Effect.runFork(service.refreshProvider("ollama").pipe(Effect.ignore));
   });
   workloadSettings.onChange(() => {
     Effect.runFork(localMemory.tick());
@@ -1923,7 +1949,10 @@ export async function createApplicationServices({
       claudeUserSetup: () => claudeUserSetup.get().enabled,
       claudeCompactWindow: () => claudeCompactWindow.get().tokens,
       providerEnvironment: (provider) => providerEnvironmentSetting.resolve(provider),
-      customProviders: () => modelReasoning.configs(),
+      customProviders: withAutomaticOllama(
+        () => modelReasoning.configs(),
+        () => ollamaServerAddress(process.env),
+      ),
       customAgents: () => customAgents.configs(),
       mcpServers: () => service.enabledMcpServers(),
       mcpToolRuntimes: () => providerRuntimes.mcpToolRuntimes(),

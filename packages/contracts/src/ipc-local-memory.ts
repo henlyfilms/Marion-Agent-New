@@ -4,6 +4,11 @@ import { isBoolean, isDynamicRecord } from "./runtime-values";
 export const MEMORY_PRESSURE_LEVELS = ["normal", "warning", "critical"] as const;
 export type MemoryPressureLevel = (typeof MEMORY_PRESSURE_LEVELS)[number];
 
+export type MemoryWorkload = "cloud" | "local";
+
+export const PAUSED_WORK = ["local", "all"] as const;
+export type PausedWork = (typeof PAUSED_WORK)[number];
+
 export const LOCAL_MODEL_SERVER_STATES = ["running", "absent"] as const;
 type LocalModelServerState = (typeof LOCAL_MODEL_SERVER_STATES)[number];
 
@@ -27,7 +32,8 @@ export interface LocalMemorySnapshot {
   pressure: MemoryPressureLevel | null;
   modelServer: LocalModelServerState;
   models: LocalModelMemory[];
-  paused: boolean;
+  pausedWork: PausedWork | null;
+  workWaiting: boolean;
   pausedSince: string | null;
   ceilingPercent: number;
   resumePercent: number;
@@ -87,17 +93,22 @@ export interface RamReading {
   localModelsLoaded: boolean;
 }
 
-function pressureHigh(reading: RamReading): boolean {
-  if (reading.pressure === "critical") return true;
-  return reading.localModelsLoaded && reading.pressure === "warning";
+export function heldWork(
+  held: PausedWork | null,
+  reading: RamReading,
+  settings: Pick<WorkloadSettings, "ramCeilingPercent" | "ramResumePercent" | "pauseOnPressure">,
+): PausedWork | null {
+  if (!settings.pauseOnPressure) return null;
+  if (reading.pressure === "critical") return "all";
+  if (reading.localModelsLoaded && reading.pressure === "warning") return "local";
+  if (reading.usedPercent === null) return null;
+  if (reading.usedPercent >= settings.ramCeilingPercent) return "local";
+  const recovering = held !== null && reading.localModelsLoaded && reading.usedPercent > settings.ramResumePercent;
+  return recovering ? "local" : null;
 }
 
-export function ramCeilingPaused(paused: boolean, reading: RamReading, settings: WorkloadSettings): boolean {
-  if (!settings.pauseOnPressure) return false;
-  const usedPercent = reading.localModelsLoaded ? reading.usedPercent : null;
-  if (!paused) return (usedPercent !== null && usedPercent >= settings.ramCeilingPercent) || pressureHigh(reading);
-  const usedRecovered = usedPercent === null || usedPercent <= settings.ramResumePercent;
-  return !(usedRecovered && !pressureHigh(reading));
+export function holdsWorkload(paused: PausedWork | null, workload: MemoryWorkload): boolean {
+  return paused === "all" || (paused === "local" && workload === "local");
 }
 
 export function usedMemoryPercent(totalBytes: number | null, availableBytes: number | null): number | null {

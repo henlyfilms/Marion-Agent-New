@@ -38,7 +38,7 @@ export function ollamaModelsReader(
   origin: string = DEFAULT_OLLAMA_ORIGIN,
   timeoutMs: number = OLLAMA_PS_TIMEOUT_MS,
 ): OllamaModelsReader {
-  const url = new URL("/api/ps", origin).toString();
+  const url = `${origin}/api/ps`;
   return () =>
     Effect.tryPromise(async (signal) => {
       const response = await fetch(url, {

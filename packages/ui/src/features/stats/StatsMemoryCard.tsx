@@ -54,13 +54,20 @@ export function StatsMemoryCard(props: StatsMemoryCardProps) {
     if (!memory) return "calm";
     if (memory.pressure === "critical") return "critical";
     const percent = memory.usedPercent;
-    if (memory.paused || memory.pressure === "warning" || (percent !== null && percent >= ceiling() - 5))
+    if (memory.pausedWork !== null || memory.pressure === "warning" || (percent !== null && percent >= ceiling() - 5))
       return "warning";
     return "calm";
   });
   const pressureText = () => {
     const pressure = props.memory?.pressure ?? null;
     return t(pressure ? PRESSURE_KEYS[pressure] : "stats.memory.pressure.unknown");
+  };
+  const noteText = () => {
+    const memory = props.memory;
+    if (memory?.pausedWork === "all") return t("stats.memory.paused");
+    if (memory?.pausedWork === "local")
+      return t("stats.memory.pausedLocal", { percent: memory.models.length > 0 ? resume() : ceiling() });
+    return t("stats.memory.running", { percent: ceiling() });
   };
   const percentText = (value: number) => t("stats.memory.percent", { percent: format.number(Math.round(value)) });
   const change = (next: Partial<WorkloadSettings>) => {
@@ -115,13 +122,11 @@ export function StatsMemoryCard(props: StatsMemoryCardProps) {
           </div>
         )}
       </Show>
-      <p class="stats-memory-note" role="status" data-paused={props.memory?.paused ? "" : undefined}>
-        <Show when={props.memory?.paused}>
+      <p class="stats-memory-note" role="status" data-paused={props.memory?.pausedWork ? "" : undefined}>
+        <Show when={props.memory?.pausedWork}>
           <CirclePause aria-hidden="true" />
         </Show>
-        {props.memory?.paused
-          ? t("stats.memory.paused", { percent: resume() })
-          : t("stats.memory.running", { percent: ceiling() })}
+        {noteText()}
       </p>
       <div class="stats-memory-models">
         <h3>{t("stats.memory.models")}</h3>

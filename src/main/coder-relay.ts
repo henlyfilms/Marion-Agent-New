@@ -37,6 +37,7 @@ import type {
 } from "../backend/agent/personal-tools";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { endWorkRun, startWorkRun } from "../backend/agent/work-run-cards";
+import type { OllamaServerCheck } from "../backend/ollama-server";
 import { CoderFolderTurns } from "./coder-folder-turns";
 import { type CoderRecoveryEntry, type CoderRecoveryState, decodeCoderRecovery } from "./coder-recovery";
 import {
@@ -46,7 +47,6 @@ import {
   type ForeignBuilderRun,
 } from "./marion-code/builder-thread-runs";
 import { type MarionCodeRequestFailed, marionCodeHostOptions } from "./marion-code/marion-code-client";
-import type { OllamaServerCheck } from "./marion-code/ollama-server";
 import { ParkedCoderRequests } from "./parked-coder-requests";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
 

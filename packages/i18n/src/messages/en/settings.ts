@@ -228,7 +228,7 @@ export const messages = defineMessages("settings", {
   "settings.fullAccess.title": "Full access",
   "settings.memoryPause.title": "Pause work when memory is high",
   "settings.memoryPause.description":
-    "When on, new agent work waits while macOS memory pressure is very high or a local model fills memory. Turn off to always run.",
+    "When on, new work on local models waits while memory is high. All new work waits while macOS memory pressure is very high. Turn off to always run.",
   "settings.memoryPause.on": "On.",
   "settings.memoryPause.off": "Off.",
   "settings.memoryPause.loadFailed": "Could not read this setting.",
