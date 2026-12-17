@@ -16,7 +16,8 @@ import {
 } from "./ipc-workflows";
 import { type DynamicRecord, isDynamicRecord, isOneOf } from "./runtime-values";
 
-export const WORKFLOW_FORMAT = 4;
+export const WORKFLOW_FORMAT = 5;
+const WORKFLOW_TASK_MACRO_FORMAT = 5;
 
 interface WorkflowFormatRule {
   readonly since: number;
@@ -56,6 +57,10 @@ const WORKFLOW_FORMAT_RULES: readonly WorkflowFormatRule[] = [
     uses: (graph) => graph.nodes.some((node) => readsTriggerFields(graph, node)),
   },
   { since: WORKFLOW_ASSET_CLIPS_FORMAT, uses: (graph) => graph.nodes.some(isClipAsset) },
+  {
+    since: WORKFLOW_TASK_MACRO_FORMAT,
+    uses: (graph) => graph.nodes.some((node) => node.kind === "agent" && node.fields.macro !== undefined),
+  },
 ];
 
 export function workflowGraphFormat(graph: WorkflowGraph): number {

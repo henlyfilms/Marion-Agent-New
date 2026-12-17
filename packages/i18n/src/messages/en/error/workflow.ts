@@ -123,4 +123,24 @@ export const messages = defineMessages("error.workflow", {
   "error.workflow.higgsfieldFailed": "Higgsfield could not make the file: {reason}",
   "error.workflow.higgsfieldTimeout":
     "Higgsfield did not finish the file in time. Look in your history on higgsfield.ai before you run the step again.",
+  "error.workflow.taskStepControl": "a control",
+  "error.workflow.taskStepOpen": "Open {url}",
+  "error.workflow.taskStepTab": "Go to tab {number}",
+  "error.workflow.taskStepClick": "Press {control}",
+  "error.workflow.taskStepScrollDown": "Scroll down",
+  "error.workflow.taskStepScrollUp": "Scroll up",
+  "error.workflow.taskStepSelect": "Choose “{option}” in {control}",
+  "error.workflow.taskStepCheck": "Turn on {control}",
+  "error.workflow.taskStepUncheck": "Turn off {control}",
+  "error.workflow.taskStepKey": "Press the {key} key",
+  "error.workflow.taskStepType": "Type the {field} as {name}",
+  "error.workflow.taskTeachApprove": "The recorded task “{task}” will now do this: {step}. Approve to go on.",
+  "error.workflow.taskTeachSecret":
+    "The recorded task “{task}” needs a secret value: {field}. Type it yourself where {agent} works, in the browser tab or on the computer, then approve to go on.",
+  "error.workflow.taskMacroInvalid": "The recorded steps of this task cannot be read. Record the task again.",
+  "error.workflow.taskMacroFailed":
+    "The recorded task stopped at step {step}: the page did not do what the recording expects.",
+  "error.workflow.taskMacroValues": "Give a value for each input of the recorded task: {fields}.",
+  "error.workflow.taskMacroUnavailable":
+    "Recorded tasks cannot run here. Open Marion Agent on the Mac that recorded the task.",
 });

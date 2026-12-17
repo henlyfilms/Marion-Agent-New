@@ -521,6 +521,19 @@ import type {
   StorageDisk,
   StorageUsage,
 } from "./ipc-storage";
+import type {
+  TaskTeachDraft,
+  TaskTeachRepaired,
+  TaskTeachRepairInput,
+  TaskTeachRunInput,
+  TaskTeachRunProgress,
+  TaskTeachSaved,
+  TaskTeachSaveInput,
+  TaskTeachStartInput,
+  TaskTeachState,
+  TaskTeachStopInput,
+  TaskTeachSurfaceInfo,
+} from "./ipc-task-teach";
 import type { VaultImportResult, VaultSaveInput, VaultSecretRequest, VaultState, VaultTwoStepCodes } from "./ipc-vault";
 import type {
   SpeechApiKeyInput,
@@ -925,6 +938,20 @@ export const IPC_ENDPOINTS = {
     frame: request<LinuxComputerAgentInput, LinuxComputerFrame | null>()("linux-computer:frame"),
     control: request<LinuxComputerControlInput, void>()("linux-computer:control"),
     changed: event<LinuxComputerOverview>()("linux-computer:changed"),
+  },
+  taskTeach: {
+    surfaces: request<undefined, TaskTeachSurfaceInfo[]>()("task-teach:surfaces"),
+    state: request<undefined, TaskTeachState>()("task-teach:state"),
+    start: request<TaskTeachStartInput, TaskTeachState>()("task-teach:start"),
+    pause: request<undefined, TaskTeachState>()("task-teach:pause"),
+    resume: request<undefined, TaskTeachState>()("task-teach:resume"),
+    undo: request<undefined, TaskTeachState>()("task-teach:undo"),
+    stop: request<TaskTeachStopInput, TaskTeachDraft | null>()("task-teach:stop"),
+    save: request<TaskTeachSaveInput, TaskTeachSaved>()("task-teach:save"),
+    run: request<TaskTeachRunInput, WorkflowRunDetail>()("task-teach:run"),
+    repair: request<TaskTeachRepairInput, TaskTeachRepaired>()("task-teach:repair"),
+    changed: event<TaskTeachState>()("task-teach:changed"),
+    progress: event<TaskTeachRunProgress>()("task-teach:progress"),
   },
   learning: {
     overview: request<undefined, LearningOverview | null>()("learning:overview"),
@@ -1699,6 +1726,7 @@ export const IPC_GROUP_PATHS = {
   marionCode: "marionCode",
   webhookRelay: "webhookRelay",
   linuxComputer: "linuxComputer",
+  taskTeach: "taskTeach",
   learning: "learning",
   marionImport: "marionImport",
   marionStats: "marionStats",

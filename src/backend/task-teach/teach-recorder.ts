@@ -1,0 +1,358 @@
+import {
+  TASK_TEACH_IDLE_STATE,
+  TASK_TEACH_MAX_DURATION_MS,
+  TASK_TEACH_MAX_STEPS,
+  type TaskTeachApproval,
+  type TaskTeachDraft,
+  type TaskTeachLimit,
+  type TaskTeachParameter,
+  type TaskTeachState,
+  type TaskTeachStep,
+  type TaskTeachSurface,
+  type TaskTeachTabAction,
+  type TaskTeachTarget,
+} from "@marion/contracts/ipc";
+import { scrubTeachTarget, scrubTeachText, type TaskTeachFieldInfo, teachParameter, teachUrl } from "./teach-fields";
+
+export type TaskTeachObserved =
+  | { kind: "open"; surface: TaskTeachSurface; tab?: number; url: string; title?: string | undefined }
+  | { kind: "tab"; surface: TaskTeachSurface; tab: number; action: TaskTeachTabAction }
+  | { kind: "click"; surface: TaskTeachSurface; tab?: number; target: TaskTeachTarget }
+  | {
+      kind: "scroll";
+      surface: TaskTeachSurface;
+      tab?: number;
+      deltaX: number;
+      deltaY: number;
+      target?: TaskTeachTarget;
+    }
+  | { kind: "select"; surface: TaskTeachSurface; tab?: number; target: TaskTeachTarget; option: string }
+  | { kind: "check"; surface: TaskTeachSurface; tab?: number; target: TaskTeachTarget; checked: boolean }
+  | { kind: "key"; surface: TaskTeachSurface; tab?: number; key: string; submits?: boolean }
+  | { kind: "type"; surface: TaskTeachSurface; tab?: number; target: TaskTeachTarget; field: TaskTeachFieldInfo };
+
+const RECORDED_KEYS = new Set(["Enter", "Tab", "Escape", "Return"]);
+
+const APPROVAL_WORDS: ReadonlyArray<readonly [RegExp, TaskTeachApproval]> = [
+  [
+    /\b(?:pay|buy|purchase|checkout|check out|place order|order now|donate|subscribe|transfer|book now)\b/iu,
+    "spending",
+  ],
+  [/\b(?:delete|remove|erase|trash|destroy|discard|cancel (?:account|subscription|order))\b/iu, "deletion"],
+  [/\b(?:publish|post|tweet|deploy|go live|upload)\b/iu, "publishing"],
+  [/\b(?:send|reply|forward|invite|share|message)\b/iu, "external-send"],
+  [/\b(?:submit|confirm|apply|sign|accept|agree|approve|finish|complete)\b/iu, "submit"],
+];
+
+export function teachPressApproval(target: TaskTeachTarget): TaskTeachApproval | null {
+  const label = [target.name, target.text].filter(Boolean).join(" ");
+  if (!label) return null;
+  for (const [pattern, approval] of APPROVAL_WORDS) if (pattern.test(label)) return approval;
+  return null;
+}
+
+function sameTarget(left: TaskTeachTarget, right: TaskTeachTarget): boolean {
+  if (left.css && right.css) return left.css === right.css;
+  if (left.id && right.id) return left.id === right.id;
+  return left.role === right.role && left.name === right.name && left.x === right.x && left.y === right.y;
+}
+
+function sameTab(
+  left: { surface: TaskTeachSurface; tab?: number },
+  right: { surface: TaskTeachSurface; tab?: number },
+) {
+  return left.surface === right.surface && left.tab === right.tab;
+}
+
+interface ActiveRecording {
+  agentId: string;
+  surface: TaskTeachSurface;
+  startedAt: number;
+  pausedAt: number | null;
+  pausedMs: number;
+  steps: TaskTeachStep[];
+  parameters: TaskTeachParameter[];
+  limit: TaskTeachLimit | null;
+  nextId: number;
+}
+
+export interface TaskTeachRecorderOptions {
+  now?: () => number;
+  maxSteps?: number;
+  maxDurationMs?: number;
+}
+
+export class TaskTeachRecorder {
+  readonly #now: () => number;
+  readonly #maxSteps: number;
+  readonly #maxDurationMs: number;
+  readonly #listeners = new Set<(state: TaskTeachState) => void>();
+  #active: ActiveRecording | null = null;
+
+  constructor(options: TaskTeachRecorderOptions = {}) {
+    this.#now = options.now ?? Date.now;
+    this.#maxSteps = options.maxSteps ?? TASK_TEACH_MAX_STEPS;
+    this.#maxDurationMs = options.maxDurationMs ?? TASK_TEACH_MAX_DURATION_MS;
+  }
+
+  get maxDurationMs(): number {
+    return this.#maxDurationMs;
+  }
+
+  onChange(listener: (state: TaskTeachState) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  state(): TaskTeachState {
+    const active = this.#active;
+    if (!active) return TASK_TEACH_IDLE_STATE;
+    return {
+      phase: active.pausedAt === null ? "recording" : "paused",
+      agentId: active.agentId,
+      surface: active.surface,
+      startedAt: active.startedAt,
+      pausedMs: active.pausedMs,
+      steps: [...active.steps],
+      parameters: [...active.parameters],
+      limit: active.limit,
+    };
+  }
+
+  isRecording(): boolean {
+    return this.#active !== null;
+  }
+
+  recordsFor(agentId: string): boolean {
+    return this.#active?.agentId === agentId;
+  }
+
+  start(surface: TaskTeachSurface, agentId: string): boolean {
+    if (this.#active) return false;
+    this.#active = {
+      agentId,
+      surface,
+      startedAt: this.#now(),
+      pausedAt: null,
+      pausedMs: 0,
+      steps: [],
+      parameters: [],
+      limit: null,
+      nextId: 1,
+    };
+    this.#emit();
+    return true;
+  }
+
+  pause(): TaskTeachState {
+    const active = this.#active;
+    if (active && active.pausedAt === null) {
+      active.pausedAt = this.#now();
+      this.#emit();
+    }
+    return this.state();
+  }
+
+  resume(): TaskTeachState {
+    const active = this.#active;
+    if (active && active.pausedAt !== null) {
+      active.pausedMs += this.#now() - active.pausedAt;
+      active.pausedAt = null;
+      this.#checkTime(active);
+      this.#emit();
+    }
+    return this.state();
+  }
+
+  undo(): TaskTeachState {
+    const active = this.#active;
+    const removed = active?.steps.pop();
+    if (active && removed) {
+      if (
+        removed.kind === "type" &&
+        !active.steps.some((step) => step.kind === "type" && step.parameter === removed.parameter)
+      )
+        active.parameters = active.parameters.filter((parameter) => parameter.name !== removed.parameter);
+      if (active.limit === "steps") active.limit = null;
+      this.#emit();
+    }
+    return this.state();
+  }
+
+  checkTime(): TaskTeachState {
+    const active = this.#active;
+    if (active && this.#checkTime(active)) this.#emit();
+    return this.state();
+  }
+
+  stop(save: boolean): TaskTeachDraft | null {
+    const active = this.#active;
+    this.#active = null;
+    if (active) this.#emit();
+    if (!active || !save) return null;
+    const surfaces = [...new Set(active.steps.map((step) => step.surface))];
+    return {
+      surfaces: surfaces.length > 0 ? surfaces : [active.surface],
+      agentId: active.agentId,
+      steps: active.steps,
+      parameters: active.parameters,
+    };
+  }
+
+  record(observed: TaskTeachObserved): boolean {
+    const active = this.#active;
+    if (!active) return false;
+    if (active.pausedAt !== null || active.limit !== null) return true;
+    if (this.#checkTime(active)) {
+      this.#emit();
+      return true;
+    }
+    if (this.#add(active, observed)) {
+      if (active.steps.length >= this.#maxSteps) active.limit = "steps";
+      this.#emit();
+    }
+    return true;
+  }
+
+  #checkTime(active: ActiveRecording): boolean {
+    if (active.limit !== null || active.pausedAt !== null) return false;
+    if (this.#now() - active.startedAt - active.pausedMs < this.#maxDurationMs) return false;
+    active.limit = "time";
+    return true;
+  }
+
+  #id(active: ActiveRecording): string {
+    const id = `s${active.nextId}`;
+    active.nextId += 1;
+    return id;
+  }
+
+  #add(active: ActiveRecording, observed: TaskTeachObserved): boolean {
+    const steps = active.steps;
+    const last = steps.at(-1);
+    const place = { surface: observed.surface, ...(observed.tab === undefined ? {} : { tab: observed.tab }) };
+    switch (observed.kind) {
+      case "open": {
+        const url = teachUrl(observed.url);
+        if (!url) return false;
+        const title = observed.title ? scrubTeachText(observed.title) : "";
+        const step: TaskTeachStep = { id: "", kind: "open", ...place, url: url.url, ...(title ? { title } : {}) };
+        if (last?.kind === "open" && sameTab(last, step) && last.url === step.url) {
+          if (!title || last.title === title) return false;
+          steps[steps.length - 1] = { ...step, id: last.id };
+          return true;
+        }
+        if (last?.kind === "click" && sameTab(last, step))
+          steps[steps.length - 1] = { ...last, expect: { path: url.path } };
+        steps.push({ ...step, id: this.#id(active) });
+        return true;
+      }
+      case "tab":
+        if (last?.kind === "tab" && last.tab === observed.tab && observed.action === "switch") return false;
+        steps.push({
+          id: this.#id(active),
+          kind: "tab",
+          surface: observed.surface,
+          tab: observed.tab,
+          action: observed.action,
+        });
+        return true;
+      case "click": {
+        const target = scrubTeachTarget(observed.target);
+        if (Object.keys(target).length === 0) return false;
+        const approval = teachPressApproval(target);
+        steps.push({ id: this.#id(active), kind: "click", ...place, target, ...(approval ? { approval } : {}) });
+        return true;
+      }
+      case "scroll": {
+        if (observed.deltaX === 0 && observed.deltaY === 0) return false;
+        if (last?.kind === "scroll" && sameTab(last, place)) {
+          steps[steps.length - 1] = {
+            ...last,
+            deltaX: last.deltaX + observed.deltaX,
+            deltaY: last.deltaY + observed.deltaY,
+          };
+          return true;
+        }
+        const target = observed.target ? scrubTeachTarget(observed.target) : undefined;
+        steps.push({
+          id: this.#id(active),
+          kind: "scroll",
+          ...place,
+          deltaX: observed.deltaX,
+          deltaY: observed.deltaY,
+          ...(target ? { target } : {}),
+        });
+        return true;
+      }
+      case "select": {
+        const target = scrubTeachTarget(observed.target);
+        const option = scrubTeachText(observed.option);
+        if (!option) return false;
+        const id = this.#replaceable(active, target, place);
+        const step: TaskTeachStep = { id, kind: "select", ...place, target, option };
+        if (id === last?.id) steps[steps.length - 1] = step;
+        else steps.push(step);
+        return true;
+      }
+      case "check": {
+        const target = scrubTeachTarget(observed.target);
+        const id = this.#replaceable(active, target, place);
+        const step: TaskTeachStep = { id, kind: "check", ...place, target, checked: observed.checked };
+        if (id === last?.id) steps[steps.length - 1] = step;
+        else steps.push(step);
+        return true;
+      }
+      case "key": {
+        const key = observed.key === "Return" ? "Enter" : observed.key;
+        if (!RECORDED_KEYS.has(key)) return false;
+        steps.push({
+          id: this.#id(active),
+          kind: "key",
+          ...place,
+          key,
+          ...(observed.submits && key === "Enter" ? { approval: "submit" as const } : {}),
+        });
+        return true;
+      }
+      case "type": {
+        const target = scrubTeachTarget(observed.target);
+        if (last?.kind === "type" && sameTab(last, place) && sameTarget(last.target, target)) return false;
+        const known = steps.find(
+          (step): step is Extract<TaskTeachStep, { kind: "type" }> =>
+            step.kind === "type" && sameTab(step, place) && sameTarget(step.target, target),
+        );
+        let name = known?.parameter;
+        if (!name) {
+          const parameter = teachParameter(
+            observed.field,
+            new Set(active.parameters.map((entry) => entry.name)),
+            `Text ${active.parameters.length + 1}`,
+          );
+          active.parameters.push(parameter);
+          name = parameter.name;
+        }
+        const focus = last?.kind === "click" && sameTab(last, place) && sameTarget(last.target, target) ? last : null;
+        if (focus) steps.pop();
+        steps.push({ id: focus?.id ?? this.#id(active), kind: "type", ...place, target, parameter: name });
+        return true;
+      }
+    }
+  }
+
+  #replaceable(active: ActiveRecording, target: TaskTeachTarget, place: { surface: TaskTeachSurface; tab?: number }) {
+    const last = active.steps.at(-1);
+    if (last && (last.kind === "click" || last.kind === "select" || last.kind === "check") && sameTab(last, place))
+      if (sameTarget(last.target, target)) return last.id;
+    return this.#id(active);
+  }
+
+  #emit(): void {
+    const state = this.state();
+    for (const listener of this.#listeners) {
+      try {
+        listener(state);
+      } catch {}
+    }
+  }
+}
