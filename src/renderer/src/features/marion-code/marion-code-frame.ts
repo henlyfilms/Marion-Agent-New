@@ -23,6 +23,17 @@ const MAX_DRAG_GAPS = 32;
 const MAX_DRAG_STRIP_HEIGHT = 80;
 const WINDOW_CONTROLS_GAP = 8;
 
+export interface FrameShortcutChord {
+  readonly code: string;
+  readonly ctrl: boolean;
+  readonly alt: boolean;
+  readonly shift: boolean;
+  readonly meta: boolean;
+}
+
+export const HOST_SHORTCUT_COMMANDS = ["openSettings", "showShortcuts", "newAgent"] as const;
+export type HostShortcutCommand = (typeof HOST_SHORTCUT_COMMANDS)[number];
+
 export type HostToMarionCodeMessage =
   | { readonly type: "marion-code:set-theme"; readonly appearance: HostAppearance }
   | { readonly type: "marion-code:open-workspace"; readonly workspaceRoot: string }
@@ -30,20 +41,16 @@ export type HostToMarionCodeMessage =
   | { readonly type: "marion-code:pick-folder-result"; readonly requestId: string; readonly path: string | null }
   | { readonly type: "marion-code:focus" }
   | { readonly type: "marion-code:set-window-controls"; readonly controls: WindowControlsSpace }
+  | { readonly type: "marion-code:set-toggle-shortcut"; readonly shortcut: FrameShortcutChord }
   | {
-      readonly type: "marion-code:set-toggle-shortcut";
-      readonly shortcut: {
-        readonly code: string;
-        readonly ctrl: boolean;
-        readonly alt: boolean;
-        readonly shift: boolean;
-        readonly meta: boolean;
-      };
+      readonly type: "marion-code:set-host-shortcuts";
+      readonly shortcuts: readonly { readonly command: HostShortcutCommand; readonly shortcut: FrameShortcutChord }[];
     };
 
 export type MarionCodeToHostMessage =
   | { readonly type: "marion-code:ready" }
   | { readonly type: "marion-code:toggle-host" }
+  | { readonly type: "marion-code:host-shortcut"; readonly command: HostShortcutCommand }
   | { readonly type: "marion-code:drag-gaps"; readonly strip: DragStrip }
   | { readonly type: "marion-code:open-external"; readonly url: string }
   | { readonly type: "marion-code:pick-folder"; readonly requestId: string; readonly initialPath?: string };
@@ -138,6 +145,10 @@ export function decodeFrameMessage(value: unknown): MarionCodeToHostMessage | nu
   const type = typeof value.type === "string" ? value.type : undefined;
   if (type === "marion-code:ready") return { type: "marion-code:ready" };
   if (type === "marion-code:toggle-host") return { type: "marion-code:toggle-host" };
+  if (type === "marion-code:host-shortcut") {
+    const command = HOST_SHORTCUT_COMMANDS.find((candidate) => candidate === value.command);
+    return command === undefined ? null : { type: "marion-code:host-shortcut", command };
+  }
   if (type === "marion-code:drag-gaps") {
     const strip = decodeDragStrip(value.strip);
     return strip === null ? null : { type: "marion-code:drag-gaps", strip };
