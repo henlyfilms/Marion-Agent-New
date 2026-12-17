@@ -35,8 +35,10 @@ window and a 16-character hash of a small area round the point, never a picture.
 helper runs only while a recording is on. It sees the app, the window title, the Accessibility role,
 name and frame of each control that the owner presses, scrolls, app switches, named keys and
 shortcuts, and that text was typed in a field with that field's label. It never sees or keeps the
-typed characters or the value of a control. For a secure field it keeps only that the field is
-secret. Marion Agent's own windows and password managers are not recorded.
+typed characters or the value of a control. A character typed with Option is typing too, so it is
+not kept. For a secure field it keeps only that the field is secret. Marion Agent's own windows and
+password managers are not recorded. The recording needs Computer Use on for the agent. When the task
+runs, Marion Agent reads the value of a field only to check that it is empty, and does not keep it.
 
 Stats that the owner imports from the old Marion Agent app (message times, token counts, run
 records, agent names and avatars, no message text) stay in the local database. The copy of those
