@@ -208,8 +208,9 @@ async function probeGate(waiting: () => readonly string[], running: () => readon
   const folder = await mkdtemp(join(tmpdir(), "marion-quota-probe-"));
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   vi.setSystemTime(Date.UTC(2026, 11, 3, 6));
-  const readUsage = vi.fn(() => Effect.succeed(null));
+  const readUsage = vi.fn((): Effect.Effect<AccountUsage | null> => Effect.succeed(null));
   const scheduleDrain = vi.fn();
+  const released = vi.fn();
   const checkpoints = new UsageLimitCheckpoints(join(folder, "checkpoints.json"));
   const newGate = () =>
     new UsageLimitGate({
@@ -221,7 +222,7 @@ async function probeGate(waiting: () => readonly string[], running: () => readon
         scheduleDrain,
         readUsage,
         held: () => Effect.void,
-        released: () => Effect.void,
+        released: (limit) => Effect.sync(() => released(limit)),
         hasWaitingWork: (id) => waiting().includes(id),
         runsTurn: (id) => running().includes(id),
       },
@@ -230,6 +231,7 @@ async function probeGate(waiting: () => readonly string[], running: () => readon
   return {
     readUsage,
     scheduleDrain,
+    released,
     checkpoints,
     open: () => {
       const gate = newGate();
@@ -324,6 +326,74 @@ it("restores a limit that still runs when no bot has waiting work, and drops an 
     const later = host.open();
     await Effect.runPromise(later.restore());
     expect(later.mayDrain("first")).toBe(true);
+  } finally {
+    await host.close();
+  }
+});
+
+it("releases a limit after three reads without a verified reset when no work waits for it", async () => {
+  const host = await probeGate(
+    () => [],
+    () => [],
+  );
+  try {
+    const gate = host.open();
+    await Effect.runPromise(gate.reached("first", Date.now() / 1_000 + 60));
+    await vi.advanceTimersByTimeAsync(90_000 + QUARTER + 10);
+    expect(gate.mayDrain("first")).toBe(false);
+    expect(host.released).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(QUARTER + 10);
+    await vi.waitFor(() => expect(host.released).toHaveBeenCalledTimes(1));
+    expect(gate.mayDrain("first")).toBe(true);
+  } finally {
+    await host.close();
+  }
+});
+
+it("restores a limit without a reset time only when work waits for it", async () => {
+  const waiting: string[] = [];
+  const host = await probeGate(
+    () => waiting,
+    () => [],
+  );
+  try {
+    const first = host.open();
+    await Effect.runPromise(first.reached("first", null));
+    await Effect.runPromise(first.dispose());
+    const idle = host.open();
+    await Effect.runPromise(idle.restore());
+    expect(idle.mayDrain("first")).toBe(true);
+    await Effect.runPromise(idle.dispose());
+    waiting.push("first");
+    const busy = host.open();
+    await Effect.runPromise(busy.restore());
+    expect(busy.mayDrain("first")).toBe(false);
+  } finally {
+    await host.close();
+  }
+});
+
+it("checks a restored limit once when a moved bot wants to go back, and releases it when the quota is back", async () => {
+  const host = await probeGate(
+    () => [],
+    () => [],
+  );
+  const limit = { provider: "codex" as const, accountId: null, model: "gpt-6.2-sol" };
+  try {
+    const first = host.open();
+    await Effect.runPromise(first.reached("first", Date.now() / 1_000 + 3_600));
+    await Effect.runPromise(first.dispose());
+    host.readUsage.mockReturnValue(Effect.succeed({ limits: [healthyWindow] }));
+    const restored = host.open();
+    await Effect.runPromise(restored.restore());
+    expect(host.readUsage).not.toHaveBeenCalled();
+    expect(restored.returnPending(limit)).toBe(true);
+    expect(restored.returnPending(limit)).toBe(true);
+    await vi.waitFor(() => expect(host.released).toHaveBeenCalledExactlyOnceWith(limit));
+    expect(host.readUsage).toHaveBeenCalledTimes(1);
+    expect(restored.returnPending(limit)).toBe(false);
+    expect(restored.returnConfirmed(limit)).toBe(true);
+    expect(restored.mayDrain("first")).toBe(true);
   } finally {
     await host.close();
   }

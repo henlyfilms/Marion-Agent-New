@@ -77,6 +77,7 @@ interface UsageLimit extends UsageLimitKey {
   cancelTimer: (() => void) | null;
   unverifiedReads: number;
   probeAgentId: string | null;
+  restoredCheck: "due" | "running" | null;
 }
 
 interface ReturnHold {
@@ -109,11 +110,19 @@ export class UsageLimitGate {
     const checkpoints = yield* this.#checkpoints.load();
     for (const saved of checkpoints) {
       const key = limitKey(saved.provider, saved.accountId, saved.model);
-      const limit: UsageLimit = { ...saved, cancelTimer: null, unverifiedReads: 0, probeAgentId: null };
-      const expired = saved.resetsAt !== null && saved.resetsAt * 1_000 + RESET_GRACE_MS <= this.#clock.now();
-      if (expired && !this.#waitingAgent(limit)) continue;
+      const limit: UsageLimit = {
+        ...saved,
+        cancelTimer: null,
+        unverifiedReads: 0,
+        probeAgentId: null,
+        restoredCheck: null,
+      };
+      const unexpired = saved.resetsAt !== null && saved.resetsAt * 1_000 + RESET_GRACE_MS > this.#clock.now();
+      const waiting = this.#waitingAgent(limit) !== null;
+      if (!unexpired && !waiting) continue;
       this.#limits.set(key, limit);
       this.#arm(key, limit);
+      if (!waiting) limit.restoredCheck = "due";
     }
   }).bind(this);
 
@@ -183,7 +192,13 @@ export class UsageLimitGate {
   }
 
   returnPending(limit: UsageLimitKey): boolean {
-    return this.#returnHolds.get(limitKey(limit.provider, limit.accountId, limit.model))?.state === "checking";
+    const key = limitKey(limit.provider, limit.accountId, limit.model);
+    const restored = this.#limits.get(key);
+    if (restored?.restoredCheck === "due") {
+      restored.restoredCheck = "running";
+      Effect.runFork(this.#checkRestored(key, restored).pipe(Effect.forkIn(this.#scope)));
+    }
+    return this.#returnHolds.get(key)?.state === "checking" || restored?.restoredCheck === "running";
   }
 
   returnConfirmed(limit: UsageLimitKey): boolean {
@@ -329,6 +344,7 @@ export class UsageLimitGate {
       cancelTimer: null,
       unverifiedReads: 0,
       probeAgentId: null,
+      restoredCheck: null,
     };
     const now = this.#clock.now();
     const future = (value: number | null) => (value !== null && value * 1_000 > now ? value : null);
@@ -441,24 +457,26 @@ export class UsageLimitGate {
     return this.#heldAgents(limit).find(({ id }) => this.#hooks.hasWaitingWork(id))?.id ?? null;
   }
 
-  #probe(key: string, limit: UsageLimit): void {
+  readonly #probe = Effect.fn("UsageLimitGate.probe")(function* (this: UsageLimitGate, key: string, limit: UsageLimit) {
     const probing = limit.probeAgentId;
     if (probing === null || !this.#hooks.runsTurn(probing)) {
       this.#endProbe(key, limit);
       const agentId = this.#waitingAgent(limit);
-      if (agentId !== null) {
-        limit.probeAgentId = agentId;
-        this.#tries.set(agentId, key);
-        logger.info("A usage limit has no verified reset. One waiting turn tries the provider.", {
-          agentId,
-          provider: limit.provider,
-          model: limit.model,
-        });
-        this.#hooks.scheduleDrain(agentId);
+      if (agentId === null) {
+        yield* this.#release(key, true);
+        return;
       }
+      limit.probeAgentId = agentId;
+      this.#tries.set(agentId, key);
+      logger.info("A usage limit has no verified reset. One waiting turn tries the provider.", {
+        agentId,
+        provider: limit.provider,
+        model: limit.model,
+      });
+      this.#hooks.scheduleDrain(agentId);
     }
     this.#arm(key, limit);
-  }
+  });
 
   #endProbe(key: string, limit: UsageLimit): void {
     const agentId = limit.probeAgentId;
@@ -471,7 +489,7 @@ export class UsageLimitGate {
     limit.cancelTimer = null;
     limit.resetsAt = null;
     if (limit.unverifiedReads >= UNVERIFIED_RECHECK_LIMIT) {
-      this.#probe(key, limit);
+      yield* this.#probe(key, limit);
       return;
     }
     const resetsAt = yield* this.#readReset(key, limit);
@@ -481,8 +499,38 @@ export class UsageLimitGate {
       return;
     }
     limit.unverifiedReads += 1;
-    if (limit.unverifiedReads >= UNVERIFIED_RECHECK_LIMIT) this.#probe(key, limit);
+    if (limit.unverifiedReads >= UNVERIFIED_RECHECK_LIMIT) yield* this.#probe(key, limit);
     else this.#arm(key, limit);
+  });
+
+  #readUsage(limit: UsageLimitKey): Effect.Effect<AccountUsage | null> {
+    return this.#hooks.readUsage(limit.provider, limit.model, limit.accountId).pipe(
+      Effect.timeoutOrElse({ duration: RETURN_READ_TIMEOUT_MS, orElse: () => Effect.succeed(null) }),
+      Effect.catch(() => Effect.succeed(null)),
+    );
+  }
+
+  readonly #checkRestored = Effect.fn("UsageLimitGate.checkRestored")(function* (
+    this: UsageLimitGate,
+    key: string,
+    limit: UsageLimit,
+  ) {
+    const usage = yield* this.#readUsage(limit);
+    limit.restoredCheck = null;
+    if (this.#limits.get(key) !== limit) return;
+    const resetsAt = verifiedQuotaReset(usage, limit.model, this.#clock.now());
+    if (resetsAt === null) {
+      this.#forgetReturnHold(key);
+      yield* this.#release(key, true);
+      return;
+    }
+    if (resetsAt !== undefined) {
+      limit.resetsAt = resetsAt;
+      this.#arm(key, limit);
+      yield* this.#saveCheckpoints();
+      this.#hooks.emitRuntimeSnapshot();
+    }
+    this.#wakeReturning(limit.provider, limit.model);
   });
 
   readonly #readReset = Effect.fn("UsageLimitGate.readReset")(function* (
@@ -490,10 +538,7 @@ export class UsageLimitGate {
     key: string,
     limit: UsageLimit,
   ) {
-    const usage = yield* this.#hooks.readUsage(limit.provider, limit.model, limit.accountId).pipe(
-      Effect.timeoutOrElse({ duration: RETURN_READ_TIMEOUT_MS, orElse: () => Effect.succeed(null) }),
-      Effect.catch(() => Effect.succeed(null)),
-    );
+    const usage = yield* this.#readUsage(limit);
     if (this.#limits.get(key) !== limit) return null;
     if (limit.resetsAt !== null) return limit.resetsAt;
     const resetsAt = verifiedQuotaReset(usage, limit.model, this.#clock.now());
@@ -542,10 +587,7 @@ export class UsageLimitGate {
     hold: ReturnHold,
   ) {
     hold.cancelTimer = null;
-    const usage = yield* this.#hooks.readUsage(limit.provider, limit.model, limit.accountId).pipe(
-      Effect.timeoutOrElse({ duration: RETURN_READ_TIMEOUT_MS, orElse: () => Effect.succeed(null) }),
-      Effect.catch(() => Effect.succeed(null)),
-    );
+    const usage = yield* this.#readUsage(limit);
     if (this.#returnHolds.get(key) !== hold) return;
     const resetsAt = verifiedQuotaReset(usage, limit.model, this.#clock.now());
     if (resetsAt !== null && !(resetsAt === undefined && hold.state === "unknown")) {
