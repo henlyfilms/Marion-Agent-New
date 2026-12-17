@@ -25,3 +25,5 @@
   writes, when Claude tells us which kind it wrote.
 - Reading the Marion Code price list no longer slows the app. The app now reads it in the
   background.
+- Stats now shows API spend and subscription value on their own line, and long card text wraps.
+  Before, the card cut this text off.

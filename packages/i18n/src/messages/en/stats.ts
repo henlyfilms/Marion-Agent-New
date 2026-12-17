@@ -24,7 +24,7 @@ export const messages = defineMessages("stats", {
   "stats.kpi.tokens": "Processed tokens",
   "stats.kpi.tokensDetail": "{input} in · {output} out",
   "stats.kpi.tokensCache": "{cached} cached · {uncached} uncached",
-  "stats.kpi.spend": "{cache} · API spend {api} · Subscription value {subscription}",
+  "stats.kpi.spend": "API spend {api} · Subscription value {subscription}",
   "stats.kpi.messages": "Messages sent",
   "stats.kpi.messagesDetail": "{chats} · {total} in all",
   "stats.count.chats": { one: "{amount} chat", other: "{amount} chats" },
