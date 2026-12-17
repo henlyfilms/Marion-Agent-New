@@ -350,6 +350,7 @@
     "test:agent-waits-side-thread": "bun scripts/agent-waits-side-thread-e2e.ts",
     "test:memory-review": "bun scripts/memory-review-e2e.ts",
     "test:skill-revision": "bun scripts/skill-revision-e2e.ts",
+    "test:semantic-memory": "bun scripts/semantic-memory-e2e.ts",
     "test:plan-continuation": "bun scripts/plan-continuation-e2e.ts",
     "test:turn-input": "bun scripts/turn-input-e2e.ts",
     "test:exit-records": "bun scripts/exit-records-e2e.ts",

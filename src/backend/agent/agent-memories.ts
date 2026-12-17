@@ -83,6 +83,7 @@ export interface AgentMemoriesOptions {
   emitError(code: string, error: unknown, agentId?: string): void;
   limit?: () => number;
   committed?: (agentId: string, turnId: string, changes: readonly ConversationMemoryChange[]) => void;
+  rankByMeaning?: (agentId: string, query: string, ranked: readonly string[], limit: number) => string[];
 }
 
 export class AgentMemories {
@@ -93,9 +94,11 @@ export class AgentMemories {
   readonly #pending = new Map<string, PendingMemoryMutation[]>();
   readonly #epochs = new Map<string, number>();
   readonly #committed: AgentMemoriesOptions["committed"];
+  readonly #rankByMeaning: AgentMemoriesOptions["rankByMeaning"];
 
   constructor(options: AgentMemoriesOptions) {
     this.#committed = options.committed;
+    this.#rankByMeaning = options.rankByMeaning;
     this.#conversation = options.conversation;
     this.#emit = options.emit;
     this.#emitError = options.emitError;
@@ -320,7 +323,7 @@ export class AgentMemories {
             : `${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`,
         );
       const result = memoryRecallResult(
-        this.#memories.search(senderAgentId, parsed.data.query, parsed.data.limit),
+        this.#memories.search(senderAgentId, parsed.data.query, parsed.data.limit, this.#rankByMeaning),
         redact,
       );
       this.#emitRecallProgress(params, senderAgentId, result.count);

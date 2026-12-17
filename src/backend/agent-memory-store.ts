@@ -257,7 +257,12 @@ export class AgentMemoryStore extends MemoryStore {
     });
   }
 
-  search(agentId: string, query: string, limit = 5): AgentMemorySearchResult {
+  search(
+    agentId: string,
+    query: string,
+    limit = 5,
+    rankByMeaning?: (agentId: string, query: string, ranked: readonly string[], limit: number) => string[],
+  ): AgentMemorySearchResult {
     const terms = query.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
     if (query.length > 256 || terms.length === 0 || !Number.isInteger(limit) || limit < 1 || limit > 10) {
       throw new AgentMemorySelectionError({ code: "query", message: sourceText("error.backend.memorySearchQuery") });
@@ -301,8 +306,11 @@ export class AgentMemoryStore extends MemoryStore {
                 .map((row) => requiredStringColumn(row, "memory_id")),
             ]),
           ].slice(0, limit + 1);
-    const result: AgentMemorySearchResult = { memories: [], hasMore: ids.length > limit };
-    for (const id of ids.slice(0, limit)) {
+    const ranked = rankByMeaning
+      ? rankByMeaning(agentId, query, ids, limit).filter((id) => this.get(agentId, id) !== null)
+      : ids;
+    const result: AgentMemorySearchResult = { memories: [], hasMore: ranked.length > limit };
+    for (const id of ranked.slice(0, limit)) {
       const memory = this.#retrieved(agentId, id);
       if (
         Buffer.byteLength(JSON.stringify({ memories: [...result.memories, memory], hasMore: false }), "utf8") >

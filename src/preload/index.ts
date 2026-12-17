@@ -864,6 +864,7 @@ const marionApi: MarionDesktopApi = {
     undo: decodeLearningResult,
     setSettings: decodeLearningSettings,
     learnFromChat: decodeLearnFromChatResult,
+    decideSkillProposal: decodeLearningResult,
     changed: decodeVoid,
   }),
   marionImport: bridgeGroup(IPC_ENDPOINTS.marionImport, {

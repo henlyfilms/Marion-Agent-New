@@ -1503,6 +1503,7 @@ export class MarionToolRouter {
               this.#conversation.setSnapshot(senderAgentId, persisted);
               this.#conversation.publishConversation(persisted);
             },
+            (query, skills) => this.#learning?.rankSkills(query, skills) ?? Effect.succeed([...skills]),
           ),
         );
         return {
@@ -2017,6 +2018,10 @@ export class MarionToolRouter {
       return marionToolFailure(
         "Marion Agent memory is off for you, so this tool does not work. Use a connected memory app instead, or tell the user that they can turn on Marion Agent memory in your settings.",
       );
+    if (params.tool === "search_memories" && this.#learning && isRecord(params.arguments)) {
+      const query = params.arguments.query;
+      if (typeof query === "string" && query.trim()) yield* this.#learning.prepareQuery(query);
+    }
     const memoryResult = this.#memories.handleTool(
       params,
       senderAgentId,
