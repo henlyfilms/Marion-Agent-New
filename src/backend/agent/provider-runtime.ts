@@ -297,6 +297,7 @@ interface ConfinedClient {
   readonly client: AgentClient;
   readonly key: string;
   readonly accountId: string | null;
+  readonly accountType: string | null;
   readonly reporter: ReporterSandbox | null;
   lastUsed: number;
 }
@@ -656,13 +657,19 @@ export class ProviderRuntime implements ProviderPort {
     const confined = client ? [...this.#confined.values()].find((entry) => entry.client === client) : undefined;
     const added = confined?.accountId ? this.#providerAccounts?.account(provider, confined.accountId) : null;
     const endpoint = customProviderOfModel(model, this.#credentials.customProviders());
+    const sharedClient = !client || this.#clients.get(provider) === client;
+    const accountType = confined
+      ? confined.accountType
+      : sharedClient
+        ? (this.#accounts.get(provider)?.type ?? null)
+        : null;
+    const savedKey = this.#credentials.apiKey(provider) !== null;
     return {
       mode: usageBillingMode({
         provider,
         model,
-        accountType: this.#accounts.get(provider)?.type ?? null,
-        addedAccount: Boolean(added),
-        ownApiKey: (provider === "antigravity" || provider === "muse") && this.#credentials.apiKey(provider) !== null,
+        accountType,
+        ownApiKey: provider === "muse" ? savedKey : provider === "antigravity" && !added && savedKey,
         endpoint: !endpoint
           ? null
           : modelWorkload(model, [endpoint]) === "local"
@@ -671,7 +678,7 @@ export class ProviderRuntime implements ProviderPort {
               ? "ollama-cloud"
               : "remote",
       }),
-      accountId: added ? added.id : DEFAULT_PROVIDER_ACCOUNT_ID,
+      accountId: added ? added.id : confined || sharedClient ? DEFAULT_PROVIDER_ACCOUNT_ID : null,
     };
   }
 
@@ -2876,7 +2883,7 @@ export class ProviderRuntime implements ProviderPort {
       });
     const disposals = this.#disposals;
     const accountEnvironment = own.account ? this.#providerAccounts?.environment(own.account) : undefined;
-    const { client } = yield* this.#authenticateClient(provider, cli, {
+    const { client, account } = yield* this.#authenticateClient(provider, cli, {
       startTimeoutMs: this.#longStartWaitMs(provider),
       ...(own.confinement ? { confinement: own.confinement } : {}),
       ...(own.reporter ? { reporter: own.reporter } : {}),
@@ -2904,6 +2911,7 @@ export class ProviderRuntime implements ProviderPort {
       client,
       key,
       accountId: own.account?.id ?? null,
+      accountType: account.type,
       reporter: own.reporter,
       lastUsed: Date.now(),
     });

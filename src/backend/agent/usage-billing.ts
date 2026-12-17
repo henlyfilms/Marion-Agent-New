@@ -18,7 +18,6 @@ export interface UsageBillingFacts {
   provider: string;
   model: string;
   accountType: string | null;
-  addedAccount: boolean;
   ownApiKey: boolean;
   endpoint: "local" | "remote" | "ollama-cloud" | null;
 }
@@ -53,7 +52,7 @@ export function usageBillingMode(facts: UsageBillingFacts): UsageBillingKind {
   if (facts.provider === "opencode") return openCodeBillingMode(facts.model);
   if (facts.ownApiKey || (facts.accountType !== null && API_KEY_ACCOUNT_TYPES.has(facts.accountType))) return "api";
   if (!PLAN_SIGN_IN_PROVIDERS.has(facts.provider)) return "unknown";
-  return facts.addedAccount || facts.accountType !== null ? "subscription" : "unknown";
+  return facts.accountType !== null ? "subscription" : "unknown";
 }
 
 function openCodeBillingMode(model: string): UsageBillingKind {

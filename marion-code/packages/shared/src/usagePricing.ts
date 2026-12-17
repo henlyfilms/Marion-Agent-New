@@ -19,8 +19,30 @@ export function usageBillingKindOfModel(provider: string, model: string): UsageB
   if (name.endsWith(":free") || /\bfree$/u.test(name) || FREE_MODEL_IDS.has(name)) return "free";
   if (provider === "opencode" && name.startsWith("opencode-go/")) return "subscription";
   if (provider === "opencode" && name.startsWith("opencode/")) return "api";
-  if (provider === "opencode" && KEY_ONLY_ROUTERS.some((router) => name.startsWith(`${router}/`))) return "api";
+  if (provider === "opencode" && KEY_ONLY_ROUTERS.some((router) => name.startsWith(`${router}/`)))
+    return "api";
   return "unknown";
+}
+
+export interface BilledUsagePrice {
+  readonly costUsd: number | null;
+  readonly categories: UsagePricingCategoryCost | null;
+  readonly cacheSavingsUsd: number;
+  readonly estimated: boolean;
+}
+
+export const FREE_USAGE_PRICE: BilledUsagePrice = {
+  costUsd: 0,
+  categories: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
+  cacheSavingsUsd: 0,
+  estimated: false,
+};
+
+export function billedUsagePrice(
+  kind: UsageBillingKind,
+  price: BilledUsagePrice,
+): BilledUsagePrice {
+  return kind === "free" ? FREE_USAGE_PRICE : price;
 }
 
 export type UsagePricingSpeed = "standard" | "fast" | "ultrafast";
@@ -84,6 +106,8 @@ export interface ModelRate extends SpeedRates {
 
 export type RateTable = ReadonlyMap<string, ModelRate>;
 
+export const CACHE_WRITE_1H_INPUT_MULTIPLE = 2;
+
 export function createOverrideRateTable(
   overrides: Readonly<Record<string, UsagePriceOverride>>,
 ): RateTable {
@@ -99,7 +123,9 @@ export function createOverrideRateTable(
           cacheReadCostPerToken:
             (prices.cacheReadCostPerMillionTokens ?? prices.inputCostPerMillionTokens) / 1_000_000,
           cacheCreationCostPerToken,
-          cacheCreation1hCostPerToken: cacheCreationCostPerToken,
+          cacheCreation1hCostPerToken:
+            (prices.cacheWriteCostPerMillionTokens ??
+              prices.inputCostPerMillionTokens * CACHE_WRITE_1H_INPUT_MULTIPLE) / 1_000_000,
           fast: null,
           ultrafast: null,
           contextTiers: [],
@@ -208,7 +234,7 @@ function readTokenRates(
     cacheCreation1hCostPerToken: cacheRate(
       "cache_creation_input_token_cost_above_1hr",
       "cacheCreation1hCostPerToken",
-      cacheCreationCostPerToken,
+      input * CACHE_WRITE_1H_INPUT_MULTIPLE,
     ),
   };
 }
@@ -276,8 +302,16 @@ const FIRST_PARTY_PROVIDERS = new Set([
 export function parseRateTable(document: unknown): RateTable {
   const table = new Map<string, ModelRate>();
   if (typeof document !== "object" || document === null) return table;
+  addRateEntries(table, Object.entries(document as Record<string, unknown>));
+  addRateAliases(table);
+  return table;
+}
 
-  for (const [name, raw] of Object.entries(document as Record<string, unknown>)) {
+export function addRateEntries(
+  table: Map<string, ModelRate>,
+  entries: Iterable<readonly [string, unknown]>,
+): void {
+  for (const [name, raw] of entries) {
     if (typeof raw !== "object" || raw === null) continue;
     const entry = raw as LiteLlmEntry;
     const standard = readTokenRates(entry, "");
@@ -290,7 +324,9 @@ export function parseRateTable(document: unknown): RateTable {
       contextTiers: readContextTiers(entry, standard),
     });
   }
+}
 
+export function addRateAliases(table: Map<string, ModelRate>): void {
   const aliasCandidates = new Map<string, { rate: ModelRate | null; firstParty: boolean }>();
   for (const [key, rate] of table) {
     const slash = key.indexOf("/");
@@ -307,8 +343,6 @@ export function parseRateTable(document: unknown): RateTable {
   for (const [alias, { rate }] of aliasCandidates) {
     if (rate !== null) table.set(alias, rate);
   }
-
-  return table;
 }
 
 function sameTokenRates(a: TokenRates | null, b: TokenRates | null): boolean {
@@ -566,5 +600,8 @@ export function cacheSavingsUsd(
 ): number {
   const rate = overrides?.get(record.model.trim()) ?? recordRate(table, record);
   if (rate === null) return 0;
-  return cacheSavingsAt(record.totals, ratesAt(rate, record.speed, record.totals, record.modelCalls));
+  return cacheSavingsAt(
+    record.totals,
+    ratesAt(rate, record.speed, record.totals, record.modelCalls),
+  );
 }

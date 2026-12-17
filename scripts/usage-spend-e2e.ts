@@ -8,7 +8,13 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { AGENT_PROVIDERS, type AgentModelId, type HostAnalytics, type MarionStatsSummary } from "@marion/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  type AgentModelId,
+  type HostAnalytics,
+  type MarionStatsSummary,
+  type UsageSpendTotals,
+} from "@marion/contracts/ipc";
 import { usageBillingKindOfModel } from "@marion/contracts/usage-pricing";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -45,6 +51,8 @@ const MODELS = {
   customRemote: "spark/agent-model",
   localOllama: "lab/qwen-coder:7b",
 };
+const NATIVE_OLLAMA_MODEL = "qwen-local:7b";
+const NATIVE_OLLAMA = `ollama/${NATIVE_OLLAMA_MODEL}`;
 
 const FAKE_OPENCODE = `#!/usr/bin/env node
 const NL = String.fromCharCode(10);
@@ -99,6 +107,9 @@ const CATALOG = {
   },
   "zen-coder": { input_cost_per_token: 1e-6, output_cost_per_token: 5e-6 },
   "kimi-k2": { input_cost_per_token: 0.6e-6, output_cost_per_token: 2.5e-6, cache_read_input_token_cost: 0.15e-6 },
+  "qwen-coder:7b": { input_cost_per_token: 0.2e-6, output_cost_per_token: 0.6e-6 },
+  "qwen-local:7b": { input_cost_per_token: 0.2e-6, output_cost_per_token: 0.6e-6 },
+  "beam-free": { input_cost_per_token: 0.5e-6, output_cost_per_token: 1e-6 },
 };
 
 interface Turn {
@@ -127,6 +138,7 @@ const report: {
   stats?: unknown;
   afterRestart?: unknown;
   override?: unknown;
+  overrideSeconds?: number;
   passed: boolean;
   error?: string;
 } = { cases: [], rules: [], passed: false };
@@ -163,9 +175,28 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
   }
 }
 
-const fakeLocal = createServer((_request, response) => {
-  response.writeHead(200, { "content-type": "application/json" });
-  response.end(JSON.stringify({ models: [] }));
+const ollamaRequests: string[] = [];
+const fakeLocal = createServer((request, response) => {
+  ollamaRequests.push(`${request.method} ${request.url}`);
+  if (request.url === "/api/tags") {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ models: [{ name: NATIVE_OLLAMA_MODEL, model: NATIVE_OLLAMA_MODEL }] }));
+    return;
+  }
+  if (request.url === "/api/chat" && request.method === "POST") {
+    request.resume();
+    request.on("end", () => {
+      response.writeHead(200, { "content-type": "application/x-ndjson" });
+      const model = NATIVE_OLLAMA_MODEL;
+      response.write(`${JSON.stringify({ model, message: { role: "assistant", content: "Done." }, done: false })}\n`);
+      response.end(
+        `${JSON.stringify({ model, message: { role: "assistant", content: "" }, done: true, prompt_eval_count: TURNS.nativeOllama.input, eval_count: TURNS.nativeOllama.output })}\n`,
+      );
+    });
+    return;
+  }
+  response.writeHead(404, { "content-type": "application/json" });
+  response.end(JSON.stringify({ error: "not found" }));
 });
 await new Promise<void>((listening) => fakeLocal.listen(0, "127.0.0.1", listening));
 const localAddress = fakeLocal.address();
@@ -187,6 +218,15 @@ const endpoints: CustomProviderConfig[] = [
     apiKey: null,
     models: [{ id: "qwen-coder:7b", name: "Qwen coder" }],
     headers: [],
+  },
+  {
+    id: "ollama",
+    name: "Ollama",
+    baseUrl: `http://127.0.0.1:${localAddress.port}/v1`,
+    apiKey: null,
+    models: [{ id: NATIVE_OLLAMA_MODEL, name: NATIVE_OLLAMA_MODEL }],
+    headers: [],
+    harness: "ollama",
   },
 ];
 const credentials: ProviderClientContext = {
@@ -232,11 +272,11 @@ async function openApp() {
     browser,
     credentials,
     preferredProvider: "opencode",
-    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode"),
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode" && provider !== "ollama"),
   });
   await runCauseEffect(agents.initialize());
   const stats = new MarionStatsService({
-    store: new MarionStatsStore({ database: store.database }),
+    store: new MarionStatsStore({ database: store.database, prices: () => store.database.usage.priceSources() }),
     agents: () =>
       Effect.sync(() =>
         agents.listAgents().map((agent) => ({
@@ -275,6 +315,7 @@ async function runCase(
   turn: Turn,
   expectedMode: string,
   expectedCost: number | null,
+  provider: "opencode" | "ollama" = "opencode",
 ): Promise<string> {
   const agent = await runCauseEffect(
     app.agents.createAgent({
@@ -282,7 +323,7 @@ async function runCase(
       description: `Checks ${name} usage spend.`,
       avatarSeed: name,
       avatarHue: null,
-      provider: "opencode",
+      provider,
       model,
       initialMessage: message(turn),
     }),
@@ -327,7 +368,10 @@ const TURNS = {
   free: { input: 2_000, cached: 0, output: 300 },
   customRemote: { input: 5_000, cached: 0, output: 400 },
   localOllama: { input: 6_000, cached: 0, output: 700 },
-} satisfies Record<keyof typeof MODELS, Turn>;
+  nativeOllama: { input: 1_200, cached: 0, output: 90 },
+} satisfies Record<keyof typeof MODELS | "nativeOllama", Turn>;
+
+const OLD_ROW = { input: 8_000, cached: 0, output: 1_000 };
 
 const MARION_CODE = resolve(import.meta.dirname, "../marion-code");
 const MARION_CODE_PRICE_CHECK = `
@@ -361,6 +405,20 @@ async function marionCodeCost(settingsPath: string, totals: Record<string, numbe
   return value;
 }
 
+function assertSameSpend(stats: MarionStatsSummary, totals: UsageSpendTotals, when: string): void {
+  const spend = stats.totals.spend;
+  assert.ok(spend, `Stats has spend ${when}`);
+  assert.ok(close(spend.apiCostUsd, totals.billing.api.costUsd), `Stats and the report agree on API spend ${when}`);
+  assert.ok(
+    close(spend.subscriptionValueUsd, totals.billing.subscription.costUsd),
+    `Stats and the report agree on subscription value ${when}`,
+  );
+  assert.ok(close(spend.unknownCostUsd, totals.billing.unknown.costUsd), `unknown cost agrees ${when}`);
+  assert.equal(spend.unpricedTokens, totals.unpricedTokens, `unpriced tokens agree ${when}`);
+  assert.equal(spend.freeTokens, totals.billing.free.processedTokens, `free tokens agree ${when}`);
+  assert.ok(close(spend.estimatedCostUsd, totals.estimatedCostUsd), `estimated cost agrees ${when}`);
+}
+
 function processed(turn: Turn): number {
   return turn.input + turn.cached + turn.output;
 }
@@ -379,7 +437,6 @@ try {
       provider: facts.provider,
       model: "lab-model",
       accountType: facts.accountType,
-      addedAccount: false,
       ownApiKey: false,
       endpoint: null,
     });
@@ -404,9 +461,11 @@ try {
     "api",
     rate("openrouter/lab/router-model", TURNS.openRouter),
   );
-  ids.free = await runCase(app, "free", MODELS.free, TURNS.free, "free", null);
+  ids.free = await runCase(app, "free", MODELS.free, TURNS.free, "free", 0);
   ids.customRemote = await runCase(app, "custom-endpoint", MODELS.customRemote, TURNS.customRemote, "api", null);
-  ids.localOllama = await runCase(app, "local-ollama", MODELS.localOllama, TURNS.localOllama, "free", null);
+  ids.localOllama = await runCase(app, "local-endpoint", MODELS.localOllama, TURNS.localOllama, "free", 0);
+  ids.nativeOllama = await runCase(app, "native-ollama", NATIVE_OLLAMA, TURNS.nativeOllama, "free", 0, "ollama");
+  assert.ok(ollamaRequests.includes("POST /api/chat"), "the native Ollama provider talked to the fake loopback server");
 
   const first = await hostReport(app);
   const spend = first.spend;
@@ -415,8 +474,21 @@ try {
   const expectedApi = 0.02 + rate("openrouter/lab/router-model", TURNS.openRouter);
   assert.ok(close(spend.totals.billing.api.costUsd, expectedApi), "API spend is the API key and router cost");
   assert.ok(close(spend.totals.billing.subscription.costUsd, 0.04), "subscription value is kept apart");
-  assert.equal(spend.totals.billing.free.records, 2, "free and local turns count as free");
-  assert.equal(spend.totals.billing.free.costUsd, 0, "free use has no spend");
+  assert.equal(spend.totals.billing.free.records, 3, "free, local endpoint and native Ollama turns count as free");
+  assert.equal(spend.totals.billing.free.costUsd, 0, "free use has no spend, even with a listed price");
+  assert.ok(close(spend.totals.costUsd, expectedApi + 0.04), "free use adds no dollars to the total");
+  const typed = spend.totals.costByType;
+  assert.ok(
+    close(typed.input + typed.cacheRead + typed.cacheWrite + typed.output + typed.unsplit, spend.totals.costUsd),
+    "cost by type adds up to the total without free use",
+  );
+  for (const model of [MODELS.free, MODELS.localOllama, NATIVE_OLLAMA]) {
+    const row: UsageSpendTotals | undefined = spend.models.find((entry) => entry.model === model);
+    assert.ok(row, `${model}: has a model row`);
+    assert.equal(row.costUsd, 0, `${model}: costs $0`);
+    assert.equal(row.cacheSavingsUsd, 0, `${model}: has no cache savings`);
+    assert.equal(row.unpricedRecords, 0, `${model}: is not unpriced`);
+  }
   const allTokens = Object.values(TURNS).reduce((sum, turn) => sum + processed(turn), 0);
   assert.equal(spend.totals.processedTokens, allTokens, "processed tokens include cache reads");
   assert.equal(first.totals.processedTokens, allTokens, "the report totals use the same token definition");
@@ -425,23 +497,21 @@ try {
     TURNS.subscription.cached + TURNS.openRouter.cached,
     "cached tokens are counted apart",
   );
-  assert.equal(spend.totals.unpricedRecords, 3, "free, custom and local turns without a price stay unpriced");
+  assert.equal(spend.totals.unpricedRecords, 1, "only the custom endpoint without a price stays unpriced");
   assert.deepEqual(
-    spend.unpriced.map((row) => row.model).sort(),
-    [MODELS.customRemote, MODELS.free, MODELS.localOllama].sort(),
-    "the unpriced models are named",
+    spend.unpriced.map((row) => row.model),
+    [MODELS.customRemote],
+    "free models are not in the unpriced list",
   );
   assert.ok(spend.totals.cacheSavingsUsd > 0, "cache savings are reported");
   assert.ok(spend.hours.length > 0, "a short range has hourly rows");
-  assert.equal(spend.agents.length, 6, "spend is split by agent");
+  assert.equal(spend.agents.length, 7, "spend is split by agent");
 
   const stats = await statsSummary(app);
   report.stats = stats.totals;
   assert.equal(stats.totals.tokens.total, allTokens, "Stats count processed tokens with cache reads");
-  assert.ok(stats.totals.spend, "Stats has spend");
-  assert.ok(close(stats.totals.spend.apiCostUsd, expectedApi), "Stats shows API spend");
-  assert.ok(close(stats.totals.spend.subscriptionValueUsd, 0.04), "Stats shows subscription value apart");
-  assert.equal(stats.totals.spend.cachedTokens, TURNS.subscription.cached + TURNS.openRouter.cached);
+  assertSameSpend(stats, spend.totals, "after the first turns");
+  assert.equal(stats.totals.spend?.cachedTokens, TURNS.subscription.cached + TURNS.openRouter.cached);
 
   await runCauseEffect(app.agents.stop());
   app.database.close();
@@ -452,14 +522,46 @@ try {
   const reopenedStats = await statsSummary(app);
   assert.deepEqual(reopenedStats.totals.spend, stats.totals.spend, "Stats spend is the same after a restart");
 
+  const writer = new DatabaseSync(app.database.path);
+  writer
+    .prepare(
+      `INSERT INTO agent_usage_records (agent_id, record_id, session_id, turn_id, provider, model, occurred_at,
+         tokens_json, estimated_cost_usd, rate_basis, recorded_at, billing_mode, account_id)
+       VALUES (?, 'old-row', 'old-session', 'old-turn', 'opencode', ?, ?, ?, NULL, NULL, ?, 'api', NULL)`,
+    )
+    .run(
+      ids.openRouter,
+      MODELS.openRouter,
+      new Date().toISOString(),
+      JSON.stringify({ uncachedInput: OLD_ROW.input, cachedInput: 0, cacheCreation: 0, output: OLD_ROW.output }),
+      new Date().toISOString(),
+    );
+  writer.close();
+  const withOldRow = await hostReport(app);
+  assert.ok(withOldRow.spend, "the report has spend");
+  assert.ok(
+    close(withOldRow.spend.totals.billing.api.costUsd, expectedApi + rate("openrouter/lab/router-model", OLD_ROW)),
+    "an old row with no saved cost gets the catalog price on read",
+  );
+  assertSameSpend(await statsSummary(app), withOldRow.spend.totals, "with an old row that has no saved cost");
+
   const override = { inputCostPerMillionTokens: 1, outputCostPerMillionTokens: 2 };
   const settingsPath = join(priceDirectory, "settings.json");
   await writeFile(settingsPath, `${JSON.stringify({ usagePriceOverrides: { "agent-model": override } }, null, 2)}\n`);
-  await new Promise((done) => setTimeout(done, 5_100));
-  const overridden = await hostReport(app);
-  const custom = overridden.spend?.models.find((row) => row.model === MODELS.customRemote);
   const agentCost = (TURNS.customRemote.input * 1 + TURNS.customRemote.output * 2) / 1_000_000;
-  assert.ok(custom && close(custom.costUsd, agentCost), "Marion Agent uses the owner's price from Marion Code");
+  const started = Date.now();
+  let overridden = await hostReport(app);
+  while (
+    !close(overridden.spend?.models.find((row) => row.model === MODELS.customRemote)?.costUsd ?? null, agentCost)
+  ) {
+    assert.ok(Date.now() - started < 15_000, "Marion Agent uses the owner's price from Marion Code");
+    await new Promise((done) => setTimeout(done, 250));
+    overridden = await hostReport(app);
+  }
+  report.overrideSeconds = (Date.now() - started) / 1000;
+  const custom = overridden.spend?.models.find((row) => row.model === MODELS.customRemote);
+  assert.ok(overridden.spend, "the report has spend");
+  assertSameSpend(await statsSummary(app), overridden.spend.totals, "after an owner price");
   const codeCost = await marionCodeCost(settingsPath, {
     uncachedInputTokens: TURNS.customRemote.input,
     cachedInputTokens: 0,

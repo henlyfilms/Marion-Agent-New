@@ -12,6 +12,7 @@ import type {
 import { EMPTY_TOTALS, type UsageRecord } from "@marion-code/provider-core/server/usage";
 import { lookupRate, priceUsageWithCacheSavings, type RateTable } from "./usagePricing.ts";
 
+import { chargedUsageBucket } from "@marion-code/shared/usageMerge";
 import { usageBillingKindOfModel } from "@marion-code/shared/usagePricing";
 export { resolveModelAliases } from "@marion-code/shared/usagePricing";
 
@@ -588,35 +589,37 @@ export class UsageAggregator {
       const fastCostUsd = roundUsd(bucket.fastCostUsd);
       const ultrafastCostUsd = roundUsd(bucket.ultrafastCostUsd);
       const speedPremiumUsd = roundUsd(bucket.speedPremiumUsd);
-      buckets.push({
-        day: day as UsageDay,
-        ...(hourStart === "" ? {} : { hourStart }),
-        provider: provider as UsageBucket["provider"],
-        model,
-        ...(sourcePath === "" ? {} : { sourcePath }),
-        totals: { ...bucket.totals },
-        costUsd: bucket.costUsd,
-        cacheSavingsUsd: bucket.cacheSavingsUsd,
-        ...(category === null
-          ? {}
-          : {
-              categoryCostUsd: {
-                input: roundUsd(category.input),
-                cacheRead: roundUsd(category.cacheRead),
-                cacheWrite: roundUsd(category.cacheWrite),
-                output: roundUsd(category.output),
-              },
-            }),
-        ...(fastCostUsd === 0 ? {} : { fastCostUsd }),
-        ...(ultrafastCostUsd === 0 ? {} : { ultrafastCostUsd }),
-        ...(speedPremiumUsd === 0 ? {} : { speedPremiumUsd }),
-        costSource: resolveCostSource(bucket),
-        records: bucket.records,
-        unpricedRecords: bucket.unpricedRecords,
-        unpricedTokens: bucket.unpricedTokens,
-        sessions: bucket.sessions.size,
-        billingKind: usageBillingKindOfModel(provider, model),
-      });
+      buckets.push(
+        chargedUsageBucket({
+          day: day as UsageDay,
+          ...(hourStart === "" ? {} : { hourStart }),
+          provider: provider as UsageBucket["provider"],
+          model,
+          ...(sourcePath === "" ? {} : { sourcePath }),
+          totals: { ...bucket.totals },
+          costUsd: bucket.costUsd,
+          cacheSavingsUsd: bucket.cacheSavingsUsd,
+          ...(category === null
+            ? {}
+            : {
+                categoryCostUsd: {
+                  input: roundUsd(category.input),
+                  cacheRead: roundUsd(category.cacheRead),
+                  cacheWrite: roundUsd(category.cacheWrite),
+                  output: roundUsd(category.output),
+                },
+              }),
+          ...(fastCostUsd === 0 ? {} : { fastCostUsd }),
+          ...(ultrafastCostUsd === 0 ? {} : { ultrafastCostUsd }),
+          ...(speedPremiumUsd === 0 ? {} : { speedPremiumUsd }),
+          costSource: resolveCostSource(bucket),
+          records: bucket.records,
+          unpricedRecords: bucket.unpricedRecords,
+          unpricedTokens: bucket.unpricedTokens,
+          sessions: bucket.sessions.size,
+          billingKind: usageBillingKindOfModel(provider, model),
+        }),
+      );
     }
     buckets.sort(
       (a, b) =>

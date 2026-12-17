@@ -116,3 +116,59 @@ describe("shared catalog pricing", () => {
     expect(estimate.estimated).toBe(true);
   });
 });
+
+describe("one hour cache writes", () => {
+  it("prices one hour cache writes at twice the input rate", () => {
+    const writes = { uncachedInput: 0, cachedInput: 0, cacheCreation: 1_000_000, output: 0 };
+    const fiveMinutes = estimateUsageCost("claude", "claude-opus-5-5", writes, 0, null, "2026-12-10", undefined, 0);
+    const unsplit = estimateUsageCost("claude", "claude-opus-5-5", writes, 0);
+    expect(unsplit.cost).toBeCloseTo(8, 9);
+    const oneHour = estimateUsageCost("claude", "claude-opus-5-5", writes, 0, null, "2026-12-10", undefined, 400_000);
+    expect(fiveMinutes.cost).not.toBeNull();
+    expect((oneHour.cost ?? 0) - (fiveMinutes.cost ?? 0)).toBeCloseTo(400_000 * (2 - 1.25) * 4e-6, 9);
+    expect(JSON.parse(oneHour.basis ?? "{}")).toMatchObject({
+      cacheWrite1h: 8,
+      cacheWrite: 5,
+      cacheWrite1hTokens: 400_000,
+    });
+  });
+
+  it("uses twice the input rate for a catalog model with no one hour price", () => {
+    const catalog = {
+      ...sources(),
+      rates: parseRateTable({
+        "anthropic/lab-model": {
+          input_cost_per_token: 1e-6,
+          output_cost_per_token: 2e-6,
+          cache_creation_input_token_cost: 1.25e-6,
+        },
+      }),
+    };
+    const writes = { uncachedInput: 0, cachedInput: 0, cacheCreation: 1_000_000, output: 0 };
+    const estimate = estimateUsageCost("claude", "lab-model", writes, 0, null, "2026-12-10", catalog, 1_000_000);
+    expect(estimate.cost).toBeCloseTo(2, 9);
+  });
+
+  it("uses the owner's cache write price for one hour writes", () => {
+    const writes = { uncachedInput: 0, cachedInput: 0, cacheCreation: 1_000_000, output: 0 };
+    const price = (cacheWrite: number | undefined) =>
+      estimateUsageCost(
+        "claude",
+        "claude-opus-5-5",
+        writes,
+        0,
+        null,
+        "2026-12-10",
+        sources({
+          "claude-opus-5-5": {
+            inputCostPerMillionTokens: 3,
+            outputCostPerMillionTokens: 9,
+            ...(cacheWrite === undefined ? {} : { cacheWriteCostPerMillionTokens: cacheWrite }),
+          },
+        }),
+        1_000_000,
+      ).cost;
+    expect(price(7)).toBeCloseTo(7, 9);
+    expect(price(undefined)).toBeCloseTo(6, 9);
+  });
+});

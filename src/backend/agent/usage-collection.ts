@@ -61,6 +61,7 @@ export function collectProviderUsage(
     const counterId = getString(params, "counterId");
     if (!models || !counterId) return;
     const turnModels = getRecord(params, "turnModelUsage");
+    const hourWrites = getRecord(params, "hourCacheWrites");
     for (const [model, value] of Object.entries(models)) {
       if (!isDynamicRecord(value) || !isAgentModel(model)) continue;
       const turnModel = turnModels && claudeTurnModel(turnModels, models, model);
@@ -79,6 +80,7 @@ export function collectProviderUsage(
         counterId: `${session.id}:${counterId}:${model}`,
         previousTokens: turnModels && earlier(tokens, claudeTurnTokens(turnModel ?? null)),
         smallestRequestInputTokens: turnModel ? count(turnModel.smallestRequestInputTokens) : null,
+        cacheCreation1hTokens: hourWrites ? hourCacheWrite(hourWrites, models, model) : null,
         baseline: false,
         tokens,
         reportedCost: value.costBasis === "unknown" ? null : cost(value.costUSD),
@@ -225,6 +227,12 @@ function acpTokens(value: DynamicRecord): UsageTokens {
 function claudeTurnModel(turnModels: DynamicRecord, models: DynamicRecord, model: string): DynamicRecord | null {
   const plain = model.replace(/\[1m\]$/, "");
   return getRecord(turnModels, model) ?? (plain !== model && !(plain in models) ? getRecord(turnModels, plain) : null);
+}
+
+function hourCacheWrite(writes: DynamicRecord, models: DynamicRecord, model: string): number {
+  const plain = model.replace(/\[1m\]$/, "");
+  const value = writes[model] ?? (plain !== model && !(plain in models) ? writes[plain] : undefined);
+  return count(value) ?? 0;
 }
 
 function claudeTurnTokens(value: DynamicRecord | null): UsageTokens {

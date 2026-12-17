@@ -11,8 +11,9 @@ import {
   parseAgentAnalyticsInput,
   type UsageTokens,
 } from "@marion/contracts/ipc";
+import { billedUsagePrice } from "@marion/contracts/usage-pricing";
 import { UNKNOWN_USAGE_BILLING, type UsageBilling } from "../agent/usage-billing";
-import type { UsagePriceCatalog } from "../agent/usage-price-catalog";
+import type { UsagePriceCatalog, UsagePriceSources } from "../agent/usage-price-catalog";
 import { estimateUsageCost } from "../agent/usage-pricing";
 import type { DatabaseCore } from "./database-core";
 import { databaseRow, databaseRows, requiredStringColumn } from "./database-rows";
@@ -31,11 +32,15 @@ export interface UsageSample {
   occurredAt?: string;
   lastRequestInputTokens?: number | null;
   smallestRequestInputTokens?: number | null;
+  cacheCreation1hTokens?: number | null;
   previousTokens?: UsageTokens | null;
   costCounterId?: string;
   zeroCostUnpriced?: boolean;
   billing?: UsageBilling;
 }
+
+const NO_PRICE = { costUsd: null, categories: null, cacheSavingsUsd: 0, estimated: false };
+const FREE_RATE_BASIS = JSON.stringify({ pricing: "free" });
 
 export type UsageBillingResolver = (provider: string, model: string) => UsageBilling;
 
@@ -196,6 +201,7 @@ export class AgentUsage {
             sample.smallestRequestInputTokens ?? null,
             occurredAt,
             sources,
+            sample.cacheCreation1hTokens ?? null,
           );
         db.prepare(
           `INSERT INTO agent_usage_records (agent_id, record_id, session_id, turn_id, provider, model, occurred_at,
@@ -210,8 +216,8 @@ export class AgentUsage {
           sample.model,
           occurredAt,
           JSON.stringify(delta),
-          estimate.cost,
-          estimate.basis,
+          billedUsagePrice(billing.mode, { ...NO_PRICE, costUsd: estimate.cost }).costUsd,
+          billing.mode === "free" ? FREE_RATE_BASIS : estimate.basis,
           new Date().toISOString(),
           billing.mode,
           billing.accountId,
@@ -292,7 +298,7 @@ export class AgentUsage {
     const rows = databaseRows(
       this.#core.connection
         .prepare(
-          "SELECT provider, model, occurred_at, tokens_json, estimated_cost_usd FROM agent_usage_records WHERE agent_id = ? AND occurred_at >= ? AND turn_id = ?",
+          "SELECT provider, model, occurred_at, tokens_json, estimated_cost_usd, rate_basis, billing_mode FROM agent_usage_records WHERE agent_id = ? AND occurred_at >= ? AND turn_id = ?",
         )
         .all(agentId, since, turnId),
     );
@@ -323,6 +329,9 @@ export class AgentUsage {
 
   readHost(raw: HostAnalyticsInput): HostAnalytics {
     return readUsageReport(this.#core.connection, raw, this.#prices.sources());
+  }
+  priceSources(): UsagePriceSources {
+    return this.#prices.sources();
   }
 }
 
