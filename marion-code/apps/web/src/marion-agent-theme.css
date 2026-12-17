@@ -243,7 +243,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .marion-agent-return-arrow {
+  .marion-agent-return-arrow,
+  .marion-agent-return-collapsed,
+  .marion-agent-return-collapsed[data-visible="true"] {
     transition: none;
   }
 }

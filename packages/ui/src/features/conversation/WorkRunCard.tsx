@@ -22,7 +22,7 @@ import {
   SquareTerminal,
   TriangleAlert,
 } from "@marion/ui";
-import { createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
+import { createEffect, createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
 import { REASONING_LABEL } from "../../components/ProviderModelPicker";
 import { useText } from "../../text";
 import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
@@ -184,6 +184,11 @@ export function WorkRunCard(props: WorkRunCardProps) {
     return { done: plan.steps.filter((step) => step.status === "completed").length, total: plan.steps.length };
   };
   const [stopping, setStopping] = createSignal(false);
+  createEffect(stopping, (pressed) => {
+    if (!pressed) return;
+    const retry = setTimeout(() => setStopping(false), STOP_RETRY_MS);
+    return () => clearTimeout(retry);
+  });
   const elapsed = () => duration(timeOf(props.run.endedAt, now()) - timeOf(props.run.startedAt, now()));
   const cloud = () => props.run.kind === "cloud";
   const running = () => props.run.status === "running";
@@ -337,7 +342,6 @@ export function WorkRunCard(props: WorkRunCardProps) {
                   disabled={stopping()}
                   onClick={() => {
                     setStopping(true);
-                    setTimeout(() => setStopping(false), STOP_RETRY_MS);
                     stop()();
                   }}
                 >

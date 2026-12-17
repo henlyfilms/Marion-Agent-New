@@ -155,6 +155,8 @@ function createGroupProgress(subagents: () => readonly ConversationSubagent[]) {
   const total = () => subagents().length;
   const running = () => subagents().filter((subagent) => subagent.status === "running").length;
   const failed = () => subagents().filter((subagent) => subagent.status === "failed").length;
+  const completed = () => subagents().filter((subagent) => subagent.status === "completed").length;
+  const stopped = () => subagents().filter((subagent) => subagent.status === "stopped").length;
   const finished = () => total() - running();
   const now = createClock(() => running() > 0);
   const elapsed = createMemo(() => {
@@ -163,7 +165,7 @@ function createGroupProgress(subagents: () => readonly ConversationSubagent[]) {
     const end = running() > 0 ? current : Math.max(...subagents().map((subagent) => timeOf(subagent.endedAt, current)));
     return duration(end - start);
   });
-  return { total, running, failed, finished, now, elapsed };
+  return { total, running, failed, completed, stopped, finished, now, elapsed };
 }
 
 function RunningProgress(props: { finished: number; total: number }) {
@@ -190,7 +192,16 @@ export function SubagentGroup(props: SubagentGroupProps) {
   const { t } = useText();
   const duration = useDuration();
   const listId = createUniqueId();
-  const { total, running, failed, finished, now, elapsed: groupElapsed } = createGroupProgress(() => props.subagents);
+  const {
+    total,
+    running,
+    failed,
+    completed,
+    stopped,
+    finished,
+    now,
+    elapsed: groupElapsed,
+  } = createGroupProgress(() => props.subagents);
   const [choice, setChoice] = createSignal<boolean>();
   const expanded = () => choice() ?? running() > 0;
   const rowLabel = (subagent: ConversationSubagent) =>
@@ -217,9 +228,12 @@ export function SubagentGroup(props: SubagentGroupProps) {
           when={running() > 0}
           fallback={
             <Badge class="subagents-progress">
-              {t("chat.subagents.done", { count: finished() - failed() })}
+              {t("chat.subagents.done", { count: completed() })}
               <Show when={failed() > 0}>
                 <span class="subagents-progress-failed">· {t("chat.subagents.failed", { count: failed() })}</span>
+              </Show>
+              <Show when={stopped() > 0}>
+                <span>· {t("chat.subagents.stoppedCount", { count: stopped() })}</span>
               </Show>
             </Badge>
           }
