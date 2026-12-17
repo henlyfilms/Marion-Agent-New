@@ -407,6 +407,9 @@ export class ProviderRuntime implements ProviderPort {
   readonly #usageForgets = new Map<AgentProvider, number>();
   readonly #usageGates = new Map<AgentProvider, UsageReadGate>();
   readonly #releasedUsage = new Map<string, { gate: UsageReadGate; usage: AccountUsage }>();
+  #usageForgotten = 0;
+  #shownUsage: { providers: string; limits: AccountUsageLimit[] } | null = null;
+  #usageRefresh: Fiber.Fiber<AccountUsage, ProviderOperationFailed> | null = null;
   readonly #customAgentUsage = new Map<string, { prompt: string; text: string | null; readAt: number }>();
   readonly #customAgentUsageLock = Semaphore.makeUnsafe(1);
   #idleCheck: NodeJS.Timeout | null = null;
@@ -1023,10 +1026,56 @@ export class ProviderRuntime implements ProviderPort {
     return this.#providerAccounts?.account(provider, accountId)?.id ?? null;
   }
 
+  #usageProviders(): string {
+    return (this.status().providers ?? [])
+      .filter((item) => !item.off)
+      .map((item) => `${item.id}:${item.state}`)
+      .join("\n");
+  }
+
+  #keptUsage(): AccountUsage | null {
+    const shown = this.#shownUsage;
+    if (!shown || shown.limits.length === 0 || shown.providers !== this.#usageProviders()) return null;
+    const limits: AccountUsageLimit[] = [];
+    for (const limit of shown.limits) {
+      const kept = limit.accountId
+        ? this.#providerAccounts?.keptUsage(limit.accountId)
+        : isAgentProvider(limit.id)
+          ? (this.#lastUsage.get(limit.id) ?? limit)
+          : limit;
+      if (!kept) continue;
+      if (usageWindowHasReset(kept)) return null;
+      limits.push(kept);
+    }
+    return { limits: structuredClone(limits) };
+  }
+
+  #refreshShownUsage(): Effect.Effect<AccountUsage, ProviderOperationFailed> {
+    return Effect.suspend(() => {
+      const running = this.#usageRefresh;
+      if (running) return Fiber.join(running);
+      const fiber = Effect.runFork(this.usage());
+      this.#usageRefresh = fiber;
+      fiber.addObserver(() => {
+        if (this.#usageRefresh === fiber) this.#usageRefresh = null;
+      });
+      return Fiber.join(fiber);
+    });
+  }
+
+  readonly shownUsage = Effect.fn("ProviderRuntime.shownUsage")(function* (this: ProviderRuntime, fresh: boolean) {
+    if (fresh) return yield* this.usage(undefined, undefined, Date.now());
+    const kept = this.#keptUsage();
+    if (!kept) return yield* this.#refreshShownUsage();
+    Effect.runFork(this.#refreshShownUsage().pipe(Effect.ignore));
+    return kept;
+  }).bind(this);
+
   readonly usage = Effect.fn("ProviderRuntime.usage")(function* (
     this: ProviderRuntime,
     scope?: { provider: AgentProvider; model: string; accountId?: string; reservation?: true },
     only?: AgentProvider,
+    freshSince?: number,
   ) {
     const deadline = Effect.timeoutOrElse({
       duration: ACCOUNT_USAGE_READ_TIMEOUT_MS,
@@ -1051,6 +1100,7 @@ export class ProviderRuntime implements ProviderPort {
         )
         .sort((left, right) => agentProviderDescriptor(left).pickerOrder - agentProviderDescriptor(right).pickerOrder);
       const collected = new Map<string, AccountUsage["limits"][number]>();
+      const forgets = this.#usageForgotten;
       const logFailure = (provider: AgentProvider) => this.#logUsageFailure(provider);
       const keptReading = (provider: AgentProvider) =>
         this.#usageUnreported.has(provider)
@@ -1083,7 +1133,7 @@ export class ProviderRuntime implements ProviderPort {
               usage = yield* this.#readReleasedUsage(provider, releasedCli, defaultUsageModel(provider)).pipe(deadline);
             } else {
               const kept = released ? this.#lastUsage.get(provider) : undefined;
-              if (kept && !usageWindowHasReset(kept)) return kept;
+              if (kept && !usageWindowHasReset(kept) && freshSince === undefined) return kept;
               if (released && this.#usageUnreported.has(provider)) return null;
               if (this.#startPaused(provider)) return keptReading(provider);
               if (!this.#clients.has(provider)) yield* this.ensureProvider(provider);
@@ -1110,6 +1160,7 @@ export class ProviderRuntime implements ProviderPort {
             .run({
               read: readOwn(provider),
               kept: () => keptReading(provider),
+              freshSince,
               stale: (readAt) => {
                 const kept = this.#lastUsage.get(provider);
                 return kept !== undefined && usageWindowResetSince(kept, readAt);
@@ -1136,7 +1187,7 @@ export class ProviderRuntime implements ProviderPort {
         });
       const readAccounts = (provider: AgentProvider) =>
         Effect.gen({ self: this }, function* () {
-          const accountLimits = yield* this.#accountLimits(provider);
+          const accountLimits = yield* this.#accountLimits(provider, freshSince);
           if (accountLimits.length === 0) return;
           for (const accountLimit of accountLimits)
             collected.set(`${provider}:${accountLimit.accountId ?? ""}`, accountLimit);
@@ -1156,7 +1207,10 @@ export class ProviderRuntime implements ProviderPort {
           }),
         { concurrency: "unbounded", discard: true },
       );
-      return { limits: structuredClone([...collected.values()]) };
+      const limits = structuredClone([...collected.values()]);
+      if (only === undefined && forgets === this.#usageForgotten)
+        this.#shownUsage = { providers: this.#usageProviders(), limits };
+      return { limits: structuredClone(limits) };
     }
     if (
       (scope.reservation && !agentProviderDescriptor(scope.provider).reportsUsage) ||
@@ -1256,14 +1310,14 @@ export class ProviderRuntime implements ProviderPort {
     return { limits: limits.flat() };
   }).bind(this);
 
-  #accountLimits(provider: AgentProvider) {
+  #accountLimits(provider: AgentProvider, freshSince?: number) {
     if (
       !this.#providerAccounts ||
       !ProviderAccounts.support(provider) ||
       !agentProviderDescriptor(provider).reportsUsage
     )
       return Effect.succeed([]);
-    return this.#providerAccounts.usage(provider, defaultUsageModel(provider)).pipe(
+    return this.#providerAccounts.usage(provider, defaultUsageModel(provider), freshSince).pipe(
       Effect.timeoutOrElse({
         duration: ACCOUNT_USAGE_READ_TIMEOUT_MS,
         orElse: () => Effect.fail(new ProviderOperationFailed({ cause: new Error("Usage read timed out.") })),
@@ -1421,6 +1475,8 @@ export class ProviderRuntime implements ProviderPort {
 
   #forgetUsage(provider: AgentProvider): void {
     this.#usageGate(provider).reset();
+    this.#usageForgotten += 1;
+    this.#shownUsage = null;
     this.#lastUsage.delete(provider);
     this.#usageReadFailed.delete(provider);
     this.#usageForgets.set(provider, (this.#usageForgets.get(provider) ?? 0) + 1);

@@ -1,6 +1,7 @@
 import { Effect, Semaphore } from "effect";
 
 const USAGE_READ_INTERVAL_MS = 4 * 60_000;
+const USAGE_REFRESH_INTERVAL_MS = 10_000;
 const USAGE_RETRY_MS = 5 * 60_000;
 const USAGE_RETRY_MAX_MS = 60 * 60_000;
 
@@ -15,10 +16,15 @@ export class UsageReadGate {
     read: Effect.Effect<A, E, R>;
     kept: () => A;
     stale?: (readAt: number) => boolean;
+    freshSince?: number | undefined;
   }): Effect.Effect<A, E, R> {
     return this.#lock.withPermit(
       Effect.suspend(() => {
-        const due = Date.now() >= this.#nextReadAt || (this.#failures === 0 && options.stale?.(this.#readAt) === true);
+        const refresh =
+          options.freshSince !== undefined && options.freshSince - this.#readAt >= USAGE_REFRESH_INTERVAL_MS;
+        const due =
+          Date.now() >= this.#nextReadAt ||
+          (this.#failures === 0 && (refresh || options.stale?.(this.#readAt) === true));
         if (!due) return Effect.succeed(options.kept());
         const generation = this.#generation;
         const startedAt = Date.now();

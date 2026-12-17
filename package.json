@@ -275,6 +275,7 @@
     "test:role-guard": "bun scripts/role-guard-e2e.ts",
     "test:reporter-process": "bun scripts/reporter-process-e2e.ts",
     "test:claude-context-usage": "bun scripts/claude-context-usage-e2e.ts",
+    "test:slow-reads": "bun scripts/slow-reads-e2e.ts",
     "test:pi-turn-silence": "bun scripts/pi-turn-silence-e2e.ts",
     "test:claude-reporter-shell": "bun scripts/claude-reporter-shell-e2e.ts",
     "test:routine-fresh-session": "bun scripts/routine-fresh-session-e2e.ts",

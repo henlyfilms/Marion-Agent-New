@@ -27,7 +27,7 @@ export function WindowPageView(props: { view: ShownWindowView }) {
     setRefreshingLimits(true);
     setLimitsError(null);
     void auth
-      .refreshAccountUsage(targetKey)
+      .refreshAccountUsage(targetKey, true)
       .catch((error: unknown) => {
         setLimitsError(error instanceof Error ? error.message : t("usage.planLimits.unavailable"));
       })

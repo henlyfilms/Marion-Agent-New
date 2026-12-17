@@ -2243,9 +2243,9 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         if (!agent) throw new Error("Agent not found.");
         return mockAgentAnalytics(input, agent);
       },
-      getUsage: async (agentId) => {
-        if (!agentId) return clone(usage);
-        const agent = agents.find((candidate) => candidate.id === agentId);
+      getUsage: async (request) => {
+        if (typeof request !== "string") return clone(usage);
+        const agent = agents.find((candidate) => candidate.id === request);
         return clone({
           limits: agent ? usage.limits.filter((limit) => limit.id === agent.provider) : [],
         });
