@@ -17,6 +17,7 @@ import { MarionCodeClient } from "../../src/main/marion-code/marion-code-client"
 import {
   type MarionCodeProcessHandle,
   MarionCodeService,
+  type MarionCodeServiceOptions,
   nodeMarionCodeSpawner,
 } from "../../src/main/marion-code/marion-code-service";
 
@@ -78,6 +79,7 @@ function serverEntry(): string {
 export async function startBuilderThreadHarness(
   name: string,
   ollamaHost = "127.0.0.1:9",
+  serviceOptions: Pick<MarionCodeServiceOptions, "changed" | "providerCommandLinked"> = {},
 ): Promise<BuilderThreadHarness> {
   const root = mkdtempSync(join(tmpdir(), `${name}-`));
   const bin = join(root, "bin");
@@ -114,6 +116,7 @@ export async function startBuilderThreadHarness(
     },
     workingDirectory: root,
     readinessTimeoutMs: 60_000,
+    ...serviceOptions,
   });
   const status = await Effect.runPromise(service.ensureStarted());
   if (status.state !== "ready") throw new Error(`Marion Code did not start: ${status.error ?? status.state}`);
