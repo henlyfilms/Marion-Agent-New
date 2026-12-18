@@ -213,6 +213,8 @@ const APP = `
   max-width: none;
 }
 :root[data-marion-phone] .agent-usage-controls > .usage-machine-trigger { display: none; }
+:root[data-marion-phone] .usage-crumbs .usage-crumb-separator { display: none; }
+:root[data-marion-phone] .usage-crumbs { gap: 4px 12px; }
 :root[data-marion-phone] .sessions-kinds {
   max-width: 100%;
   overflow-x: auto;
@@ -270,7 +272,12 @@ const APP = `
 :root[data-marion-phone] .simple-settings-backdrop[data-closing] .simple-settings-modal {
   animation: marion-phone-sheet-out 260ms var(--marion-phone-ease-exit) both;
 }
-:root[data-marion-phone] .simple-settings-modal-body > .settings-page { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 720px) {
+  :root[data-marion-phone] .simple-settings-modal-body > .settings-page { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 721px) {
+  :root[data-marion-phone] .settings-page > .settings-page-phone-back { display: none; }
+}
 :root[data-marion-phone] .simple-settings-modal-header { min-height: 52px; padding-inline: 12px; }
 :root[data-marion-phone] .message-stack { grid-template-columns: minmax(0, auto); }
 :root[data-marion-phone] .message-stack > * { min-width: 0; max-width: 100%; }
@@ -303,7 +310,7 @@ const APP = `
     position: absolute;
     inset: min(0px, calc((100% - 44px) / 2));
   }
-  :root[data-marion-phone] :is([role="menu"], [role="listbox"], [role="dialog"]:not(.simple-settings-modal)) {
+  :root[data-marion-phone] :is([role="menu"], [role="listbox"], [role="dialog"]:not(.simple-settings-modal, .marion-phone-sheet)) {
     max-width: calc(100vw - 16px);
   }
 }

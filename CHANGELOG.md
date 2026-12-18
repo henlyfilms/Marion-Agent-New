@@ -169,6 +169,14 @@ All notable changes to Marion Agent are recorded here. The project follows
 
 ### Fixed
 
+- The storage card and the Full access button in the Advanced sidebar are no longer cut at the right edge.
+- The profile cards in Settings have room for long numbers and do not leave one card alone on a row in Simple mode.
+- The usage chart in Marion Code fills its column and leaves no empty area below it.
+- On an iPhone held sideways, Settings shows its list again. The list was squeezed to nothing.
+- The "Add to Home Screen" sheet on the iPhone covers the full width of the screen.
+- A page in Simple mode no longer stays shifted up, with its header hidden, after the app scrolls to a field.
+- The header of the Usage page on the iPhone has no loose "/" marks.
+- The small limit bars at the top of the Marion Code usage page show their empty part.
 - A role shows one tooltip, not two, and its label no longer wraps in a small chip in the sidebar.
 - An Ollama Builder on this Mac waits for free memory before it starts, as a local chat does. It shows the memory
   notice with "Send anyway", starts by itself when memory is free, and does not hold up other Builders in the same folder.

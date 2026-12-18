@@ -337,6 +337,8 @@ async function phonePass(
     const role = page.getByText("Builder + Reporter").first();
     await role.waitFor({ timeout: 8_000 });
     await role.evaluate((element) => element.scrollIntoView({ block: "start" }));
+    const header = await page.locator(".side-panel-header").boundingBox();
+    assert.ok(header && header.y >= 0, `A scroll to the role moved the panel header to ${header?.y} px.`);
   });
   await flow(phone, "routines", async () => {
     const routines = page
@@ -518,6 +520,8 @@ async function shellPass(run: PhoneRealPage, theme: PhoneTheme, size: (typeof SH
     const sheet = page.locator(".marion-phone-sheet-panel");
     await sheet.waitFor({ timeout: 10_000 });
     await page.waitForTimeout(600);
+    const cover = await page.locator(".marion-phone-sheet").boundingBox();
+    assert.ok(cover && Math.abs(cover.width - width) <= 1, `The sheet covers ${cover?.width} of ${width} px.`);
     const colors = await page.evaluate(() => {
       const resolve = (property: "backgroundColor" | "color", value: string) => {
         const probe = document.createElement("div");
@@ -634,9 +638,22 @@ async function shellPass(run: PhoneRealPage, theme: PhoneTheme, size: (typeof SH
         ),
       );
       assert.ok(
-        both.every((value) => value > 0),
-        "The wide phone settings do not show the list and the page.",
+        (both[0] ?? 0) >= 200 && (both[1] ?? 0) >= 300,
+        `The wide phone settings do not show the list and the page: ${both.join(" and ")} px.`,
       );
+      await page.getByRole("tab", { name: t("settings.tab.phone.title") }).click();
+      await page.waitForTimeout(500);
+      const picked = await page.evaluate(() => {
+        const back = document.querySelector(".settings-page-phone-back");
+        return {
+          list: document.querySelector(".settings-page-nav")?.getBoundingClientRect().width ?? 0,
+          back: back ? getComputedStyle(back).display : "none",
+        };
+      });
+      assert.ok(picked.list >= 200, `The list is ${picked.list} px wide after a section is picked.`);
+      assert.equal(picked.back, "none", "The wide phone settings show the Back button of the narrow layout.");
+      await page.getByRole("tab", { name: t("settings.tab.general.title") }).click();
+      await page.waitForTimeout(300);
       return { split: both };
     }
     const list = await page.evaluate(() => {

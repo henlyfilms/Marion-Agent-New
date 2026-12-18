@@ -55,7 +55,7 @@ export function UsageQuotaStrip({
                 <span className="text-muted-foreground">{window.label}</span>
                 <span
                   aria-hidden
-                  className="relative h-1.5 w-14 overflow-hidden rounded-full bg-muted"
+                  className="relative h-1.5 w-14 overflow-hidden rounded-full bg-foreground/15"
                 >
                   <span
                     className="absolute inset-y-0 left-0 rounded-full"
