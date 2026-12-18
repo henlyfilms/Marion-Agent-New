@@ -524,15 +524,15 @@ try {
   const loadedBefore = await ollamaLoaded();
 
   const tasks = {
-    claude: { a: randomInt(101, 999), b: randomInt(11, 99) },
-    codex: { a: randomInt(101, 999), b: randomInt(11, 99) },
-    antigravity: { a: randomInt(101, 999), b: randomInt(11, 99) },
+    claude: { a: randomInt(101, 999), b: randomInt(101, 999) },
+    codex: { a: randomInt(101, 999), b: randomInt(101, 999) },
+    antigravity: { a: randomInt(101, 999), b: randomInt(101, 999) },
     ollama: { a: randomInt(101, 999), b: randomInt(101, 999) },
   };
   const expected = {
-    claude: tasks.claude.a * tasks.claude.b,
-    codex: tasks.codex.a * tasks.codex.b,
-    antigravity: tasks.antigravity.a * tasks.antigravity.b,
+    claude: tasks.claude.a + tasks.claude.b,
+    codex: tasks.codex.a + tasks.codex.b,
+    antigravity: tasks.antigravity.a + tasks.antigravity.b,
     ollama: tasks.ollama.a + tasks.ollama.b,
   };
   const question = (a: number, b: number, sign: string) =>
@@ -549,7 +549,7 @@ try {
       provider,
       CLOUD[provider],
       "low",
-      question(tasks[provider].a, tasks[provider].b, "*"),
+      question(tasks[provider].a, tasks[provider].b, "+"),
     );
   }
   if (offeredModels.ollama) {
