@@ -138,6 +138,7 @@ if (!skipBuild) {
     "never",
     `-c.extraMetadata.version=${version}`,
   ]);
+  run("bun", ["run", "verify:package"]);
 }
 if (!existsSync(BUILT_APP)) throw new Error(`${BUILT_APP} is missing. Run the command without --install-only.`);
 

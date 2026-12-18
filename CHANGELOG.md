@@ -13,7 +13,8 @@ All notable changes to Marion Agent are recorded here. The project follows
 - A bot can name the earlier Builder run that a follow-up continues when several Builders worked in separate copies of
   one folder.
 - Marion Agent removes the separate copy and the branch of a Builder after its work is merged. It keeps every copy with
-  work that is not merged or not committed. Files that Git ignores in a merged copy are removed with it.
+  work that is not merged or not committed, and every copy with its own files that Git ignores, such as a settings file.
+  Folders that a build makes again are removed with a merged copy.
 - On a Mac, Settings > App behavior has a new switch, Always run in the background. It is off at
   first. When it is on, Marion Agent starts when you sign in, with no window and no Dock icon.
   Routines, missions, webhooks, messages and the phone page keep working after you close the window

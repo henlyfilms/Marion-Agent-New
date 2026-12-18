@@ -1,4 +1,4 @@
-import { readFile, rm } from "node:fs/promises";
+import { copyFile, readFile, rm } from "node:fs/promises";
 import { registerSecretValue } from "@marion/logging";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -81,6 +81,8 @@ export class GatewayCredentialStore implements GatewayCredentialPort {
 
   #change(change: (next: Map<string, Record<string, string>>) => void): Promise<void> {
     const run = this.#writing.then(async () => {
+      if (this.#unreadable && !(await this.load()))
+        await copyFile(this.#path, `${this.#path}.unreadable-${Date.now()}`);
       const next = new Map(this.#values);
       change(next);
       await this.#write(next);

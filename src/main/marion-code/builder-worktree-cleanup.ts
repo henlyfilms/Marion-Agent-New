@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect } from "effect";
 import { type BuilderWorktree, isBuilderWorktreeBranch } from "./builder-thread-index";
@@ -8,13 +10,38 @@ const GIT_TIMEOUT_MS = 30_000;
 const GIT_OUTPUT_LIMIT = 16 * 1024 * 1024;
 const EMPTY_BRANCH_WAIT_MS = 24 * 60 * 60_000;
 const HIDDEN_FILE_FLAG = /^[a-zS] /mu;
+const REBUILT_FOLDERS: ReadonlySet<string> = new Set([
+  ".cache",
+  ".gradle",
+  ".mypy_cache",
+  ".next",
+  ".nuxt",
+  ".output",
+  ".parcel-cache",
+  ".pytest_cache",
+  ".ruff_cache",
+  ".svelte-kit",
+  ".turbo",
+  ".venv",
+  ".vite",
+  "DerivedData",
+  "__pycache__",
+  "build",
+  "coverage",
+  "dist",
+  "node_modules",
+  "out",
+  "target",
+  "venv",
+]);
+const REBUILT_FILE = /(?:^|\/)(?:\.DS_Store|\.eslintcache|[^/]+\.(?:log|pyc|tsbuildinfo))$/u;
 
 const logger = createMarionLogger("builder-worktree-cleanup");
 
 export type WorktreeCleanup =
   | { kind: "removed"; worktreePath: string | null }
   | { kind: "gone" }
-  | { kind: "kept"; reason: "not-builder" | "unmerged" | "uncommitted" | "in-use" | "waits" | "git" };
+  | { kind: "kept"; reason: "not-builder" | "unmerged" | "uncommitted" | "ignored-files" | "in-use" | "waits" | "git" };
 
 function git(folder: string, args: readonly string[]): Promise<string | null> {
   return new Promise((resolve) => {
@@ -58,6 +85,32 @@ async function hasLocalWork(worktreePath: string): Promise<boolean> {
   return files === null || HIDDEN_FILE_FLAG.test(files);
 }
 
+async function sameFile(left: string, right: string): Promise<boolean> {
+  const contents = await Promise.all([left, right].map((path) => readFile(path).catch(() => null)));
+  const [first, second] = contents;
+  return Boolean(first && second && first.equals(second));
+}
+
+async function hasOwnIgnoredFiles(worktreePath: string, folder: string): Promise<boolean> {
+  const list = await git(worktreePath, [
+    "ls-files",
+    "-z",
+    "--others",
+    "--ignored",
+    "--exclude-standard",
+    "--directory",
+    "--no-empty-directory",
+  ]);
+  if (list === null) return true;
+  for (const path of list.split("\0")) {
+    if (path === "" || REBUILT_FILE.test(path)) continue;
+    const folders = path.split("/").slice(0, -1);
+    if (folders.some((name) => REBUILT_FOLDERS.has(name))) continue;
+    if (path.endsWith("/") || !(await sameFile(join(worktreePath, path), join(folder, path)))) return true;
+  }
+  return false;
+}
+
 async function clean(worktree: BuilderWorktree, now: number): Promise<WorktreeCleanup> {
   const { folder, branch } = worktree;
   if (branch === null || !isBuilderWorktreeBranch(branch)) return { kind: "kept", reason: "not-builder" };
@@ -78,6 +131,8 @@ async function clean(worktree: BuilderWorktree, now: number): Promise<WorktreeCl
   if (checkout.path !== null) {
     if (existsSync(checkout.path) && (await hasLocalWork(checkout.path)))
       return { kind: "kept", reason: "uncommitted" };
+    if (existsSync(checkout.path) && (await hasOwnIgnoredFiles(checkout.path, folder)))
+      return { kind: "kept", reason: "ignored-files" };
     if ((await commitOf(folder, ref)) !== tip) return { kind: "kept", reason: "in-use" };
     if ((await git(folder, ["worktree", "remove", checkout.path])) === null) return { kind: "kept", reason: "git" };
   }

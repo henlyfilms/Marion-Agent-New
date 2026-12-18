@@ -212,7 +212,7 @@ for (const [fuse, expected] of expectedFuses) {
   }
 }
 
-await verifyLaunch(executablePath);
+await verifyLaunch();
 
 logger.info(`Verified ${appPath}`);
 logger.info(
@@ -292,12 +292,32 @@ function run(command: string, args: string[], includeStderr = false): string {
   }).trim();
 }
 
-async function verifyLaunch(executable: string): Promise<void> {
+function hiddenCopy(folder: string): string {
+  const copy = join(folder, "Marion Agent Check.app");
+  run("cp", ["-cR", appPath, copy]);
+  const plist = join(copy, "Contents", "Info.plist");
+  run("plutil", ["-replace", "LSUIElement", "-bool", "true", plist]);
+  run("plutil", ["-replace", "CFBundleIdentifier", "-string", "app.marion.agent.package-check", plist]);
+  run("codesign", ["--force", "--deep", "--sign", "-", copy], true);
+  return join(copy, "Contents", "MacOS", "Marion Agent");
+}
+
+async function verifyLaunch(): Promise<void> {
+  const copyFolder = await mkdtemp(join(tmpdir(), "marion-package-copy-"));
+  try {
+    await verifyLaunchOf(process.env.CI ? executablePath : hiddenCopy(copyFolder));
+  } finally {
+    await rm(copyFolder, { recursive: true, force: true });
+  }
+}
+
+async function verifyLaunchOf(executable: string): Promise<void> {
   const userDataPath = await mkdtemp(join(tmpdir(), "marion-package-smoke-"));
   await mkdir(join(userDataPath, "home"));
   const child = spawn(executable, [`--user-data-dir=${userDataPath}`, "--use-mock-keychain"], {
     env: {
       ...process.env,
+      MARION_PACKAGE_CHECK: process.env.CI ? "" : "1",
       HOME: join(userDataPath, "home"),
       CODEX_HOME: join(userDataPath, "codex-home"),
       CLAUDE_CONFIG_DIR: join(userDataPath, "claude-home"),
@@ -405,6 +425,7 @@ async function verifySecondInstanceExits(
   const second = spawn(executable, [`--user-data-dir=${userDataPath}`, "--use-mock-keychain"], {
     env: {
       ...process.env,
+      MARION_PACKAGE_CHECK: process.env.CI ? "" : "1",
       HOME: join(userDataPath, "home"),
       CODEX_HOME: join(userDataPath, "codex-home"),
       CLAUDE_CONFIG_DIR: join(userDataPath, "claude-home"),
