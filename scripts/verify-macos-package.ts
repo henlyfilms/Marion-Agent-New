@@ -307,6 +307,7 @@ async function verifyLaunch(): Promise<void> {
   try {
     await verifyLaunchOf(process.env.CI ? executablePath : hiddenCopy(copyFolder));
   } finally {
+    if (!process.env.CI) spawnSync("pkill", ["-KILL", "-f", copyFolder]);
     await rm(copyFolder, { recursive: true, force: true });
   }
 }
@@ -371,6 +372,8 @@ async function verifyLaunchOf(executable: string): Promise<void> {
         }, 2_000),
       ),
     ]);
+    child.stderr.destroy();
+    child.unref();
     await rm(userDataPath, { recursive: true, force: true });
   }
 }
@@ -460,5 +463,7 @@ async function verifySecondInstanceExits(
   } finally {
     stop.abort();
     if (second.exitCode === null && second.signalCode === null) second.kill("SIGKILL");
+    second.stderr.destroy();
+    second.unref();
   }
 }
