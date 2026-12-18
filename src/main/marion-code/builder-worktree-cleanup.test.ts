@@ -64,6 +64,9 @@ describe("cleanBuilderWorktree", () => {
     mkdirSync(join(copy, "node_modules", "tool"), { recursive: true });
     writeFileSync(join(copy, "node_modules", "tool", "index.js"), "1\n");
     writeFileSync(join(copy, "run.log"), "log\n");
+    writeFileSync(join(folder, ".git", "info", "exclude"), "build-output/\n");
+    mkdirSync(join(copy, "build-output"));
+    writeFileSync(join(copy, "build-output", "cache.txt"), "made again\n");
     writeFileSync(join(folder, ".env"), "NAME=same\n");
     writeFileSync(join(copy, ".env"), "NAME=same\n");
     expect(await clean()).toEqual({ kind: "removed", worktreePath: copy });

@@ -26,15 +26,28 @@ const REBUILT_FOLDERS: ReadonlySet<string> = new Set([
   ".vite",
   "DerivedData",
   "__pycache__",
-  "build",
-  "coverage",
-  "dist",
   "node_modules",
-  "out",
   "target",
   "venv",
 ]);
 const REBUILT_FILE = /(?:^|\/)(?:\.DS_Store|\.eslintcache|[^/]+\.(?:log|pyc|tsbuildinfo))$/u;
+const REBUILT_WORDS: ReadonlySet<string> = new Set([
+  "build",
+  "cache",
+  "coverage",
+  "dist",
+  "generated",
+  "log",
+  "logs",
+  "out",
+  "output",
+  "temp",
+  "tmp",
+]);
+
+function rebuiltFolder(name: string): boolean {
+  return REBUILT_FOLDERS.has(name) || name.split(/[-_.]/u).some((word) => REBUILT_WORDS.has(word.toLowerCase()));
+}
 
 const logger = createMarionLogger("builder-worktree-cleanup");
 
@@ -105,7 +118,7 @@ async function hasOwnIgnoredFiles(worktreePath: string, folder: string): Promise
   for (const path of list.split("\0")) {
     if (path === "" || REBUILT_FILE.test(path)) continue;
     const folders = path.split("/").slice(0, -1);
-    if (folders.some((name) => REBUILT_FOLDERS.has(name))) continue;
+    if (folders.some(rebuiltFolder)) continue;
     if (path.endsWith("/") || !(await sameFile(join(worktreePath, path), join(folder, path)))) return true;
   }
   return false;
