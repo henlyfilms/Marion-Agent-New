@@ -1,10 +1,14 @@
 import type {
+  MarionStatsAgentDetail,
   MarionStatsDay,
   MarionStatsDayProvider,
   MarionStatsProvider,
   MarionStatsRange,
   MarionStatsSummary,
+  MarionStatsTokens,
+  MarionStatsUse,
 } from "@marion/contracts/ipc";
+import { type ProviderVisibilityRow, providerShown, shownProviderKey } from "@marion/contracts/provider-visibility";
 import type { AppTextKey } from "@marion/i18n";
 import type { TextValue } from "../../text";
 
@@ -176,7 +180,6 @@ export function statsBarIndex(x: number, width: number, count: number, layout: S
   return Math.min(count - 1, Math.max(0, Math.floor((x - start + (layout ? layout.gap / 2 : 0)) / pitch)));
 }
 
-const OPENCODE = "opencode";
 const OLLAMA = "ollama";
 
 function emptyProvider(provider: string): MarionStatsProvider {
@@ -194,16 +197,98 @@ function emptyProvider(provider: string): MarionStatsProvider {
   };
 }
 
-export function statsProviderShown(provider: string, tokens: number, runs: number): boolean {
-  return provider !== OPENCODE || tokens + runs > 0;
+function addTokens(left: MarionStatsTokens, right: MarionStatsTokens): MarionStatsTokens {
+  return { input: left.input + right.input, output: left.output + right.output, total: left.total + right.total };
 }
 
-export function statsProviderRows(providers: readonly MarionStatsProvider[]): MarionStatsProvider[] {
-  const rows = providers.filter((provider) =>
-    statsProviderShown(provider.provider, provider.tokens.total, provider.runs),
-  );
-  if (!rows.some((provider) => provider.provider === OLLAMA)) rows.push(emptyProvider(OLLAMA));
-  return rows
+function shownByProvider<T extends { provider: string }>(
+  entries: readonly T[],
+  rows: readonly ProviderVisibilityRow[] | undefined,
+  merge: (into: T, from: T) => T,
+): T[] {
+  const merged = new Map<string, T>();
+  for (const entry of entries) {
+    const key = shownProviderKey(rows, entry.provider);
+    const next = key === entry.provider ? entry : { ...entry, provider: key };
+    const found = merged.get(key);
+    merged.set(key, found ? merge(found, next) : next);
+  }
+  return [...merged.values()];
+}
+
+function mergeStatsProviders(left: MarionStatsProvider, right: MarionStatsProvider): MarionStatsProvider {
+  const completed = left.completed + right.completed;
+  const failed = left.failed + right.failed;
+  const stopped = left.stopped + right.stopped;
+  const finished = completed + failed + stopped;
+  return {
+    provider: left.provider,
+    runs: left.runs + right.runs,
+    chatTurns: left.chatTurns + right.chatTurns,
+    builderRuns: left.builderRuns + right.builderRuns,
+    completed,
+    failed,
+    stopped,
+    completionRate: finished > 0 ? completed / finished : null,
+    tokens: addTokens(left.tokens, right.tokens),
+    durationMs: left.durationMs + right.durationMs,
+  };
+}
+
+function mergeUse<T extends MarionStatsUse>(left: T, right: T): T {
+  return {
+    ...left,
+    turns: left.turns + right.turns,
+    tokens: addTokens(left.tokens, right.tokens),
+    durationMs: left.durationMs + right.durationMs,
+  };
+}
+
+function shownDays(
+  days: readonly MarionStatsDay[],
+  rows: readonly ProviderVisibilityRow[] | undefined,
+): MarionStatsDay[] {
+  return days.map((day) => ({
+    ...day,
+    providers: shownByProvider(day.providers, rows, (left, right) => ({
+      provider: left.provider,
+      tokens: left.tokens + right.tokens,
+    })),
+  }));
+}
+
+export function statsShownSummary(
+  summary: MarionStatsSummary,
+  rows: readonly ProviderVisibilityRow[] | undefined,
+): MarionStatsSummary {
+  return {
+    ...summary,
+    providers: shownByProvider(summary.providers, rows, mergeStatsProviders),
+    models: summary.models.filter((model) => providerShown(rows, model.provider)),
+    days: shownDays(summary.days, rows),
+  };
+}
+
+export function statsShownAgentDetail(
+  detail: MarionStatsAgentDetail,
+  rows: readonly ProviderVisibilityRow[] | undefined,
+): MarionStatsAgentDetail {
+  return {
+    ...detail,
+    providers: shownByProvider(detail.providers, rows, mergeUse),
+    models: detail.models.filter((model) => providerShown(rows, model.provider)),
+    days: shownDays(detail.days, rows),
+  };
+}
+
+export function statsProviderRows(
+  providers: readonly MarionStatsProvider[],
+  rows?: readonly ProviderVisibilityRow[],
+): MarionStatsProvider[] {
+  const shown = [...providers];
+  if (!shown.some((provider) => provider.provider === OLLAMA) && providerShown(rows, OLLAMA))
+    shown.push(emptyProvider(OLLAMA));
+  return shown
     .map((provider, index) => ({ provider, index }))
     .sort(
       (a, b) =>

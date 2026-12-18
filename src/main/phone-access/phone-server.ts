@@ -18,6 +18,7 @@ import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { type WebSocket, WebSocketServer } from "ws";
 import type { PhoneReply } from "../trusted-ipc";
+import { forwardedHost } from "./phone-code-origins";
 import { PHONE_BACKGROUND_COLOR, type PhoneImageRequest, phoneImageRequest, splashLinks } from "./phone-images";
 import { PHONE_PAIRING_SCRIPT_HASH, phonePairingPage } from "./phone-pages";
 import { PHONE_SERVICE_WORKER_PATH, phoneServiceWorkerSource } from "./service-worker-source";
@@ -60,21 +61,22 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".txt": "text/plain; charset=utf-8",
 };
 
-const APP_CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self' 'wasm-unsafe-eval'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
-  "font-src 'self' data:",
-  "media-src 'self' blob: data:",
-  "connect-src 'self'",
-  "worker-src 'self' blob:",
-  "frame-src 'self' blob: data:",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
+const appContentSecurityPolicy = (frameOrigin: string | null) =>
+  [
+    "default-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data:",
+    "media-src 'self' blob: data:",
+    "connect-src 'self'",
+    "worker-src 'self' blob:",
+    frameOrigin === null ? "frame-src 'self' blob: data:" : `frame-src 'self' blob: data: ${frameOrigin}`,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
 
 const RESOURCE_CONTENT_SECURITY_POLICY = "sandbox allow-scripts allow-popups allow-forms allow-modals";
 
@@ -94,6 +96,8 @@ export interface PhoneResyncEvent {
   args: readonly unknown[];
 }
 
+export type PhoneLocalChannel = (payload: unknown, phoneHost: string | null) => Promise<unknown>;
+
 export interface PhoneServerOptions {
   rendererDirectory: string;
   sessionMatches: (cookieValue: string) => boolean;
@@ -103,6 +107,9 @@ export interface PhoneServerOptions {
   clientsChanged: (count: number) => void;
   resync: (agentIds: readonly string[]) => Promise<readonly PhoneResyncEvent[]>;
   image: (request: PhoneImageRequest) => Promise<Buffer | null>;
+  localChannel?: ((channel: string) => PhoneLocalChannel | null) | undefined;
+  frameOrigin?: ((phoneHost: string | null) => Promise<string | null>) | undefined;
+  clientEvents?: ((phoneHost: string | null) => Promise<readonly PhoneResyncEvent[]>) | undefined;
 }
 
 interface SentEvent {
@@ -111,6 +118,7 @@ interface SentEvent {
 }
 
 interface ClientState {
+  host: string | null;
   acceptedAt: number;
   held: string[] | null;
   reports: number[];
@@ -127,6 +135,10 @@ class PhoneRequestRejected extends Error {
     this.name = "PhoneRequestRejected";
     this.status = status;
   }
+}
+
+export function phoneSessionCookie(request: IncomingMessage): string | null {
+  return cookieValue(request, PHONE_SESSION_COOKIE);
 }
 
 function cookieValue(request: IncomingMessage, name: string): string | null {
@@ -299,7 +311,9 @@ export class PhoneServer {
         socket.destroy();
         return;
       }
-      socketServer.handleUpgrade(request, socket, head, (client) => this.#accept(client));
+      socketServer.handleUpgrade(request, socket, head, (client) =>
+        this.#accept(client, forwardedHost(request.headers)),
+      );
     });
     server.on("error", (error) => logger.error("The phone server reported an error.", toLogValue(error)));
     await new Promise<void>((resolveListen, reject) => {
@@ -348,6 +362,25 @@ export class PhoneServer {
     }
   }
 
+  sendEach(channel: string, args: (phoneHost: string | null) => readonly unknown[]): void {
+    for (const [socket, state] of this.#sockets) {
+      const message = encodePhoneEvent(0, channel, args(state.host));
+      if (state.held) state.held.push(message);
+      else this.#send(socket, message);
+    }
+  }
+
+  #sendClientEvents(socket: WebSocket, state: ClientState): void {
+    const events = this.#options.clientEvents;
+    if (!events) return;
+    void events(state.host).then(
+      (list) => {
+        for (const event of list) this.#send(socket, encodePhoneEvent(0, event.channel, event.args));
+      },
+      (error: unknown) => logger.warn("The phone could not get its own status.", toLogValue(error)),
+    );
+  }
+
   #remember(event: SentEvent): void {
     this.#history.push(event);
     this.#historyBytes += event.message.length;
@@ -389,6 +422,7 @@ export class PhoneServer {
   #resume(socket: WebSocket, resume: PhoneResumeMessage): void {
     const state = this.#sockets.get(socket);
     if (!state) return;
+    this.#sendClientEvents(socket, state);
     if (resume.epoch === null) {
       this.#send(socket, encodePhoneMessage({ t: "resumed", epoch: this.#epoch, seq: state.acceptedAt, full: false }));
       return;
@@ -427,8 +461,8 @@ export class PhoneServer {
     return value !== null && this.#options.sessionMatches(value);
   }
 
-  #accept(socket: WebSocket): void {
-    this.#sockets.set(socket, { acceptedAt: this.#seq, held: null, reports: [] });
+  #accept(socket: WebSocket, host: string | null): void {
+    this.#sockets.set(socket, { host, acceptedAt: this.#seq, held: null, reports: [] });
     this.#alive.add(socket);
     this.#options.clientsChanged(this.#sockets.size);
     socket.on("error", (error) => {
@@ -469,6 +503,18 @@ export class PhoneServer {
       this.#pageReport(socket, message.text);
       return;
     }
+    const local = this.#options.localChannel?.(message.channel) ?? null;
+    if (local !== null) {
+      const host = this.#sockets.get(socket)?.host ?? null;
+      void local(message.payload, host).then(
+        (value) => this.#send(socket, encodePhoneResult(message.id, { value })),
+        (error: unknown) => {
+          logger.warn("A phone request failed.", { channel: message.channel, error: toLogValue(error) });
+          this.#send(socket, encodePhoneResult(message.id, { error }));
+        },
+      );
+      return;
+    }
     this.#options.invoke(message.channel, message.payload, {
       done: (value) => this.#send(socket, encodePhoneResult(message.id, { value })),
       failed: (error) => {
@@ -505,7 +551,11 @@ export class PhoneServer {
       return;
     }
     if (url.pathname.startsWith(PHONE_RESOURCE_PREFIX)) return this.#resourceRoute(request, response, url);
-    return this.#staticRoute(response, url.pathname);
+    return this.#staticRoute(
+      response,
+      url.pathname,
+      (await this.#options.frameOrigin?.(forwardedHost(request.headers))) ?? null,
+    );
   }
 
   #unpairRoute(request: IncomingMessage, response: ServerResponse): void {
@@ -658,7 +708,7 @@ export class PhoneServer {
     response.end();
   }
 
-  async #staticRoute(response: ServerResponse, pathname: string): Promise<void> {
+  async #staticRoute(response: ServerResponse, pathname: string, frameOrigin: string | null): Promise<void> {
     const root = resolve(this.#options.rendererDirectory);
     let relative = "index.html";
     if (pathname !== "/") {
@@ -686,7 +736,7 @@ export class PhoneServer {
         response.writeHead(404).end();
         return;
       }
-      return this.#staticRoute(response, "/");
+      return this.#staticRoute(response, "/", frameOrigin);
     }
     const headers: Record<string, string> = {
       "Content-Type": CONTENT_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream",
@@ -694,7 +744,7 @@ export class PhoneServer {
       "Cache-Control": isIndex || relative === PHONE_BRIDGE_FILE ? "no-cache" : "max-age=31536000, immutable",
     };
     if (extname(file) === ".html") {
-      headers["Content-Security-Policy"] = APP_CONTENT_SECURITY_POLICY;
+      headers["Content-Security-Policy"] = appContentSecurityPolicy(frameOrigin);
       headers["Referrer-Policy"] = "no-referrer";
     }
     const build = isIndex ? phoneBuildId(bytes) : null;

@@ -1,10 +1,21 @@
-import type { LocalMemorySnapshot } from "@marion/contracts/ipc";
+import type { LocalMemorySnapshot, PausedWork } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import { Button, CirclePause, MemoryStick, Send } from "@marion/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
 
+const PAUSED_KEYS = {
+  local: "stats.memory.strip.pausedLocal",
+  all: "stats.memory.strip.paused",
+} as const satisfies Record<PausedWork, AppTextKey>;
+
+function shownPause(memory: LocalMemorySnapshot): PausedWork | null {
+  const { pausedWork } = memory;
+  return pausedWork === "all" || memory.workWaiting || memory.models.length > 0 ? pausedWork : null;
+}
+
 export function localMemoryStripShown(memory: LocalMemorySnapshot | null): boolean {
-  return memory !== null && (memory.paused || memory.models.length > 0);
+  return memory !== null && (shownPause(memory) !== null || memory.models.length > 0);
 }
 
 export function LocalMemoryStrip(props: {
@@ -13,6 +24,11 @@ export function LocalMemoryStrip(props: {
   runningAnyway?: boolean | undefined;
 }) {
   const { t, format } = useText();
+  const paused = () => shownPause(props.memory);
+  const pausedText = () => {
+    const work = paused();
+    return work === null ? modelText() : t(PAUSED_KEYS[work]);
+  };
   const modelBytes = () => props.memory.models.reduce((total, model) => total + model.sizeBytes, 0);
   const modelText = () => {
     const models = props.memory.models;
@@ -30,14 +46,14 @@ export function LocalMemoryStrip(props: {
       class="local-memory-strip"
       role="status"
       aria-label={t("stats.memory.strip.label")}
-      data-paused={props.memory.paused ? "" : undefined}
+      data-paused={paused() ? "" : undefined}
     >
       <span class="local-memory-strip-icon" aria-hidden="true">
-        <Show when={props.memory.paused} fallback={<MemoryStick />}>
+        <Show when={paused()} fallback={<MemoryStick />}>
           <CirclePause />
         </Show>
       </span>
-      <span class="local-memory-strip-text">{props.memory.paused ? t("stats.memory.strip.paused") : modelText()}</span>
+      <span class="local-memory-strip-text">{pausedText()}</span>
       <Show when={props.memory.usedPercent}>
         {(percent) => (
           <span class="local-memory-strip-used">
@@ -52,7 +68,7 @@ export function LocalMemoryStrip(props: {
           </span>
         )}
       </Show>
-      <Show when={props.memory.paused && props.onRunAnyway}>
+      <Show when={paused() && props.onRunAnyway}>
         {(run) => (
           <Button
             type="button"

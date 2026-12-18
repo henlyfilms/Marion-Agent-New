@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  hostShortcutForEvent,
   isAllowedMarionAgentHostOrigin,
   matchesToggleShortcut,
   parseMarionAgentHostMessage,
   parseMarionAgentStartupOpenRequest,
+  postponeFocusWhileHidden,
   resolveMarionAgentHostOrigin,
+  setShownByMarionAgent,
   type ToggleShortcut,
 } from "./marionAgentHostBridge";
 
@@ -133,6 +136,11 @@ describe("parseMarionAgentHostMessage", () => {
     expect(parseMarionAgentHostMessage({ type: "marion-code:focus" })).toEqual({
       type: "marion-code:focus",
     });
+    expect(parseMarionAgentHostMessage({ type: "marion-code:set-shown", shown: true })).toEqual({
+      type: "marion-code:set-shown",
+      shown: true,
+    });
+    expect(parseMarionAgentHostMessage({ type: "marion-code:set-shown" })).toBeNull();
     expect(
       parseMarionAgentHostMessage({
         type: "marion-code:set-toggle-shortcut",
@@ -148,6 +156,93 @@ describe("parseMarionAgentHostMessage", () => {
     ).toBeNull();
     expect(parseMarionAgentHostMessage("marion-code:focus")).toBeNull();
     expect(parseMarionAgentHostMessage(null)).toBeNull();
+  });
+});
+
+describe("focus while Marion Agent hides the page", () => {
+  it("keeps the last focus request until the page shows", () => {
+    const asked: string[] = [];
+    setShownByMarionAgent(false);
+    expect(postponeFocusWhileHidden(() => asked.push("first"))).toBe(true);
+    expect(postponeFocusWhileHidden(() => asked.push("last"))).toBe(true);
+    expect(asked).toEqual([]);
+    setShownByMarionAgent(true);
+    expect(asked).toEqual(["last"]);
+    expect(postponeFocusWhileHidden(() => asked.push("now"))).toBe(false);
+    setShownByMarionAgent(true);
+    expect(asked).toEqual(["last"]);
+  });
+});
+
+describe("host shortcuts", () => {
+  const commandComma: ToggleShortcut = {
+    code: "Comma",
+    ctrl: false,
+    alt: false,
+    shift: false,
+    meta: true,
+  };
+  const commandSlash: ToggleShortcut = {
+    code: "Slash",
+    ctrl: false,
+    alt: false,
+    shift: false,
+    meta: true,
+  };
+  const shortcuts = [
+    { command: "openSettings", shortcut: commandComma },
+    { command: "showShortcuts", shortcut: commandSlash },
+  ] as const;
+
+  it("accepts the Marion Agent shortcut list and refuses unknown commands", () => {
+    expect(
+      parseMarionAgentHostMessage({ type: "marion-code:set-host-shortcuts", shortcuts }),
+    ).toEqual({
+      type: "marion-code:set-host-shortcuts",
+      shortcuts,
+    });
+    expect(
+      parseMarionAgentHostMessage({
+        type: "marion-code:set-host-shortcuts",
+        shortcuts: [{ command: "runCommand", shortcut: commandComma }],
+      }),
+    ).toBeNull();
+    expect(
+      parseMarionAgentHostMessage({ type: "marion-code:set-host-shortcuts", shortcuts: "all" }),
+    ).toBeNull();
+  });
+
+  it("finds the Marion Agent command for a pressed chord", () => {
+    expect(
+      hostShortcutForEvent(keyEvent({ key: ",", code: "Comma", metaKey: true }), shortcuts),
+    ).toBe("openSettings");
+    expect(
+      hostShortcutForEvent(keyEvent({ key: "/", code: "Slash", metaKey: true }), shortcuts),
+    ).toBe("showShortcuts");
+    expect(hostShortcutForEvent(keyEvent({ key: "/", code: "Slash" }), shortcuts)).toBeNull();
+  });
+});
+
+describe("the request to open model prices", () => {
+  it("accepts a model or no model", () => {
+    expect(
+      parseMarionAgentHostMessage({
+        type: "marion-code:open-usage-prices",
+        model: " acme-coder-1 ",
+      }),
+    ).toEqual({ type: "marion-code:open-usage-prices", model: "acme-coder-1" });
+    expect(
+      parseMarionAgentHostMessage({ type: "marion-code:open-usage-prices", model: null }),
+    ).toEqual({
+      type: "marion-code:open-usage-prices",
+      model: null,
+    });
+  });
+
+  it("refuses a model that is not text", () => {
+    expect(
+      parseMarionAgentHostMessage({ type: "marion-code:open-usage-prices", model: 42 }),
+    ).toBeNull();
   });
 });
 
@@ -168,6 +263,16 @@ describe("parseMarionAgentStartupOpenRequest", () => {
     expect(parseMarionAgentStartupOpenRequest("?openWorkspace=%2Fwork&openThread=")).toEqual({
       kind: "workspace",
       workspaceRoot: "/work",
+    });
+  });
+
+  it("opens the model price editor from the embed URL", () => {
+    expect(
+      parseMarionAgentStartupOpenRequest("?openUsagePrices=1&usagePriceModel=%20acme-coder-1%20"),
+    ).toEqual({ kind: "usage-prices", model: "acme-coder-1" });
+    expect(parseMarionAgentStartupOpenRequest("?openUsagePrices=1")).toEqual({
+      kind: "usage-prices",
+      model: null,
     });
   });
 
@@ -229,6 +334,28 @@ describe("resolveMarionAgentHostOrigin", () => {
     expect(isAllowedMarionAgentHostOrigin("http://localhost.example.com")).toBe(false);
     expect(isAllowedMarionAgentHostOrigin("http://localhost:5173/path")).toBe(false);
     expect(isAllowedMarionAgentHostOrigin("http://[::1]:5173")).toBe(true);
+  });
+
+  it("accepts the paired phone app only on the same Tailscale name and another port", () => {
+    const page = { protocol: "https:", hostname: "mac.example.ts.net", port: "10445" };
+    expect(
+      resolveMarionAgentHostOrigin({
+        ancestorOrigins: ["https://mac.example.ts.net:10443"],
+        search: "",
+        page,
+      }),
+    ).toBe("https://mac.example.ts.net:10443");
+    expect(isAllowedMarionAgentHostOrigin("https://mac.example.ts.net:10443", page)).toBe(true);
+    expect(isAllowedMarionAgentHostOrigin("https://mac.example.ts.net:10443")).toBe(false);
+    expect(isAllowedMarionAgentHostOrigin("https://mac.example.ts.net:10445", page)).toBe(false);
+    expect(isAllowedMarionAgentHostOrigin("https://other.example.ts.net:10443", page)).toBe(false);
+    expect(isAllowedMarionAgentHostOrigin("http://mac.example.ts.net:10443", page)).toBe(false);
+    expect(
+      isAllowedMarionAgentHostOrigin("https://mac.example.ts.net:10443", {
+        ...page,
+        protocol: "http:",
+      }),
+    ).toBe(false);
   });
 });
 

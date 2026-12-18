@@ -27,6 +27,9 @@ describe("LearningPreferenceStore", () => {
       consolidation: true,
       learnEveryTurn: true,
       agentsOff: [],
+      channelSearch: false,
+      otherChatsSearch: false,
+      skillProposals: false,
     });
   });
 
@@ -49,10 +52,23 @@ describe("LearningPreferenceStore", () => {
       consolidation: true,
       learnEveryTurn: true,
       agentsOff: ["pip"],
+      channelSearch: false,
+      otherChatsSearch: false,
+      skillProposals: false,
     });
     expect(moved.lastConsolidationAt()).toBe(7);
     expect(JSON.parse(await readFile(path, "utf8"))).toMatchObject({ automatic: true, learnEveryTurn: true });
     await Effect.runPromise(moved.set({ ...moved.settings(), consolidation: false, learnEveryTurn: false }));
     expect((await open()).settings()).toMatchObject({ consolidation: false, learnEveryTurn: false });
+  });
+
+  it("keeps the search and skill switches off until the owner turns them on, and saves them", async () => {
+    const store = await open();
+    await Effect.runPromise(store.set({ ...store.settings(), channelSearch: true, skillProposals: true }));
+    expect((await open()).settings()).toMatchObject({
+      channelSearch: true,
+      otherChatsSearch: false,
+      skillProposals: true,
+    });
   });
 });

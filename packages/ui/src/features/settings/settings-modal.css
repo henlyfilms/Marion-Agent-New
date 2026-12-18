@@ -70,7 +70,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .settings-modal-nav-item:not([aria-current]):hover {
+  .settings-modal-nav-item:not([aria-current], [data-selected]):hover {
     background: var(--marion-hover);
     color: var(--marion-text-primary);
   }
@@ -93,6 +93,10 @@
 .settings-modal-nav > .sidebar-selection-glider {
   border-radius: var(--marion-radius-md);
   background: var(--marion-bg-control-hover);
+}
+
+.settings-modal-nav-item:is([aria-current="page"], [data-selected]) {
+  transition: none;
 }
 
 .settings-modal-nav[data-selection-gliding] > .settings-modal-nav-item:is([aria-current="page"], [data-selected]) {
@@ -195,7 +199,12 @@
   will-change: transform, opacity;
 }
 
-.settings-modal-tab-panel:not([data-selected]) {
+.settings-modal-tab-panel:not([data-selected], [data-shown]) {
+  display: none;
+}
+
+.app-settings-modal-shell .settings-modal-tab-panel:not([data-shown]),
+.server-settings-modal-shell .settings-modal-tab-panel:not([data-shown]) {
   display: none;
 }
 
@@ -482,6 +491,14 @@
 .ui-select-item.settings-modal-select-group-end {
   margin-bottom: var(--marion-space-1);
   border-bottom: 1px solid var(--marion-border);
+}
+
+.settings-command {
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .settings-modal-link-command {
@@ -903,4 +920,19 @@
 
 .mac-health-error {
   color: var(--marion-danger-text);
+}
+
+.settings-modal-nav[data-selection-gliding] > .settings-modal-nav-item {
+  z-index: 1;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-modal-nav > .settings-modal-nav-item {
+    transition: none;
+  }
+}
+
+.settings-section-pending {
+  display: none;
 }

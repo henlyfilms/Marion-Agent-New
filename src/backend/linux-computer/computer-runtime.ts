@@ -12,6 +12,7 @@ const COMPUTER_FAILURE_CODES = [
   "image-missing",
   "invalid-input",
   "start-failed",
+  "memory-high",
   "command-failed",
 ] as const;
 export type ComputerFailureCode = (typeof COMPUTER_FAILURE_CODES)[number];

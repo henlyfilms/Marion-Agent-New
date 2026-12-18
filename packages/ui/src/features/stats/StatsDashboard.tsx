@@ -8,6 +8,7 @@ import {
   type MarionStatsSummary,
   type WorkloadSettings,
 } from "@marion/contracts/ipc";
+import type { ProviderVisibilityRow } from "@marion/contracts/provider-visibility";
 import { Badge, Button, ChartNoAxesColumnIncreasing, Cpu, SlidingTabs } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Match, onSettled, Show, Switch } from "solid-js";
@@ -41,10 +42,10 @@ import {
   statsNiceMax,
   statsProviderOrder,
   statsProviderRows,
-  statsProviderShown,
   statsShareParts,
   statsShares,
   statsSharesOf,
+  statsShownSummary,
   statsSparkPath,
   statsTokens,
   statsWeekday,
@@ -59,6 +60,7 @@ export interface StatsDashboardProps {
   workloadSettings?: WorkloadSettings | null | undefined;
   savingWorkload?: boolean | undefined;
   onWorkloadSettingsChange?: ((settings: WorkloadSettings) => void) | undefined;
+  providerVisibility?: readonly ProviderVisibilityRow[] | undefined;
 }
 
 const DAY_LONG: Intl.DateTimeFormatOptions = { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" };
@@ -95,6 +97,7 @@ export function StatsFigure(props: {
   label: string;
   value: JSX.Element;
   detail?: string | undefined;
+  note?: string | undefined;
   children?: JSX.Element;
 }) {
   return (
@@ -102,6 +105,7 @@ export function StatsFigure(props: {
       <span class="stats-figure-label">{props.label}</span>
       <strong class="stats-figure-value">{props.value}</strong>
       <Show when={props.detail}>{(detail) => <small class="stats-figure-detail">{detail()}</small>}</Show>
+      <Show when={props.note}>{(note) => <small class="stats-figure-detail">{note()}</small>}</Show>
       <span class="stats-figure-visual" aria-hidden="true">
         {props.children}
       </span>
@@ -809,18 +813,16 @@ function AgentRow(props: {
 export function StatsDashboard(props: StatsDashboardProps) {
   const text = useText();
   const { t, format } = text;
-  const summary = () => props.summary;
+  const summary = createMemo(() => statsShownSummary(props.summary, props.providerVisibility));
   const liveAgent = (agentId: string | null) =>
     agentId === null ? undefined : props.agents.find((agent) => agent.id === agentId);
   const work = (agent: MarionStatsAgent) => agent.totalMessages + agent.runs;
   const maxWork = createMemo(() => Math.max(1, ...summary().agents.map(work)));
   const agentShares = createMemo(() => statsShares(summary().agents.map(work)));
-  const providers = createMemo(() => statsProviderRows(summary().providers));
+  const providers = createMemo(() => statsProviderRows(summary().providers, props.providerVisibility));
   const providerShares = createMemo(() => statsShares(providers().map((provider) => provider.tokens.total)));
   const providerTotal = createMemo(() => providers().reduce((sum, provider) => sum + provider.tokens.total, 0));
-  const models = createMemo(() =>
-    summary().models.filter((model) => statsProviderShown(model.provider, model.tokens.total, model.runs)),
-  );
+  const models = createMemo(() => summary().models);
   const modelShares = createMemo(() =>
     statsSharesOf(
       models().map((model) => model.tokens.total),
@@ -866,6 +868,23 @@ export function StatsDashboard(props: StatsDashboardProps) {
       : t("stats.kpi.streakKeep", { best: streak.longest });
   };
   const tokens = (value: number) => statsTokens(value, text);
+  const tokenDetail = () => {
+    const totals = summary().totals;
+    const spend = totals.spend;
+    if (!spend)
+      return t("stats.kpi.tokensDetail", { input: tokens(totals.tokens.input), output: tokens(totals.tokens.output) });
+    const cached = Math.min(spend.cachedTokens, totals.tokens.total);
+    return t("stats.kpi.tokensCache", { cached: tokens(cached), uncached: tokens(totals.tokens.total - cached) });
+  };
+  const spendNote = () => {
+    const spend = summary().totals.spend;
+    return spend
+      ? t("stats.kpi.spend", {
+          api: format.currencyUsd(spend.apiCostUsd),
+          subscription: format.currencyUsd(spend.subscriptionValueUsd),
+        })
+      : undefined;
+  };
   const openAgent = (agent: MarionStatsAgent) => {
     const open = props.onOpenAgent;
     return open ? () => open(agent) : undefined;
@@ -877,10 +896,8 @@ export function StatsDashboard(props: StatsDashboardProps) {
         <StatsFigure
           label={t("stats.kpi.tokens")}
           value={<RollingPrice class="stats-figure-number" value={summary().totals.tokens.total} format={tokens} />}
-          detail={t("stats.kpi.tokensDetail", {
-            input: tokens(summary().totals.tokens.input),
-            output: tokens(summary().totals.tokens.output),
-          })}
+          detail={tokenDetail()}
+          note={spendNote()}
         >
           <StatsSpark view={summary().range} values={sparkColumns().map((column) => column.day.tokens)} />
         </StatsFigure>

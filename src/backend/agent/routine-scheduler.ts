@@ -46,6 +46,7 @@ import type {
   ReceivedWebhookEvent,
   RoutineHoldWindow,
   RoutineRecordInput,
+  SleepWindow,
 } from "../routine-store";
 import type { RoutineDueSource, RoutineTimer } from "../routine-timer";
 import { WorkflowRunStore } from "../workflows/workflow-run-store";
@@ -328,6 +329,15 @@ export class RoutineScheduler implements RoutineDueSource {
 
   skipMissed(now: Date, held?: RoutineHoldWindow): void {
     this.#routines.skipMissed(now, held);
+  }
+
+  nextNightRun(after: Date): Date | null {
+    return this.#routines.nextNightRun(after);
+  }
+
+  skipMissedInSleep(slept: SleepWindow): void {
+    const skipped = this.#routines.skipMissedInSleep(slept);
+    for (const agentId of new Set(skipped.map((routine) => routine.ownerId))) this.stateChanged(agentId);
   }
 
   pauseForAgentsHiddenBeforeWork(): number {
@@ -1113,6 +1123,7 @@ export class RoutineScheduler implements RoutineDueSource {
       text: string;
       sourcePaths?: readonly string[];
       idempotencyKey: string;
+      threadTitle?: string;
     },
   ) {
     const agent = yield* routineStep(() => {
@@ -1122,8 +1133,18 @@ export class RoutineScheduler implements RoutineDueSource {
     });
     const validateRecipient = yield* routineStep(() => this.#mailbox.prepareDelivery([agent.id]));
     yield* routineStep(validateRecipient);
+    const threadTitle = input.threadTitle;
+    const thread =
+      threadTitle === undefined
+        ? null
+        : yield* routineStep(() => {
+            const found = this.#hooks.routineThread(agent.id, input.run.routineId, threadTitle);
+            if (!found) throw new RoutineInputError(sourceText("error.backend.routineThreadFull"));
+            return found;
+          });
     const receipt = yield* this.#mailbox
       .enqueue({
+        ...(thread ? { taskId: thread.taskId } : {}),
         sender: {
           kind: "routine",
           routineId: input.run.routineId,
@@ -1142,6 +1163,13 @@ export class RoutineScheduler implements RoutineDueSource {
     const deliveryId = receipt.deliveries[0]?.id;
     if (!deliveryId)
       return yield* new RoutineOperationFailed({ cause: new Error("Unable to create the routine handoff delivery.") });
+    if (thread) {
+      yield* routineStep(() => {
+        this.#hooks.emitQueue(agent.id);
+        this.#hooks.scheduleDrain(agent.id);
+      });
+      return deliveryId;
+    }
     yield* routineStep(() => {
       const snapshot = this.#conversation.ensureSnapshot(agent.id, agent.threadId);
       this.#hooks.syncMailboxMessages(snapshot);

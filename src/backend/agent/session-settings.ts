@@ -35,6 +35,28 @@ const settingsFailure = (
     | "error.provider.sessionSettingsTimedOut",
 ) => new SessionSettingsFailed({ cause: new Error(sourceText(key)) });
 const SESSION_SETTINGS_HOLD_LIMIT_MS = 5 * 60_000;
+const SESSION_SETTINGS_REFRESH_INTERVAL_MS = 5_000;
+
+interface KeptSessionSettings {
+  key: string;
+  snapshot: AgentSessionSettingsSnapshot;
+  readAt: number;
+}
+
+interface RunningRead {
+  key: string;
+  generation: number;
+  fiber: Fiber.Fiber<AgentSessionSettings, SessionSettingsFailed>;
+}
+
+function keptKey(agent: AgentSummary): string {
+  return JSON.stringify([
+    sessionSettingsIdentity(agent),
+    agent.model,
+    agent.providerAccountId ?? null,
+    agent.threadId ?? null,
+  ]);
+}
 
 export interface SessionSettingsOptions {
   store: AgentStore;
@@ -47,7 +69,16 @@ export interface SessionSettingsOptions {
 }
 
 export class SessionSettings {
+  readonly #kept = new Map<string, KeptSessionSettings>();
+  readonly #reads = new Map<string, RunningRead>();
+  readonly #generations = new Map<string, number>();
+
   constructor(private readonly options: SessionSettingsOptions) {}
+
+  forget(agentId: string): void {
+    this.#kept.delete(agentId);
+    this.#generations.set(agentId, (this.#generations.get(agentId) ?? 0) + 1);
+  }
 
   #agent(agentId: string): AgentSummary {
     const agent = this.options.store.list().find((candidate) => candidate.id === agentId);
@@ -56,8 +87,49 @@ export class SessionSettings {
   }
 
   readonly read = Effect.fn("SessionSettings.read")(function* (this: SessionSettings, agentId: string) {
-    return yield* this.#withHold(agentId, this.#read(agentId));
+    const agent = yield* settingsStep(() => this.#agent(agentId));
+    const key = keptKey(agent);
+    const kept = this.#kept.get(agentId);
+    if (kept?.key !== key) return yield* this.#readShared(agentId, key);
+    if (Date.now() - kept.readAt >= SESSION_SETTINGS_REFRESH_INTERVAL_MS) this.#refresh(agentId, key, kept.snapshot);
+    return this.#result(agent, kept.snapshot);
   });
+
+  #readShared(agentId: string, key: string): Effect.Effect<AgentSessionSettings, SessionSettingsFailed> {
+    return Effect.suspend(() => {
+      const generation = this.#generations.get(agentId) ?? 0;
+      const running = this.#reads.get(agentId);
+      if (running?.key === key && running.generation === generation) return Fiber.join(running.fiber);
+      const fiber = Effect.runFork(this.#withHold(agentId, this.#read(agentId)));
+      const read: RunningRead = { key, generation, fiber };
+      this.#reads.set(agentId, read);
+      fiber.addObserver(() => {
+        if (this.#reads.get(agentId) === read) this.#reads.delete(agentId);
+      });
+      return Fiber.join(fiber);
+    });
+  }
+
+  #refresh(agentId: string, key: string, shown: AgentSessionSettingsSnapshot): void {
+    const generation = this.#generations.get(agentId) ?? 0;
+    Effect.runFork(
+      this.#readShared(agentId, key).pipe(
+        Effect.matchEffect({
+          onFailure: () =>
+            Effect.sync(() => {
+              if ((this.#generations.get(agentId) ?? 0) !== generation) return;
+              this.forget(agentId);
+              this.options.changed(agentId);
+            }),
+          onSuccess: (settings) =>
+            Effect.sync(() => {
+              if ((this.#generations.get(agentId) ?? 0) !== generation) return;
+              if (JSON.stringify(settings.options) !== JSON.stringify(shown.options)) this.options.changed(agentId);
+            }),
+        }),
+      ),
+    );
+  }
 
   readonly set = Effect.fn("SessionSettings.set")(function* (
     this: SessionSettings,
@@ -144,6 +216,7 @@ export class SessionSettings {
       if (Object.keys(values).length === 0) delete overrides[identity];
       else overrides[identity] = values;
       this.options.store.setSessionSettingOverrides(agentId, overrides, value === undefined ? identity : undefined);
+      this.forget(agentId);
       this.options.changed(agentId);
     });
     if (value === undefined) yield* this.options.threads.refreshAgentRuntime(agentId);
@@ -155,6 +228,7 @@ export class SessionSettings {
     applySettingId?: string,
   ): Effect.fn.Return<AgentSessionSettings, SessionSettingsFailed> {
     const agent = yield* settingsStep(() => this.#agent(agentId));
+    const generation = this.#generations.get(agentId) ?? 0;
     const busy = this.options.busy(agentId) || this.options.threads.providerContextBusy(agent);
     const overrides = sessionSettingsOverrides(agent);
     let client: AgentClient | null;
@@ -194,6 +268,16 @@ export class SessionSettings {
         }
       }
     }
+    const current = yield* settingsStep(() => this.#agent(agentId));
+    const complete = client !== null && (!client.readSessionSettings || threadId !== undefined);
+    if (complete && (this.#generations.get(agentId) ?? 0) === generation)
+      this.#kept.set(agentId, { key: keptKey(current), snapshot, readAt: Date.now() });
+    return this.#result(agent, snapshot);
+  });
+
+  #result(agent: AgentSummary, snapshot: AgentSessionSettingsSnapshot): AgentSessionSettings {
+    const agentId = agent.id;
+    const overrides = sessionSettingsOverrides(agent);
     const pending = Object.entries(overrides).some(
       ([id, value]) => snapshot.options.find((option) => option.id === id)?.currentValue !== value,
     );
@@ -205,7 +289,7 @@ export class SessionSettings {
         pending ||
         this.options.threads.runtimeRefreshPending(agentId) ||
         Boolean(agent.sessionSettingResets?.includes(sessionSettingsIdentity(agent))),
-      ...snapshot,
+      ...structuredClone(snapshot),
     };
-  });
+  }
 }

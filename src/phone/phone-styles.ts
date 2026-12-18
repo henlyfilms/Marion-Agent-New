@@ -22,12 +22,12 @@ const SHELL = `
   align-items: flex-end;
   justify-content: center;
   font: 16px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  color: #e9eaee;
+  color: var(--marion-text-primary);
 }
 .marion-phone-sheet-scrim {
   position: absolute;
   inset: 0;
-  background: rgb(0 0 0 / 0.45);
+  background: color-mix(in srgb, var(--marion-drawer-scrim) 45%, transparent);
   animation: marion-phone-fade-in 280ms var(--marion-phone-ease-ios) both;
 }
 .marion-phone-sheet-panel {
@@ -37,10 +37,10 @@ const SHELL = `
   max-height: calc(100dvh - var(--marion-phone-safe-top) - 24px);
   overflow-y: auto;
   padding: 10px 20px calc(20px + var(--marion-phone-safe-bottom));
-  border: 1px solid #2a2d35;
+  border: 1px solid var(--marion-border-strong);
   border-bottom: 0;
   border-radius: 16px 16px 0 0;
-  background: #16181d;
+  background: var(--marion-bg-sheet);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -57,14 +57,14 @@ const SHELL = `
   width: 36px;
   height: 5px;
   border-radius: 3px;
-  background: #3a3e48;
+  background: var(--marion-text-dim);
 }
 .marion-phone-sheet-title { margin: 4px 0 0; font-size: 20px; line-height: 1.25; font-weight: 650; }
-.marion-phone-sheet-body { margin: 0; color: #b9bcc6; }
+.marion-phone-sheet-body { margin: 0; color: var(--marion-text-secondary); }
 .marion-phone-steps { margin: 4px 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
 .marion-phone-step { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 .marion-phone-step-text { flex: 1; min-width: 0; }
-.marion-phone-picture { flex: none; display: inline-flex; width: 40px; height: 40px; color: #e9eaee; }
+.marion-phone-picture { flex: none; display: inline-flex; width: 40px; height: 40px; color: var(--marion-text-primary); }
 .marion-phone-button {
   min-height: 44px;
   width: 100%;
@@ -77,8 +77,8 @@ const SHELL = `
 }
 .marion-phone-button:active { opacity: 0.86; }
 .marion-phone-button:disabled { opacity: 0.6; }
-.marion-phone-button.is-primary { background: #2f6fed; color: #fff; }
-.marion-phone-button.is-quiet { background: #23262e; color: #e9eaee; }
+.marion-phone-button.is-primary { background: var(--marion-accent); color: var(--marion-text-on-accent); }
+.marion-phone-button.is-quiet { background: var(--marion-bg-control-active); color: var(--marion-text-primary); }
 .marion-phone-toast, .marion-phone-connection {
   position: fixed;
   left: 50%;
@@ -86,10 +86,10 @@ const SHELL = `
   box-sizing: border-box;
   max-width: calc(100vw - 24px);
   padding: 10px 14px;
-  border: 1px solid #2a2d35;
+  border: 1px solid var(--marion-border-strong);
   border-radius: 10px;
-  background: #16181d;
-  color: #e9eaee;
+  background: var(--marion-bg-surface-raised);
+  color: var(--marion-text-primary);
   font: 14px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   translate: -50% 0;
 }
@@ -142,6 +142,7 @@ const APP = `
 :root[data-marion-phone] .awaiting-replies-state { flex: 0 1 auto; min-width: 0; }
 :root[data-marion-phone] .awaiting-replies-state-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :root[data-marion-phone] .awaiting-replies-item > button:first-of-type { margin-inline-start: auto; }
+:root[data-marion-phone] .simple-shell { padding-inline: 0; }
 :root[data-marion-phone] .simple-shell > :is(.simple-sidebar, .simple-main) { padding-top: 0; padding-bottom: 0; }
 :root[data-marion-phone] .simple-shell > .simple-main { position: relative; }
 :root[data-marion-phone-nav="push"] .simple-shell.simple-shell-mobile-chat > .simple-main {
@@ -152,8 +153,40 @@ const APP = `
 }
 @keyframes marion-phone-push-in { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes marion-phone-pop-in { from { transform: translateX(-28%); opacity: 0.7; } to { transform: none; opacity: 1; } }
+@media (max-width: 720px) {
+  :root[data-marion-phone] .settings-page[data-phone-view="list"] { grid-template-rows: minmax(0, 1fr); }
+  :root[data-marion-phone] .settings-page[data-phone-view="list"] > :is(.settings-page-content, .settings-page-path-row) { display: none; }
+  :root[data-marion-phone] .settings-page[data-phone-view="list"] > .settings-page-nav { border-bottom: 0; }
+  :root[data-marion-phone] .settings-page[data-phone-view] :is(.settings-page-sections, .settings-page-results) { max-height: none; }
+  :root[data-marion-phone] .settings-page[data-phone-view="list"] .settings-modal-nav {
+    flex-direction: column;
+    overflow-x: visible;
+  }
+  :root[data-marion-phone] .settings-page[data-phone-view="list"] .settings-modal-nav-item {
+    width: 100%;
+    min-height: 44px;
+    flex: none;
+  }
+  :root[data-marion-phone] .settings-page[data-phone-view="list"] .settings-modal-nav-heading { display: block; }
+  :root[data-marion-phone] .settings-page[data-phone-view="detail"] > .settings-page-nav { display: none; }
+  :root[data-marion-phone] .settings-page[data-phone-view="detail"] > .settings-page-phone-back {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    align-self: start;
+    min-height: 44px;
+    margin: var(--marion-space-2) 0 0 var(--marion-space-1);
+  }
+  :root[data-marion-phone] .settings-page[data-phone-view="detail"] > .settings-page-content {
+    animation: marion-phone-push-in 420ms var(--marion-phone-ease-ios) both;
+  }
+  :root[data-marion-phone] .settings-page[data-phone-view="list"][data-phone-returned] > .settings-page-nav {
+    animation: marion-phone-pop-in 380ms var(--marion-phone-ease-ios) both;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   :root[data-marion-phone-nav] .simple-shell > :is(.simple-main, .simple-sidebar) { animation: none; }
+  :root[data-marion-phone] .settings-page[data-phone-view] > :is(.settings-page-content, .settings-page-nav) { animation: none; }
 }
 :root[data-marion-phone] .simple-shell .simple-mobile-topbar {
   position: absolute;
@@ -180,6 +213,8 @@ const APP = `
   max-width: none;
 }
 :root[data-marion-phone] .agent-usage-controls > .usage-machine-trigger { display: none; }
+:root[data-marion-phone] .usage-crumbs .usage-crumb-separator { display: none; }
+:root[data-marion-phone] .usage-crumbs { gap: 4px 12px; }
 :root[data-marion-phone] .sessions-kinds {
   max-width: 100%;
   overflow-x: auto;
@@ -237,7 +272,12 @@ const APP = `
 :root[data-marion-phone] .simple-settings-backdrop[data-closing] .simple-settings-modal {
   animation: marion-phone-sheet-out 260ms var(--marion-phone-ease-exit) both;
 }
-:root[data-marion-phone] .simple-settings-modal-body > .settings-page { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 720px) {
+  :root[data-marion-phone] .simple-settings-modal-body > .settings-page { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 721px) {
+  :root[data-marion-phone] .settings-page > .settings-page-phone-back { display: none; }
+}
 :root[data-marion-phone] .simple-settings-modal-header { min-height: 52px; padding-inline: 12px; }
 :root[data-marion-phone] .message-stack { grid-template-columns: minmax(0, auto); }
 :root[data-marion-phone] .message-stack > * { min-width: 0; max-width: 100%; }
@@ -264,13 +304,13 @@ const APP = `
   }
   :root[data-marion-phone] :is([role="menuitem"], [role="option"]) { min-height: 44px; }
   :root[data-marion-phone] .scroll-edges > .scroll-edges-edge { display: none; }
-  :where(:root[data-marion-phone] :is(button, [role="button"], [role="switch"], a[href]):not([role="tab"])) { position: relative; }
-  :where(:root[data-marion-phone] :is(button, [role="button"], [role="switch"], a[href]):not([role="tab"]))::after {
+  :where(:root[data-marion-phone] :is(button, [role="button"]):is([data-size^="icon"], [aria-label]:has(> svg):not(:has(> :not(svg, .sr-only))))) { position: relative; }
+  :where(:root[data-marion-phone] :is(button, [role="button"]):is([data-size^="icon"], [aria-label]:has(> svg):not(:has(> :not(svg, .sr-only)))))::after {
     content: "";
     position: absolute;
     inset: min(0px, calc((100% - 44px) / 2));
   }
-  :root[data-marion-phone] :is([role="menu"], [role="listbox"], [role="dialog"]) {
+  :root[data-marion-phone] :is([role="menu"], [role="listbox"], [role="dialog"]:not(.simple-settings-modal, .marion-phone-sheet)) {
     max-width: calc(100vw - 16px);
   }
 }

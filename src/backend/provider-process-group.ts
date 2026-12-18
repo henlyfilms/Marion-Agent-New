@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { Effect } from "effect";
-import { endProcessTree } from "./process-tree";
+import { endProcessTree, exitAfterSignals } from "./process-tree";
 
 export const PROVIDER_PROCESS_GROUP = process.platform !== "win32";
 
@@ -31,21 +31,14 @@ export const endProcessGroup = Effect.fn("ProviderProcessGroup.end")(function* (
     signalProcessGroup(leader, "SIGKILL");
     return;
   }
-  yield* Effect.callback<void>((resume) => {
-    const forceKill = setTimeout(() => {
+  yield* exitAfterSignals(child, {
+    end: () => {
+      if (!signalProcessGroup(leader, "SIGTERM")) child.kill("SIGTERM");
+    },
+    force: () => {
       signalProcessGroup(leader, "SIGKILL");
       if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-    }, GROUP_KILL_GRACE_MS);
-    const exited = () => {
-      clearTimeout(forceKill);
-      resume(Effect.void);
-    };
-    child.once("exit", exited);
-    if (!signalProcessGroup(leader, "SIGTERM")) child.kill("SIGTERM");
-    return Effect.sync(() => {
-      clearTimeout(forceKill);
-      child.off("exit", exited);
-    });
+    },
   });
 });
 

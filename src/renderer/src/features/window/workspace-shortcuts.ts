@@ -17,6 +17,13 @@ const WORKSPACE_SHORTCUT_COMMANDS: readonly WorkspaceShortcutCommand[] = [
   "toggleMarionCode",
 ];
 
+const registeredActions = new Set<WorkspaceShortcutActions>();
+
+export function runWorkspaceShortcut(command: WorkspaceShortcutCommand): boolean {
+  for (const actions of registeredActions) if (actions[command]?.()) return true;
+  return false;
+}
+
 export function insideOverlay(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest("[role=dialog], [role=alertdialog], [role=menu]") !== null;
 }
@@ -32,6 +39,10 @@ export function useWorkspaceShortcuts(actions: WorkspaceShortcutActions): void {
       event.stopImmediatePropagation();
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    registeredActions.add(actions);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      registeredActions.delete(actions);
+    };
   });
 }

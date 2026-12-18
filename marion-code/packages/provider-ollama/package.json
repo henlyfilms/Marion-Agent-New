@@ -21,16 +21,15 @@
     "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
+    "@effect/platform-node": "catalog:",
     "@marion-code/contracts": "workspace:*",
     "@marion-code/provider-acp": "workspace:*",
-    "@marion-code/provider-acp-registry": "workspace:*",
     "@marion-code/provider-core": "workspace:*",
     "@marion-code/shared": "workspace:*",
     "effect": "catalog:",
     "effect-acp": "workspace:*"
   },
   "devDependencies": {
-    "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@marion-code/provider-testing": "workspace:*",
     "@types/node": "catalog:",

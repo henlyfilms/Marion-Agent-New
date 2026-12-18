@@ -21,6 +21,11 @@ const revision = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 export const createSkillSchema = z.object({ sourcePath }).strict();
 export const reviseSkillSchema = z.object({ skillId, expectedRevision: revision, sourcePath }).strict();
 export const readSkillSchema = z.object({ skillId, revision: revision.optional() }).strict();
+const listSkillsSchema = z
+  .object({
+    query: z.string().trim().max(200).optional(),
+  })
+  .strict();
 const PATCH_TEXT_LIMIT = 20_000;
 const patchSkillSchema = z
   .object({
@@ -147,8 +152,8 @@ export const LOCAL_SKILL_TOOL_DEFINITIONS = [
   },
   {
     name: "list_local_skills",
-    description: "List shared skills stored on this computer, including their current revisions.",
-    shape: {},
+    description: "List shared skills on this computer with their revisions. A query sorts by match.",
+    shape: listSkillsSchema.shape,
   },
   {
     name: "read_local_skill",
@@ -202,6 +207,7 @@ export const runLocalSkillTool = Effect.fn("SkillTools.run")(function* (
   args: unknown,
   targetAgent: (agentId: string | undefined) => string,
   onChanged?: (event: SkillConversationEvent) => void,
+  rankSkills?: (query: string, skills: readonly MarketplaceSkillDetail[]) => Effect.Effect<MarketplaceSkillDetail[]>,
 ) {
   switch (tool) {
     case "create_skill": {
@@ -249,7 +255,9 @@ export const runLocalSkillTool = Effect.fn("SkillTools.run")(function* (
       return skill;
     }
     case "list_local_skills": {
-      const { skills, unreadable } = yield* api.list();
+      const input = yield* toolStep(() => listSkillsSchema.parse(args ?? {}));
+      const { skills: all, unreadable } = yield* api.list();
+      const skills = input.query && rankSkills ? yield* rankSkills(input.query, all) : all;
       const listed = skills.map(skillToolSummary);
       return unreadable.length ? { skills: listed, unreadable } : listed;
     }

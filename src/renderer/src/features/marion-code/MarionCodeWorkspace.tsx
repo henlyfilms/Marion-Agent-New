@@ -5,21 +5,30 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack }
 import { appPort } from "../../app-port";
 import { currentShortcut } from "../../keyboard-shortcut-preference";
 import { usePlatform } from "../../platform";
+import { useSettings } from "../settings/settings-context";
+import { runWorkspaceShortcut } from "../window/workspace-shortcuts";
 import { useMarionCode } from "./marion-code-context";
+import { keepFocusOutOfHiddenFrame } from "./marion-code-focus";
 import {
   type DragStrip,
   decodeFrameMessage,
   embeddedFrameUrl,
+  type FrameShortcutChord,
   type HostAppearance,
   type HostToMarionCodeMessage,
   isSafeExternalUrl,
   messageForReadyFrame,
-  parseLoopbackOrigin,
+  type PhoneFrameHost,
+  parseFrameOrigin,
   type WindowControlsSpace,
   windowControlsSpace,
 } from "./marion-code-frame";
 
 const FRAME_READY_TIMEOUT_MS = 30_000;
+
+function frameChord(chord: FrameShortcutChord): FrameShortcutChord {
+  return { code: chord.code, ctrl: chord.ctrl, alt: chord.alt, shift: chord.shift, meta: chord.meta };
+}
 const MIN_TITLE_STRIP_HEIGHT = 36;
 
 interface CardPlace {
@@ -40,6 +49,15 @@ function placeInWindow(element: HTMLElement): CardPlace {
   return { left, top, width: element.clientWidth };
 }
 
+function phoneFrameHost(): PhoneFrameHost | null {
+  if (typeof document === "undefined" || document.documentElement.dataset.marionPhone === undefined) return null;
+  return { protocol: window.location.protocol, hostname: window.location.hostname, port: window.location.port };
+}
+
+function openOnPhone(url: string): void {
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
 function readHostAppearance(): HostAppearance {
   if (typeof document === "undefined") return "dark";
   if (document.documentElement.dataset.marionColorScheme !== "light") return "dark";
@@ -49,7 +67,9 @@ function readHostAppearance(): HostAppearance {
 export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined }) {
   const { t } = useText();
   const marionCode = useMarionCode();
+  const settings = useSettings();
   const platform = usePlatform();
+  const phoneHost = phoneFrameHost();
   const [iframeElement, setIframeElement] = createSignal<HTMLIFrameElement>();
   const [frameReadyCount, setFrameReadyCount] = createSignal(0);
   const [frameStalled, setFrameStalled] = createSignal(false);
@@ -63,7 +83,7 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
   const [frameUrl, setFrameUrl] = createSignal<string | null>(null);
   let frameUrlTargetSeq: number | null = null;
 
-  const expectedOrigin = createMemo(() => parseLoopbackOrigin(marionCode.status().url));
+  const expectedOrigin = createMemo(() => parseFrameOrigin(marionCode.status().url, phoneHost));
   const readyServerUrl = () => {
     const status = marionCode.status();
     return status.state === "ready" ? status.url : null;
@@ -152,9 +172,30 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
     () => [frameReadyCount(), currentShortcut("toggleMarionCode"), expectedOrigin()] as const,
     ([ready, chord, origin]) => {
       if (!ready || !origin) return;
+      postToFrame({ type: "marion-code:set-toggle-shortcut", shortcut: frameChord(chord) });
+    },
+  );
+
+  createEffect(
+    () =>
+      [
+        frameReadyCount(),
+        currentShortcut("showShortcuts"),
+        currentShortcut("newAgent"),
+        platform.appInfo()?.platform,
+        expectedOrigin(),
+      ] as const,
+    ([ready, showShortcuts, newAgent, hostPlatform, origin]) => {
+      if (!ready || !origin) return;
+      const mac =
+        hostPlatform === undefined ? navigator.platform.toLowerCase().includes("mac") : hostPlatform === "darwin";
       postToFrame({
-        type: "marion-code:set-toggle-shortcut",
-        shortcut: { code: chord.code, ctrl: chord.ctrl, alt: chord.alt, shift: chord.shift, meta: chord.meta },
+        type: "marion-code:set-host-shortcuts",
+        shortcuts: [
+          { command: "openSettings", shortcut: { code: "Comma", ctrl: !mac, alt: false, shift: false, meta: mac } },
+          { command: "showShortcuts", shortcut: frameChord(showShortcuts) },
+          { command: "newAgent", shortcut: frameChord(newAgent) },
+        ],
       });
     },
   );
@@ -171,11 +212,16 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
     },
   );
 
+  createEffect(iframeElement, (frame) =>
+    frame ? keepFocusOutOfHiddenFrame(frame, () => untrack(marionCode.open)) : undefined,
+  );
+
   createEffect(
     () => [marionCode.open(), frameReadyCount(), expectedOrigin()] as const,
     ([open, ready, origin]) => {
-      if (!open || !ready || !origin) return;
-      postToFrame({ type: "marion-code:focus" });
+      if (!ready || !origin) return;
+      postToFrame({ type: "marion-code:set-shown", shown: open });
+      if (open) postToFrame({ type: "marion-code:focus" });
     },
   );
 
@@ -201,10 +247,15 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
           marionCode.toggleMarionCode();
           return;
         }
+        case "marion-code:host-shortcut": {
+          if (message.command === "openSettings") settings.openAppSettings();
+          else runWorkspaceShortcut(message.command);
+          return;
+        }
         case "marion-code:open-external": {
-          if (isSafeExternalUrl(message.url)) {
-            void appPort().openUrl(message.url);
-          }
+          if (!isSafeExternalUrl(message.url)) return;
+          if (phoneHost === null) void appPort().openUrl(message.url);
+          else openOnPhone(message.url);
           return;
         }
         case "marion-code:pick-folder": {
@@ -241,6 +292,7 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
           appearance: untrack(appearance),
           hostOrigin: window.location.origin,
           target,
+          phoneHost,
         })
       : null;
     frameUrlTargetSeq = url && target ? target.seq : null;
@@ -258,7 +310,8 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
           "marion-code-surface",
           {
             "marion-code-surface-simple": props.simpleMode === true,
-            "marion-code-surface-darwin": platform.appInfo()?.platform === "darwin",
+            "marion-code-surface-darwin": phoneHost === null && platform.appInfo()?.platform === "darwin",
+            "marion-code-surface-phone": phoneHost !== null,
           },
         ]}
         data-open={marionCode.open() ? "true" : "false"}

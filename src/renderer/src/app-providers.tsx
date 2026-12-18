@@ -12,7 +12,7 @@ import { AgentActionsProvider } from "./features/agents/agent-actions";
 import { AgentEventBridge } from "./features/agents/agent-event-bridge";
 import { AgentReadTrackingProvider } from "./features/agents/agent-read-tracking";
 import { AGENT_SELECTION_STORAGE_KEY, forgetAgentSelections } from "./features/agents/agent-selection";
-import { AgentsProvider } from "./features/agents/agents-context";
+import { AgentsProvider, useAgents } from "./features/agents/agents-context";
 import { BrowserTabsProvider } from "./features/browser/browser-context";
 import { ServerBrowserWindowBridge } from "./features/browser/ServerBrowserWindowBridge";
 import { ChannelsProvider } from "./features/channels/channels-context";
@@ -47,8 +47,8 @@ import { WindowPageProvider } from "./features/window/window-page-context";
 import { I18nProvider } from "./i18n-context";
 import { LayoutProvider } from "./layout";
 import { NavigationProvider } from "./navigation";
-import { createHiddenProviders } from "./opencode-visibility-preference";
 import { PlatformProvider, usePlatform } from "./platform";
+import { createHiddenProviders } from "./provider-visibility";
 import { ProvidersProvider } from "./providers";
 import { readRestoreLastWorkspace } from "./restore-workspace-preference";
 import { TurnsProvider } from "./turns";
@@ -68,7 +68,6 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
     readStoredComposerDrafts(),
   );
   if (!props.chatWindow) followBrowserWindowEvents(stableConversation);
-  const hiddenProviders = createHiddenProviders();
   return (
     <PlatformProvider
       landingPreview={props.landingPreview}
@@ -76,52 +75,50 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
       chatWindow={props.chatWindow}
     >
       <I18nProvider>
-        <HiddenProvidersProvider hidden={hiddenProviders}>
-          <AuthProvider>
-            <SetupProvider>
-              <WhatsNewProvider>
-                <SettingsProvider>
-                  <LayoutProvider>
-                    <UpdatesProvider>
-                      <CustomProvidersProvider>
-                        <CustomAgentsProvider>
-                          <ProviderDetectionProvider>
-                            <ServersProvider>
-                              <DynamicIslandProvider>
-                                <ServerSettingsProvider>
-                                  <ServerSwitchProvider>
-                                    <AnsweredPromptsProvider>
-                                      <UiErrorsProvider>
-                                        <UsageProvider>
-                                          <WindowPageProvider>
-                                            <MarionCodeProvider>
-                                              <AgentReadTrackingProvider>
-                                                <Show when={!props.chatWindow}>
-                                                  <AppBootstrap />
-                                                </Show>
-                                                <ServerScopeBoundary stableConversation={stableConversation}>
-                                                  {props.children}
-                                                </ServerScopeBoundary>
-                                              </AgentReadTrackingProvider>
-                                            </MarionCodeProvider>
-                                          </WindowPageProvider>
-                                        </UsageProvider>
-                                      </UiErrorsProvider>
-                                    </AnsweredPromptsProvider>
-                                  </ServerSwitchProvider>
-                                </ServerSettingsProvider>
-                              </DynamicIslandProvider>
-                            </ServersProvider>
-                          </ProviderDetectionProvider>
-                        </CustomAgentsProvider>
-                      </CustomProvidersProvider>
-                    </UpdatesProvider>
-                  </LayoutProvider>
-                </SettingsProvider>
-              </WhatsNewProvider>
-            </SetupProvider>
-          </AuthProvider>
-        </HiddenProvidersProvider>
+        <AuthProvider>
+          <SetupProvider>
+            <WhatsNewProvider>
+              <SettingsProvider>
+                <LayoutProvider>
+                  <UpdatesProvider>
+                    <CustomProvidersProvider>
+                      <CustomAgentsProvider>
+                        <ProviderDetectionProvider>
+                          <ServersProvider>
+                            <DynamicIslandProvider>
+                              <ServerSettingsProvider>
+                                <ServerSwitchProvider>
+                                  <AnsweredPromptsProvider>
+                                    <UiErrorsProvider>
+                                      <UsageProvider>
+                                        <WindowPageProvider>
+                                          <MarionCodeProvider>
+                                            <AgentReadTrackingProvider>
+                                              <Show when={!props.chatWindow}>
+                                                <AppBootstrap />
+                                              </Show>
+                                              <ServerScopeBoundary stableConversation={stableConversation}>
+                                                {props.children}
+                                              </ServerScopeBoundary>
+                                            </AgentReadTrackingProvider>
+                                          </MarionCodeProvider>
+                                        </WindowPageProvider>
+                                      </UsageProvider>
+                                    </UiErrorsProvider>
+                                  </AnsweredPromptsProvider>
+                                </ServerSwitchProvider>
+                              </ServerSettingsProvider>
+                            </DynamicIslandProvider>
+                          </ServersProvider>
+                        </ProviderDetectionProvider>
+                      </CustomAgentsProvider>
+                    </CustomProvidersProvider>
+                  </UpdatesProvider>
+                </LayoutProvider>
+              </SettingsProvider>
+            </WhatsNewProvider>
+          </SetupProvider>
+        </AuthProvider>
       </I18nProvider>
     </PlatformProvider>
   );
@@ -145,6 +142,12 @@ interface ScopedConversationProps {
   stableConversation: ReturnType<typeof createStableConversationState>;
 }
 
+function ScopedHiddenProviders(props: ParentProps): JSX.Element {
+  const { agentStatus } = useAgents();
+  const hiddenProviders = createHiddenProviders(agentStatus);
+  return <HiddenProvidersProvider hidden={hiddenProviders}>{props.children}</HiddenProvidersProvider>;
+}
+
 function ScopedProviders(props: ParentProps<ScopedConversationProps>): JSX.Element {
   const platform = usePlatform();
   const { activeServerId } = useServers();
@@ -158,36 +161,38 @@ function ScopedProviders(props: ParentProps<ScopedConversationProps>): JSX.Eleme
     <ConversationControllerProvider controller={conversationController}>
       <PresenceProvider>
         <AgentsProvider>
-          <ChannelsProvider>
-            <ProvidersProvider>
-              <TurnsProvider>
-                <AgentTasksProvider>
-                  <AgentThreadsProvider>
-                    <ConversationProvider>
-                      <BrowserTabsProvider>
-                        <SidebarProvider>
-                          <NavigationProvider>
-                            <ServerSelectionProvider>
-                              <AgentActionsProvider>
-                                <ServerScopeProvider>
-                                  <AgentEventBridge />
-                                  <Show when={!platform.chatWindow}>
-                                    <DynamicIslandBridge />
-                                    <ServerBrowserWindowBridge />
-                                  </Show>
-                                  {props.children}
-                                </ServerScopeProvider>
-                              </AgentActionsProvider>
-                            </ServerSelectionProvider>
-                          </NavigationProvider>
-                        </SidebarProvider>
-                      </BrowserTabsProvider>
-                    </ConversationProvider>
-                  </AgentThreadsProvider>
-                </AgentTasksProvider>
-              </TurnsProvider>
-            </ProvidersProvider>
-          </ChannelsProvider>
+          <ScopedHiddenProviders>
+            <ChannelsProvider>
+              <ProvidersProvider>
+                <TurnsProvider>
+                  <AgentTasksProvider>
+                    <AgentThreadsProvider>
+                      <ConversationProvider>
+                        <BrowserTabsProvider>
+                          <SidebarProvider>
+                            <NavigationProvider>
+                              <ServerSelectionProvider>
+                                <AgentActionsProvider>
+                                  <ServerScopeProvider>
+                                    <AgentEventBridge />
+                                    <Show when={!platform.chatWindow}>
+                                      <DynamicIslandBridge />
+                                      <ServerBrowserWindowBridge />
+                                    </Show>
+                                    {props.children}
+                                  </ServerScopeProvider>
+                                </AgentActionsProvider>
+                              </ServerSelectionProvider>
+                            </NavigationProvider>
+                          </SidebarProvider>
+                        </BrowserTabsProvider>
+                      </ConversationProvider>
+                    </AgentThreadsProvider>
+                  </AgentTasksProvider>
+                </TurnsProvider>
+              </ProvidersProvider>
+            </ChannelsProvider>
+          </ScopedHiddenProviders>
         </AgentsProvider>
       </PresenceProvider>
     </ConversationControllerProvider>

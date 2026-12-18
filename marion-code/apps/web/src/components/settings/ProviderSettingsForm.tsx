@@ -214,10 +214,12 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
     "Leave blank to use Ollama on this computer.",
     msg("Leave blank to use Ollama on this computer."),
   ],
-  ["Agent binary path", msg("Agent binary path")],
+  ["Context window", msg("Context window")],
   [
-    "Path to the OpenCode binary that runs the agent for Ollama models.",
-    msg("Path to the OpenCode binary that runs the agent for Ollama models."),
+    "The number of tokens that a model keeps in memory, from 1,000 to 9,999,999. Leave blank to choose a size for the model and the memory of this computer.",
+    msg(
+      "The number of tokens that a model keeps in memory, from 1,000 to 9,999,999. Leave blank to choose a size for the model and the memory of this computer.",
+    ),
   ],
   [
     "Leave blank to let Marion Code spawn the server when needed.",

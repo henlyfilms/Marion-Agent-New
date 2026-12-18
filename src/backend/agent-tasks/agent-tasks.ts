@@ -29,6 +29,7 @@ import { z } from "zod";
 import type { ConversationRuntime } from "../agent/conversation-runtime";
 import { TASK_REPORT_CUT_MARK, type TaskReportState, visualReplyMessageId } from "../agent/delivery-content";
 import type { TaskLanes } from "../agent/drain-scheduler";
+import { isOutsideChatRoutine } from "../agent/outside-chat";
 import { type MarionToolResponse, marionToolFailure, marionToolResult } from "../agent/routine-tools";
 import {
   type AgentThreadOrigin,
@@ -497,6 +498,10 @@ export class AgentTasks implements TaskLanes {
 
   isBranchThread(threadId: string): boolean {
     return Boolean(this.#store.taskForThread(threadId)?.branch);
+  }
+
+  outsideChat(threadId: string): boolean {
+    return isOutsideChatRoutine(this.#store.taskForThread(threadId)?.routineId);
   }
 
   isRoutineThreadId(threadId: string): boolean {

@@ -7,6 +7,7 @@ import {
   type SendCommand,
   stringValue,
 } from "./browser-cdp-values";
+import { TEACH_DESCRIBE_SOURCE } from "./browser-teach-capture";
 import { stepText, USER_BROWSING_TEXT_CHARACTERS } from "./user-browsing-log";
 
 export const CLICK_READ_TIMEOUT_MS = 1_000;
@@ -70,7 +71,7 @@ const clickScript = (point: { x: number; y: number } | null, byHover: boolean) =
     (!editable && textRoles.includes(role) ? text(target.innerText) : "") ||
     text(target.getAttribute("title")) ||
     text(target.getAttribute("alt"));
-  return { role, name: name.slice(0, ${USER_BROWSING_TEXT_CHARACTERS * 2}) };
+  return { role, name: name.slice(0, ${USER_BROWSING_TEXT_CHARACTERS * 2}), detail: (${TEACH_DESCRIBE_SOURCE})(target) };
 })()`;
 
 export const readClickTarget = Effect.fn("Browser.readClickTarget")(function* (
@@ -92,7 +93,7 @@ export const readClickTarget = Effect.fn("Browser.readClickTarget")(function* (
       if (!isString(value.role)) return null;
       const role = stepText(value.role);
       const name = isString(value.name) ? stepText(value.name) : "";
-      return role ? { role, ...(name ? { name } : {}) } : null;
+      return role ? { role, ...(name ? { name } : {}), detail: value.detail } : null;
     }
     const owner = yield* send(
       "Runtime.evaluate",

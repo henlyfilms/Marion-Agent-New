@@ -44,6 +44,7 @@ import { useI18n } from "../../i18n-context";
 import { useInterfaceSizeChoice } from "../../interface-size";
 import { useLayout } from "../../layout";
 import { useLogoColorChoice } from "../../logo-color";
+import { BackgroundServiceRows } from "./BackgroundServiceRow";
 import { ChatBackdropSetting } from "./ChatBackdropSetting";
 import { ExternalLinkSelect } from "./ExternalLinkSelect";
 import { FullAccessSwitch } from "./FullAccessSwitch";
@@ -51,6 +52,7 @@ import { MacAccessRow } from "./MacAccessRow";
 import { LocalSigningCard, MacPermissionsHealthPanel } from "./MacPermissionsHealthPanel";
 import { MemoryPauseSwitch } from "./MemoryPauseSwitch";
 import { MotionSwitches } from "./MotionSwitches";
+import { RoutineWakeRow } from "./RoutineWakeRow";
 
 const interfaceSizeOptions = [...APP_INTERFACE_SIZES];
 const quitGuardOptions = [...QUIT_GUARDS];
@@ -167,6 +169,14 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
       <Show when={props.part === "app-behavior"}>
         <SettingsSection title={i18n.t("settings.appBehavior.startTitle")}>
           <ItemGroup class="settings-modal-card">
+            <Show when={props.value.backgroundService}>
+              {(state) => (
+                <BackgroundServiceRows
+                  state={state()}
+                  onChange={(next) => props.onUpdateSetting("backgroundService", next)}
+                />
+              )}
+            </Show>
             <Show when={props.value.launchAtLogin !== null}>
               <SwitchField
                 data-settings-row="settings.launchAtLogin.title"
@@ -183,7 +193,13 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
               label={i18n.t("settings.restoreWorkspace.title")}
               description={i18n.t("settings.restoreWorkspace.description")}
             />
-            <Show when={props.value.quitGuard}>
+            <Show
+              when={
+                props.value.backgroundService === null || props.value.backgroundService === "off"
+                  ? props.value.quitGuard
+                  : null
+              }
+            >
               {(quitGuard) => (
                 <Item data-settings-row="settings.quitGuard.title" class="settings-modal-row">
                   <ItemContent>
@@ -239,11 +255,22 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
                 <SwitchField
                   data-settings-row="settings.keepAwakeOnBattery.title"
                   checked={props.value.keepAwakeOnBattery === true}
-                  disabled={props.value.keepAwake !== true}
                   onChange={(checked) => props.onUpdateSetting("keepAwakeOnBattery", checked)}
                   label={i18n.t("settings.keepAwakeOnBattery.title")}
                   description={i18n.t("settings.keepAwakeOnBattery.description")}
                 />
+              </Show>
+              <Show when={props.value.wakeForRoutines !== null}>
+                <SwitchField
+                  data-settings-row="settings.wakeForRoutines.title"
+                  checked={props.value.wakeForRoutines === true}
+                  onChange={(checked) => props.onUpdateSetting("wakeForRoutines", checked)}
+                  label={i18n.t("settings.wakeForRoutines.title")}
+                  description={i18n.t("settings.wakeForRoutines.description")}
+                />
+                <Show when={props.value.wakeForRoutines === true && props.value.routineWakeStatus}>
+                  {(status) => <RoutineWakeRow status={status()} />}
+                </Show>
               </Show>
             </ItemGroup>
           </SettingsSection>

@@ -22,6 +22,7 @@ import {
 import { SettingsPanelContent, SettingsPanelHeader } from "@marion/ui/components/SettingsPanel";
 import { useText } from "@marion/ui/text";
 import { createStore, onSettled, Show } from "solid-js";
+import { LinuxTaskTeach } from "../task-teach/LinuxTaskTeach";
 import { controlForKey, screenPoint } from "./linux-computer-keys";
 import { type LinuxComputerPort, linuxComputerPort } from "./linux-computer-port";
 import { elementIsShown, registerLinuxComputerViewer } from "./linux-computer-viewers";
@@ -258,6 +259,9 @@ export function LinuxComputerControls(props: {
                         ? t("agentSettings.linuxComputer.controlOn")
                         : t("agentSettings.linuxComputer.controlOff")}
                     </span>
+                    <Show when={state.control}>
+                      <LinuxTaskTeach agentId={props.agentId} agentName={props.agentName} />
+                    </Show>
                     <Button
                       variant={state.control ? "secondary" : "outline"}
                       size="sm"

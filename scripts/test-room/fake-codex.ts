@@ -10,6 +10,7 @@ export const LIVE_QUESTION = "Which branch should I ship the fix to?";
 export const LIVE_OPTIONS = ["Main branch", "Beta branch"] as const;
 export const LIVE_DONE = "Shipped the fix to";
 const FINISH_CHECK = "Marion Agent finish check.";
+const LEARNING_REVIEW = "You keep the long-term memory of the agent in this profile.";
 
 const fakeCodex = (logPath: string) => `#!${process.execPath}
 const fs = require("node:fs");
@@ -110,9 +111,12 @@ const answer = (message) => {
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       const finishCheck = text.startsWith(${JSON.stringify(FINISH_CHECK)});
-      const live = !finishCheck && text.includes(${JSON.stringify(LIVE_PROMPT)});
-      log({ turnStarted: turnId, live, finishCheck });
+      const learningReview = text.startsWith(${JSON.stringify(LEARNING_REVIEW)});
+      const live = !finishCheck && !learningReview && text.includes(${JSON.stringify(LIVE_PROMPT)});
+      log({ turnStarted: turnId, live, finishCheck, learningReview });
       if (finishCheck) void stream(params.threadId, turnId, "message-" + turnId, JSON.stringify({ verdict: "done" })).then(() =>
+        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } }));
+      else if (learningReview) void stream(params.threadId, turnId, "message-" + turnId, JSON.stringify({ operations: [] })).then(() =>
         write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } }));
       else if (live) void liveTurn(params.threadId, turnId);
       else void plainTurn(params.threadId, turnId, text);

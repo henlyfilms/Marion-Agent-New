@@ -1002,7 +1002,7 @@ textarea {
 }
 
 .sidebar-icon-button.sidebar-new-button:hover {
-  background: var(--marion-text-secondary);
+  background: var(--marion-action-hover);
   color: var(--marion-action-foreground);
 }
 
@@ -1817,15 +1817,19 @@ textarea {
   margin-inline: calc(var(--marion-space-0-5) * -1);
   border: 0;
   border-radius: var(--marion-radius-sm);
-  background: var(--marion-hover);
-  padding: 1px 6px;
+  background: none;
+  padding: 0;
   color: var(--marion-text-readable);
   font-weight: 400;
 }
 
 .sidebar-pinned-title > span {
+  display: -webkit-box;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 16px;
   text-align: center;
   text-wrap: balance;
   white-space: normal;

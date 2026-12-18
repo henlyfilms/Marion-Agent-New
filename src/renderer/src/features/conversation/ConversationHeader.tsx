@@ -171,7 +171,7 @@ export function ConversationHeader() {
           >
             <AgentAvatar agent={agent()} class="simple-chat-pill-avatar" />
             <span class="simple-chat-pill-name">{agent().name}</span>
-            <AgentRoleBadge mode={resolveAgentRoleMode(agent())} decorative />
+            <AgentRoleBadge mode={resolveAgentRoleMode(agent())} decorative hint />
           </Button>
           <div class="simple-chat-header-actions">
             <Button

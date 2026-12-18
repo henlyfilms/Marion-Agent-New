@@ -10,6 +10,7 @@ import {
   type ProviderAccountStatus,
   shownUsageGroups,
 } from "@marion/contracts/ipc";
+import { providerShown } from "@marion/contracts/provider-visibility";
 import {
   type PlanLimitTone,
   planLimitWindowKind,
@@ -49,7 +50,13 @@ export interface AccountUsageProviderRow {
 
 export function accountUsageProviderRows(
   usage: AccountUsage | null,
-  providers?: ReadonlyArray<{ id: string; state: string; accounts?: readonly ProviderAccountStatus[] | undefined }>,
+  providers?: ReadonlyArray<{
+    id: string;
+    state: string;
+    off?: boolean | undefined;
+    hidden?: boolean | undefined;
+    accounts?: readonly ProviderAccountStatus[] | undefined;
+  }>,
   text: UsageText = currentText(),
 ): AccountUsageProviderRow[] {
   const accountsOf = (provider: AgentProviderId) => {
@@ -58,12 +65,18 @@ export function accountUsageProviderRows(
   };
   const rows = new Map<string, AccountUsageProviderRow>();
   for (const limit of usage?.limits ?? []) {
-    if (!isAgentProvider(limit.id)) continue;
+    if (!isAgentProvider(limit.id) || !providerShown(providers, limit.id)) continue;
     const accountId = limit.accountId ?? null;
     rows.set(usageRowKey(limit.id, accountId), usageRow(limit.id, accountId, accountsOf(limit.id), limit, text));
   }
   for (const provider of providers ?? []) {
-    if (!isAgentProvider(provider.id) || provider.state !== "available" || provider.id === "opencode") continue;
+    if (
+      !isAgentProvider(provider.id) ||
+      provider.state !== "available" ||
+      provider.id === "opencode" ||
+      !providerShown(providers, provider.id)
+    )
+      continue;
     const accounts = accountsOf(provider.id);
     const ids = accounts.length
       ? accounts.flatMap((account) =>

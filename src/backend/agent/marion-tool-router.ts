@@ -206,8 +206,16 @@ import {
   requireRunnableChange,
   requireRunnableProvider,
 } from "./model-tools";
+import { OUTSIDE_CHAT_TOOLS } from "./outside-chat";
 import { agentWorkspaceConfined } from "./owner-full-access";
-import { type CoderRecovery, handlePersonalTool, PERSONAL_TOOLS, type PersonalToolsHost } from "./personal-tools";
+import {
+  type CoderRecovery,
+  handlePersonalTool,
+  PERSONAL_TOOLS,
+  type PersonalToolsHost,
+  type ResumedCoderRun,
+  resumedCoderRun,
+} from "./personal-tools";
 import { lockedAgentIds, privateChatLayout, privateChatRefusal, reachableForPrivateChat } from "./private-chat-guard";
 import {
   createAgentToolSchema,
@@ -673,6 +681,10 @@ export class MarionToolRouter {
           if (!isDynamicToolCall(request.params)) throw new Error("Invalid dynamic tool request.");
           let params = this.#asSubagentParent(request.params);
           const fromSubagent = params.threadId !== request.params.threadId;
+          if (this.#outsideChatRefuses(params)) {
+            client.respond(request.id, marionToolFailure(sourceText("error.agent.outsideChatTool")));
+            return;
+          }
           if (params.namespace === "marion") {
             const { threadId } = params;
             const invalid = (text = sourceText("error.agent.toolRequestInvalid")) => {
@@ -737,6 +749,10 @@ export class MarionToolRouter {
                 return;
               }
               params = resolved;
+              if (this.#outsideChatRefuses(params)) {
+                client.respond(request.id, marionToolFailure(sourceText("error.agent.outsideChatTool")));
+                return;
+              }
             }
           }
           if (params.namespace === "marion" && (params.tool === "history_search" || params.tool === "history_read")) {
@@ -750,7 +766,7 @@ export class MarionToolRouter {
               const task = this.#tasks.taskForThread(threadId);
               return threadId === mainThreadId || (task !== null && this.#tasks.has(scope.agentId, task));
             };
-            const ownConversation = ownsThread(scope.threadId);
+            const ownConversation = !this.#tasks.outsideChat(scope.threadId) && ownsThread(scope.threadId);
             const taskId = isRecord(params.arguments) ? params.arguments.taskId : undefined;
             const cursorThreadId =
               taskId === undefined && ownConversation && isRecord(params.arguments)
@@ -1496,6 +1512,7 @@ export class MarionToolRouter {
               this.#conversation.setSnapshot(senderAgentId, persisted);
               this.#conversation.publishConversation(persisted);
             },
+            (query, skills) => this.#learning?.rankSkills(query, skills) ?? Effect.succeed([...skills]),
           ),
         );
         return {
@@ -2010,6 +2027,10 @@ export class MarionToolRouter {
       return marionToolFailure(
         "Marion Agent memory is off for you, so this tool does not work. Use a connected memory app instead, or tell the user that they can turn on Marion Agent memory in your settings.",
       );
+    if (params.tool === "search_memories" && this.#learning && isRecord(params.arguments)) {
+      const query = params.arguments.query;
+      if (typeof query === "string" && query.trim()) yield* this.#learning.prepareQuery(query);
+    }
     const memoryResult = this.#memories.handleTool(
       params,
       senderAgentId,
@@ -2731,12 +2752,22 @@ export class MarionToolRouter {
     );
   }
 
+  #outsideChatRefuses(params: DynamicToolCallParams): boolean {
+    const agentId = this.#conversation.agentForThread(params.threadId);
+    if (!agentId || !this.#tasks.outsideChat(this.#conversation.publicThreadId(agentId, params.threadId))) return false;
+    return params.namespace !== "marion" || !OUTSIDE_CHAT_TOOLS.has(params.tool);
+  }
+
   #requestedByPerson(agentId: string, turnId: string, threadId: string): boolean {
     const executionThreadId = this.#conversation.publicThreadId(agentId, threadId);
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     return (
       deliveries.length > 0 &&
-      deliveries.every(({ delivery }) => delivery.sender.kind === "user" && !this.#remoteMember(delivery.messageId)) &&
+      deliveries.every(
+        ({ delivery }) =>
+          delivery.sender.kind === "mission" ||
+          (delivery.sender.kind === "user" && !this.#remoteMember(delivery.messageId)),
+      ) &&
       (!this.#conversation.isExecutionThread(executionThreadId) ||
         (this.#tasks.isPersonThread(agentId, executionThreadId) &&
           !this.#channels.store.channelForThread(executionThreadId)))
@@ -2776,7 +2807,7 @@ export class MarionToolRouter {
   #turnRequesters(agentId: string, turnId: string): string[] {
     const ids = new Set<string>();
     for (const { delivery } of this.#mailbox.findDeliveriesByTurn(agentId, turnId)) {
-      if (delivery.sender.kind !== "user") continue;
+      if (delivery.sender.kind !== "user" && delivery.sender.kind !== "mission") continue;
       ids.add(this.#mailbox.senderMember(delivery.messageId)?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID);
     }
     return [...ids];
@@ -2858,6 +2889,16 @@ export class MarionToolRouter {
     }
     this.#writeWorkRun(agentId, threadId, turnId, run);
     return true;
+  }
+
+  resumeCoderRun(agentId: string, recovery: CoderRecovery): ResumedCoderRun | null {
+    if (!this.#store.get(agentId)) return null;
+    return resumedCoderRun(recovery, {
+      redact: (text) => this.#hooks.redactMcp(text),
+      showWorkRun: (run) => this.#showWorkRun(agentId, recovery.threadId, recovery.turnId, run),
+      settleCoderRun: (settled) => this.#hooks.settleCoderRun?.(agentId, settled) ?? Effect.void,
+      builderRunsChanged: () => this.#hooks.builderRunsChanged?.(),
+    });
   }
 
   #showWorkRun(agentId: string, threadId: string, turnId: string, run: ConversationWorkRun): void {

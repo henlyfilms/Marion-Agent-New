@@ -28,6 +28,7 @@ interface DispatchedTask {
 export function burstSender(delivery: QueueDelivery): string {
   if (delivery.sender.kind === "agent") return `agent:${delivery.sender.agentId}`;
   if (delivery.sender.kind === "routine") return `routine:${delivery.sender.routineId}`;
+  if (delivery.sender.kind === "mission") return `mission:${delivery.sender.missionId}`;
   return "person";
 }
 

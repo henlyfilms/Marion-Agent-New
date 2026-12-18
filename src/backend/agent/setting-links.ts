@@ -175,6 +175,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     about: "Open Marion Agent when the user signs in to the computer.",
     words: "startup autostart boot login items",
   },
+  "app.background-service": {
+    title: "Always run in the background",
+    place: `${APP} > App behavior`,
+    about:
+      "On a Mac, start Marion Agent at login with no window and keep routines, missions, webhooks, the phone link and messaging running when all windows are closed.",
+    words: "daemon background service login item launch agent always on headless menu bar",
+  },
   "app.restore-workspace": {
     title: "Restore the last workspace on launch",
     place: `${APP} > App behavior`,
@@ -190,8 +197,14 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "app.keep-awake-on-battery": {
     title: "Also on battery",
     place: `${APP} > App behavior`,
-    about: "Keep the computer awake also when it is not plugged in.",
+    about: "Keep the computer awake also when it is not plugged in, also while agents work.",
     words: "battery power sleep",
+  },
+  "app.wake-for-routines": {
+    title: "Wake this Mac for night routines",
+    place: `${APP} > App behavior`,
+    about: "Check if the Mac wakes from sleep before the next night routine, and show the command that sets it.",
+    words: "wake sleep pmset schedule night overnight routine",
   },
   "island.show": {
     title: "Dynamic Island",

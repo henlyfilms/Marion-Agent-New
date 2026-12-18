@@ -34,12 +34,13 @@ export function LabelTooltip(props: LabelTooltipProps): JSX.Element {
   const [side, setSide] = createSignal<Side>("top");
   let trigger: HTMLElement | undefined;
   let pressed = () => false;
-  keepPointerInHost(() => open());
+  const watchPointer = keepPointerInHost(() => open());
   return (
     <TriggerContext
       value={(element) => {
         trigger = element;
         pressed = hidesAfterPress(element, () => setOpen(false));
+        watchPointer(element);
       }}
     >
       <Tooltip.Root

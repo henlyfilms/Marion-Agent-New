@@ -129,6 +129,10 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
         titleKey: "settings.connections.webhookRelay.title",
         descriptionKey: "settings.connections.webhookRelay.description",
       },
+      {
+        titleKey: "settings.connections.messaging.title",
+        descriptionKey: "settings.connections.messaging.description",
+      },
     ],
   },
   {
@@ -265,12 +269,22 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     group: "settings.sections.group.thisComputer",
     rows: [
       { titleKey: "settings.launchAtLogin.title", descriptionKey: "settings.launchAtLogin.description" },
+      {
+        titleKey: "settings.backgroundService.title",
+        descriptionKey: "settings.backgroundService.description",
+        macOS: true,
+      },
       { titleKey: "settings.restoreWorkspace.title", descriptionKey: "settings.restoreWorkspace.description" },
       { titleKey: "settings.quitGuard.title", descriptionKey: "settings.quitGuard.description", macOS: true },
       { titleKey: "settings.keepRunning.title", descriptionKey: "settings.keepRunning.description", macOS: false },
       { titleKey: "settings.menuBar.title", descriptionKey: "settings.menuBar.description", macOS: true },
       { titleKey: "settings.keepAwake.title", descriptionKey: "settings.keepAwake.description" },
       { titleKey: "settings.keepAwakeOnBattery.title", descriptionKey: "settings.keepAwakeOnBattery.description" },
+      {
+        titleKey: "settings.wakeForRoutines.title",
+        descriptionKey: "settings.wakeForRoutines.description",
+        macOS: true,
+      },
     ],
   },
   {

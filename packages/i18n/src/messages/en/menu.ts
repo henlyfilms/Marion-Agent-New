@@ -21,6 +21,15 @@ export const messages = defineMessages("menu", {
   "menu.closeKeepRunning": "Keep Running",
   "menu.trayOpen": "Open Marion Agent",
   "menu.trayQuit": "Quit Marion Agent",
+  "menu.quitCompletely": "Quit Marion Agent Completely",
+  "menu.closeToBackground": "Close and Keep Running",
+  "menu.quitWorkingTitle": {
+    one: "{count} bot is working. Quit and stop it?",
+    other: "{count} bots are working. Quit and stop them?",
+  },
+  "menu.quitWorkingBody":
+    "Their turns, missions and Builder runs stop. Routines, webhooks and messages wait until Marion Agent starts again.",
+  "menu.quitWorkingConfirm": "Quit and Stop",
   "menu.trayTooltip": "Marion Agent",
   "menu.hideDynamicIsland": "Hide Dynamic Island",
   "menu.edit": "Edit",

@@ -3,16 +3,29 @@ import {
   type AnalyticsProviderDay,
   type AnalyticsSkill,
   type AnalyticsTotals,
+  addUsageSpend,
   analyticsDate,
   decodeUsageTokens,
   emptyAnalyticsTotals,
+  emptyUsageSpendTotals,
   type HostAnalytics,
   type HostAnalyticsInput,
   parseHostAnalyticsInput,
+  type UsageSpend,
+  type UsageSpendTotals,
   type UsageTokens,
 } from "@marion/contracts/ipc";
 import type { DynamicRecord } from "@marion/contracts/runtime-values";
-import { estimateUsageCost } from "../agent/usage-pricing";
+import {
+  type BilledUsagePrice,
+  billedUsagePrice,
+  isUsageBillingKind,
+  type UsageBillingKind,
+  type UsagePricingCategoryCost,
+  usageTokenBreakdown,
+} from "@marion/contracts/usage-pricing";
+import { NO_USAGE_PRICE_SOURCES, type UsagePriceSources } from "../agent/usage-price-catalog";
+import { priceUsageTokens } from "../agent/usage-pricing";
 import {
   databaseRow,
   databaseRows,
@@ -88,7 +101,11 @@ export function usageCollectionStartedAt(connection: DatabaseSync): string {
   return requiredStringColumn(row, "applied_at");
 }
 
-export function readUsageReport(connection: DatabaseSync, raw: HostAnalyticsInput): HostAnalytics {
+export function readUsageReport(
+  connection: DatabaseSync,
+  raw: HostAnalyticsInput,
+  sources: UsagePriceSources = NO_USAGE_PRICE_SOURCES,
+): HostAnalytics {
   const input = parseHostAnalyticsInput(raw);
   const rangeStart = new Date(Date.parse(input.startDate) - 86400000).toISOString();
   const rangeEnd = new Date(Date.parse(input.endDate) + 2 * 86400000).toISOString();
@@ -119,9 +136,17 @@ export function readUsageReport(connection: DatabaseSync, raw: HostAnalyticsInpu
   const models = new Map<string, { provider: string; model: string; bucket: Bucket }>();
   const agents = new Map<string, Bucket>();
   const providerDays = new Map<string, AnalyticsProviderDay>();
+  const spend = new UsageSpendBuilder(
+    input.timeZone,
+    Date.parse(input.endDate) - Date.parse(input.startDate) <= HOURLY_RANGE_MS,
+  );
+  const turnBilling = new Map<string, UsageBillingKind>();
   let updatedAt: string | null = null;
+  const since = input.since === undefined ? null : Date.parse(input.since);
+  const inWindow = (occurred: string) => since === null || Date.parse(occurred) >= since;
   const targets = (row: DynamicRecord): { targets: Bucket[]; cell: AnalyticsProviderDay | null } => {
     const occurred = requiredStringColumn(row, "occurred_at");
+    if (!inWindow(occurred)) return { targets: [], cell: null };
     const date = dateOf(occurred);
     const day = days.get(date);
     if (!day) return { targets: [], cell: null };
@@ -155,25 +180,27 @@ export function readUsageReport(connection: DatabaseSync, raw: HostAnalyticsInpu
     if (scope.targets.length === 0) continue;
     const turn = JSON.stringify([row.agent_id, row.provider, row.session_id, row.turn_id]);
     const session = JSON.stringify([row.agent_id, row.provider, row.session_id]);
-    const cost = recordCost(row, tokens);
+    const priced = recordPrice(row, tokens, sources);
+    const cost = priced.costUsd;
+    const billing = billingOf(row);
+    turnBilling.set(JSON.stringify([row.agent_id, row.session_id, row.turn_id]), billing);
+    spend.add(row, dateOf(requiredStringColumn(row, "occurred_at")), { tokens, ...priced, billing });
     const reported = TOKEN_KEYS.some((key) => tokens[key] !== null);
     const incomplete = TOKEN_KEYS.some((key) => tokens[key] === null);
     for (const target of scope.targets) {
       if (reported) target.usageTurns.add(turn);
       target.sessions.add(session);
       for (const key of TOKEN_KEYS) {
-        if (tokens[key] !== null) {
-          target.values[key] = (target.values[key] ?? 0) + tokens[key];
-          target.values.processedTokens += tokens[key];
-        }
+        if (tokens[key] !== null) target.values[key] = (target.values[key] ?? 0) + tokens[key];
       }
+      target.values.processedTokens += processed(tokens);
       if (incomplete) target.values.incompleteRecords++;
       if (cost !== null) target.values.estimatedCostUsd = (target.values.estimatedCostUsd ?? 0) + cost;
       else target.values.unpricedRecords++;
     }
     const cell = scope.cell;
     if (cell) {
-      for (const key of TOKEN_KEYS) if (tokens[key] !== null) cell.processedTokens += tokens[key];
+      cell.processedTokens += processed(tokens);
       if (tokens.cachedInput !== null) cell.cachedInput = (cell.cachedInput ?? 0) + tokens.cachedInput;
       if (cost !== null) cell.estimatedCostUsd = (cell.estimatedCostUsd ?? 0) + cost;
     }
@@ -195,7 +222,7 @@ export function readUsageReport(connection: DatabaseSync, raw: HostAnalyticsInpu
   let skillTokens = 0;
   for (const row of readRange("agent_usage_skill_loads")) {
     const occurred = requiredStringColumn(row, "occurred_at");
-    if (!days.has(dateOf(occurred))) continue;
+    if (!days.has(dateOf(occurred)) || !inWindow(occurred)) continue;
     const name = requiredStringColumn(row, "skill");
     let entry = skills.get(name);
     if (!entry) {
@@ -210,11 +237,18 @@ export function readUsageReport(connection: DatabaseSync, raw: HostAnalyticsInpu
     const tokens = loadTokens ?? 0;
     entry.row.tokens += tokens;
     skillTokens += tokens;
-    const cost =
+    const loadUsage = { uncachedInput: loadTokens, cachedInput: 0, cacheCreation: 0, output: 0 };
+    const priced =
       loadTokens === null
-        ? null
-        : recordCost(row, { uncachedInput: loadTokens, cachedInput: 0, cacheCreation: 0, output: 0 });
+        ? { costUsd: null, categories: null, cacheSavingsUsd: 0, estimated: false }
+        : recordPrice(row, loadUsage, sources);
+    const cost = priced.costUsd;
     if (cost !== null) entry.row.estimatedCostUsd = (entry.row.estimatedCostUsd ?? 0) + cost;
+    spend.addSkill(name, {
+      tokens: loadUsage,
+      ...priced,
+      billing: turnBilling.get(JSON.stringify([row.agent_id, row.session_id, row.turn_id])) ?? "unknown",
+    });
     entry.agents.add(requiredStringColumn(row, "agent_id"));
   }
   return {
@@ -248,6 +282,7 @@ export function readUsageReport(connection: DatabaseSync, raw: HostAnalyticsInpu
         share: skillTokens ? row.tokens / skillTokens : 0,
       }))
       .sort((a, b) => b.tokens - a.tokens || b.loads - a.loads || a.skill.localeCompare(b.skill)),
+    spend: spend.finish(),
   };
 }
 function analyticsDates(timeZone: string): (occurred: string) => string {
@@ -271,18 +306,187 @@ interface Bucket {
 function bucket(): Bucket {
   return { values: emptyAnalyticsTotals(), sessions: new Set(), turns: new Set(), usageTurns: new Set() };
 }
-export function recordCost(row: DynamicRecord, tokens: UsageTokens): number | null {
-  return (
-    optionalNumberColumn(row, "estimated_cost_usd") ??
-    estimateUsageCost(
-      requiredStringColumn(row, "provider"),
-      requiredStringColumn(row, "model"),
-      tokens,
-      null,
-      null,
-      requiredStringColumn(row, "occurred_at"),
-    ).cost
-  );
+function processed(tokens: UsageTokens): number {
+  return usageTokenBreakdown({
+    uncachedInputTokens: tokens.uncachedInput ?? 0,
+    cachedInputTokens: tokens.cachedInput ?? 0,
+    cacheCreationTokens: tokens.cacheCreation ?? 0,
+    outputTokens: tokens.output ?? 0,
+  }).processed;
+}
+
+const ESTIMATED_BASIS = '"estimated":[';
+
+function scaledCategories(
+  categories: UsagePricingCategoryCost,
+  from: number,
+  to: number,
+): UsagePricingCategoryCost | null {
+  if (!(from > 0)) return null;
+  const scale = to / from;
+  return {
+    input: categories.input * scale,
+    cacheRead: categories.cacheRead * scale,
+    cacheWrite: categories.cacheWrite * scale,
+    output: categories.output * scale,
+  };
+}
+
+export function recordPrice(row: DynamicRecord, tokens: UsageTokens, sources: UsagePriceSources): BilledUsagePrice {
+  return billedUsagePrice(billingOf(row), listedRecordPrice(row, tokens, sources));
+}
+
+function listedRecordPrice(row: DynamicRecord, tokens: UsageTokens, sources: UsagePriceSources): BilledUsagePrice {
+  const provider = requiredStringColumn(row, "provider");
+  const model = requiredStringColumn(row, "model");
+  const occurredAt = requiredStringColumn(row, "occurred_at");
+  const override = priceUsageTokens(provider, model, tokens, null, null, occurredAt, sources, true);
+  if (override)
+    return {
+      costUsd: override.cost,
+      categories: override.categories,
+      cacheSavingsUsd: override.cacheSavings,
+      estimated: override.estimated,
+    };
+  const stored = optionalNumberColumn(row, "estimated_cost_usd");
+  const priced = priceUsageTokens(provider, model, tokens, null, null, occurredAt, sources);
+  if (stored === null)
+    return priced
+      ? {
+          costUsd: priced.cost,
+          categories: priced.categories,
+          cacheSavingsUsd: priced.cacheSavings,
+          estimated: priced.estimated,
+        }
+      : { costUsd: null, categories: null, cacheSavingsUsd: 0, estimated: false };
+  const basis = typeof row.rate_basis === "string" ? row.rate_basis : "";
+  return {
+    costUsd: stored,
+    categories: priced ? scaledCategories(priced.categories, priced.cost, stored) : null,
+    cacheSavingsUsd: priced?.cacheSavings ?? 0,
+    estimated: basis.includes(ESTIMATED_BASIS),
+  };
+}
+
+export function recordCost(row: DynamicRecord, tokens: UsageTokens, sources: UsagePriceSources): number | null {
+  return recordPrice(row, tokens, sources).costUsd;
+}
+
+function billingOf(row: DynamicRecord): UsageBillingKind {
+  return isUsageBillingKind(row.billing_mode) ? row.billing_mode : "unknown";
+}
+
+const HOURLY_RANGE_MS = 31 * DAY_MS;
+const HOUR_SLOT_MS = 15 * 60 * 1000;
+
+function hourFormatter(timeZone: string): (occurred: string) => string {
+  const format = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+  });
+  const hours = new Map<number, string>();
+  return (occurred) => {
+    const time = Date.parse(occurred);
+    const slot = Math.floor(time / HOUR_SLOT_MS);
+    const known = hours.get(slot);
+    if (known !== undefined) return known;
+    const parts = format.formatToParts(new Date(slot * HOUR_SLOT_MS));
+    const part = (type: string) => parts.find((value) => value.type === type)?.value ?? "00";
+    const hour = `${part("year")}-${part("month")}-${part("day")}T${part("hour")}`;
+    hours.set(slot, hour);
+    return hour;
+  };
+}
+
+type SpendEntry = Parameters<typeof addUsageSpend>[1];
+
+class UsageSpendBuilder {
+  readonly #totals = emptyUsageSpendTotals();
+  readonly #providers = new Map<string, UsageSpendTotals & { provider: string }>();
+  readonly #models = new Map<string, UsageSpendTotals & { provider: string; model: string }>();
+  readonly #agents = new Map<string, UsageSpendTotals & { agentId: string }>();
+  readonly #skills = new Map<string, UsageSpendTotals & { skill: string }>();
+  readonly #days = new Map<string, UsageSpendTotals & { date: string }>();
+  readonly #hours = new Map<string, UsageSpendTotals & { hour: string; provider: string }>();
+  readonly #unpriced = new Map<string, { provider: string; model: string; processedTokens: number; records: number }>();
+  readonly #hourOf: ((occurred: string) => string) | null;
+
+  constructor(timeZone: string, hourly: boolean) {
+    this.#hourOf = hourly ? hourFormatter(timeZone) : null;
+  }
+
+  add(row: DynamicRecord, date: string, entry: SpendEntry): void {
+    const provider = requiredStringColumn(row, "provider");
+    const model = requiredStringColumn(row, "model");
+    const agentId = requiredStringColumn(row, "agent_id");
+    addUsageSpend(this.#totals, entry);
+    addUsageSpend(
+      rowFor(this.#providers, provider, () => ({ provider })),
+      entry,
+    );
+    addUsageSpend(
+      rowFor(this.#models, JSON.stringify([provider, model]), () => ({ provider, model })),
+      entry,
+    );
+    addUsageSpend(
+      rowFor(this.#agents, agentId, () => ({ agentId })),
+      entry,
+    );
+    addUsageSpend(
+      rowFor(this.#days, date, () => ({ date })),
+      entry,
+    );
+    if (this.#hourOf) {
+      const hour = this.#hourOf(requiredStringColumn(row, "occurred_at"));
+      addUsageSpend(
+        rowFor(this.#hours, JSON.stringify([hour, provider]), () => ({ hour, provider })),
+        entry,
+      );
+    }
+    if (entry.costUsd !== null) return;
+    const key = JSON.stringify([provider, model]);
+    const unpriced = this.#unpriced.get(key) ?? { provider, model, processedTokens: 0, records: 0 };
+    unpriced.processedTokens += processed(entry.tokens);
+    unpriced.records += 1;
+    this.#unpriced.set(key, unpriced);
+  }
+
+  addSkill(skill: string, entry: SpendEntry): void {
+    addUsageSpend(
+      rowFor(this.#skills, skill, () => ({ skill })),
+      entry,
+    );
+  }
+
+  finish(): UsageSpend {
+    const byCost = <T extends UsageSpendTotals>(rows: Iterable<T>) =>
+      [...rows].sort((a, b) => b.costUsd - a.costUsd || b.processedTokens - a.processedTokens);
+    return {
+      totals: this.#totals,
+      unpriced: [...this.#unpriced.values()].sort((a, b) => b.processedTokens - a.processedTokens),
+      providers: byCost(this.#providers.values()),
+      models: byCost(this.#models.values()),
+      agents: byCost(this.#agents.values()),
+      skills: byCost(this.#skills.values()),
+      days: [...this.#days.values()].sort((a, b) => a.date.localeCompare(b.date)),
+      hours: [...this.#hours.values()].sort(
+        (a, b) => a.hour.localeCompare(b.hour) || a.provider.localeCompare(b.provider),
+      ),
+    };
+  }
+}
+
+function rowFor<T extends object>(rows: Map<string, UsageSpendTotals & T>, key: string, identity: () => T) {
+  let row = rows.get(key);
+  if (!row) {
+    row = { ...emptyUsageSpendTotals(), ...identity() };
+    rows.set(key, row);
+  }
+  return row;
 }
 function finish(item: Bucket): AnalyticsTotals {
   return {

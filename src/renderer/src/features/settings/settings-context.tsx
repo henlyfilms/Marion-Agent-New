@@ -164,9 +164,11 @@ const Settings = createSimpleContext({
     let agentMemoryLimitChanged = false;
     let externalLinkTargetChanged = false;
     let launchAtLoginChanged = false;
+    let backgroundServiceChanged = false;
     let keepRunningInBackgroundChanged = false;
     let keepAwakeChanged = false;
     let keepAwakeOnBatteryChanged = false;
+    let wakeForRoutinesChanged = false;
     let quitGuardChanged = false;
 
     let dynamicIslandSaveCount = 0;
@@ -260,6 +262,14 @@ const Settings = createSimpleContext({
           (preference) => preference.launchAtLogin,
         );
       }
+      if (value.backgroundService !== null && previous.backgroundService !== value.backgroundService) {
+        backgroundServiceChanged = true;
+        persistField(
+          "backgroundService",
+          settingsPort().setAppBehaviorPreference({ backgroundService: value.backgroundService !== "off" }),
+          (preference) => preference.backgroundService,
+        );
+      }
       if (
         value.keepRunningInBackground !== null &&
         previous.keepRunningInBackground !== value.keepRunningInBackground
@@ -286,6 +296,12 @@ const Settings = createSimpleContext({
           settingsPort().setAppBehaviorPreference({ keepAwakeOnBattery: value.keepAwakeOnBattery }),
           (preference) => preference.keepAwakeOnBattery,
         );
+      }
+      if (value.wakeForRoutines !== null && previous.wakeForRoutines !== value.wakeForRoutines) {
+        wakeForRoutinesChanged = true;
+        const saved = settingsPort().setAppBehaviorPreference({ wakeForRoutines: value.wakeForRoutines });
+        persistField("wakeForRoutines", saved, (preference) => preference.wakeForRoutines);
+        persistField("routineWakeStatus", saved, (preference) => preference.routineWakeStatus);
       }
       if (value.quitGuard !== null && previous.quitGuard !== value.quitGuard) {
         quitGuardChanged = true;
@@ -355,7 +371,8 @@ const Settings = createSimpleContext({
     }
 
     function openAppSettings(trigger?: HTMLElement | null, tab?: SettingsTab): void {
-      const target = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      const active = document.activeElement;
+      const target = trigger ?? (active instanceof HTMLElement && active.tagName !== "IFRAME" ? active : null);
       appSettingsRestoreTarget = target;
       setAppSettingsTab(tab);
       setAppSettingsOpen(true);
@@ -525,6 +542,7 @@ const Settings = createSimpleContext({
             setGeneralSettings((current) => ({
               ...current,
               launchAtLogin: launchAtLoginChanged ? current.launchAtLogin : preference.launchAtLogin,
+              backgroundService: backgroundServiceChanged ? current.backgroundService : preference.backgroundService,
               keepRunningInBackground: keepRunningInBackgroundChanged
                 ? current.keepRunningInBackground
                 : preference.keepRunningInBackground,
@@ -532,6 +550,8 @@ const Settings = createSimpleContext({
               keepAwakeOnBattery: keepAwakeOnBatteryChanged
                 ? current.keepAwakeOnBattery
                 : preference.keepAwakeOnBattery,
+              wakeForRoutines: wakeForRoutinesChanged ? current.wakeForRoutines : preference.wakeForRoutines,
+              routineWakeStatus: wakeForRoutinesChanged ? current.routineWakeStatus : preference.routineWakeStatus,
               quitGuard: quitGuardChanged ? current.quitGuard : preference.quitGuard,
             }));
           }),

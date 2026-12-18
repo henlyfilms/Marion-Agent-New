@@ -6,7 +6,7 @@ import {
   type MarionCodeOpenTarget,
   messageForReadyFrame,
   openTargetMessage,
-  parseLoopbackOrigin,
+  parseFrameOrigin,
   windowControlsSpace,
 } from "./marion-code-frame";
 
@@ -14,29 +14,58 @@ const serverUrl = "http://127.0.0.1:63911/";
 const hostOrigin = "marion-app://app";
 const folderTarget: MarionCodeOpenTarget = { seq: 1, workspaceRoot: "/Users/sam/Code/site", threadId: null };
 const threadTarget: MarionCodeOpenTarget = { seq: 2, workspaceRoot: "/Users/sam/Code/site", threadId: "thread-42" };
+const pricesTarget: MarionCodeOpenTarget = { seq: 3, usagePrices: { model: "acme-coder-1" } };
 
 describe("the Marion Code frame origin", () => {
   it("accepts only an http address on 127.0.0.1", () => {
-    expect(parseLoopbackOrigin(serverUrl)).toBe("http://127.0.0.1:63911");
-    expect(parseLoopbackOrigin("http://127.0.0.1:63911/draft/1?x=1")).toBe("http://127.0.0.1:63911");
+    expect(parseFrameOrigin(serverUrl, null)).toBe("http://127.0.0.1:63911");
+    expect(parseFrameOrigin("http://127.0.0.1:63911/draft/1?x=1", null)).toBe("http://127.0.0.1:63911");
   });
 
   it("refuses every other address", () => {
-    expect(parseLoopbackOrigin(null)).toBeNull();
-    expect(parseLoopbackOrigin("")).toBeNull();
-    expect(parseLoopbackOrigin("not a url")).toBeNull();
-    expect(parseLoopbackOrigin("https://127.0.0.1:63911/")).toBeNull();
-    expect(parseLoopbackOrigin("http://localhost:63911/")).toBeNull();
-    expect(parseLoopbackOrigin("http://127.0.0.1.example.com/")).toBeNull();
-    expect(parseLoopbackOrigin("http://example.com@evil.test/")).toBeNull();
-    expect(parseLoopbackOrigin("https://example.com/")).toBeNull();
-    expect(parseLoopbackOrigin("file:///etc/hosts")).toBeNull();
+    expect(parseFrameOrigin(null, null)).toBeNull();
+    expect(parseFrameOrigin("", null)).toBeNull();
+    expect(parseFrameOrigin("not a url", null)).toBeNull();
+    expect(parseFrameOrigin("https://127.0.0.1:63911/", null)).toBeNull();
+    expect(parseFrameOrigin("http://localhost:63911/", null)).toBeNull();
+    expect(parseFrameOrigin("http://127.0.0.1.example.com/", null)).toBeNull();
+    expect(parseFrameOrigin("http://example.com@evil.test/", null)).toBeNull();
+    expect(parseFrameOrigin("https://example.com/", null)).toBeNull();
+    expect(parseFrameOrigin("file:///etc/hosts", null)).toBeNull();
+  });
+});
+
+describe("the Marion Code frame origin on a paired phone", () => {
+  const phoneHost = { protocol: "https:", hostname: "mac.example.ts.net", port: "10443" };
+
+  it("accepts only the Marion Code port on the same Tailscale name", () => {
+    expect(parseFrameOrigin("https://mac.example.ts.net:10445/", phoneHost)).toBe("https://mac.example.ts.net:10445");
+  });
+
+  it("refuses the phone app itself, other hosts and the loopback server", () => {
+    expect(parseFrameOrigin("https://mac.example.ts.net:10443/", phoneHost)).toBeNull();
+    expect(parseFrameOrigin("https://mac.example.ts.net/", phoneHost)).toBeNull();
+    expect(parseFrameOrigin("http://mac.example.ts.net:10445/", phoneHost)).toBeNull();
+    expect(parseFrameOrigin("https://evil.example.ts.net:10445/", phoneHost)).toBeNull();
+    expect(parseFrameOrigin("https://mac.example.ts.net.evil.test:10445/", phoneHost)).toBeNull();
+    expect(parseFrameOrigin("http://127.0.0.1:63911/", phoneHost)).toBeNull();
+  });
+
+  it("marks the frame address as the phone surface", () => {
+    const url = embeddedFrameUrl({
+      serverUrl: "https://mac.example.ts.net:10445/",
+      appearance: "dark",
+      hostOrigin: "https://mac.example.ts.net:10443",
+      target: null,
+      phoneHost,
+    });
+    expect(new URL(url ?? "").searchParams.get("hostSurface")).toBe("phone");
   });
 });
 
 describe("the Marion Code frame address", () => {
   it("names the host origin and the embed mode", () => {
-    const url = embeddedFrameUrl({ serverUrl, appearance: "dark", hostOrigin, target: null });
+    const url = embeddedFrameUrl({ serverUrl, appearance: "dark", hostOrigin, target: null, phoneHost: null });
     const params = new URL(url ?? "").searchParams;
     expect(new URL(url ?? "").origin).toBe("http://127.0.0.1:63911");
     expect(params.get("embedded")).toBe("marion-agent");
@@ -47,25 +76,45 @@ describe("the Marion Code frame address", () => {
   });
 
   it("carries the folder alone when the request has no thread", () => {
-    const url = embeddedFrameUrl({ serverUrl, appearance: "light", hostOrigin, target: folderTarget });
+    const url = embeddedFrameUrl({ serverUrl, appearance: "light", hostOrigin, target: folderTarget, phoneHost: null });
     const params = new URL(url ?? "").searchParams;
     expect(params.get("openWorkspace")).toBe("/Users/sam/Code/site");
     expect(params.has("openThread")).toBe(false);
   });
 
   it("carries the folder and the thread when the request has a thread", () => {
-    const url = embeddedFrameUrl({ serverUrl, appearance: "soft", hostOrigin, target: threadTarget });
+    const url = embeddedFrameUrl({ serverUrl, appearance: "soft", hostOrigin, target: threadTarget, phoneHost: null });
     const params = new URL(url ?? "").searchParams;
     expect(params.get("openWorkspace")).toBe("/Users/sam/Code/site");
     expect(params.get("openThread")).toBe("thread-42");
   });
 
+  it("carries the price editor and its model when the request opens model prices", () => {
+    const url = embeddedFrameUrl({ serverUrl, appearance: "dark", hostOrigin, target: pricesTarget, phoneHost: null });
+    const params = new URL(url ?? "").searchParams;
+    expect(params.get("openUsagePrices")).toBe("1");
+    expect(params.get("usagePriceModel")).toBe("acme-coder-1");
+    expect(params.has("openWorkspace")).toBe(false);
+  });
+
   it("builds no address for a server that is not on the loopback interface", () => {
     expect(
-      embeddedFrameUrl({ serverUrl: "https://example.com/", appearance: "dark", hostOrigin, target: threadTarget }),
+      embeddedFrameUrl({
+        serverUrl: "https://example.com/",
+        appearance: "dark",
+        hostOrigin,
+        target: threadTarget,
+        phoneHost: null,
+      }),
     ).toBeNull();
     expect(
-      embeddedFrameUrl({ serverUrl: "http://localhost:63911/", appearance: "dark", hostOrigin, target: null }),
+      embeddedFrameUrl({
+        serverUrl: "http://localhost:63911/",
+        appearance: "dark",
+        hostOrigin,
+        target: null,
+        phoneHost: null,
+      }),
     ).toBeNull();
   });
 });
@@ -83,6 +132,14 @@ describe("the open request for the Marion Code frame", () => {
     expect(openTargetMessage(folderTarget)).toEqual({
       type: "marion-code:open-workspace",
       workspaceRoot: "/Users/sam/Code/site",
+    });
+  });
+
+  it("opens the price editor at the model when the request opens model prices", () => {
+    expect(openTargetMessage(pricesTarget)).toEqual({ type: "marion-code:open-usage-prices", model: "acme-coder-1" });
+    expect(openTargetMessage({ seq: 4, usagePrices: { model: null } })).toEqual({
+      type: "marion-code:open-usage-prices",
+      model: null,
     });
   });
 

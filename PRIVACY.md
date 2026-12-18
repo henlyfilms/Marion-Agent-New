@@ -12,9 +12,48 @@ is the source of truth. Secrets are kept encrypted with the macOS keychain.
 Local diagnostics (logs, the trace file, resource samples and exported diagnostics archives) are files
 on the Mac. Marion Agent does not upload them. A diagnostics export goes only where the owner saves it.
 
+Learning keeps its data in `learning.db` on the Mac. When the owner has a local Ollama model that can
+make embeddings, Marion Agent sends the text of memories, skills and chat messages to that Ollama
+server on the Mac to make meaning vectors, and keeps the vectors in `learning.db`. Text that Marion
+Agent redacts is never embedded or stored. Marion Agent never downloads an embedding model, never
+sends this text to a cloud service, an Ollama cloud model or an Ollama server on another computer, and
+does not use a model while the memory guard holds local work.
+With no such model, search uses words only.
+
+At first, an agent searches only its own chats. Two Learning switches are off by default: with "Search
+channel chats" on, an agent also finds messages of the channels that it is a member of (isolated
+channels stay out). With "Search the chats of other agents" on, an agent also finds the owner's direct
+chats with other agents. Private chats, deleted messages and deleted channels never show.
+
+"Teach a task" keeps a recording in memory until the owner saves it. A recording never keeps what the
+owner types: each typed field becomes an input name. Password, one-time code and card fields are
+secret: Marion Agent keeps no value and no length of them, and the owner types the value again at
+each run. Page addresses, titles and labels in a recording are redacted. The saved workflow and
+skill stay in the local database and the skill folder. The values for a run go only into that run.
+On the Linux computer of an agent, each recorded click also keeps the class or title of the active
+window and a 16-character hash of a small area round the point, never a picture. In Mac apps, a small
+helper runs only while a recording is on. It sees the app, the window title, the Accessibility role,
+name and frame of each control that the owner presses, scrolls, app switches, named keys and
+shortcuts, and that text was typed in a field with that field's label. It never sees or keeps the
+typed characters or the value of a control. A character typed with Option is typing too, so it is
+not kept. For a secure field it keeps only that the field is secret. Marion Agent's own windows and
+password managers are not recorded. The recording needs Computer Use on for the agent. When the task
+runs, Marion Agent reads the value of a field only to check that it is empty, and does not keep it.
+
 Stats that the owner imports from the old Marion Agent app (message times, token counts, run
 records, agent names and avatars, no message text) stay in the local database. The copy of those
 stats goes only to the Downloads folder.
+
+## When the window is closed
+
+On a Mac, the switch "Always run in the background" (Settings > App behavior) is off at first. When
+it is on, macOS starts Marion Agent at sign-in with no window, and the app keeps running after you
+close its window or press Cmd+Q. It is the same signed app, not a second program, and it opens the
+same data. While no window is open, these parts keep working: routines, missions, webhook events
+through the relay, the phone page, messaging gateways, the Marion Code server and update checks. They
+use the same connections as when a window is open, and nothing new leaves the Mac. To stop all of it,
+choose Quit Marion Agent Completely in the Marion Agent menu or in the menu bar. Turn the switch off
+to remove the background start from macOS.
 
 ## Outbound connections
 
@@ -53,6 +92,36 @@ Marion Agent connects only to these destinations:
   Webhook requests from senders pass through it to the Mac: their headers, signature and body. The
   relay does not store bodies, does not get the signing secrets, and answers for the Mac. The token
   is kept encrypted on the Mac.
+- **Messaging apps that the owner turns on** in Settings > Connections > Messaging apps. All are off
+  at first. Each one connects only after the owner turns it on and saves its token or password. The
+  tokens and the mail password are kept encrypted on the Mac. They never go into the database, the
+  logs or an export. Marion Agent sends each app's token only to that app's own host:
+  - **Telegram**: `api.telegram.org`. Marion Agent asks for new messages and sends the answers.
+  - **Slack**: `slack.com` and the Socket Mode address that Slack gives (`wss://…slack.com`).
+    Marion Agent confirms each event and sends the answers with `chat.postMessage`.
+  - **Discord**: `discord.com` and the gateway address that Discord gives (`wss://…discord.gg`).
+    Marion Agent sends the answers to the same channel.
+  - **Mail**: only the IMAP server that the owner types, over TLS. Marion Agent reads new mail of one
+    mailbox. It does not send mail.
+  - **iMessage**: no outside host. Marion Agent reads `~/Library/Messages/chat.db` on the Mac, read
+    only, and only while iMessage is on here. Messages on the Mac sends the answers.
+
+  Only messages from senders that the owner allows start a turn. A mail also needs a passing DMARC,
+  DKIM or SPF result from the owner's own mail server. The agent's answer to such a message goes back
+  to the same chat, so that app's service gets the answer text. Marion Agent sends no answer to other
+  senders, and it keeps only a short "blocked" line (name, ID, count, reason) for them.
+
+  The model provider of the agent gets the outside text, the agent's name, title and role, and the
+  earlier messages of that same chat. It gets no memories, other chats, instruction files or
+  workspace path from Marion Agent, and no global or folder instruction file (`AGENTS.md`,
+  `AGENTS.override.md`, `CLAUDE.md`). Only Codex, Claude and Ollama agents can answer, with their own
+  tools (shell, files, web, plugins, hooks, other MCP servers) turned off. Codex outside chats run in a
+  separate Codex process whose Codex home is a folder in the app data that only links to the owner's
+  Codex sign-in files (`auth.json`, `auth.lock`); Marion Agent copies no token there.
+- **The model price list** (`raw.githubusercontent.com` and `api.github.com`, the public LiteLLM
+  price file). Marion Code downloads it when it reads usage and its saved copy is more than 24 hours
+  old. The request sends no usage, prompt or key. Marion Agent sends no request for prices: it reads
+  the copy that Marion Code saved, and uses its own short price list when no copy exists.
 - **The app update feed**, to find and download new versions of Marion Agent.
 
 **Phone access** (Settings > Phone, on by default in the installed app; turn it off there) is not an
@@ -63,6 +132,11 @@ Settings > Phone shows. The 8-digit code works one time, for 10 minutes, and sto
 The pairing secret is kept encrypted on the Mac, and "Unpair all" makes every paired device pair
 again. A paired device sees and controls the same data as the Mac window. Files that agents make open
 in a sandbox, so they cannot act as the app.
+
+**Marion Code on the iPhone** (Settings > Phone > Marion Code, on by default) uses a second local
+server that Tailscale shares on its own HTTPS port. Only a paired device gets through. The key and
+cookie of Marion Code stay on the Mac and never go to the phone. The terminal is off on the phone
+unless the owner turns it on, because it can run any command on the Mac.
 
 **Phone alerts** go out only through the channels that the owner turns on in Settings >
 Notifications > Urgent alerts:

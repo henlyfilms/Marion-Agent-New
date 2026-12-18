@@ -83,7 +83,9 @@ describe("usage report Builder runs", () => {
   };
 
   const putChatRecord = () => {
-    db.prepare("INSERT INTO agent_usage_records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)").run(
+    db.prepare(
+      `INSERT INTO agent_usage_records (agent_id, record_id, session_id, turn_id, provider, model, occurred_at, tokens_json, estimated_cost_usd, rate_basis, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+    ).run(
       "agent-1",
       "chat-1",
       "session-1",
@@ -159,5 +161,67 @@ describe("usage report Builder runs", () => {
     const result = report();
     expect(result.totals.processedTokens).toBe(0);
     expect(result.models).toEqual([]);
+  });
+});
+
+describe("usage report rolling window", () => {
+  let db: DatabaseSync;
+
+  beforeEach(() => {
+    db = new DatabaseSync(":memory:");
+    migrateMarionDatabase(db);
+    const insert = db.prepare(
+      `INSERT INTO agent_usage_records (agent_id, record_id, session_id, turn_id, provider, model, occurred_at, tokens_json, estimated_cost_usd, rate_basis, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+    );
+    const put = (id: string, provider: string, model: string, at: string, cost: number) =>
+      insert.run(
+        "agent-1",
+        id,
+        `session-${id}`,
+        `turn-${id}`,
+        provider,
+        model,
+        at,
+        JSON.stringify({ uncachedInput: 1000, cachedInput: 0, cacheCreation: 0, output: 500 }),
+        cost,
+        at,
+      );
+    put("early", "claude", "claude-opus-5-5", "2026-12-01T08:00:00.000Z", 1);
+    put("late-claude", "claude", "claude-opus-5-5", "2026-12-01T20:10:00.000Z", 2);
+    put("late-codex", "codex", "gpt-5.5", "2026-12-01T20:40:00.000Z", 3);
+  });
+
+  afterEach(() => db.close());
+
+  const report = (since?: string) =>
+    readUsageReport(db, {
+      startDate: "2026-11-30",
+      endDate: "2026-12-01",
+      timeZone: "UTC",
+      ...(since === undefined ? {} : { since }),
+    });
+
+  it("leaves out use before the start time in every total, table and session count", () => {
+    const all = report();
+    expect(all.totals.sessions).toBe(3);
+    expect(all.spend?.totals.costUsd).toBeCloseTo(6, 6);
+    const recent = report("2026-12-01T12:00:00.000Z");
+    expect(recent.since).toBe("2026-12-01T12:00:00.000Z");
+    expect(recent.totals.sessions).toBe(2);
+    expect(recent.spend?.totals.costUsd).toBeCloseTo(5, 6);
+    expect(recent.spend?.providers.find((row) => row.provider === "claude")?.costUsd).toBeCloseTo(2, 6);
+    expect(recent.models.find((row) => row.provider === "claude")?.sessions).toBe(1);
+  });
+
+  it("splits hour rows by provider", () => {
+    const hours = report("2026-12-01T12:00:00.000Z").spend?.hours ?? [];
+    expect(hours.map((row) => [row.hour, row.provider, row.costUsd])).toEqual([
+      ["2026-12-01T20", "claude", 2],
+      ["2026-12-01T20", "codex", 3],
+    ]);
+  });
+
+  it("refuses a start time far outside the chosen days", () => {
+    expect(() => report("2026-10-01T00:00:00.000Z")).toThrow();
   });
 });

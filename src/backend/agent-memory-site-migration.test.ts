@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
 import { migrateMarionDatabase } from "./marion-database-schema";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
+import { MESSAGING_GATEWAY_TABLES_AFTER_MIGRATION } from "./migrations/0078-messaging-gateways";
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -20,6 +21,7 @@ const LATER_TABLES = {
   imported_stat_messages: [],
   imported_stat_runs: [],
   agent_missions: [],
+  ...MESSAGING_GATEWAY_TABLES_AFTER_MIGRATION,
   ...CRM_TABLES_AFTER_MIGRATION,
   ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
 };
@@ -87,7 +89,7 @@ function siteIndex(db: DatabaseSync) {
 }
 
 function expectHealthy(db: DatabaseSync): void {
-  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 76 });
+  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 78 });
   expect(siteIndex(db)).toEqual([{ name: "agent_memories_site" }]);
   expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -154,9 +156,9 @@ describe("agent memory site migration", () => {
     seed(db);
     const before = contents(db);
     const columnsBefore = columns(db);
-    db.exec("INSERT INTO schema_migrations VALUES(77,'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(79,'now')");
     expect(() => migrateMarionDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version=77; DELETE FROM schema_migrations WHERE version=57");
+    db.exec("DELETE FROM schema_migrations WHERE version=79; DELETE FROM schema_migrations WHERE version=57");
     expect(() => migrateMarionDatabase(db)).toThrow("missing version 57");
     expect(contents(db)).toEqual(before);
     expect(columns(db)).toEqual(columnsBefore);
@@ -168,7 +170,7 @@ describe("agent memory site migration", () => {
     seed(db);
     migrateMarionDatabase(db);
     const after = contents(db);
-    db.exec("INSERT INTO schema_migrations VALUES(77,'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(79,'now')");
     expect(() => migrateMarionDatabase(db)).toThrow("newer than this application supports");
     expect(contents(db)).toEqual(after);
   });

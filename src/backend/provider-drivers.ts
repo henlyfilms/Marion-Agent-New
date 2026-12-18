@@ -821,6 +821,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           ...serverEnvironment,
           ...context.accountEnvironment,
           ...variables,
+          ...(context.accountEnvironment?.CODEX_HOME ? { CODEX_HOME: context.accountEnvironment.CODEX_HOME } : {}),
         },
         context.codexTurnContext,
         overrides,

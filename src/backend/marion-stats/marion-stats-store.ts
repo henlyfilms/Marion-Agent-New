@@ -1,6 +1,15 @@
 import type { DatabaseSync } from "node:sqlite";
-import { decodeUsageTokens, isConversationWorkRun, type MarionStatsImportCounts } from "@marion/contracts/ipc";
+import {
+  decodeUsageTokens,
+  emptyMarionStatsSpend,
+  isConversationWorkRun,
+  type MarionStatsImportCounts,
+  type MarionStatsSpend,
+  type UsageTokens,
+} from "@marion/contracts/ipc";
 import type { DynamicRecord } from "@marion/contracts/runtime-values";
+import { isUsageBillingKind, usageTokenBreakdown } from "@marion/contracts/usage-pricing";
+import { NO_USAGE_PRICE_SOURCES, type UsagePriceSources } from "../agent/usage-price-catalog";
 import {
   databaseRow,
   databaseRows,
@@ -10,6 +19,7 @@ import {
   requiredStringColumn,
 } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
+import { recordPrice } from "../database/usage-report";
 import {
   MARION_STATS_AGENT_KINDS,
   MARION_STATS_MESSAGE_KINDS,
@@ -22,6 +32,7 @@ import {
 
 export interface MarionStatsStoreOptions {
   database: { readonly connection: DatabaseSync };
+  prices?: () => UsagePriceSources;
 }
 
 export interface ImportedStatsRows {
@@ -54,6 +65,7 @@ interface LocalStatsTurn {
   role: LocalStatsTurnRole;
   status: string | null;
   durationMs: number | null;
+  spend: MarionStatsSpend;
 }
 
 interface LocalStatsSkillLoad {
@@ -239,12 +251,38 @@ function usageList(raw: string): MarionStatsExportUsage[] {
   });
 }
 
-function turnTokens(raw: string): { input: number; output: number } {
+interface RecordTokens {
+  input: number;
+  output: number;
+  cached: number;
+  usage: UsageTokens;
+}
+
+function turnTokens(raw: string): RecordTokens {
   const tokens = decodeUsageTokens(JSON.parse(raw));
-  return {
-    input: (tokens.uncachedInput ?? 0) + (tokens.cachedInput ?? 0) + (tokens.cacheCreation ?? 0),
-    output: tokens.output ?? 0,
-  };
+  const breakdown = usageTokenBreakdown({
+    uncachedInputTokens: tokens.uncachedInput ?? 0,
+    cachedInputTokens: tokens.cachedInput ?? 0,
+    cacheCreationTokens: tokens.cacheCreation ?? 0,
+    outputTokens: tokens.output ?? 0,
+  });
+  const output = tokens.output ?? 0;
+  return { input: breakdown.processed - output, output, cached: breakdown.cached, usage: tokens };
+}
+
+function addRecordSpend(spend: MarionStatsSpend, row: DynamicRecord, tokens: RecordTokens, sources: UsagePriceSources) {
+  const billing = isUsageBillingKind(row.billing_mode) ? row.billing_mode : "unknown";
+  const price = recordPrice(row, tokens.usage, sources);
+  spend.cachedTokens += tokens.cached;
+  if (billing === "free") spend.freeTokens += tokens.input + tokens.output;
+  if (price.costUsd === null) {
+    spend.unpricedTokens += tokens.input + tokens.output;
+    return;
+  }
+  if (billing === "api") spend.apiCostUsd += price.costUsd;
+  else if (billing === "subscription") spend.subscriptionValueUsd += price.costUsd;
+  else if (billing === "unknown") spend.unknownCostUsd += price.costUsd;
+  if (price.estimated) spend.estimatedCostUsd += price.costUsd;
 }
 
 export class MarionStatsStore {
@@ -408,6 +446,7 @@ export class MarionStatsStore {
           role: roleFor(sessionId, turnId),
           status: known?.status ?? null,
           durationMs: known?.durationMs ?? null,
+          spend: emptyMarionStatsSpend(),
         };
         turns.set(key, turn);
       } else if (at < turn.at) turn.at = at;
@@ -431,8 +470,9 @@ export class MarionStatsStore {
           role: roleFor(requiredStringColumn(row, "session_id"), requiredStringColumn(row, "turn_id")),
         });
     }
+    const sources = this.#options.prices?.() ?? NO_USAGE_PRICE_SOURCES;
     for (const row of all({
-      sql: `SELECT agent_id, session_id, turn_id, provider, model, occurred_at, tokens_json FROM agent_usage_records ${where.sql}`,
+      sql: `SELECT agent_id, session_id, turn_id, provider, model, occurred_at, tokens_json, estimated_cost_usd, rate_basis, billing_mode FROM agent_usage_records ${where.sql}`,
       params: where.params,
     })) {
       const at = Date.parse(requiredStringColumn(row, "occurred_at"));
@@ -441,6 +481,7 @@ export class MarionStatsStore {
       const turn = turnFor(row, at);
       turn.input += tokens.input;
       turn.output += tokens.output;
+      addRecordSpend(turn.spend, row, tokens, sources);
     }
     const workRuns = all(workRunsQuery(scope))
       .map(workRun)

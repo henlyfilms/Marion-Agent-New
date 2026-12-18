@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { accountUsageCoversModel, isKeyOnlyProvider } from "@marion/contracts/agent-providers";
 import { type AgentSummary, isAgentModel, type UsageTokens, WORKFLOWS_USAGE_ID } from "@marion/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
-import type { AgentUsage } from "../database/agent-usage";
+import type { AgentUsage, UsageSample } from "../database/agent-usage";
 import type { ProviderSession } from "../database/provider-sessions";
 import { getRecord, getString } from "../protocol";
+import type { UsageBilling } from "./usage-billing";
 
 const logger = createMarionLogger("usage-collection");
 const GROK_USD_TICKS = 10_000_000_000;
@@ -20,7 +20,9 @@ export function collectProviderUsage(
   session: Pick<ProviderSession, "id" | "provider" | "createdAt">,
   method: string,
   params: unknown,
+  billing?: UsageBilling,
 ): void {
+  const record = (sample: UsageSample) => usage.record(billing ? { ...sample, billing } : sample);
   if (method === "turn/started") {
     const turnId = getString(getRecord(params, "turn"), "id");
     if (turnId) usage.startTurn(agent.id, session.id, turnId, session.provider, agent.model);
@@ -40,7 +42,7 @@ export function collectProviderUsage(
     if (!tokens) return;
     const last = codexTokens(getRecord(tokenUsage, "last"));
     const previousTokens = last && before(tokens, last);
-    usage.record({
+    record({
       agentId: agent.id,
       sessionId: session.id,
       turnId,
@@ -59,6 +61,7 @@ export function collectProviderUsage(
     const counterId = getString(params, "counterId");
     if (!models || !counterId) return;
     const turnModels = getRecord(params, "turnModelUsage");
+    const hourWrites = getRecord(params, "hourCacheWrites");
     for (const [model, value] of Object.entries(models)) {
       if (!isDynamicRecord(value) || !isAgentModel(model)) continue;
       const turnModel = turnModels && claudeTurnModel(turnModels, models, model);
@@ -68,7 +71,7 @@ export function collectProviderUsage(
         cacheCreation: count(value.cacheCreationInputTokens),
         output: count(value.outputTokens),
       };
-      usage.record({
+      record({
         agentId: agent.id,
         sessionId: session.id,
         turnId,
@@ -77,9 +80,10 @@ export function collectProviderUsage(
         counterId: `${session.id}:${counterId}:${model}`,
         previousTokens: turnModels && earlier(tokens, claudeTurnTokens(turnModel ?? null)),
         smallestRequestInputTokens: turnModel ? count(turnModel.smallestRequestInputTokens) : null,
+        cacheCreation1hTokens: hourWrites ? hourCacheWrite(hourWrites, models, model) : null,
         baseline: false,
         tokens,
-        reportedCost: value.costBasis === "unknown" || value.costBasis === "managed" ? null : cost(value.costUSD),
+        reportedCost: value.costBasis === "unknown" ? null : cost(value.costUSD),
       });
     }
     return;
@@ -89,7 +93,7 @@ export function collectProviderUsage(
   const model = usage.turnModel(agent.id, session.id, turnId) ?? agent.model;
   if (session.provider === "antigravity") {
     const output = count(value.outputTokens);
-    usage.record({
+    record({
       agentId: agent.id,
       sessionId: session.id,
       turnId,
@@ -108,7 +112,7 @@ export function collectProviderUsage(
   }
   if (session.provider === "opencode") {
     const output = count(value.outputTokens);
-    usage.record({
+    record({
       agentId: agent.id,
       sessionId: session.id,
       turnId,
@@ -116,7 +120,7 @@ export function collectProviderUsage(
       model,
       counterId: `${session.id}:opencode:${getString(params, "promptId") ?? turnId}`,
       costCounterId: `${session.id}:opencode:cost`,
-      reportedCost: isDynamicRecord(params) && !accountUsageCoversModel("opencode", model) ? cost(params.cost) : null,
+      reportedCost: isDynamicRecord(params) ? cost(params.cost) : null,
       baseline: false,
       tokens: {
         uncachedInput: count(value.inputTokens),
@@ -129,7 +133,7 @@ export function collectProviderUsage(
   }
   if (session.provider === "grok") {
     const ticks = cost(value.costUsdTicks);
-    usage.record({
+    record({
       agentId: agent.id,
       sessionId: session.id,
       turnId,
@@ -143,7 +147,7 @@ export function collectProviderUsage(
     return;
   }
   if (session.provider === "acp") {
-    usage.record({
+    record({
       agentId: agent.id,
       sessionId: session.id,
       turnId,
@@ -158,9 +162,8 @@ export function collectProviderUsage(
     });
     return;
   }
-  const sessionCost = session.provider === "pi" || isKeyOnlyProvider(session.provider);
-  const reportedCost = sessionCost && isDynamicRecord(params) ? cost(params.cost) : null;
-  usage.record({
+  const reportedCost = isDynamicRecord(params) ? cost(params.cost) : null;
+  record({
     agentId: agent.id,
     sessionId: session.id,
     turnId,
@@ -170,7 +173,7 @@ export function collectProviderUsage(
     baseline: session.createdAt < usage.collectionStartedAt(),
     tokens: acpTokens(value),
     reportedCost,
-    zeroCostUnpriced: sessionCost,
+    zeroCostUnpriced: true,
   });
 }
 
@@ -224,6 +227,12 @@ function acpTokens(value: DynamicRecord): UsageTokens {
 function claudeTurnModel(turnModels: DynamicRecord, models: DynamicRecord, model: string): DynamicRecord | null {
   const plain = model.replace(/\[1m\]$/, "");
   return getRecord(turnModels, model) ?? (plain !== model && !(plain in models) ? getRecord(turnModels, plain) : null);
+}
+
+function hourCacheWrite(writes: DynamicRecord, models: DynamicRecord, model: string): number {
+  const plain = model.replace(/\[1m\]$/, "");
+  const value = writes[model] ?? (plain !== model && !(plain in models) ? writes[plain] : undefined);
+  return count(value) ?? 0;
 }
 
 function claudeTurnTokens(value: DynamicRecord | null): UsageTokens {

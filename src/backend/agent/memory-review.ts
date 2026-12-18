@@ -73,6 +73,7 @@ class MemoryReviewFailed extends Schema.TaggedError<MemoryReviewFailed>()("Memor
 }) {}
 
 export interface MemoryReviewOptions {
+  outsideChat?(threadId: string): boolean;
   memories: Pick<AgentMemories, "reviewBase" | "applyReview">;
   profileClients: ProfileClients;
   listAgents(): AgentSummary[];
@@ -140,6 +141,10 @@ export class MemoryReview {
     this.#options = options;
   }
 
+  #outside(threadId: string | null): boolean {
+    return threadId !== null && this.#options.outsideChat?.(threadId) === true;
+  }
+
   readonly turnEnded = Effect.fn("MemoryReview.turnEnded")(function* (
     this: MemoryReview,
     agentId: string,
@@ -153,6 +158,7 @@ export class MemoryReview {
     this.#flush(conversation);
     conversation.lastTurnAt = this.#now();
     if (result !== "ignored") yield* this.#observeTurn(agentId, threadId, result === "failed");
+    if (this.#outside(threadId)) return;
     if (this.#learningOn(agentId)) {
       if (counts) {
         conversation.turns += 1;
@@ -823,7 +829,7 @@ export class MemoryReview {
         Effect.sync(() => logger.warn("Could not add the chat to the session search index.", { error: cause })),
       ),
     );
-    if (!learning.enabled(agentId)) return;
+    if (!learning.enabled(agentId) || this.#outside(threadId)) return;
     const reverted = yield* learning.recordTurnOutcome(agentId, failed || turnFailed(messages)).pipe(
       Effect.catchCause((cause) =>
         Effect.sync(() => {

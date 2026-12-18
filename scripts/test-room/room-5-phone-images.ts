@@ -171,11 +171,25 @@ async function closeMainWindowFromMenu(app: TestApp): Promise<string | null> {
   return null;
 }
 
+async function recordTexts(page: Page, texts: readonly string[]): Promise<void> {
+  await page.evaluate((wanted) => {
+    const seen = new Set<string>();
+    const look = () => {
+      const shown = document.body.textContent ?? "";
+      for (const text of wanted) if (shown.includes(text)) seen.add(text);
+      document.documentElement.dataset.testRoomSeen = [...seen].join("\n");
+    };
+    look();
+    new MutationObserver(look).observe(document.body, { childList: true, characterData: true, subtree: true });
+  }, texts);
+}
+
 async function waitForText(page: Page, text: string, what: string): Promise<string> {
   await page
-    .getByText(text)
-    .first()
-    .waitFor({ state: "attached", timeout: 45_000 })
+    .waitForFunction((wanted) => document.documentElement.dataset.testRoomSeen?.split("\n").includes(wanted), text, {
+      timeout: 45_000,
+      polling: 100,
+    })
     .catch(async () => {
       mkdirSync(PHONE_EVIDENCE, { recursive: true });
       await page.screenshot({ path: join(PHONE_EVIDENCE, "missing.png"), fullPage: true });
@@ -237,6 +251,8 @@ async function runClosedWindowSession(room: RoomContext): Promise<ClosedWindowSe
       }
     })();
     const seen: string[] = [];
+    const reply = `${LIVE_DONE} the ${LIVE_OPTIONS[1].toLowerCase()}.`;
+    await recordTexts(page, [...LIVE_PLAN, LIVE_COMMAND, LIVE_SUBAGENT_PROMPT, LIVE_QUESTION, reply]);
     try {
       await page.keyboard.press("Enter");
       await page.getByText(prompt).first().waitFor({ timeout: 15_000 });
@@ -250,7 +266,7 @@ async function runClosedWindowSession(room: RoomContext): Promise<ClosedWindowSe
         () => submit.click(),
         () => undefined,
       );
-      await waitForText(page, `${LIVE_DONE} the ${LIVE_OPTIONS[1].toLowerCase()}.`, "the answer after the question");
+      await waitForText(page, reply, "the answer after the question");
     } finally {
       sampling = false;
       await sample;
@@ -269,7 +285,7 @@ async function runClosedWindowSession(room: RoomContext): Promise<ClosedWindowSe
       errors,
       seen,
       answer,
-      reply: `${LIVE_DONE} the ${LIVE_OPTIONS[1].toLowerCase()}.`,
+      reply,
       codexTurns: log.filter((entry) => entry.turnStarted !== undefined && entry.live === true).length,
       turns: JSON.stringify(log.filter((entry) => entry.turnStarted !== undefined)),
       pairingRetries,

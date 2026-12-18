@@ -45,6 +45,17 @@ export interface ExitGhostOptions {
   durationMs?: number;
 }
 
+function exitAnimationMs(element: HTMLElement, fallbackMs: number): number {
+  if (typeof element.getAnimations !== "function") return fallbackMs;
+  const remaining = element.getAnimations({ subtree: true }).map((animation) => {
+    const timing = animation.effect?.getComputedTiming();
+    const end = Number(timing?.endTime ?? 0);
+    const now = Number(timing?.localTime ?? 0);
+    return Number.isFinite(end) ? end - now : 0;
+  });
+  return remaining.length === 0 ? fallbackMs : Math.max(0, ...remaining);
+}
+
 export function createExitGhost(options: ExitGhostOptions): void {
   const duration = options.durationMs ?? SIMPLE_EXIT_MS;
   let active: { ghost: HTMLElement; timer: number } | undefined;
@@ -75,7 +86,7 @@ export function createExitGhost(options: ExitGhostOptions): void {
       ghost.inert = true;
       host.append(ghost);
       restoreScroll(ghost, offsets);
-      active = { ghost, timer: window.setTimeout(clear, duration) };
+      active = { ghost, timer: window.setTimeout(clear, exitAnimationMs(ghost, duration)) };
     },
   );
 

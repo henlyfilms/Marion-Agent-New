@@ -92,6 +92,25 @@ describe("makeDockerRuntime", () => {
     expect(calls.some((args) => args[0] === "run")).toBe(false);
   });
 
+  it("does not start at the memory limit, but keeps a running computer in use", async () => {
+    const { cli, calls } = freshDocker();
+    let free = false;
+    const runtime = makeDockerRuntime({
+      cli,
+      image: "marion-agent-desktop:1",
+      owner: "0123456789abcdef",
+      shareFolder: () => Effect.succeed(null),
+      mayStart: () => free,
+    });
+    const held = await Effect.runPromise(Effect.result(runtime.ensure(AGENT)));
+    expect(Result.isFailure(held) && held.failure.code).toBe("memory-high");
+    expect(calls.some((args) => args[0] === "run" || args[0] === "start")).toBe(false);
+    free = true;
+    expect((await Effect.runPromise(runtime.ensure(AGENT))).started).toBe(true);
+    free = false;
+    expect((await Effect.runPromise(runtime.ensure(AGENT))).started).toBe(false);
+  });
+
   it("asks for the image when it is not on this computer", async () => {
     const { cli, calls } = fakeCli((args) => {
       if (args[0] === "container") return { exitCode: 1, stderr: "No such container" };

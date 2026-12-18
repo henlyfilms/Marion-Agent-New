@@ -221,9 +221,13 @@ export const MAC_ACCESS_ITEMS = ["microphone", "accessibility", "screen-recordin
 
 export type MacAccessItem = (typeof MAC_ACCESS_ITEMS)[number];
 
+export const MAC_ACCESS_STATUSES = [...MAC_AUTOMATION_STATUSES, "restart-needed"] as const;
+
+export type MacAccessStatus = (typeof MAC_ACCESS_STATUSES)[number];
+
 export interface MacAccessResult {
   item: MacAccessItem;
-  status: (typeof MAC_AUTOMATION_STATUSES)[number];
+  status: MacAccessStatus;
 }
 
 export const MAC_ACCESS_STATES = ["granted", "denied", "not-determined", "restricted", "unknown"] as const;
@@ -270,6 +274,7 @@ export const MAC_HEALTH_REASONS = [
   "probe-timeout",
   "macos-reports-denied",
   "macos-not-asked",
+  "screen-recording-off",
   "no-volumes",
   "app-not-installed",
   "app-not-running",

@@ -45,6 +45,7 @@ index-*.css
 .claude/settings.local.json
 /build/cloudflared/
 /build/cua-driver/
+/build/teach-monitor/
 /build/codex/
 /build/claude/
 /build/grok/

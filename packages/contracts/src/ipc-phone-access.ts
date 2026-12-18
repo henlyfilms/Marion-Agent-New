@@ -6,6 +6,10 @@ export const PHONE_ACCESS_LOCAL_PORT = 8791;
 
 export const PHONE_ACCESS_HTTPS_PORT = 10443;
 
+export const PHONE_MARION_CODE_LOCAL_PORT = 8792;
+
+export const PHONE_MARION_CODE_HTTPS_PORT = 10445;
+
 export const PHONE_UNPAIR_PATH = "/__marion/unpair";
 
 export const PHONE_ENABLE_ALERTS_EVENT = "marion-phone:enable-alerts";
@@ -31,11 +35,18 @@ export interface PhoneAccessStatus {
   pairingUrl: string | null;
   connectedDevices: number;
   pushDevices: number;
+  marionCode: boolean;
+  marionCodeTerminal: boolean;
   shortCode?: PhoneShortCode;
 }
 
 export interface SetPhoneAccessInput {
   enabled: boolean;
+}
+
+export interface SetPhoneMarionCodeInput {
+  enabled: boolean;
+  terminal: boolean;
 }
 
 export const PHONE_ALERT_KINDS = ["action-card", "approval", "blocked", "done"] as const;

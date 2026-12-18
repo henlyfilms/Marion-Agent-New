@@ -4591,6 +4591,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   forceStopThread: "orchestration.forceStopThread",
   getTurnItem: "orchestration.getTurnItem",
   launchThread: "orchestration.launchThread",
+  setThreadHostOptions: "orchestration.setThreadHostOptions",
   subscribeShell: "orchestration.subscribeShell",
   subscribeThread: "orchestration.subscribeThread",
   subscribeCommandOutput: "orchestration.subscribeCommandOutput",
@@ -4710,6 +4711,13 @@ export const OrchestrationV2ThreadHostLaunchOptionsOutcome = Schema.Struct({
 });
 export type OrchestrationV2ThreadHostLaunchOptionsOutcome =
   typeof OrchestrationV2ThreadHostLaunchOptionsOutcome.Type;
+
+export const OrchestrationV2SetThreadHostOptionsInput = Schema.Struct({
+  threadId: ThreadId,
+  hostOptions: OrchestrationV2ThreadHostLaunchOptions,
+});
+export type OrchestrationV2SetThreadHostOptionsInput =
+  typeof OrchestrationV2SetThreadHostOptionsInput.Type;
 
 export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
   commandId: CommandId,
@@ -5501,6 +5509,10 @@ export const OrchestrationV2RpcSchemas = {
   launchThread: {
     input: OrchestrationV2ThreadLaunchInput,
     output: OrchestrationV2ThreadLaunchResult,
+  },
+  setThreadHostOptions: {
+    input: OrchestrationV2SetThreadHostOptionsInput,
+    output: OrchestrationV2ThreadHostLaunchOptionsOutcome,
   },
   subscribeShell: {
     input: OrchestrationV2SubscribeShellInput,

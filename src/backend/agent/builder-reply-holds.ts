@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { parseStoredJson } from "../atomic-json-file";
 import { isMissingFileError } from "../file-errors";
+import type { BuilderHoldFailure } from "../mailbox-store";
 
 const logger = createMarionLogger("builder-reply-holds");
 
@@ -17,13 +19,52 @@ export interface BuilderReplyHold {
   readonly startTurnId: string;
   readonly threadId: string | null;
   readonly runs: Readonly<Record<string, BuilderHoldRun>>;
+  readonly note?: string;
 }
 
-type BuilderHoldRun = { readonly state: "running" } | { readonly state: "reported"; readonly text: string };
+export type BuilderHoldRun =
+  | { readonly state: "running" }
+  | { readonly state: "reported"; readonly text: string }
+  | { readonly state: "ended"; readonly reason: BuilderHoldFailure; readonly text?: string };
 
-export type BuilderHoldOutcome =
-  | { readonly kind: "waits" }
-  | { readonly kind: "answer"; readonly hold: BuilderReplyHold; readonly text: string };
+export type HeldAnswer =
+  | { readonly kind: "result"; readonly text: string }
+  | { readonly kind: "failure"; readonly reason: BuilderHoldFailure; readonly note: string | undefined };
+
+const FAILURE_COUNT_TEXT: Readonly<Record<BuilderHoldFailure, string>> = {
+  "builder-failed": "failed before it finished",
+  "builder-stopped": "was stopped before it finished",
+  "builder-lost": "stopped when Marion Agent restarted",
+  "report-failed": "ended, but the teammate's turn that read its report ended without an answer",
+};
+const FAILURE_REASONS = ["builder-failed", "builder-stopped", "builder-lost", "report-failed"] as const;
+
+function isHoldFailure(value: unknown): value is BuilderHoldFailure {
+  return FAILURE_REASONS.some((reason) => reason === value);
+}
+
+export function heldAnswer(hold: BuilderReplyHold): HeldAnswer {
+  const runs = Object.values(hold.runs);
+  const texts = runs.flatMap((run) => (run.state !== "running" && run.text?.trim() ? [run.text.trim()] : []));
+  const reasons = runs.flatMap((run) => (run.state === "ended" ? [run.reason] : []));
+  const [first = "report-failed"] = reasons;
+  if (texts.length === 0 && (reasons.length === 0 || runs.length === 1))
+    return { kind: "failure", reason: first, note: hold.note };
+  if (reasons.length === 0) return { kind: "result", text: texts.join("\n\n").slice(0, INPUT_LIMITS.messageText) };
+  const counts = FAILURE_REASONS.flatMap((reason) => {
+    const count = reasons.filter((candidate) => candidate === reason).length;
+    return count === 0 ? [] : [`- ${count} ${FAILURE_COUNT_TEXT[reason]}.`];
+  });
+  const warning = [
+    ...(texts.length === 0 ? ["Status: blocked"] : []),
+    `Marion Agent note, not written by this teammate: ${reasons.length} of ${runs.length} Builders for this request did not finish.`,
+    ...counts,
+    "Check what these Builders already changed before you use this answer. Send the request again if you still need the rest.",
+  ].join("\n");
+  const written = [...(hold.note?.trim() ? [hold.note.trim()] : []), ...texts].join("\n\n");
+  const kept = written.slice(0, INPUT_LIMITS.messageText - warning.length - 2);
+  return { kind: "result", text: [...(kept ? [kept] : []), warning].join("\n\n") };
+}
 
 interface StoredHolds {
   version: number;
@@ -34,6 +75,8 @@ function decodeRun(value: unknown): BuilderHoldRun | null {
   if (!isDynamicRecord(value)) return null;
   if (value.state === "running") return { state: "running" };
   if (value.state === "reported" && isString(value.text)) return { state: "reported", text: value.text };
+  if (value.state === "ended" && isHoldFailure(value.reason))
+    return { state: "ended", reason: value.reason, ...(isString(value.text) ? { text: value.text } : {}) };
   return null;
 }
 
@@ -52,6 +95,7 @@ function decodeHold(value: unknown): BuilderReplyHold | null {
     startTurnId: value.startTurnId,
     threadId: isString(value.threadId) ? value.threadId : null,
     runs,
+    ...(isString(value.note) ? { note: value.note } : {}),
   };
 }
 
@@ -88,39 +132,53 @@ export class BuilderReplyHolds {
     agentId: string,
     requestId: string,
     startTurnId: string,
-    runIds: readonly string[],
+    started: readonly string[] | Readonly<Record<string, BuilderHoldRun>>,
     threadId: string | null,
+    note?: string,
   ): void {
-    if (runIds.length === 0 || this.holdsRequest(agentId, requestId)) return;
-    const runs = Object.fromEntries(runIds.map((runId) => [runId, { state: "running" as const }]));
-    this.#save([...this.#load(), { agentId, requestId, startTurnId, threadId, runs }]);
+    const runs: Readonly<Record<string, BuilderHoldRun>> = Array.isArray(started)
+      ? Object.fromEntries(started.map((runId) => [runId, { state: "running" }]))
+      : { ...started };
+    if (Object.keys(runs).length === 0 || this.holdsRequest(agentId, requestId)) return;
+    this.#save([
+      ...this.#load(),
+      { agentId, requestId, startTurnId, threadId, runs, ...(note === undefined ? {} : { note }) },
+    ]);
   }
 
-  reported(agentId: string, runId: string, text: string): BuilderHoldOutcome[] {
-    const outcomes: BuilderHoldOutcome[] = [];
-    const kept: BuilderReplyHold[] = [];
-    let changed = false;
-    for (const hold of this.#load()) {
-      if (hold.agentId !== agentId || !(runId in hold.runs)) {
-        kept.push(hold);
-        continue;
-      }
-      changed = true;
-      const runs = { ...hold.runs, [runId]: { state: "reported" as const, text } };
-      const texts = Object.values(runs).flatMap((run) => (run.state === "reported" ? [run.text] : []));
-      if (texts.length < Object.keys(runs).length) {
-        kept.push({ ...hold, runs });
-        outcomes.push({ kind: "waits" });
-      } else outcomes.push({ kind: "answer", hold: { ...hold, runs }, text: texts.join("\n\n") });
-    }
-    if (changed) this.#save(kept);
-    return outcomes;
+  reported(agentId: string, runId: string, text: string, started: Readonly<Record<string, BuilderHoldRun>> = {}): void {
+    const continues = Object.keys(started).length > 0;
+    this.#changeRun(agentId, runId, (hold, run) => {
+      const reported = continues ? "" : text;
+      return {
+        ...hold,
+        runs: {
+          ...hold.runs,
+          [runId]: run.state === "ended" ? { ...run, text: reported } : { state: "reported", text: reported },
+          ...started,
+        },
+        ...(continues ? { note: text } : {}),
+      };
+    });
   }
 
-  release(agentId: string, runId: string): BuilderReplyHold[] {
-    const released = this.#load().filter((hold) => hold.agentId === agentId && runId in hold.runs);
-    if (released.length > 0) this.#save(this.#load().filter((hold) => !released.includes(hold)));
-    return released;
+  ended(agentId: string, runId: string, reason: BuilderHoldFailure): void {
+    this.#changeRun(agentId, runId, (hold, run) =>
+      run.state === "running" ? { ...hold, runs: { ...hold.runs, [runId]: { state: "ended", reason } } } : hold,
+    );
+  }
+
+  ready(agentId?: string): BuilderReplyHold[] {
+    return this.#load().filter(
+      (hold) =>
+        (agentId === undefined || hold.agentId === agentId) &&
+        Object.values(hold.runs).every((run) => run.state !== "running"),
+    );
+  }
+
+  sent(agentId: string, requestId: string): void {
+    const kept = this.#load().filter((hold) => hold.agentId !== agentId || hold.requestId !== requestId);
+    if (kept.length !== this.#load().length) this.#save(kept);
   }
 
   forgetAgent(agentId: string): void {
@@ -130,6 +188,19 @@ export class BuilderReplyHolds {
 
   list(): readonly BuilderReplyHold[] {
     return this.#load();
+  }
+
+  #changeRun(
+    agentId: string,
+    runId: string,
+    change: (hold: BuilderReplyHold, run: BuilderHoldRun) => BuilderReplyHold,
+  ): void {
+    const current = this.#load();
+    const next = current.map((hold) => {
+      const run = hold.agentId === agentId ? hold.runs[runId] : undefined;
+      return run ? change(hold, run) : hold;
+    });
+    if (next.some((hold, index) => hold !== current[index])) this.#save(next);
   }
 
   #load(): BuilderReplyHold[] {

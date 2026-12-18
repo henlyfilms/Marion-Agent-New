@@ -91,6 +91,7 @@ import type {
 import type { AskSideQuestionInput } from "./ipc-agent-side-question";
 import type {
   AccountUsage,
+  AccountUsageRequest,
   AgentProviderId,
   AgentStatus,
   ConnectProviderAccountInput,
@@ -364,6 +365,7 @@ import type {
   InstanceTransferSummary,
 } from "./ipc-instance-transfer";
 import type {
+  DecideSkillProposalInput,
   LearnFromChatInput,
   LearnFromChatResult,
   LearningOverview,
@@ -423,6 +425,15 @@ import type {
 import type { MediaApprovalRead, ReadMediaApprovalInput, RespondToMediaApprovalInput } from "./ipc-media-approval";
 import type { PinnedMessagesSnapshot, SetMessagePinnedInput } from "./ipc-message-pins";
 import type {
+  GatewayPlace,
+  GatewayPlatform,
+  GatewaySenderInput,
+  GatewayTestResult,
+  GatewayView,
+  RemoveGatewaySenderInput,
+  SaveGatewayInput,
+} from "./ipc-messaging-gateways";
+import type {
   AnswerMissionInput,
   CreateMissionInput,
   Mission,
@@ -450,6 +461,7 @@ import type {
   SendTestAlertInput,
   SetPhoneAccessInput,
   SetPhoneAlertSettingsInput,
+  SetPhoneMarionCodeInput,
   UrgentAlertReport,
 } from "./ipc-phone-access";
 import type { PromptCacheTtl, PromptCacheTtlSetting } from "./ipc-prompt-cache";
@@ -519,6 +531,19 @@ import type {
   StorageDisk,
   StorageUsage,
 } from "./ipc-storage";
+import type {
+  TaskTeachDraft,
+  TaskTeachRepaired,
+  TaskTeachRepairInput,
+  TaskTeachRunInput,
+  TaskTeachRunProgress,
+  TaskTeachSaved,
+  TaskTeachSaveInput,
+  TaskTeachStartInput,
+  TaskTeachState,
+  TaskTeachStopInput,
+  TaskTeachSurfaceInfo,
+} from "./ipc-task-teach";
 import type { VaultImportResult, VaultSaveInput, VaultSecretRequest, VaultState, VaultTwoStepCodes } from "./ipc-vault";
 import type {
   SpeechApiKeyInput,
@@ -686,6 +711,7 @@ export const IPC_ENDPOINTS = {
     setAppBehaviorPreference: request<AppBehaviorPreferenceChange, AppBehaviorPreference>()(
       "app:set-behavior-preference",
     ),
+    openLoginItemsSettings: request<undefined, void>()("app:open-login-items-settings"),
     getAppLanguagePreference: request<undefined, AppLanguagePreference>()("app:get-language-preference"),
     setAppLanguagePreference: request<SetAppLanguagePreferenceInput, AppLanguagePreference>()(
       "app:set-language-preference",
@@ -734,6 +760,10 @@ export const IPC_ENDPOINTS = {
   },
   providers: {
     setProviderOn: request<{ provider: AgentProviderId; on: boolean }, AgentStatus>()("app:set-provider-on"),
+    setProviderHidden: request<
+      { provider: AgentProviderId; hidden: boolean; firstChoiceOnly?: boolean },
+      AgentStatus
+    >()("app:set-provider-hidden"),
     connectProvider: request<AgentProviderId, AgentStatus>()("app:connect-provider"),
     connectProviderInMainlandChina: request<AgentProviderId, AgentStatus>()("app:connect-provider-mainland-china"),
     cancelProviderSignIn: request<AgentProviderId, AgentStatus>()("app:cancel-provider-sign-in"),
@@ -876,6 +906,7 @@ export const IPC_ENDPOINTS = {
     setEnabled: request<SetPhoneAccessInput, PhoneAccessStatus>()("phone-access:set-enabled"),
     linkTailscale: request<undefined, PhoneAccessStatus>()("phone-access:link-tailscale"),
     resetPairing: request<undefined, PhoneAccessStatus>()("phone-access:reset-pairing"),
+    setMarionCode: request<SetPhoneMarionCodeInput, PhoneAccessStatus>()("phone-access:set-marion-code"),
     changed: event<PhoneAccessStatus>()("phone-access:changed"),
     getAlertSettings: request<undefined, PhoneAlertSettings>()("phone-access:get-alert-settings"),
     setAlertSettings: request<SetPhoneAlertSettingsInput, PhoneAlertSettings>()("phone-access:set-alert-settings"),
@@ -906,6 +937,16 @@ export const IPC_ENDPOINTS = {
     test: request<undefined, WebhookRelayStatus>()("webhook-relay:test"),
     changed: event<WebhookRelayStatus>()("webhook-relay:changed"),
   },
+  messagingGateways: {
+    list: request<undefined, GatewayView[]>()("messaging-gateways:list"),
+    save: request<SaveGatewayInput, GatewayView[]>()("messaging-gateways:save"),
+    test: request<GatewayPlatform, GatewayTestResult>()("messaging-gateways:test"),
+    forget: request<GatewayPlatform, GatewayView[]>()("messaging-gateways:forget"),
+    allow: request<GatewaySenderInput, GatewayView[]>()("messaging-gateways:allow"),
+    removeSender: request<RemoveGatewaySenderInput, GatewayView[]>()("messaging-gateways:remove-sender"),
+    places: request<undefined, GatewayPlace[]>()("messaging-gateways:places"),
+    changed: event<GatewayView[]>()("messaging-gateways:changed"),
+  },
   linuxComputer: {
     overview: request<undefined, LinuxComputerOverview>()("linux-computer:overview"),
     buildImage: request<undefined, LinuxComputerOverview>()("linux-computer:build-image"),
@@ -920,11 +961,26 @@ export const IPC_ENDPOINTS = {
     control: request<LinuxComputerControlInput, void>()("linux-computer:control"),
     changed: event<LinuxComputerOverview>()("linux-computer:changed"),
   },
+  taskTeach: {
+    surfaces: request<undefined, TaskTeachSurfaceInfo[]>()("task-teach:surfaces"),
+    state: request<undefined, TaskTeachState>()("task-teach:state"),
+    start: request<TaskTeachStartInput, TaskTeachState>()("task-teach:start"),
+    pause: request<undefined, TaskTeachState>()("task-teach:pause"),
+    resume: request<undefined, TaskTeachState>()("task-teach:resume"),
+    undo: request<undefined, TaskTeachState>()("task-teach:undo"),
+    stop: request<TaskTeachStopInput, TaskTeachDraft | null>()("task-teach:stop"),
+    save: request<TaskTeachSaveInput, TaskTeachSaved>()("task-teach:save"),
+    run: request<TaskTeachRunInput, WorkflowRunDetail>()("task-teach:run"),
+    repair: request<TaskTeachRepairInput, TaskTeachRepaired>()("task-teach:repair"),
+    changed: event<TaskTeachState>()("task-teach:changed"),
+    progress: event<TaskTeachRunProgress>()("task-teach:progress"),
+  },
   learning: {
     overview: request<undefined, LearningOverview | null>()("learning:overview"),
     undo: request<UndoLearningInput, LearningResult>()("learning:undo"),
     setSettings: request<LearningSettings, LearningSettings>()("learning:set-settings"),
     learnFromChat: request<LearnFromChatInput, LearnFromChatResult>()("learning:learn-from-chat"),
+    decideSkillProposal: request<DecideSkillProposalInput, LearningResult>()("learning:decide-skill-proposal"),
     changed: event<undefined>()("learning:changed"),
   },
   marionImport: {
@@ -1246,7 +1302,7 @@ export const IPC_ENDPOINTS = {
     getRuntimeSnapshot: scopedQuery<AgentRuntimeSnapshot | null>()("agent:get-runtime-snapshot"),
     getAnalytics: scopedRequest<AgentAnalyticsInput, AgentAnalytics | null, "required">()("agent:get-analytics"),
     getHostAnalytics: scopedRequest<HostAnalyticsInput, HostAnalytics | null, "required">()("host:get-analytics"),
-    getUsage: scopedRequest<string | undefined, AccountUsage>()("agent:get-usage"),
+    getUsage: scopedRequest<AccountUsageRequest | undefined, AccountUsage>()("agent:get-usage"),
     listModels: scopedQuery<ClientAgentModelOption[]>()("agent:list-models"),
     listAgents: scopedQuery<ClientAgentSummary[]>()("agent:list"),
     readAgentSessionSettings: scopedRequest<string, AgentSessionSettings>()("agent:session-settings:read"),
@@ -1691,7 +1747,9 @@ export const IPC_GROUP_PATHS = {
   missions: "missions",
   marionCode: "marionCode",
   webhookRelay: "webhookRelay",
+  messagingGateways: "messagingGateways",
   linuxComputer: "linuxComputer",
+  taskTeach: "taskTeach",
   learning: "learning",
   marionImport: "marionImport",
   marionStats: "marionStats",

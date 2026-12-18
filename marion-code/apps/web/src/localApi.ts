@@ -13,6 +13,7 @@ import { readBrowserClientSettings, writeBrowserClientSettings } from "./clientP
 import { m } from "./i18n/messages";
 import {
   isMarionAgentEmbedded,
+  isMarionAgentPhoneSurface,
   requestMarionAgentOpenExternal,
   requestMarionAgentPickFolder,
 } from "./lib/marionAgentHostBridge";
@@ -26,7 +27,7 @@ export function createLocalApi(): LocalApi {
         if (window.desktopBridge) {
           return window.desktopBridge.pickFolder(options);
         }
-        if (isMarionAgentEmbedded()) {
+        if (isMarionAgentEmbedded() && !isMarionAgentPhoneSurface()) {
           return requestMarionAgentPickFolder(options?.initialPath ?? undefined);
         }
         return null;

@@ -295,6 +295,55 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
 - [ ] Turn Wi-Fi off for a minute, then on: one "offline" notice and one "back online" notice.
       Close the lid for 2 minutes: one "woke" notice, then "back online" after the next finished turn.
 
+## Always run in the background
+
+Do these checks with the installed, signed app. The tests use a fake for the macOS calls and never
+register a real service.
+
+- [ ] Settings > App behavior shows "Always run in the background" off, and no "Launch Marion Agent at
+      login" switch (it shows only if it was on before). Turn the switch on: macOS shows the "Background
+      Items Added" notice, and System Settings > General > Login Items lists Marion Agent under "Allow
+      in the Background".
+- [ ] If macOS asks for approval, Settings shows the status line and "Open Login Items". The button
+      opens the Login Items pane. Allow Marion Agent there and go back: the status line goes away.
+- [ ] `launchctl print gui/$(id -u)/app.marion.agent.next.background` shows the service with
+      `BundleProgram` in `Marion Agent.app` and the `--marion-background` argument.
+- [ ] Sign out and in again (or restart the Mac): Marion Agent starts with no window, no Dock icon and
+      no focus change. The menu bar icon shows. A routine that was due while the Mac was off runs once.
+- [ ] With no window open: a routine runs at its time, a mission takes its next step, a webhook test
+      gets `202` and a run, the phone page answers, and a messaging gateway starts.
+- [ ] Before the first window opens, Activity Monitor shows Marion Agent with at most one small
+      "Marion Agent Helper (Renderer)" process (about 60 MB, an empty Chromium spare process). The
+      whole app uses about 400 to 600 MB, not the 2.5 GB it uses with the window open.
+- [ ] Click the Dock or Finder icon, open a `marion-agent://` link and click a notification: each one
+      opens the window in the same process (same PID in Activity Monitor), with the Dock icon.
+- [ ] Close the window, then press Cmd+Q: the Dock icon goes away and the menu bar icon stays. The
+      menu item says "Close and Keep Running", and Settings does not show "Hold ⌘Q to quit". Reopen
+      within 5 minutes: the window shows at once, with the text you typed. Close it for more than 5
+      minutes: Activity Monitor shows less memory, and the typed text is still there when it opens.
+- [ ] Start a mission, then choose Quit Marion Agent Completely: a question names how many bots work.
+      Cancel keeps it running. With no work, it quits at once. Shut down the Mac while a bot works:
+      the shutdown does not wait for a question.
+- [ ] Open the window after a sign-in start, then restart Marion Agent from the update or the idle
+      restart: it comes back with the window. Do the same with the window closed: it comes back with
+      no window. "Quit Marion Agent Completely" (Option-Cmd-Q) stops the
+      process, and macOS does not start it again until the next sign-in.
+- [ ] Sign out and in, so launchd starts Marion Agent. Then force quit it in Activity Monitor: macOS
+      starts it again after about 60 seconds, once. Open Marion Agent from Finder instead and force
+      quit it: macOS does not start it again until the next sign-in (launchd did not start it). A crash loop at start stops after three tries with a notification, and macOS does
+      not start it again.
+- [ ] Install an update while only the background process runs and no mission or turn is active:
+      the app reopens in the background (no window). Move the app to another folder, then back: the
+      next start registers the service again. Delete the app: Login Items no longer lists it after
+      the next sign-in.
+- [ ] Start in Safe Mode: the service does not start, and the next normal start works.
+- [ ] Fast user switching to another account and back: the background process of the first user
+      keeps running, and the second user has none.
+- [ ] Sign in with a locked login keychain (for example after a password change): the background
+      start waits, and the saved provider keys still work after the keychain unlocks. No key is lost.
+- [ ] Turn the switch off: Login Items no longer lists Marion Agent, and `launchctl print` finds no
+      service.
+
 ## Webhook relay
 
 - [ ] Deploy the relay with `bunx wrangler deploy` (see [webhooks](webhooks.md)), add its URL and token
@@ -425,6 +474,17 @@ restarts and is replaced. These checks stay for the owner's Mac:
 - [ ] Lock the iPhone for a minute, then open the app again. It reconnects and shows new messages.
 - [ ] Click "Unpair all". The iPhone shows the pairing page.
 - [ ] Turn phone access off. `tailscale serve status` no longer lists port 10443.
+- [ ] With phone access on, `tailscale serve status` also lists port 10445 for `127.0.0.1:8792`.
+- [ ] On the iPhone, tap Code. Marion Code opens and fills the screen. The back arrow at the top left
+      and "Back to Marion Agent" in the thread list go back to Marion Agent.
+- [ ] Start a Builder on the Mac. On the iPhone, the thread updates while it works. Send, steer,
+      approve, refuse and stop from the iPhone, and type with the keyboard open.
+- [ ] Lock the iPhone for a minute, or change from Wi-Fi to mobile data, then open it again. Marion
+      Code reconnects.
+- [ ] In Settings > Phone, turn off "Marion Code on the iPhone". The iPhone shows that it is off.
+      Turn it on again. Marion Code opens without a reload.
+- [ ] Click "Unpair all" while Marion Code is open on the iPhone. It stops at once and asks for a
+      new pairing.
 
 ## Select All in the side-panel file preview
 
@@ -462,3 +522,18 @@ restarts and is replaced. These checks stay for the owner's Mac:
 - [ ] In Simple mode, collapse and expand the sidebar, then open the side panel. The message box
       fills the chat column each time.
 
+## Sleep, wake and night work
+
+Never run `pmset schedule`, `pmset repeat` or `sudo` from a test. The owner runs the command.
+
+- [ ] On battery, with Settings > App behavior > Also on battery off, the Mac sleeps while a bot works
+      (`pmset -g assertions` lists no assertion from Marion Agent). With the setting on, or on power,
+      the assertion is there.
+- [ ] Sleep the Mac over the time of a routine with the skip rule and of one with the run-once rule.
+      After the wake, the first one is missed in its history and the second one runs one time.
+- [ ] A mission that waited for its next turn before the sleep starts that turn after the wake, one time.
+- [ ] Settings > App behavior > Wake this Mac for night routines is off in a new profile. With a night
+      routine and the Mac on power, it shows a `sudo pmset repeat wakeorpoweron` command that wakes the
+      Mac 5 minutes before the routine.
+- [ ] After the owner runs that command in Terminal, Check again says that this Mac wakes before the
+      routine, and the Mac wakes at that time with the lid open and on power.

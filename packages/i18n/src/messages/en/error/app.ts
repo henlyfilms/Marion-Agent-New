@@ -17,5 +17,7 @@ export const messages = defineMessages("error.app", {
   "error.app.marionCodeExitedDuringStartNoDetail": "Marion Code stopped while it started (code {code}).",
   "error.app.marionCodeStopped": "Marion Code stopped. Restart Marion Code to continue.",
   "error.app.marionCodeCrashed": "Marion Code stopped unexpectedly (code {code}). Restart Marion Code to continue.",
+  "error.app.marionCodeGaveUp":
+    "Marion Code stopped too many times, and Marion Agent does not start it again by itself. Last problem: {detail}",
   "error.app.marionCodeTimedOut": "Marion Code took too long to start. Restart Marion Code.",
 });

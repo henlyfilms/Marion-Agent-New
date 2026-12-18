@@ -1318,45 +1318,44 @@ export function acpMcpContext(
       ],
     })),
   ];
+  const httpServerList: ReadonlyArray<EffectAcpSchema.McpServer> = [
+    {
+      type: "http",
+      name: "marion-code",
+      url: session.endpoint,
+      headers: [
+        { name: "Authorization", value: session.authorizationHeader },
+        ...(exposure === undefined
+          ? []
+          : [{ name: McpProviderSession.MCP_TOOL_EXPOSURE_HEADER, value: exposure }]),
+      ],
+    },
+    ...userServers,
+  ];
+  const stdioServerList: ReadonlyArray<EffectAcpSchema.McpServer> = [
+    {
+      name: "marion-code",
+      command: self.command,
+      args: [...selfInvocationArgs(self, ["acp-mcp-bridge"])],
+      env: [
+        { name: "ELECTRON_RUN_AS_NODE", value: "1" },
+        { name: "MARION_CODE_ACP_MCP_ENDPOINT", value: session.endpoint },
+        { name: "MARION_CODE_ACP_MCP_AUTHORIZATION", value: session.authorizationHeader },
+        ...(bridgeToolExposure === undefined
+          ? []
+          : [{ name: "MARION_CODE_ACP_MCP_TOOL_EXPOSURE", value: bridgeToolExposure }]),
+      ],
+    },
+    ...bridgedUserServers,
+  ];
   // codex-acp 1.2.0 and pi-acp drop injected HTTP servers, so HTTP is opt-in per flavor.
   return {
-    servers: [
-      {
-        name: "marion-code",
-        command: self.command,
-        args: [...selfInvocationArgs(self, ["acp-mcp-bridge"])],
-        env: [
-          { name: "ELECTRON_RUN_AS_NODE", value: "1" },
-          { name: "MARION_CODE_ACP_MCP_ENDPOINT", value: session.endpoint },
-          { name: "MARION_CODE_ACP_MCP_AUTHORIZATION", value: session.authorizationHeader },
-          ...(bridgeToolExposure === undefined
-            ? []
-            : [{ name: "MARION_CODE_ACP_MCP_TOOL_EXPOSURE", value: bridgeToolExposure }]),
-        ],
-      },
-      ...bridgedUserServers,
-    ],
+    servers: self.runnable ? stdioServerList : httpServerList,
     acpServers: [
       { type: "acp", name: "marion-code", serverId: "marion-code" },
-      ...bridgedUserServers,
+      ...(self.runnable ? bridgedUserServers : userServers),
     ],
-    httpServers:
-      mcpOverHttp === true
-        ? [
-            {
-              type: "http",
-              name: "marion-code",
-              url: session.endpoint,
-              headers: [
-                { name: "Authorization", value: session.authorizationHeader },
-                ...(exposure === undefined
-                  ? []
-                  : [{ name: McpProviderSession.MCP_TOOL_EXPOSURE_HEADER, value: exposure }]),
-              ],
-            },
-            ...userServers,
-          ]
-        : [],
+    httpServers: mcpOverHttp === true ? httpServerList : [],
     endpoint: session.endpoint,
     authorization: session.authorizationHeader,
     ...(bridgeToolExposure === undefined ? {} : { bridgeToolExposure }),
@@ -1368,9 +1367,15 @@ export function acpMcpContext(
       MARION_CODE_THREAD_ID: session.threadId,
       MARION_CODE_ACP_MCP_ENDPOINT: session.endpoint,
       MARION_CODE_ACP_MCP_AUTHORIZATION: session.authorizationHeader,
-      MARION_CODE_ACP_MCP_NODE: self.command,
-      ...(self.entrypoint === undefined ? {} : { MARION_CODE_ACP_MCP_ENTRYPOINT: self.entrypoint }),
-      ...(callLauncher === undefined ? {} : { MARION_CODE_ACP_MCP_CALL: callLauncher }),
+      ...(self.runnable
+        ? {
+            MARION_CODE_ACP_MCP_NODE: self.command,
+            ...(self.entrypoint === undefined
+              ? {}
+              : { MARION_CODE_ACP_MCP_ENTRYPOINT: self.entrypoint }),
+            ...(callLauncher === undefined ? {} : { MARION_CODE_ACP_MCP_CALL: callLauncher }),
+          }
+        : {}),
     },
   };
 }

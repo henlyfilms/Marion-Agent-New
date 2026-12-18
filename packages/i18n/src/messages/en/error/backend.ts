@@ -113,6 +113,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.memoryOperationFailed": "The memory operation failed. Try again.",
   "error.backend.memoryGone": "This memory no longer exists.",
   "error.backend.routineGone": "This routine no longer exists.",
+  "error.backend.routineThreadFull": "The agent has too many open chats. Close a chat, then try again.",
   "error.backend.routinePriorityUnavailable": "Marion Agent cannot save the routine priority here.",
   "error.backend.routinePriorityNewer": "A newer Marion Agent saved the routine priorities. Update Marion Agent.",
   "error.backend.routineRunGone": "This routine run no longer exists.",
@@ -516,4 +517,15 @@ export const messages = defineMessages("error.backend", {
   "error.backend.taskRemoteUnsupported": "Tasks are only available for agents on this computer.",
   "error.backend.taskMessageFailed": "Marion Agent could not send the message to the task. Try again later.",
   "error.backend.taskStartFailed": "Marion Agent could not start the task. Do the work in this turn instead.",
+  "error.backend.taskTeachBusy": "A task recording is already open. Stop it first.",
+  "error.backend.taskTeachMacUnavailable":
+    "Marion Agent cannot record in Mac apps on this Mac. Show the task in the browser or on the Linux computer.",
+  "error.backend.taskTeachMacComputerUseOff":
+    "Computer Use is off for this agent. Turn it on in the settings of the agent to record in Mac apps.",
+  "error.backend.taskTeachMacAccess":
+    "Marion Agent needs Accessibility access to record in Mac apps. Allow it in System Settings, then start again.",
+  "error.backend.taskTeachNameRequired": "Give the task a name.",
+  "error.backend.taskTeachEmpty": "The recording has no steps to save.",
+  "error.backend.taskTeachAgentMissing": "This agent no longer exists. Choose another agent.",
+  "error.backend.taskTeachRepairMissing": "This run has no new place for a step to save.",
 });

@@ -6,6 +6,8 @@ import type {
   AgentProviderRef,
   AgentSessionSettings,
   CreateAgentInput,
+  GatewayPlatform,
+  GatewayView,
   HiddenAgentsSnapshot,
   ListArchivedAgentTasksInput,
   MarionCodeStatus,
@@ -124,6 +126,8 @@ import {
   type FilePreview,
   type FullAccessPreference,
   folderInside,
+  GATEWAY_PLAIN_FIELDS,
+  GATEWAY_PLATFORMS,
   type GeminiReserveSetting,
   hostAgentMemoryLimit,
   hostBrowsingMemory,
@@ -187,6 +191,7 @@ import {
   type Routine,
   type RoutineRun,
   type RoutineSchedule,
+  type RoutineWakeStatus,
   type SendMessageInput,
   type SetAgentAvatarInput,
   type SetMessageReactionInput,
@@ -263,6 +268,7 @@ import { createMockSkills, type MockSkillsOptions } from "./mock-skills";
 import { mockMarionStats } from "./mock-stats";
 import { createMockStorage } from "./mock-storage";
 import { clone, type Listener, type MockRuntime } from "./mock-support";
+import { mockTaskTeach } from "./mock-task-teach";
 import { createMockVault } from "./mock-vault";
 import { createMockVoice, type MockVoiceOptions } from "./mock-voice";
 import { type MockWorkflowSeed, mockWorkflows } from "./mock-workflows";
@@ -504,11 +510,19 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
   const shownModels = new Map<string, readonly string[]>();
   const agentMemoryLimitListeners = new Set<(preference: AgentMemoryLimitPreference) => void>();
   let externalLinks: ExternalLinkPreference = clone(DEFAULT_EXTERNAL_LINK_PREFERENCE);
+  const routineWakeStatus = (): RoutineWakeStatus => ({
+    state: "needs-command",
+    runAt: new Date(Date.now() + 8 * 3_600_000).toISOString(),
+    command: "sudo pmset repeat wakeorpoweron MTWRFSU 02:55:00",
+  });
   let appBehavior: AppBehaviorPreference = {
-    launchAtLogin: false,
+    launchAtLogin: null,
+    backgroundService: "off",
     keepRunningInBackground: false,
     keepAwake: false,
     keepAwakeOnBattery: false,
+    wakeForRoutines: false,
+    routineWakeStatus: null,
     quitGuard: "working",
   };
   let languagePreference = clone<AppLanguagePreference>(options.languagePreference ?? { language: "system" });
@@ -1337,8 +1351,11 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     },
     getBusyMessageModePreference: async () => clone(busyMessageMode),
     getAppBehaviorPreference: async () => clone(appBehavior),
-    setAppBehaviorPreference: async (change) => {
+    openLoginItemsSettings: async () => {},
+    setAppBehaviorPreference: async ({ backgroundService, ...change }) => {
       appBehavior = { ...appBehavior, ...change };
+      if (backgroundService !== undefined) appBehavior.backgroundService = backgroundService ? "on" : "off";
+      appBehavior.routineWakeStatus = appBehavior.wakeForRoutines ? routineWakeStatus() : null;
       return clone(appBehavior);
     },
     getExternalLinkPreference: async () => clone(externalLinks),
@@ -1553,9 +1570,18 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         onChanged: () => () => undefined,
       };
     })(),
+    taskTeach: mockTaskTeach(),
     learning: {
       overview: async () => ({
-        settings: { enabled: true, consolidation: true, learnEveryTurn: true, agentsOff: [] },
+        settings: {
+          enabled: true,
+          consolidation: true,
+          learnEveryTurn: true,
+          agentsOff: [],
+          channelSearch: false,
+          otherChatsSearch: false,
+          skillProposals: true,
+        },
         history: [
           {
             id: "preview-revision-1",
@@ -1610,10 +1636,38 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
             checkedAt: "2030-01-02T03:04:05.000Z",
           },
         ],
+        conflicts: [
+          {
+            id: "preview-conflict-1",
+            scope: "agent:preview-agent",
+            kind: "memory",
+            method: "rule",
+            keptText: "Never use tabs for indentation.",
+            markedText: "Always use tabs for indentation.",
+            retired: true,
+            revisionId: "preview-revision-1",
+            restoredAt: null,
+            detectedAt: "2030-01-02T03:04:05.000Z",
+          },
+        ],
+        skillProposals: [
+          {
+            proposalId: "preview-skill-proposal-1",
+            agentId: "preview-agent",
+            skillId: "local-skill-preview",
+            skillName: "Release check",
+            universal: true,
+            beforeText: "Run the release checks in order.",
+            afterText:
+              "Run the release checks in order.\n\n## Learned notes\n\n- Check the disk space before a build.\n",
+            createdAt: "2030-01-02T03:04:05.000Z",
+          },
+        ],
       }),
       undo: async () => ({ ok: true }),
       setSettings: async (settings) => settings,
       learnFromChat: async () => "started",
+      decideSkillProposal: async () => ({ ok: true }),
       onChanged: () => () => undefined,
     },
     marionImport: {
@@ -1719,6 +1773,8 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         pairingUrl: null,
         connectedDevices: 0,
         pushDevices: 0,
+        marionCode: true,
+        marionCodeTerminal: false,
       };
       let alertSettings: PhoneAlertSettings = {
         showDetails: true,
@@ -1735,6 +1791,8 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         pairingUrl: enabled ? "https://mac.example.ts.net:10443/pair#code=preview" : null,
         connectedDevices: 0,
         pushDevices: enabled ? 1 : 0,
+        marionCode: status.marionCode,
+        marionCodeTerminal: status.marionCodeTerminal,
       });
       return {
         getStatus: async () => status,
@@ -1744,6 +1802,10 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         },
         linkTailscale: async () => status,
         resetPairing: async () => status,
+        setMarionCode: async ({ enabled, terminal }) => {
+          status = { ...status, marionCode: enabled, marionCodeTerminal: enabled && terminal };
+          return status;
+        },
         onChanged: () => () => undefined,
         getAlertSettings: async () => alertSettings,
         setAlertSettings: async (input) => {
@@ -1803,6 +1865,70 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         onChanged: () => () => undefined,
       };
     })(),
+    messagingGateways: (() => {
+      let views: GatewayView[] = GATEWAY_PLATFORMS.map((platform) => ({
+        platform,
+        enabled: false,
+        savedSecrets: [],
+        fields: Object.fromEntries(GATEWAY_PLAIN_FIELDS[platform].map((key) => [key, ""])),
+        state: "off",
+        reason: null,
+        accountName: null,
+        agentId: null,
+        allowed: [],
+        blocked:
+          platform === "telegram"
+            ? [{ id: "4410", chatId: "4410", name: "Sam", attempts: 2, lastAt: new Date().toISOString(), reason: null }]
+            : [],
+        sendsAnswers: platform !== "email",
+      }));
+      const change = (platform: GatewayPlatform, edit: (view: GatewayView) => GatewayView) => {
+        views = views.map((view) => (view.platform === platform ? edit(view) : view));
+        return views;
+      };
+      return {
+        list: async () => views,
+        save: async (input) =>
+          change(input.platform, (view) => {
+            const savedSecrets = [
+              ...new Set([
+                ...view.savedSecrets,
+                ...Object.keys(input.secrets ?? {}).filter((key) => input.secrets?.[key]),
+              ]),
+            ];
+            const enabled = input.enabled ?? view.enabled;
+            return {
+              ...view,
+              enabled,
+              savedSecrets,
+              fields: { ...view.fields, ...input.fields },
+              agentId: input.agentId === undefined ? view.agentId : input.agentId,
+              state: !enabled
+                ? "off"
+                : savedSecrets.length === 0 && view.platform !== "imessage"
+                  ? "not-set-up"
+                  : "connected",
+              accountName: enabled ? "@marion_preview_bot" : view.accountName,
+            };
+          }),
+        test: async () => ({ ok: true, reason: null, accountName: "@marion_preview_bot" }),
+        forget: async (platform) =>
+          change(platform, (view) => ({ ...view, enabled: false, savedSecrets: [], state: "off", accountName: null })),
+        allow: async (input) =>
+          change(input.platform, (view) => ({
+            ...view,
+            allowed: [
+              ...view.allowed.filter((sender) => sender.id !== input.id),
+              { ...input, name: input.name || input.id },
+            ],
+            blocked: view.blocked.filter((sender) => sender.id !== input.id),
+          })),
+        removeSender: async ({ platform, id }) =>
+          change(platform, (view) => ({ ...view, allowed: view.allowed.filter((sender) => sender.id !== id) })),
+        places: async () => [],
+        onChanged: () => () => undefined,
+      };
+    })(),
     screenshots: {
       listRecent: async ({ limit }) => ({
         available: true,
@@ -1858,6 +1984,15 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         agentStatus = {
           ...agentStatus,
           providers: agentStatus.providers.map((row) => (row.id === provider ? { ...row, off: !on } : row)),
+        };
+      emitAgentEvent({ type: "status", status: clone(agentStatus) });
+      return clone(agentStatus);
+    },
+    setProviderHidden: async ({ provider, hidden }) => {
+      if (agentStatus.providers)
+        agentStatus = {
+          ...agentStatus,
+          providers: agentStatus.providers.map((row) => (row.id === provider ? { ...row, hidden } : row)),
         };
       emitAgentEvent({ type: "status", status: clone(agentStatus) });
       return clone(agentStatus);
@@ -2243,9 +2378,9 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         if (!agent) throw new Error("Agent not found.");
         return mockAgentAnalytics(input, agent);
       },
-      getUsage: async (agentId) => {
-        if (!agentId) return clone(usage);
-        const agent = agents.find((candidate) => candidate.id === agentId);
+      getUsage: async (request) => {
+        if (typeof request !== "string") return clone(usage);
+        const agent = agents.find((candidate) => candidate.id === request);
         return clone({
           limits: agent ? usage.limits.filter((limit) => limit.id === agent.provider) : [],
         });

@@ -30,19 +30,21 @@ export interface SelfInvocation {
   readonly command: string;
   /** Absolute script entrypoint; undefined for packaged binaries, which dispatch subcommands from argv[2]. */
   readonly entrypoint: string | undefined;
+  readonly runnable: boolean;
 }
 
 /** Packaged binaries repeat the binary at argv[1]; callers must not assemble execPath/argv[1] themselves. */
 export const resolveSelfInvocation = Effect.fn("nodeRuntime.resolveSelfInvocation")(function* () {
   const command = yield* HostProcess.ExecutablePath;
   if (yield* HostProcess.IsExecutable)
-    return { command, entrypoint: undefined } satisfies SelfInvocation;
+    return { command, entrypoint: undefined, runnable: true } satisfies SelfInvocation;
   const path = yield* Path.Path;
   const entry = (yield* HostProcess.Arguments)[1];
   // Children spawn from their own working directory, so the script path must be absolute.
   return {
     command,
     entrypoint: entry === undefined ? undefined : path.resolve(entry),
+    runnable: yield* HostProcess.CanRunSelf,
   } satisfies SelfInvocation;
 });
 
@@ -57,7 +59,7 @@ export const resolveNodeExecutable = Effect.fn("nodeRuntime.resolveNodeExecutabl
   environment?: NodeJS.ProcessEnv,
 ) {
   const executablePath = yield* HostProcess.ExecutablePath;
-  if (!(yield* HostProcess.IsExecutable)) return executablePath;
+  if (!(yield* HostProcess.IsExecutable) && (yield* HostProcess.CanRunSelf)) return executablePath;
 
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;

@@ -721,6 +721,7 @@ export class ProviderAccounts {
     this: ProviderAccounts,
     provider: AgentProviderId,
     model: string | undefined,
+    freshSince?: number,
   ) {
     const limits: AccountUsageLimit[] = [];
     if (!this.#support(provider)) return limits;
@@ -738,6 +739,7 @@ export class ProviderAccounts {
         .run({
           read: this.#readUsage(account, model),
           kept,
+          freshSince,
           stale: (readAt) => {
             const reading = kept();
             return reading !== null && usageWindowResetSince(reading, readAt);

@@ -16,6 +16,8 @@ export const messages = defineMessages("error.computerUse", {
     "Docker is not running, so the Linux computer cannot start. Open Docker Desktop, or run colima start in Terminal, then try again.",
   "error.computerUse.linuxImageMissing":
     "The Linux computer image is not on this Mac. The owner can build it in Settings > Linux computers.",
+  "error.computerUse.linuxMemoryHigh":
+    "Memory use on this Mac is high, so the Linux computer did not start. Try again when memory use is lower. The owner can also select Send anyway in the memory notice.",
   "error.computerUse.linuxStartFailed": "The Linux computer did not start. {detail}",
   "error.computerUse.linuxDisplayMissing": "Its screen did not start in time.",
   "error.computerUse.linuxCommandFailed": "The Linux computer could not do this: {detail}",

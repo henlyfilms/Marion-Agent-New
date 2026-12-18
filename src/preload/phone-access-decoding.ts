@@ -42,8 +42,20 @@ function decodeShortCode(value: unknown): PhoneShortCode {
 
 export function decodePhoneAccessStatus(value: unknown): PhoneAccessStatus {
   if (!isDynamicRecord(value)) throw new Error("Invalid phone access status.");
-  const { enabled, serving, tailscale, url, pairingUrl, connectedDevices, pushDevices, shortCode } = value;
+  const {
+    enabled,
+    serving,
+    tailscale,
+    url,
+    pairingUrl,
+    connectedDevices,
+    pushDevices,
+    marionCode,
+    marionCodeTerminal,
+    shortCode,
+  } = value;
   if (!isBoolean(enabled) || !isBoolean(serving)) throw new Error("Invalid phone access status.");
+  if (!isBoolean(marionCode) || !isBoolean(marionCodeTerminal)) throw new Error("Invalid phone access status.");
   if (!isOneOf(PHONE_ACCESS_TAILSCALE_STATES, tailscale)) throw new Error("Invalid phone access Tailscale state.");
   if (typeof connectedDevices !== "number" || !Number.isInteger(connectedDevices) || connectedDevices < 0)
     throw new Error("Invalid phone access device count.");
@@ -56,6 +68,8 @@ export function decodePhoneAccessStatus(value: unknown): PhoneAccessStatus {
     pairingUrl: httpsUrlOrNull(pairingUrl),
     connectedDevices,
     pushDevices,
+    marionCode,
+    marionCodeTerminal,
   };
   if (shortCode !== undefined) status.shortCode = decodeShortCode(shortCode);
   return status;

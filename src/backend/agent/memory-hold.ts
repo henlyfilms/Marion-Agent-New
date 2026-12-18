@@ -1,3 +1,4 @@
+import type { MemoryWorkload } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { Duration, Effect, Exit, Schedule, Scope } from "effect";
 import type { HostMemory } from "../host-memory";
@@ -15,6 +16,8 @@ export interface MemoryHoldHooks {
 export interface MemoryHoldOptions {
   memory: HostMemory | null;
   chosenTurnLimit?: () => number | "unlimited" | null;
+  workload?: (agentId: string) => MemoryWorkload;
+  localModel?: (agentId: string) => string | null;
   hooks: MemoryHoldHooks;
 }
 
@@ -23,6 +26,8 @@ const SLOT_RETRY_INTERVAL = Duration.seconds(5);
 export class MemoryHold {
   readonly #memory: HostMemory | null;
   readonly #chosenTurnLimit: () => number | "unlimited" | null;
+  readonly #workload: (agentId: string) => MemoryWorkload;
+  readonly #localModel: (agentId: string) => string | null;
   readonly #hooks: MemoryHoldHooks;
   #scope = Scope.makeUnsafe();
   readonly #told = new Set<string>();
@@ -34,6 +39,8 @@ export class MemoryHold {
   constructor(options: MemoryHoldOptions) {
     this.#memory = options.memory;
     this.#chosenTurnLimit = options.chosenTurnLimit ?? (() => null);
+    this.#workload = options.workload ?? (() => "cloud");
+    this.#localModel = options.localModel ?? (() => null);
     this.#hooks = options.hooks;
   }
 
@@ -62,11 +69,12 @@ export class MemoryHold {
     this.#scope = Scope.makeUnsafe();
   }).bind(this);
 
-  mayDrain(_agentId: string): boolean {
-    return (this.#memory?.level() ?? "ok") === "ok";
+  mayDrain(agentId: string): boolean {
+    return !this.#memory || this.#memory.level(this.#workload(agentId), this.#localModel(agentId)) === "ok";
   }
 
   held(agentId: string): void {
+    this.#memory?.noteWaiting?.(this.#workload(agentId));
     if (this.#told.has(agentId)) return;
     this.#told.add(agentId);
     if (this.#memory?.quietHolds) return;
@@ -114,9 +122,8 @@ export class MemoryHold {
       ).pipe(Effect.ensuring(Effect.sync(() => (this.#releasing = false))));
     }
     if (level === "ok") this.#releaseFailed = false;
-    if (level === "ok" && this.#told.size > 0) {
-      this.#told.clear();
-      this.#hooks.scheduleAll();
-    }
+    const freed = [...this.#told].filter((agentId) => this.mayDrain(agentId));
+    for (const agentId of freed) this.#told.delete(agentId);
+    if (freed.length > 0) this.#hooks.scheduleAll();
   });
 }

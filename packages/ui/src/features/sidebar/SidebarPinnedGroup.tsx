@@ -159,7 +159,7 @@ export function SidebarPinnedGroup() {
                                     <strong class="sidebar-pinned-name" title={name()}>
                                       {name()}
                                     </strong>
-                                    <AgentRoleBadge mode={resolveAgentRoleMode(agent())} decorative />
+                                    <AgentRoleBadge mode={resolveAgentRoleMode(agent())} decorative hint />
                                     <Show when={agent().privateChat}>
                                       <PrivateChatBadge class="sidebar-pinned-private" />
                                     </Show>

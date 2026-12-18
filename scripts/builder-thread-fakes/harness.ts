@@ -14,7 +14,13 @@ import { startWorkRun } from "../../src/backend/agent/work-run-cards";
 import { CoderRelay, type CoderRelayOptions } from "../../src/main/coder-relay";
 import { BuilderThreadRuns } from "../../src/main/marion-code/builder-thread-runs";
 import { MarionCodeClient } from "../../src/main/marion-code/marion-code-client";
-import { MarionCodeService, nodeMarionCodeSpawner } from "../../src/main/marion-code/marion-code-service";
+import {
+  type MarionCodeProcessHandle,
+  MarionCodeService,
+  type MarionCodeServiceOptions,
+  type MarionCodeSpawner,
+  nodeMarionCodeSpawner,
+} from "../../src/main/marion-code/marion-code-service";
 
 const REPOSITORY = resolve(import.meta.dirname, "../..");
 const FAKES = import.meta.dirname;
@@ -32,8 +38,10 @@ const FakeLogEntrySchema = Schema.Struct({
   edited: Schema.optionalKey(Schema.String),
   cwd: Schema.optionalKey(Schema.String),
   mcpServers: Schema.optionalKey(Schema.Array(Schema.String)),
+  mcpTransports: Schema.optionalKey(Schema.Array(Schema.String)),
   argv: Schema.optionalKey(Schema.Array(Schema.String)),
   env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  options: Schema.optionalKey(Schema.String),
   apiKey: Schema.optionalKey(Schema.Boolean),
   permission: Schema.optionalKey(Schema.Unknown),
 });
@@ -47,10 +55,13 @@ export interface BuilderThreadHarness {
   readonly threads: BuilderThreadRuns;
   repository(name: string): string;
   secondClient(): MarionCodeClient;
+  relayPath(relay: CoderRelay): string;
   relay(options?: Partial<CoderRelayOptions>): CoderRelay;
   run(folder: string, overrides?: Partial<CoderRunStart>): CoderRunStart;
   fakeLog(): FakeLogEntry[];
   release(name: string): void;
+  killServer(): void;
+  breakServer(broken: boolean): void;
   geminiSpawned(): boolean;
   dispose(): Promise<void>;
 }
@@ -67,7 +78,20 @@ function serverEntry(): string {
   return entry;
 }
 
-export async function startBuilderThreadHarness(name: string): Promise<BuilderThreadHarness> {
+interface BuilderThreadHarnessServer {
+  readonly entryPath: string;
+  readonly spawner: (environment: NodeJS.ProcessEnv) => MarionCodeSpawner;
+}
+
+interface BuilderThreadHarnessOptions extends Pick<MarionCodeServiceOptions, "changed" | "providerCommandLinked"> {
+  readonly server?: BuilderThreadHarnessServer;
+}
+
+export async function startBuilderThreadHarness(
+  name: string,
+  ollamaHost = "127.0.0.1:9",
+  { server, ...serviceOptions }: BuilderThreadHarnessOptions = {},
+): Promise<BuilderThreadHarness> {
   const root = mkdtempSync(join(tmpdir(), `${name}-`));
   const bin = join(root, "bin");
   const home = join(root, "home");
@@ -85,10 +109,18 @@ export async function startBuilderThreadHarness(name: string): Promise<BuilderTh
   shim("codex", `BUILDER_FAKE_LOG="${logPath}" exec "${process.execPath}" "${join(FAKES, "codex.ts")}" "$@"`);
   shim("gemini", `echo spawned >> "${geminiMarker}"\nexit 1`);
   const searchPath = [bin, dirname(node), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":");
+  const createSpawner = server?.spawner ?? ((environment) => nodeMarionCodeSpawner(node, environment));
+  const spawnServer = createSpawner({ HOME: home, OLLAMA_HOST: ollamaHost });
+  let running: MarionCodeProcessHandle | null = null;
+  let broken = false;
   const service = new MarionCodeService({
     dataDir: join(root, "marion-code"),
-    serverEntryPath: serverEntry(),
-    spawner: nodeMarionCodeSpawner(node, { HOME: home }),
+    serverEntryPath: server?.entryPath ?? serverEntry(),
+    spawner: (entryPath, ...rest) => {
+      running = spawnServer(broken ? join(root, "broken-server.mjs") : entryPath, ...rest);
+      return running;
+    },
+    restartDelaysMs: [200, 400, 800],
     launchPath: async () => searchPath,
     providerExecutable: (runtime) => {
       const command = join(bin, runtime === "antigravity" ? "agy" : runtime);
@@ -96,13 +128,18 @@ export async function startBuilderThreadHarness(name: string): Promise<BuilderTh
     },
     workingDirectory: root,
     readinessTimeoutMs: 60_000,
+    ...serviceOptions,
   });
   const status = await Effect.runPromise(service.ensureStarted());
   if (status.state !== "ready") throw new Error(`Marion Code did not start: ${status.error ?? status.state}`);
   const clients: MarionCodeClient[] = [];
   const relays: CoderRelay[] = [];
+  const relayPaths = new Map<CoderRelay, string>();
   const newClient = () => {
-    const client = new MarionCodeClient({ connect: () => service.connection(), reconnectDelaysMs: [200, 500] });
+    const client = new MarionCodeClient({
+      connect: (mode) => (mode === "start" ? service.startedConnection() : service.connection()),
+      reconnectDelaysMs: [200, 500],
+    });
     clients.push(client);
     return client;
   };
@@ -134,12 +171,18 @@ export async function startBuilderThreadHarness(name: string): Promise<BuilderTh
       return execFileSync("/bin/sh", ["-c", "pwd -P"], { cwd: folder, encoding: "utf8" }).trim();
     },
     secondClient: newClient,
+    relayPath: (relay) => {
+      const path = relayPaths.get(relay);
+      if (!path) throw new Error("This relay has no path.");
+      return path;
+    },
     relay: (options = {}) => {
       relayCount += 1;
       const relayState = join(state, `relay-${relayCount}`);
       mkdirSync(relayState, { recursive: true });
+      const path = join(relayState, "marion-coder-folders-v1.json");
       const relay = new CoderRelay({
-        path: join(relayState, "marion-coder-folders-v1.json"),
+        path,
         threads,
         prepare: () =>
           service
@@ -155,6 +198,7 @@ export async function startBuilderThreadHarness(name: string): Promise<BuilderTh
         ...options,
       });
       relays.push(relay);
+      relayPaths.set(relay, options.path ?? path);
       return relay;
     },
     run: (folder, overrides = {}) => {
@@ -195,6 +239,10 @@ export async function startBuilderThreadHarness(name: string): Promise<BuilderTh
             .flatMap((line) => Option.toArray(decodeFakeLogEntry(JSON.parse(line))))
         : [],
     release: (holdName) => writeFileSync(join(root, `release-${holdName}`), ""),
+    killServer: () => running?.forceKill(),
+    breakServer: (next) => {
+      broken = next;
+    },
     geminiSpawned: () => existsSync(geminiMarker),
     dispose: async () => {
       for (const relay of relays) relay.dispose();

@@ -17,6 +17,7 @@ const OllamaTagsResponse = Schema.Struct({
   models: Schema.Array(
     Schema.Struct({
       name: Schema.String,
+      size: Schema.optional(Schema.NullOr(Schema.Number)),
       capabilities: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
       details: Schema.optional(
         Schema.NullOr(
@@ -34,6 +35,7 @@ const OllamaVersionResponse = Schema.Struct({ version: Schema.String });
 export interface OllamaModel {
   readonly name: string;
   readonly parameterSize: string | undefined;
+  readonly sizeBytes: number | undefined;
 }
 
 export type OllamaProbeResult =
@@ -121,6 +123,7 @@ export const probeOllama = Effect.fn("OllamaApi.probeOllama")(function* (
       name,
       parameterSize:
         parameterSize === undefined || parameterSize.length === 0 ? undefined : parameterSize,
+      sizeBytes: entry.size ?? undefined,
     });
   }
   return { status: "ready", baseUrl, version, models, modelsWithoutTools };
@@ -134,10 +137,6 @@ export function ollamaModelName(slug: string): string {
   return trimmed.startsWith(OLLAMA_PROVIDER_PREFIX)
     ? trimmed.slice(OLLAMA_PROVIDER_PREFIX.length)
     : trimmed;
-}
-
-export function openCodeModelId(modelName: string): string {
-  return `${OLLAMA_PROVIDER_PREFIX}${modelName}`;
 }
 
 export function ollamaNotRunningMessage(baseUrl: string): string {

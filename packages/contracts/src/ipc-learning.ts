@@ -96,6 +96,44 @@ export interface LearningSettings {
   consolidation: boolean;
   learnEveryTurn: boolean;
   agentsOff: string[];
+  channelSearch: boolean;
+  otherChatsSearch: boolean;
+  skillProposals: boolean;
+}
+
+export const LEARNING_CONFLICT_KINDS = ["memory", "skill", "setting"] as const;
+export type LearningConflictKind = (typeof LEARNING_CONFLICT_KINDS)[number];
+
+export const LEARNING_CONFLICT_METHODS = ["rule", "meaning"] as const;
+type LearningConflictMethod = (typeof LEARNING_CONFLICT_METHODS)[number];
+
+export interface LearningConflict {
+  id: string;
+  scope: LearningScope;
+  kind: LearningConflictKind;
+  method: LearningConflictMethod;
+  keptText: string;
+  markedText: string;
+  retired: boolean;
+  revisionId: string | null;
+  restoredAt: string | null;
+  detectedAt: string;
+}
+
+export interface LearningSkillProposal {
+  proposalId: string;
+  agentId: string;
+  skillId: string;
+  skillName: string;
+  universal: boolean;
+  beforeText: string;
+  afterText: string;
+  createdAt: string;
+}
+
+export interface DecideSkillProposalInput {
+  proposalId: string;
+  accept: boolean;
 }
 
 export const LEARNING_LIVING_FILES = ["SOUL.md", "MEMORY.md", "USER.md"] as const;
@@ -127,6 +165,8 @@ export interface LearningOverview {
   instructionSplits: LearningInstructionSplit[];
   unsplitInstructions: LearningUnsplitInstructions[];
   regressions: LearningRegression[];
+  conflicts: LearningConflict[];
+  skillProposals: LearningSkillProposal[];
 }
 
 export type UndoLearningInput = { revisionId: string } | { batchId: string } | { instructionSplitAgentId: string };

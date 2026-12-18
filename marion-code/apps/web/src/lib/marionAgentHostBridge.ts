@@ -8,14 +8,28 @@ export type MarionAgentHostIncomingMessage =
       readonly workspaceRoot: string;
       readonly threadId: string;
     }
+  | { readonly type: "marion-code:open-usage-prices"; readonly model: string | null }
   | {
       readonly type: "marion-code:pick-folder-result";
       readonly requestId: string;
       readonly path: string | null;
     }
   | { readonly type: "marion-code:focus" }
+  | { readonly type: "marion-code:set-shown"; readonly shown: boolean }
   | { readonly type: "marion-code:set-window-controls"; readonly controls: WindowControlsSpace }
-  | { readonly type: "marion-code:set-toggle-shortcut"; readonly shortcut: ToggleShortcut };
+  | { readonly type: "marion-code:set-toggle-shortcut"; readonly shortcut: ToggleShortcut }
+  | {
+      readonly type: "marion-code:set-host-shortcuts";
+      readonly shortcuts: readonly HostShortcut[];
+    };
+
+export const HOST_SHORTCUT_COMMANDS = ["openSettings", "showShortcuts", "newAgent"] as const;
+export type HostShortcutCommand = (typeof HOST_SHORTCUT_COMMANDS)[number];
+
+export interface HostShortcut {
+  readonly command: HostShortcutCommand;
+  readonly shortcut: ToggleShortcut;
+}
 
 export interface WindowControlsSpace {
   readonly left: number;
@@ -39,6 +53,7 @@ export interface ToggleShortcut {
 export type MarionAgentHostOutgoingMessage =
   | { readonly type: "marion-code:ready" }
   | { readonly type: "marion-code:toggle-host" }
+  | { readonly type: "marion-code:host-shortcut"; readonly command: HostShortcutCommand }
   | { readonly type: "marion-code:drag-gaps"; readonly strip: WindowDragStrip }
   | {
       readonly type: "marion-code:pick-folder";
@@ -49,12 +64,22 @@ export type MarionAgentHostOutgoingMessage =
 
 export type MarionAgentOpenRequest =
   | { readonly kind: "workspace"; readonly workspaceRoot: string }
-  | { readonly kind: "thread"; readonly workspaceRoot: string; readonly threadId: string };
+  | { readonly kind: "thread"; readonly workspaceRoot: string; readonly threadId: string }
+  | { readonly kind: "usage-prices"; readonly model: string | null };
 
 export const MARION_AGENT_HOST_ORIGIN_PARAM = "hostOrigin";
+export const MARION_AGENT_HOST_SURFACE_PARAM = "hostSurface";
+export const MARION_AGENT_HOST_TERMINAL_PARAM = "hostTerminal";
+
+export interface MarionAgentPageAddress {
+  readonly protocol: string;
+  readonly hostname: string;
+  readonly port: string;
+}
 
 const MAX_WORKSPACE_ROOT_LENGTH = 4096;
 const MAX_THREAD_ID_LENGTH = 512;
+const MAX_MODEL_LENGTH = 512;
 const MARION_AGENT_APP_ORIGIN = "marion-app://app";
 const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -65,6 +90,10 @@ const queuedOpenRequests: MarionAgentOpenRequest[] = [];
 let bridgeInstalled = false;
 let pickSequence = 0;
 let toggleShortcut: ToggleShortcut | null = null;
+let hostShortcuts: readonly HostShortcut[] = [];
+let hiddenByHost = false;
+let focusWhenShown: (() => void) | null = null;
+let pageOwnsShortcut: (event: KeyboardEvent) => boolean = () => false;
 let resolvedHostOrigin: string | null | undefined;
 let unknownHostOriginReported = false;
 
@@ -85,6 +114,36 @@ function parseToggleShortcut(value: unknown): ToggleShortcut | null {
     return null;
   }
   return { code, ctrl, alt, shift, meta };
+}
+
+const MAX_HOST_SHORTCUTS = HOST_SHORTCUT_COMMANDS.length;
+
+function parseHostShortcuts(value: unknown): HostShortcut[] | null {
+  if (!Array.isArray(value) || value.length > MAX_HOST_SHORTCUTS) return null;
+  const parsed: HostShortcut[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) return null;
+    const command = HOST_SHORTCUT_COMMANDS.find((candidate) => candidate === entry.command);
+    const shortcut = parseToggleShortcut(entry.shortcut);
+    if (command === undefined || shortcut === null) return null;
+    parsed.push({ command, shortcut });
+  }
+  return parsed;
+}
+
+export function hostShortcutForEvent(
+  event: KeyboardEvent,
+  shortcuts: readonly HostShortcut[],
+): HostShortcutCommand | null {
+  const found = shortcuts.find((entry) => matchesToggleShortcut(event, entry.shortcut));
+  return found ? found.command : null;
+}
+
+export function setMarionCodeShortcutOwner(owns: (event: KeyboardEvent) => boolean): () => void {
+  pageOwnsShortcut = owns;
+  return () => {
+    if (pageOwnsShortcut === owns) pageOwnsShortcut = () => false;
+  };
 }
 
 const MAX_WINDOW_CONTROLS_SPACE = 400;
@@ -135,7 +194,21 @@ function boundedText(value: unknown, maxLength: number): string | null {
   return trimmed.length === 0 || trimmed.length > maxLength ? null : trimmed;
 }
 
-export function isAllowedMarionAgentHostOrigin(origin: string): boolean {
+function isPhoneAppOrigin(parsed: URL, page: MarionAgentPageAddress | undefined): boolean {
+  return (
+    page !== undefined &&
+    page.protocol === "https:" &&
+    parsed.protocol === "https:" &&
+    parsed.hostname === page.hostname &&
+    parsed.port !== "" &&
+    parsed.port !== page.port
+  );
+}
+
+export function isAllowedMarionAgentHostOrigin(
+  origin: string,
+  page?: MarionAgentPageAddress,
+): boolean {
   if (origin === MARION_AGENT_APP_ORIGIN) return true;
   let parsed: URL;
   try {
@@ -143,23 +216,56 @@ export function isAllowedMarionAgentHostOrigin(origin: string): boolean {
   } catch {
     return false;
   }
-  return (
-    parsed.protocol === "http:" &&
-    LOOPBACK_HOSTNAMES.has(parsed.hostname) &&
-    parsed.origin === origin
-  );
+  if (parsed.origin !== origin) return false;
+  if (parsed.protocol === "http:" && LOOPBACK_HOSTNAMES.has(parsed.hostname)) return true;
+  return isPhoneAppOrigin(parsed, page);
+}
+
+let phoneSurface = false;
+let terminalOff = false;
+
+export function isMarionAgentPhoneSurface(): boolean {
+  return phoneSurface;
+}
+
+export function isMarionAgentTerminalOff(): boolean {
+  return terminalOff;
+}
+
+function readTerminalOff(): boolean {
+  try {
+    return (
+      new URLSearchParams(window.location.search).get(MARION_AGENT_HOST_TERMINAL_PARAM) === "off"
+    );
+  } catch {
+    return false;
+  }
+}
+
+function readPhoneSurface(): boolean {
+  if (window.parent === window) return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return (
+      params.get("embedded") === "marion-agent" &&
+      params.get(MARION_AGENT_HOST_SURFACE_PARAM) === "phone"
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function resolveMarionAgentHostOrigin(input: {
   readonly ancestorOrigins: ArrayLike<string> | undefined;
   readonly search: string;
+  readonly page?: MarionAgentPageAddress;
 }): string | null {
   const declared = new URLSearchParams(input.search).get(MARION_AGENT_HOST_ORIGIN_PARAM);
   const parent = input.ancestorOrigins === undefined ? undefined : input.ancestorOrigins[0];
   if (input.ancestorOrigins !== undefined && parent === undefined) return null;
   if (parent !== undefined && declared !== null && declared !== parent) return null;
   const origin = parent ?? declared;
-  return origin !== null && isAllowedMarionAgentHostOrigin(origin) ? origin : null;
+  return origin !== null && isAllowedMarionAgentHostOrigin(origin, input.page) ? origin : null;
 }
 
 export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncomingMessage | null {
@@ -180,6 +286,14 @@ export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncom
       if (workspaceRoot === null || threadId === null) return null;
       return { type: "marion-code:open-thread", workspaceRoot, threadId };
     }
+    case "marion-code:open-usage-prices": {
+      if (data.model !== null && data.model !== undefined && typeof data.model !== "string")
+        return null;
+      return {
+        type: "marion-code:open-usage-prices",
+        model: boundedText(data.model, MAX_MODEL_LENGTH),
+      };
+    }
     case "marion-code:pick-folder-result": {
       if (typeof data.requestId !== "string" || data.requestId.length === 0) return null;
       const path = data.path;
@@ -191,9 +305,17 @@ export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncom
     }
     case "marion-code:focus":
       return { type: "marion-code:focus" };
+    case "marion-code:set-shown":
+      return typeof data.shown === "boolean"
+        ? { type: "marion-code:set-shown", shown: data.shown }
+        : null;
     case "marion-code:set-toggle-shortcut": {
       const shortcut = parseToggleShortcut(data.shortcut);
       return shortcut === null ? null : { type: "marion-code:set-toggle-shortcut", shortcut };
+    }
+    case "marion-code:set-host-shortcuts": {
+      const shortcuts = parseHostShortcuts(data.shortcuts);
+      return shortcuts === null ? null : { type: "marion-code:set-host-shortcuts", shortcuts };
     }
     case "marion-code:set-window-controls": {
       const controls = parseWindowControlsSpace(data.controls);
@@ -206,6 +328,12 @@ export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncom
 
 export function parseMarionAgentStartupOpenRequest(search: string): MarionAgentOpenRequest | null {
   const params = new URLSearchParams(search);
+  if (params.get("openUsagePrices") === "1") {
+    return {
+      kind: "usage-prices",
+      model: boundedText(params.get("usagePriceModel"), MAX_MODEL_LENGTH),
+    };
+  }
   const workspaceRoot = boundedText(params.get("openWorkspace"), MAX_WORKSPACE_ROOT_LENGTH);
   if (workspaceRoot === null) return null;
   const rawThreadId = params.get("openThread");
@@ -223,6 +351,11 @@ function marionAgentHostOrigin(): string | null {
   resolvedHostOrigin = resolveMarionAgentHostOrigin({
     ancestorOrigins,
     search: window.location.search,
+    page: {
+      protocol: window.location.protocol,
+      hostname: window.location.hostname,
+      port: window.location.port,
+    },
   });
   return resolvedHostOrigin;
 }
@@ -254,10 +387,30 @@ function deliverOpenRequest(request: MarionAgentOpenRequest): void {
   }
 }
 
+export function setShownByMarionAgent(shown: boolean): void {
+  hiddenByHost = !shown;
+  if (!shown) return;
+  const focus = focusWhenShown;
+  focusWhenShown = null;
+  focus?.();
+}
+
+export function postponeFocusWhileHidden(focus: () => void): boolean {
+  if (!hiddenByHost) return false;
+  focusWhenShown = focus;
+  return true;
+}
+
 export function installMarionAgentHostBridge(): void {
   if (bridgeInstalled || typeof window === "undefined") return;
   bridgeInstalled = true;
 
+  hiddenByHost =
+    window.parent !== window &&
+    new URLSearchParams(window.location.search).get("embedded") === "marion-agent";
+  phoneSurface = readPhoneSurface();
+  if (phoneSurface) document.documentElement.dataset.marionAgentPhone = "true";
+  terminalOff = phoneSurface && readTerminalOff();
   const startupRequest = parseMarionAgentStartupOpenRequest(window.location.search);
   if (startupRequest !== null) queuedOpenRequests.push(startupRequest);
 
@@ -288,6 +441,10 @@ export function installMarionAgentHostBridge(): void {
         });
         return;
       }
+      case "marion-code:open-usage-prices": {
+        deliverOpenRequest({ kind: "usage-prices", model: message.model });
+        return;
+      }
       case "marion-code:set-theme": {
         for (const listener of themeListeners) {
           listener(message.appearance);
@@ -298,8 +455,16 @@ export function installMarionAgentHostBridge(): void {
         window.focus();
         return;
       }
+      case "marion-code:set-shown": {
+        setShownByMarionAgent(message.shown);
+        return;
+      }
       case "marion-code:set-toggle-shortcut": {
         toggleShortcut = message.shortcut;
+        return;
+      }
+      case "marion-code:set-host-shortcuts": {
+        hostShortcuts = message.shortcuts;
         return;
       }
       case "marion-code:set-window-controls": {
@@ -323,6 +488,13 @@ export function installMarionAgentHostBridge(): void {
       },
       true,
     );
+    window.addEventListener("keydown", (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const command = hostShortcutForEvent(event, hostShortcuts);
+      if (command === null || pageOwnsShortcut(event)) return;
+      event.preventDefault();
+      if (!event.repeat) postToMarionAgentHost({ type: "marion-code:host-shortcut", command });
+    });
     const openInBrowser = (href: string): boolean => {
       if (!href.startsWith("https://") && !href.startsWith("http://")) return false;
       if (href.startsWith(window.location.origin)) return false;

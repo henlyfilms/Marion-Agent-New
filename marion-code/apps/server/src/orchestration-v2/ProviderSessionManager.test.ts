@@ -66,6 +66,7 @@ import * as PortScanner from "../preview/PortScanner.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
+import * as ThreadHostLaunchOptions from "./ThreadHostLaunchOptions.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as ProviderAdapter from "@marion-code/provider-core/server/ProviderAdapter";
@@ -749,6 +750,7 @@ function layerTest(input: {
     readonly resume: Deferred.Deferred<void>;
   };
   readonly serverSettingsLayer?: ReturnType<typeof ServerSettings.layerTest>;
+  readonly hostLaunchOptionsLayer?: Layer.Layer<ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore>;
   readonly projectServiceLayer?: Layer.Layer<ProjectService.ProjectService>;
   readonly installationGateLayer?: Layer.Layer<ProviderInstallationGate.ProviderInstallationGate>;
   readonly portDiscoveryLayer?: Layer.Layer<PortScanner.PortDiscovery>;
@@ -870,6 +872,7 @@ function layerTest(input: {
           input.installationGateLayer ?? ProviderInstallationGate.layer,
           ThreadCommandExecutor.layer,
           ...(input.serverSettingsLayer === undefined ? [] : [input.serverSettingsLayer]),
+          ...(input.hostLaunchOptionsLayer === undefined ? [] : [input.hostLaunchOptionsLayer]),
           ...(input.projectServiceLayer === undefined ? [] : [input.projectServiceLayer]),
           ...(input.portDiscoveryLayer === undefined ? [] : [input.portDiscoveryLayer]),
         ),
@@ -5105,6 +5108,82 @@ it.effect(
             idleTimeoutMs: 1000,
             capabilities: ExclusiveCapabilities,
             serverSettingsLayer: Layer.succeed(ServerSettings.ServerSettingsService, settings),
+          }),
+        ),
+      );
+    }),
+);
+
+const hostServer = (url: string): ThreadHostLaunchOptions.StoredThreadHostLaunchOptions => ({
+  mcpServers: {
+    marion: { enabled: true, transport: { type: "http", url, headers: [] } },
+  },
+});
+
+it.effect.each(["exclusive", "shared"] as const)(
+  "gives a resumed thread the new host options in an idle %s runtime",
+  (kind) =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const settings = yield* ServerSettings.ServerSettingsService.pipe(
+        Effect.provide(ServerSettings.layerTest()),
+      );
+      const stored = new Map<string, ThreadHostLaunchOptions.StoredThreadHostLaunchOptions>();
+      yield* Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make(`thread-host-options-${kind}`);
+        const providerSessionId = idAllocator.derive.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+        });
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+        const providerThread = makeProviderThread({
+          idAllocator,
+          threadId,
+          providerSessionId,
+          now,
+        });
+        const turn = Effect.gen(function* () {
+          const runtime = yield* manager.open({
+            threadId,
+            providerSessionId,
+            modelSelection,
+            runtimePolicy,
+          });
+          yield* runtime.resumeThread({ providerThread, threadId, modelSelection, runtimePolicy });
+          return (yield* mcpSessions.read(threadId))?.tools?.servers.map((server) =>
+            server.transport.type === "http" ? server.transport.url : server.name,
+          );
+        });
+        stored.set(threadId, hostServer("http://127.0.0.1:1/first"));
+        assert.deepEqual(yield* turn, ["http://127.0.0.1:1/first"]);
+        assert.deepEqual(yield* turn, ["http://127.0.0.1:1/first"]);
+        assert.equal((yield* Ref.get(state)).openCount, 1);
+        assert.equal((yield* Ref.get(state)).resumeCount, 1);
+        stored.set(threadId, hostServer("http://127.0.0.1:2/second"));
+        assert.deepEqual(yield* turn, ["http://127.0.0.1:2/second"]);
+        assert.deepEqual(yield* turn, ["http://127.0.0.1:2/second"]);
+        assert.equal((yield* Ref.get(state)).openCount, kind === "exclusive" ? 2 : 1);
+        assert.equal((yield* Ref.get(state)).resumeCount, 2);
+        assert.lengthOf(
+          (yield* Ref.get(state)).unloadedNativeThreadIds,
+          kind === "exclusive" ? 0 : 1,
+        );
+      }).pipe(
+        Effect.provide(
+          layerTest({
+            state,
+            idleTimeoutMs: 60_000,
+            capabilities: kind === "exclusive" ? ExclusiveCapabilities : CodexCapabilities,
+            serverSettingsLayer: Layer.succeed(ServerSettings.ServerSettingsService, settings),
+            hostLaunchOptionsLayer: Layer.mock(
+              ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore,
+            )({ get: (threadId) => Effect.sync(() => stored.get(threadId)) }),
           }),
         ),
       );

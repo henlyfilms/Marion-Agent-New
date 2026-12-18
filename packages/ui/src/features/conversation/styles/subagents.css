@@ -151,7 +151,7 @@
 }
 
 .subagents-row:focus-visible {
-  outline: 2px solid var(--marion-focus-ring);
+  outline: 2px solid var(--marion-border-focus);
   outline-offset: -2px;
 }
 

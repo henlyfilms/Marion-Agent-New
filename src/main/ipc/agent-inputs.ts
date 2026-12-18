@@ -6,6 +6,7 @@ import {
 import { CHAT_VISUAL_PAGE_LIMIT } from "@marion/contracts/chat-visual";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
+  type AccountUsageRequest,
   type AcknowledgeFailedTurnInput,
   type AgentIpcRequest,
   type AgentMemorySelectionChange,
@@ -156,8 +157,12 @@ export function parseFilePreviewPageUrl(value: unknown): string {
   return value;
 }
 
-export function parseOptionalAgentId(value: unknown): string | undefined {
+export function parseAccountUsageRequest(value: unknown): AccountUsageRequest | undefined {
   if (value === null || value === undefined) return undefined;
+  if (isObject(value)) {
+    if (value.fresh !== true) throw new Error("Invalid usage request.");
+    return { fresh: true };
+  }
   return parseAgentId(value);
 }
 

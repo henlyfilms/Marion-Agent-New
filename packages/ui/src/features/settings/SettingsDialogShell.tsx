@@ -116,6 +116,7 @@ export function SettingsDialogShell(props: SettingsDialogShellProps) {
   let restoreFrame: number | undefined;
   let scrollElement: HTMLDivElement | undefined;
   let scrollResizeObserver: ResizeObserver | undefined;
+  let scrollContentObserver: MutationObserver | undefined;
 
   function restoreFocus(): void {
     if (!restoreTarget?.isConnected) return;
@@ -137,9 +138,20 @@ export function SettingsDialogShell(props: SettingsDialogShellProps) {
 
   function registerScrollElement(element: HTMLDivElement): void {
     scrollResizeObserver?.disconnect();
+    scrollContentObserver?.disconnect();
     scrollElement = element;
-    scrollResizeObserver = new ResizeObserver(updateScrollFades);
-    scrollResizeObserver.observe(element);
+    const sizes = new ResizeObserver(updateScrollFades);
+    scrollResizeObserver = sizes;
+    sizes.observe(element);
+    for (const child of element.children) sizes.observe(child);
+    scrollContentObserver = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const added of record.addedNodes) if (added instanceof Element) sizes.observe(added);
+        for (const removed of record.removedNodes) if (removed instanceof Element) sizes.unobserve(removed);
+      }
+      updateScrollFades();
+    });
+    scrollContentObserver.observe(element, { childList: true });
     queueMicrotask(updateScrollFades);
   }
 
@@ -181,6 +193,7 @@ export function SettingsDialogShell(props: SettingsDialogShellProps) {
 
   onCleanup(() => {
     scrollResizeObserver?.disconnect();
+    scrollContentObserver?.disconnect();
     if (restoreFrame !== undefined) window.cancelAnimationFrame(restoreFrame);
   });
 

@@ -1,5 +1,45 @@
 [
   {
+    "version": "0.83.0",
+    "date": "2026-12-17",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Teach a task: do a task one time in the browser, on a Linux computer or in a Mac app. Marion Agent saves it as a workflow and a skill that it can do again. It never keeps what you type.",
+          "Always run in the background (Settings > App behavior, off at first). Routines, missions, webhooks and the phone page continue after you close the window or press Cmd+Q.",
+          "Marion Code on your iPhone. Open your threads, read the work, answer questions and approve or decline from the phone page. It is on for a paired iPhone and reads only your projects. Settings > Phone has the switch.",
+          "Messaging apps in Settings > Connections. People that you allow can write to one agent from Telegram, Slack, Discord, iMessage or mail. Each app is off until you turn it on.",
+          "Search by meaning. With a local Ollama model for embeddings, agents find memories, skills and earlier chats by meaning. All of it stays on this Mac.",
+          "Marion Agent finds a running Ollama on this Mac and lists its models, with no setup.",
+          "Wake this Mac for night routines (Settings > App behavior, off at first)."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "The Usage panels of Marion Agent and Marion Code now look the same and show the same numbers. API spend and the value of your plan use are two separate amounts.",
+          "A provider that you turn off or hide is gone from every list. Its past use still counts in each total.",
+          "Processed tokens, with cache reads, are now the main token number in Usage and Stats.",
+          "High memory use holds only local models and Linux computers. Cloud models continue.",
+          "On battery, the Mac can sleep while bots work. Turn on Also on battery to keep it awake."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Missions, routines and work that waits for a usage limit continue after sleep, a crash, a restart or a network problem.",
+          "Builders continue in the same thread after a restart, and the bot that asked gets one answer. When one Builder fails, the others continue.",
+          "An Ollama Builder works directly with Ollama and obeys the access mode of its thread.",
+          "Settings tabs change at once with one sliding highlight, and Escape closes Settings each time.",
+          "Antigravity Builders start in the installed app, and Marion Code deletes its worktrees again.",
+          "Free and local models always cost $0, and the costs that a provider reports are kept."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.82.1",
     "date": "2026-12-15",
     "notices": [],

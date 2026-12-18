@@ -2,6 +2,7 @@ import type { MarionCodeStatus } from "@marion/contracts/ipc";
 import { createStore, onCleanup, untrack } from "solid-js";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
+import { focusOutsideSurface, returnFocusAfterClose } from "./marion-code-focus";
 import type { MarionCodeOpenTarget } from "./marion-code-frame";
 import { marionCodePort } from "./marion-code-port";
 
@@ -31,12 +32,11 @@ const context = createSimpleContext({
     });
 
     const platform = usePlatform();
-    const available =
-      platform.chatWindow === null &&
-      !platform.landingPreview &&
-      document.documentElement.dataset.marionPhone === undefined;
+    const available = platform.chatWindow === null && !platform.landingPreview;
+    const phone = document.documentElement.dataset.marionPhone !== undefined;
     const port = marionCodePort();
     let disposed = false;
+    let opener: HTMLElement | null = null;
 
     if (available) {
       const unsubscribe = port.onChanged((next) => {
@@ -61,7 +61,7 @@ const context = createSimpleContext({
       disposed = true;
     });
 
-    if (available) {
+    if (available && !phone) {
       const prewarm = setTimeout(() => {
         if (disposed) return;
         setState((draft) => {
@@ -92,6 +92,7 @@ const context = createSimpleContext({
       if (!available) return;
       const workspaceRoot = folder?.trim() || null;
       const normalizedThreadId = threadId?.trim() || null;
+      if (!untrack(() => state.open)) opener = focusOutsideSurface();
       setState((draft) => {
         draft.open = true;
         draft.everOpened = true;
@@ -106,10 +107,30 @@ const context = createSimpleContext({
       }
     }
 
+    function openMarionCodeUsagePrices(model?: string | null): void {
+      if (!available) return;
+      if (!untrack(() => state.open)) opener = focusOutsideSurface();
+      setState((draft) => {
+        draft.open = true;
+        draft.everOpened = true;
+        draft.targetSeq += 1;
+        draft.pendingTarget = { seq: draft.targetSeq, usagePrices: { model: model?.trim() || null } };
+      });
+      const current = untrack(() => state.status.state);
+      if (current === "stopped" || current === "error") {
+        void ensureStarted();
+      }
+    }
+
     function closeMarionCode(): void {
       if (!untrack(() => state.open)) return;
       setState((draft) => {
         draft.open = false;
+      });
+      const returnTo = opener;
+      opener = null;
+      requestAnimationFrame(() => {
+        if (!disposed && !untrack(() => state.open)) returnFocusAfterClose(returnTo);
       });
     }
 
@@ -141,7 +162,10 @@ const context = createSimpleContext({
 
     function pendingTarget(): MarionCodeOpenTarget | null {
       const target = state.pendingTarget;
-      return target ? { seq: target.seq, workspaceRoot: target.workspaceRoot, threadId: target.threadId } : null;
+      if (!target) return null;
+      return "usagePrices" in target
+        ? { seq: target.seq, usagePrices: { model: target.usagePrices.model } }
+        : { seq: target.seq, workspaceRoot: target.workspaceRoot, threadId: target.threadId };
     }
 
     function consumePendingTarget(): MarionCodeOpenTarget | null {
@@ -161,6 +185,7 @@ const context = createSimpleContext({
       status: () => state.status,
       pendingTarget,
       openMarionCode,
+      openMarionCodeUsagePrices,
       closeMarionCode,
       toggleMarionCode,
       restartMarionCode,

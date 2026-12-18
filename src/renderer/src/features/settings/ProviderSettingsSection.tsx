@@ -22,6 +22,7 @@ import {
 import { Text } from "@marion/ui";
 import type { ProviderAccountActions } from "@marion/ui/components/provider-accounts";
 import { servesCustomProvider } from "@marion/ui/components/provider-row";
+import { useHiddenProviders } from "@marion/ui/components/provider-visibility";
 import type { AccountUsageProviderRow } from "@marion/ui/features/account/account-usage-view";
 import {
   AcpRegistrySettings,
@@ -69,7 +70,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, Show, untrack } from "solid-js";
 import { ProviderSignInDialogs } from "../../components/ProviderSignInDialogs";
 import type { ProviderConnectionApi } from "../../components/provider-connection-api";
-import { setShowOpenCode, useShowOpenCode } from "../../opencode-visibility-preference";
+import { useProviders } from "../../providers";
 import { createCustomProviderHostState } from "../custom-providers/custom-provider-host-state";
 import {
   createProviderClaudeCompactWindow,
@@ -250,7 +251,8 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
     return provider ? savedCustomProviderDraft(provider, i18n.format) : undefined;
   };
 
-  const showOpenCode = useShowOpenCode();
+  const hiddenProviders = useHiddenProviders();
+  const { setProviderHidden } = useProviders();
   return (
     <div class="settings-provider-section">
       <ProviderSettingsPage
@@ -272,11 +274,11 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
         }
         disabled={Boolean(saving.pending)}
         openRequest={props.openRequest}
-        openCodeShown={{
-          get value() {
-            return showOpenCode();
+        providerShown={{
+          get hidden() {
+            return hiddenProviders();
           },
-          onChange: setShowOpenCode,
+          onChange: (provider: AgentProviderId, shown: boolean) => setProviderHidden(provider, !shown),
         }}
         usage={props.usage}
         customProviders={customProviders()}

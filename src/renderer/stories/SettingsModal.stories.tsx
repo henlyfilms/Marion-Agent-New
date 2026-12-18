@@ -28,6 +28,7 @@ const storyGeneralSettings: GeneralSettingsValue = {
   keepRunningInBackground: false,
   keepAwake: false,
   keepAwakeOnBattery: false,
+  wakeForRoutines: false,
   quitGuard: "working",
 };
 

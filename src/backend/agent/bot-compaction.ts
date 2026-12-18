@@ -31,12 +31,16 @@ export function claudeSessionCompactionTokens(bot: CompactionBot, claudeCompactW
   return botCompactionTokens(bot, AGENT_COMPACTION_CUSTOM_MAX_TOKENS, claudeCompactWindow);
 }
 
+const BUILDER_ENGINES_WITH_COMPACTION_WINDOW: ReadonlySet<string> = new Set(["claude", "codex"]);
+
 export function builderRunCompactionTokens(
   bot: Pick<CompactionBot, "compaction"> | undefined,
   claudeCompactWindow: number | null,
-): number {
+  engine = "claude",
+): number | null {
+  if (!BUILDER_ENGINES_WITH_COMPACTION_WINDOW.has(engine)) return null;
   const compaction: AgentCompaction = bot?.compaction?.mode === "custom" ? bot.compaction : { mode: "builder" };
-  return claudeSessionCompactionTokens({ provider: "claude", compaction }, claudeCompactWindow);
+  return claudeSessionCompactionTokens({ provider: engine, compaction }, claudeCompactWindow);
 }
 
 export function sameAgentCompaction(

@@ -1,6 +1,5 @@
 import {
   CustomModelSetting,
-  makeBinaryPathSetting,
   makeProviderSettingsSchema,
   TrimmedString,
 } from "@marion-code/contracts";
@@ -8,7 +7,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 export const OLLAMA_DEFAULT_BASE_URL = "http://127.0.0.1:11434";
-export const OLLAMA_HARNESS_BINARY = "opencode";
+
+const CONTEXT_WINDOW_PATTERN = /^(?:|[1-9]\d{3,6})$/;
 
 export const OllamaSettings = makeProviderSettingsSchema(
   {
@@ -27,15 +27,21 @@ export const OllamaSettings = makeProviderSettingsSchema(
         },
       }),
     ),
-    binaryPath: makeBinaryPathSetting(OLLAMA_HARNESS_BINARY).pipe(
+    contextWindow: TrimmedString.check(Schema.isPattern(CONTEXT_WINDOW_PATTERN)).pipe(
+      Schema.withDecodingDefault(Effect.succeed("")),
       Schema.annotateKey({
-        title: "Agent binary path",
-        description: "Path to the OpenCode binary that runs the agent for Ollama models.",
+        title: "Context window",
+        description:
+          "The number of tokens that a model keeps in memory, from 1,000 to 9,999,999. Leave blank to choose a size for the model and the memory of this computer.",
         providerSettingsForm: {
-          placeholder: OLLAMA_HARNESS_BINARY,
+          placeholder: "Automatic",
           clearWhenEmpty: "omit",
         },
       }),
+    ),
+    binaryPath: TrimmedString.pipe(
+      Schema.withDecodingDefault(Effect.succeed("")),
+      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
     customModels: Schema.Array(CustomModelSetting).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),
@@ -43,7 +49,12 @@ export const OllamaSettings = makeProviderSettingsSchema(
     ),
   },
   {
-    order: ["baseUrl", "binaryPath"],
+    order: ["baseUrl", "contextWindow"],
   },
 );
 export type OllamaSettings = typeof OllamaSettings.Type;
+
+export const ollamaContextWindow = (
+  settings: Pick<OllamaSettings, "contextWindow">,
+): number | undefined =>
+  settings.contextWindow.length === 0 ? undefined : Number(settings.contextWindow);

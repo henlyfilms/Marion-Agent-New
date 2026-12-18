@@ -14,6 +14,7 @@ export interface SettingsPort {
   skills: Pick<MarionDesktopApi["skills"], "localList">;
   marionLife: MarionDesktopApi["marionLife"];
   webhookRelay: MarionDesktopApi["webhookRelay"];
+  messagingGateways: MarionDesktopApi["messagingGateways"];
   phoneAccess: MarionDesktopApi["phoneAccess"];
   linuxComputer: MarionDesktopApi["linuxComputer"];
   marionImport: MarionDesktopApi["marionImport"];
@@ -35,6 +36,7 @@ export interface SettingsPort {
   onOpenSettings: MarionDesktopApi["onOpenSettings"];
   onOpenUpdateSettings: MarionDesktopApi["onOpenUpdateSettings"];
   setAppBehaviorPreference: MarionDesktopApi["setAppBehaviorPreference"];
+  openLoginItemsSettings: MarionDesktopApi["openLoginItemsSettings"];
   setExternalLinkPreference: MarionDesktopApi["setExternalLinkPreference"];
   agent: Pick<
     MarionDesktopApi["agent"],

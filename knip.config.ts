@@ -25,6 +25,7 @@ const config: KnipConfig = {
     "say",
     "screencapture",
     "osascript",
+    "swift",
     "mkfifo",
     "browser-harness",
     "vm_stat",

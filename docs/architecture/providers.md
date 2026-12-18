@@ -451,7 +451,8 @@ path the packaged app always used: its `userData` is `appData/Marion`. Developme
 per renderer port and per worktree, so a store inside `userData` started empty in each
 one, fell back to the user's own CLI, and offered and downloaded the managed copy again. An explicit
 `--user-data-dir` still keeps its own store, so automation and packaged smoke checks stay
-self-contained. Partial downloads stay in the profile: two instances appending to one `.partial`
+self-contained. `MARION_DEV_PROVIDER_RUNTIMES=<folder>` gives an unpackaged run its own store, so it
+writes no use stamp in the shared one; the packaged app ignores it. Partial downloads stay in the profile: two instances appending to one `.partial`
 would interleave their bytes.
 
 Several instances can therefore write to one store, and they do not all carry this manager: a
@@ -1619,6 +1620,14 @@ reset credits, so the next poll reads at once and no view shows the old login's 
 started before the reset does not set the next read time. An account check or a usage reset of an
 account after the first also counts as a read.
 
+A desktop view does not wait for these reads. `agent:get-usage` calls `ProviderRuntime.shownUsage`: it gives
+the last complete reading at once, starts one read in the background, and each new reading follows as a
+`usage-changed` event. It waits for the provider when there is no complete reading, when a window has reset,
+when the list or state of the providers changed, and after a gate forgot its reading. **Refresh** sends
+`{ fresh: true }` and always waits for a new reading, also inside the four minutes. It does not read again
+when the last read started less than 10 seconds before, and it keeps the wait after a failure.
+`scripts/slow-reads-e2e.ts` checks this with a large generated database.
+
 The values follow t3code (one refresh in five minutes for each host, one at a time) and openusage (5
 minutes, doubling up to an hour). CodexBar and openusage first wait for `Retry-After`; the Claude Agent
 SDK and the Codex app-server do not give Marion Agent that header, so the gate uses only the doubling.
@@ -1868,6 +1877,10 @@ Custom agents already named `pi` or `muse` remain valid; the names are reserved 
 custom-agent creation.
 
 `agent-session-settings-v1` adds read, set, reset, and an agent-ID-only invalidation event.
+`SessionSettings` keeps the last options of each bot for its provider, model, account and chat. A read gives
+them at once and reads the provider again in the background; a difference sends the invalidation event. Reads
+at the same time share one provider read. A set, a reset or a provider update forgets the kept options, so the
+next read waits for the provider.
 `acp-registry-v1` adds registry administration. `custom-agents-v1` lists, adds, replaces and removes
 the host's custom agents with the parsers and change service of the local Settings; the trial start
 and the usage answers stay local. Each administrative route checks the host role; clients hide

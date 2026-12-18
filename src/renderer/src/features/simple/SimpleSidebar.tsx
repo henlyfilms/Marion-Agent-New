@@ -122,6 +122,7 @@ function keyboardMove(event: KeyboardEvent, ids: readonly string[], id: string):
 }
 
 export interface SimpleSidebarProps {
+  inert?: boolean;
   account: () => OwnerProfile;
   collapsed: () => boolean;
   onToggleCollapse: () => void;
@@ -518,6 +519,8 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     };
   };
 
+  const agentRoleHint = (agent: AgentProfile) =>
+    [agent.title.trim(), t(AGENT_ROLE_LABEL[resolveAgentRoleMode(agent)])].filter(Boolean).join(" · ");
   const agentRowLabel = (agent: AgentProfile) => `${agent.name}. ${t(AGENT_ROLE_LABEL[resolveAgentRoleMode(agent)])}`;
 
   const agentAvatar = (agent: AgentProfile, status: ReturnType<typeof agentStatus>, extraClass?: string) => (
@@ -648,7 +651,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               <span class="simple-bot-title">
                 <span class="simple-bot-heading">
                   <span class="simple-bot-name">{agent.name}</span>
-                  <span class="simple-role-pill simple-bot-role">
+                  <span class="simple-role-pill simple-bot-role" title={agentRoleHint(agent)}>
                     <AgentRoleBadge mode={resolveAgentRoleMode(agent)} decorative />
                     {agent.title.trim() || t(AGENT_ROLE_LABEL[resolveAgentRoleMode(agent)])}
                   </span>
@@ -829,6 +832,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
 
   return (
     <aside
+      inert={props.inert}
       class={["simple-sidebar", { "is-collapsed": props.collapsed(), "has-marion-code": marionCode.available }]}
       aria-label={t("app.rail.agents")}
     >
@@ -959,10 +963,14 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                           <span class="simple-pinned-copy simple-collapse-fade">
                             <span class="simple-pinned-name-line">
                               <span class="simple-pinned-name">{agent.name}</span>
-                              <AgentRoleBadge mode={resolveAgentRoleMode(agent)} decorative />
+                              <AgentRoleBadge mode={resolveAgentRoleMode(agent)} decorative hint />
                             </span>
                             <Show when={agent.title.trim()}>
-                              {(role) => <span class="simple-role-pill simple-pinned-role">{role()}</span>}
+                              {(role) => (
+                                <span class="simple-role-pill simple-pinned-role" title={role()}>
+                                  {role()}
+                                </span>
+                              )}
                             </Show>
                           </span>
                         </ContextMenu.Trigger>

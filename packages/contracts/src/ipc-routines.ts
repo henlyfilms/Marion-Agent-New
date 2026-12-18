@@ -142,7 +142,7 @@ function nightTime(time: string): boolean {
   return minute >= NIGHT_STARTS_AT_MINUTE || minute < NIGHT_ENDS_AT_MINUTE;
 }
 
-function isNightTimeRoutineSchedule(schedule: RoutineSchedule): boolean {
+export function isNightTimeRoutineSchedule(schedule: RoutineSchedule): boolean {
   switch (schedule.kind) {
     case "daily":
     case "weekdays":

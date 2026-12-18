@@ -311,6 +311,7 @@ import {
   decodeMarionStatsSummary,
   decodeMarionStatsWrapped,
 } from "./marion-stats-decoding";
+import { decodeGatewayPlaces, decodeGatewayTestResult, decodeGatewayViews } from "./messaging-gateways-decoding";
 import { decodeMission, decodeMissionList } from "./mission-decoding";
 import {
   decodePasswordManagerChange,
@@ -333,6 +334,14 @@ import {
   decodeSkillDetail,
   decodeSkillDetails,
 } from "./skills-decoding";
+import {
+  decodeTaskTeachDraft,
+  decodeTaskTeachRepaired,
+  decodeTaskTeachRunProgress,
+  decodeTaskTeachSaved,
+  decodeTaskTeachState,
+  decodeTaskTeachSurfaces,
+} from "./task-teach-decoding";
 import { decodeVaultCodes, decodeVaultImportResult, decodeVaultSecret, decodeVaultState } from "./vault-decoding";
 import { decodeWebhookRelayStatus } from "./webhook-relay-decoding";
 import {
@@ -685,6 +694,7 @@ const marionApi: MarionDesktopApi = {
     agentMemoryLimitPreference: decodeAgentMemoryLimitPreference,
     getAppBehaviorPreference: decodeAppBehaviorPreference,
     setAppBehaviorPreference: decodeAppBehaviorPreference,
+    openLoginItemsSettings: decodeVoid,
     getAppLanguagePreference: decodeAppLanguagePreference,
     setAppLanguagePreference: decodeAppLanguagePreference,
     appLanguagePreference: decodeAppLanguagePreference,
@@ -721,6 +731,7 @@ const marionApi: MarionDesktopApi = {
     cancelProviderSignIn: decodeAgentStatusFromMain,
     refreshAgentProviders: decodeAgentStatusFromMain,
     setProviderOn: decodeAgentStatusFromMain,
+    setProviderHidden: decodeAgentStatusFromMain,
     restartProvider: decodeAgentStatusFromMain,
     cancelProviderRestart: decodeAgentStatusFromMain,
     chooseInstalledCli: decodeAgentStatusFromMain,
@@ -816,6 +827,7 @@ const marionApi: MarionDesktopApi = {
     setEnabled: decodePhoneAccessStatus,
     linkTailscale: decodePhoneAccessStatus,
     resetPairing: decodePhoneAccessStatus,
+    setMarionCode: decodePhoneAccessStatus,
     changed: decodePhoneAccessStatus,
     getAlertSettings: decodePhoneAlertSettings,
     setAlertSettings: decodePhoneAlertSettings,
@@ -846,6 +858,16 @@ const marionApi: MarionDesktopApi = {
     test: decodeWebhookRelayStatus,
     changed: decodeWebhookRelayStatus,
   }),
+  messagingGateways: bridgeGroup(IPC_ENDPOINTS.messagingGateways, {
+    list: decodeGatewayViews,
+    save: decodeGatewayViews,
+    test: decodeGatewayTestResult,
+    forget: decodeGatewayViews,
+    allow: decodeGatewayViews,
+    removeSender: decodeGatewayViews,
+    places: decodeGatewayPlaces,
+    changed: decodeGatewayViews,
+  }),
   linuxComputer: bridgeGroup(IPC_ENDPOINTS.linuxComputer, {
     overview: decodeLinuxComputerOverview,
     buildImage: decodeLinuxComputerOverview,
@@ -858,11 +880,26 @@ const marionApi: MarionDesktopApi = {
     control: decodeVoid,
     changed: decodeLinuxComputerOverview,
   }),
+  taskTeach: bridgeGroup(IPC_ENDPOINTS.taskTeach, {
+    surfaces: decodeTaskTeachSurfaces,
+    state: decodeTaskTeachState,
+    start: decodeTaskTeachState,
+    pause: decodeTaskTeachState,
+    resume: decodeTaskTeachState,
+    undo: decodeTaskTeachState,
+    stop: decodeTaskTeachDraft,
+    save: decodeTaskTeachSaved,
+    run: decodeWorkflowRunDetail,
+    repair: decodeTaskTeachRepaired,
+    changed: decodeTaskTeachState,
+    progress: decodeTaskTeachRunProgress,
+  }),
   learning: bridgeGroup(IPC_ENDPOINTS.learning, {
     overview: decodeLearningOverview,
     undo: decodeLearningResult,
     setSettings: decodeLearningSettings,
     learnFromChat: decodeLearnFromChatResult,
+    decideSkillProposal: decodeLearningResult,
     changed: decodeVoid,
   }),
   marionImport: bridgeGroup(IPC_ENDPOINTS.marionImport, {

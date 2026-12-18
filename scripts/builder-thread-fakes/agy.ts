@@ -16,6 +16,8 @@ if (args.includes("--help")) {
   process.exit(0);
 }
 
+process.stdin.on("end", () => process.exit(0));
+
 const MODELS = {
   availableModels: [{ modelId: "gemini-4-neon", name: "Gemini 4 Neon" }],
   currentModelId: "gemini-4-neon",
@@ -38,6 +40,7 @@ let sessions = 0;
 let lastPeer: AcpPeer | undefined;
 
 const text = (request: AcpRequest) => (request.params.prompt ?? []).map((block) => block.text ?? "").join("");
+const serverNames = (request: AcpRequest) => (request.params.mcpServers ?? []).map((server) => server.name);
 const done = (peer: AcpPeer, request: AcpRequest) =>
   peer.reply(request, { stopReason: "end_turn", usage: { inputTokens: 11, outputTokens: 3, totalTokens: 14 } });
 
@@ -55,12 +58,19 @@ serveFakeAcpAgent(
       log({
         method: "session/new",
         cwd: request.params.cwd,
-        mcpServers: (request.params.mcpServers ?? []).map((server) => server.name),
+        mcpServers: serverNames(request),
+        mcpTransports: (request.params.mcpServers ?? []).map((server) => server.type ?? "stdio"),
       });
       peer.reply(request, { sessionId: `agy-${process.pid}-${sessions}`, models: MODELS, configOptions: CONFIG });
     },
-    "session/resume": (request, peer) => peer.reply(request, { models: MODELS, configOptions: CONFIG }),
-    "session/load": (request, peer) => peer.reply(request, { models: MODELS, configOptions: CONFIG }),
+    "session/resume": (request, peer) => {
+      log({ method: "session/resume", mcpServers: serverNames(request) });
+      peer.reply(request, { models: MODELS, configOptions: CONFIG });
+    },
+    "session/load": (request, peer) => {
+      log({ method: "session/load", mcpServers: serverNames(request) });
+      peer.reply(request, { models: MODELS, configOptions: CONFIG });
+    },
     "session/set_config_option": (request, peer) => peer.reply(request, { configOptions: CONFIG }),
     "session/prompt": (request, peer) => {
       const sessionId = request.params.sessionId ?? "";

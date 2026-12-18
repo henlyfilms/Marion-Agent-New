@@ -24,6 +24,7 @@ import { createEffect, createSignal, createStore, For, onSettled, Show } from "s
 import { actionToast } from "../../action-toast";
 import { useI18n } from "../../i18n-context";
 import { settingsPort } from "./settings-port";
+import { useSettingsTabActive, whileSettingsTabActive } from "./settings-tab-activity";
 
 const TAILSCALE_TEXT = {
   "not-installed": "settings.phone.state.missing",
@@ -87,7 +88,8 @@ function MacPhoneAccess(props: { onError: (message: string | null) => void }) {
       );
   }
 
-  onSettled(() => {
+  const tabActive = useSettingsTabActive();
+  whileSettingsTabActive(() => {
     refresh();
     const stop = settingsPort().phoneAccess.onChanged(show);
     const timer = window.setInterval(refresh, STATUS_REFRESH_MS);
@@ -98,7 +100,7 @@ function MacPhoneAccess(props: { onError: (message: string | null) => void }) {
   });
 
   createEffect(
-    () => form.status?.shortCode?.expiresAt ?? null,
+    () => (tabActive() ? (form.status?.shortCode?.expiresAt ?? null) : null),
     (expiresAt) => {
       if (expiresAt === null) return;
       const timer = window.setTimeout(refresh, Math.max(0, expiresAt - Date.now()) + CODE_REFRESH_MARGIN_MS);
@@ -178,6 +180,45 @@ function MacPhoneAccess(props: { onError: (message: string | null) => void }) {
               </Button>
             </ItemActions>
           </Item>
+        </Show>
+        <Show when={enabled() ? form.status : null}>
+          {(status) => (
+            <>
+              <Item data-settings-row="settings.phone.marionCode.title" class="settings-modal-row">
+                <ItemContent>
+                  <SwitchField
+                    checked={status().marionCode}
+                    disabled={form.busy}
+                    onChange={(checked) =>
+                      void run(() =>
+                        settingsPort().phoneAccess.setMarionCode({
+                          enabled: checked,
+                          terminal: checked && status().marionCodeTerminal,
+                        }),
+                      )
+                    }
+                    label={i18n.t("settings.phone.marionCode.title")}
+                    description={i18n.t("settings.phone.marionCode.description")}
+                  />
+                </ItemContent>
+              </Item>
+              <Show when={status().marionCode}>
+                <Item data-settings-row="settings.phone.terminal.title" class="settings-modal-row">
+                  <ItemContent>
+                    <SwitchField
+                      checked={status().marionCodeTerminal}
+                      disabled={form.busy}
+                      onChange={(checked) =>
+                        void run(() => settingsPort().phoneAccess.setMarionCode({ enabled: true, terminal: checked }))
+                      }
+                      label={i18n.t("settings.phone.terminal.title")}
+                      description={i18n.t("settings.phone.terminal.description")}
+                    />
+                  </ItemContent>
+                </Item>
+              </Show>
+            </>
+          )}
         </Show>
         <Show when={enabled()}>
           <Item class="settings-modal-row">

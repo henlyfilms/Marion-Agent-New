@@ -13,7 +13,7 @@ type SandboxedAgent = Pick<
 >;
 
 export function codexSandboxed(agent: Pick<AgentSummary, "access" | "roleMode">): boolean {
-  return agentWorkspaceConfined(agent) || (ownerFullAccess() && !agentEditsProjects(agent));
+  return agentWorkspaceConfined(agent) || !agentEditsProjects(agent);
 }
 
 export function codexSandboxMode(agent: SandboxedAgent): "workspace-write" | "danger-full-access" {
@@ -94,6 +94,7 @@ export function confinedWritesAllowed(
 
 export type CodexSandboxPolicy =
   | { type: "dangerFullAccess" }
+  | { type: "readOnly" }
   | {
       type: "workspaceWrite";
       writableRoots: string[];

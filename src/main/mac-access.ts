@@ -12,7 +12,16 @@ import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect } from "effect";
 import { desktopCapturer, systemPreferences } from "electron";
 import { requestMacAutomation } from "./mac-automation";
-import { listFolder, listVolumes, type MacHealthProbes, openForRead, runJxa } from "./mac-permission-health";
+import {
+  askScreenRecording,
+  launchHidden,
+  listFolder,
+  listVolumes,
+  type MacHealthProbes,
+  openForRead,
+  quitIfHidden,
+  runJxa,
+} from "./mac-permission-health";
 
 const logger = createMarionLogger("mac-access");
 
@@ -36,7 +45,6 @@ const requestAccessibility = Effect.fn("MacAccess.accessibility")(function* () {
 });
 
 const requestScreen = Effect.fn("MacAccess.screen")(function* () {
-  if (systemPreferences.getMediaAccessStatus("screen") === "granted") return "granted" satisfies AccessStatus;
   yield* Effect.tryPromise(() =>
     desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 } }),
   ).pipe(
@@ -44,10 +52,14 @@ const requestScreen = Effect.fn("MacAccess.screen")(function* () {
       Effect.sync(() => logger.warn("Screen Recording access could not be requested.", { cause: toLogValue(error) })),
     ),
   );
-  return systemPreferences.getMediaAccessStatus("screen") === "granted"
-    ? ("granted" satisfies AccessStatus)
-    : ("denied" satisfies AccessStatus);
 });
+
+const screenProbes = {
+  screenStatus: screenAccessStatus,
+  requestScreen: async () => {
+    await Effect.runPromise(requestScreen());
+  },
+};
 
 type MacSystemPreferences = Pick<typeof systemPreferences, "getMediaAccessStatus" | "isTrustedAccessibilityClient">;
 
@@ -88,7 +100,7 @@ export const requestMacAccessItem = Effect.fn("requestMacAccessItem")(function* 
   if (platform !== "darwin") return { item, status: "failed" } satisfies MacAccessResult;
   if (item === "microphone") return { item, status: yield* requestMicrophone() } satisfies MacAccessResult;
   if (item === "accessibility") return { item, status: yield* requestAccessibility() } satisfies MacAccessResult;
-  return { item, status: yield* requestScreen() } satisfies MacAccessResult;
+  return { item, status: yield* Effect.promise(() => askScreenRecording(screenProbes)) } satisfies MacAccessResult;
 });
 
 function trustedAccessibilityClient(askIfNeeded: boolean): boolean | null {
@@ -119,9 +131,9 @@ export function macHealthProbes(platform: NodeJS.Platform): MacHealthProbes {
     listVolumes: () => listVolumes(),
     runJxa,
     accessibilityTrusted: trustedAccessibilityClient,
-    screenStatus: screenAccessStatus,
-    requestScreen: async () => {
-      await Effect.runPromise(requestScreen());
-    },
+    ...screenProbes,
+    launchHidden,
+    quitIfHidden,
+    sleep: (ms) => Effect.runPromise(Effect.sleep(ms)),
   };
 }

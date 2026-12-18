@@ -1,18 +1,35 @@
-import { createEffect } from "solid-js";
+import { createEffect, createSignal } from "solid-js";
 
 const openLabels = new Set<symbol>();
 
-export function keepPointerInHost(open: () => boolean): void {
+function release(label: symbol): void {
+  openLabels.delete(label);
+  if (openLabels.size === 0) document.documentElement.removeAttribute("data-label-open");
+}
+
+export function keepPointerInHost(open: () => boolean): (trigger: HTMLElement) => void {
   const label = Symbol();
-  createEffect(open, (shown) => {
-    if (!shown) return;
-    openLabels.add(label);
-    document.documentElement.setAttribute("data-label-open", "");
-    return () => {
-      openLabels.delete(label);
-      if (openLabels.size === 0) document.documentElement.removeAttribute("data-label-open");
-    };
-  });
+  const [hovered, setHovered] = createSignal(false);
+  createEffect(
+    () => open() && hovered(),
+    (shown) => {
+      if (!shown) return;
+      openLabels.add(label);
+      document.documentElement.setAttribute("data-label-open", "");
+      const onPointerDown = () => release(label);
+      document.addEventListener("pointerdown", onPointerDown, true);
+      return () => {
+        document.removeEventListener("pointerdown", onPointerDown, true);
+        release(label);
+      };
+    },
+  );
+  return (trigger) => {
+    trigger.addEventListener("pointerenter", (event) => {
+      if (event.pointerType !== "touch") setHovered(true);
+    });
+    trigger.addEventListener("pointerleave", () => setHovered(false));
+  };
 }
 
 export function hidesAfterPress(trigger: HTMLElement, hide: () => void): () => boolean {

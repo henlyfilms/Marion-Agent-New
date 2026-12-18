@@ -1,9 +1,9 @@
 import type { OwnerProfile } from "@marion/contracts/ipc";
-import { Button, ChevronRight, Input, Search, UserAvatar, UserRound, X } from "@marion/ui";
+import { Button, ChevronLeft, ChevronRight, Input, Search, UserAvatar, UserRound, X } from "@marion/ui";
 import type { SettingsPagePlacement } from "@marion/ui/features/settings/SettingsDialogShell";
 import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
-import { onSettled, Show } from "solid-js";
+import { createSignal, onSettled, Show } from "solid-js";
 
 export function SettingsPageFrame(props: {
   heading: JSX.Element;
@@ -19,6 +19,22 @@ export function SettingsPageFrame(props: {
   let content!: HTMLDivElement;
   let path!: HTMLDivElement;
   let root!: HTMLDivElement;
+  const phone = document.documentElement.dataset.marionPhone !== undefined;
+  const [phoneView, setPhoneView] = createSignal<"list" | "detail">("list");
+  const [phoneReturned, setPhoneReturned] = createSignal(false);
+  const openPhoneDetail = (event: MouseEvent) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!phone || !target?.closest(".settings-page-sections [role=tab], .settings-page-result")) return;
+    setPhoneReturned(false);
+    setPhoneView("detail");
+  };
+  const backToPhoneList = () => {
+    setPhoneReturned(true);
+    setPhoneView("list");
+    requestAnimationFrame(() =>
+      root.querySelector<HTMLElement>(".settings-page-sections [role=tab][aria-selected=true]")?.focus(),
+    );
+  };
 
   onSettled(() => {
     props.onMounts({ nav, content, path });
@@ -26,28 +42,43 @@ export function SettingsPageFrame(props: {
       root.querySelector<HTMLElement>(".settings-page-title")?.focus({ preventScroll: true });
     }
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape") return;
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]")) return;
+      if (event.defaultPrevented && !target?.closest(".settings-modal-nav")) return;
+      const layer = target?.closest("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]");
+      if (layer && !layer.contains(root)) return;
       if (target && !root.contains(target) && target.closest("input, textarea, select, [contenteditable]")) return;
       event.preventDefault();
       props.onEscape();
     };
     document.addEventListener("keydown", closeOnEscape);
+    root.addEventListener("click", openPhoneDetail);
     return () => {
       document.removeEventListener("keydown", closeOnEscape);
+      root.removeEventListener("click", openPhoneDetail);
       props.onMounts(undefined);
     };
   });
 
   return (
-    <div class="settings-page" ref={root}>
+    <div
+      class="settings-page"
+      ref={root}
+      data-phone-view={phone ? phoneView() : undefined}
+      data-phone-returned={phone && phoneReturned() ? "" : undefined}
+    >
       <div class="settings-page-nav">
         {props.heading}
         {props.children}
         <div class="settings-page-sections" ref={nav} hidden={props.sectionsHidden} />
         <div class="settings-page-footer">{props.footer}</div>
       </div>
+      <Show when={phone && phoneView() === "detail"}>
+        <Button variant="ghost" size="sm" type="button" class="settings-page-phone-back" onClick={backToPhoneList}>
+          <ChevronLeft aria-hidden="true" />
+          {t("common.back")}
+        </Button>
+      </Show>
       <div class="settings-page-path-row" ref={path} />
       <Button
         variant="ghost"

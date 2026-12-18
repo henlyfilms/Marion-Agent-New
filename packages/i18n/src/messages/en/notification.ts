@@ -7,6 +7,9 @@ export const messages = defineMessages("notification", {
   "notification.needsApprovalFor": "Needs your approval: {action}",
   "notification.finished": "Finished working.",
   "notification.updateReady": "Marion Agent {version} is ready to install.",
+  "notification.backgroundStartStopped":
+    "Marion Agent did not start in the background many times, so it stopped trying. Open Marion Agent to see why.",
+  "notification.backgroundStartFailed": "Marion Agent could not start in the background. Open Marion Agent to see why.",
   "notification.missionBlocked": "A mission is blocked",
   "notification.missionEnded": "A mission has ended",
   "notification.missionBody": "Open Marion Agent to see it.",

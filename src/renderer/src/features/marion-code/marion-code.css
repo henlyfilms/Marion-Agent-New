@@ -38,8 +38,7 @@
   transition:
     opacity var(--page-fade-dur) var(--page-fade-ease),
     transform var(--page-slide-dur) var(--page-slide-ease),
-    visibility 0ms linear var(--page-fade-dur),
-    grid-template-columns var(--panel-resize-duration, var(--marion-duration-overlay)) var(--marion-ease-ios);
+    visibility 0ms linear var(--page-fade-dur);
 }
 
 .marion-code-surface-simple {
@@ -208,6 +207,18 @@
     grid-column: 1 / -1;
     padding: var(--window-edge);
   }
+}
+
+.marion-code-surface.marion-code-surface-phone {
+  grid-column: 1 / -1;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+  background: var(--marion-bg-canvas);
+}
+
+.marion-code-surface-phone .marion-code-card {
+  border: 0;
+  border-radius: 0;
 }
 
 @keyframes marion-code-spinner-in {

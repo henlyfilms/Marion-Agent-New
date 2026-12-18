@@ -30,7 +30,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { writeFileStringAtomically } from "@marion-code/shared/atomicWrite";
-import * as HostProcess from "@marion-code/shared/HostProcess";
+import { resolveNodeExecutable } from "@marion-code/shared/nodeRuntime";
 
 import * as ServerConfig from "../config.ts";
 import * as SecretResolver from "@marion-code/secret-provider-core/server/SecretResolver";
@@ -832,11 +832,14 @@ export const make = Effect.fn("EasDeviceHost.make")(function* (config: EasDevice
       };
     });
 
-  const nodePath = yield* HostProcess.ExecutablePath;
   const ensureReady: DeviceHost.DeviceHost["Service"]["ensureReady"] = Effect.fn(
     "EasDeviceHost.ensureReady",
   )(function* () {
     if (ready) return ready;
+    const nodePath = yield* resolveNodeExecutable("Device automation").pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+    );
     yield* adoptRecorded;
     // Without a credential the host is still ready: opening a device then
     // says how to sign in, and listing reaps once one is there.

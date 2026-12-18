@@ -537,7 +537,7 @@ async function main(): Promise<void> {
     ('agent-local-barry', 'message:m2', '', 'turn-1', 'claude', 'claude-opus-5-5', 'assistant', '${new Date(at(0, 13) + 5000).toISOString()}'),
     ('agent-local-barry', 'turn:s1:turn-1', 's1', 'turn-1', 'claude', 'claude-opus-5-5', 'turn', '${new Date(at(0, 13)).toISOString()}'),
     ('agent-deleted', 'message:m3', '', 'turn-9', 'codex', 'gpt-6.2-sol', 'user', '${new Date(at(0, 13)).toISOString()}');
-    INSERT INTO agent_usage_records VALUES
+    INSERT INTO agent_usage_records (agent_id, record_id, session_id, turn_id, provider, model, occurred_at, tokens_json, estimated_cost_usd, rate_basis, recorded_at) VALUES
     ('agent-local-barry', 'record-1', 's1', 'turn-1', 'claude', 'claude-opus-5-5', '${new Date(at(0, 13) + 4000).toISOString()}',
      '{"uncachedInput":800,"cachedInput":200,"cacheCreation":null,"output":150}', 0.01, 'estimate', '${new Date(at(0, 13) + 4000).toISOString()}');`);
   const coderRun = {

@@ -106,6 +106,7 @@ function setup(
     isReady: () => true,
     clientFor: () => client,
     clientForAgent: () => client,
+    clientForThread: () => client,
     listModels: () => [],
   };
   const compaction = new ContextCompaction({
@@ -482,6 +483,38 @@ describe("handoff compaction", () => {
     expect(handoffs).toEqual(["checked summary"]);
     expect(errors).toEqual([]);
     expect(compaction.compactionCount("thread-2")).toBe(1);
+    expect(compaction.snapshot().map((state) => state.compaction?.status)).not.toContain("failed");
+  });
+});
+
+describe("compaction deadline", () => {
+  const start = async () => {
+    vi.useFakeTimers();
+    const run = setup({ contextCompaction: "events" }, { answers: true });
+    run.report(190_000);
+    expect(run.compaction.reserve(AGENT_ID, THREAD_ID)).toBe(true);
+    await Effect.runPromise(run.compaction.request(AGENT_ID, THREAD_ID));
+    return run;
+  };
+
+  it("ends a compaction that gives no answer in two minutes", async () => {
+    const { compaction, errors } = await start();
+    vi.advanceTimersByTime(119_000);
+    expect(compaction.requested(THREAD_ID)).toBe(true);
+    vi.advanceTimersByTime(1_000);
+    expect(errors).toEqual(["context_compaction_timeout"]);
+    expect(compaction.requested(THREAD_ID)).toBe(false);
+  });
+
+  it("does not count the time that the computer sleeps", async () => {
+    const { compaction, errors } = await start();
+    vi.advanceTimersByTime(60_000);
+    vi.setSystemTime(Date.now() + 8 * 60 * 60_000);
+    vi.advanceTimersByTime(59_000);
+    expect(errors).toEqual([]);
+    expect(compaction.requested(THREAD_ID)).toBe(true);
+    vi.advanceTimersByTime(1_000);
+    expect(errors).toEqual(["context_compaction_timeout"]);
   });
 });
 

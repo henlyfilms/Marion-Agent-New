@@ -85,6 +85,7 @@ import { isElectron } from "~/env";
 import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
 import { isPreviewFileSurface, type RightPanelSurface } from "~/rightPanelStore";
+import { isMarionAgentTerminalOff } from "~/lib/marionAgentHostBridge";
 import { cn } from "~/lib/utils";
 import { issueStatePresentation } from "~/components/issue/issuePresentation";
 import { issueEnvironment } from "~/state/issues";
@@ -407,7 +408,7 @@ function RightPanelEmptyState(props: {
       label: msg("Terminal"),
       icon: TerminalSquare,
       shortcut: "T",
-      available: props.terminalAvailable,
+      available: props.terminalAvailable && !isMarionAgentTerminalOff(),
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.terminal),
       onClick: props.onAddTerminal,
     },

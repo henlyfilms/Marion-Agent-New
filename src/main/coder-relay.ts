@@ -1,30 +1,27 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { AgentProviderId } from "@marion/contracts/agent-providers";
-import {
-  type AccountSessionUsage,
-  type AgentCompaction,
-  type ConversationWorkRun,
-  isConversationWorkRun,
-} from "@marion/contracts/ipc";
+import type { AccountSessionUsage, AgentCompaction } from "@marion/contracts/ipc";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
-import { Effect, Result } from "effect";
+import { Effect, Result, Semaphore } from "effect";
 import { builderRunCompactionTokens } from "../backend/agent/bot-compaction";
 import { builderInstructions, readBuilderSkills } from "../backend/agent/builder-skills";
 import { coderFileMatches } from "../backend/agent/coder-file-evidence";
 import {
   builderEngineProviders,
   CODER_DEFAULTS,
+  CODER_PROVIDERS,
   type CoderRunnerProvider,
+  coderEffortFor,
   coderRunnerProvider,
   MARION_CODE_PROVIDERS,
   marionCodeBuilderModel,
 } from "../backend/agent/coder-relay-rules";
 import { withPlanLimit } from "../backend/agent/coder-usage-meter";
+import { isLoopback, ollamaCloudModel } from "../backend/agent/local-model-load";
 import type {
   CoderContinuation,
   CoderFinished,
@@ -34,19 +31,35 @@ import type {
   CoderRunStart,
   CoderRunUsage,
   ParkedCoderRequest,
+  ResumedCoderRun,
 } from "../backend/agent/personal-tools";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { endWorkRun, startWorkRun } from "../backend/agent/work-run-cards";
+import type { HostMemory } from "../backend/host-memory";
+import type { OllamaServerCheck } from "../backend/ollama-server";
 import { CoderFolderTurns } from "./coder-folder-turns";
 import { type CoderRecoveryEntry, type CoderRecoveryState, decodeCoderRecovery } from "./coder-recovery";
+import {
+  type BuilderThreadIndex,
+  type BuilderThreadOrigin,
+  builderWorktreeBranch,
+  decodeThreadIndex,
+  folderThreadKey,
+  type KnownBuilderThread,
+  limitBuilderThreads,
+  newestWorktreeThread,
+  usedWorktree,
+  worktreeThreadKey,
+  worktreeThreadOfRun,
+} from "./marion-code/builder-thread-index";
 import {
   type BuilderThreadOutcome,
   type BuilderThreadRunner,
   builderStallTimeoutMs,
   type ForeignBuilderRun,
 } from "./marion-code/builder-thread-runs";
+import { cleanBuilderWorktree } from "./marion-code/builder-worktree-cleanup";
 import { type MarionCodeRequestFailed, marionCodeHostOptions } from "./marion-code/marion-code-client";
-import type { OllamaServerCheck } from "./marion-code/ollama-server";
 import { ParkedCoderRequests } from "./parked-coder-requests";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
 
@@ -57,7 +70,6 @@ const ERROR_LIMIT = 500;
 const APPROVED_FOLDER_LIMIT = 200;
 const CODER_SESSION_LIMIT = 200;
 const WATCHED_THREAD_LIMIT = 12;
-const THREAD_ID_LIMIT = 300;
 const NEW_THREAD_NOTICE_ID = "marion-agent-new-thread";
 const NEW_THREAD_NOTICE = "The old Builder session cannot continue. A new Marion Code thread started.";
 
@@ -90,46 +102,7 @@ function decodeSessionCheckpoints(parsed: unknown): CoderSessionCheckpoints | nu
   return { sessions: Object.fromEntries(entries) };
 }
 
-interface BuilderThreadOrigin {
-  conversationThreadId: string;
-  turnId: string;
-  card: ConversationWorkRun;
-}
-
-interface BuilderThreadEntry {
-  threadId: string;
-  agentId: string;
-  reportedOrdinal: number;
-  origin: BuilderThreadOrigin | null;
-}
-
-interface BuilderThreadIndex {
-  threads: Record<string, BuilderThreadEntry>;
-}
-
-function decodeThreadOrigin(value: unknown): BuilderThreadOrigin | null {
-  if (!isDynamicRecord(value) || !isString(value.conversationThreadId) || !isString(value.turnId)) return null;
-  if (!isConversationWorkRun(value.card)) return null;
-  return { conversationThreadId: value.conversationThreadId, turnId: value.turnId, card: value.card };
-}
-
-function decodeThreadIndex(parsed: unknown): BuilderThreadIndex | null {
-  if (!isDynamicRecord(parsed) || parsed.version !== 1 || !isDynamicRecord(parsed.threads)) return null;
-  const threads: Record<string, BuilderThreadEntry> = {};
-  for (const [key, entry] of Object.entries(parsed.threads).slice(-CODER_SESSION_LIMIT)) {
-    if (!/^[a-f0-9]{64}$/u.test(key) || !isDynamicRecord(entry)) continue;
-    const { threadId, agentId, reportedOrdinal } = entry;
-    if (!isString(threadId) || threadId.length === 0 || threadId.length > THREAD_ID_LIMIT || !isString(agentId))
-      continue;
-    threads[key] = {
-      threadId,
-      agentId,
-      reportedOrdinal: typeof reportedOrdinal === "number" && Number.isFinite(reportedOrdinal) ? reportedOrdinal : 0,
-      origin: decodeThreadOrigin(entry.origin),
-    };
-  }
-  return { threads };
-}
+export type BuilderResume = (agentId: string, recovery: CoderRecovery) => ResumedCoderRun | null;
 
 export type BuilderReport = (agentId: string, recovery: CoderRecovery) => Effect.Effect<void, ToolOperationFailed>;
 
@@ -139,18 +112,29 @@ export interface CoderRelayOptions {
   prepare?: (() => Effect.Effect<void, ToolOperationFailed>) | undefined;
   commandAvailable?: ((command: string) => Effect.Effect<boolean>) | undefined;
   ollamaServer?: (() => Effect.Effect<OllamaServerCheck>) | undefined;
+  localMemory?: (() => LocalMemory) | undefined;
   providerInstance?:
     | ((agentId: string, provider: CoderRunnerProvider) => Effect.Effect<string, MarionCodeRequestFailed>)
     | undefined;
   compactionWindowTokens?: (() => number | null) | undefined;
   agentCompaction?: ((agentId: string) => AgentCompaction | undefined) | undefined;
   offProviders?: (() => readonly AgentProviderId[]) | undefined;
+  hiddenProviders?: (() => readonly AgentProviderId[]) | undefined;
+  runEnded?: (() => void) | undefined;
   planUsage?: ((provider: AgentProviderId) => Effect.Effect<AccountSessionUsage | null>) | undefined;
   stallTimeoutMs?: (() => number) | undefined;
   report?: BuilderReport | undefined;
+  resume?: BuilderResume | undefined;
   fullAccess?: () => boolean;
   finished?: (run: CoderRunStart, report: CoderRunReport, startedAt: number) => void;
   builderSkillsDirectory?: string | undefined;
+}
+
+type LocalMemory = Pick<HostMemory, "level" | "noteWaiting" | "subscribe">;
+
+interface WorktreeBase {
+  baseRef: string;
+  baseCommit: string | null;
 }
 
 interface ActiveRun {
@@ -161,17 +145,21 @@ interface ActiveRun {
   provider: CoderRunStart["provider"];
   stoppedByOwner: boolean;
   threadId: string | null;
+  usesLocalModel: boolean;
 }
 
-function currentBranch(folder: string): Promise<string | null> {
+function worktreeBase(folder: string): Promise<WorktreeBase | null> {
   const read = (args: readonly string[]) =>
     new Promise<string | null>((resolve) => {
       execFile("git", ["-C", folder, ...args], { timeout: 15_000 }, (error, stdout) =>
         resolve(error ? null : stdout.trim() || null),
       );
     });
-  return read(["rev-parse", "--abbrev-ref", "HEAD"]).then((branch) =>
-    branch === null || branch === "HEAD" ? read(["rev-parse", "HEAD"]) : branch,
+  return Promise.all([read(["rev-parse", "--abbrev-ref", "HEAD"]), read(["rev-parse", "HEAD"])]).then(
+    ([branch, baseCommit]) => {
+      const baseRef = branch === null || branch === "HEAD" ? baseCommit : branch;
+      return baseRef === null ? null : { baseRef, baseCommit };
+    },
   );
 }
 
@@ -189,6 +177,7 @@ export class CoderRelay implements CoderHost {
   readonly #prepare: () => Effect.Effect<void, ToolOperationFailed>;
   readonly #commandAvailable: (command: string) => Effect.Effect<boolean>;
   readonly #ollamaServer: (() => Effect.Effect<OllamaServerCheck>) | undefined;
+  readonly #localMemory: (() => LocalMemory) | undefined;
   readonly #providerInstance: (
     agentId: string,
     provider: CoderRunnerProvider,
@@ -196,15 +185,19 @@ export class CoderRelay implements CoderHost {
   readonly #compactionWindowTokens: () => number | null;
   readonly #agentCompaction: (agentId: string) => AgentCompaction | undefined;
   readonly #offProviders: () => readonly AgentProviderId[];
+  readonly #hiddenProviders: () => readonly AgentProviderId[];
+  readonly #runEnded: () => void;
   readonly #planUsage: (provider: AgentProviderId) => Effect.Effect<AccountSessionUsage | null>;
   readonly #stallTimeoutMs: () => number;
   readonly #report: BuilderReport | undefined;
+  readonly #resume: BuilderResume | undefined;
   readonly #finished: CoderRelayOptions["finished"];
   readonly #fullAccess: () => boolean;
   readonly #builderSkillsDirectory: string | undefined;
   readonly #runs = new Map<string, ActiveRun>();
   readonly #watchers = new Map<string, { close(): void }>();
   readonly #folderTurns = new CoderFolderTurns();
+  readonly #cleanup = Semaphore.makeUnsafe(1);
   #disposed = false;
 
   constructor(options: CoderRelayOptions) {
@@ -233,14 +226,18 @@ export class CoderRelay implements CoderHost {
     this.#prepare = options.prepare ?? (() => Effect.void);
     this.#commandAvailable = options.commandAvailable ?? (() => Effect.succeed(true));
     this.#ollamaServer = options.ollamaServer;
+    this.#localMemory = options.localMemory;
     this.#providerInstance =
       options.providerInstance ?? ((_agentId, provider) => Effect.succeed(MARION_CODE_PROVIDERS[provider].instanceId));
     this.#compactionWindowTokens = options.compactionWindowTokens ?? (() => null);
     this.#agentCompaction = options.agentCompaction ?? (() => undefined);
     this.#offProviders = options.offProviders ?? (() => []);
+    this.#hiddenProviders = options.hiddenProviders ?? (() => []);
+    this.#runEnded = options.runEnded ?? (() => undefined);
     this.#planUsage = options.planUsage ?? (() => Effect.succeed(null));
     this.#stallTimeoutMs = options.stallTimeoutMs ?? (() => builderStallTimeoutMs());
     this.#report = options.report;
+    this.#resume = options.resume;
     this.#finished = options.finished;
     this.#fullAccess = options.fullAccess ?? (() => false);
     this.#builderSkillsDirectory = options.builderSkillsDirectory;
@@ -279,10 +276,41 @@ export class CoderRelay implements CoderHost {
       .slice(-WATCHED_THREAD_LIMIT)
       .map(([key]) => key);
     for (const key of keys) this.#watch(key);
+    Effect.runFork(this.cleanWorktrees());
   }
 
   threadFor(agentId: string, provider: CoderRunStart["provider"], folder: string, worktree = false): string | null {
-    return this.#threadIndex.get().threads[this.#sessionKey(agentId, provider, folder, worktree)]?.threadId ?? null;
+    const request = { agentId, provider, folder };
+    const index = this.#threadIndex.get();
+    const known = worktree
+      ? newestWorktreeThread(index, request, () => false)?.entry
+      : index.threads[folderThreadKey(request)];
+    return known?.threadId ?? null;
+  }
+
+  cleanWorktrees(now = Date.now()): Effect.Effect<void> {
+    return this.#cleanup.withPermit(
+      Effect.gen({ self: this }, function* () {
+        for (const [key, { threadId, worktree }] of Object.entries(this.#threadIndex.get().threads)) {
+          if (this.#disposed) return;
+          if (!worktree || worktree.cleaned || worktree.branch === null || this.#threadBusy(threadId)) continue;
+          if (!(yield* this.#threads.idle(threadId)) || this.#threadBusy(threadId)) continue;
+          const { kind } = yield* cleanBuilderWorktree(worktree, now);
+          if (kind === "kept") continue;
+          yield* this.#threadIndex.update((index) => {
+            const saved = index.threads[key];
+            if (!saved?.worktree || saved.worktree.usedAt !== worktree.usedAt) return index;
+            return {
+              threads: { ...index.threads, [key]: { ...saved, worktree: { ...saved.worktree, cleaned: true } } },
+            };
+          });
+        }
+      }).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => logger.warn("Could not clean the Builder worktrees.", { error: failure.cause })),
+        ),
+      ),
+    );
   }
 
   recoverInterrupted<E>(
@@ -292,6 +320,11 @@ export class CoderRelay implements CoderHost {
       for (const [id, entry] of Object.entries(this.#recovery.get().runs)) {
         if (this.#runs.has(id) || entry.reported) continue;
         if (this.waiting.get(entry.agentId, id)) yield* this.waiting.discard(entry.agentId, id);
+        const resumed = this.#reattach(id, entry, restore);
+        if (resumed) {
+          Effect.runFork(resumed);
+          continue;
+        }
         yield* restore(entry);
         yield* this.#finishRecovery(id);
       }
@@ -348,8 +381,17 @@ export class CoderRelay implements CoderHost {
       );
   }
 
+  unsettled(agentId: string, runId: string): boolean {
+    const entry = this.#recovery.get().runs[runId];
+    return this.#runs.get(runId)?.agentId === agentId || (entry?.agentId === agentId && !entry.reported);
+  }
+
   folderBusy(folder: string): boolean {
     return this.#folderTurns.waiting(folder);
+  }
+
+  usesLocalModel(): boolean {
+    return [...this.#runs.values()].some((run) => run.usesLocalModel);
   }
 
   running(): ReadonlyArray<{ runId: string; agentId: string; folder: string; provider: CoderRunStart["provider"] }> {
@@ -371,7 +413,7 @@ export class CoderRelay implements CoderHost {
     const { runId } = run;
     const worktree = run.worktree === true;
     const route = MARION_CODE_PROVIDERS[coderRunnerProvider(run.provider)];
-    const sessionKey = this.#sessionKey(run.agentId, run.provider, run.folder, worktree);
+    const sessionKey = worktree ? worktreeThreadKey(run, runId) : folderThreadKey(run);
     const controller = new AbortController();
     if (this.#runs.has(runId) || this.#recovery.get().runs[runId]) {
       return yield* new ToolOperationFailed({
@@ -383,25 +425,32 @@ export class CoderRelay implements CoderHost {
     const off = builderEngineProviders(run.provider).find((engine) => this.#offProviders().includes(engine));
     if (off !== undefined)
       return yield* new ToolOperationFailed({
+        cause: new Error(sourceText("error.provider.off", { provider: CODER_DEFAULTS[off].label })),
+      });
+    const hidden = builderEngineProviders(run.provider).find((engine) => this.#hiddenProviders().includes(engine));
+    if (hidden !== undefined)
+      return yield* new ToolOperationFailed({
+        cause: new Error(sourceText("error.provider.hidden", { provider: CODER_DEFAULTS[hidden].label })),
+      });
+    const followed = worktree && !run.newSession && run.followRunId ? this.#followedThread(run, run.followRunId) : null;
+    if (followed === null && worktree && !run.newSession && run.followRunId)
+      return yield* new ToolOperationFailed({
         cause: new Error(
-          off === coderRunnerProvider(run.provider)
-            ? sourceText("error.provider.off", { provider: CODER_DEFAULTS[off].label })
-            : sourceText("error.agent.coderEngineOff", {
-                label: CODER_DEFAULTS[run.provider].label,
-                engine: CODER_DEFAULTS[off].label,
-              }),
+          sourceText("error.agent.coderFollowRunMissing", {
+            runId: run.followRunId,
+            folder: run.folder,
+            label: CODER_DEFAULTS[run.provider].label,
+          }),
         ),
       });
     const ollama = coderRunnerProvider(run.provider) === "ollama";
-    if (!(yield* this.#commandAvailable(route.command)))
+    if (route.command !== null && !(yield* this.#commandAvailable(route.command)))
       return yield* new ToolOperationFailed({
         cause: new Error(
-          ollama
-            ? sourceText("error.agent.coderOllamaNeedsOpenCode")
-            : sourceText("error.agent.coderProviderMissing", {
-                label: CODER_DEFAULTS[run.provider].label,
-                command: route.command,
-              }),
+          sourceText("error.agent.coderProviderMissing", {
+            label: CODER_DEFAULTS[run.provider].label,
+            command: route.command,
+          }),
         ),
       });
     const ollamaServer = ollama && this.#ollamaServer ? yield* this.#ollamaServer() : null;
@@ -417,7 +466,12 @@ export class CoderRelay implements CoderHost {
       provider: run.provider,
       stoppedByOwner: false,
       threadId: null,
+      usesLocalModel: false,
     };
+    const localModel =
+      ollama && !ollamaCloudModel(run.model) && (ollamaServer === null || isLoopback(ollamaServer.address))
+        ? run.model
+        : null;
     this.#runs.set(runId, active);
     yield* Effect.tryPromise({
       try: () => stat(run.folder),
@@ -494,6 +548,10 @@ export class CoderRelay implements CoderHost {
     const base = { runId, label: run.label, provider: run.provider, model: run.model, folder: run.folder };
     let threadId: string | null = null;
     let replacedOldSession = false;
+    let threadKey = sessionKey;
+    let known: KnownBuilderThread | null = null;
+    let branchBase: WorktreeBase | null = null;
+    let created: WorktreeBase | null = null;
     let planAtStart: AccountSessionUsage | null = null;
     let planNow: AccountSessionUsage | null = null;
     const readPlan = this.#planUsage(coderRunnerProvider(run.provider));
@@ -516,10 +574,9 @@ export class CoderRelay implements CoderHost {
       planAtStart = yield* readPlan;
       const runner = coderRunnerProvider(run.provider);
       const instanceId = yield* this.#providerInstance(run.agentId, runner);
-      const worktreeSpec = worktree ? yield* this.#worktreeSpec(run) : null;
-      const indexed = run.newSession ? undefined : this.#threadIndex.get().threads[sessionKey];
-      const known = indexed && worktree && this.#threadBusy(indexed.threadId, runId) ? undefined : indexed;
-      active.threadId = known?.threadId ?? null;
+      branchBase = worktree ? yield* this.#worktreeBase(run) : null;
+      known = run.newSession ? null : worktree ? (followed ?? this.#freeWorktreeThread(run)) : this.#folderThread(run);
+      active.threadId = known?.entry.threadId ?? null;
       const oldSession = !worktree && this.#checkpoints.get().sessions[sessionKey] !== undefined;
       const skillsDirectory = this.#builderSkillsDirectory;
       const skills = yield* skillsDirectory ? readBuilderSkills(skillsDirectory) : Effect.succeed([]);
@@ -529,19 +586,18 @@ export class CoderRelay implements CoderHost {
         title: run.label,
         prompt: run.prompt,
         newThreadPrompt: `${builderInstructions(skills)}\n\n${run.prompt}`,
-        threadId: known?.threadId ?? null,
+        threadId: known?.entry.threadId ?? null,
         modelSelection: { ...marionCodeBuilderModel(run.provider, run.model, run.effort), instanceId },
         runtimeMode: this.#fullAccess() ? "full-access" : "auto",
-        worktree: worktreeSpec,
+        worktree: branchBase ? { baseRef: branchBase.baseRef, branch: builderWorktreeBranch(runId) } : null,
         hostOptions: marionCodeHostOptions(
           run.mcpServers,
           run.addDirs,
-          runner === "claude"
-            ? builderRunCompactionTokens(
-                { compaction: this.#agentCompaction(run.agentId) },
-                this.#compactionWindowTokens(),
-              )
-            : null,
+          builderRunCompactionTokens(
+            { compaction: this.#agentCompaction(run.agentId) },
+            this.#compactionWindowTokens(),
+            runner,
+          ),
         ),
         signal: controller.signal,
         stallTimeoutMs: this.#stallTimeoutMs(),
@@ -549,8 +605,13 @@ export class CoderRelay implements CoderHost {
           threadId = thread.threadId;
           active.threadId = thread.threadId;
           replacedOldSession = !thread.resumed && !run.newSession && oldSession;
-          if (!worktree || this.#indexFree(sessionKey, thread.threadId))
-            Effect.runFork(this.#rememberThread(sessionKey, run, thread.threadId, oldSession));
+          if (thread.resumed && known) threadKey = known.key;
+          else created = branchBase;
+          Effect.runFork(
+            this.#rememberThread(threadKey, run, thread.threadId, { oldSession, created }).pipe(
+              Effect.andThen(this.#rememberRecoveryThread(runId, thread.threadId)),
+            ),
+          );
           progress?.(decorate(emptyUsage));
         },
         progress: (usage) => progress?.(decorate(usage)),
@@ -559,7 +620,21 @@ export class CoderRelay implements CoderHost {
     const guarded = Effect.suspend(() =>
       controller.signal.aborted ? Effect.fail(new Error(sourceText("error.agent.coderRunStoppedBeforeStart"))) : launch,
     );
-    const execution = worktree ? guarded : this.#folderTurns.take(run.folder, guarded, controller.signal);
+    const started = Effect.suspend(() => {
+      if (localModel !== null && !controller.signal.aborted) {
+        if (!this.#memoryFree(localModel)) return Effect.succeed(null);
+        active.usesLocalModel = true;
+      }
+      return guarded;
+    });
+    const attempt = worktree ? started : this.#folderTurns.take(run.folder, started, controller.signal);
+    const execution = Effect.gen({ self: this }, function* () {
+      for (;;) {
+        if (localModel !== null) yield* this.#untilMemoryFree(localModel, controller.signal);
+        const outcome = yield* attempt;
+        if (outcome !== null) return outcome;
+      }
+    });
     const work = execution.pipe(
       Effect.result,
       Effect.tap(() =>
@@ -583,7 +658,7 @@ export class CoderRelay implements CoderHost {
       Effect.tap((report) =>
         Effect.gen({ self: this }, function* () {
           if (worktree && threadId !== null && !this.#disposed)
-            yield* this.#rememberThread(sessionKey, run, threadId, false);
+            yield* this.#rememberThread(threadKey, run, threadId, { created });
           if (controller.signal.aborted && !active.stoppedByOwner) return;
           yield* this.#settle(run, report, finished);
           this.#finished?.(run, report, startedAt);
@@ -592,12 +667,160 @@ export class CoderRelay implements CoderHost {
       Effect.ensuring(
         Effect.sync(() => {
           this.#runs.delete(runId);
+          this.#runEnded();
           terminal?.();
         }),
       ),
+      Effect.andThen(Effect.suspend(() => (worktree && !this.#disposed ? this.cleanWorktrees() : Effect.void))),
     );
     Effect.runFork(work);
   });
+
+  #reattach<E>(
+    runId: string,
+    entry: CoderRecoveryEntry,
+    restore: (entry: CoderRecoveryEntry) => Effect.Effect<void, E>,
+  ): Effect.Effect<void> | null {
+    const { agentId, recovery } = entry;
+    const { card } = recovery;
+    const { folder, marionCodeThreadId: threadId } = card;
+    const provider = CODER_PROVIDERS.find((candidate) => candidate === card.provider);
+    if (recovery.completion || !threadId || !folder || !provider) return null;
+    const resumed = this.#resume?.(agentId, recovery);
+    if (!resumed) return null;
+    const known = worktreeThreadOfRun(this.#threadIndex.get(), agentId, runId);
+    const run: CoderRunStart = {
+      runId,
+      agentId,
+      provider,
+      model: card.model ?? CODER_DEFAULTS[provider].model,
+      effort: coderEffortFor(provider, card.effort ?? "medium"),
+      folder,
+      prompt: recovery.handoff,
+      newSession: false,
+      label: CODER_DEFAULTS[provider].label,
+      mcpServers: {},
+      addDirs: [],
+      worktree: known !== null,
+      recovery,
+    };
+    const controller = new AbortController();
+    const active: ActiveRun = {
+      runId,
+      agentId,
+      folder,
+      controller,
+      provider,
+      stoppedByOwner: false,
+      threadId,
+      usesLocalModel: coderRunnerProvider(provider) === "ollama" && !ollamaCloudModel(run.model),
+    };
+    this.#runs.set(runId, active);
+    resumed.changed();
+    const base = { runId, label: run.label, provider, model: run.model, folder };
+    const decorate = (usage: CoderRunUsage): CoderRunUsage => ({ ...usage, marionCodeThreadId: threadId });
+    const follow = Effect.suspend(() =>
+      this.#prepare().pipe(
+        Effect.andThen(
+          this.#threads.follow({
+            runId,
+            threadId,
+            signal: controller.signal,
+            stallTimeoutMs: this.#stallTimeoutMs(),
+            progress: (usage) => resumed.progress(decorate(usage)),
+          }),
+        ),
+      ),
+    );
+    const execution = known ? follow : this.#folderTurns.take(folder, follow, controller.signal);
+    return execution.pipe(
+      Effect.result,
+      Effect.flatMap((result) =>
+        Effect.gen({ self: this }, function* () {
+          if (controller.signal.aborted && !active.stoppedByOwner) return;
+          const outcome = Result.isSuccess(result) ? result.success : null;
+          if (Result.isFailure(result))
+            logger.warn("Could not follow a Builder run after a restart.", {
+              runId,
+              threadId,
+              error: toLogValue(result.failure),
+            });
+          if (!active.stoppedByOwner && (outcome === null || outcome.cutByRestart)) {
+            yield* restore(entry);
+            yield* this.#finishRecovery(runId);
+            return;
+          }
+          const report: CoderRunReport = outcome
+            ? this.#reportOf(base, outcome, decorate)
+            : { ...base, status: "stopped", text: "", error: null, usage: null };
+          if (known) yield* this.#rememberThread(known.key, run, threadId, { created: null });
+          yield* this.#settle(run, report, resumed.finished);
+          this.#finished?.(run, report, Date.parse(card.startedAt) || Date.now());
+        }),
+      ),
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          logger.error("Could not record a Builder run after a restart.", { runId, error: toLogValue(failure) }),
+        ),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.#runs.delete(runId);
+          this.#runEnded();
+          resumed.changed();
+        }),
+      ),
+    );
+  }
+
+  #memoryFree(localModel: string): boolean {
+    const memory = this.#localMemory?.();
+    return !memory || memory.level("local", localModel) === "ok";
+  }
+
+  #untilMemoryFree(localModel: string, signal: AbortSignal): Effect.Effect<void> {
+    return Effect.callback<void>((resume) => {
+      const memory = this.#localMemory?.();
+      if (!memory) {
+        resume(Effect.void);
+        return;
+      }
+      const close = () => {
+        unsubscribe();
+        signal.removeEventListener("abort", check);
+      };
+      const check = () => {
+        if (!signal.aborted && !this.#memoryFree(localModel)) {
+          memory.noteWaiting?.("local");
+          return;
+        }
+        close();
+        resume(Effect.void);
+      };
+      const unsubscribe = memory.subscribe(check);
+      signal.addEventListener("abort", check);
+      check();
+      return Effect.sync(close);
+    });
+  }
+
+  #rememberRecoveryThread(runId: string, threadId: string): Effect.Effect<void> {
+    return this.#recovery
+      .update((state) => {
+        const entry = state.runs[runId];
+        if (!entry || entry.recovery.completion || entry.recovery.card.marionCodeThreadId === threadId) return state;
+        const recovery = { ...entry.recovery, card: { ...entry.recovery.card, marionCodeThreadId: threadId } };
+        return { runs: { ...state.runs, [runId]: { ...entry, recovery } } };
+      })
+      .pipe(
+        Effect.asVoid,
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("Could not save the thread of a running Builder.", { runId, error: failure.cause }),
+          ),
+        ),
+      );
+  }
 
   #reportOf(
     base: Pick<CoderRunReport, "runId" | "label" | "provider" | "model" | "folder">,
@@ -679,52 +902,63 @@ export class CoderRelay implements CoderHost {
     );
   }
 
-  #sessionKey(agentId: string, provider: CoderRunStart["provider"], folder: string, worktree: boolean): string {
-    const parts = [agentId, coderRunnerProvider(provider), folder];
-    return createHash("sha256")
-      .update(JSON.stringify(worktree ? [...parts, "worktree"] : parts))
-      .digest("hex");
-  }
-
-  #worktreeSpec(run: CoderRunStart): Effect.Effect<{ baseRef: string; branch: string }, ToolOperationFailed> {
-    return Effect.promise(() => currentBranch(run.folder)).pipe(
-      Effect.flatMap((baseRef) =>
-        baseRef === null
+  #worktreeBase(run: CoderRunStart): Effect.Effect<WorktreeBase, ToolOperationFailed> {
+    return Effect.promise(() => worktreeBase(run.folder)).pipe(
+      Effect.flatMap((found) =>
+        found === null
           ? Effect.fail(
               new ToolOperationFailed({
                 cause: new Error(sourceText("error.agent.coderWorktreeNeedsGit", { folder: run.folder })),
               }),
             )
-          : Effect.succeed({ baseRef, branch: `marion/builder-${run.runId}` }),
+          : Effect.succeed(found),
       ),
     );
   }
 
-  #threadBusy(threadId: string, exceptRunId: string): boolean {
+  #folderThread(run: CoderRunStart): KnownBuilderThread | null {
+    const key = folderThreadKey(run);
+    const entry = this.#threadIndex.get().threads[key];
+    return entry ? { key, entry } : null;
+  }
+
+  #freeWorktreeThread(run: CoderRunStart): KnownBuilderThread | null {
+    return newestWorktreeThread(this.#threadIndex.get(), run, (threadId) => this.#threadBusy(threadId, run.runId));
+  }
+
+  #followedThread(run: CoderRunStart, followRunId: string): KnownBuilderThread | null {
+    const known = worktreeThreadOfRun(this.#threadIndex.get(), run.agentId, followRunId);
+    const worktree = known?.entry.worktree;
+    return worktree?.folder === run.folder && worktree.runner === coderRunnerProvider(run.provider) ? known : null;
+  }
+
+  #threadBusy(threadId: string, exceptRunId?: string): boolean {
     for (const active of this.#runs.values())
       if (active.runId !== exceptRunId && active.threadId === threadId) return true;
     return false;
   }
 
-  #indexFree(key: string, threadId: string): boolean {
-    const entry = this.#threadIndex.get().threads[key];
-    return entry === undefined || entry.threadId === threadId;
-  }
-
-  #rememberThread(key: string, run: CoderRunStart, threadId: string, oldSession: boolean): Effect.Effect<void> {
+  #rememberThread(
+    key: string,
+    run: CoderRunStart,
+    threadId: string,
+    { oldSession = false, created = null }: { oldSession?: boolean; created?: WorktreeBase | null },
+  ): Effect.Effect<void> {
     const origin: BuilderThreadOrigin | null = run.recovery
       ? { conversationThreadId: run.recovery.threadId, turnId: run.recovery.turnId, card: run.recovery.card }
       : null;
     return this.#threadIndex
       .update(({ threads }) => {
         const { [key]: previous, ...earlier } = threads;
-        const entry: BuilderThreadEntry = {
+        const sameThread = previous?.threadId === threadId ? previous : null;
+        const entry = {
           threadId,
           agentId: run.agentId,
-          reportedOrdinal: previous?.threadId === threadId ? previous.reportedOrdinal : 0,
+          reportedOrdinal: sameThread?.reportedOrdinal ?? 0,
           origin: origin ?? previous?.origin ?? null,
+          worktree: run.worktree ? usedWorktree(sameThread?.worktree ?? null, run, created, Date.now()) : null,
         };
-        return { threads: Object.fromEntries([...Object.entries(earlier), [key, entry]].slice(-CODER_SESSION_LIMIT)) };
+        return { threads: limitBuilderThreads({ ...earlier, [key]: entry }) };
       })
       .pipe(
         Effect.andThen(

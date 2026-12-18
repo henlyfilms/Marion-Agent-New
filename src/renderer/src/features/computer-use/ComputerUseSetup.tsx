@@ -26,12 +26,13 @@ import {
   TriangleAlert,
 } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import { idleRestartTarget } from "../updates/updates-port";
 import { computerUsePort } from "./computer-use-port";
 
 export interface ComputerUseSetupProps {
   variant: "settings" | "compact";
+  active?: boolean;
 }
 
 const PERMISSION_DETAILS: Record<
@@ -104,12 +105,15 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
     }
   }
 
+  const active = () => props.active !== false;
   const recheckOnReturn = () => {
-    if (showPermissions()) void loadState();
+    if (active() && showPermissions()) void loadState();
   };
   window.addEventListener("focus", recheckOnReturn);
 
-  onSettled(() => void loadState());
+  createEffect(active, (shown) => {
+    if (shown) void loadState();
+  });
   onCleanup(() => {
     disposed = true;
     window.removeEventListener("focus", recheckOnReturn);
@@ -145,16 +149,18 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
 
   const content = () => (
     <>
-      <Show when={loading() && state() === null}>
-        <ItemGroup class="computer-use-card computer-use-loading" aria-label={t("computerUse.checking")}>
+      <Show when={state() === null && error() === null}>
+        <ItemGroup class="computer-use-card computer-use-loading" aria-busy="true">
           <For each={[0, 1]}>
-            {() => (
+            {(row) => (
               <Item class="computer-use-row">
                 <ItemMedia>
                   <Skeleton class="computer-use-skeleton-icon" />
                 </ItemMedia>
                 <ItemContent>
-                  <Skeleton class="computer-use-skeleton-title" />
+                  <Show when={row === 0} fallback={<Skeleton class="computer-use-skeleton-title" />}>
+                    <ItemTitle>{t("computerUse.checking")}</ItemTitle>
+                  </Show>
                   <Skeleton class="computer-use-skeleton-description" />
                 </ItemContent>
               </Item>

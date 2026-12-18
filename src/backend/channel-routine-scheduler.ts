@@ -26,6 +26,7 @@ import type {
   ReceivedWebhookEvent,
   RoutineHoldWindow,
   RoutineRecordInput,
+  SleepWindow,
 } from "./routine-store";
 import type { RoutineDueSource } from "./routine-timer";
 
@@ -179,6 +180,15 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
 
   skipMissed(now: Date, held?: RoutineHoldWindow): void {
     this.#routines.skipMissed(now, held);
+  }
+
+  nextNightRun(after: Date): Date | null {
+    return this.#routines.nextNightRun(after);
+  }
+
+  skipMissedInSleep(slept: SleepWindow): void {
+    const skipped = this.#routines.skipMissedInSleep(slept);
+    for (const channelId of new Set(skipped.map((routine) => routine.ownerId))) this.#hooks.changed(channelId);
   }
 
   nextDueAt(): string | null {

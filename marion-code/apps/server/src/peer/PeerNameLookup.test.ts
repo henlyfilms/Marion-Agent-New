@@ -127,6 +127,7 @@ it("resolves names in a worker process, which is started again after it ends", a
   const resolver = PeerNameLookup.makeWorkerResolver({
     executable: process.execPath,
     isExecutable: false,
+    canRunSelf: true,
     environment: process.env,
   });
   try {
@@ -140,6 +141,23 @@ it("resolves names in a worker process, which is started again after it ends", a
       resolver.lookup("localhost", { all: true, family: 4 }),
     );
     expect(again.map((found) => found.family)).toContain(4);
+  } finally {
+    resolver.close();
+  }
+});
+
+it("resolves names in this process when the host cannot run itself as Node", async () => {
+  const resolver = PeerNameLookup.makeWorkerResolver({
+    executable: "/nonexistent/Marion Agent Helper",
+    isExecutable: false,
+    canRunSelf: false,
+    environment: process.env,
+  });
+  try {
+    const found = await resolver.lookup("localhost", { all: true });
+    expect(found.map((address) => address.address)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^(127\.0\.0\.1|::1)$/)]),
+    );
   } finally {
     resolver.close();
   }

@@ -39,6 +39,7 @@ import type { ModelVisibility } from "../model-visibility";
 import { OWNER_PIN_KEY, type SidebarPinStore } from "../sidebar-pin-store";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
 import {
+  parseAccountUsageRequest,
   parseAcknowledgeFailedTurn,
   parseAgentId,
   parseAgentIdList,
@@ -60,7 +61,6 @@ import {
   parseMarkConversationUnread,
   parseMessageReaction,
   parseOpenMessageLink,
-  parseOptionalAgentId,
   parsePasteMessageLink,
   parsePromptResponse,
   parseQueueEdit,
@@ -136,7 +136,11 @@ export function agentIpcHandlers({
         runCauseEffect(service.getHostAnalytics(input)),
       ),
       getAnalytics: scopedHandler(parseAgentAnalyticsInput, (input) => service.getAnalytics(input)),
-      getUsage: scopedHandler(parseOptionalAgentId, (agentId) => runCauseEffect(service.getUsage(agentId))),
+      getUsage: scopedHandler(parseAccountUsageRequest, (request) =>
+        runCauseEffect(
+          typeof request === "string" ? service.getUsage(request) : service.getShownUsage(request !== undefined),
+        ),
+      ),
       listModels: scopedQueryHandler(async () =>
         withWorkspaceOnlyLimit(
           await runCauseEffect(modelVisibility.picker(logRejectedModels(service.listModels(), "local"))),

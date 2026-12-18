@@ -123,8 +123,10 @@ if (!skipBuild) {
   prepareReleaseNotes(version);
   run("bun", ["run", "voice:prepare-runtime"]);
   run("bun", ["run", "prepare:cua-driver"]);
+  run("bun", ["run", "prepare:teach-monitor"]);
   run("bun", ["run", "marion-code:stage", "--rebuild"]);
   run("bun", ["run", "test:marion-code:staged"]);
+  run("bun", ["run", "test:marion-code:installed-helpers"]);
   run("bun", ["run", "build"]);
   run("bun", [
     "x",
@@ -136,6 +138,7 @@ if (!skipBuild) {
     "never",
     `-c.extraMetadata.version=${version}`,
   ]);
+  run("bun", ["run", "verify:package"]);
 }
 if (!existsSync(BUILT_APP)) throw new Error(`${BUILT_APP} is missing. Run the command without --install-only.`);
 

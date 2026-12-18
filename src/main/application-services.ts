@@ -12,6 +12,7 @@ import type {
   BrowserDisplayState,
   CapabilityState,
   ComputerUseState,
+  LocalMemorySnapshot,
   OwnerProfile,
   ProviderRuntimeSnapshot,
   SpeechModelStatus,
@@ -22,6 +23,7 @@ import type {
 import {
   accountSessionUsage,
   agentBrowserProfile,
+  agentComputerUseEnabled,
   agentMemoryEnabled,
   type ChannelCommand,
   DEFAULT_APP_LANGUAGE,
@@ -53,9 +55,11 @@ import {
   autoUpdater,
   BrowserWindow,
   desktopCapturer,
+  type Input,
   Menu,
   nativeImage,
   net,
+  powerMonitor,
   powerSaveBlocker,
   screen,
   session,
@@ -65,12 +69,8 @@ import {
 import { antigravityGeminiHome } from "../backend/acp-flavor-antigravity";
 import { toAgentRemovalFailed } from "../backend/agent/agent-removal";
 import { BUILDER_SKILLS_FOLDER } from "../backend/agent/builder-skills";
-import {
-  BUILDER_PROVIDERS,
-  builderEngineProviders,
-  CODER_DEFAULTS,
-  MARION_CODE_PROVIDERS,
-} from "../backend/agent/coder-relay-rules";
+import { builderEngineProviders, CODER_DEFAULTS } from "../backend/agent/coder-relay-rules";
+import { namesSameOllamaModel } from "../backend/agent/local-model-load";
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
 import { QuotaFloorGuard } from "../backend/agent/quota-floor-guard";
@@ -83,6 +83,7 @@ import { AgentRoutineStore } from "../backend/agent-routine-store";
 import { AgentLifecycleFailed, AgentService } from "../backend/agent-service";
 import { AgentStore } from "../backend/agent-store";
 import { AgentThreadStore } from "../backend/agent-threads/agent-thread-store";
+import { withAutomaticOllama } from "../backend/automatic-ollama";
 import { type BrowserAgentChat, BrowserHost } from "../backend/browser-host";
 import { BrowserProfileStore } from "../backend/browser-profiles/browser-profile-store";
 import { BrowserProxyStore } from "../backend/browser-profiles/browser-proxy-store";
@@ -92,6 +93,8 @@ import { CrmError } from "../backend/crm/crm-handle";
 import { stripeSource } from "../backend/crm/crm-stripe";
 import { diskRestoreEnded, diskRestoring } from "../backend/disk-restore";
 import { runCauseEffect } from "../backend/effect-boundary";
+import { embeddingRefusal } from "../backend/learning/embedder";
+import { OllamaEmbedder } from "../backend/learning/ollama-embedder";
 import { LIBRARY_FOLDERS_FILE, LibraryFoldersStore } from "../backend/library-folders-store";
 import { spawnDockerCli } from "../backend/linux-computer/docker-cli";
 import { makeDockerRuntime } from "../backend/linux-computer/docker-runtime";
@@ -100,6 +103,12 @@ import { MailboxStore } from "../backend/mailbox-store";
 import { MarionDatabase } from "../backend/marion-database";
 import { MarionStatsStore } from "../backend/marion-stats/marion-stats-store";
 import { McpOAuth } from "../backend/mcp-oauth-provider";
+import { GatewayCredentialStore } from "../backend/messaging-gateways/gateway-credential-store";
+import { GatewayStore } from "../backend/messaging-gateways/gateway-store";
+import { gatewayAgentPort, gatewayDrivers } from "../backend/messaging-gateways/gateway-wiring";
+import { MessagingGateways } from "../backend/messaging-gateways/messaging-gateways";
+import { ollamaInUse } from "../backend/ollama-activity";
+import { checkOllamaServer, ollamaServerAddress } from "../backend/ollama-server";
 import { PASSWORD_MANAGER_BRANDS } from "../backend/password-vault";
 import { passwordVaultRouter } from "../backend/password-vault-router";
 import { perfTime } from "../backend/perf-probe-hooks";
@@ -109,6 +118,9 @@ import { RoutineFlowStore } from "../backend/routine-flows/routine-flow-store";
 import { createRoutineFlows, routineFlowNoticeEvent } from "../backend/routine-flows/routine-flows";
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { StorageUsageScanner, StorageUsageService } from "../backend/storage-usage";
+import { cuaMacTeachPort, macTeachMonitor } from "../backend/task-teach/teach-mac-monitor";
+import { taskTeachMacroRunner } from "../backend/task-teach/teach-macro-runner";
+import { TaskTeachRecorder } from "../backend/task-teach/teach-recorder";
 import { UserBrowsingLog } from "../backend/user-browsing-log";
 import { WORKFLOW_FOLDERS_FILE, WorkflowFoldersStore } from "../backend/workflow-folders-store";
 import { clearFlatBackground } from "../backend/workflows/flat-background";
@@ -151,6 +163,7 @@ import { AppearanceService } from "./appearance-service";
 import { ApprovalAutomation, readApprovalAutomation } from "./approval-automation-store";
 import { AttachmentPreviews } from "./attachment-previews";
 import { AutomationServer } from "./automation-server";
+import { backgroundServiceRegistrarFor } from "./background-service";
 import { windowsStayInBackground } from "./background-windows";
 import { managedBitwardenCli } from "./bitwarden-cli-installer";
 import { BitwardenConnectorService } from "./bitwarden-connector-service";
@@ -257,6 +270,7 @@ import { aboveAppsWindowKind, setAboveAppsXWayland, x11OverlaysShow } from "./li
 import { LocalRamGuard } from "./local-memory/local-ram-guard";
 import { memoryPressureReader } from "./local-memory/memory-pressure";
 import { ollamaModelsReader } from "./local-memory/ollama-models";
+import { ollamaModelUnloader, otherOllamaClients } from "./local-memory/ollama-unload";
 import { WORKLOAD_SETTINGS_FILE, WorkloadSettingsStore } from "./local-memory/workload-settings-store";
 import { LocalPerson } from "./local-person";
 import { localRoutineFeedDocument } from "./local-routine-calendar";
@@ -300,10 +314,11 @@ import { BuilderProviderInstances, builderSavedKeyEnvironment } from "./marion-c
 import { BuilderThreadRuns } from "./marion-code/builder-thread-runs";
 import { MarionCodeClient } from "./marion-code/marion-code-client";
 import { removeStaleMarionCodeCookies } from "./marion-code/marion-code-cookies";
+import { marionCodeDevHome } from "./marion-code/marion-code-dev-home";
 import { spawnElectronMarionCodeServer } from "./marion-code/marion-code-electron-spawner";
 import { rememberMarionCodeOrigin } from "./marion-code/marion-code-origin";
+import { sendMarionCodeProviderSwitches, switchedOffForMarionCode } from "./marion-code/marion-code-provider-switches";
 import { MarionCodeService, resolveMarionCodeServerEntry } from "./marion-code/marion-code-service";
-import { checkOllamaServer, ollamaServerAddress } from "./marion-code/ollama-server";
 import { SELF_BUILD_SESSIONS_FILE, SelfBuildSessions } from "./marion-code/self-build-sessions";
 import { MARION_IMPORT_LEDGER_FILE, MarionImportLedger } from "./marion-import/import-ledger";
 import { mappedColor, marionLedgerKey } from "./marion-import/import-plan";
@@ -345,6 +360,7 @@ import { EncryptedRecordStore } from "./password-managers/encrypted-record-store
 import { PasswordManagersService } from "./password-managers/password-managers-service";
 import { managedProtonPassCli } from "./password-managers/proton-pass-cli-installer";
 import { ProtonPassDriver, protonPassRecordSchema } from "./password-managers/proton-pass-driver";
+import { createIMessageSender } from "./phone-access/imessage-sender";
 import type { PhoneAccess } from "./phone-access/phone-access";
 import { createPhoneServices } from "./phone-services";
 import { catalogPluginSlug, loadCatalogPluginServers } from "./plugin-catalog-servers";
@@ -371,7 +387,7 @@ import {
 } from "./release-ready-notifier";
 import { RemoteChatContentPreferenceStore } from "./remote-chat-content-preference-store";
 import { appendRemoteDiagnosticLog } from "./remote-diagnostics";
-import { sendToDesktopRenderer, sendToRenderer, setRendererMirror } from "./renderer-ipc";
+import { broadcastToRenderers, sendToDesktopRenderer, sendToRenderer, setRendererMirror } from "./renderer-ipc";
 import { RequestedUpdate } from "./requested-update";
 import { ResourceMonitor } from "./resource-monitor";
 import { StatementTimings } from "./resource-summary";
@@ -394,6 +410,7 @@ import { SkillMarketplaceService } from "./skill-marketplace-service";
 import { SpeechPreferenceStore } from "./speech-preference-store";
 import { AGENT_CERTIFICATES_FILE, agentCertificateEnvironment } from "./system-certificates";
 import { createSystemCliTracker } from "./system-cli-tracker";
+import { TaskTeachService } from "./task-teach-service";
 import { LEGACY_TEAM_STORE_FILE, TEAM_STORE_FILE, TeamStore } from "./team-store";
 import type { TeardownRegistry } from "./teardown-registry";
 import { THEME_PALETTE_DIRECTORY } from "./theme-palette-files";
@@ -441,6 +458,7 @@ import { spawnVoiceSpeechHost } from "./voice-speech-host-process";
 import { VoiceSpeechService } from "./voice-speech-service";
 import { spawnVoiceTranscriptionHost } from "./voice-transcription-host-process";
 import { VoiceTranscriptionService } from "./voice-transcription-service";
+import { macWakeScheduleReader, RoutineWakePlanner } from "./wake-schedule";
 import { WebhookRelayClient } from "./webhook-relay-client";
 import {
   WEBHOOK_RELAY_SETTINGS_FILE,
@@ -454,10 +472,24 @@ import { WorkflowFoldersService } from "./workflow-folders-service";
 import { sizeWorkflowPicture } from "./workflow-picture-size";
 
 const logger = createMarionLogger("application-services");
+const TEACH_REPLAY_SESSION_ID = "marion-teach";
+const TEACH_REPLAY_TIMEOUT_MS = 30_000;
 const SETUP_FILE = "marion-setup-v2.json";
 const APPROVAL_AUTOMATION_FILE = "marion-approval-automation-v3.json";
 const V2_APPROVAL_AUTOMATION_FILE = "marion-approval-automation-v2.json";
 const ROUTINE_FEED_FILE = "marion-routine-feed-v1.json";
+const MESSAGING_GATEWAYS_FILE = "marion-messaging-gateways-v1.json";
+
+function developmentGatewayBases(): { telegram?: string; slack?: string; discord?: string } {
+  const telegram = process.env.MARION_DEV_GATEWAY_TELEGRAM_BASE;
+  const slack = process.env.MARION_DEV_GATEWAY_SLACK_BASE;
+  const discord = process.env.MARION_DEV_GATEWAY_DISCORD_BASE;
+  return {
+    ...(telegram ? { telegram } : {}),
+    ...(slack ? { slack } : {}),
+    ...(discord ? { discord } : {}),
+  };
+}
 const LEGACY_APPROVAL_AUTOMATION_FILE = "marion-approval-automation-v1.json";
 const LANGUAGE_PREFERENCE_FILE = "marion-language-preference-v1.json";
 const LOGO_COLOR_PREFERENCE_FILE = "marion-logo-color-preference-v1.json";
@@ -585,7 +617,6 @@ const TEARDOWN_ORDER = {
 } as const;
 
 export interface ApplicationServiceContext {
-  mainWindow: BrowserWindow;
   windows: MainWindowController;
   appIconPath: string;
   appVariant: AppVariant;
@@ -603,6 +634,7 @@ export interface ApplicationServiceContext {
   forwardWorkflowNotice: (notice: WorkflowNotice) => void;
   prepareForUpdateInstall: () => Promise<void>;
   quitting: () => boolean;
+  relaunchArguments: () => string[];
 }
 
 export interface ApplicationServices {
@@ -618,6 +650,7 @@ export interface ApplicationServices {
   githubConnector: GitHubConnectorService;
   marionLife: MarionLifeService;
   linuxComputers: LinuxComputerService;
+  taskTeach: TaskTeachService;
   linkAccount: LinkAccountService;
   onePasswordConnector: OnePasswordConnectorService;
   bitwardenConnector: BitwardenConnectorService;
@@ -692,6 +725,7 @@ export interface ApplicationServices {
   webhookPrincipal: () => string | null;
   webhookRelay: WebhookRelayClient;
   webhookRelaySettings: WebhookRelaySettings;
+  messagingGateways: MessagingGateways;
   phoneAccess: PhoneAccess;
   marionCode: MarionCodeService;
   customProviders: CustomProviderStore;
@@ -730,7 +764,6 @@ function computerUseCapability(state: ComputerUseState): CapabilityState {
 }
 
 export async function createApplicationServices({
-  mainWindow,
   windows,
   appIconPath,
   appVariant,
@@ -748,6 +781,7 @@ export async function createApplicationServices({
   forwardWorkflowNotice,
   prepareForUpdateInstall,
   quitting,
+  relaunchArguments,
 }: ApplicationServiceContext): Promise<ApplicationServices> {
   performance.mark("marion:services.start");
   teardown.push(
@@ -909,7 +943,7 @@ export async function createApplicationServices({
   const learningPreference = new LearningPreferenceStore(join(app.getPath("userData"), LEARNING_PREFERENCE_FILE));
   await runCauseEffect(learningPreference.load());
   const learningChanged = () => {
-    for (const window of BrowserWindow.getAllWindows()) sendToRenderer(window, IPC_ENDPOINTS.learning.changed);
+    broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.learning.changed);
   };
   const store = new AgentStore(
     app.getPath("userData"),
@@ -997,38 +1031,50 @@ export async function createApplicationServices({
     const agent = store.get(agentId);
     return agent === undefined || agentMemoryEnabled(agent);
   };
-  const browser = new BrowserHost(mainWindow, store.downloadsRoot, join(app.getPath("userData"), BROWSER_STATE_FILE), {
-    memoryLow: () => false,
-    memoryCritical: () => false,
-    browserProfile: (agentId) => {
-      const agent = store.get(agentId);
-      return agent ? agentBrowserProfile(agent) : { kind: "shared" };
-    },
-    profileExists: (profileId) => browserProfileStore.get(profileId) !== undefined,
-    agentChat: (threadId) => browserAgentChat(store, agentThreads, threadId),
-    profileProxy: (profileId) => browserProxyConnection(browserProxyStore, browserProxyCipher, profileId),
-    onProxyStatusChanged: () => browserProxyStatusChanged(),
-    quitShortcut: (input) => windows.handleQuitShortcut(mainWindow, input),
-    pagePreload: join(__dirname, "../preload/browserPage.cjs"),
-    siteMemories: (agentId, hostname) =>
-      agentMemoryOn(agentId)
-        ? siteMemoryStore
-            .forHost(agentId, hostname)
-            .flatMap(({ id, site, text }) => (site ? [{ id, site, text: redactSecrets(text) }] : []))
-        : [],
-    userBrowsing: {
-      enabled: () => browsingMemory.get().enabled,
-      record: (agentId, step) => {
-        if (agentMemoryOn(agentId)) Effect.runFork(userBrowsing.record(agentId, step));
+  const teachRecorder = new TaskTeachRecorder();
+  let taskTeach: TaskTeachService | null = null;
+  const quitShortcutOfMainWindow = (input: Input) => {
+    const window = windows.getMainWindow();
+    return window !== null && windows.handleQuitShortcut(window, input);
+  };
+  const browser = new BrowserHost(
+    windows.hostWindow,
+    store.downloadsRoot,
+    join(app.getPath("userData"), BROWSER_STATE_FILE),
+    {
+      teachRecorder,
+      memoryLow: () => false,
+      memoryCritical: () => false,
+      browserProfile: (agentId) => {
+        const agent = store.get(agentId);
+        return agent ? agentBrowserProfile(agent) : { kind: "shared" };
       },
+      profileExists: (profileId) => browserProfileStore.get(profileId) !== undefined,
+      agentChat: (threadId) => browserAgentChat(store, agentThreads, threadId),
+      profileProxy: (profileId) => browserProxyConnection(browserProxyStore, browserProxyCipher, profileId),
+      onProxyStatusChanged: () => browserProxyStatusChanged(),
+      quitShortcut: quitShortcutOfMainWindow,
+      pagePreload: join(__dirname, "../preload/browserPage.cjs"),
+      siteMemories: (agentId, hostname) =>
+        agentMemoryOn(agentId)
+          ? siteMemoryStore
+              .forHost(agentId, hostname)
+              .flatMap(({ id, site, text }) => (site ? [{ id, site, text: redactSecrets(text) }] : []))
+          : [],
+      userBrowsing: {
+        enabled: () => browsingMemory.get().enabled,
+        record: (agentId, step) => {
+          if (agentMemoryOn(agentId)) Effect.runFork(userBrowsing.record(agentId, step));
+        },
+      },
+      hideFromWindowSwitchers: hidePanelFromWindowSwitchers,
     },
-    hideFromWindowSwitchers: hidePanelFromWindowSwitchers,
-  });
+  );
   teardown.push(TEARDOWN_ORDER.browser, "the browser", () => runCauseEffect(browser.destroy()));
   await runCauseEffect(browser.restore(store.list().map((agent) => ({ id: agent.id, threadId: agent.threadId }))));
   performance.mark("marion:services.browser");
   const browserPictureInPicture = new BrowserPictureInPicture({
-    mainWindow,
+    mainWindow: windows.getMainWindow,
     browser,
     preloadPath: join(__dirname, "../preload/index.cjs"),
     iconPath: appIconPath,
@@ -1041,7 +1087,7 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.browserPictureInPicture, "picture in picture", () => browserPictureInPicture.destroy());
   const detachedBrowserWindow = new DetachedBrowserWindow({
-    mainWindow,
+    mainWindow: windows.getMainWindow,
     browser,
     preloadPath: join(__dirname, "../preload/index.cjs"),
     iconPath: appIconPath,
@@ -1058,10 +1104,10 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.detachedBrowserWindow, "the browser window", () => detachedBrowserWindow.destroy());
   const browserDock = new BrowserDockOverlay({
-    mainWindow,
+    mainWindow: windows.getMainWindow,
     preloadPath: join(__dirname, "../preload/index.cjs"),
     load: loadBrowserDockRenderer,
-    forwardShortcut: (input) => windows.handleQuitShortcut(mainWindow, input) || browser.forwardDockShortcut(input),
+    forwardShortcut: (input) => quitShortcutOfMainWindow(input) || browser.forwardDockShortcut(input),
   });
   browser.setMainPageListener((page) => browserDock.setPage(page));
   teardown.push(TEARDOWN_ORDER.browserDock, "the browser dock", () => {
@@ -1139,6 +1185,18 @@ export async function createApplicationServices({
     menuBar: process.platform === "darwin",
     offersKeepAwake: process.platform !== "linux",
     offersQuitGuard: process.platform === "darwin",
+    routineWakeStatus: process.platform === "darwin" ? () => routineWakePlanner.status() : null,
+    backgroundService: backgroundServiceRegistrarFor({
+      platform: process.platform,
+      isPackaged: app.isPackaged,
+      environment: process.env,
+      api: app,
+    }),
+  });
+  const routineWakePlanner = new RoutineWakePlanner({
+    reader: macWakeScheduleReader(),
+    nextNightRun: () => service.nextNightRoutineRun(new Date()),
+    onBattery: () => powerMonitor.isOnBatteryPower(),
   });
   const loadPreferences = Effect.all(
     [
@@ -1183,6 +1241,9 @@ export async function createApplicationServices({
   void Effect.runPromise(appBehavior.refreshLoginItem()).catch((error) =>
     logger.warn("The login item did not refresh.", toLogValue(error)),
   );
+  void Effect.runPromise(appBehavior.refreshBackgroundService()).catch((error) =>
+    logger.warn("The background service did not refresh.", toLogValue(error)),
+  );
   const updatePreference = await runCauseEffect(readUpdatePreference(updatePreferenceFile));
   const fullAccess = new FullAccessPreferenceStore(join(app.getPath("userData"), FULL_ACCESS_PREFERENCE_FILE));
   await runCauseEffect(fullAccess.load());
@@ -1210,6 +1271,7 @@ export async function createApplicationServices({
   const providerRuntimesRoot = providerRuntimeRoot({
     appData: app.getPath("appData"),
     userDataOverride: app.commandLine.getSwitchValue("user-data-dir"),
+    developmentStore: app.isPackaged ? undefined : process.env.MARION_DEV_PROVIDER_RUNTIMES,
   });
   const providerDownloads = join(app.getPath("userData"), "provider-runtimes", ".downloads");
   const hermesInstaller = new HermesInstaller({
@@ -1515,6 +1577,13 @@ export async function createApplicationServices({
   const computerUseReads = new CuaDriverDaemonClient(() =>
     cuaDriver.mcpServerForProviders() ? cuaDriver.socketPath() : null,
   );
+  const computerUseTeach = new CuaDriverDaemonClient(
+    () => (cuaDriver.mcpServerForProviders() ? cuaDriver.tapAddress() : null),
+    { sessionId: TEACH_REPLAY_SESSION_ID, timeoutMs: TEACH_REPLAY_TIMEOUT_MS },
+  );
+  teardown.push(TEARDOWN_ORDER.computerUseHighlight, "the Computer Use teach replay", () =>
+    Effect.runPromise(computerUseTeach.close()),
+  );
   let computerUseWindows: unknown = null;
   const computerUseHighlight = new ComputerUseHighlightController({
     createWindow: createComputerUseHighlightWindow,
@@ -1660,7 +1729,9 @@ export async function createApplicationServices({
       cause: new Error(sourceText("error.agent.coderMarionCodeUnavailable", { detail })),
     });
   const marionCodeClient = new MarionCodeClient({
-    connect: () => marionCodeForBuilders?.connection() ?? Effect.succeed(null),
+    connect: (mode) =>
+      (mode === "start" ? marionCodeForBuilders?.startedConnection() : marionCodeForBuilders?.connection()) ??
+      Effect.succeed(null),
   });
   const selfBuildSessions = new SelfBuildSessions({
     connection: () => marionCodeForBuilders?.connection() ?? Effect.succeed(null),
@@ -1704,10 +1775,13 @@ export async function createApplicationServices({
     commandAvailable: (command) => marionCodeForBuilders?.commandAvailable(command) ?? Effect.succeed(false),
     ollamaServer: () =>
       checkOllamaServer(ollamaServerAddress({ ...process.env, ...githubConnector.agentEnvironment() })),
+    localMemory: () => localMemory,
     providerInstance: (agentId, provider) => builderProviderInstances.instanceFor(agentId, provider),
     compactionWindowTokens: () => claudeCompactWindow.get().tokens,
     agentCompaction: (agentId) => service.listAgents().find((agent) => agent.id === agentId)?.compaction,
     offProviders: () => providerUse.off(),
+    hiddenProviders: () => providerUse.hidden(),
+    runEnded: () => syncMarionCodeSettings(),
     planUsage: (provider) =>
       service.getProviderAccountUsage().pipe(
         Effect.map((usage) => accountSessionUsage(usage, provider)),
@@ -1716,6 +1790,7 @@ export async function createApplicationServices({
         ),
       ),
     report: (agentId, recovery) => service.reportBuilderThreadRun(agentId, recovery),
+    resume: (agentId, recovery) => service.resumeCoderRun(agentId, recovery),
     fullAccess: () => fullAccess.enabled(),
     builderSkillsDirectory: join(dirname(store.sharedRoot), BUILDER_SKILLS_FOLDER),
     finished: (run, report, startedAt) => {
@@ -1747,6 +1822,11 @@ export async function createApplicationServices({
     },
   });
   await runCauseEffect(coderRelay.load());
+  const marionCodeSwitchedOff = () =>
+    switchedOffForMarionCode(
+      providerUse.notShown(),
+      coderRelay.running().flatMap((run) => (run.provider === undefined ? [] : builderEngineProviders(run.provider))),
+    );
   teardown.push(TEARDOWN_ORDER.coderRelay, "coder relays", () => {
     coderRelay.dispose();
     marionCodeClient.dispose();
@@ -1768,27 +1848,49 @@ export async function createApplicationServices({
       image: LINUX_COMPUTER_IMAGE,
       owner: linuxComputerOwnerId,
       shareFolder: (agentId) => linuxComputers.shareFolder(agentId),
+      mayStart: () => {
+        if (localMemory.level("local") === "ok") return true;
+        localMemory.noteWaiting("local");
+        return false;
+      },
     }),
     agents: () => service.listAgents(),
+    observeControl: (agentId, control, probe) => taskTeach?.observeLinux(agentId, control, probe),
+    teachProbe: (agentId) => taskTeach?.recordsFor(agentId) === true,
     changed: (overview) => {
-      for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.linuxComputer.changed, overview);
+      broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.linuxComputer.changed, overview);
     },
   });
   linuxComputers.start();
   teardown.push(TEARDOWN_ORDER.linuxComputers, "the Linux computers", () => linuxComputers.dispose());
+  const ollamaAddress = ollamaServerAddress(process.env);
+  const otherOllamaClient = otherOllamaClients(ollamaAddress, process.platform);
   const localMemory = new LocalRamGuard({
     readings: {
       memory: () => readMachineMemory(process.platform),
       pressure: memoryPressureReader(process.platform),
-      models: ollamaModelsReader(),
+      models: ollamaModelsReader(ollamaAddress),
+    },
+    unloading: {
+      inUse: () =>
+        Effect.suspend(() =>
+          ollamaInUse() || service.runsLocalModel() || coderRelay.usesLocalModel()
+            ? Effect.succeed(true)
+            : otherOllamaClient(),
+        ),
+      unload: ollamaModelUnloader(ollamaAddress),
     },
     settings: () => workloadSettings.get(),
     onError: (message, error) => logger.warn(message, toLogValue(error)),
   });
   localMemory.onSnapshot((snapshot) => {
-    for (const window of BrowserWindow.getAllWindows())
-      sendToRenderer(window, IPC_ENDPOINTS.marionStats.memoryChanged, snapshot);
+    broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.marionStats.memoryChanged, snapshot);
+  });
+  let modelServer: LocalMemorySnapshot["modelServer"] | null = null;
+  localMemory.onSnapshot((snapshot) => {
+    const started = modelServer === "absent" && snapshot.modelServer === "running";
+    modelServer = snapshot.modelServer;
+    if (started) Effect.runFork(service.refreshProvider("ollama").pipe(Effect.ignore));
   });
   workloadSettings.onChange(() => {
     Effect.runFork(localMemory.tick());
@@ -1883,6 +1985,13 @@ export async function createApplicationServices({
     computerUseMissingPermissions: () => cuaDriver.missingPermissions(),
     requestTimeoutMs: 30_000,
     offProviders: providerUse.off(),
+    hiddenProviders: providerUse.hidden(),
+    hiddenProvidersSaved: () => providerUse.hiddenSaved(),
+    saveProviderHidden: (provider, hidden) =>
+      providerUse.setHidden(provider, hidden).pipe(
+        Effect.tap(() => Effect.sync(() => syncMarionCodeSettings())),
+        Effect.mapError((error) => new AgentLifecycleFailed({ operation: "saveProviderHidden", cause: error.cause })),
+      ),
     providerAccounts,
     saveProviderUse: (provider, on) =>
       providerUse.set(provider, on).pipe(
@@ -1923,7 +2032,10 @@ export async function createApplicationServices({
       claudeUserSetup: () => claudeUserSetup.get().enabled,
       claudeCompactWindow: () => claudeCompactWindow.get().tokens,
       providerEnvironment: (provider) => providerEnvironmentSetting.resolve(provider),
-      customProviders: () => modelReasoning.configs(),
+      customProviders: withAutomaticOllama(
+        () => modelReasoning.configs(),
+        () => ollamaServerAddress(process.env),
+      ),
       customAgents: () => customAgents.configs(),
       mcpServers: () => service.enabledMcpServers(),
       mcpToolRuntimes: () => providerRuntimes.mcpToolRuntimes(),
@@ -1992,6 +2104,21 @@ export async function createApplicationServices({
     learning: {
       settings: learningPreference,
       changed: () => learningChanged(),
+      embedder: new OllamaEmbedder({
+        origin: ollamaAddress,
+        mayEmbed: (modelName) =>
+          Effect.sync(() => {
+            const snapshot = localMemory.snapshot();
+            return (
+              embeddingRefusal({
+                snapshot,
+                modelLoaded: snapshot.models.some(({ name }) => namesSameOllamaModel(name, modelName)),
+                localChatBusy: ollamaInUse() || service.runsLocalModel() || coderRelay.usesLocalModel(),
+              }) === null
+            );
+          }),
+      }),
+      universalSkillIds: () => universalTeam.skillIds(),
       skills: {
         list: (agentId) =>
           skills
@@ -2131,6 +2258,29 @@ export async function createApplicationServices({
   });
   const workflowGitHub = workflowGitHubDirectory(() => githubConnector.workflowCatalog(), githubRest);
   const workflowNotices = new EventEmitter<{ notice: [WorkflowNotice] }>();
+  const gatewayCredentials = new GatewayCredentialStore(
+    join(app.getPath("userData"), MESSAGING_GATEWAYS_FILE),
+    secretCipher,
+  );
+  await gatewayCredentials.load();
+  const imessageSender = createIMessageSender();
+  const messagingGateways: MessagingGateways = new MessagingGateways({
+    store: new GatewayStore(store.database),
+    credentials: gatewayCredentials,
+    agents: gatewayAgentPort(service, store.database),
+    drivers: gatewayDrivers({
+      imessageDatabasePath:
+        (!app.isPackaged && process.env.MARION_DEV_GATEWAY_IMESSAGE_DB) ||
+        join(app.getPath("home"), "Library", "Messages", "chat.db"),
+      imessageSender: { send: (recipient, text) => Effect.runPromise(imessageSender.send(recipient, text)) },
+      ...(app.isPackaged ? {} : { testBases: developmentGatewayBases() }),
+    }),
+    changed: () => {
+      const views = messagingGateways.list();
+      broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.messagingGateways.changed, views);
+    },
+  });
+  teardown.push(TEARDOWN_ORDER.messaging, "the messaging gateways", () => messagingGateways.stop());
   const workflowRuntime = await Effect.runPromise(
     createWorkflows({
       store: workflowStore,
@@ -2144,6 +2294,21 @@ export async function createApplicationServices({
       },
       turnAnswer,
       sendHandoff: (input) => service.enqueueRoutineHandoff(input),
+      runMacro: taskTeachMacroRunner({
+        browser: () => browser,
+        computer: (agentId) => (linuxComputers.toolsHost.enabled(agentId) ? linuxComputers.toolsHost.runtime : null),
+        mac: (agentId) => {
+          if (process.platform !== "darwin") return null;
+          const agent = store.get(agentId);
+          if (!agent || !agentComputerUseEnabled(agent)) return "off";
+          return cuaDriver.mcpServerForProviders()
+            ? cuaMacTeachPort((name, args) => computerUseTeach.call(name, args))
+            : null;
+        },
+        progress: (progress) => {
+          broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.taskTeach.progress, progress);
+        },
+      }),
       filePath: (attachmentId) =>
         mailbox.resolveAttachment(attachmentId).pipe(Effect.map((file) => file?.path ?? null)),
       stopDelivery: stopHandoff,
@@ -2200,6 +2365,8 @@ export async function createApplicationServices({
         forwardWorkflowNotice(notice);
       },
       channelPost: (input) => service.channels.postNote(input),
+      connectionOn: (connectionId) => messagingGateways.connectionOn(connectionId),
+      post: (connectionId, placeId, text) => Effect.promise(() => messagingGateways.post(connectionId, placeId, text)),
       changed: (workflowId, agentId) => service.notifyWorkflowsChanged(workflowId, agentId),
       rearm: () => service.armRoutines(),
       timezone: () => serverTimezone.effective(),
@@ -2207,6 +2374,40 @@ export async function createApplicationServices({
     }),
   );
   const workflowFoldersService = new WorkflowFoldersService({ store: workflowFolders, workflows: workflowRuntime });
+  const teachMonitorPath = () => {
+    const path = app.isPackaged
+      ? join(process.resourcesPath, "teach-monitor", "darwin", process.arch, "marion-teach-monitor")
+      : join(resolve(__dirname, "../.."), "build", "teach-monitor", "darwin", process.arch, "marion-teach-monitor");
+    return existsSync(path) ? path : null;
+  };
+  const teach = new TaskTeachService({
+    recorder: teachRecorder,
+    browser,
+    linux: linuxComputers,
+    ...(process.platform === "darwin" && teachMonitorPath()
+      ? {
+          macAllowed: (agentId: string) => {
+            const agent = store.get(agentId);
+            return agent ? agentComputerUseEnabled(agent) : false;
+          },
+          mac: macTeachMonitor({
+            helperPath: teachMonitorPath,
+            trusted: () => systemPreferences.isTrustedAccessibilityClient(false),
+            missingAccess: () => {
+              Effect.runFork(computerUsePermissionHelp.show("accessibility").pipe(Effect.ignore));
+            },
+          }),
+        }
+      : {}),
+    workflows: workflowRuntime,
+    skills: { save: (agentId, draft) => localSkillLearner(skills).save(agentId, draft) },
+    agentName: (agentId) => store.get(agentId)?.name ?? null,
+    state: (state) => {
+      broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.taskTeach.changed, state);
+    },
+  });
+  taskTeach = teach;
+  teardown.push(TEARDOWN_ORDER.workflows, "the task recording", () => Promise.resolve(teach.dispose()));
   const workflowFiles = createWorkflowFileExporter({
     agents: () => service.listAgents(),
     channelName: (channelId) =>
@@ -2247,8 +2448,7 @@ export async function createApplicationServices({
       workingAgents: service.workingAgents().length,
     }),
     changed: (state) => {
-      for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.marionLife.changed, state);
+      broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.marionLife.changed, state);
     },
   });
   marionLife.start();
@@ -2489,8 +2689,7 @@ export async function createApplicationServices({
   const webhookRelay = new WebhookRelayClient({
     receive: (delivery) => events.receive(delivery),
     changed: (status) => {
-      for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.webhookRelay.changed, status);
+      broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.webhookRelay.changed, status);
     },
   });
   teardown.push(TEARDOWN_ORDER.webhookRelay, "the webhook relay", () => Effect.runPromise(webhookRelay.dispose()));
@@ -2537,6 +2736,7 @@ export async function createApplicationServices({
       session.defaultSession.fetch(url, range === null ? {} : { headers: { Range: range } }),
     agentService: () => service,
     localPerson: () => person,
+    marionCode: () => marionCodeForBuilders,
     changed: (status) => {
       for (const window of BrowserWindow.getAllWindows())
         sendToDesktopRenderer(window, IPC_ENDPOINTS.phoneAccess.changed, status);
@@ -2556,6 +2756,8 @@ export async function createApplicationServices({
     setRendererMirror(null);
     await runCauseEffect(phoneAccess.dispose());
   });
+  const marionCodeHome = marionCodeDevHome(app.isPackaged, process.env);
+  if (marionCodeHome !== null) logger.info("Marion Code uses the home folder from the development setting.");
   const marionCode = new MarionCodeService({
     dataDir: join(app.getPath("userData"), "marion-code"),
     serverEntryPath: resolveMarionCodeServerEntry({
@@ -2564,10 +2766,13 @@ export async function createApplicationServices({
       sourceRoot: resolve(__dirname, "../.."),
     }),
     spawner: spawnElectronMarionCodeServer,
-    launchPath: () => Effect.runPromise(agentLaunchPath()),
-    providerExecutable: (runtime) => providerRuntimes.executablePath(runtime),
-    geminiHome: antigravityGeminiHome(process.env),
-    environment: () => githubConnector.agentEnvironment(),
+    launchPath: () =>
+      marionCodeHome === null ? Effect.runPromise(agentLaunchPath()) : Promise.resolve(marionCodeHome.searchPath),
+    providerExecutable: (runtime) =>
+      marionCodeHome === null ? providerRuntimes.executablePath(runtime) : marionCodeHome.executable(runtime),
+    providerCommandLinked: (runtime) => !marionCodeSwitchedOff().some((provider) => provider === runtime),
+    geminiHome: marionCodeHome === null ? antigravityGeminiHome(process.env) : undefined,
+    environment: () => ({ ...githubConnector.agentEnvironment(), ...marionCodeHome?.environment }),
     defaultRuntimeMode: () => (fullAccess.enabled() ? "full-access" : "auto"),
     changed: (status) => {
       rememberMarionCodeOrigin(status);
@@ -2582,6 +2787,7 @@ export async function createApplicationServices({
       }
       for (const window of BrowserWindow.getAllWindows())
         sendToDesktopRenderer(window, IPC_ENDPOINTS.marionCode.changed, status);
+      phone.marionCodeChanged(status);
     },
   });
   marionCodeForBuilders = marionCode;
@@ -2590,16 +2796,8 @@ export async function createApplicationServices({
   const syncMarionCode = Effect.gen(function* () {
     if ((yield* marionCode.connection()) === null) return;
     yield* marionCodeClient.setDefaultRuntimeMode(fullAccess.enabled() ? "full-access" : "auto");
-    const off = providerUse.off();
-    yield* Effect.forEach(
-      BUILDER_PROVIDERS,
-      (provider) =>
-        marionCodeClient.setProviderEnabled(
-          MARION_CODE_PROVIDERS[provider].instanceId,
-          !builderEngineProviders(provider).some((engine) => off.includes(engine)),
-        ),
-      { discard: true },
-    );
+    yield* marionCode.refreshProviderCommands();
+    yield* sendMarionCodeProviderSwitches(marionCodeClient, marionCodeSwitchedOff());
   }).pipe(
     Effect.catch((failure) =>
       Effect.sync(() =>
@@ -2740,7 +2938,7 @@ export async function createApplicationServices({
     reportDirectory: join(app.getPath("userData"), MARION_IMPORT_REPORT_DIRECTORY),
   });
   const marionStats = new MarionStatsService({
-    store: new MarionStatsStore({ database: store.database }),
+    store: new MarionStatsStore({ database: store.database, prices: () => store.database.usage.priceSources() }),
     agents: () =>
       Effect.sync(() =>
         service.listAgents().map((agent) => ({
@@ -3107,7 +3305,8 @@ export async function createApplicationServices({
             readNotInstalledUpdate(join(app.getPath("userData"), UPDATE_INSTALL_RECORD_FILE), app.getVersion()),
           ),
           appBundlePath: join(app.getPath("exe"), "..", "..", ".."),
-          restartFromInstalledCopy: (bundlePath: string) => restartFromInstalledCopy(app, bundlePath, currentVersion),
+          restartFromInstalledCopy: (bundlePath: string) =>
+            restartFromInstalledCopy(app, bundlePath, currentVersion, relaunchArguments),
           ...(updaterEnabled
             ? {
                 stageInstall: () =>
@@ -3156,6 +3355,7 @@ export async function createApplicationServices({
       yield* automation.sync();
       yield* routineFlowRuntime.sweep();
       yield* workflowRuntime.sweep();
+      yield* Effect.sync(() => messagingGateways.start());
     }),
   );
   const describeRestartReadiness = (): RestartReadiness =>
@@ -3213,7 +3413,7 @@ export async function createApplicationServices({
       }
     },
     relaunch: () => {
-      if (app.isPackaged) relaunchApp(app, process.argv.slice(1));
+      if (app.isPackaged) relaunchApp(app, relaunchArguments());
       app.quit();
     },
     log: (message) => logger.info(message),
@@ -3231,6 +3431,7 @@ export async function createApplicationServices({
     service,
     marionLife,
     linuxComputers,
+    taskTeach: teach,
     pluginCatalog,
     workflows: workflowRuntime,
     workflowFiles,
@@ -3314,6 +3515,7 @@ export async function createApplicationServices({
     webhookPrincipal,
     webhookRelay,
     webhookRelaySettings,
+    messagingGateways,
     phoneAccess,
     marionCode,
     customProviders,
@@ -3335,6 +3537,7 @@ export async function createApplicationServices({
           Effect.orDie,
         ),
       learnFromChat: (agentId) => service.learnFromChat(agentId),
+      decideSkillProposal: (input) => service.decideSkillProposal(input),
     },
     instanceTransfer,
     voice,

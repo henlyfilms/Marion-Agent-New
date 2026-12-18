@@ -1,4 +1,5 @@
 import { ThreadId } from "@marion-code/contracts";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { useOpenLocalWorkspace } from "../hooks/useOpenLocalWorkspace";
@@ -9,6 +10,7 @@ import {
 } from "../hooks/useSettings";
 import { useTheme } from "../hooks/useTheme";
 import { applyMarionAgentAppearance } from "../lib/marionAgentAppearance";
+import { hasCommandForKeyDown } from "../shortcuts/dispatcher";
 import {
   claimEmbeddedPanelMotionDefault,
   EMBEDDED_PANEL_ANIMATION_DURATION_MS,
@@ -17,10 +19,12 @@ import {
   installMarionAgentHostBridge,
   isMarionAgentEmbedded,
   postToMarionAgentHost,
+  setMarionCodeShortcutOwner,
   type MarionAgentOpenRequest,
   subscribeMarionAgentOpenRequests,
   subscribeMarionAgentThemeSync,
 } from "../lib/marionAgentHostBridge";
+import { requestUsagePrices } from "../lib/usagePriceRequest";
 
 function detectHostPlatform(): "darwin" | "linux" | "win32" {
   const platform = typeof navigator !== "undefined" ? navigator.platform.toLowerCase() : "";
@@ -40,7 +44,14 @@ export function MarionAgentBridgeCoordinator() {
     (settings) => settings.panelAnimationDurationMs,
   );
 
+  const navigate = useNavigate();
   const openRequest = useEffectEvent(async (request: MarionAgentOpenRequest) => {
+    if (request.kind === "usage-prices") {
+      requestUsagePrices({ model: request.model });
+      await navigate({ to: "/usage" });
+      window.focus();
+      return;
+    }
     const activation = {
       version: 1,
       requestId: `marion-agent-${++requestSeqRef.current}`,
@@ -67,6 +78,8 @@ export function MarionAgentBridgeCoordinator() {
     applyMarionAgentAppearance(appearance);
     refreshTheme();
   });
+
+  useEffect(() => setMarionCodeShortcutOwner(hasCommandForKeyDown), []);
 
   useEffect(() => {
     installMarionAgentHostBridge();

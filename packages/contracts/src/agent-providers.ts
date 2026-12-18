@@ -479,7 +479,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     homeSkills: "instructions",
     workspaceInstructionFiles: ["AGENTS.md"],
     workspaceEnforcement: "tool-sandbox",
-    steer: "deferred",
+    steer: "native",
     concurrentTurns: true,
     reportsUsage: false,
     approvalsInFullAccess: true,

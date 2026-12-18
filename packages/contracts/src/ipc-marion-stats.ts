@@ -97,6 +97,38 @@ export interface MarionStatsStreak {
   lastActiveDate: string | null;
 }
 
+export interface MarionStatsSpend {
+  apiCostUsd: number;
+  subscriptionValueUsd: number;
+  unknownCostUsd: number;
+  estimatedCostUsd: number;
+  freeTokens: number;
+  cachedTokens: number;
+  unpricedTokens: number;
+}
+
+export function emptyMarionStatsSpend(): MarionStatsSpend {
+  return {
+    apiCostUsd: 0,
+    subscriptionValueUsd: 0,
+    unknownCostUsd: 0,
+    estimatedCostUsd: 0,
+    freeTokens: 0,
+    cachedTokens: 0,
+    unpricedTokens: 0,
+  };
+}
+
+export function addMarionStatsSpend(to: MarionStatsSpend, from: MarionStatsSpend): void {
+  to.apiCostUsd += from.apiCostUsd;
+  to.subscriptionValueUsd += from.subscriptionValueUsd;
+  to.unknownCostUsd += from.unknownCostUsd;
+  to.estimatedCostUsd += from.estimatedCostUsd;
+  to.freeTokens += from.freeTokens;
+  to.cachedTokens += from.cachedTokens;
+  to.unpricedTokens += from.unpricedTokens;
+}
+
 export interface MarionStatsTotals {
   userMessages: number;
   totalMessages: number;
@@ -107,6 +139,7 @@ export interface MarionStatsTotals {
   agentTimeMs: number;
   activeDays: number;
   activeAgents: number;
+  spend?: MarionStatsSpend | undefined;
 }
 
 export interface MarionStatsInsights {

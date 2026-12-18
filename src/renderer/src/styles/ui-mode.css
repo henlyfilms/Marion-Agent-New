@@ -367,16 +367,18 @@
 .simple-pinned-role {
   max-width: calc(100% + var(--marion-space-2));
   margin-inline: calc(var(--marion-space-1) * -1);
-  white-space: normal;
-  overflow-wrap: anywhere;
+  display: -webkit-box;
+  padding: 0;
+  background: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 16px;
   text-wrap: balance;
+  white-space: normal;
 }
 
 .simple-bot-role {
   flex: 0 1 auto;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
 }
 
 .simple-sidebar.is-collapsed .simple-pinned-copy {
@@ -699,8 +701,31 @@
   line-height: var(--marion-leading-md);
 }
 
-.simple-bot-heading:has(.simple-bot-role) > .simple-bot-name {
-  flex-basis: 100%;
+.simple-bot-title:has(.simple-bot-role) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--marion-space-0-5) var(--marion-space-1);
+}
+
+.simple-bot-heading:has(.simple-bot-role) {
+  display: contents;
+}
+
+.simple-bot-heading > .simple-bot-role {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: start;
+  max-width: 100%;
+}
+
+.simple-bot-heading > .simple-bot-role:not(:last-child) {
+  grid-column: 1;
+}
+
+.simple-bot-heading > .private-chat-badge {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
 }
 
 .simple-bot-time {
@@ -1090,7 +1115,7 @@
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  overflow: clip;
   container-type: inline-size;
 }
 
@@ -1156,7 +1181,7 @@
 .simple-settings-backdrop {
   position: absolute;
   inset: 0;
-  z-index: 40;
+  z-index: var(--marion-layer-dialog);
   display: flex;
   align-items: center;
   justify-content: center;

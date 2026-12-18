@@ -90,10 +90,18 @@ for (const name of Object.values(nativeCalls)) {
   });
 }
 
-function fakeElectron(packaged: boolean) {
-  const native = { policy: vi.fn(), focus: vi.fn(), dockHide: vi.fn(), dockShow: vi.fn(), openExternal: vi.fn() };
+function fakeElectron(packaged: boolean, ownProfile: boolean) {
+  const native = {
+    policy: vi.fn(),
+    defaults: vi.fn(),
+    focus: vi.fn(),
+    dockHide: vi.fn(),
+    dockShow: vi.fn(),
+    openExternal: vi.fn(),
+  };
   const app = Object.assign(new EventEmitter(), {
     isPackaged: packaged,
+    commandLine: { hasSwitch: (name: string) => ownProfile && name === "user-data-dir" },
     setActivationPolicy: native.policy,
     focus: native.focus,
     show: vi.fn(),
@@ -117,6 +125,7 @@ function fakeElectron(packaged: boolean) {
       askForMediaAccess: vi.fn(),
       getMediaAccessStatus: () => "denied",
       isTrustedAccessibilityClient: vi.fn(() => false),
+      registerDefaults: native.defaults,
     },
     BrowserWindow: { fromWebContents: (page: object) => electron.pages.get(page) ?? null },
     Menu: class {
@@ -129,9 +138,9 @@ function fakeElectron(packaged: boolean) {
   return { app, dialog, native };
 }
 
-async function start(packaged = false) {
+async function start(packaged = false, ownProfile = false) {
   vi.resetModules();
-  const fake = fakeElectron(packaged);
+  const fake = fakeElectron(packaged, ownProfile);
   const { keepInBackground } = await import("./background-windows");
   keepInBackground();
   const createWindow = () => {
@@ -174,6 +183,11 @@ describe("background windows", () => {
     expect(native.policy).toHaveBeenCalledOnce();
     expect(native.focus).not.toHaveBeenCalled();
     expect(native.dockShow).not.toHaveBeenCalled();
+  });
+
+  it("keeps macOS from asking to reopen windows after a hard stop", async () => {
+    const { native } = await start();
+    expect(native.defaults).toHaveBeenCalledExactlyOnceWith({ ApplePersistenceIgnoreState: true });
   });
 
   it("draws a shown window unseen and never activates it", async () => {
@@ -244,6 +258,14 @@ describe("background windows", () => {
   it("changes nothing in the installed app", async () => {
     const { native } = await start(true);
     expect(native.policy).not.toHaveBeenCalled();
+  });
+
+  it("hides the packaged app only in a package check with its own profile", async () => {
+    vi.stubEnv("MARION_PACKAGE_CHECK", "1");
+    const live = await start(true);
+    expect(live.native.policy).not.toHaveBeenCalled();
+    const check = await start(true, true);
+    expect(check.native.policy).toHaveBeenCalledExactlyOnceWith("accessory");
   });
 
   it("changes nothing in a foreground run", async () => {

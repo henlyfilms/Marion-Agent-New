@@ -283,6 +283,22 @@
 
   .app-window
     > .window-rail:not([hidden])
+    ~ .app-frame-edge[data-window-page-kind="agents"]:is(:not(.app-frame-sidebar-compact), .app-frame-sidebar-closed)
+    > .sidebar
+    > .sidebar-mobile-app {
+    min-width: calc(var(--left-panel-open-width) - 2 * var(--marion-space-3));
+  }
+
+  .app-window
+    > .window-rail:not([hidden])
+    ~ .app-frame-edge[data-window-page-kind="agents"]:is(:not(.app-frame-sidebar-compact), .app-frame-sidebar-closed)
+    > .sidebar
+    > .sidebar-full-access {
+    min-width: calc(var(--left-panel-open-width) - 2 * var(--marion-space-2));
+  }
+
+  .app-window
+    > .window-rail:not([hidden])
     ~ .app-frame-edge[data-window-page-kind="agents"].app-frame-sidebar-closed
     > .sidebar
     > :not(.sidebar-topbar, .sidebar-tabs-root),

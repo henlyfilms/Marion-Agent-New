@@ -1,4 +1,9 @@
-import { customProviderHarnessOf, customProviderOfModel, savedCustomModelId } from "@marion/contracts/ipc";
+import {
+  customProviderHarnessOf,
+  customProviderOfModel,
+  type MemoryWorkload,
+  savedCustomModelId,
+} from "@marion/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect, Schema } from "effect";
 import { readLimitedBody } from "../limited-body";
@@ -28,7 +33,7 @@ export function ollamaApiRoot(baseUrl: string): string | null {
   return path.endsWith("/v1") ? `${url.origin}${path.slice(0, -"/v1".length)}` : null;
 }
 
-function isLoopback(root: string): boolean {
+export function isLoopback(root: string): boolean {
   const url = URL.parse(root);
   return url !== null && LOOPBACK_HOSTS.has(url.hostname);
 }
@@ -50,19 +55,37 @@ export function localModelTarget(
   return { root, model: model.id, headers: endpoint.headers, apiKey: endpoint.apiKey };
 }
 
+const OLLAMA_CLOUD_MODEL = /[:-]cloud$/iu;
+
+export function ollamaCloudModel(model: string): boolean {
+  return OLLAMA_CLOUD_MODEL.test(model);
+}
+
+export function modelWorkload(
+  modelId: string | null | undefined,
+  providers: readonly CustomProviderConfig[],
+): MemoryWorkload {
+  const endpoint = customProviderOfModel(modelId, providers);
+  if (!modelId || !endpoint || !isLoopback(endpoint.baseUrl)) return "cloud";
+  return customProviderHarnessOf(endpoint) === "ollama" && ollamaCloudModel(modelId) ? "cloud" : "local";
+}
+
 function ollamaModelName(name: string): string {
   const lower = name.trim().toLowerCase();
   const slash = lower.lastIndexOf("/");
   return lower.indexOf(":", slash + 1) === -1 ? `${lower}:latest` : lower;
 }
 
+export function namesSameOllamaModel(left: string, right: string): boolean {
+  return ollamaModelName(left) === ollamaModelName(right);
+}
+
 function residencyFromPs(body: DynamicRecord, model: string): LocalModelResidency {
   if (!Array.isArray(body.models)) return "unknown";
-  const wanted = ollamaModelName(model);
   const loaded = getArray(body, "models").flatMap((entry) =>
     [getString(entry, "name"), getString(entry, "model")].filter((name): name is string => name !== null),
   );
-  return loaded.some((name) => ollamaModelName(name) === wanted) ? "resident" : "cold";
+  return loaded.some((name) => namesSameOllamaModel(name, model)) ? "resident" : "cold";
 }
 
 export const probeLocalModelResidency = Effect.fn("LocalModelLoad.probe")(function* (target: LocalModelTarget) {

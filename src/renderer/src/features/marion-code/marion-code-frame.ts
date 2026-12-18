@@ -2,11 +2,16 @@ import { isDynamicRecord } from "@marion/contracts/runtime-values";
 
 export type HostAppearance = "light" | "soft" | "dark";
 
-export interface MarionCodeOpenTarget {
-  readonly seq: number;
-  readonly workspaceRoot: string;
-  readonly threadId: string | null;
-}
+export type MarionCodeOpenTarget =
+  | {
+      readonly seq: number;
+      readonly workspaceRoot: string;
+      readonly threadId: string | null;
+    }
+  | {
+      readonly seq: number;
+      readonly usagePrices: { readonly model: string | null };
+    };
 
 export interface WindowControlsSpace {
   readonly left: number;
@@ -23,37 +28,54 @@ const MAX_DRAG_GAPS = 32;
 const MAX_DRAG_STRIP_HEIGHT = 80;
 const WINDOW_CONTROLS_GAP = 8;
 
+export interface FrameShortcutChord {
+  readonly code: string;
+  readonly ctrl: boolean;
+  readonly alt: boolean;
+  readonly shift: boolean;
+  readonly meta: boolean;
+}
+
+const HOST_SHORTCUT_COMMANDS = ["openSettings", "showShortcuts", "newAgent"] as const;
+type HostShortcutCommand = (typeof HOST_SHORTCUT_COMMANDS)[number];
+
 export type HostToMarionCodeMessage =
   | { readonly type: "marion-code:set-theme"; readonly appearance: HostAppearance }
   | { readonly type: "marion-code:open-workspace"; readonly workspaceRoot: string }
   | { readonly type: "marion-code:open-thread"; readonly workspaceRoot: string; readonly threadId: string }
+  | { readonly type: "marion-code:open-usage-prices"; readonly model: string | null }
   | { readonly type: "marion-code:pick-folder-result"; readonly requestId: string; readonly path: string | null }
   | { readonly type: "marion-code:focus" }
+  | { readonly type: "marion-code:set-shown"; readonly shown: boolean }
   | { readonly type: "marion-code:set-window-controls"; readonly controls: WindowControlsSpace }
+  | { readonly type: "marion-code:set-toggle-shortcut"; readonly shortcut: FrameShortcutChord }
   | {
-      readonly type: "marion-code:set-toggle-shortcut";
-      readonly shortcut: {
-        readonly code: string;
-        readonly ctrl: boolean;
-        readonly alt: boolean;
-        readonly shift: boolean;
-        readonly meta: boolean;
-      };
+      readonly type: "marion-code:set-host-shortcuts";
+      readonly shortcuts: readonly { readonly command: HostShortcutCommand; readonly shortcut: FrameShortcutChord }[];
     };
 
 export type MarionCodeToHostMessage =
   | { readonly type: "marion-code:ready" }
   | { readonly type: "marion-code:toggle-host" }
+  | { readonly type: "marion-code:host-shortcut"; readonly command: HostShortcutCommand }
   | { readonly type: "marion-code:drag-gaps"; readonly strip: DragStrip }
   | { readonly type: "marion-code:open-external"; readonly url: string }
   | { readonly type: "marion-code:pick-folder"; readonly requestId: string; readonly initialPath?: string };
 
-export function parseLoopbackOrigin(rawUrl: string | null): string | null {
+export interface PhoneFrameHost {
+  readonly protocol: string;
+  readonly hostname: string;
+  readonly port: string;
+}
+
+export function parseFrameOrigin(rawUrl: string | null, phoneHost: PhoneFrameHost | null): string | null {
   if (!rawUrl) return null;
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "http:" || parsed.hostname !== "127.0.0.1") return null;
-    return parsed.origin;
+    if (phoneHost === null)
+      return parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" ? parsed.origin : null;
+    const sameHost = parsed.protocol === phoneHost.protocol && parsed.hostname === phoneHost.hostname;
+    return sameHost && parsed.port !== phoneHost.port && parsed.port !== "" ? parsed.origin : null;
   } catch {
     return null;
   }
@@ -64,22 +86,29 @@ interface EmbeddedFrameUrlInput {
   readonly appearance: HostAppearance;
   readonly hostOrigin: string;
   readonly target: MarionCodeOpenTarget | null;
+  readonly phoneHost: PhoneFrameHost | null;
 }
 
 export function embeddedFrameUrl(input: EmbeddedFrameUrlInput): string | null {
-  if (parseLoopbackOrigin(input.serverUrl) === null) return null;
+  if (parseFrameOrigin(input.serverUrl, input.phoneHost) === null) return null;
   const parsed = new URL(input.serverUrl);
   parsed.searchParams.set("embedded", "marion-agent");
+  if (input.phoneHost !== null) parsed.searchParams.set("hostSurface", "phone");
   parsed.searchParams.set("appearance", input.appearance);
   parsed.searchParams.set("hostOrigin", input.hostOrigin);
-  if (input.target) {
-    parsed.searchParams.set("openWorkspace", input.target.workspaceRoot);
-    if (input.target.threadId) parsed.searchParams.set("openThread", input.target.threadId);
+  const target = input.target;
+  if (target && "usagePrices" in target) {
+    parsed.searchParams.set("openUsagePrices", "1");
+    if (target.usagePrices.model) parsed.searchParams.set("usagePriceModel", target.usagePrices.model);
+  } else if (target) {
+    parsed.searchParams.set("openWorkspace", target.workspaceRoot);
+    if (target.threadId) parsed.searchParams.set("openThread", target.threadId);
   }
   return parsed.toString();
 }
 
 export function openTargetMessage(target: MarionCodeOpenTarget): HostToMarionCodeMessage {
+  if ("usagePrices" in target) return { type: "marion-code:open-usage-prices", model: target.usagePrices.model };
   return target.threadId
     ? { type: "marion-code:open-thread", workspaceRoot: target.workspaceRoot, threadId: target.threadId }
     : { type: "marion-code:open-workspace", workspaceRoot: target.workspaceRoot };
@@ -138,6 +167,10 @@ export function decodeFrameMessage(value: unknown): MarionCodeToHostMessage | nu
   const type = typeof value.type === "string" ? value.type : undefined;
   if (type === "marion-code:ready") return { type: "marion-code:ready" };
   if (type === "marion-code:toggle-host") return { type: "marion-code:toggle-host" };
+  if (type === "marion-code:host-shortcut") {
+    const command = HOST_SHORTCUT_COMMANDS.find((candidate) => candidate === value.command);
+    return command === undefined ? null : { type: "marion-code:host-shortcut", command };
+  }
   if (type === "marion-code:drag-gaps") {
     const strip = decodeDragStrip(value.strip);
     return strip === null ? null : { type: "marion-code:drag-gaps", strip };

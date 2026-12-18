@@ -76,6 +76,7 @@ const REASON_TEXT = {
   "probe-timeout": "settings.macHealth.reason.probeTimeout",
   "macos-reports-denied": "settings.macHealth.reason.macosReportsDenied",
   "macos-not-asked": "settings.macHealth.reason.macosNotAsked",
+  "screen-recording-off": "settings.macHealth.reason.screenRecordingOff",
   "no-volumes": "settings.macHealth.reason.noVolumes",
   "app-not-installed": "settings.macHealth.reason.appNotInstalled",
   "app-not-running": "settings.macHealth.reason.appNotRunning",
@@ -120,9 +121,11 @@ export function macHealthTargetKey(target: MacHealthTarget): string {
   return target.app ? `${target.capability}:${target.app}` : target.capability;
 }
 
-function canAskMacOS(check: Pick<MacPermissionCheck, "capability" | "state" | "details">): boolean {
+function canAskMacOS(check: Pick<MacPermissionCheck, "capability" | "app" | "state" | "details">): boolean {
   if (check.capability === "full-disk-access") return false;
-  if (check.capability === "accessibility") return check.state === "denied" || check.state === "not-asked";
+  if (check.capability === "accessibility" || check.capability === "screen-recording")
+    return check.state === "denied" || check.state === "not-asked";
+  if (check.state === "not-running") return check.app !== "davinci-resolve";
   return check.state === "not-asked" || check.details.some((detail) => detail.state === "not-asked");
 }
 

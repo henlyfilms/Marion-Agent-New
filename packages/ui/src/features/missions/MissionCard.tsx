@@ -299,7 +299,7 @@ export function MissionCard(props: MissionCardProps) {
       <Show when={ended()}>
         {(state) => (
           <p class="mission-card-ending" data-complete={state() === "done" ? "" : undefined}>
-            {t(MISSION_ENDED_TEXT[state()])}
+            {t(props.mission.reportMissing ? "mission.ended.reportMissing" : MISSION_ENDED_TEXT[state()])}
           </p>
         )}
       </Show>

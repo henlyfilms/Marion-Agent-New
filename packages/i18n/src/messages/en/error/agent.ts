@@ -11,21 +11,32 @@ export const messages = defineMessages("error.agent", {
     "Marion Agent restarted before the Builder confirmed its result. Check for a running process and reconcile its changes before continuing.",
   "error.agent.coderProviderMissing":
     "{label} cannot run: the {command} command is not installed. Install it in Settings > Providers, then ask again.",
-  "error.agent.coderOllamaNeedsOpenCode":
-    "Ollama Builders run through OpenCode, and the opencode command is not installed. Install OpenCode in Settings > Providers, then ask again.",
   "error.agent.coderOllamaUnreachable":
     "Ollama Builders need the Ollama server, and it does not answer at {address}. Start Ollama, then ask again.",
-  "error.agent.coderEngineOff":
-    "{label} Builders use {engine}, and {engine} is off in Marion Agent. Turn on {engine} in Settings > Providers first.",
   "error.agent.coderStalled":
     "The Builder run made no progress for {minutes} minutes. Marion Agent stopped it and freed the folder. Open the thread in Marion Code to see where it stopped.",
+  "error.agent.coderServerRestarted":
+    "Marion Code restarted while the Builder worked, and the run could not continue. The changes that the Builder made are still in the folder.",
+  "error.agent.coderConnectionLost":
+    "Marion Agent had no connection to Marion Code for {minutes} minutes, so it stopped following the Builder run. Open the thread in Marion Code to see where it stopped.",
+  "error.agent.coderThreadLost": "Marion Agent cannot follow the Builder run in Marion Code. {detail}",
   "error.agent.coderSettleFailed":
     "The Builder run ended, but Marion Agent could not record its result. Open the thread in Marion Code to read the answer.",
   "error.agent.coderMarionCodeUnavailable": "Marion Code did not start, so the Builder cannot run. {detail}",
+  "error.agent.coderFollowRunMissing":
+    "Run {runId} has no separate copy in {folder} that {label} can continue. Leave out follow_run_id to start without it.",
   "error.agent.coderWorktreeNeedsGit":
     "A separate copy needs a git repository with one commit or more. {folder} is not one.",
   "error.agent.coderThreadContinued":
     "The owner continued this Builder thread in Marion Code. This is the result of that run.",
+  "error.agent.outsideChatTool":
+    "This chat came from a messaging app. Here you can read only this chat. Other tools, memories, chats and channels are not available.",
+  "error.agent.outsideChatProvider":
+    "{provider} cannot be limited to the tools of a messaging app chat. Marion Agent did not start this message. Choose a Codex, Claude or Ollama agent for this messaging app.",
+  "error.agent.outsideChatCodexSignIn":
+    "Codex cannot answer a messaging app chat: Marion Agent did not find the Codex sign-in file (auth.json and auth.lock) for this account. Sign in to Codex with a file sign-in, then try again.",
+  "error.agent.outsideChatApproval":
+    "This chat came from a messaging app. Marion Agent refuses commands, file changes and other permissions here.",
   "error.agent.historyUnavailable":
     "History is unavailable for this request. Read recent history again, or use channel_history for channel work.",
   "error.agent.historyArgumentsInvalid":

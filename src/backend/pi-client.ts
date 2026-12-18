@@ -24,6 +24,7 @@ import {
   MissingPiSessionError,
   ProviderTurnActiveError,
   RequestTimeoutError,
+  type SpawnGuard,
 } from "./agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { runCauseEffect } from "./effect-boundary";
@@ -78,6 +79,7 @@ import type {
   ProviderHistoryRequest,
   ReadProviderHistory,
 } from "./provider-history";
+import { creditSleep, type SilenceClock, SYSTEM_SILENCE_CLOCK, silenceCheckPause } from "./turn-silence";
 
 const logger = createMarionLogger("provider-runtime");
 
@@ -91,6 +93,8 @@ function piModelSelection(provider: string, model: string) {
 }
 
 const PI_TURN_STALL_MS = 10 * 60_000;
+
+const PI_TOOL_STALL_MS = 3 * 60 * 60_000;
 
 const PI_THREAD_IDLE_RELEASE_MS = 5 * 60_000;
 
@@ -150,6 +154,7 @@ export interface PiProviderOptions {
   providerStateDirectory?: string;
   profileGeneration?: boolean;
   fitImage?: ImageFitter | null;
+  silenceClock?: SilenceClock;
   mcpServers?: McpServerSource;
   reportMcpDrops?: McpDropReporter;
   mcpToolRuntimes?: McpToolRuntimeSource;
@@ -172,7 +177,7 @@ interface PiTurn {
   finishing: boolean;
   lastActivityAt: number;
   openTools: Set<string>;
-  waitingOnUser: number;
+  hostRequests: number;
   compacting: boolean;
   stalled: string | null;
   unprompted: boolean;
@@ -218,12 +223,18 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   readonly #starting = new Set<PiRpc>();
   #scope = Scope.makeUnsafe();
   #running = false;
+  #spawnGuard: SpawnGuard | null = null;
+  readonly #silenceClock: SilenceClock;
   constructor(
     private readonly cli: AgentCliInfo,
     private readonly options: PiProviderOptions,
   ) {
     super();
     this.provider = options.keyProvider?.id ?? "pi";
+    this.#silenceClock = options.silenceClock ?? SYSTEM_SILENCE_CLOCK;
+  }
+  guardSpawn(guard: SpawnGuard): void {
+    this.#spawnGuard = guard;
   }
   get running(): boolean {
     return this.#running;
@@ -629,7 +640,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
 
   #spawn(rpc: PiRpc, cwd: string, args: string[], environment: Record<string, string>): void {
     const target = cliSpawnTarget(this.cli.executable, ["--mode", "rpc", ...args]);
-    rpc.start(this.options.confine?.(target) ?? target, cwd, { ...this.#environment(), ...environment });
+    rpc.start((this.options.confine ?? this.#spawnGuard)?.(target) ?? target, cwd, {
+      ...this.#environment(),
+      ...environment,
+    });
   }
 
   readonly #open = Effect.fn("PiAgentClient.openThread")(function* (
@@ -684,7 +698,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       );
       this.options.reportMcpDrops?.(this.provider, handoff.dropped);
       const relay =
-        this.options.confine && !this.options.profileGeneration ? { environment: this.#environment(), cwd } : undefined;
+        (this.options.confine || this.#spawnGuard) && !this.options.profileGeneration
+          ? { environment: this.#environment(), cwd }
+          : undefined;
       extension = yield* createPiMcpExtension(handoff.servers, mcp, this.options.providerStateDirectory, relay);
       for (const secret of extension.secrets) this.#secrets.add(secret);
       keyExtension = yield* this.#keyExtension();
@@ -884,7 +900,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
               ? Effect.void
               : thread.rpc.request({ type: "get_state" }, this.options.requestTimeoutMs).pipe(
                   Effect.flatMap((state) =>
-                    answered || turn.waitingOnUser > 0 || state.isStreaming === true || state.isCompacting === true
+                    answered || turn.hostRequests > 0 || state.isStreaming === true || state.isCompacting === true
                       ? Effect.void
                       : fail(providerFailure(new RequestTimeoutError("Pi", "prompt"))),
                   ),
@@ -915,9 +931,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       failure: null,
       failureCause: null,
       finishing: false,
-      lastActivityAt: Date.now(),
+      lastActivityAt: this.#silenceClock.now(),
       openTools: new Set(),
-      waitingOnUser: 0,
+      hostRequests: 0,
       compacting: false,
       stalled: null,
       unprompted,
@@ -938,12 +954,14 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     thread: PiThread,
     turn: PiTurn,
   ) {
+    const clock = this.#silenceClock;
     while (thread.turn === turn && !turn.finishing && !turn.stopped) {
-      const silentFor = Date.now() - turn.lastActivityAt;
-      if (silentFor < PI_TURN_STALL_MS || turn.openTools.size > 0 || turn.waitingOnUser > 0 || turn.compacting) {
-        yield* Effect.sleep(silentFor < PI_TURN_STALL_MS ? PI_TURN_STALL_MS - silentFor : PI_TURN_STALL_MS);
-        continue;
-      }
+      const asleep = yield* silenceCheckPause(clock);
+      turn.lastActivityAt = creditSleep(turn.lastActivityAt, asleep, clock.now());
+      const silentFor = clock.now() - turn.lastActivityAt;
+      const limit = turn.openTools.size > 0 || turn.compacting ? PI_TOOL_STALL_MS : PI_TURN_STALL_MS;
+      if (silentFor < limit || turn.hostRequests > 0) continue;
+      if (thread.turn !== turn || turn.finishing || turn.stopped) return;
       this.emit("diagnostic", `Pi sent nothing for ${silentFor} ms; ending turn ${turn.id}.`);
       const failure = sourceText("error.agent.turnStalled", { provider: agentProviderName(this.provider) });
       turn.stalled = failure;
@@ -1081,7 +1099,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     }
     const turn = thread.turn;
     if (!turn || turn.finishing) return;
-    turn.lastActivityAt = Date.now();
+    turn.lastActivityAt = this.#silenceClock.now();
     if (record.type === "agent_settled") {
       const failure = turn.stalled ?? turn.failure;
       thread.heldRecords ??= [];
@@ -1235,8 +1253,6 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         ? [confirm, sourceText("status.provider.confirmCancel")]
         : getArray(record, "options").filter(isString);
     const question = getString(record, "message") ?? getString(record, "title") ?? "Pi";
-    const turn = thread.turn;
-    if (turn) turn.waitingOnUser += 1;
     const result = yield* this.#requests
       .call("item/tool/requestUserInput", {
         threadId: thread.id,
@@ -1253,13 +1269,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       })
       .pipe(
         Effect.catch(() => Effect.succeed(null)),
-        Effect.ensuring(
-          Effect.sync(() => {
-            if (!turn) return;
-            turn.waitingOnUser -= 1;
-            turn.lastActivityAt = Date.now();
-          }),
-        ),
+        (request) => this.#awaitHost(thread.id, request),
       );
     const answer = getArray(getRecord(getRecord(result, "answers"), id), "answers").find(isString);
     yield* providerSync(() =>
@@ -1275,13 +1285,33 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     );
   });
 
+  #awaitHost<A, E>(threadId: string, request: Effect.Effect<A, E>): Effect.Effect<A, E> {
+    return Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const turn = this.#threads.get(threadId)?.turn ?? null;
+        if (turn) turn.hostRequests += 1;
+        return turn;
+      }),
+      () => request,
+      (turn) =>
+        Effect.sync(() => {
+          if (!turn) return;
+          turn.hostRequests -= 1;
+          turn.lastActivityAt = this.#silenceClock.now();
+        }),
+    );
+  }
+
   readonly #callTool = Effect.fn("PiAgentClient.callTool")(function* (
     this: PiAgentClient,
     params: { threadId: string; turnId: string; callId: string; namespace: string; tool: string; arguments: unknown },
     signal: AbortSignal,
     detachAfterMs: number | undefined,
   ): Effect.fn.Return<DynamicToolResult, ProviderClientOperationError> {
-    const result = yield* this.#requests.call("item/tool/call", params, signal, detachAfterMs);
+    const result = yield* this.#awaitHost(
+      params.threadId,
+      this.#requests.call("item/tool/call", params, signal, detachAfterMs),
+    );
     if (!isToolResult(result)) return yield* providerFailure(new Error(sourceText("error.provider.piToolInvalid")));
     return result;
   });

@@ -1,6 +1,7 @@
 import {
   type AgentDefaults,
   type AgentMemoryLimit,
+  type BackgroundServiceState,
   type BusyMessageMode,
   DEFAULT_AGENT_DEFAULTS,
   DEFAULT_AGENT_MEMORY_LIMIT,
@@ -8,6 +9,7 @@ import {
   DEFAULT_EXTERNAL_LINK_PREFERENCE,
   type ExternalLinkTarget,
   type QuitGuard,
+  type RoutineWakeStatus,
 } from "@marion/contracts/ipc";
 import type { SendShortcutMode } from "../conversation/send-shortcut";
 
@@ -20,9 +22,12 @@ export const ACTION_SOUND_CHOICES = ["off", ...SOUND_THEMES] as const satisfies 
 
 export interface GeneralSettingsValue {
   launchAtLogin: boolean | null;
+  backgroundService: BackgroundServiceState | null;
   keepRunningInBackground: boolean | null;
   keepAwake: boolean | null;
   keepAwakeOnBattery: boolean | null;
+  wakeForRoutines: boolean | null;
+  routineWakeStatus: RoutineWakeStatus | null;
   restoreLastWorkspace: boolean;
   quitGuard: QuitGuard | null;
   externalLinkTarget: ExternalLinkTarget;
@@ -53,9 +58,12 @@ export interface GeneralSettingsValue {
 
 export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsValue = {
   launchAtLogin: null,
+  backgroundService: null,
   keepRunningInBackground: null,
   keepAwake: null,
   keepAwakeOnBattery: null,
+  wakeForRoutines: null,
+  routineWakeStatus: null,
   restoreLastWorkspace: true,
   quitGuard: null,
   externalLinkTarget: DEFAULT_EXTERNAL_LINK_PREFERENCE.target,

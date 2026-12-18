@@ -9,6 +9,7 @@ import {
   DEFAULT_WORKLOAD_SETTINGS,
   type LocalMemorySnapshot,
   type MemoryPressureLevel,
+  type PausedWork,
   type QueueDelivery,
   type WorkloadSettings,
 } from "@marion/contracts/ipc";
@@ -180,7 +181,12 @@ const report: {
   deliveries: { text: string; status: string | null; reporterTurns: number; replies: number }[];
   steer?: { steered: boolean; movedToThread: boolean };
   ram?: {
-    steps: { label: string; usedPercent: number | null; pressure: MemoryPressureLevel | null; paused: boolean }[];
+    steps: {
+      label: string;
+      usedPercent: number | null;
+      pressure: MemoryPressureLevel | null;
+      pausedWork: PausedWork | null;
+    }[];
   };
   ollama?: { models: LocalMemorySnapshot["models"]; absentMs: number; hangMs: number };
   builders?: { order: string[] };
@@ -356,7 +362,7 @@ async function ramStep(label: string, used: number, level: MemoryPressureLevel |
     label,
     usedPercent: snapshot.usedPercent,
     pressure: snapshot.pressure,
-    paused: snapshot.paused,
+    pausedWork: snapshot.pausedWork,
   });
   await settle();
   return snapshot;
@@ -528,32 +534,49 @@ try {
   const ramWorker = helpers[0];
   const ramIdle = helpers[1];
   assert.ok(ramWorker && ramIdle);
-  check("memory at 60% runs work", !(await ramStep("60% used", 60, "normal")).paused);
+  const pausedAt = async (label: string, used: number, level: MemoryPressureLevel) =>
+    (await ramStep(label, used, level)).pausedWork;
+  const completes = async (text: string) => {
+    const id = await send(ramIdle.id, text);
+    return (await waitFor(text, () => settledStatus(id))) === "completed";
+  };
+  check("memory at 60% runs work", (await pausedAt("60% used", 60, "normal")) === null);
   const longRun = await send(ramWorker.id, "Long local work HOLD-ram");
   await waitFor("the long turn", () => anyRunning("HOLD-ram")[0]);
-  check("memory at 86% runs cloud work", !(await ramStep("86% used, no local model", 86, "normal")).paused);
+  check("memory at 86% holds local work only", (await pausedAt("86% used, no local model", 86, "normal")) === "local");
   localModelLoaded = true;
-  check("memory at 86% with a local model pauses new work", (await ramStep("86% used", 86, "normal")).paused);
-  const heldWork = await send(ramIdle.id, "New work while memory is high.");
+  check("a local model at 86% holds local work only", (await pausedAt("86% used", 86, "normal")) === "local");
+  check("cloud work runs while a local model fills memory", await completes("Cloud work at the ceiling."));
+  check("warning pressure holds local work only", (await pausedAt("70% used, warning", 70, "warning")) === "local");
+  check("cloud work runs at warning pressure", await completes("Cloud work at warning pressure."));
+  check("critical pressure holds all work", (await pausedAt("86% used, critical", 86, "critical")) === "all");
+  const heldWork = await send(ramIdle.id, "New work while memory is critical.");
   await settle();
-  check("new work waits while paused", statusOf(heldWork) === "queued");
+  check("new cloud work waits at critical pressure", statusOf(heldWork) === "queued");
+  check("the notice knows that work waits", guard.snapshot().workWaiting);
   check(
     "running work goes on while paused",
     anyRunning("HOLD-ram").length === 1 && statusOf(longRun) !== "interrupted",
   );
-  check("memory at 80% keeps the pause", (await ramStep("80% used", 80, "normal")).paused);
-  check("new work still waits at 80%", statusOf(heldWork) === "queued");
-  check("warning pressure keeps the pause", (await ramStep("70% used, warning", 70, "warning")).paused);
-  check("new work still waits under pressure", statusOf(heldWork) === "queued");
-  check("memory at 74% with normal pressure resumes", !(await ramStep("74% used", 74, "normal")).paused);
+  check("the ceiling alone frees cloud work", (await pausedAt("86% used, normal", 86, "normal")) === "local");
   check(
-    "held work completes after resume",
+    "held work completes after critical pressure ends",
     (await waitFor("the held work", () => settledStatus(heldWork))) === "completed",
   );
-  check("held work ran once", reporterOrAny("New work while memory is high.") === 1);
+  check("held work ran once", reporterOrAny("New work while memory is critical.") === 1);
+  check("memory at 74% resumes local work", (await pausedAt("74% used", 74, "normal")) === null);
   localModelLoaded = false;
-  check("critical pressure pauses at low use", (await ramStep("40% used, critical", 40, "critical")).paused);
-  check("normal pressure at 40% resumes", !(await ramStep("40% used", 40, "normal")).paused);
+  check("critical pressure pauses at low use", (await pausedAt("40% used, critical", 40, "critical")) === "all");
+  const forced = await send(ramIdle.id, "Owner sends anyway.");
+  await settle();
+  check("the forced message waits first", statusOf(forced) === "queued");
+  const forcedSnapshot = await Effect.runPromise(guard.runDespiteHighMemory());
+  check("the owner can run despite critical pressure", forcedSnapshot.pausedWork === null);
+  check(
+    "the forced message completes at critical pressure",
+    (await waitFor("the forced message", () => settledStatus(forced))) === "completed",
+  );
+  check("normal pressure at 40% resumes", (await pausedAt("40% used", 40, "normal")) === null);
   await release("ram");
   check(
     "the long turn completes",

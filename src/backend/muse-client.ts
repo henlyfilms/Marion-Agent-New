@@ -15,7 +15,13 @@ import { Effect, Exit, Fiber, Option, Schema, Scope } from "effect";
 import { shownFailureDetail } from "./acp-flavor";
 import { secretElicitationField } from "./agent/prompts";
 import { TurnContext } from "./agent/turn-context";
-import { type AgentClient, type AgentProvider, type DiagnosticOrigin, RequestTimeoutError } from "./agent-client";
+import {
+  type AgentClient,
+  type AgentProvider,
+  type DiagnosticOrigin,
+  RequestTimeoutError,
+  type SpawnGuard,
+} from "./agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { runCauseEffect } from "./effect-boundary";
 import { type DynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
@@ -138,12 +144,16 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
   #handshake: ReturnType<typeof spawnMspConnection> | null = null;
   #events: Promise<void> = Promise.resolve();
   #stopping = false;
+  #spawnGuard: SpawnGuard | null = null;
   #reportedUnknownAuth = false;
 
   constructor(cli: AgentCliInfo, options: MuseProviderOptions) {
     super();
     this.#cli = cli;
     this.#options = options;
+  }
+  guardSpawn(guard: SpawnGuard): void {
+    this.#spawnGuard = guard;
   }
   get running(): boolean {
     return this.#running;
@@ -346,7 +356,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
           ? ["serve", "--disable-shell", "--disable-write", "-c", "hooks={}", "-c", "managed_hooks_path=null"]
           : ["serve", "--trust-workspace", "--disable-sandbox"],
       );
-      const target = this.#options.confine?.(base) ?? base;
+      const target = (this.#options.confine ?? this.#spawnGuard)?.(base) ?? base;
       const environment: NodeJS.ProcessEnv = {
         ...(this.#options.env ?? process.env),
         ...cliPathEnvironment(this.#cli),
@@ -605,6 +615,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     child.on("request", (event) => this.emit("request", event));
     child.on("diagnostic", (message, origin) => this.emit("diagnostic", message, origin));
     child.once("exit", (error) => this.#fail(error));
+    if (this.#spawnGuard) child.guardSpawn(this.#spawnGuard);
     child.start();
     this.#opening.add(child);
     const response = yield* child.#openThread(params, resume).pipe(

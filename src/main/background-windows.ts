@@ -4,8 +4,13 @@ import { app, BrowserWindow, dialog, Menu, Notification, shell, systemPreference
 
 const logger = createMarionLogger("background-windows");
 
+function packageCheck(): boolean {
+  return process.env.MARION_PACKAGE_CHECK === "1" && app.commandLine.hasSwitch("user-data-dir");
+}
+
 export function windowsStayInBackground(): boolean {
-  return process.platform === "darwin" && !app.isPackaged && process.env.MARION_DEV_WINDOW_FOCUS !== "foreground";
+  if (process.platform !== "darwin") return false;
+  return app.isPackaged ? packageCheck() : process.env.MARION_DEV_WINDOW_FOCUS !== "foreground";
 }
 
 function replace(target: object, methods: object): void {
@@ -235,6 +240,7 @@ function keepSystemPromptsClosed(): void {
 }
 
 function keepApplicationInBackground(): void {
+  systemPreferences.registerDefaults({ ApplePersistenceIgnoreState: true });
   app.setActivationPolicy("accessory");
   replace(app, { setActivationPolicy: () => undefined, focus: () => undefined, show: () => undefined });
   const { dock } = app;

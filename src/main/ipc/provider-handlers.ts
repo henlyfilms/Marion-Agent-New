@@ -75,6 +75,9 @@ export function providerIpcHandlers({
       setProviderOn: payloadHandler(parseProviderUseInput, ({ provider, on }) =>
         runCauseEffect(service.setProviderOn(provider, on)),
       ),
+      setProviderHidden: payloadHandler(parseProviderHiddenInput, ({ provider, hidden, firstChoiceOnly }) =>
+        runCauseEffect(service.setProviderHidden(provider, hidden, firstChoiceOnly === true)),
+      ),
       connectProvider: payloadHandler(parseProviderId, (provider) => connect(provider, "global")),
       connectProviderInMainlandChina: payloadHandler(parseProviderId, (provider) => {
         if (!agentProviderDescriptor(provider).mainlandChinaSignInSite) {
@@ -229,6 +232,24 @@ function parseProviderUseInput(value: unknown): { provider: AgentProviderId; on:
   const provider = parseProviderId(value.provider);
   if (provider === "acp") throw new Error("Custom agents do not have a built-in provider switch.");
   return { provider, on: value.on };
+}
+
+function parseProviderHiddenInput(value: unknown): {
+  provider: AgentProviderId;
+  hidden: boolean;
+  firstChoiceOnly?: boolean;
+} {
+  if (
+    !isDynamicRecord(value) ||
+    typeof value.hidden !== "boolean" ||
+    (value.firstChoiceOnly !== undefined && typeof value.firstChoiceOnly !== "boolean")
+  )
+    throw new Error("Invalid provider visibility.");
+  return {
+    provider: parseProviderId(value.provider),
+    hidden: value.hidden,
+    firstChoiceOnly: value.firstChoiceOnly === true,
+  };
 }
 
 function parseInstalledCliChoice(value: unknown): { provider: ManagedProviderId; installed: boolean } {

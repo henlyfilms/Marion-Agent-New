@@ -34,7 +34,8 @@ import { isSidebarPinsSnapshot, type SidebarPin } from "./ipc-sidebar-pins";
 import type { ServerNotificationLevel } from "./ipc-team-host";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
 
-type AgentTurnOrigin = "user" | "routine" | "agent" | "unknown";
+const AGENT_TURN_ORIGINS = ["user", "routine", "agent", "mission", "unknown"] as const;
+type AgentTurnOrigin = (typeof AGENT_TURN_ORIGINS)[number];
 
 const AGENT_STEP_ACTIVITIES = [
   "searching",
@@ -53,7 +54,7 @@ export function agentStepActivity(value: string | undefined): AgentStepActivity 
 }
 
 function isAgentTurnOrigin(value: unknown): value is AgentTurnOrigin {
-  return value === "user" || value === "routine" || value === "agent" || value === "unknown";
+  return AGENT_TURN_ORIGINS.some((origin) => origin === value);
 }
 
 export interface AgentTurnCompletedEvent {

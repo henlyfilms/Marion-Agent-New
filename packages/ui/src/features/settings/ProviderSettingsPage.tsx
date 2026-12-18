@@ -27,7 +27,6 @@ import {
   type ProviderEnvironmentVariableInput,
   type ProviderModelVisibility,
   type ProviderRuntimeDownload,
-  type ProviderUsageResetOutcome,
   type ProviderUsageResets,
   providerEnvironmentProblem,
 } from "@marion/contracts/ipc";
@@ -121,6 +120,7 @@ import { useText } from "../../text";
 import { toast } from "../../toast";
 import { AccountUsageWindowList } from "../account/AccountUsageDetails";
 import type { AccountUsageProviderRow, AccountUsageWindowRow } from "../account/account-usage-view";
+import { ProviderUsageResetDialog, providerUsageResetNotice } from "../account/ProviderUsageResetDialog";
 import { providerUpdateAvailable, providerVersionLabel } from "../provider-updates/provider-update";
 import { GeminiQuotaSection, type ProviderGeminiBatchKey, type ProviderGeminiReserve } from "./GeminiQuotaSections";
 import { DangerZone, DetailHeader, type IntegrationStatus } from "./IntegrationLayout";
@@ -215,7 +215,9 @@ export interface ProviderSettingsPageProps extends ProviderRowHost {
   geminiBatchKey?: ProviderGeminiBatchKey | undefined;
   environment?: ((provider: AgentProviderId) => ProviderEnvironmentControl | undefined) | undefined;
   modelVisibility?: ((provider: AgentProviderId) => ProviderModelVisibilityControl) | undefined;
-  openCodeShown?: { value: boolean; onChange: (shown: boolean) => void } | undefined;
+  providerShown?:
+    | { hidden: readonly AgentProviderId[]; onChange: (provider: AgentProviderId, shown: boolean) => Promise<void> }
+    | undefined;
   openRequest?: ProviderOpenRequest | null | undefined;
   footer?: JSX.Element;
 }
@@ -414,27 +416,83 @@ function ProviderList(props: ProviderSettingsPageProps & { onOpen: (id: PageId) 
           </ItemGroup>
         </SettingsSection>
       </Show>
-      <Show when={props.openCodeShown}>
+      <Show when={props.providerShown}>
         {(control) => (
-          <ItemGroup class="settings-modal-card">
-            <Item class="settings-modal-row" data-settings-row="provider.settings.showOpenCode">
-              <ItemContent>
-                <ItemTitle id="provider-settings-show-opencode-label">{t("provider.settings.showOpenCode")}</ItemTitle>
-                <ItemDescription>{t("provider.settings.showOpenCodeHint")}</ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <Switch
-                  checked={control().value}
-                  aria-labelledby="provider-settings-show-opencode-label"
-                  onChange={(shown: boolean) => control().onChange(shown)}
-                />
-              </ItemActions>
-            </Item>
-          </ItemGroup>
+          <Show when={hiddenRows(props.options, control().hidden).length > 0}>
+            <ItemGroup class="settings-modal-card">
+              <For each={hiddenRows(props.options, control().hidden)} keyed={false}>
+                {(option) => (
+                  <ShowProviderRow
+                    option={option()}
+                    shown={!control().hidden.includes(option().id)}
+                    onChange={control().onChange}
+                  />
+                )}
+              </For>
+            </ItemGroup>
+          </Show>
         )}
       </Show>
       {props.footer}
     </>
+  );
+}
+
+function hiddenRows(options: readonly ProviderPickerOption[], hidden: readonly AgentProviderId[]) {
+  return options.filter((option) => hidden.includes(option.id) || option.id === "opencode");
+}
+
+function ShowProviderRow(props: {
+  option: ProviderPickerOption;
+  shown: boolean;
+  onChange: (provider: AgentProviderId, shown: boolean) => Promise<void>;
+}) {
+  const { t, errorMessage } = useText();
+  const [change, setChange] = createStore<{ pending: boolean; error: string | null }>({ pending: false, error: null });
+  const labelId = createUniqueId();
+  async function set(shown: boolean) {
+    setChange((state) => {
+      state.pending = true;
+      state.error = null;
+    });
+    try {
+      await props.onChange(props.option.id, shown);
+    } catch (error) {
+      setChange((state) => {
+        state.error = errorMessage(error, t("error.provider.useChangeFailed"));
+      });
+    } finally {
+      setChange((state) => {
+        state.pending = false;
+      });
+    }
+  }
+  return (
+    <Item
+      class="settings-modal-row"
+      data-settings-row={props.option.id === "opencode" ? "provider.settings.showOpenCode" : undefined}
+    >
+      <ItemContent>
+        <ItemTitle id={labelId}>{t("provider.settings.showProvider", { name: props.option.name })}</ItemTitle>
+        <ItemDescription>{t("provider.settings.showProviderHint")}</ItemDescription>
+        <Show when={change.error}>
+          {(message) => (
+            <ItemDescription class="provider-settings-error" role="alert">
+              {message()}
+            </ItemDescription>
+          )}
+        </Show>
+      </ItemContent>
+      <ItemActions>
+        <Switch
+          checked={props.shown}
+          disabled={change.pending}
+          aria-busy={change.pending ? "true" : "false"}
+          aria-labelledby={labelId}
+          onChange={(shown: boolean) => void set(shown)}
+        />
+      </ItemActions>
+    </Item>
   );
 }
 
@@ -856,15 +914,7 @@ function AccountsSection(props: SectionProps) {
     setNotice(null);
     try {
       const outcome = await props.accountActions?.resetUsage?.(props.option.id, target.id);
-      if (outcome) {
-        const text: Record<ProviderUsageResetOutcome, string> = {
-          reset: t("provider.account.resetUsageDone", { name }),
-          nothingToReset: t("provider.account.resetUsageNothing", { name }),
-          noCredit: t("provider.account.resetUsageNoCredit", { name }),
-          alreadyRedeemed: t("provider.account.resetUsageAlreadyRedeemed", { name }),
-        };
-        setNotice(text[outcome]);
-      }
+      if (outcome) setNotice(providerUsageResetNotice(outcome, name, t));
     } catch (failure) {
       setError(errorMessage(failure, t("provider.account.resetUsageFailed", { name })));
     }
@@ -1065,19 +1115,9 @@ function AccountsSection(props: SectionProps) {
           }
         }}
       />
-      <ConfirmDialog
-        open={resetting() !== null}
-        tone="default"
-        icon={<Gauge aria-hidden="true" />}
-        title={t("provider.account.resetUsageTitle", {
-          name: resetting() ? providerAccountName(t, accounts(), resetting()?.id ?? "") : "",
-        })}
-        description={t("provider.account.resetUsageDescription", {
-          count: resetsLeft(resetting()?.id ?? ""),
-        })}
-        confirmLabel={t("provider.account.resetUsage")}
-        pendingLabel={t("provider.account.resetUsagePending")}
-        initialFocus="cancel"
+      <ProviderUsageResetDialog
+        name={resetting() ? providerAccountName(t, accounts(), resetting()?.id ?? "") : null}
+        creditsLeft={resetsLeft(resetting()?.id ?? "")}
         onCancel={() => setResetting(null)}
         onConfirm={() => {
           const target = resetting();
@@ -2512,7 +2552,7 @@ function UseSection(props: SectionProps) {
     }
   }
   return (
-    <Show when={props.defaultProvider || props.onSetProviderOn}>
+    <Show when={props.defaultProvider || props.onSetProviderOn || props.providerShown}>
       <SettingsSection title={t("provider.settings.use")}>
         <ItemGroup class="settings-modal-card">
           <Show when={props.defaultProvider}>
@@ -2564,6 +2604,15 @@ function UseSection(props: SectionProps) {
                 />
               </ItemActions>
             </Item>
+          </Show>
+          <Show when={props.providerShown}>
+            {(control) => (
+              <ShowProviderRow
+                option={props.option}
+                shown={!control().hidden.includes(props.option.id)}
+                onChange={control().onChange}
+              />
+            )}
           </Show>
         </ItemGroup>
       </SettingsSection>

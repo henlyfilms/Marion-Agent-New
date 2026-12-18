@@ -7,8 +7,10 @@ import {
   IPC_ENDPOINTS,
   type MacPermissionId,
   type OwnerProfile,
+  PAGE_BUSY_GLOBAL,
   type QuitGuard,
 } from "@marion/contracts/ipc";
+import { isString } from "@marion/contracts/runtime-values";
 import type { AppTextKey, AppTranslate, LayoutDirection } from "@marion/i18n";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
@@ -55,6 +57,7 @@ import {
   resolveMainWindowBounds,
   writeMainWindowBounds,
 } from "./main-window-state";
+import { pageWorkActive } from "./page-work";
 import { createQuitShortcut, isQuitGuarded, type QuitShortcut } from "./quit-shortcut";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 import { sendToRenderer } from "./renderer-ipc";
@@ -133,10 +136,15 @@ export interface MainWindowContext {
   workingAgents: () => AgentSummary[];
   quitGuard: () => QuitGuard;
   onHiddenWhileWorking: (hidden: boolean) => void;
+  onClosedToBackground: (window: BrowserWindow) => void;
 }
 
 export interface MainWindowController {
   getMainWindow: () => BrowserWindow | null;
+  getMainWindowWithPage: () => BrowserWindow | null;
+  hostWindow: () => BrowserWindow;
+  parkMainWindow: (window: BrowserWindow) => Promise<void>;
+  pageBusy: () => Promise<string[]>;
   getChatWindows: () => BrowserWindow[];
   applyInterfaceSize: (zoomFactor: number) => void;
   chatWindowTarget: (window: BrowserWindow) => ChatWindowTarget | null;
@@ -168,6 +176,7 @@ export function createMainWindowController({
   workingAgents,
   quitGuard,
   onHiddenWhileWorking,
+  onClosedToBackground,
 }: MainWindowContext): MainWindowController {
   const quitShortcut =
     process.platform === "darwin"
@@ -193,6 +202,7 @@ export function createMainWindowController({
   let rendererStoppedDialogOpen = false;
   let closeConfirmationOpen = false;
   let closeConfirmed = false;
+  const pageLoads = new WeakMap<BrowserWindow, Promise<void>>();
 
   function reloadStoppedRenderer(window: BrowserWindow): void {
     setImmediate(() => {
@@ -331,6 +341,7 @@ export function createMainWindowController({
       if ((process.platform === "darwin" || keepRunningInBackground()) && !isQuitting()) {
         event.preventDefault();
         window.hide();
+        onClosedToBackground(window);
       }
     });
     window.on("show", () => onHiddenWhileWorking(false));
@@ -459,8 +470,75 @@ export function createMainWindowController({
     return window;
   }
 
-  async function loadRenderer(window: BrowserWindow, options: { restarted?: boolean } = {}): Promise<void> {
+  function hostWindow(): BrowserWindow {
+    const existing = holder.current;
+    if (existing && !existing.isDestroyed()) {
+      hostedWindows.add(existing);
+      return existing;
+    }
+    logger.info("The main window was made without its page, because a service needs it.");
+    const window = openMainWindow();
+    hostedWindows.add(window);
+    return window;
+  }
+
+  async function parkMainWindow(window: BrowserWindow): Promise<void> {
+    if (window.isDestroyed() || !windowPages.has(window) || pageLoads.has(window)) return;
+    windowPages.delete(window);
+    const allowUnload = (event: Electron.Event) => event.preventDefault();
+    window.webContents.on("will-prevent-unload", allowUnload);
+    try {
+      await window.webContents.loadURL("about:blank");
+      logger.info("The main window page was closed to free memory. Marion Agent runs in the background.");
+    } catch (error) {
+      reportError("The main window page did not close:", error);
+    } finally {
+      if (!window.isDestroyed()) window.webContents.off("will-prevent-unload", allowUnload);
+    }
+    if (
+      window.isDestroyed() ||
+      hostedWindows.has(window) ||
+      window.isVisible() ||
+      windowPages.has(window) ||
+      pageLoads.has(window)
+    )
+      return;
+    logger.info("The main window was closed to free memory.");
+    window.destroy();
+  }
+
+  function pageBusy(): Promise<string[]> {
+    const window = holder.current;
+    if (!window || window.isDestroyed() || !windowPages.has(window)) return Promise.resolve([]);
+    const reasons = pageWorkActive() ? ["upload"] : [];
+    return Promise.race([
+      window.webContents
+        .executeJavaScript(PAGE_BUSY_PROBE, false)
+        .then((value: unknown) => (Array.isArray(value) ? value.filter(isString) : [])),
+      new Promise<string[]>((done) => setTimeout(() => done(["no answer"]), PAGE_BUSY_TIMEOUT_MS)),
+    ])
+      .catch(() => [])
+      .then((found) => [...reasons, ...found]);
+  }
+
+  function presentWithPage(window: BrowserWindow): boolean {
+    if (holder.current !== window || windowPages.has(window)) return false;
+    ensureMainWindow()
+      .then(showMainWindow)
+      .catch((error: unknown) => reportError("Unable to open the main window:", error));
+    return true;
+  }
+
+  function loadRenderer(window: BrowserWindow, options: { restarted?: boolean } = {}): Promise<void> {
     if (options.restarted) return loadRendererOnce(window, options);
+    const pending = pageLoads.get(window);
+    if (pending) return pending;
+    const load = loadFirstRenderer(window).finally(() => pageLoads.delete(window));
+    pageLoads.set(window, load);
+    return load;
+  }
+
+  async function loadFirstRenderer(window: BrowserWindow): Promise<void> {
     firstLoadPending = true;
     firstLoadRendererExits = [];
     try {
@@ -493,10 +571,15 @@ export function createMainWindowController({
     onRendererLoadStarted();
     const url = appRendererUrl(process.env.ELECTRON_RENDERER_URL);
     if (options.restarted) url.searchParams.set(RESTARTED_RENDERER_QUERY, "1");
-    return window.loadURL(url.toString()).catch((error: unknown) => {
-      if (!isReplacedLoad(error) || window.isDestroyed() || !window.webContents.isLoading()) throw error;
-      return replacementLoad(window.webContents, error);
-    });
+    return window
+      .loadURL(url.toString())
+      .catch((error: unknown) => {
+        if (!isReplacedLoad(error) || window.isDestroyed() || !window.webContents.isLoading()) throw error;
+        return replacementLoad(window.webContents, error);
+      })
+      .then(() => {
+        windowPages.add(window);
+      });
   }
 
   function stopFirstRendererForTest(window: BrowserWindow): void {
@@ -507,8 +590,11 @@ export function createMainWindowController({
 
   async function ensureMainWindow(): Promise<BrowserWindow> {
     const existing = holder.current;
-    if (existing && !existing.isDestroyed()) return existing;
     if (holder.load) return holder.load;
+    if (existing && !existing.isDestroyed()) {
+      if (windowPages.has(existing)) return existing;
+      return loadRenderer(existing).then(() => existing);
+    }
     const window = openMainWindow();
     holder.load = loadRenderer(window)
       .then(() => window)
@@ -523,8 +609,17 @@ export function createMainWindowController({
     return holder.load;
   }
 
+  presentWithoutPage = presentWithPage;
+
   return {
     getMainWindow: () => holder.current,
+    getMainWindowWithPage: () => {
+      const window = holder.current;
+      return window && !window.isDestroyed() && windowPages.has(window) ? window : null;
+    },
+    hostWindow,
+    parkMainWindow,
+    pageBusy,
     getChatWindows: () =>
       [...chatWindows.values()].map((chat) => chat.window).filter((window) => !window.isDestroyed()),
     applyInterfaceSize: (zoomFactor: number) => {
@@ -661,6 +756,12 @@ function x11AboveAppsWindowType(): "splash" | "dock" {
   return process.env.HYPRLAND_INSTANCE_SIGNATURE ? "splash" : "dock";
 }
 
+const helperWindows = new WeakSet<BrowserWindow>();
+
+export function isHelperWindow(window: BrowserWindow): boolean {
+  return helperWindows.has(window);
+}
+
 export function createDynamicIslandWindow(bounds: Rectangle, _display: Display): BrowserWindow {
   const x11 = process.platform === "linux";
   const window = new BrowserWindow({
@@ -690,6 +791,7 @@ export function createDynamicIslandWindow(bounds: Rectangle, _display: Display):
       webSecurity: true,
     },
   });
+  helperWindows.add(window);
   preventPanelActivation(window);
   hidePanelFromWindowSwitchers(window);
   window.webContents.setZoomMode("isolated");
@@ -728,6 +830,7 @@ export function createAgentDockWindow(bounds: Rectangle): BrowserWindow {
       webSecurity: true,
     },
   });
+  helperWindows.add(window);
   preventPanelActivation(window);
   hidePanelFromWindowSwitchers(window);
   keepPanelThroughAppHide(window);
@@ -933,6 +1036,16 @@ export function sendComputerUseHighlightPlacement(
 
 let windowsKeptHidden = false;
 let backgroundWindows = false;
+const PAGE_BUSY_PROBE = `typeof globalThis.${PAGE_BUSY_GLOBAL} === "function" ? globalThis.${PAGE_BUSY_GLOBAL}() : []`;
+const PAGE_BUSY_TIMEOUT_MS = 5_000;
+const windowPages = new WeakSet<BrowserWindow>();
+const hostedWindows = new WeakSet<BrowserWindow>();
+let presentWithoutPage: ((window: BrowserWindow) => boolean) | null = null;
+let beforePresent: () => void = () => {};
+
+export function setBeforeMainWindowPresent(action: () => void): void {
+  beforePresent = action;
+}
 
 export function openWindowsInBackground(): void {
   backgroundWindows = true;
@@ -948,7 +1061,9 @@ export function hideWindowsForQuit(): void {
 }
 
 export function showMainWindow(window: BrowserWindow): void {
-  if (windowsKeptHidden) return;
+  if (windowsKeptHidden || window.isDestroyed()) return;
+  beforePresent();
+  if (presentWithoutPage?.(window)) return;
   presentMainWindow(window, process.platform, () => app.show(), process.platform === "linux" && !usesX11Windows());
 }
 
@@ -1002,9 +1117,10 @@ function macQuitItem(
   translate: AppTranslate,
   guarded: () => boolean,
   quit: (source: MenuQuitSource) => void,
+  label: "menu.quit" | "menu.closeToBackground",
 ): MenuItemConstructorOptions {
   return {
-    label: translate("menu.quit"),
+    label: translate(label),
     accelerator: "Command+Q",
     click: (_item, _window, event) => {
       if (!event.triggeredByAccelerator) return quit("menu");
@@ -1045,6 +1161,7 @@ export function configureApplicationMenu(
   workingAgents: () => AgentSummary[],
   quitGuard: () => QuitGuard,
   quit: (source: MenuQuitSource) => void,
+  quitCompletely: (() => void) | null,
 ): void {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -1094,8 +1211,18 @@ export function configureApplicationMenu(
                   return isQuitGuarded(choice, choice === "working" ? workingAgents() : []);
                 },
                 quit,
+                quitCompletely ? "menu.closeToBackground" : "menu.quit",
               )
             : { role: "quit" },
+          ...(quitCompletely
+            ? [
+                {
+                  label: translate("menu.quitCompletely"),
+                  accelerator: "Command+Alt+Q",
+                  click: () => quitCompletely(),
+                },
+              ]
+            : []),
         ],
       },
       editMenuTemplate(translate, process.platform, (command, triggeredByAccelerator) =>
