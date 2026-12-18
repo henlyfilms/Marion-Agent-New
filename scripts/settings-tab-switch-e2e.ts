@@ -90,7 +90,16 @@ async function closeSettingsByButton(target: Page): Promise<void> {
   await settingsShown(target).waitFor({ state: "hidden" });
 }
 
+async function closeWhatsNew(target: Page): Promise<void> {
+  await target.locator(".app-loading").waitFor({ state: "hidden" });
+  const whatsNew = target.getByRole("dialog", { name: en["update.whatsNew.title"] });
+  if (!(await whatsNew.isVisible())) return;
+  await whatsNew.getByRole("button", { name: en["update.whatsNew.done"] }).click();
+  await whatsNew.waitFor({ state: "detached" });
+}
+
 async function switchMode(target: Page, mode: Mode): Promise<void> {
+  await closeWhatsNew(target);
   if ((await currentMode(target)) === mode) return;
   await closeSettingsByButton(target);
   const name = en[mode === "simple" ? "app.rail.switchToSimple" : "app.rail.switchToAdvanced"];
