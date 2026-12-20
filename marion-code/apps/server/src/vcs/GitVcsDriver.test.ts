@@ -1799,61 +1799,159 @@ it.effect("restores edits to skip-worktree files whose checkpoint content matche
   }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
 );
 
-it.effect("sparse restore rewrites manual skip-worktree files and keeps exclusions absent", () =>
+it.effect.each([false, true])(
+  "sparse restore rewrites manual skip-worktree files and keeps exclusions absent (legacy=%s)",
+  (legacy) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const liveProcess = yield* VcsProcess.VcsProcess;
+      let ruleChecks = 0;
+      // One byte per chunk, so the index listing splits inside every record.
+      const driver = yield* GitVcsDriver.makeVcsDriverShape().pipe(
+        Effect.provideService(VcsProcess.VcsProcess, {
+          run: (input) => {
+            if (input.args.includes("sparse-checkout") && input.args.includes("-h")) {
+              ruleChecks++;
+              if (legacy)
+                return liveProcess.run(input).pipe(
+                  Effect.map((result) => ({
+                    ...result,
+                    stdout: "",
+                    stderr: "usage: git sparse-checkout (list | set)",
+                  })),
+                );
+            }
+            const onStdoutChunk = input.onStdoutChunk;
+            return liveProcess.run(
+              onStdoutChunk === undefined
+                ? input
+                : {
+                    ...input,
+                    onStdoutChunk: (chunk) => {
+                      for (let index = 0; index < chunk.length; index++)
+                        onStdoutChunk(chunk.subarray(index, index + 1));
+                    },
+                  },
+            );
+          },
+        }),
+      );
+      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "mc-sparse-restore-" });
+      const { git, checkpointRef } = yield* makeCheckpointFixture(driver, cwd);
+      const skippedPaths = [
+        "in/skipped",
+        "in/s space",
+        "scope/café/sub/file",
+        "scope/parent",
+        "root",
+      ];
+      for (const name of [
+        "in/normal",
+        ...skippedPaths,
+        "scope/café-sibling/absent",
+        "scope/out/absent",
+        "out/deep/absent",
+        "out/stray",
+      ]) {
+        yield* fs.makeDirectory(path.dirname(path.join(cwd, name)), { recursive: true });
+        yield* fs.writeFileString(path.join(cwd, name), "original\n");
+      }
+      yield* git(["add", "."]);
+      yield* git(["commit", "-m", "sparse fixture"]);
+      yield* git([
+        "sparse-checkout",
+        "set",
+        "--cone",
+        legacy ? "--no-sparse-index" : "--sparse-index",
+        "in",
+        "scope/café",
+      ]);
+      // Keeps Git from clearing the bit on files that are present.
+      yield* git(["config", "sparse.expectFilesOutsideOfPatterns", "true"]);
+      yield* git(["update-index", "--skip-worktree", ...skippedPaths]);
+      const captureCwd = path.join(cwd, "in");
+      yield* driver.checkpoints.captureCheckpoint({ cwd: captureCwd, checkpointRef });
+      for (const restoreCwd of [captureCwd, cwd]) {
+        for (const name of [...skippedPaths, "in/normal"]) {
+          yield* fs.writeFileString(path.join(cwd, name), "later\n");
+        }
+        assert.isTrue(
+          yield* driver.checkpoints.restoreCheckpoint({
+            cwd: restoreCwd,
+            checkpointRef,
+            fallbackToHead: false,
+          }),
+        );
+        for (const name of [...skippedPaths, "in/normal"]) {
+          assert.strictEqual(
+            yield* fs.readFileString(path.join(cwd, name)),
+            restoreCwd === cwd || name.startsWith("in/") ? "original\n" : "later\n",
+            name,
+          );
+        }
+        for (const excluded of ["out", "scope/out", "scope/café-sibling"]) {
+          assert.isFalse(yield* fs.exists(path.join(cwd, excluded)), excluded);
+        }
+      }
+      assert.strictEqual(ruleChecks, 1);
+    }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
+it.effect("sparse restore leaves the workspace intact when Git cannot check the rules", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const liveProcess = yield* VcsProcess.VcsProcess;
-    // One byte per chunk, so the index listing splits inside every record.
     const driver = yield* GitVcsDriver.makeVcsDriverShape().pipe(
       Effect.provideService(VcsProcess.VcsProcess, {
         run: (input) => {
-          const onStdoutChunk = input.onStdoutChunk;
-          return liveProcess.run(
-            onStdoutChunk === undefined
-              ? input
-              : {
-                  ...input,
-                  onStdoutChunk: (chunk) => {
-                    for (let index = 0; index < chunk.length; index++)
-                      onStdoutChunk(chunk.subarray(index, index + 1));
-                  },
-                },
-          );
+          if (
+            input.operation.endsWith(".restoreCheckpoint") &&
+            input.args.includes("sparse-checkout") &&
+            !input.args.includes("-h")
+          ) {
+            return Effect.fail(
+              new VcsProcessExitError({
+                operation: input.operation,
+                command: input.command,
+                cwd: input.cwd,
+                exitCode: 1,
+                detail: "Cannot read sparse checkout rules.",
+              }),
+            );
+          }
+          return liveProcess.run(input);
         },
       }),
     );
-    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "mc-sparse-restore-" });
+    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "mc-sparse-failure-" });
     const { git, checkpointRef } = yield* makeCheckpointFixture(driver, cwd);
-    for (const name of ["in/normal", "in/skipped", "in/s space", "out/deep/absent", "out/stray"]) {
-      yield* fs.makeDirectory(path.dirname(path.join(cwd, name)), { recursive: true });
-      yield* fs.writeFileString(path.join(cwd, name), "original\n");
-    }
+    const tracked = path.join(cwd, "normal");
+    const untracked = path.join(cwd, "new");
+    yield* fs.writeFileString(tracked, "original\n");
+    yield* fs.writeFileString(path.join(cwd, "skipped"), "original\n");
     yield* git(["add", "."]);
     yield* git(["commit", "-m", "sparse fixture"]);
-    yield* git(["sparse-checkout", "set", "--cone", "--sparse-index", "in"]);
-    // Keeps Git from clearing the bit on files that are present.
+    yield* git(["sparse-checkout", "set", "--cone"]);
     yield* git(["config", "sparse.expectFilesOutsideOfPatterns", "true"]);
-    yield* git(["update-index", "--skip-worktree", "in/skipped", "in/s space"]);
-    const captureCwd = path.join(cwd, "in");
-    yield* driver.checkpoints.captureCheckpoint({ cwd: captureCwd, checkpointRef });
-    yield* fs.writeFileString(path.join(cwd, "in/skipped"), "later\n");
-    yield* fs.writeFileString(path.join(cwd, "in/s space"), "later\n");
-    yield* fs.writeFileString(path.join(cwd, "in/normal"), "later\n");
-
-    for (const restoreCwd of [captureCwd, cwd]) {
-      assert.isTrue(
-        yield* driver.checkpoints.restoreCheckpoint({
-          cwd: restoreCwd,
-          checkpointRef,
-          fallbackToHead: false,
-        }),
-      );
-      assert.strictEqual(yield* fs.readFileString(path.join(cwd, "in/skipped")), "original\n");
-      assert.strictEqual(yield* fs.readFileString(path.join(cwd, "in/s space")), "original\n");
-      assert.strictEqual(yield* fs.readFileString(path.join(cwd, "in/normal")), "original\n");
-      assert.isFalse(yield* fs.exists(path.join(cwd, "out")));
-    }
+    yield* git(["update-index", "--skip-worktree", "skipped"]);
+    yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
+    yield* fs.writeFileString(tracked, "later\n");
+    yield* fs.writeFileString(untracked, "unsaved\n");
+    const index = path.join(cwd, ".git/index");
+    const before = yield* fs.readFile(index);
+    const result = yield* driver.checkpoints
+      .restoreCheckpoint({
+        cwd,
+        checkpointRef,
+        fallbackToHead: false,
+      })
+      .pipe(Effect.flip);
+    assert.strictEqual(result._tag, "VcsProcessExitError");
+    assert.deepEqual(yield* fs.readFile(index), before);
+    assert.strictEqual(yield* fs.readFileString(tracked), "later\n");
+    assert.strictEqual(yield* fs.readFileString(untracked), "unsaved\n");
   }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
 );
 

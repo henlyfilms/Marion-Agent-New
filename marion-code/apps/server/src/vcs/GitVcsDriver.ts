@@ -43,8 +43,9 @@ import {
 } from "@marion-code/contracts";
 import { isMissingExecutable } from "@marion-code/source-control-core/server/discovery";
 import * as HostProcess from "@marion-code/shared/HostProcess";
-import { quoteGitPatchPath } from "@marion-code/shared/gitPatchPath";
+import { quoteGitPatchPath, unquoteGitPatchPath } from "@marion-code/shared/gitPatchPath";
 import {
+  gitPathParents,
   makeGitVcsDriverCore,
   PATCH_RENDER_PREFIX_ARGS,
   splitNullSeparatedGitStdoutPaths,
@@ -1335,6 +1336,142 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
     "core.ignorestat=false",
   ];
 
+  const configEnabled = (stdout: string, key: string) => {
+    const value = CheckpointCaptureIndex.lastConfigValue(stdout, key);
+    return value !== undefined && CheckpointCaptureIndex.gitBool(value);
+  };
+
+  let supportsSparseRules: boolean | undefined;
+  const selectedSparsePaths = Effect.fnUntraced(function* (
+    operation: string,
+    cwd: string,
+    config: string,
+    paths: ReadonlyArray<string>,
+    env?: NodeJS.ProcessEnv,
+  ) {
+    const prefix = env ? indexConfig : [];
+    const options = { operation, cwd, ...(env ? { env } : {}) };
+    if (supportsSparseRules === undefined) {
+      const help = yield* execute({
+        ...options,
+        args: [...prefix, "sparse-checkout", "-h"],
+        allowNonZeroExit: true,
+      });
+      supportsSparseRules = (help.stdout + help.stderr).includes("check-rules");
+    }
+    if (supportsSparseRules) {
+      const stdin = paths.join("\0") + "\0";
+      const rules = yield* execute({
+        ...options,
+        args: [...prefix, "sparse-checkout", "check-rules", "-z"],
+        stdin,
+        maxOutputBytes: Buffer.byteLength(stdin),
+        outputMode: "error",
+      });
+      return splitNullSeparatedGitStdoutPaths(rules);
+    }
+    if (!configEnabled(config, "core.sparsecheckoutcone")) {
+      return yield* new VcsUnsupportedOperationError({
+        operation,
+        kind: "git",
+        detail: "Non-cone sparse checkouts need a version of Git with sparse-checkout check-rules.",
+      });
+    }
+    const list = yield* execute({
+      ...options,
+      args: [...prefix, "-c", "core.quotePath=true", "sparse-checkout", "list"],
+      outputMode: "error",
+    });
+    if (list.stderr.trim() !== "") {
+      return yield* new VcsProcessExitError({
+        operation,
+        cwd,
+        command: "git sparse-checkout list",
+        exitCode: list.exitCode,
+        detail: list.stderr.trim(),
+      });
+    }
+    const ignoreCase = configEnabled(config, "core.ignorecase");
+    const normalize = (name: string) =>
+      ignoreCase ? name.replace(/[A-Z]/g, (c) => c.toLowerCase()) : name;
+    const recursive = new Set<string>();
+    const ancestors = new Set<string>();
+    for (const line of list.stdout.split(/\r?\n/)) {
+      if (line.length === 0) continue;
+      const directory = normalize(unquoteGitPatchPath(line));
+      recursive.add(directory);
+      for (const parent of gitPathParents(directory)) ancestors.add(parent);
+    }
+    return paths.filter((name) => {
+      const file = normalize(name);
+      const slash = file.lastIndexOf("/");
+      if (slash === -1 || ancestors.has(file.slice(0, slash))) return true;
+      for (const parent of gitPathParents(file)) if (recursive.has(parent)) return true;
+      return false;
+    });
+  });
+
+  const manualSparsePaths = Effect.fnUntraced(function* (
+    operation: string,
+    cwd: string,
+    config: string,
+    scope: ReadonlyArray<string>,
+  ) {
+    const skipped: string[] = [];
+    let recordStart = true;
+    let keep = false;
+    let record: Uint8Array[] = [];
+    const list = (sparse: boolean) =>
+      vcsProcess.run({
+        operation,
+        command: "git",
+        cwd,
+        args: [
+          "ls-files",
+          "--full-name",
+          ...(sparse ? ["--sparse"] : []),
+          "-v",
+          "-z",
+          "--",
+          ...scope,
+        ],
+        maxOutputBytes: 4_096,
+        outputMode: "truncate",
+        // The index can be huge; keep only the "S "/"s " records of the NUL-delimited list.
+        onStdoutChunk: (chunk) => {
+          let start = 0;
+          while (start < chunk.length) {
+            const end = chunk.indexOf(0, start);
+            if (recordStart) {
+              keep = chunk[start] === 83 || chunk[start] === 115;
+              record = [];
+            }
+            if (keep) {
+              record.push(Buffer.from(chunk.subarray(start, end === -1 ? undefined : end)));
+              if (end !== -1) {
+                const entry = Buffer.concat(record).subarray(2);
+                record = [];
+                // Sparse directory entries are exclusions; stdin cannot carry non-UTF-8.
+                if (entry.at(-1) !== 47 && NodeBuffer.isUtf8(entry))
+                  skipped.push(entry.toString("utf8"));
+              }
+            }
+            recordStart = end !== -1;
+            if (!recordStart) break;
+            start = end + 1;
+          }
+        },
+      });
+    yield* list(true).pipe(
+      Effect.catchIf(
+        (error) => error._tag === "VcsProcessExitError" && error.exitCode === 129,
+        () => list(false),
+      ),
+    );
+    if (skipped.length === 0) return skipped;
+    return yield* selectedSparsePaths(operation, cwd, config, skipped);
+  });
+
   // One read for sparse checkout and the config deciding the blobs of unchanged files.
   const readCaptureConfig = (cwd: string) =>
     execute({
@@ -1344,7 +1481,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         "config",
         "--null",
         "--get-regexp",
-        "^(core\\.(sparsecheckout|autocrlf|eol|filemode|symlinks|ignorecase|precomposeunicode|checkstat|trustctime|ignorestat|attributesfile|checkroundtripencoding)|filter\\..*)$",
+        "^(core\\.(sparsecheckout|sparsecheckoutcone|autocrlf|eol|filemode|symlinks|ignorecase|precomposeunicode|checkstat|trustctime|ignorestat|attributesfile|checkroundtripencoding)|filter\\..*)$",
       ],
       allowNonZeroExit: true,
     });
@@ -1516,12 +1653,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
       );
 
       const range = yield* Effect.gen(function* () {
-        const sparseValue = CheckpointCaptureIndex.lastConfigValue(
-          config.stdout,
-          "core.sparsecheckout",
-        );
-        let sparseCheckout =
-          sparseValue !== undefined && CheckpointCaptureIndex.gitBool(sparseValue);
+        let sparseCheckout = configEnabled(config.stdout, "core.sparsecheckout");
         if (sparseCheckout) {
           const help = yield* execute({
             operation,
@@ -1650,18 +1782,9 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
             if (fallback) return false;
             if (skipped.length > 0) {
               const paths = skipped.map((entry) => entry.slice(entry.indexOf("\t") + 1));
-              const stdin = paths.join("\0") + "\0";
-              // check-rules echoes a subset of its input, so the input size bounds its output.
-              const rules = yield* execute({
-                operation,
-                cwd: input.cwd,
-                args: [...indexConfig, "sparse-checkout", "check-rules", "-z"],
-                stdin,
-                env: commitEnv,
-                maxOutputBytes: Buffer.byteLength(stdin),
-                outputMode: "error",
-              });
-              const selected = new Set(rules.stdout.split("\0"));
+              const selected = new Set(
+                yield* selectedSparsePaths(operation, input.cwd, config.stdout, paths, commitEnv),
+              );
               skipped.forEach((entry, index) => {
                 if (selected.has(paths[index]!)) flagged.push(entry);
               });
@@ -2432,17 +2555,17 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
           ? yield* execute({
               operation,
               cwd: input.cwd,
-              args: ["config", "--null", "--get-regexp", "^core\\.(sparsecheckout|ignorecase)$"],
+              args: [
+                "config",
+                "--null",
+                "--get-regexp",
+                "^core\\.(sparsecheckout|sparsecheckoutcone|ignorecase)$",
+              ],
               allowNonZeroExit: true,
             })
           : null;
-      const configEnabled = (key: string) => {
-        const value =
-          config === null ? undefined : CheckpointCaptureIndex.lastConfigValue(config.stdout, key);
-        return value !== undefined && CheckpointCaptureIndex.gitBool(value);
-      };
-      const sparseCheckout = configEnabled("core.sparsecheckout");
-      const ignoreCase = configEnabled("core.ignorecase");
+      const sparseCheckout = configEnabled(config?.stdout ?? "", "core.sparsecheckout");
+      const ignoreCase = configEnabled(config?.stdout ?? "", "core.ignorecase");
       // Restoring away the last tracked file can remove a nested workspace directory.
       const recreateWorkspace = fileSystem.makeDirectory(input.cwd, { recursive: true }).pipe(
         Effect.mapError(
@@ -2475,6 +2598,9 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
       );
       // An empty index and checkpoint have nothing for git restore's pathspec to match.
       if (tracked.stdout.length > 0) {
+        const manual = sparseCheckout
+          ? yield* manualSparsePaths(operation, input.cwd, config?.stdout ?? "", scope)
+          : [];
         const restore = [...longPaths, "restore", "--source", commitOid, "--worktree", "--staged"];
         // restore leaves skip-worktree paths alone. Outside a sparse checkout every such bit was
         // set by hand and capture recorded the file, so override them all.
@@ -2504,74 +2630,18 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
           });
           if (missing.stdout.length > 0) yield* restoreAll;
         }
-        if (sparseCheckout) {
-          // Sparse exclusions stay excluded; only skip-worktree paths the rules select are manual.
-          const manual = yield* Effect.gen(function* () {
-            const skipped: string[] = [];
-            let recordStart = true;
-            let keep = false;
-            let record: Uint8Array[] = [];
-            yield* vcsProcess.run({
-              operation,
-              command: "git",
-              cwd: input.cwd,
-              args: ["ls-files", "--full-name", "--sparse", "-v", "-z", "--", ...scope],
-              maxOutputBytes: 4_096,
-              outputMode: "truncate",
-              // The index can be huge; keep only the "S "/"s " records of the NUL-delimited list.
-              onStdoutChunk: (chunk) => {
-                let start = 0;
-                while (start < chunk.length) {
-                  const end = chunk.indexOf(0, start);
-                  if (recordStart) {
-                    keep = chunk[start] === 83 || chunk[start] === 115;
-                    record = [];
-                  }
-                  if (keep) {
-                    record.push(Buffer.from(chunk.subarray(start, end === -1 ? undefined : end)));
-                    if (end !== -1) {
-                      const entry = Buffer.concat(record).subarray(2);
-                      record = [];
-                      // Sparse directory entries are exclusions; stdin cannot carry non-UTF-8.
-                      if (entry.at(-1) !== 47 && NodeBuffer.isUtf8(entry))
-                        skipped.push(entry.toString("utf8"));
-                    }
-                  }
-                  recordStart = end !== -1;
-                  if (!recordStart) break;
-                  start = end + 1;
-                }
-              },
-            });
-            if (skipped.length === 0) return skipped;
-            const stdin = skipped.join("\0") + "\0";
-            // check-rules echoes a subset of its input, so the input size bounds its output.
-            const rules = yield* execute({
-              operation,
-              cwd: input.cwd,
-              args: ["sparse-checkout", "check-rules", "-z"],
-              stdin,
-              maxOutputBytes: Buffer.byteLength(stdin),
-              outputMode: "error",
-            });
-            return rules.stdout.split("\0").filter((entry) => entry.length > 0);
-          }).pipe(
-            // A Git without ls-files --sparse or check-rules keeps the plain restore's result.
-            Effect.orElseSucceed((): string[] => []),
-          );
-          if (manual.length > 0) {
-            yield* execute({
-              operation,
-              cwd: input.cwd,
-              args: [
-                ...restore,
-                "--ignore-skip-worktree-bits",
-                "--pathspec-from-file=-",
-                "--pathspec-file-nul",
-              ],
-              stdin: manual.map((entry) => `:(top,literal)${entry}\0`).join(""),
-            });
-          }
+        if (manual.length > 0) {
+          yield* execute({
+            operation,
+            cwd: input.cwd,
+            args: [
+              ...restore,
+              "--ignore-skip-worktree-bits",
+              "--pathspec-from-file=-",
+              "--pathspec-file-nul",
+            ],
+            stdin: manual.map((entry) => `:(top,literal)${entry}\0`).join(""),
+          });
         }
       }
       yield* recreateWorkspace;

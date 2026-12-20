@@ -24,6 +24,7 @@ All notable changes to Marion Agent are recorded here. The project follows
 - Show Builder replies as they arrive. Some replies appeared only after the turn finished or stopped updating after a reconnect.
 - Apply model and provider changes on the next turn. A change during a reply could interrupt the current session.
 - Keep paused and stopped missions from restarting when an earlier step finishes. Release stalled turns and background helpers on shutdown.
+- Restore manually skipped files in Marion Code projects that use sparse checkout with older Git. If Git cannot verify which files belong in the project, Marion stops before changing files.
 
 ### Security
 

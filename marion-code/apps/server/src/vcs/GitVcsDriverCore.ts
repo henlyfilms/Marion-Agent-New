@@ -518,7 +518,7 @@ function commitPathspecs(filePaths: readonly string[], fromStdin: boolean) {
     : { args: ["--", ...pathspecs], stdin: undefined };
 }
 
-function* gitPathParents(file: string) {
+export function* gitPathParents(file: string) {
   for (let slash = file.lastIndexOf("/"); slash > 0; slash = file.lastIndexOf("/", slash - 1)) {
     yield file.slice(0, slash);
   }
