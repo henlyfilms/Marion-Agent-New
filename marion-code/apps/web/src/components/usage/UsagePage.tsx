@@ -433,7 +433,9 @@ export function UsagePage() {
   const windowOptionLabel = WINDOW_OPTIONS.find((option) => option.days === windowDays)?.label;
   const viewOptionLabel = VIEW_OPTIONS.find((option) => option.value === view)?.label;
   const viewTitle = (value: UsageView) => {
-    const option = METRIC_OPTIONS.find((entry) => entry.value === (value === "limits" ? "limits" : chartMetric));
+    const option = METRIC_OPTIONS.find(
+      (entry) => entry.value === (value === "limits" ? "limits" : chartMetric),
+    );
     return option ? shortcutTitle(option) : undefined;
   };
   const pricesButton = (
@@ -786,7 +788,10 @@ function UsageOverview({
         <div className="flex min-w-0 flex-col gap-5">
           <section className="flex flex-col gap-3" aria-label={gt`Spend`}>
             <div className="grid grid-cols-2 gap-4">
-              <div className="flex min-w-0 flex-col gap-1" title={gt`Money that you paid for API use.`}>
+              <div
+                className="flex min-w-0 flex-col gap-1"
+                title={gt`Money that you paid for API use.`}
+              >
                 <span className="text-xs text-muted-foreground">
                   <T>API spend</T>
                 </span>
@@ -1296,11 +1301,27 @@ function UsageEfficiency({
         <Metric
           loading={loading}
           label={gt`Cache hit`}
-          value={figures.cacheHitShare === null ? "-" : formatPercent(figures.cacheHitShare, undefined, locale)}
+          value={
+            figures.cacheHitShare === null
+              ? "-"
+              : formatPercent(figures.cacheHitShare, undefined, locale)
+          }
         />
-        <Metric loading={loading} label={gt`Cache savings`} value={formatUsd(figures.cacheSavingsUsd, locale)} />
-        <Metric loading={loading} label={gt`Cost per 1M tokens`} value={money(figures.costPerMillionUsd)} />
-        <Metric loading={loading} label={gt`Cost per session`} value={money(figures.costPerSessionUsd)} />
+        <Metric
+          loading={loading}
+          label={gt`Cache savings`}
+          value={formatUsd(figures.cacheSavingsUsd, locale)}
+        />
+        <Metric
+          loading={loading}
+          label={gt`Cost per 1M tokens`}
+          value={money(figures.costPerMillionUsd)}
+        />
+        <Metric
+          loading={loading}
+          label={gt`Cost per session`}
+          value={money(figures.costPerSessionUsd)}
+        />
       </dl>
     </section>
   );
