@@ -28,7 +28,7 @@ try {
   const electronFlags = process.platform === "linux" ? ["--no-sandbox"] : [];
   const exitCode = await run(
     electron,
-    [...electronFlags, outputPath, `--smoke-root=${smokeRoot}`, ...process.argv.slice(2)],
+    [...electronFlags, outputPath, ...profileArguments(smokeRoot), ...process.argv.slice(2)],
     true,
   );
   if (exitCode !== 0) {
@@ -60,7 +60,7 @@ try {
           [
             ...electronFlags,
             outputPath,
-            `--smoke-root=${persistenceRoot}`,
+            ...profileArguments(persistenceRoot),
             `--persistence-origin=${persistenceOrigin}`,
             `--persistence-phase=${phase}`,
           ],
@@ -156,6 +156,10 @@ function listen(server: ReturnType<typeof createServer>): Promise<string> {
 function close(server: ReturnType<typeof createServer>): Promise<void> {
   if (!server.listening) return Promise.resolve();
   return new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+}
+
+function profileArguments(root: string): string[] {
+  return [`--smoke-root=${root}`, `--user-data-dir=${join(root, "user-data")}`];
 }
 
 function run(executable: string, arguments_: string[], filterExpectedElectronNoise = false): Promise<number> {

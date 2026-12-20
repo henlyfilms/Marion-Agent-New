@@ -103,11 +103,24 @@ function linearChannel(value: number): number {
   return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 }
 
-export function solidBubbleTakesDarkText(color: AvatarColor): boolean {
+const MINIMUM_TEXT_CONTRAST = 4.5;
+const GLASS_OPACITIES = [55, 80, 90, 95];
+
+export function solidBubbleContrast(color: AvatarColor): { darkText: boolean; minOpacity: number } {
   const value = Number.parseInt(color.slice(1), 16);
-  const luminance =
-    0.2126 * linearChannel((value >> 16) & 0xff) +
-    0.7152 * linearChannel((value >> 8) & 0xff) +
-    0.0722 * linearChannel(value & 0xff);
-  return 1.05 / (luminance + 0.05) < 2;
+  const red = (value >> 16) & 0xff;
+  const green = (value >> 8) & 0xff;
+  const blue = value & 0xff;
+  const luminance = (r: number, g: number, b: number) =>
+    0.2126 * linearChannel(r) + 0.7152 * linearChannel(g) + 0.0722 * linearChannel(b);
+  const darkText = 1.05 / (luminance(red, green, blue) + 0.05) < MINIMUM_TEXT_CONTRAST;
+  const minOpacity = GLASS_OPACITIES.find((percent) => {
+    const alpha = percent / 100;
+    const worstChannel = (channel: number) =>
+      darkText ? Math.floor(channel * alpha) : Math.ceil(channel * alpha + 255 * (1 - alpha));
+    const background = luminance(worstChannel(red), worstChannel(green), worstChannel(blue));
+    const contrast = darkText ? (background + 0.05) / 0.05 : 1.05 / (background + 0.05);
+    return contrast >= MINIMUM_TEXT_CONTRAST;
+  });
+  return { darkText, minOpacity: minOpacity ?? 100 };
 }

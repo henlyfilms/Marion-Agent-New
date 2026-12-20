@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { CHAT_COLOR_PRESETS } from "@marion/brand/chat-colors";
 import { translateFor } from "@marion/i18n";
 import { chromium, type Locator, type Page } from "playwright-core";
+import { contrast } from "./ui-contrast";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/reply-quote-markdown-e2e");
 const storybook = process.argv.find((arg) => arg.startsWith("--storybook="))?.slice("--storybook=".length);
@@ -20,6 +22,7 @@ interface QuoteResult {
 
 interface Report {
   selectionWidths?: number[];
+  minimumContrast?: { alternate: number; sent: number; presets: number };
   sent?: QuoteResult;
   composer?: QuoteResult;
   conversationSent?: QuoteResult;
@@ -56,6 +59,73 @@ function assertMarkdownQuote(quote: QuoteResult, where: string): void {
     assert.ok(!quote.text.includes(mark), `${where}: the Markdown mark ${mark} must not show.`);
   }
   assert.ok(quote.text.includes("<b>the notes</b>"), `${where}: raw HTML must show as text.`);
+}
+
+async function bubbleContrast(bubbles: Locator): Promise<number> {
+  await bubbles.first().waitFor({ timeout: 60_000 });
+  const samples = await bubbles.evaluateAll(async (elements) => {
+    await document.fonts.ready;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await Promise.all(
+      elements.flatMap((bubble) =>
+        bubble
+          .getAnimations({ subtree: true })
+          .filter((animation) => animation.playState === "running" && animation instanceof CSSTransition)
+          .map((animation) => animation.finished.catch(() => undefined)),
+      ),
+    );
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw new Error("Cannot measure the chat colors.");
+    const paint = (color: string) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+    };
+    const pixel = () => Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3);
+    return elements.flatMap((bubble) => {
+      const text = [bubble, ...bubble.querySelectorAll("*")].filter(
+        (node) =>
+          node.getClientRects().length > 0 &&
+          Array.from(node.childNodes).some((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim()),
+      );
+      return text.flatMap((node) => {
+        const layers: string[] = [];
+        for (let item: Element | null = node; item && bubble.contains(item); item = item.parentElement) {
+          layers.unshift(getComputedStyle(item).backgroundColor);
+        }
+        return ["white", "black"].map((background) => {
+          paint(background);
+          for (const layer of layers) paint(layer);
+          const ground = pixel();
+          paint(getComputedStyle(node).color);
+          return { ground, ink: pixel(), element: node.tagName };
+        });
+      });
+    });
+  });
+  assert.ok(samples.length > 0, "The test needs visible chat text.");
+  let lowest = Infinity;
+  for (const { ground, ink, element } of samples) {
+    const ratio = contrast(ground, ink);
+    assert.ok(ratio >= 4.5, `${element} has ${ratio.toFixed(2)}:1 contrast with ${ink} on ${ground}.`);
+    lowest = Math.min(lowest, ratio);
+  }
+  return lowest;
+}
+
+async function checkSolidColors(page: Page): Promise<number> {
+  await openStory(page, "conversation-chatcolors--solid-replies");
+  const bubbles = page.locator(".ui-bubble-content");
+  await bubbles.nth(CHAT_COLOR_PRESETS.length).waitFor({ timeout: 60_000 });
+  assert.equal(await bubbles.count(), CHAT_COLOR_PRESETS.length + 1);
+  assert.equal(await bubbles.locator(".message-selection-quote").count(), CHAT_COLOR_PRESETS.length + 1);
+  const normal = await bubbleContrast(bubbles);
+  await page.evaluate(() => {
+    document.documentElement.setAttribute("data-marion-window-glass", "");
+    document.body.classList.add("app-window");
+  });
+  return Math.min(normal, await bubbleContrast(bubbles));
 }
 
 async function checkSelectionActions(page: Page, width: number): Promise<void> {
@@ -129,6 +199,7 @@ try {
   await openStory(page, "conversation-messagebody--reply-markdown-original");
   report.sent = await readQuote(page.locator(".message-reply-context .message-reply-quote"));
   assertMarkdownQuote(report.sent, "Sent message");
+  const alternate = await bubbleContrast(page.locator(".ui-bubble-content"));
   await page.locator(".message-reply-context").screenshot({ path: resolve(OUT, "sent-quote.png") });
 
   await openStory(page, "conversation-messagebody--reply-markdown-open-fence");
@@ -163,6 +234,11 @@ try {
     "The composer preview and the sent message must render the quote the same way.",
   );
   await page.screenshot({ path: resolve(OUT, "conversation.png") });
+
+  const sent = await bubbleContrast(
+    page.locator(".ui-bubble-content").filter({ has: page.locator(".message-reply-context") }),
+  );
+  report.minimumContrast = { alternate, sent, presets: await checkSolidColors(page) };
 
   await openStory(page, "conversation-messagebody--delayed-attachment");
   const t = translateFor("en");

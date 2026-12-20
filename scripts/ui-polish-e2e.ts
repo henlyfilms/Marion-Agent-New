@@ -7,6 +7,7 @@ import type { Frame, Page } from "playwright-core";
 import { InspectorClient } from "./dev-automation/inspector-client";
 import { findAvailablePort } from "./dev-services";
 import { type PhoneRealPage, startPhoneRealPage } from "./phone-real-page-harness";
+import { contrast } from "./ui-contrast";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/ui-polish-e2e");
 const t = translateFor("en");
@@ -209,19 +210,6 @@ async function openingFocusesMarionCode(page: Page): Promise<string> {
   await page.keyboard.press("Meta+Shift+KeyM");
   await until("Marion Code to close", async () => !(await marionCodeOpen(page)));
   return JSON.stringify({ text });
-}
-
-function luminance(rgb: readonly number[]): number {
-  const [r = 0, g = 0, b = 0] = rgb.map((value) => {
-    const channel = value / 255;
-    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function contrast(a: readonly number[], b: readonly number[]): number {
-  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return Math.round((((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05)) * 100) / 100;
 }
 
 async function newButtonColors(

@@ -519,6 +519,14 @@ export function linkTitle(text: string, url: string): string | undefined {
   return text === url || `${text}/` === url ? undefined : url;
 }
 
+export function decodedUrlComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export function safeBrowserUrl(value: string): string | null {
   try {
     const url = new URL(value);

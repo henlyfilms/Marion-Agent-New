@@ -249,7 +249,11 @@
   --marion-bg-control: var(--message-solid-surface);
   --marion-bg-control-hover: var(--message-solid-surface);
   --marion-bg-control-active: var(--message-solid-surface);
-  background: color-mix(in srgb, var(--message-chat-color) var(--message-glass-solid-opacity, 55%), transparent);
+  background: color-mix(
+    in srgb,
+    var(--message-chat-color) max(var(--message-glass-solid-opacity, 55%), var(--message-min-opacity, 0%)),
+    transparent
+  );
 }
 
 :root[data-marion-window-glass][data-marion-color-scheme="light"]

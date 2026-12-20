@@ -123,6 +123,11 @@
   white-space: break-spaces;
 }
 
+:where(.ui-bubble.message-bubble-solid) .message-markdown :not(pre) > code {
+  border-color: var(--marion-text-dim);
+  background: transparent;
+}
+
 .message-markdown hr {
   height: 1px;
   border: 0;
@@ -474,6 +479,15 @@
   line-height: 17px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.message-bubble-solid .message-selection-quote {
+  background: color-mix(in srgb, var(--marion-text-on-bright-solid) 12%, transparent);
+  color: var(--message-solid-text);
+}
+
+.message-bubble-solid-dark-text .message-selection-quote {
+  background: color-mix(in srgb, var(--marion-text-on-solid) 12%, transparent);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1254,14 +1268,8 @@
   font-weight: var(--marion-weight-medium);
 }
 
-[data-slot="bubble"][data-author="user"] .message-reply-context {
-  border-inline-start-color: var(--marion-border-strong);
-  color: var(--marion-text-readable);
-}
-
 .ui-bubble.message-bubble-solid .message-reply-context {
-  border-inline-start-color: var(--marion-text-dim);
-  color: var(--marion-text-secondary);
+  --marion-text-secondary: var(--message-solid-text);
 }
 
 .message-reply-context[data-opens] {

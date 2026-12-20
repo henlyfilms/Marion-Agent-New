@@ -23,6 +23,7 @@ const OFFLINE_SILENT_AFTER_MS = 5_000;
 
 export interface RenderedAgentActivity {
   activityId: string;
+  chat: string;
   agent: AgentProfile | undefined;
   detail: string | null;
   since: number;
@@ -71,21 +72,23 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     if (hold?.reason !== "channel-task" || hold.agentId !== deps.props.agent?.id) return null;
     return deps.props.activeTurnId ? null : hold;
   });
+  const chat = createMemo(() => agentConversationKey(deps.props.server?.id ?? "local", deps.props.agent?.id ?? ""));
   const activeActivityId = createMemo(() => {
     const agentId = deps.props.agent?.id;
     if (!agentId) return null;
+    const scope = chat();
     const delivery = deps.activeDeliveries()[0];
-    if (delivery) return `${agentId}:delivery:${delivery.id}`;
-    if (deps.props.activeTurnId) return `${agentId}:turn:${deps.props.activeTurnId}`;
+    if (delivery) return `${scope}:delivery:${delivery.id}`;
+    if (deps.props.activeTurnId) return `${scope}:turn:${deps.props.activeTurnId}`;
     const queue = deps.props.queue;
-    if (queue?.welcome && queue.agentId === agentId) return `${agentId}:welcome`;
+    if (queue?.welcome && queue.agentId === agentId) return `${scope}:welcome`;
     const hold = heldByOwnChannelWork();
-    if (hold) return `${agentId}:hold:${hold.channelId}`;
+    if (hold) return `${scope}:hold:${hold.channelId}`;
     const streamingMessage = streamingAgentMessage();
     if (!streamingMessage) return null;
     const current = untrack(renderedAgentActivity);
-    if (current?.agent?.id === agentId) return current.activityId;
-    return `${agentId}:message:${streamingMessage.id}`;
+    if (current?.chat === scope) return current.activityId;
+    return `${scope}:message:${streamingMessage.id}`;
   });
   const turnOutputShown = () => {
     if (deps.props.activityDetail?.trim()) return true;
@@ -146,7 +149,7 @@ export function createActivityStore(deps: ActivityStoreDeps) {
   const runningTurnRuntime = createMemo<TurnRuntime | null>(() => {
     const agent = deps.props.agent;
     if (!agent) return null;
-    const key = agentConversationKey(deps.props.server?.id ?? "local", agent.id);
+    const key = chat();
     const turnId = deps.props.activeTurnId;
     if (!turnId) {
       deps.turnRuntimes.delete(key);
@@ -165,16 +168,16 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     return runtime;
   });
   const activityLabel = createMemo<AgentActivityLabel | null>(() => {
-    const agentId = deps.props.agent?.id;
     const activityId = activeActivityId();
-    if (!agentId || !activityId) return null;
-    const previous = deps.agentActivityLabels.get(agentId);
+    if (!activityId) return null;
+    const key = chat();
+    const previous = deps.agentActivityLabels.get(key);
     if (previous?.activityId === activityId) return previous.label;
     const label: AgentActivityLabel =
       !deps.props.channel && deps.props.responseStyle === "natural"
         ? "Thinking it through…"
         : nextAgentActivityLabel(previous?.label);
-    deps.agentActivityLabels.set(agentId, { activityId, label });
+    deps.agentActivityLabels.set(key, { activityId, label });
     return label;
   });
   let agentActivityShowTimer: number | undefined;
@@ -195,7 +198,6 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     window.clearTimeout(agentActivityExitDelayTimer);
     agentActivityExitDelayTimer = undefined;
   };
-  const chat = createMemo(() => agentConversationKey(deps.props.server?.id ?? "local", deps.props.agent?.id ?? ""));
   const waitsForUser = createMemo(() =>
     Boolean(deps.props.prompt || deps.props.approval || deps.props.browserTakeover),
   );
@@ -216,9 +218,10 @@ export function createActivityStore(deps: ActivityStoreDeps) {
       openChat = chat;
       if (opened) setAgentActivitySpaceReserved(Boolean(activityId && label));
       if (activityId && label) {
-        const current = untrack(renderedAgentActivity);
+        const current = opened ? null : untrack(renderedAgentActivity);
         const nextActivity = {
           activityId,
+          chat,
           agent,
           detail: untrack(activeActivityDetail),
           since: current?.activityId === activityId ? current.since : Date.now(),
@@ -226,7 +229,7 @@ export function createActivityStore(deps: ActivityStoreDeps) {
           phase: "active" as const,
           label,
         };
-        if (current?.agent?.id === agent?.id || opened || waitsForUser) {
+        if (current || opened || waitsForUser) {
           setAgentActivitySpaceReserved(true);
           setRenderedAgentActivity(nextActivity);
           return;
@@ -244,7 +247,7 @@ export function createActivityStore(deps: ActivityStoreDeps) {
 
       const current = untrack(renderedAgentActivity);
       if (!current) return;
-      if (current.agent?.id !== agent?.id) {
+      if (current.chat !== chat) {
         setRenderedAgentActivity(null);
         return;
       }
@@ -347,18 +350,12 @@ export function createActivityStore(deps: ActivityStoreDeps) {
 
   return {
     renderedAgentActivity,
-    setRenderedAgentActivity,
     agentActivitySpaceReserved,
     setAgentActivitySpaceReserved,
-    streamingAgentMessage,
-    activeActivityId,
-    activeActivityDetail,
     activeStepActivity,
     activeTurnOutputShown,
     agentActivity,
-    activityLabel,
     runningTurnRuntime,
-    modelLoading,
     providerSilentMinutes,
     providerOffline,
   };

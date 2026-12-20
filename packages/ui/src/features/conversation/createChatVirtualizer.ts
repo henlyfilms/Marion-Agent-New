@@ -48,7 +48,7 @@ const EARLIER_ROWS_PER_FRAME = 5;
 const EARLIER_ROWS_BUDGET_MS = 8;
 const EARLIER_ROWS_DELAY_MS = 320;
 const DRAWN_VIEWPORTS_ABOVE = 3;
-const SCROLL_END_THRESHOLD = 80;
+export const CHAT_SCROLL_END_THRESHOLD = 80;
 
 export function createChatVirtualizer<TScrollElement extends Element, TItemElement extends Element>(
   options: ChatVirtualizerOptions<TScrollElement, TItemElement>,
@@ -88,7 +88,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   const [totalSize, setTotalSize] = createSignal(initialCount * options.estimateSize(0));
   const stableItems = new Map<VirtualItem["key"], { item: VirtualItem; update: (next: VirtualItem) => void }>();
   const syncScrollEndThreshold = (instance: Virtualizer<TScrollElement, TItemElement>): void => {
-    instance.options.scrollEndThreshold = options.stickToLatest?.() === false ? -1 : SCROLL_END_THRESHOLD;
+    instance.options.scrollEndThreshold = options.stickToLatest?.() === false ? -1 : CHAT_SCROLL_END_THRESHOLD;
   };
   const virtualizer = new Virtualizer<TScrollElement, TItemElement>({
     count: 0,
@@ -122,9 +122,10 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
       elementScroll(offset, scroll, instance);
     },
     overscan: 5,
+    useAnimationFrameWithResizeObserver: true,
     anchorTo: "end",
     followOnAppend: "auto",
-    scrollEndThreshold: SCROLL_END_THRESHOLD,
+    scrollEndThreshold: CHAT_SCROLL_END_THRESHOLD,
     initialRect: { width: 1, height: 600 },
   });
   const virtualized = createMemo((previous?: boolean) => {
@@ -175,13 +176,27 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     drawFrom = 0;
   };
 
+  let prependedAnchor: { row: TItemElement; top: number } | undefined;
   const unmeasuredRows = new Set<TItemElement>();
   let measureQueued = false;
 
-  const measureNewRows = (): void => {
+  const measureNewRows = (measureAll = false): void => {
     measureQueued = false;
-    for (const element of unmeasuredRows) if (element.isConnected) virtualizer.measureElement(element);
+    const anchor = prependedAnchor;
+    prependedAnchor = undefined;
+    for (const element of unmeasuredRows) {
+      if (!element.isConnected) continue;
+      virtualizer.measureElement(element);
+      const index = virtualizer.indexFromElement(element);
+      if (!measureAll && !anchor && index !== virtualizer.options.count - 1) continue;
+      const height = Math.round(element.getBoundingClientRect().height);
+      if (height > 0) virtualizer.resizeItem(index, height);
+    }
     unmeasuredRows.clear();
+    const scroll = virtualizer.scrollElement;
+    if (scroll && anchor?.row.isConnected) {
+      scroll.scrollTop += anchor.row.getBoundingClientRect().top - anchor.top;
+    }
   };
 
   const drawRowsFrom = (index: number): void => {
@@ -189,11 +204,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     const distanceFromEnd = element ? element.scrollHeight - element.scrollTop : undefined;
     drawFrom = index;
     flush(refresh);
-    const drawnRows = [...unmeasuredRows];
-    measureNewRows();
-    for (const row of drawnRows)
-      if (row.isConnected)
-        virtualizer.resizeItem(virtualizer.indexFromElement(row), Math.round(row.getBoundingClientRect().height));
+    measureNewRows(true);
     if (element && distanceFromEnd !== undefined) {
       element.scrollTop = element.scrollHeight - distanceFromEnd;
       untrack(() => options.onRowsDrawn?.(element));
@@ -342,6 +353,15 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     return first < 0 || last < first ? undefined : ([first, last] as const);
   };
 
+  const rememberPrependedRow = (count: number): void => {
+    const added = count - virtualizer.options.count;
+    if (added <= 0 || added >= count || virtualized() || drawFrom !== 0 || options.stickToLatest?.() !== false) return;
+    const first = virtualItems()[0];
+    if (first?.index !== 0 || first.key !== options.getItemKey(added)) return;
+    const row = virtualizer.elementsCache.get(first.key);
+    if (row?.isConnected) prependedAnchor = { row, top: row.getBoundingClientRect().top };
+  };
+
   let drawnRowsVersion: unknown;
 
   createEffect(
@@ -361,6 +381,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         if (rowsVersion !== drawnRowsVersion && opensOtherRows(count)) drawLatestRowsFirst(count);
         drawnRowsVersion = rowsVersion;
         if (keptKeys) keepRows(rowsWithKeys(keptKeys, count));
+        rememberPrependedRow(count);
         syncScrollEndThreshold(virtualizer);
         virtualizer.setOptions({
           ...virtualizer.options,

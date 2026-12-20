@@ -3,10 +3,10 @@ import {
   chatHtmlPreviewDocument,
   mermaidMayLoadRemoteContent,
 } from "@marion/contracts/chat-preview";
-import { Button, Dialog, Maximize2, SlidingTabs } from "@marion/ui";
+import { Button, buttonVariants, Dialog, DropdownMenu, Link2, Maximize2, SlidingTabs } from "@marion/ui";
 import { prefersReducedMotion } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, Match, onSettled, Show, Switch } from "solid-js";
+import { createEffect, createSignal, For, Match, onSettled, Show, Switch } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { documentColorScheme } from "../../document-color-scheme";
 import { useText } from "../../text";
@@ -17,7 +17,7 @@ import type { MessageCodeBlock } from "./DataTable";
 import { DiagramCanvas } from "./DiagramCanvas";
 import { BACKDROP_IN, BACKDROP_OUT, IMAGE_FADE_IN, ZOOM_IN, ZOOM_OUT, ZOOM_OUT_DURATION } from "./lightbox-motion";
 import { type MermaidDiagram, mermaidDiagram } from "./mermaid-diagram";
-import { safeBrowserUrl } from "./RichMessageText";
+import { decodedUrlComponent, safeBrowserUrl } from "./RichMessageText";
 
 type DiagramState = { status: "drawing" } | MermaidDiagram;
 type PreviewView = "preview" | "code";
@@ -212,6 +212,7 @@ export function CodePreview(props: {
           title={title()}
           kind={props.kind}
           origin={() => card}
+          onOpenLink={props.onOpenLink}
           onClosed={() => {
             setExpanded(false);
             if (expandButton?.isConnected) expandButton.focus({ preventScroll: true });
@@ -235,6 +236,7 @@ function PreviewDialog(props: {
   title: string;
   kind: ChatPreviewKind;
   origin: () => HTMLElement | undefined;
+  onOpenLink: (url: string) => void;
   onClosed: () => void;
   children: JSX.Element;
 }) {
@@ -313,6 +315,9 @@ function PreviewDialog(props: {
           <Dialog.Content ref={surface} class="message-preview-dialog" as="section">
             <header class="message-preview-dialog-header">
               <Dialog.Title class="message-preview-dialog-title">{props.title}</Dialog.Title>
+              <Show when={props.kind === "html"}>
+                <PreviewLinks surface={() => surface} onOpenLink={props.onOpenLink} />
+              </Show>
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -335,6 +340,67 @@ function PreviewDialog(props: {
   );
 }
 
+function previewTarget(page: Document, href: string): string | null {
+  if (!href.startsWith("#")) return safeBrowserUrl(href);
+  const id = decodedUrlComponent(href.slice(1));
+  return page.getElementById(id) ? `#${id}` : null;
+}
+
+function openPreviewTarget(page: Document, target: string, onOpenLink: (url: string) => void): void {
+  if (target.startsWith("#")) page.getElementById(target.slice(1))?.scrollIntoView();
+  else onOpenLink(target);
+}
+
+function PreviewLinks(props: { surface: () => HTMLElement | undefined; onOpenLink: (url: string) => void }) {
+  const { t } = useText();
+  const [targets, setTargets] = createSignal<string[]>([]);
+  const documentForPreview = () => props.surface()?.querySelector("iframe")?.contentDocument;
+  onSettled(() => {
+    const container = props.surface();
+    if (!container) return;
+    const refresh = () => {
+      const page = documentForPreview();
+      const next = new Set<string>();
+      if (page) {
+        for (const link of page.querySelectorAll("a[href], area[href]")) {
+          if (link.closest("[hidden]") || (link.localName === "a" && link.getClientRects().length === 0)) continue;
+          const target = previewTarget(page, link.getAttribute("href") ?? "");
+          if (target) next.add(target);
+        }
+      }
+      setTargets([...next]);
+    };
+    refresh();
+    container.addEventListener("load", refresh, true);
+    return () => container.removeEventListener("load", refresh, true);
+  });
+  const open = (target: string) => {
+    const page = documentForPreview();
+    if (page) openPreviewTarget(page, target, props.onOpenLink);
+  };
+  return (
+    <Show when={targets().length > 0}>
+      <DropdownMenu.Root placement="bottom-end" gutter={4}>
+        <DropdownMenu.Trigger class={buttonVariants({ variant: "ghost", size: "sm" })}>
+          <Link2 aria-hidden="true" />
+          {t("chat.preview.links")}
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal mount={props.surface() ?? document.body}>
+          <DropdownMenu.Content class="message-preview-links">
+            <For each={targets()}>
+              {(target) => (
+                <DropdownMenu.Item onSelect={() => open(target)} title={target}>
+                  <span dir="ltr">{target}</span>
+                </DropdownMenu.Item>
+              )}
+            </For>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    </Show>
+  );
+}
+
 function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; onOpenLink: (url: string) => void }) {
   const [height, setHeight] = createSignal<number>();
   let frame: HTMLIFrameElement | undefined;
@@ -349,18 +415,27 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
     const link = [...page.querySelectorAll("a, area")].find((anchor) => path.includes(anchor));
     if (!link) return;
     event.preventDefault();
-    const href = link.getAttribute("href") ?? "";
-    if (href.startsWith("#")) {
-      page.getElementById(decodeURIComponent(href.slice(1)))?.scrollIntoView();
-      return;
-    }
-    const url = safeBrowserUrl(href);
-    if (url) props.onOpenLink(url);
+    const target = previewTarget(page, link.getAttribute("href") ?? "");
+    if (target) openPreviewTarget(page, target, props.onOpenLink);
   };
   onSettled(() => {
-    const observer = new ResizeObserver(measure);
-    if (frame) observer.observe(frame);
-    return () => observer.disconnect();
+    if (!frame) return;
+    let width: number | undefined;
+    let pending: number | undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry || entry.contentRect.width === width) return;
+      width = entry.contentRect.width;
+      if (pending !== undefined) return;
+      pending = requestAnimationFrame(() => {
+        pending = undefined;
+        measure();
+      });
+    });
+    observer.observe(frame);
+    return () => {
+      observer.disconnect();
+      if (pending !== undefined) cancelAnimationFrame(pending);
+    };
   });
   return (
     <iframe

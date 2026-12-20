@@ -22,6 +22,7 @@ import type { QuestionPromptComposerAnswer } from "@marion/ui/components/Questio
 import type { AgentMessage } from "@marion/ui/data";
 import { awaitingReplyEnded } from "@marion/ui/features/conversation/AwaitingReplies";
 import { createQuoteRequest } from "@marion/ui/features/conversation/ComposerEditor";
+import { CHAT_SCROLL_END_THRESHOLD } from "@marion/ui/features/conversation/createChatVirtualizer";
 import { dictationRemainder } from "@marion/ui/features/conversation/dictation-editing";
 import type { AgentThreadVoice } from "@marion/ui/features/conversation/threads/AgentThreadView";
 import { MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
@@ -1755,12 +1756,13 @@ export function createConversationViewScope(props: ConversationProps) {
       last = now;
       const current = element.scrollTop;
       const left = latestScrollTop(element) - current;
-      if (left <= 0.5) {
+      if (left <= 1) {
         if (left > 0) followConversationBottom(element);
         chatGlideFrame = undefined;
         return;
       }
-      element.scrollTop = current + left * (1 - Math.exp(-elapsed / CHAT_GLIDE_TIME_CONSTANT_MS));
+      const advance = left * (1 - Math.exp(-elapsed / CHAT_GLIDE_TIME_CONSTANT_MS));
+      element.scrollTop = current + Math.max(1, advance, left - CHAT_SCROLL_END_THRESHOLD);
       chatGlideFrame = requestAnimationFrame(step);
     };
     chatGlideFrame = requestAnimationFrame(step);
@@ -2049,6 +2051,7 @@ export function createConversationViewScope(props: ConversationProps) {
     keyboardTarget.addEventListener("keydown", readerKeyDown);
     keyboardWindow.addEventListener("pointerup", endReaderDrag);
     keyboardWindow.addEventListener("pointercancel", endReaderDrag);
+    let scrollIndicatorsFrame: number | undefined;
     let viewportHeight = scrollElement?.clientHeight ?? 0;
     scrollResizeObserver = new ResizeObserver(() => {
       updateVirtualScrollMargin();
@@ -2066,8 +2069,13 @@ export function createConversationViewScope(props: ConversationProps) {
           glideConversationBottom(scrollElement);
         } else scrollToUnreadDivider(scrollElement);
       }
-      updateScrollFade();
-      updateUnreadDividerVisibility();
+      if (scrollIndicatorsFrame === undefined) {
+        scrollIndicatorsFrame = requestAnimationFrame(() => {
+          scrollIndicatorsFrame = undefined;
+          updateScrollFade();
+          updateUnreadDividerVisibility();
+        });
+      }
     });
     if (scrollElement) scrollResizeObserver.observe(scrollElement);
     if (virtualRoot) scrollResizeObserver.observe(virtualRoot);
@@ -2081,6 +2089,7 @@ export function createConversationViewScope(props: ConversationProps) {
       updateUnreadDividerVisibility();
     });
     return () => {
+      if (scrollIndicatorsFrame !== undefined) cancelAnimationFrame(scrollIndicatorsFrame);
       scrollResizeObserver?.disconnect();
       scrollResizeObserver = undefined;
       unsubscribeImport();
@@ -2832,7 +2841,7 @@ export function createConversationViewScope(props: ConversationProps) {
     return (
       maxScrollTop < previousMaxScrollTop &&
       maxScrollTop - element.scrollTop > 1 &&
-      previousMaxScrollTop - element.scrollTop > 80
+      previousMaxScrollTop - element.scrollTop > CHAT_SCROLL_END_THRESHOLD
     );
   }
   const followReaderScroll = (element: HTMLElement) => {
@@ -2845,7 +2854,10 @@ export function createConversationViewScope(props: ConversationProps) {
       readerLeftLatest = false;
       unreadOpening.holding = false;
     }
-    if (!readerLeftLatest && element.scrollHeight - element.scrollTop - element.clientHeight <= 80) {
+    if (
+      !readerLeftLatest &&
+      element.scrollHeight - element.scrollTop - element.clientHeight <= CHAT_SCROLL_END_THRESHOLD
+    ) {
       stickToLatest = true;
     }
   };

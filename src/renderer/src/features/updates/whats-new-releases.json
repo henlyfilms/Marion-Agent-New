@@ -8,7 +8,9 @@
         "type": "fixed",
         "items": [
           "Make the text selection toolbar clearer in chat. “Describe edits” is centered, all actions fit on narrow screens and Tab goes straight to Send while you type.",
-          "Keep quotes in the conversation they came from. File links now follow late attachments, name changes and shared folders.",
+          "Make quoted replies and inline code easier to read. Solid chat bubbles now choose light or dark text for the background and keep your custom text color if you set one.",
+          "Keep quotes and activity in the right chat when switching computers. File links now follow late attachments, name changes and shared folders.",
+          "Open links from the Links menu in expanded HTML previews, even when the browser blocks clicks inside a preview.",
           "Keep chat from jumping up as a reply grows. Attachment cards show more of each file name, and you can hover over a shortened skill description to read it in full.",
           "Save slider changes when you release the pointer. Dragging and keyboard controls also work in voice and video players.",
           "Keep keyboard focus in the screenshot picker after you grant access. The update notification now has a visible close button.",

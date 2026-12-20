@@ -1,4 +1,5 @@
 import type { AvatarColor } from "@marion/contracts/ipc";
+import { serializeSelectionInstruction } from "@marion/contracts/selection-instruction";
 import type { AgentMessage } from "@marion/ui/data";
 import { ChatMessageRow } from "@marion/ui/features/conversation/ChatMessageRow";
 import { CHAT_BUBBLE_STYLES, ownMessageAuthor } from "@marion/ui/features/conversation/own-bubble";
@@ -136,6 +137,29 @@ export const BubbleStyles: Story = {
               )}
             </For>
           </div>
+        )}
+      </For>
+    </main>
+  ),
+};
+
+export const SolidReplies: Story = {
+  render: () => (
+    <main class="foundation-story" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+      <For each={[undefined, ...CHAT_COLOR_PRESETS.map((preset) => preset.value)]}>
+        {(chatColor, index) => (
+          <ChatMessageRow
+            message={{
+              ...ownMessage(index()),
+              replyToMessageId: agentMessage(index()).id,
+              body: serializeSelectionInstruction("Run `bun run check` again, then tag it.", "report the result."),
+            }}
+            author={ownMessageAuthor({ name: "You", style: "solid", agent: undefined, chatColor })}
+            agents={STORY_AGENTS}
+            referencedMessage={{ ...agentMessage(index()), body: "Check `bun run check` and **report** the result." }}
+            referencedAuthorName="Chief"
+            {...callbacks}
+          />
         )}
       </For>
     </main>

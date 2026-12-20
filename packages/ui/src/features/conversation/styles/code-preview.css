@@ -97,7 +97,8 @@
   white-space: pre;
 }
 
-.message-preview-backdrop {
+.ui-dialog-overlay.message-preview-backdrop {
+  z-index: var(--marion-layer-dialog-host);
   animation: none;
 }
 
@@ -135,8 +136,22 @@
   border-bottom: 1px solid var(--marion-border);
 }
 
+.ui-action-menu.message-preview-links {
+  background: var(--ui-menu-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  max-height: min(50dvh, var(--kb-popper-content-available-height, 50dvh));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .message-preview-dialog-title {
   margin: 0;
+  margin-inline-end: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--marion-text-lg);
   font-weight: var(--marion-weight-semibold);
 }

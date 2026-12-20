@@ -2,6 +2,7 @@ import { createScrollFades } from "@marion/ui/components/createScrollFades";
 import type { AgentMessage } from "@marion/ui/data";
 import type { RoutineRunToggleMarkerModel } from "@marion/ui/features/conversation/ChatActionMarker";
 import {
+  CHAT_SCROLL_END_THRESHOLD,
   calculateChatScrollMargin,
   chatHistoryBoundaryReached,
   createChatVirtualizer,
@@ -318,16 +319,17 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   );
 
   createEffect(
-    () =>
-      deps.props.loaded &&
-      (timelineMessages().length === 0 || atHistoryBoundary()) &&
-      deps.props.hasOlder &&
-      !deps.props.loadingOlder &&
-      !deps.props.olderError,
-    (needsOlderPage) => {
-      if (!needsOlderPage) return;
-      if (untrack(() => timelineMessages().length) > 0 && !updateHistoryBoundary()) return;
-      deps.props.onLoadOlder?.();
+    () => {
+      if (!deps.props.loaded || !deps.props.hasOlder || deps.props.loadingOlder || deps.props.olderError) return;
+      if (timelineMessages().length > 0 && !atHistoryBoundary()) return;
+      return deps.props.onLoadOlder;
+    },
+    (loadOlder) => {
+      if (!loadOlder) return;
+      const frame = requestAnimationFrame(() => {
+        if (timelineMessages().length === 0 || updateHistoryBoundary()) loadOlder();
+      });
+      return () => cancelAnimationFrame(frame);
     },
   );
 
@@ -395,8 +397,8 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     scrollFades.measure();
     updateHistoryBoundary(element);
     const remaining = element.scrollHeight - element.scrollTop - element.clientHeight;
-    setShowScrollToLatest(remaining > 80 && !deps.sticky.getStickToLatest());
-    if (remaining <= 80) clearNewMessages();
+    setShowScrollToLatest(remaining > CHAT_SCROLL_END_THRESHOLD && !deps.sticky.getStickToLatest());
+    if (remaining <= CHAT_SCROLL_END_THRESHOLD) clearNewMessages();
   }
 
   function updateVirtualScrollMargin(): void {

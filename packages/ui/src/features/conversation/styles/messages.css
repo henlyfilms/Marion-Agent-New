@@ -390,7 +390,7 @@
 }
 
 :root .ui-bubble.message-bubble-colored.message-bubble-solid.message-bubble-solid-dark-text {
-  --message-solid-text: var(--marion-paper-text);
+  --message-solid-text: var(--marion-text-on-bright-solid);
 }
 
 .ui-bubble.message-bubble-custom-text:not(.message-bubble-solid) > .ui-bubble-content {

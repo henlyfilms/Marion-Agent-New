@@ -11,7 +11,7 @@ import { BrowserTakeoverCard } from "@marion/ui/features/conversation/Conversati
 import type { VoicePhase } from "@marion/ui/features/conversation/VoiceRecordingMorph";
 import { currentText } from "@marion/ui/text";
 import { Portal } from "@solidjs/web";
-import { createEffect, createSignal, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, merge, onCleanup, onSettled, Show } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { clipboardFiles } from "../../preload/clipboard-files";
@@ -707,7 +707,7 @@ function StreamingMarkdownConversation(props: { args: Parameters<typeof Conversa
     if (interval) window.clearInterval(interval);
   });
 
-  return <MockedConversation args={{ ...props.args, activeTurnId: "streaming-markdown" }} messages={stableMessages} />;
+  return <MockedConversation args={props.args} messages={stableMessages} />;
 }
 
 const readingHistoryMessages = (length: number) =>
@@ -761,12 +761,7 @@ function StreamingWhileReadingHistoryConversation(props: {
   const interval = window.setInterval(() => setTick((current) => current + 1), 150);
   onCleanup(() => window.clearInterval(interval));
 
-  return (
-    <MockedConversation
-      args={{ ...props.args, activeTurnId: "reading-history-turn" }}
-      messages={[...props.history, thinkingMessage, streamingMessage]}
-    />
-  );
+  return <MockedConversation args={props.args} messages={[...props.history, thinkingMessage, streamingMessage]} />;
 }
 
 const comparisonTableMessages: RendererAgentMessage[] = [
@@ -1598,6 +1593,36 @@ export const StreamingMarkdownInChat: Story = {
   render: (storyArgs) => <StreamingMarkdownConversation args={storyArgs} />,
 };
 
+const pagedHistory = readingHistoryMessages(160).map((message, index) => ({
+  ...message,
+  body: index % 6 === 1 ? `${message.body}\n\n${readingHistoryStreamSentence.repeat(12)}` : message.body,
+}));
+
+function OlderPagesConversation(props: { args: Parameters<typeof Conversation>[0] }) {
+  const [first, setFirst] = createSignal(120);
+  return (
+    <MockedConversation
+      args={merge(props.args, {
+        get hasOlder() {
+          return first() > 0;
+        },
+        onLoadOlder: () => setFirst((index) => Math.max(0, index - 40)),
+      })}
+      messages={pagedHistory.slice(first())}
+    />
+  );
+}
+
+export const OlderPagesWhileReading: Story = {
+  args: {
+    messages: pagedHistory.slice(120),
+    activeTurnId: null,
+    unreadCount: 0,
+    firstUnreadMessageId: null,
+  },
+  render: (storyArgs) => <OlderPagesConversation args={storyArgs} />,
+};
+
 const shortReadingHistory = readingHistoryMessages(40);
 
 export const StreamingWhileReadingHistory: Story = {
@@ -1639,12 +1664,7 @@ function ReplyBurstConversation(props: { args: Parameters<typeof Conversation>[0
   const interval = window.setInterval(() => setCount((current) => current + 1), 400);
   onCleanup(() => window.clearInterval(interval));
 
-  return (
-    <MockedConversation
-      args={{ ...props.args, activeTurnId: "reply-burst-turn" }}
-      messages={[...props.history, ...replies()]}
-    />
-  );
+  return <MockedConversation args={props.args} messages={[...props.history, ...replies()]} />;
 }
 
 export const ReplyBurstWhileReadingHistory: Story = {

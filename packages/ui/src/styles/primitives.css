@@ -2879,6 +2879,9 @@ button.ui-bubble-content {
 }
 
 .ui-bubble-variant-default .message-reply-context {
+  --marion-text-primary: var(--marion-text-on-light);
+  --marion-text-secondary: var(--marion-text-on-light);
+  --marion-bg-control: var(--marion-border-on-light);
   border-inline-start-color: var(--marion-text-muted-on-light);
   color: var(--marion-text-on-light);
 }

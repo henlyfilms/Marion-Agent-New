@@ -20,7 +20,7 @@ import { chatBubbleColor, useBackdropBubbles } from "./BackdropBubbles";
 import type { ImageCopies } from "./ImageLightbox";
 import type { MessageImageFile } from "./MarkdownMessageText";
 import { conversationBubbleVariant, MessageBody } from "./MessageRendering";
-import { solidBubbleTakesDarkText } from "./own-bubble";
+import { solidBubbleContrast } from "./own-bubble";
 
 export interface ChatMessageAuthor {
   kind: "you" | "agent" | "member";
@@ -86,21 +86,27 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   const seed = () => props.author.agent?.avatarSeed ?? props.author.avatarSeed;
   const backdropBubbles = useBackdropBubbles();
   const chatColor = () => chatBubbleColor(backdropBubbles(), props.author);
+  const solidColor = () => {
+    const tint = chatColor();
+    return own() && props.author.solidBubble === true ? tint : undefined;
+  };
+  const bubbleContrast = createMemo(() => {
+    const color = solidColor();
+    return color !== undefined && props.author.textColor === undefined ? solidBubbleContrast(color) : undefined;
+  });
   const authorStyle = () => {
     const currentSeed = seed();
     const tint = chatColor();
+    const contrast = bubbleContrast();
     const styles = [
       own() || currentSeed === undefined
         ? undefined
         : `--message-author-color: ${avatarHeadColor(currentSeed, props.author.agent?.avatarHue ?? null, props.author.agent?.avatarColor ?? null)}`,
       tint === undefined ? undefined : `--message-chat-color: ${tint}`,
+      contrast === undefined ? undefined : `--message-min-opacity: ${contrast.minOpacity}%`,
       props.author.textColor === undefined ? undefined : `--message-text-override: ${props.author.textColor}`,
     ].filter((style) => style !== undefined);
     return styles.length > 0 ? styles.join("; ") : undefined;
-  };
-  const solidColor = () => {
-    const tint = chatColor();
-    return own() && props.author.solidBubble === true ? tint : undefined;
   };
   const bubbleClass = () => {
     const solid = solidColor();
@@ -108,8 +114,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       "message-bubble-member": member(),
       "message-bubble-colored": chatColor() !== undefined,
       "message-bubble-solid": solid !== undefined,
-      "message-bubble-solid-dark-text":
-        solid !== undefined && props.author.textColor === undefined && solidBubbleTakesDarkText(solid),
+      "message-bubble-solid-dark-text": bubbleContrast()?.darkText === true,
       "message-bubble-custom-text": props.author.textColor !== undefined,
     };
   };

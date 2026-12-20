@@ -12,9 +12,11 @@ interface StoryCase {
   id: string;
   anchor?: string;
   composer?: string;
+  pages?: boolean;
 }
 
 const STORIES: StoryCase[] = [
+  { id: "conversation-conversation--older-pages-while-reading", pages: true },
   { id: "conversation-conversation--streaming-while-reading-history", anchor: REPLY },
   { id: "conversation-conversation--streaming-while-reading-long-history", anchor: REPLY },
   {
@@ -66,6 +68,8 @@ interface StoryResult {
   follows?: Position;
   followsAfterSidewaysSwipe?: Position;
   staysAtBottom?: BottomHold;
+  olderPages?: Array<{ first: number; movement: number; samples: number }>;
+  resizeErrors?: number;
   shortScrollUp?: HoldResult;
   longScrollUp?: HoldResult;
   followsAgain?: Position;
@@ -125,30 +129,26 @@ async function waitForGrowth(page: Page, story: StoryCase): Promise<void> {
       (document.querySelector(scrollSelector)?.scrollHeight ?? 0) >= height + growth,
     [SCROLL, from, GROWTH] as const,
   );
+  await waitForLayout(page);
+}
+
+async function waitForLayout(page: Page): Promise<void> {
   await page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(undefined)))),
   );
 }
 
 async function scrollWith(page: Page, up: boolean, input: () => Promise<void>): Promise<void> {
-  const scrolled = page.evaluate(
-    ({ scrollSelector, towardTop }) => {
-      const scroll = document.querySelector<HTMLElement>(scrollSelector);
-      if (!scroll) throw new Error("The conversation is missing.");
-      const from = scroll.scrollTop;
-      return new Promise((done) => {
-        const onScroll = () => {
-          if (towardTop ? scroll.scrollTop >= from : scroll.scrollTop <= from) return;
-          scroll.removeEventListener("scroll", onScroll);
-          done(undefined);
-        };
-        scroll.addEventListener("scroll", onScroll);
-      });
-    },
-    { scrollSelector: SCROLL, towardTop: up },
-  );
+  const from = await page.locator(SCROLL).evaluate((element) => element.scrollTop);
   await input();
-  await scrolled;
+  await page.waitForFunction(
+    ({ selector, from, up }) => {
+      const scroll = document.querySelector<HTMLElement>(selector);
+      if (!scroll) throw new Error("The conversation is missing.");
+      return up ? scroll.scrollTop < from : scroll.scrollTop > from;
+    },
+    { selector: SCROLL, from, up },
+  );
 }
 
 function wheel(page: Page, deltaY: number): Promise<void> {
@@ -261,16 +261,21 @@ async function railJump(page: Page): Promise<void> {
   await page.evaluate((scrollSelector) => {
     const scroll = document.querySelector<HTMLElement>(scrollSelector);
     if (!scroll) throw new Error("The conversation is missing.");
-    const link = [...document.querySelectorAll<HTMLElement>(".chat-scroll-rail-link")].at(-5);
+    const links = [...document.querySelectorAll<HTMLElement>(".chat-scroll-rail-link")];
+    const link = scroll.querySelector('[data-index="0"]') ? links[Math.floor(links.length / 2)] : links.at(-5);
     if (!link) throw new Error("The scroll rail has no section to jump to.");
+    const from = scroll.scrollTop;
     link.click();
-    return new Promise((done) => {
-      let last = scroll.scrollTop;
+    return new Promise<void>((done, reject) => {
+      const started = performance.now();
+      let last = from;
       let still = 0;
       const step = () => {
-        still = scroll.scrollTop === last ? still + 1 : 0;
-        last = scroll.scrollTop;
-        if (still >= 6) done(undefined);
+        const current = scroll.scrollTop;
+        still = current < from && current === last ? still + 1 : 0;
+        last = current;
+        if (still >= 6) done();
+        else if (performance.now() - started > 5_000) reject(new Error("The scroll rail jump did not settle."));
         else requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
@@ -285,7 +290,10 @@ async function newMessageCount(page: Page): Promise<number> {
 
 async function openStory(page: Page, story: StoryCase): Promise<void> {
   await page.goto(`${storybook}/iframe.html?id=${story.id}&viewMode=story`);
-  await page.locator(`${SCROLL} [data-index]`).first().waitFor();
+  const row = story.id.endsWith("-long-history") ? "[data-index]" : '[data-index="0"]';
+  await page.locator(`${SCROLL} ${row}`).first().waitFor({ state: "attached" });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await waitForLayout(page);
 }
 
 async function checkStory(page: Page, story: StoryCase, result: StoryResult): Promise<void> {
@@ -341,6 +349,46 @@ async function checkStory(page: Page, story: StoryCase, result: StoryResult): Pr
   assertHolds(story.id, "a focus move up", result.focusAbove);
 }
 
+async function checkOlderPages(page: Page, story: StoryCase, result: StoryResult): Promise<void> {
+  await openStory(page, story);
+  const box = await page.locator(SCROLL).boundingBox();
+  assert.ok(box);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  result.olderPages = [];
+  for (const first of [121, 81, 41]) {
+    const reading = await page.evaluateHandle(
+      ({ selector, first }) => {
+        const scroll = document.querySelector<HTMLElement>(selector);
+        if (!scroll) throw new Error("The conversation is missing.");
+        const samples: { positions: number[]; loaded: number } = { positions: [], loaded: 0 };
+        const start = performance.now();
+        const record = () => {
+          const row = scroll
+            .querySelector(`[data-chat-search-message="reading-history-${first}"]`)
+            ?.closest<HTMLElement>("[data-index]");
+          if (samples.positions.length || (row && scroll.scrollTop <= 1)) {
+            const y = row ? row.getBoundingClientRect().top - scroll.getBoundingClientRect().top : Number.NaN;
+            samples.positions.push(y);
+            if (row?.dataset.index === "40") samples.loaded += 1;
+          }
+          if (samples.loaded < 8 && performance.now() - start < 10_000) requestAnimationFrame(record);
+        };
+        requestAnimationFrame(record);
+        return samples;
+      },
+      { selector: SCROLL, first },
+    );
+    await page.mouse.wheel(0, -100_000);
+    await page.waitForFunction((samples) => samples.loaded >= 8, reading, { timeout: 10_000 });
+    const { positions } = await reading.jsonValue();
+    await reading.dispose();
+    const movement = Math.max(...positions) - Math.min(...positions);
+    result.olderPages.push({ first, movement, samples: positions.length });
+    assert.ok(movement <= TOLERANCE, `Message ${first} moved ${movement}px when the previous page loaded.`);
+  }
+  await page.screenshot({ path: resolve(OUT, "conversation--older-pages-while-reading.png") });
+}
+
 async function checkRailJump(page: Page, story: StoryCase, result: StoryResult): Promise<void> {
   await openStory(page, story);
   result.followsBeforeRailJump = await assertFollows(page, story, "new content before a rail jump");
@@ -354,14 +402,29 @@ const smoothBrowser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 860 } });
   const smoothPage = await smoothBrowser.newPage({ viewport: { width: 1200, height: 860 } });
+  for (const target of [page, smoothPage]) {
+    await target.addInitScript(() => {
+      window.addEventListener("error", (event) => {
+        if (event.message?.includes("ResizeObserver loop")) performance.mark("chat-resize-error");
+      });
+    });
+  }
   for (const story of STORIES.filter(
     (candidate) => !filters || filters.some((filter) => candidate.id.includes(filter)),
   )) {
     const result: StoryResult = {};
     report.stories[story.id] = result;
     try {
-      await checkStory(page, story, result);
-      await checkRailJump(smoothPage, story, result);
+      if (story.pages) await checkOlderPages(page, story, result);
+      else {
+        await checkStory(page, story, result);
+        await checkRailJump(smoothPage, story, result);
+      }
+      result.resizeErrors = 0;
+      for (const target of story.pages ? [page] : [page, smoothPage]) {
+        result.resizeErrors += await target.evaluate(() => performance.getEntriesByName("chat-resize-error").length);
+      }
+      assert.equal(result.resizeErrors, 0, `${story.id}: resizing the chat caused a layout loop.`);
     } catch (cause) {
       result.error = cause instanceof Error ? cause.message : String(cause);
     }

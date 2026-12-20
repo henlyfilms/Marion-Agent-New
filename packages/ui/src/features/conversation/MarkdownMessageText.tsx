@@ -24,7 +24,14 @@ import { CodePreview } from "./CodePreview";
 import { type CodeExcerptKind, codeExcerpt } from "./code-excerpt";
 import type { MessageCodeBlock } from "./DataTable";
 import { MathFormula } from "./MathFormula";
-import { linkTitle, MessageLink, RichMessageText, type RichMessageTextProps, safeBrowserUrl } from "./RichMessageText";
+import {
+  decodedUrlComponent,
+  linkTitle,
+  MessageLink,
+  RichMessageText,
+  type RichMessageTextProps,
+  safeBrowserUrl,
+} from "./RichMessageText";
 import {
   sameStreamingTailOffsets,
   streamingTailInside,
@@ -1355,14 +1362,6 @@ function fileUrlPath(value: string): string | null {
   return /^\/[A-Za-z]:\//u.test(match[1]) ? match[1].slice(1) : match[1];
 }
 
-function decodedFileUrlPath(path: string): string {
-  try {
-    return decodeURIComponent(path);
-  } catch {
-    return path;
-  }
-}
-
 function workspaceFileTarget(value: string): string | null {
   const path = value.trim();
   if (!path || /[\0\r\n]/u.test(path) || path.startsWith("#")) return null;
@@ -1460,7 +1459,7 @@ function writtenLinkTarget(token: { raw: string; href: string }): string {
 function linkFileTargets(href: string): { shared: string | null; workspace: string | null } {
   const fileUrl = fileUrlPath(href);
   return {
-    shared: sharedFileTarget(decodedFileUrlPath(fileUrl ?? href)),
+    shared: sharedFileTarget(decodedUrlComponent(fileUrl ?? href)),
     workspace: workspaceFileTarget(fileUrl ?? href),
   };
 }
