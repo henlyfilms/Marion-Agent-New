@@ -4,8 +4,10 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CHAT_VISUAL_PAGE_LIMIT } from "@marion/contracts/chat-visual";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FilePreviewPages } from "./file-preview-pages";
+
+vi.mock("electron", () => ({ app: { isPackaged: true } }));
 
 const html = new TextEncoder().encode("<h1>Workspace report</h1><script>drawChart()</script>");
 
