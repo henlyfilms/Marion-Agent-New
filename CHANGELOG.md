@@ -11,6 +11,7 @@ All notable changes to Marion Agent are recorded here. The project follows
 ### Fixed
 
 - Keep an immediate Builder follow-up in the same thread. Marion now saves the thread before it reports that the run is complete.
+- Keep the Sessions filters readable on the phone. The Cloud tab stays clear, and the filters fit small screens when several session counts are visible.
 
 ## [0.83.1] - 2026-12-20
 

@@ -219,11 +219,15 @@ const APP = `
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
-  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
 :root[data-marion-phone] .sessions-kinds::-webkit-scrollbar { display: none; }
 :root[data-marion-phone] .sessions-toolbar > :has(> .sessions-kinds) { min-width: 0; max-width: 100%; }
 :root[data-marion-phone] .sessions-kinds > * { flex: none; }
+@media (max-width: 375px) {
+  :root[data-marion-phone] .sessions-toolbar > :has(> .sessions-kinds),
+  :root[data-marion-phone] .sessions-kinds { width: 100%; }
+  :root[data-marion-phone] .sessions-kinds > .ui-sliding-tabs-trigger { flex: 1 0 auto; padding-inline: var(--marion-space-1); }
+}
 :root[data-marion-phone] .tasks-page-empty-board { opacity: 0.9; }
 :root[data-marion-phone] .conversation-panel { min-width: 0; max-width: 100%; }
 :root[data-marion-phone] .conversation-panel.side-panel-docked { padding-inline-end: 0; }

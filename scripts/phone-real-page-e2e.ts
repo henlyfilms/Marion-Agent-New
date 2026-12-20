@@ -446,6 +446,18 @@ async function phonePass(
     await flow(phone, name, async () => {
       await page.getByRole("button", { name: label, exact: true }).click();
       await page.getByRole("button", { name: t("app.simple.backToChats") }).waitFor();
+      if (name === "sessions") {
+        const kinds = page.getByRole("tablist", { name: t("app.sessions.kinds") });
+        const cloud = t("app.sessions.kind.cloud");
+        const all = t("app.sessions.kind.all");
+        await kinds.getByRole("tab", { name: all, selected: true }).waitFor();
+        const overflow = await kinds.evaluate((row) => row.scrollWidth - row.clientWidth);
+        assert.ok(overflow <= 1, `The session filters need ${overflow} more pixels at ${width} px.`);
+        await kinds.getByRole("tab", { name: cloud }).click();
+        await kinds.getByRole("tab", { name: cloud, selected: true }).waitFor();
+        await kinds.getByRole("tab", { name: all }).click();
+        await kinds.getByRole("tab", { name: all, selected: true }).waitFor();
+      }
       await page.waitForTimeout(1_000);
     });
     await backToChats(page);
