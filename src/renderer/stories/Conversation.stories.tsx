@@ -1094,50 +1094,34 @@ function MockedConversation(props: {
 }) {
   const previousApi = window.marion;
   const mock = createMockMarion();
-  const controller = createConversationController({ onTypingChange: props.args.onTypingChange });
+  const controller = createConversationController(props.args);
   const previewUrls = new Set<string>();
   let storyFrameElement: HTMLDivElement | undefined;
   let takeoverGalleryScrollTimer: number | undefined;
-  const initialAgentId = props.args.agent?.id;
-  if (initialAgentId && props.initialAttachments?.length) {
-    onSettled(() => {
+  onSettled(() => {
+    const agentId = props.args.agent?.id;
+    const serverId = props.args.server?.id ?? "local";
+    if (agentId && (props.initialAttachments?.length || props.replyToMessageId)) {
       controller.setDrafts({
-        [initialAgentId]: { text: "", attachments: props.initialAttachments ?? [], replyToMessageId: null },
+        [agentId]: {
+          text: "",
+          attachments: props.initialAttachments ?? [],
+          replyToMessageId: props.replyToMessageId ?? null,
+        },
       });
-    });
-  }
-  const replyToMessageId = props.replyToMessageId;
-  if (initialAgentId && replyToMessageId) {
-    onSettled(() => {
-      controller.setDrafts({ [initialAgentId]: { text: "", attachments: [], replyToMessageId } });
-    });
-  }
-  if (props.voiceModelProgress !== undefined) {
-    onSettled(() => {
+    }
+    if (props.voiceModelProgress !== undefined) {
       controller.setVoicePhase("preparing");
-      controller.setVoiceModelProgress(props.voiceModelProgress ?? null);
-    });
-  }
-  const voiceLive = props.voiceLive;
-  if (initialAgentId && voiceLive) {
-    onSettled(() =>
-      playLiveDictation(controller, { agentId: initialAgentId, serverId: props.args.server?.id ?? "local" }, voiceLive),
-    );
-  }
-  const voicePhase = props.voicePhase;
-  if (voicePhase) {
-    onSettled(() => {
-      controller.setVoicePhase(voicePhase);
-    });
-  }
-  if (initialAgentId && props.conversationError) {
-    onSettled(() => {
-      controller.setConversationErrors({
-        [composerDraftKey({ agentId: initialAgentId, serverId: props.args.server?.id ?? "local" })]:
-          props.conversationError ?? "",
-      });
-    });
-  }
+      controller.setVoiceModelProgress(props.voiceModelProgress);
+    }
+    const stop =
+      agentId && props.voiceLive ? playLiveDictation(controller, { agentId, serverId }, props.voiceLive) : undefined;
+    if (props.voicePhase) controller.setVoicePhase(props.voicePhase);
+    if (agentId && props.conversationError) {
+      controller.setConversationErrors({ [composerDraftKey({ agentId, serverId })]: props.conversationError });
+    }
+    return stop;
+  });
   const [unreadCount, setUnreadCount] = createSignal(0);
   const [firstUnreadMessageId, setFirstUnreadMessageId] = createSignal<string | null>(null);
   const [takeoverGalleryMount, setTakeoverGalleryMount] = createSignal<HTMLElement | null>(null);

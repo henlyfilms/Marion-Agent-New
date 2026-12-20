@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { translateFor } from "@marion/i18n";
 import { chromium, type Locator, type Page } from "playwright-core";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/reply-quote-markdown-e2e");
@@ -18,6 +19,7 @@ interface QuoteResult {
 }
 
 interface Report {
+  selectionWidths?: number[];
   sent?: QuoteResult;
   composer?: QuoteResult;
   conversationSent?: QuoteResult;
@@ -54,6 +56,67 @@ function assertMarkdownQuote(quote: QuoteResult, where: string): void {
     assert.ok(!quote.text.includes(mark), `${where}: the Markdown mark ${mark} must not show.`);
   }
   assert.ok(quote.text.includes("<b>the notes</b>"), `${where}: raw HTML must show as text.`);
+}
+
+async function checkSelectionActions(page: Page, width: number): Promise<void> {
+  await page.setViewportSize({ width, height: 600 });
+  await openStory(page, "conversation-selectionactions--chat");
+  const t = translateFor("en");
+  const toolbar = page.getByRole("toolbar", { name: t("chat.selection.label") });
+  const prompt = toolbar.getByRole("textbox", { name: t("chat.selection.describe") });
+  const more = toolbar.getByRole("button", { name: t("chat.selection.showMore") });
+  const fewer = toolbar.getByRole("button", { name: t("chat.selection.showFewer") });
+  await prompt.click({ trial: true });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+  const checkBounds = async () => {
+    const geometry = await toolbar.evaluate((element) => {
+      const bar = element.getBoundingClientRect();
+      const controls = Array.from(element.querySelectorAll("button, input"));
+      const reachable = controls.every((control) => {
+        const rect = control.getBoundingClientRect();
+        return (
+          rect.left >= bar.left &&
+          rect.right <= bar.right &&
+          control.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))
+        );
+      });
+      const offset = (value: number) => Math.abs(value * devicePixelRatio - Math.round(value * devicePixelRatio));
+      return {
+        reachable,
+        fits: bar.left >= 11 && bar.right <= innerWidth - 11,
+        aligned: offset(bar.x) < 0.05 && offset(bar.y) < 0.05,
+        width: bar.width,
+      };
+    });
+    assert.ok(geometry.fits && geometry.reachable, `All actions must fit and be reachable at ${width}px.`);
+    assert.ok(geometry.aligned, "The toolbar must sit on whole device pixels.");
+    return geometry.width;
+  };
+
+  const initialWidth = await checkBounds();
+  assert.equal(await prompt.evaluate((field) => getComputedStyle(field, "::placeholder").textAlign), "center");
+  await toolbar.screenshot({ path: resolve(OUT, `selection-${width}.png`) });
+  await more.click();
+  await fewer.click({ trial: true });
+  await checkBounds();
+  await toolbar.getByRole("button", { name: t("chat.selection.grammar") }).click({ trial: true });
+  await fewer.click();
+  await prompt.fill("Simplify");
+  await prompt.press("Tab");
+  const send = toolbar.getByRole("button", { name: t("chat.selection.send") });
+  assert.ok(await send.evaluate((button) => button === document.activeElement), "Tab must reach the send action.");
+  assert.ok(Math.abs((await checkBounds()) - initialWidth) < 1, "Typing must keep the toolbar width.");
+  await prompt.fill("");
+  await toolbar.getByRole("button", { name: t("chat.selection.quote"), exact: true }).click();
+  await toolbar.waitFor({ state: "hidden" });
+
+  await openStory(page, "conversation-selectionactions--retry");
+  await prompt.fill("Simplify");
+  await prompt.press("Enter");
+  await toolbar.getByRole("alert").waitFor();
+  await toolbar.getByRole("button", { name: t("common.retry") }).click();
+  await toolbar.waitFor({ state: "hidden" });
 }
 
 mkdirSync(OUT, { recursive: true });
@@ -100,6 +163,50 @@ try {
     "The composer preview and the sent message must render the quote the same way.",
   );
   await page.screenshot({ path: resolve(OUT, "conversation.png") });
+
+  await openStory(page, "conversation-messagebody--delayed-attachment");
+  const t = translateFor("en");
+  const toggleFile = page.getByRole("button", { name: t("composer.add.files") });
+  const file = page.getByRole("button", { name: t("chat.file.openAttached", { name: "start-types.d.ts" }) });
+  await page.getByText("draft.d.ts", { exact: true }).waitFor();
+  assert.equal(await file.count(), 0);
+  await toggleFile.click();
+  await file.click({ trial: true });
+  await toggleFile.click();
+  await page.getByText("draft.d.ts", { exact: true }).waitFor();
+  assert.equal(await file.count(), 0);
+
+  await openStory(page, "conversation-messagebody--file-directory");
+  const workspaceFile = page.getByRole("button", { name: t("chat.file.openWorkspace", { name: "notes.md" }) });
+  const sharedFile = page.getByRole("button", { name: t("chat.file.openShared", { name: "notes.md" }) });
+  const opened = page.getByRole("status");
+  await workspaceFile.click({ timeout: 5000 });
+  assert.equal(await opened.innerText(), "notes.md");
+  await toggleFile.click();
+  await sharedFile.click({ timeout: 5000 });
+  assert.equal(await opened.innerText(), "/data/Marion/Shared/demo/notes.md");
+  await toggleFile.click();
+  await workspaceFile.click({ timeout: 5000 });
+  assert.equal(await opened.innerText(), "notes.md");
+
+  await openStory(page, "conversation-composereditor--quote-across-threads");
+  const editor = page.getByRole("textbox");
+  const quote = page.getByRole("button", { name: t("chat.selection.quote") });
+  await quote.click();
+  assert.ok(await editor.isDisabled());
+  await page.getByRole("button", { name: t("conversation.threads.new") }).click();
+  await editor.press("End");
+  assert.equal((await editor.innerText()).trim(), "", "An earlier quote must not enter a new thread.");
+  await quote.click();
+  await editor.getByText("New proposal", { exact: true }).waitFor();
+  assert.equal((await editor.innerText()).trim(), "New proposal");
+  assert.ok(await editor.evaluate((element) => element === document.activeElement));
+
+  report.selectionWidths = [];
+  for (const width of [320, 504, 900]) {
+    await checkSelectionActions(page, width);
+    report.selectionWidths.push(width);
+  }
 
   report.passed = true;
 } catch (error) {

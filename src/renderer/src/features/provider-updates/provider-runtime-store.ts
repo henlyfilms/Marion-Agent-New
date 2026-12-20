@@ -11,6 +11,7 @@ import {
 } from "@marion/contracts/ipc";
 import {
   type ProviderUpdate,
+  presentProviderUpdate,
   providerUpdateAvailable,
   providerUpdatesToAnnounce,
   providerUpdatesWaiting,
@@ -276,9 +277,15 @@ export function createProviderRuntimeStore(
   }
 
   createEffect(
-    () => PROVIDERS.map((provider) => providerUpdate(provider)),
-    (next) => {
-      if (!next) return;
+    () => {
+      const next = PROVIDERS.map((provider) => providerUpdate(provider));
+      const offers = providerUpdatesToAnnounce(announced, next).map((update) => ({
+        update,
+        presentation: presentProviderUpdate(update),
+      }));
+      return { next, offers };
+    },
+    ({ next, offers }) => {
       for (const update of next) {
         const previous = announced.find((entry) => entry.provider === update.provider);
         if (!previous || !providerUpdateAvailable(previous.runtime, previous.availableVersion)) continue;
@@ -286,9 +293,9 @@ export function createProviderRuntimeStore(
         if (update.runtime.phase === "ready" || update.runtime.phase === "not-downloaded")
           hideProviderUpdateToast(update.provider);
       }
-      for (const update of providerUpdatesToAnnounce(announced, next)) {
+      for (const { update, presentation } of offers) {
         if (providerUpdateOfferClosed(update.provider, update.availableVersion)) continue;
-        showProviderUpdateToast(update, () => void startProviderUpdate(update.provider));
+        showProviderUpdateToast(update, () => void startProviderUpdate(update.provider), presentation);
       }
       announced = next;
     },

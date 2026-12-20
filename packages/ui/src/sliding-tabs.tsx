@@ -25,8 +25,7 @@ function SlidingTabsPill() {
   let settleFrame: number | undefined;
   let disposed = false;
 
-  const place = (instant: boolean) => {
-    const tab = context.selectedTab();
+  const place = (instant: boolean, tab = context.selectedTab()) => {
     if (!pill || !tab) return;
     if (instant) {
       pill.setAttribute("data-resizing", "");
@@ -47,7 +46,9 @@ function SlidingTabsPill() {
   const observeTabs = (list: Element) => {
     resize.disconnect();
     resize.observe(list);
-    for (const child of list.children) resize.observe(child);
+    for (const child of list.children) {
+      if (child !== pill) resize.observe(child);
+    }
   };
   const mutation = new MutationObserver((records) => {
     const list = records[0]?.target;
@@ -57,8 +58,8 @@ function SlidingTabsPill() {
 
   createEffect(
     () => context.selectedTab(),
-    () => {
-      if (readyFrame !== undefined) place(false);
+    (tab) => {
+      if (tab && readyFrame !== undefined) place(false, tab);
     },
   );
 

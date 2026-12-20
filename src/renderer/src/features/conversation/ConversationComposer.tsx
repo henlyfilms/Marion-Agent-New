@@ -348,22 +348,28 @@ export function ConversationComposer() {
   const [voiceSettings, setVoiceSettings] = createSignal<VoiceSettings | null>(null);
   const [voiceStatuses, setVoiceStatuses] = createSignal<VoiceModelStatus[]>([]);
   const microphoneNames = {
-    systemDefault: t("composer.voice.microphone.systemDefault"),
+    get systemDefault() {
+      return t("composer.voice.microphone.systemDefault");
+    },
     unnamed: (index: number) => t("composer.voice.microphone.unnamed", { index }),
   };
-  const [voiceMicrophones, setVoiceMicrophones] = createSignal<VoiceInputDeviceOption[]>([
+  const [voiceMicrophones, setVoiceMicrophones] = createSignal<VoiceInputDeviceOption[]>(() => [
     { id: SYSTEM_DEFAULT_MICROPHONE_ID, name: microphoneNames.systemDefault },
   ]);
   const [selectedMicrophoneId, setSelectedMicrophoneId] = createSignal<string>(readVoiceInputDeviceId());
   let voiceMenuGeneration = 0;
+  let voiceRefresh = 0;
   const refreshVoiceMenu = () => {
+    const refresh = ++voiceRefresh;
     const generation = ++voiceMenuGeneration;
     const voice = voicePort().voice;
-    void listAudioInputDevices(microphoneNames).then((devices) => setVoiceMicrophones(devices));
+    void listAudioInputDevices(microphoneNames).then((devices) => {
+      if (refresh === voiceRefresh) setVoiceMicrophones(devices);
+    });
     void Promise.all([voice.getSettings(), voice.getModelStatuses()])
       .then(([settings, statuses]) => {
         if (generation === voiceMenuGeneration) setVoiceSettings(settings);
-        setVoiceStatuses(statuses);
+        if (refresh === voiceRefresh) setVoiceStatuses(statuses);
       })
       .catch(() => undefined);
   };
@@ -385,7 +391,8 @@ export function ConversationComposer() {
         const saved = await voice.setSettings(next);
         if (generation === voiceMenuGeneration) setVoiceSettings(saved);
       } catch (error: unknown) {
-        if (generation === voiceMenuGeneration) setVoiceSettings(previous);
+        if (generation !== voiceMenuGeneration) return;
+        setVoiceSettings(previous);
         toast.error(errorMessage(error, t("settings.voice.saveFailed")), {});
       }
     })();

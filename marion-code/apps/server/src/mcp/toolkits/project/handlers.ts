@@ -10,7 +10,6 @@ import {
   type TaskFolderError,
   type Project as ProjectRecord,
   type ServerProvider,
-  MARION_CODE_PROJECT_FILE_NAME,
 } from "@marion-code/contracts";
 import type { Tool } from "effect/ai";
 import * as Digest from "effect/crypto/Digest";

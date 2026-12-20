@@ -155,10 +155,24 @@ interface ComposerEditorProps {
 
 export type { ComposerPasteResult, ComposerSelection } from "./composer-dom";
 
-export interface QuoteRequest {
+interface QuoteRequest {
   id: number;
   messageId: string;
   text: string;
+}
+
+export function createQuoteRequest(draftKey: () => string | null | undefined) {
+  const [pending, setPending] = createSignal<QuoteRequest & { draftKey: string }>();
+  const request = createMemo(() => {
+    const quote = pending();
+    return quote?.draftKey === draftKey() ? quote : undefined;
+  });
+  function quote(messageId: string, text: string) {
+    const key = draftKey();
+    if (!key) return;
+    setPending((previous) => ({ id: (previous?.id ?? 0) + 1, draftKey: key, messageId, text }));
+  }
+  return [request, quote] as const;
 }
 
 interface MentionContext {
@@ -561,17 +575,38 @@ export function ComposerEditor(props: ComposerEditorProps) {
     },
   };
 
+  const editorReferences = createMemo(() => {
+    const skills = props.skills ?? [];
+    const mcpServers = props.mcpServers ?? [];
+    const attachments = props.attachments ?? [];
+    const tabs = browserTabs();
+    const references = threads();
+    const attachmentKey = attachments.map((attachment) => `${attachment.id}:${attachment.name}`).join("|");
+    const skillKey = skills
+      .map((skill) => `${skill.skillId}:${skill.name}:${skill.state}:${skill.enabled}:${skill.description ?? ""}`)
+      .join("|");
+    const mcpKey = mcpServers.map((server) => `${server.id}:${server.name}:${server.enabled}`).join("|");
+    const referenceKey = `${tabs.map((tab) => tab.id).join("|")}/${references.map((thread) => thread.id).join("|")}`;
+    return {
+      skills,
+      mcpServers,
+      attachments,
+      browserTabs: tabs,
+      threads: references,
+      attachmentKey,
+      skillKey,
+      mcpKey,
+      referenceKey,
+    };
+  });
+
   createEffect(
     () => ({
       compositionRevision: compositionRevision(),
       agentId: props.agentId,
       value: props.value,
       agents: props.agents,
-      skills: props.skills ?? [],
-      mcpServers: props.mcpServers ?? [],
-      attachments: props.attachments ?? [],
-      browserTabs: browserTabs(),
-      threads: threads(),
+      ...editorReferences(),
       focusRequest: props.focusRequest ?? 0,
       skillPickerRequest: props.skillPickerRequest ?? 0,
       quoteRequest: props.quoteRequest,
@@ -586,6 +621,10 @@ export function ComposerEditor(props: ComposerEditorProps) {
       attachments,
       browserTabs,
       threads,
+      attachmentKey,
+      skillKey,
+      mcpKey,
+      referenceKey,
       focusRequest,
       skillPickerRequest,
       quoteRequest,
@@ -593,22 +632,18 @@ export function ComposerEditor(props: ComposerEditorProps) {
     }) => {
       if (focusRequest < lastFocusRequest) lastFocusRequest = focusRequest;
       if (!editor || (isComposing && agentId === lastAgentId)) return;
-      const attachmentKey = attachments.map((attachment) => `${attachment.id}:${attachment.name}`).join("|");
-      const skillKey = skills
-        .map((skill) => `${skill.skillId}:${skill.name}:${skill.state}:${skill.enabled}:${skill.description ?? ""}`)
-        .join("|");
-      const mcpKey = mcpServers.map((server) => `${server.id}:${server.name}:${server.enabled}`).join("|");
-      const referenceKey = `${browserTabs.map((tab) => tab.id).join("|")}/${threads.map((thread) => thread.id).join("|")}`;
       const draftChanged = agentId !== lastAgentId;
       const attachmentsChanged = attachmentKey !== lastAttachmentKey;
-      const renderedAttachments = new Set(
-        Array.from(
-          editor.querySelectorAll<HTMLElement>("[data-attachment-reference-id]"),
-          (token) => token.dataset.attachmentReferenceId,
-        ),
-      );
+      const renderedAttachments = attachmentsChanged
+        ? new Set(
+            Array.from(
+              editor.querySelectorAll<HTMLElement>("[data-attachment-reference-id]"),
+              (token) => token.dataset.attachmentReferenceId,
+            ),
+          )
+        : undefined;
       const attachmentResolved =
-        attachmentsChanged &&
+        renderedAttachments !== undefined &&
         [...attachmentReferenceIds(value)].some(
           (id) => attachments.some((attachment) => attachment.id === id) && !renderedAttachments.has(id),
         );
@@ -617,7 +652,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       const mcpChanged = mcpKey !== lastMcpKey;
       const referencesChanged = referenceKey !== lastReferenceKey;
       const tagsChange =
-        (attachmentsChanged && renderedAttachments.size > 0) ||
+        (renderedAttachments !== undefined && renderedAttachments.size > 0) ||
         (skillsChanged && editor.querySelector("[data-skill-id]") !== null) ||
         (mcpChanged && editor.querySelector("[data-mcp-id]") !== null) ||
         (referencesChanged && editor.querySelector("[data-tab-id], [data-thread-id]") !== null);
@@ -678,7 +713,17 @@ export function ComposerEditor(props: ComposerEditorProps) {
       }
       if (quoteRequest && quoteRequest.id > lastQuoteRequest && !disabled) {
         lastQuoteRequest = quoteRequest.id;
-        insertQuote(quoteRequest.messageId, quoteRequest.text);
+        const target = editor;
+        queueMicrotask(() => {
+          if (
+            target !== editor ||
+            !target.isConnected ||
+            props.agentId !== agentId ||
+            props.quoteRequest?.id !== quoteRequest.id
+          )
+            return;
+          insertQuote(quoteRequest.messageId, quoteRequest.text);
+        });
       }
     },
   );
@@ -1439,6 +1484,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                   const optionIndex = () =>
                     matchingOptions().findIndex((candidate) => pickerOptionKey(candidate) === item.key);
                   const badge = pickerOptionBadge(option, t);
+                  const description = () => pickerOptionDescription(option, t, format);
                   return (
                     <Listbox.Item
                       ref={(element) => pickerOptionElements.set(pickerOptionKey(option), element)}
@@ -1447,6 +1493,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                       data-option-key={pickerOptionKey(option)}
                       data-filtering={pickerQuery() ? "" : undefined}
                       aria-label={pickerOptionText(option, t)}
+                      aria-description={description()}
                       class={[
                         "mention-picker-option",
                         {
@@ -1501,10 +1548,10 @@ export function ComposerEditor(props: ComposerEditorProps) {
                       <Show when={option.type === "command" ? option.command.argumentHint : undefined}>
                         {(hint) => <span class="mention-picker-slug">{hint()}</span>}
                       </Show>
-                      <Show when={pickerOptionDescription(option, t, format)}>
-                        {(description) => (
-                          <span class="mention-picker-description">
-                            <MatchedText text={description()} query={descriptionMatchQuery(option)} />
+                      <Show when={description()}>
+                        {(text) => (
+                          <span class="mention-picker-description" title={text()}>
+                            <MatchedText text={text()} query={descriptionMatchQuery(option)} />
                           </span>
                         )}
                       </Show>

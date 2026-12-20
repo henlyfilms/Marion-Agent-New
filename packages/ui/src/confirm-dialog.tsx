@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createSignal, onSettled, Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 import { Alert, AlertContent, AlertDescription, AlertIcon } from "./alert";
 import { Button } from "./button";
 import { AlertDialog } from "./complex";
@@ -42,9 +42,12 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
   let body: HTMLDivElement | undefined;
   let restoreTarget: HTMLElement | undefined;
   let restoreFrame: number | undefined;
-  onSettled(() => () => {
-    if (restoreFrame !== undefined) cancelAnimationFrame(restoreFrame);
-  });
+  function cancelRestore(): void {
+    if (restoreFrame === undefined) return;
+    cancelAnimationFrame(restoreFrame);
+    restoreFrame = undefined;
+  }
+  onCleanup(cancelRestore);
 
   async function confirm(): Promise<void> {
     if (pending()) return;
@@ -72,6 +75,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
             data-tone={tone()}
             onOpenAutoFocus={(event) => {
               event.preventDefault();
+              cancelRestore();
               const opener = document.activeElement;
               restoreTarget = opener instanceof HTMLElement && opener !== document.body ? opener : undefined;
               const field = props.initialFocus === "field" ? body?.querySelector<HTMLElement>("input, textarea") : null;
@@ -83,10 +87,23 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
               const target = props.restoreFocusTarget ?? restoreTarget;
               if (!target?.isConnected) return;
               event.preventDefault();
+              const owner = target.ownerDocument;
+              const active = owner.activeElement;
+              if (
+                active &&
+                active !== owner.body &&
+                active !== target &&
+                !confirmButton?.closest('[role="alertdialog"]')?.contains(active)
+              )
+                return;
               target.focus({ preventScroll: true });
+              cancelRestore();
               restoreFrame = requestAnimationFrame(() => {
                 restoreFrame = requestAnimationFrame(() => {
-                  if (!props.open && target.isConnected) target.focus({ preventScroll: true });
+                  restoreFrame = undefined;
+                  const focused = owner.activeElement;
+                  if (!props.open && target.isConnected && (!focused || focused === owner.body))
+                    target.focus({ preventScroll: true });
                 });
               });
             }}

@@ -16,22 +16,25 @@ export function ServerBrowserProfilesPanel(
 ) {
   const { t, errorMessage } = useText();
   const [agentNames, setAgentNames] = createSignal<ReadonlyMap<string, string>>(new Map());
-  let request = 0;
   createEffect(
-    () => props.store,
-    (store) => {
-      const current = ++request;
+    () => ({ store: props.store, listAgents: props.listAgents }),
+    ({ store, listAgents }) => {
+      let active = true;
       setAgentNames(new Map());
-      store
-        .refresh()
-        .catch((error: unknown) => actionToast.error(errorMessage(error, t("browser.profiles.loadFailed"))));
-      props.listAgents().then(
+      store.refresh().catch((error: unknown) => {
+        if (active) actionToast.error(errorMessage(error, t("browser.profiles.loadFailed")));
+      });
+      listAgents().then(
         (agents) => {
-          if (current === request) setAgentNames(new Map(agents.map((agent) => [agent.id, agent.name])));
+          if (active) setAgentNames(new Map(agents.map((agent) => [agent.id, agent.name])));
         },
         () => undefined,
       );
-      return store.follow();
+      const stop = store.follow();
+      return () => {
+        active = false;
+        stop();
+      };
     },
   );
   const proxies = (): BrowserProfileProxies | undefined => {

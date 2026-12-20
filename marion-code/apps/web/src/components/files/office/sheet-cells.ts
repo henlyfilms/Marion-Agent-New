@@ -266,15 +266,15 @@ export function selectCell(
     right: cell.col,
   };
   const firstVisible = (range: CellRange) => ({
-    row: visible(range.top, range.bottom, hidden.rows, lastCell.row),
-    col: visible(range.left, range.right, hidden.columns, lastCell.col),
+    row: visible(range.top, hidden.rows, lastCell.row),
+    col: visible(range.left, hidden.columns, lastCell.col),
   });
   const landed = firstVisible(merge);
   const target = merges.find((candidate) => contains(candidate, landed));
   return selectionAt(target ? firstVisible(target) : landed);
 }
 
-function visible(start: number, end: number, spans: readonly Span[], last: number) {
+function visible(start: number, spans: readonly Span[], last: number) {
   let index = start;
   while (index <= last) {
     const span = hiddenSpan(index, spans);

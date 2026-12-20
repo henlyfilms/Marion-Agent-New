@@ -104,9 +104,12 @@ export function SettingsPage(props: { kind: SettingsKind }) {
 
   let handledRowNonce = 0;
   createEffect(
-    () => ({ request: settings.appSettingRowRequest(), root: contentElement() }),
+    () => ({
+      request: props.kind === "personal" ? settings.appSettingRowRequest() : undefined,
+      root: contentElement(),
+    }),
     ({ request, root }) => {
-      if (props.kind !== "personal" || !request || !root || request.nonce === handledRowNonce) return;
+      if (!request || !root || request.nonce === handledRowNonce) return;
       handledRowNonce = request.nonce;
       if (markRow(root, request.tab, request.anchor)) return;
       return waitForSettingRow(root, () => markRow(root, request.tab, request.anchor));
@@ -115,9 +118,12 @@ export function SettingsPage(props: { kind: SettingsKind }) {
 
   let handledServerRowNonce = 0;
   createEffect(
-    () => ({ focus: serverSettings.serverSettingFocus(), root: contentElement() }),
+    () => ({
+      focus: props.kind === "server" ? serverSettings.serverSettingFocus() : undefined,
+      root: contentElement(),
+    }),
     ({ focus, root }) => {
-      if (props.kind !== "server" || !focus || !root || focus.nonce === handledServerRowNonce) return;
+      if (!focus || !root || focus.nonce === handledServerRowNonce) return;
       handledServerRowNonce = focus.nonce;
       const anchor = focus.anchor;
       if (!anchor) return;

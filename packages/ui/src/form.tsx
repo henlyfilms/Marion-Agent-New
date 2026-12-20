@@ -53,13 +53,36 @@ export function Input(props: InputProps): JSX.Element {
     return type === undefined || (typeof type === "string" && TYPED_INPUT_TYPES.has(type)) ? "" : undefined;
   };
   const selectCue = () => (local.type === "radio" ? "" : undefined);
-  if (!("value" in props)) {
-    return (
+  return (
+    <Show
+      when={"value" in props}
+      fallback={
+        <input
+          data-cuelume-type={typeCue()}
+          data-cuelume-select={selectCue()}
+          {...inputProps}
+          defaultValue={local.defaultValue}
+          class={cx("ui-input", local.class)}
+          data-size={local.size ?? "md"}
+          id={local.id ?? field?.controlId}
+          aria-label={local["aria-label"]}
+          aria-labelledby={local["aria-labelledby"]}
+          aria-describedby={describedBy()}
+          aria-invalid={local["aria-invalid"] ?? (local.invalid || field?.invalid ? "true" : undefined)}
+          required={local.required ?? field?.required}
+          onInput={
+            local.onValueChange
+              ? (event) => flush(() => local.onValueChange?.(event.currentTarget.value))
+              : local.onInput
+          }
+        />
+      }
+    >
       <input
         data-cuelume-type={typeCue()}
         data-cuelume-select={selectCue()}
         {...inputProps}
-        defaultValue={local.defaultValue}
+        value={local.value}
         class={cx("ui-input", local.class)}
         data-size={local.size ?? "md"}
         id={local.id ?? field?.controlId}
@@ -72,26 +95,7 @@ export function Input(props: InputProps): JSX.Element {
           local.onValueChange ? (event) => flush(() => local.onValueChange?.(event.currentTarget.value)) : local.onInput
         }
       />
-    );
-  }
-  return (
-    <input
-      data-cuelume-type={typeCue()}
-      data-cuelume-select={selectCue()}
-      {...inputProps}
-      value={local.value}
-      class={cx("ui-input", local.class)}
-      data-size={local.size ?? "md"}
-      id={local.id ?? field?.controlId}
-      aria-label={local["aria-label"]}
-      aria-labelledby={local["aria-labelledby"]}
-      aria-describedby={describedBy()}
-      aria-invalid={local["aria-invalid"] ?? (local.invalid || field?.invalid ? "true" : undefined)}
-      required={local.required ?? field?.required}
-      onInput={
-        local.onValueChange ? (event) => flush(() => local.onValueChange?.(event.currentTarget.value)) : local.onInput
-      }
-    />
+    </Show>
   );
 }
 
@@ -117,12 +121,34 @@ export function Textarea(props: TextareaProps): JSX.Element {
     "defaultValue",
   );
   const describedBy = () => [local["aria-describedby"], field?.describedBy].filter(Boolean).join(" ") || undefined;
-  if (!("value" in props)) {
-    return (
+  return (
+    <Show
+      when={"value" in props}
+      fallback={
+        <textarea
+          data-cuelume-type=""
+          {...textareaProps}
+          defaultValue={local.defaultValue}
+          class={cx("ui-textarea", local.class)}
+          data-size={local.size ?? "md"}
+          id={local.id ?? field?.controlId}
+          aria-label={local["aria-label"]}
+          aria-labelledby={local["aria-labelledby"]}
+          aria-describedby={describedBy()}
+          aria-invalid={local["aria-invalid"] ?? (local.invalid || field?.invalid ? "true" : undefined)}
+          required={local.required ?? field?.required}
+          onInput={
+            local.onValueChange
+              ? (event) => flush(() => local.onValueChange?.(event.currentTarget.value))
+              : local.onInput
+          }
+        />
+      }
+    >
       <textarea
         data-cuelume-type=""
         {...textareaProps}
-        defaultValue={local.defaultValue}
+        value={local.value}
         class={cx("ui-textarea", local.class)}
         data-size={local.size ?? "md"}
         id={local.id ?? field?.controlId}
@@ -135,25 +161,7 @@ export function Textarea(props: TextareaProps): JSX.Element {
           local.onValueChange ? (event) => flush(() => local.onValueChange?.(event.currentTarget.value)) : local.onInput
         }
       />
-    );
-  }
-  return (
-    <textarea
-      data-cuelume-type=""
-      {...textareaProps}
-      value={local.value}
-      class={cx("ui-textarea", local.class)}
-      data-size={local.size ?? "md"}
-      id={local.id ?? field?.controlId}
-      aria-label={local["aria-label"]}
-      aria-labelledby={local["aria-labelledby"]}
-      aria-describedby={describedBy()}
-      aria-invalid={local["aria-invalid"] ?? (local.invalid || field?.invalid ? "true" : undefined)}
-      required={local.required ?? field?.required}
-      onInput={
-        local.onValueChange ? (event) => flush(() => local.onValueChange?.(event.currentTarget.value)) : local.onInput
-      }
-    />
+    </Show>
   );
 }
 

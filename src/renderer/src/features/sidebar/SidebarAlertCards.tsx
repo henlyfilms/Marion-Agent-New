@@ -31,9 +31,9 @@ export function createSidebarAlertCards(
       const shown = footerCard();
       return shown?.kind === "storage" ? shown.card : null;
     },
-    refresh: () => {
-      storageCard.refresh();
-      machineCard.refresh();
+    refresh: (serverId: string) => {
+      storageCard.refresh(serverId);
+      machineCard.refresh(serverId);
     },
   };
 }

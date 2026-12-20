@@ -1,6 +1,6 @@
 import type { AppTextKey } from "@marion/i18n";
 import { createEffect, createSignal, For, onCleanup, onSettled, untrack } from "solid-js";
-import { documentStillFaces } from "../../document-rendering";
+import { documentStillFaces, readStillFaces } from "../../document-rendering";
 import { PlushLoader } from "../../plush-loader";
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
@@ -121,13 +121,12 @@ export interface AppLoadingScreenProps {
 
 export function AppLoadingScreen(props: AppLoadingScreenProps) {
   const { t } = useText();
-  const reducedMotion = prefersReducedMotion() || documentStillFaces();
   const scene = untrack(() => props.scene ?? "pile");
   const pileScene = scene === "pile";
   const seat = pileScene
     ? takeSeat(
         untrack(() => props.seed),
-        reducedMotion,
+        prefersReducedMotion() || readStillFaces(),
       )
     : undefined;
   onCleanup(() => seat?.leave());
@@ -171,13 +170,13 @@ export function AppLoadingScreen(props: AppLoadingScreenProps) {
   });
 
   createEffect(
-    () => [props.ready, untrack(() => props.exit)] as const,
-    ([ready, exit]) => {
+    () => [props.ready, props.exit, prefersReducedMotion() || documentStillFaces()] as const,
+    ([ready, exit, reducedMotion]) => {
       if (!ready || untrack(phase) !== "loading" || exitWanted) return;
       clearTimeout(statusTimer);
       if (exit === "playToEnd") seat?.playToEnd();
       const quick = exit === "fade" || (!seat?.playThrough() && age() < QUICK_EXIT_S);
-      const hopOut = seat && !reducedMotion && seat.owns() && seat.alone() && !quick;
+      const hopOut = seat && !seat.pile.reduced && !reducedMotion && seat.owns() && seat.alone() && !quick;
       const holdS = hopOut ? MIN_RAIN_S - age() : exit === "fade" ? MIN_SHOWN_S - shownFor() : 0;
       const holdLeft = Math.max(0, holdS) * 1000;
       exitTimer ??= setTimeout(finishExit, holdLeft + EXIT_LIMIT_MS);

@@ -49,20 +49,27 @@ function storyUrl(base: URL, scheme: Scheme): string {
   return url.href;
 }
 
-async function columnCenters(page: Page, selector: string): Promise<Point[]> {
-  const points = await page.$$eval(selector, (nodes) =>
-    nodes
-      .map((node) => node.getBoundingClientRect())
-      .filter((box) => box.width > 0 && box.height > 1)
-      .map((box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })),
+async function usagePoints(page: Page): Promise<Point[]> {
+  const chart = page.locator(".ui-chart").first();
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll(".ui-chart .recharts-area-area")).some((path) => {
+      const box = path.getBoundingClientRect();
+      return box.width > 0 && box.height > 1;
+    }),
   );
-  const columns = new Map<number, Point>();
-  for (const point of points) {
-    const key = Math.round(point.x);
-    const existing = columns.get(key);
-    if (!existing || point.y > existing.y) columns.set(key, point);
-  }
-  return [...columns.values()].sort((left, right) => left.x - right.x);
+  const bounds = await chart.locator(".recharts-cartesian-grid-horizontal").first().boundingBox();
+  assert.ok(bounds && bounds.width > 0 && bounds.height > 1, "The usage chart must have a plot area.");
+  const dates = await chart.locator(".recharts-xAxis text").evaluateAll((ticks) =>
+    ticks.map((tick) => {
+      const { x, width } = tick.getBoundingClientRect();
+      return x + width / 2;
+    }),
+  );
+  return dates
+    .filter((x) => x >= bounds.x && x <= bounds.x + bounds.width)
+    .sort((a, b) => a - b)
+    .slice(0, HOVER_LIMIT)
+    .map((x) => ({ x, y: bounds.y + bounds.height / 2 }));
 }
 
 async function settledText(page: Page, selector: string, previous: string | null): Promise<string | null> {
@@ -121,11 +128,11 @@ async function usageChecks(page: Page, checks: CheckResult[]): Promise<void> {
   await chart.waitFor({ state: "visible", timeout: 30_000 });
   await chart.scrollIntoViewIfNeeded();
   await finishAnimations(page);
-  const columns = (await columnCenters(page, ".ui-chart .recharts-rectangle")).slice(0, HOVER_LIMIT);
+  const columns = await usagePoints(page);
   checks.push({
-    name: "usage: populated columns found",
+    name: "usage: visible dates in the plotted area",
     passed: columns.length >= 2,
-    detail: `${columns.length} columns`,
+    detail: `${columns.length} dates`,
   });
   const labels: string[] = [];
   let previous: string | null = null;

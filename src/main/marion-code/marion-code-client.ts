@@ -149,6 +149,7 @@ class RpcSocket {
     return () => {
       if (!this.#streams.delete(id)) return;
       this.#send({ _tag: "Interrupt", requestId: id });
+      handlers.end(null);
     };
   }
 
@@ -451,10 +452,6 @@ function retryLost<A>(request: Effect.Effect<A, MarionCodeRequestFailed>): Effec
   );
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((done) => setTimeout(done, ms));
-}
-
 export class MarionCodeClient implements MarionCodeThreads {
   readonly #connect: MarionCodeClientOptions["connect"];
   readonly #reconnectDelays: readonly number[];
@@ -673,13 +670,14 @@ export class MarionCodeClient implements MarionCodeThreads {
     mode: MarionCodeConnectMode = "start",
   ): MarionCodeThreadSubscription {
     let closed = false;
-    let cancel: () => void = () => undefined;
+    let cancel: (() => void) | undefined;
     const subscription = {
       close: () => {
         if (closed) return;
         closed = true;
         this.#subscriptions.delete(subscription);
-        cancel();
+        cancel?.();
+        cancel = undefined;
       },
     };
     this.#subscriptions.add(subscription);
@@ -716,6 +714,7 @@ export class MarionCodeClient implements MarionCodeThreads {
                     notify(() => listener.connection?.("connected"));
                   }
                   for (const value of values) {
+                    if (closed) return;
                     const item = decodeStreamItem(value);
                     if (item) notify(() => listener.item(item));
                   }
@@ -737,9 +736,18 @@ export class MarionCodeClient implements MarionCodeThreads {
           }
           notify(() => listener.connection?.("lost", failed.detail));
         }
+        if (closed) return;
         const wait = this.#reconnectDelays[Math.min(attempt, this.#reconnectDelays.length - 1)] ?? 1_000;
         attempt += 1;
-        await delay(wait);
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, wait);
+          timer.unref();
+          cancel = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+        cancel = undefined;
       }
     };
     void follow();

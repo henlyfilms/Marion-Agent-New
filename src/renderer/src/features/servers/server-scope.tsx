@@ -33,7 +33,7 @@ const ServerScope = createSimpleContext({
   init: () => {
     const { owner: profile } = useAuth();
     const { setupState } = useSetup();
-    const { servers, activeServerId, initialServersReady, serversLoaded } = useServers();
+    const { activeServerId, initialServersReady, serversLoaded } = useServers();
     const {
       pendingAgentSelection,
       setPendingAgentSelection,
@@ -90,7 +90,6 @@ const ServerScope = createSimpleContext({
       panelsLoading: false,
       recovery: { phase: "connecting", attempt: 0, remainingSeconds: 0 },
     });
-    const selectedServer = () => servers().find((candidate) => candidate.id === activeServerId());
     const loaded = () => connection.hasContent && !connection.loading && connection.recovery.phase === "online";
     createEffect(loaded, (ready) => {
       if (ready)
@@ -158,7 +157,7 @@ const ServerScope = createSimpleContext({
 
     async function loadPanels() {
       const generation = loadGeneration;
-      const server = selectedServer();
+      const serverId = activeServerId();
       const isCurrent = () => scopeIsCurrent() && generation === loadGeneration;
       setConnection((draft) => {
         draft.panelsFailed = false;
@@ -178,26 +177,22 @@ const ServerScope = createSimpleContext({
           })
           .catch(failed),
       ];
-      if (server) void syncActiveServerPins().catch(() => undefined);
-      if (server) {
-        reads.push(
-          serversPort()
-            .agent.listHiddenAgents(server.id)
-            .then((value) => {
-              if (isCurrent()) applyUserHiddenAgents(value.agents);
-            })
-            .catch(failed),
-        );
-      }
-      if (server) {
-        const appliedBefore = ownAgentLevelsApplied();
-        void serversPort()
-          .agent.listAgentNotificationLevels(server.id)
+      void syncActiveServerPins().catch(() => undefined);
+      reads.push(
+        serversPort()
+          .agent.listHiddenAgents(serverId)
           .then((value) => {
-            if (isCurrent() && ownAgentLevelsApplied() === appliedBefore) applyOwnAgentLevels(value);
+            if (isCurrent()) applyUserHiddenAgents(value.agents);
           })
-          .catch(() => undefined);
-      }
+          .catch(failed),
+      );
+      const appliedBefore = ownAgentLevelsApplied();
+      void serversPort()
+        .agent.listAgentNotificationLevels(serverId)
+        .then((value) => {
+          if (isCurrent() && ownAgentLevelsApplied() === appliedBefore) applyOwnAgentLevels(value);
+        })
+        .catch(() => undefined);
       if (supportsBrowser()) {
         const applyDisplayState = beginBrowserLoad();
         reads.push(

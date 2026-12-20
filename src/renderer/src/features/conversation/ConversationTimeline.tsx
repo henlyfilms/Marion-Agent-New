@@ -56,7 +56,7 @@ import { MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-
 import { UnreadMessagesBanner, UnreadMessagesDivider } from "@marion/ui/features/conversation/UnreadMessages";
 import { VoicePlayer } from "@marion/ui/features/conversation/VoicePlayer";
 import { useText } from "@marion/ui/text";
-import { createEffect, createMemo, createSignal, For, Loading, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Loading, onSettled, Show, snapshot, untrack } from "solid-js";
 import { useShowAgentSteps } from "../../agent-steps-preference";
 import { planItems, planTitle, replacedPlanIds } from "../../app-message-projection";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
@@ -954,7 +954,7 @@ export function ConversationTimeline() {
                 const initialMessage = untrack(message);
                 if (!initialMessage) return null;
                 const arrives = untrack(() => initialMessage.animate === true && markMessageSeen(initialMessage.id));
-                const initialActionMarker = untrack(() => initialMessage.actionMarker);
+                const initialActionMarker = untrack(() => snapshot(initialMessage.actionMarker));
                 const animateEntrance =
                   initialActionMarker?.kind === "routine-run"
                     ? untrack(() => markMessageSeen(`routine-run:${initialActionMarker.runId}`)) && arrives

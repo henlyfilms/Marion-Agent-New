@@ -457,7 +457,6 @@ function PageQuoteAction(props: {
       <div
         ref={props.layerRef}
         class="selection-actions-layer"
-        data-placement={position()?.placement ?? "bottom"}
         data-ready={position() ? "true" : "false"}
         style={{ top: `${position()?.top ?? 0}px`, left: `${position()?.left ?? 0}px` }}
       >

@@ -137,7 +137,7 @@ function samePresentation(a: ProviderUpdatePresentation, b: ProviderUpdatePresen
 }
 
 interface LiveProviderUpdateToast {
-  present: (update: ProviderUpdate) => void;
+  present: (update: ProviderUpdate, presentation: ProviderUpdatePresentation) => void;
   setAct: (act: () => void) => void;
   setOffer: (version: string | null) => void;
   setDuration: (duration: number) => void;
@@ -183,9 +183,8 @@ function liveToast(provider: AgentProviderId, update: ProviderUpdate): LiveProvi
       };
 
       const live: LiveProviderUpdateToast = {
-        present: (nextUpdate) => {
+        present: (nextUpdate, next) => {
           const previous = untrack(current);
-          const next = presentProviderUpdate(nextUpdate);
           setLatest(nextUpdate);
           if (!next.failed || next.detail !== previous.detail) setExpanded(false);
         },
@@ -248,13 +247,16 @@ function liveToast(provider: AgentProviderId, update: ProviderUpdate): LiveProvi
   return parts.live;
 }
 
-export function showProviderUpdateToast(update: ProviderUpdate, onUpdate: () => void): void {
+export function showProviderUpdateToast(
+  update: ProviderUpdate,
+  onUpdate: () => void,
+  presentation = presentProviderUpdate(update),
+): void {
   const timer = dismissTimers.get(update.provider);
   if (timer !== undefined) window.clearTimeout(timer);
   dismissTimers.delete(update.provider);
-  const presentation = presentProviderUpdate(update);
   const live = liveToast(update.provider, update);
-  live.present(update);
+  live.present(update, presentation);
   live.setAct(onUpdate);
   live.setOffer(presentation.updatable ? update.availableVersion : null);
   live.setDuration(providerUpdateNoticeDuration(presentation));
@@ -273,7 +275,7 @@ export function reportProviderUpdateToast(update: ProviderUpdate, onRetry: () =>
   const live = liveToasts.get(update.provider);
   if (!live) return;
   const presentation = presentProviderUpdate(update);
-  live.present(update);
+  live.present(update, presentation);
   live.setAct(onRetry);
   live.setOffer(presentation.updatable ? update.availableVersion : null);
   live.setDuration(providerUpdateNoticeDuration(presentation));

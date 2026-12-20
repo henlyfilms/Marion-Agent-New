@@ -1,6 +1,6 @@
 .message-attachments {
   display: grid;
-  width: min(100%, 256px);
+  width: min(100%, 288px);
   gap: 7px;
   margin-top: 10px;
 }
@@ -40,7 +40,7 @@
 
 .message-attachments-group {
   display: grid;
-  width: min(100%, 256px);
+  width: min(100%, 288px);
   margin-top: var(--marion-space-2);
   gap: var(--marion-space-1-5);
 }

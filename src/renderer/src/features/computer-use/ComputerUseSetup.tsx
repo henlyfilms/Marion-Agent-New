@@ -60,11 +60,13 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
   const [restartError, setRestartError] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   let disposed = false;
+  let checking = false;
 
   const permissions = () => state()?.permissions ?? [];
 
   async function loadState(): Promise<void> {
-    if (loading()) return;
+    if (disposed || checking) return;
+    checking = true;
     setLoading(true);
     setError(null);
     try {
@@ -73,6 +75,7 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
     } catch (cause) {
       if (!disposed) setError(errorMessage(cause, t("computerUse.error.check")));
     } finally {
+      checking = false;
       if (!disposed) setLoading(false);
     }
   }

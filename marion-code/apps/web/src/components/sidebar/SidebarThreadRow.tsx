@@ -1683,10 +1683,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     if (!builtNodes.has(token.key)) builtNodes.set(token.key, itemNode(token));
     return builtNodes.get(token.key) ?? null;
   };
-  const renderLine = (
-    line: Exclude<SidebarRowLine, "hidden">,
-    tokens: ReadonlyArray<SidebarRowToken>,
-  ) => {
+  const renderLine = (tokens: ReadonlyArray<SidebarRowToken>) => {
     return tokens
       .map((token) => ({ token, node: nodeFor(token) }))
       .filter((item) => item.node !== null)
@@ -1759,10 +1756,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
       )}
     >
-      {renderLine("bottom", tokensFor("bottom"))}
+      {renderLine(tokensFor("bottom"))}
     </div>
   );
-  const titleLineItems = renderLine("middle", tokensFor("middle"));
+  const titleLineItems = renderLine(tokensFor("middle"));
   // Matches the rendered height so content-visibility reserves the right space before a row paints.
   // A growing title is hinted at one line: a card that has not painted yet can be one line short.
   // Summed in px at the 16px default, then set in rem so the card grows with the interface font
@@ -2147,12 +2144,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               )}
             >
               {draftIndicator}
-              {renderLine("top", topTokens.slice(0, leadingTopTokens))}
+              {renderLine(topTokens.slice(0, leadingTopTokens))}
               {/* Left of the status slot, the pin would slide when hover swaps the
                   label for the wider row controls. */}
               {pinIndicator}
               {hostPressureIcon}
-              {renderLine("top", topTokens.slice(leadingTopTokens))}
+              {renderLine(topTokens.slice(leadingTopTokens))}
             </div>
             {sortable?.isDragging ? (
               dragDestination

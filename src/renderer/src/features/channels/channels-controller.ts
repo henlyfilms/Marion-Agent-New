@@ -468,21 +468,19 @@ export function createChannelsController(env: ChannelsEnvironment) {
         visitRead = null;
         failedCommand = null;
         pendingCommands = 0;
-        flush(() =>
-          setState((state) => {
-            Object.assign(state, {
-              channels: [],
-              listed: false,
-              selectedId: selected,
-              page: null,
-              loading: selected !== null,
-              pending: false,
-              error: null,
-              errorReference: null,
-              editing: null,
-            });
-          }),
-        );
+        setState((state) => {
+          Object.assign(state, {
+            channels: [],
+            listed: false,
+            selectedId: selected,
+            page: null,
+            loading: selected !== null,
+            pending: false,
+            error: null,
+            errorReference: null,
+            editing: null,
+          });
+        });
         void untrack(() => refresh(selected));
       }
     },

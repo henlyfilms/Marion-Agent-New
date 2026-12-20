@@ -2,7 +2,6 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, openSync } from "node:fs";
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { type AgentModelId, PHONE_ACCESS_HTTPS_PORT, PHONE_MARION_CODE_HTTPS_PORT } from "@marion/contracts/ipc";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
@@ -16,7 +15,6 @@ import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
 import { seedDevelopmentState } from "./seed-dev-state";
 
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
-const WEBKIT_EXECUTABLE = join(homedir(), "Library/Caches/ms-playwright/webkit-2359/pw_run.sh");
 const IPHONE_USER_AGENT =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1";
 
@@ -275,7 +273,6 @@ export async function phoneCodeTestHome(root: string) {
 export async function startPhoneRealPage(options: StartPhoneRealPageOptions): Promise<PhoneRealPage> {
   if (!existsSync(join(PROJECT_ROOT, "out", "main", "index.js")) || !existsSync(join(PROJECT_ROOT, "out", "renderer")))
     throw new Error("No built app in out/. Run `bun run build` first.");
-  if (!existsSync(WEBKIT_EXECUTABLE)) throw new Error(`No Playwright WebKit at ${WEBKIT_EXECUTABLE}.`);
   const appDataRoot = join(options.root, "app-data");
   await mkdir(appDataRoot, { recursive: true });
   const seeded = await seedDevelopmentState({
@@ -340,7 +337,7 @@ export async function startPhoneRealPage(options: StartPhoneRealPageOptions): Pr
     });
     const connected = desktopBrowser;
     const desktop = await waitFor("the app page", () => findAppPage(connected));
-    webkitBrowser = await webkit.launch({ executablePath: WEBKIT_EXECUTABLE });
+    webkitBrowser = await webkit.launch();
     const phoneBrowser = webkitBrowser;
     return {
       root: options.root,

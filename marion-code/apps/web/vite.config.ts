@@ -1,6 +1,5 @@
 import * as NodeZlib from "node:zlib";
 
-import { vite as gtCompiler } from "@generaltranslation/compiler";
 import react from "@vitejs/plugin-react";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import compression from "compression";
@@ -17,11 +16,9 @@ import { DEV_PROXIED_PATH_PREFIXES } from "@marion-code/shared/devProxy";
 import { cliTestFiles } from "../../scripts/lib/cli-test-files";
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
-import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
 import { desktopFrontendPlugin } from "./vite/desktopFrontend";
 import { tailwindPlugins } from "./vite/tailwind";
 import { warmBundledDevPlugin } from "./vite/warmBundledDev";
-import { formatAppDisplayName, resolveWebAppStageLabel } from "./src/branding.logic";
 
 const repoEnv = loadRepoEnv();
 Object.assign(process.env, repoEnv);
@@ -371,13 +368,8 @@ function bundledDevStableNamesPlugin(): Plugin {
 // loads, so a tab opens on the right channel instead of flashing another's.
 // Desktop swaps in its injected branding from an inline script in index.html.
 function bootstrapTitlePlugin(): Plugin {
-  let development = false;
   return {
     name: "marion-code:bootstrap-title",
-    configResolved(config) {
-      // The same flag Vite exposes to the app as import.meta.env.DEV.
-      development = !config.isProduction;
-    },
     transformIndexHtml(html) {
       return html.replace(/<title>[^<]*<\/title>/, `<title>Marion Code</title>`);
     },
@@ -509,9 +501,8 @@ export default defineConfig(({ command, mode }) => {
           }
         : {}),
     },
-    // Tailwind needs devSourcemap to avoid Rolldown SOURCEMAP_BROKEN on sourcemapped builds.
-    css: {
-      devSourcemap: buildSourcemap !== false,
+    dev: {
+      sourcemap: { css: buildSourcemap !== false },
     },
     build: {
       outDir: "dist",

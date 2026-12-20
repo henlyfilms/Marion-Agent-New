@@ -1,7 +1,7 @@
 import type { WorkloadSettings } from "@marion/contracts/ipc";
 import { Button, Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 import { statsPort } from "../stats/stats-port";
 import { useWindowPage } from "../window/window-page-context";
 
@@ -19,21 +19,20 @@ export function MemoryPauseSwitch() {
     .then((current) => live && setSettings(current))
     .catch(() => live && setFailed(true));
 
-  const state = () => {
+  const description = () => {
     const current = settings();
-    if (current) return t(current.pauseOnPressure ? "settings.memoryPause.on" : "settings.memoryPause.off");
-    return failed() ? t("settings.memoryPause.loadFailed") : null;
+    if (!current && !failed()) return t("settings.memoryPause.description");
+    const state = current
+      ? t(current.pauseOnPressure ? "settings.memoryPause.on" : "settings.memoryPause.off")
+      : t("settings.memoryPause.loadFailed");
+    return `${state} ${t("settings.memoryPause.movedToStats")}`;
   };
 
   return (
     <Item data-settings-row="settings.memoryPause.title" class="settings-modal-row">
       <ItemContent>
         <ItemTitle>{t("settings.memoryPause.title")}</ItemTitle>
-        <ItemDescription>
-          <Show when={state()} fallback={t("settings.memoryPause.description")}>
-            {(value) => `${value()} ${t("settings.memoryPause.movedToStats")}`}
-          </Show>
-        </ItemDescription>
+        <ItemDescription>{description()}</ItemDescription>
       </ItemContent>
       <ItemActions>
         <Button

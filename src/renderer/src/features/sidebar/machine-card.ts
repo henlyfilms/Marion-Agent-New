@@ -70,16 +70,19 @@ export function createMachineCard(server: () => ServerSummary | undefined, port:
     return MACHINE_RESOURCES_SHOWN && current ? current.id : null;
   });
 
+  let request = 0;
   function refresh(serverId: string): void {
+    if (!MACHINE_RESOURCES_SHOWN) return;
+    const current = ++request;
     const calls = port();
     Promise.all([calls.storage.getMachineMetrics(serverId), calls.hostAdmin.getMachineAlerts(serverId)]).then(
       ([metrics, alerts]) => {
-        if (untrack(target) !== serverId) return;
+        if (current !== request || untrack(target) !== serverId) return;
         setReading(metrics ? { serverId, metrics, alerts } : null);
         if (!metrics || !machineCardState(metrics, alerts)) writeDismissed(serverId, null);
       },
       () => {
-        if (untrack(target) === serverId) setReading(null);
+        if (current === request && untrack(target) === serverId) setReading(null);
       },
     );
   }
@@ -95,10 +98,7 @@ export function createMachineCard(server: () => ServerSummary | undefined, port:
       if (!state.critical && readDismissed(current.serverId) === signature(state)) return null;
       return { ...state, serverId: current.serverId, responsibleMemberId: current.alerts.responsibleMemberId };
     }),
-    refresh: () => {
-      const serverId = target();
-      if (serverId) refresh(serverId);
-    },
+    refresh,
     dismiss: (serverId: string, state: MachineCardState) => {
       writeDismissed(serverId, signature(state));
       setDismissals((count) => count + 1);

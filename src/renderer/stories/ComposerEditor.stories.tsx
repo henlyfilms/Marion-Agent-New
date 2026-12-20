@@ -1,9 +1,11 @@
 import { serializeAttachmentReference } from "@marion/contracts/attachment-references";
 import { serializeChatTagReference } from "@marion/contracts/chat-tag-references";
 import type { DraftAttachment, InstalledSkill } from "@marion/contracts/ipc";
+import { Button } from "@marion/ui";
 import type { ComposerBrowserTab, ComposerThread } from "@marion/ui/data";
-import { ComposerEditor } from "@marion/ui/features/conversation/ComposerEditor";
+import { ComposerEditor, createQuoteRequest } from "@marion/ui/features/conversation/ComposerEditor";
 import { dictationRemainder, joinDictation } from "@marion/ui/features/conversation/dictation-editing";
+import { useText } from "@marion/ui/text";
 import { createSignal } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -205,6 +207,36 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Empty: Story = {};
+
+export const QuoteAcrossThreads: Story = {
+  render: (props) => {
+    const { t } = useText();
+    const [thread, setThread] = createSignal("brief");
+    const [draft, setDraft] = createSignal("");
+    const [quoteRequest, requestQuote] = createQuoteRequest(thread);
+    return (
+      <div class="composer-wrap">
+        <Button onClick={() => requestQuote(thread(), thread() === "brief" ? "First brief" : "New proposal")}>
+          {t("chat.selection.quote")}
+        </Button>
+        <Button onClick={() => setThread("proposal")} disabled={thread() === "proposal"}>
+          {t("conversation.threads.new")}
+        </Button>
+        <div class="composer">
+          <div class="composer-input-label">
+            <ComposerEditor
+              {...props}
+              disabled={thread() === "brief"}
+              quoteRequest={quoteRequest()}
+              value={draft()}
+              onValueChange={setDraft}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  },
+};
 
 export const WithDraft: Story = {
   args: { value: "Prepare a concise update for tomorrow." },

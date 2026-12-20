@@ -4,6 +4,7 @@ import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 
 function SelectionActionsDemo(props: {
+  onQuote?: () => void;
   onSend?: (messageId: string, body: string) => Promise<boolean>;
   width?: string;
 }) {
@@ -40,7 +41,15 @@ function SelectionActionsDemo(props: {
           <SelectionActionsBar
             selection={active()}
             fallbackHighlight
-            onDismiss={fn()}
+            onDismiss={() => setSelection(null)}
+            onQuote={
+              props.onQuote
+                ? () => {
+                    props.onQuote?.();
+                    setSelection(null);
+                  }
+                : undefined
+            }
             onSend={props.onSend ?? fn().mockResolvedValue(true)}
           />
         )}
@@ -59,6 +68,25 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+export const Chat: Story = {
+  args: { onQuote: fn() },
+};
+
+export const Retry: Story = {
+  render: () => {
+    let firstBody: string | undefined;
+    return (
+      <SelectionActionsDemo
+        onSend={async (_, body) => {
+          if (firstBody !== undefined) return body === firstBody;
+          firstBody = body;
+          return false;
+        }}
+      />
+    );
+  },
+};
 
 export const Narrow: Story = {
   args: { width: "280px" },

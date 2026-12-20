@@ -13,7 +13,7 @@ import {
   RefreshCw,
   Square,
 } from "@marion/ui";
-import { createSignal, For, Match, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
 import { attachmentReferenceTone } from "./AttachmentReference";
 import { MediaFilePreview } from "./MediaFilePreview";
@@ -40,6 +40,7 @@ const REMOTE_PREVIEW_URL = /^marion-remote-attachment:/;
 export function AttachmentCards(props: {
   attachments: AttachmentSummary[];
   mediaSource?: AttachmentMediaSource | undefined;
+  unavailablePreviews?: ReadonlySet<string> | undefined;
   downloads?: AttachmentDownloads | undefined;
   onPreview: (attachment: AttachmentSummary, origin: HTMLElement) => void;
   onAction: (attachment: AttachmentSummary, action: "open" | "reveal" | "download") => void;
@@ -122,14 +123,19 @@ export function AttachmentCards(props: {
     <div class="message-attachments">
       <For each={props.attachments}>
         {(attachment) => {
-          const source = props.mediaSource;
-          if (
-            source &&
-            !attachment.previewUrl &&
-            attachment.previewKind === "image" &&
-            attachment.size <= source.thumbnailLimit
-          )
-            void source.load(attachment);
+          const thumbnailSource = createMemo(() => {
+            const source = props.mediaSource;
+            return source &&
+              !attachment.previewUrl &&
+              attachment.previewKind === "image" &&
+              attachment.size <= source.thumbnailLimit &&
+              !props.unavailablePreviews?.has(attachment.id)
+              ? source
+              : undefined;
+          });
+          createEffect(thumbnailSource, (source) => {
+            if (source) void source.load(attachment).catch(() => false);
+          });
           let card: HTMLDivElement | undefined;
           const videoMenu = (): VideoStageMenu => {
             const actions = [

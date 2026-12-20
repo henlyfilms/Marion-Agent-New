@@ -54,7 +54,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
   }
 
   const settingsOpen = () => props.settingsOpen;
-  onCleanup(bindViewSwapHost((area) => (area === "page" && settingsOpen() ? undefined : mainElement)));
+  onCleanup(bindViewSwapHost((area) => (area === "page" && settingsElement?.isConnected ? undefined : mainElement)));
   const fullPageOpen = () => windowPageKind(props.windowPage) !== "agents";
   const pageOpen = () => fullPageOpen() || settingsOpen();
   const marionCode = useOptionalMarionCode();

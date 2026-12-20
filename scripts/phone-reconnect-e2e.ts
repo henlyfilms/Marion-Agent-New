@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type Page, webkit } from "playwright-core";
 import { IPC_ENDPOINTS, LOCAL_SERVER_ID } from "../packages/contracts/src/ipc";
 import { PHONE_SESSION_COOKIE, type PhoneResyncEvent, PhoneServer } from "../src/main/phone-access/phone-server";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/phone-reconnect-e2e");
-const WEBKIT = join(homedir(), "Library/Caches/ms-playwright/webkit-2359/pw_run.sh");
 const SESSION = "reconnect-session";
 const AGENT_CHANNEL = IPC_ENDPOINTS.agent.scopedEvent.channel;
 const root = await mkdtemp(join(tmpdir(), "marion-phone-reconnect-"));
@@ -16,7 +15,7 @@ const checks: Array<{ name: string; detail?: unknown }> = [];
 const report: { checks: typeof checks; passed: boolean; browser: string; error?: string } = {
   checks,
   passed: false,
-  browser: WEBKIT,
+  browser: webkit.executablePath(),
 };
 
 function check(name: string, detail?: unknown): void {
@@ -105,12 +104,7 @@ async function events(page: Page): Promise<string[]> {
   return JSON.parse(text);
 }
 
-if (!existsSync(WEBKIT)) {
-  process.stdout.write(`SKIP phone-reconnect-e2e: no Playwright WebKit at ${WEBKIT}\n`);
-  process.exit(1);
-}
-
-const browser = await webkit.launch({ executablePath: WEBKIT });
+const browser = await webkit.launch();
 const resyncCalls: string[][] = [];
 let server = newServer(root, resyncCalls);
 try {

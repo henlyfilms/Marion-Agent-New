@@ -36,14 +36,12 @@ export function createNotificationLevelsStore(options: {
     }),
   );
 
-  async function load(server: ServerSummary, showLoading = true): Promise<void> {
-    const serverId = server.id;
+  async function load(serverId: string): Promise<void> {
     const generation = (generations.get(serverId) ?? 0) + 1;
     generations.set(serverId, generation);
-    if (showLoading)
-      setEntries((draft) => {
-        draft[serverId] = { status: "loading", agents: draft[serverId]?.agents ?? [], levels: null };
-      });
+    setEntries((draft) => {
+      draft[serverId] = { status: "loading", agents: draft[serverId]?.agents ?? [], levels: null };
+    });
     const port = settingsPort().agent;
     try {
       const [agents, levels] = await Promise.all([
@@ -55,7 +53,7 @@ export function createNotificationLevelsStore(options: {
         draft[serverId] = { status: "ready", agents, levels };
       });
     } catch {
-      if (generations.get(serverId) !== generation || !showLoading) return;
+      if (generations.get(serverId) !== generation) return;
       setEntries((draft) => {
         draft[serverId] = { status: "failed", agents: [], levels: null };
       });
@@ -74,9 +72,7 @@ export function createNotificationLevelsStore(options: {
     if (!ids) return;
     const before = new Set(previous ? previous.split("\n") : []);
     for (const serverId of ids.split("\n")) {
-      if (before.has(serverId)) continue;
-      const server = options.servers().find((candidate) => candidate.id === serverId);
-      if (server) void load(server);
+      if (!before.has(serverId)) void load(serverId);
     }
   });
 
@@ -133,8 +129,7 @@ export function createNotificationLevelsStore(options: {
   }
 
   function retry(serverId: string): void {
-    const server = options.servers().find((candidate) => candidate.id === serverId);
-    if (server) void load(server);
+    if (options.servers().some((server) => server.id === serverId)) void load(serverId);
   }
 
   return { matrixServers, setAgentLevel, retry };

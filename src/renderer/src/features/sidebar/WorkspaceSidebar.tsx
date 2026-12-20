@@ -119,9 +119,12 @@ export function WorkspaceSidebar() {
   const executiveAgentId = createMemo(() => agentList().find((agent) => agent.executive === true)?.id ?? null);
   const shownPinnedItems = createMemo(() => withExecutiveFirst(pinnedSidebarItems(), executiveAgentId()));
   const alertCards = createSidebarAlertCards(activeServer);
-  createEffect(serverSettingsOpen, (open, wasOpen) => {
-    if (!open && wasOpen) alertCards.refresh();
-  });
+  createEffect(
+    () => ({ open: serverSettingsOpen(), serverId: activeServer()?.id }),
+    ({ open, serverId }, previous) => {
+      if (!open && previous?.open && serverId && serverId === previous.serverId) alertCards.refresh(serverId);
+    },
+  );
 
   const visibleChannels = createMemo(() => channels.state.channels.filter((channel) => !channel.archived));
 

@@ -4,8 +4,8 @@ export const NO_BLUR_ATTRIBUTE = "data-marion-no-blur";
 
 export const STILL_FACES_ATTRIBUTE = "data-marion-still-faces";
 
-function read(): boolean {
-  return document.documentElement.hasAttribute(STILL_FACES_ATTRIBUTE);
+export function readStillFaces(): boolean {
+  return typeof document !== "undefined" && document.documentElement.hasAttribute(STILL_FACES_ATTRIBUTE);
 }
 
 let stillFaces: (() => boolean) | undefined;
@@ -13,8 +13,8 @@ let stillFaces: (() => boolean) | undefined;
 export function documentStillFaces(): boolean {
   if (typeof document === "undefined") return false;
   if (!stillFaces) {
-    const [current, setCurrent] = createSignal(read());
-    new MutationObserver(() => setCurrent(read())).observe(document.documentElement, {
+    const [current, setCurrent] = createSignal(readStillFaces());
+    new MutationObserver(() => setCurrent(readStillFaces())).observe(document.documentElement, {
       attributeFilter: [STILL_FACES_ATTRIBUTE],
     });
     stillFaces = current;

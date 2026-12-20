@@ -44,12 +44,14 @@ export function createStorageCard(server: () => ServerSummary | undefined, port:
   const [dismissals, setDismissals] = createSignal(0);
   const target = createMemo(() => server()?.id ?? null);
 
+  let request = 0;
   function refresh(serverId: string): void {
+    const current = ++request;
     port()
       .storage.getDisk(serverId)
       .then(
         (answer) => {
-          if (untrack(target) !== serverId) return;
+          if (current !== request || untrack(target) !== serverId) return;
           setDisk(answer ? { serverId, disk: answer } : null);
           if (answer && storageLevel(answer) === null) {
             writeDismissed(serverId, false);
@@ -57,7 +59,7 @@ export function createStorageCard(server: () => ServerSummary | undefined, port:
           }
         },
         () => {
-          if (untrack(target) === serverId) setDisk(null);
+          if (current === request && untrack(target) === serverId) setDisk(null);
         },
       );
   }
@@ -82,10 +84,7 @@ export function createStorageCard(server: () => ServerSummary | undefined, port:
         thisComputer: selected !== undefined,
       };
     }),
-    refresh: () => {
-      const serverId = target();
-      if (serverId) refresh(serverId);
-    },
+    refresh,
     dismiss: (serverId: string) => {
       writeDismissed(serverId, true);
       setDismissals((count) => count + 1);

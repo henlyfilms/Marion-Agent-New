@@ -82,6 +82,10 @@ async function openPicker(page: Page): Promise<void> {
   await dialog(page).waitFor({ state: "visible" });
   await page.getByRole("button", { name: t("composer.screenshots.browseAll"), exact: true }).waitFor();
   await page.waitForFunction(() => document.activeElement?.closest("[role=dialog]") != null);
+  await page.evaluate(
+    () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
+  assert.ok((await focusInDialog(page)).inside, "The picker must keep focus after the permission dialog closes.");
 }
 
 async function historyAndBack(page: Page, checks: CheckResult[], via: "pointer" | "keyboard"): Promise<void> {

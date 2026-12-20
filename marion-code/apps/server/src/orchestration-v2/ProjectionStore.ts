@@ -8675,7 +8675,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
      * for fold planning, keeping assistant text bodies out of the timeline index and its cache.
      */
     const readTurnFoldItemMeta = Effect.fn("ProjectionStore.readTurnFoldItemMeta")(
-      function* (threadId: ThreadId, runs: ReadonlyArray<TurnFoldCandidateRun>) {
+      function* ({
+        runs,
+      }: {
+        readonly threadId: ThreadId;
+        readonly runs: ReadonlyArray<TurnFoldCandidateRun>;
+      }) {
         if (runs.length === 0) return new Map<string, ReadonlyMap<string, TurnFoldItemMeta>>();
         const encodedRuns = yield* encodeTimelineSources(
           runs.map((run) => ({ threadId: String(run.sourceThreadId), id: run.runId })),
@@ -8752,7 +8757,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         }
         return metaByRunKey;
       },
-      (effect, threadId) =>
+      (effect, { threadId }) =>
         effect.pipe(Effect.mapError((cause) => new ProjectionStoreReadError({ threadId, cause }))),
     );
 
@@ -9422,7 +9427,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               if (runs.length === 0) return indexed;
               const missing = runs.filter((run) => !loadedTurnFoldMetaByRun.has(run.key));
               if (missing.length > 0) {
-                const loaded = yield* readTurnFoldItemMeta(threadId, missing);
+                const loaded = yield* readTurnFoldItemMeta({ threadId, runs: missing });
                 for (const [key, map] of loaded) loadedTurnFoldMetaByRun.set(key, map);
               }
               const activeRunKeys = new Set(runs.map((run) => run.key));

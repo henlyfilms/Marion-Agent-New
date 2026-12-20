@@ -25,7 +25,6 @@ import {
   BearerConnectionCredential,
   BearerConnectionProfile,
   BearerConnectionRegistration,
-  type ConnectionCatalogEntry,
   type ConnectionRegistration,
   type ConnectionRoute,
   PrimaryConnectionRegistration,
@@ -425,7 +424,7 @@ const makeHarness = Effect.fn("TestEnvironmentRegistry.makeHarness")(function* (
   const connectedRoutes = yield* Ref.make<ReadonlyArray<string>>([]);
   const checkRoute = (route: ConnectionRoute) =>
     Effect.succeed(options?.checkRoute?.(route) ?? "unchecked");
-  const connectRoute = (entry: ConnectionCatalogEntry, route: ConnectionRoute) =>
+  const connectRoute = (route: ConnectionRoute) =>
     Effect.gen(function* () {
       const target = route.target;
       const credential =
@@ -483,11 +482,7 @@ const makeHarness = Effect.fn("TestEnvironmentRegistry.makeHarness")(function* (
   const driver = ConnectionDriver.ConnectionDriver.of({
     connect: (entry, reportProgress) =>
       reportProgress({ stage: "preparing" }).pipe(
-        Effect.andThen(
-          ConnectionDriver.connectOverRoutes(entry, checkRoute, (route) =>
-            connectRoute(entry, route),
-          ),
-        ),
+        Effect.andThen(ConnectionDriver.connectOverRoutes(entry, checkRoute, connectRoute)),
       ),
     preflight: (_entry, route) =>
       checkRoute(route).pipe(

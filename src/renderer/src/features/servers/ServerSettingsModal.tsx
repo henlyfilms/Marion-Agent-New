@@ -644,7 +644,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
             </Show>
           </Tabs.Content>
         </Show>
-        <Show when={props.agentImport}>
+        <Show when={props.agentImport} keyed>
           {(agentImport) => (
             <Tabs.Content
               value="import"
@@ -657,7 +657,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                 {(serverId) => (
                   <ServerImportPanel
                     serverId={serverId}
-                    {...agentImport()}
+                    {...agentImport}
                     hermes={hermesFolderPlace()}
                     onServer={!local()}
                     onOpenTransfer={props.instanceTransfer ? () => setSection("transfer") : undefined}
@@ -668,7 +668,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
             </Tabs.Content>
           )}
         </Show>
-        <Show when={props.instanceTransfer}>
+        <Show when={props.instanceTransfer} keyed>
           {(instanceTransfer) => (
             <Tabs.Content
               value="transfer"
@@ -678,7 +678,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
               data-tab="transfer"
             >
               <Show when={props.server.id} keyed>
-                {(serverId) => <ServerTransferPanel serverId={serverId} {...instanceTransfer()} />}
+                {(serverId) => <ServerTransferPanel serverId={serverId} {...instanceTransfer} />}
               </Show>
             </Tabs.Content>
           )}

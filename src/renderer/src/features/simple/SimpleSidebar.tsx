@@ -440,6 +440,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     () => ({
       order: `${pinnedAgents().map((agent) => agent.id)}|${visibleListedIds()}|${channelOrder()}`,
       collapsed: props.collapsed(),
+      dragging: dragActive(),
       before: scrollElement ? reorderItemRects(scrollElement) : undefined,
     }),
     (next, previous) => {
@@ -447,7 +448,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
       const asked = pendingSlide && performance.now() <= pendingSlide.until ? pendingSlide.before : undefined;
       pendingSlide = undefined;
       if (asked) slideReorderItems(scrollElement, asked, SECTION_SLIDE_MS);
-      else if (next.before && next.collapsed === previous.collapsed && !dragActive())
+      else if (next.before && next.collapsed === previous.collapsed && !next.dragging)
         slideReorderItems(scrollElement, next.before, SECTION_SLIDE_MS);
     },
   );

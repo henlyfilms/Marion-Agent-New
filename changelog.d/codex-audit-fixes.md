@@ -1,5 +1,10 @@
 ### Fixed
 
+- Make the text selection toolbar clearer in chat. “Describe edits” is centered, all actions fit on narrow screens and Tab goes straight to Send while you type.
+- Keep quotes in the conversation they came from. File links now follow late attachments, name changes and shared folders.
+- Keep chat from jumping up as a reply grows. Attachment cards show more of each file name, and you can hover over a shortened skill description to read it in full.
+- Save slider changes when you release the pointer. Dragging and keyboard controls also work in voice and video players.
+- Keep keyboard focus in the screenshot picker after you grant access. The update notification now has a visible close button.
 - Open Usage on Overview in both apps and keep your chart filters. In Marion Agent, switching computers now applies the correct agent filter on the first request.
 - Align the sidebar with the Mac window controls. The collapsed toggle now sits below them. The Usage icon, pending task counts and narrow layouts are easier to read.
 - Return to chat by clicking the active Usage, Stats, Tasks or Sessions button again. The collapsed sidebar previously showed Settings twice.

@@ -21,7 +21,7 @@ import { dialogShown, toast } from "@marion/ui";
 import type { QuestionPromptComposerAnswer } from "@marion/ui/components/QuestionPromptBubble";
 import type { AgentMessage } from "@marion/ui/data";
 import { awaitingReplyEnded } from "@marion/ui/features/conversation/AwaitingReplies";
-import type { QuoteRequest } from "@marion/ui/features/conversation/ComposerEditor";
+import { createQuoteRequest } from "@marion/ui/features/conversation/ComposerEditor";
 import { dictationRemainder } from "@marion/ui/features/conversation/dictation-editing";
 import type { AgentThreadVoice } from "@marion/ui/features/conversation/threads/AgentThreadView";
 import { MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
@@ -1716,7 +1716,9 @@ export function createConversationViewScope(props: ConversationProps) {
     const card =
       question?.matches(WAITING_INTERACTION_CARD) && element.contains(question)
         ? question
-        : props.approval && element.querySelector<HTMLElement>(".conversation-live .approval-card");
+        : element.querySelector<HTMLElement>(
+            '.conversation-live .approval-card:is([data-status="pending"], .feedback-offer)',
+          );
     if (!card) return undefined;
     const style = getComputedStyle(card);
     const slideOffset = style.transform === "none" ? 0 : new DOMMatrixReadOnly(style.transform).m42;
@@ -1815,7 +1817,6 @@ export function createConversationViewScope(props: ConversationProps) {
   }
   onCleanup(stopChatGlides);
   let lastPanelAgentId: string | undefined;
-  const [quoteRequest, setQuoteRequest] = createSignal<QuoteRequest | undefined>(undefined);
   let lastRuntimeSettingsSignature: string | undefined;
   async function saveAgentPatch(
     updates: Omit<UpdateAgentInput, "agentId">,
@@ -2155,7 +2156,7 @@ export function createConversationViewScope(props: ConversationProps) {
       addToSideDraft(thread, (draft) => `${draft}${draft && !/\s$/u.test(draft) ? " " : ""}${quote} `);
       return;
     }
-    setQuoteRequest((current) => ({ id: (current?.id ?? 0) + 1, messageId, text: quoted }));
+    requestQuote(messageId, quoted);
   }
 
   function quotesShownPreview(quoteId: string): boolean {
@@ -2355,20 +2356,23 @@ export function createConversationViewScope(props: ConversationProps) {
 
   let drawnRows: { identity: string; live: boolean; drawn: ReadonlyMap<VirtualItem["key"], number> } | undefined;
   createEffect(
-    () => ({
-      identity: `${props.server?.id ?? "local"}:${conversationOwnerId(props) ?? ""}`,
-      loaded: props.loaded,
-      live: !props.discontinuous,
-      rows: timelineMessages(),
-      drawn: timelineIndexById(),
-    }),
-    ({ identity, loaded, live, rows, drawn }) => {
+    () => {
+      const identity = `${props.server?.id ?? "local"}:${conversationOwnerId(props) ?? ""}`;
+      const live = !props.discontinuous;
+      const loaded = props.loaded;
+      const rows = timelineMessages();
+      const drawn = timelineIndexById();
       const before = drawnRows;
+      const answer =
+        loaded && live && before?.identity === identity && before.live
+          ? newAnswerAtEnd(rows, before.drawn, (row) => handedOverRowKeys().get(row.id) ?? row.id)
+          : undefined;
+      return { identity, loaded, live, drawn, answerId: answer?.id };
+    },
+    ({ identity, loaded, live, drawn, answerId }) => {
       drawnRows = loaded ? { identity, live, drawn } : undefined;
-      if (before?.identity !== identity || !before.live || !live) return;
       if (!stickToLatest || readerLeftLatest || unreadOpening.holding) return;
-      const answer = newAnswerAtEnd(rows, before.drawn, (row) => handedOverRowKeys().get(row.id) ?? row.id);
-      if (answer) showAnswerStart(answer.id);
+      if (answerId) showAnswerStart(answerId);
     },
   );
   function showAnswerStart(messageId: string): void {
@@ -2780,6 +2784,8 @@ export function createConversationViewScope(props: ConversationProps) {
     const target = currentTarget();
     return target ? composerDraftKey(target) : null;
   });
+
+  const [quoteRequest, requestQuote] = createQuoteRequest(currentChatConversationKey);
 
   const setConversationPanelElement = (element: HTMLElement) => {
     conversationPanel = element;

@@ -1,6 +1,5 @@
 import {
   MAX_HANDOFF_SUBAGENT_BRANCHES,
-  MARION_CODE_PROJECT_FILE_NAME,
   VcsProcessTimeoutError,
   type WorktreeSubmodules,
 } from "@marion-code/contracts";

@@ -180,8 +180,10 @@ function ServerSettings() {
   } = useServerSettings();
   const browserProfileServerId = createMemo(() => serverSettingsTarget()?.id);
   const browserProfiles = createMemo(() => {
-    const calls = desktopBrowserProfileCalls(browserProfileServerId());
-    return createBrowserProfilesStore(() => calls);
+    const serverId = browserProfileServerId();
+    if (serverId === undefined) return undefined;
+    const calls = desktopBrowserProfileCalls(serverId);
+    return { store: createBrowserProfilesStore(() => calls), listAgents: () => appPort().agent.listAgents(serverId) };
   });
   const vault = createMemo(() => {
     const serverId = serverSettingsTarget()?.id;
@@ -405,11 +407,7 @@ function ServerSettings() {
             fullCopy: true,
           }}
           routineFeed={{ api: appPort().routineFeed, listAgents: () => appPort().agent.listAgents(server().id) }}
-          browserProfiles={
-            server() !== undefined
-              ? { store: browserProfiles(), listAgents: () => appPort().agent.listAgents(server().id) }
-              : undefined
-          }
+          browserProfiles={browserProfiles()}
           vault={vault()}
           crm={desktopCrmHost(server().id)}
         />

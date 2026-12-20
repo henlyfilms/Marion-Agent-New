@@ -1,3 +1,8 @@
+.ui-toaster .provider-update-toast[data-sonner-toast][data-styled="true"][data-front="true"] [data-close-button] {
+  pointer-events: auto;
+  opacity: 1;
+}
+
 .provider-update-toast-logo {
   width: var(--marion-icon-md);
   height: var(--marion-icon-md);

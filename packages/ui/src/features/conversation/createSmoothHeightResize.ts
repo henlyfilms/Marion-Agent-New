@@ -1,16 +1,18 @@
 import { prefersReducedMotion } from "@marion/ui/utils";
-import { onCleanup, onSettled } from "solid-js";
+import { createEffect, onCleanup, onSettled } from "solid-js";
 
 interface SmoothHeightResizeOptions {
   container: () => HTMLElement | undefined;
   content: () => HTMLElement | undefined;
   enabled?: () => boolean;
+  holdHeightWhileEnabled?: boolean;
   skip?: () => boolean;
 }
 
 export function createSmoothHeightResize(options: SmoothHeightResizeOptions): void {
   let animation: Animation | undefined;
   let previousHeight: number | undefined;
+  let held: HTMLElement | undefined;
 
   const finishAnimation = (current?: Animation) => {
     if (current && animation !== current) return;
@@ -23,6 +25,21 @@ export function createSmoothHeightResize(options: SmoothHeightResizeOptions): vo
     finishAnimation();
   };
 
+  if (options.holdHeightWhileEnabled && options.enabled) {
+    createEffect(options.enabled, (enabled) => {
+      const container = options.container();
+      if (!enabled || !container || prefersReducedMotion()) return;
+      held = container;
+      container.style.overflow = "clip";
+      if (previousHeight !== undefined) container.style.height = `${previousHeight}px`;
+      return () => {
+        held = undefined;
+        container.style.removeProperty("height");
+        container.style.removeProperty("overflow");
+      };
+    });
+  }
+
   onSettled(() => {
     const observer = new ResizeObserver(() => {
       const container = options.container();
@@ -31,6 +48,7 @@ export function createSmoothHeightResize(options: SmoothHeightResizeOptions): vo
       const nextHeight = content.getBoundingClientRect().height;
       const previous = previousHeight;
       previousHeight = nextHeight;
+      if (held === container) held.style.height = `${nextHeight}px`;
       if (
         previous === undefined ||
         previous === nextHeight ||
@@ -51,6 +69,7 @@ export function createSmoothHeightResize(options: SmoothHeightResizeOptions): vo
       const current = container.animate([{ height: `${startHeight}px` }, { height: `${nextHeight}px` }], {
         duration: resizeDuration(),
         easing: resizeEasing(),
+        fill: "backwards",
       });
       animation = current;
       void current.finished.then(() => finishAnimation(current)).catch(() => undefined);

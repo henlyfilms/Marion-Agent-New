@@ -147,10 +147,12 @@ const Conversation = createSimpleContext({
     const { clearUiErrors } = useUiErrors();
     const { owner } = useAuth();
     const signedInAccount = createMemo(() => owner()?.id ?? null);
-    createEffect(signedInAccount, (account, previous) => {
-      if (previous === undefined || account === previous) return;
-      if (account) clearUiErrors(currentText().t("chat.errorStatus.readState"));
-    });
+    createEffect(
+      () => ({ account: signedInAccount(), error: currentText().t("chat.errorStatus.readState") }),
+      ({ account, error }, previous) => {
+        if (account && previous && account !== previous.account) clearUiErrors(error);
+      },
+    );
 
     const [conversations, writeConversations] = createStore<Record<string, ConversationState>>({});
     const rawAgentMessageBodies = new Map<string, string>();

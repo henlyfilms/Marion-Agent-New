@@ -51,7 +51,7 @@ import {
   ComposerEditor,
   type ComposerPasteResult,
   type ComposerSelection,
-  type QuoteRequest,
+  createQuoteRequest,
 } from "@marion/ui/features/conversation/ComposerEditor";
 import { ComposerNotice } from "@marion/ui/features/conversation/ComposerNotice";
 import { ComposerReplyPreview } from "@marion/ui/features/conversation/ComposerReplyPreview";
@@ -287,9 +287,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const [addMenuOpen, setAddMenuOpen] = createSignal(false);
   const [skillPickerRequest, setSkillPickerRequest] = createSignal(0);
   const [selectionScope, setSelectionScope] = createSignal<HTMLElement>();
-  const [quoteRequest, setQuoteRequest] = createSignal<QuoteRequest>();
-  const quoteSelection = (messageId: string, text: string) =>
-    setQuoteRequest((current) => ({ id: (current?.id ?? 0) + 1, messageId, text: limitedQuoteText(text) }));
+  const [quoteRequest, requestQuote] = createQuoteRequest(() => props.task?.id);
+  const quoteSelection = (messageId: string, text: string) => requestQuote(messageId, limitedQuoteText(text));
   const otherThreads = createMemo(() => props.threads?.filter((thread) => thread.id !== props.task?.id));
   let scroller: HTMLElement | undefined;
   let messageList: HTMLDivElement | undefined;

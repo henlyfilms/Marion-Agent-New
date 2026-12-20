@@ -105,9 +105,14 @@ index 839d79ad6ae08342ddca0b8bf2782f81e77fb66c..652237085ecf7f9bb340d27d811c0ed7
  	});
  	const dataset = createMemo(() => ({
 diff --git a/dist/context-menu/DxRt6yAn.js b/dist/context-menu/DxRt6yAn.js
-index 00b29793400fec48e0f3f062b4bada29d8904126..c480b38a5817ed8bbd189e88ce8e7ad0b73bec67 100644
+index 00b29793400fec48e0f3f062b4bada29d8904126..05d3da5a91a5f5df14b23368c139bdb00a8b431a 100644
 --- a/dist/context-menu/DxRt6yAn.js
 +++ b/dist/context-menu/DxRt6yAn.js
+@@ -51,3 +51,3 @@
+ 		id: defaultId,
+-		placement: direction() === "rtl" ? "left-start" : "right-start",
++		get placement() { return direction() === "rtl" ? "left-start" : "right-start"; },
+ 		gutter: 2,
 @@ -110,6 +110,7 @@ function ContextMenuTrigger(props) {
  	const isTouchOrPen = (e) => e.pointerType === "touch" || e.pointerType === "pen";
  	const onPointerDown = (e) => {
@@ -117,9 +122,14 @@ index 00b29793400fec48e0f3f062b4bada29d8904126..c480b38a5817ed8bbd189e88ce8e7ad0
  			clearLongPressTimeout();
  			context.setAnchorRect({
 diff --git a/dist/context-menu/xOPaXELf.jsx b/dist/context-menu/xOPaXELf.jsx
-index df7c55d899320f96df3160a1590c2c2c98ee06ac..ff621f269adfa770e93dc609f18769addc3ac7b1 100644
+index df7c55d899320f96df3160a1590c2c2c98ee06ac..f86d74e99c2e685c6af55ce3b8d2d1de67e02ac1 100644
 --- a/dist/context-menu/xOPaXELf.jsx
 +++ b/dist/context-menu/xOPaXELf.jsx
+@@ -48,3 +48,3 @@
+ 		id: defaultId,
+-		placement: direction() === "rtl" ? "left-start" : "right-start",
++		get placement() { return direction() === "rtl" ? "left-start" : "right-start"; },
+ 		gutter: 2,
 @@ -97,6 +97,7 @@ function ContextMenuTrigger(props) {
  	const isTouchOrPen = (e) => e.pointerType === "touch" || e.pointerType === "pen";
  	const onPointerDown = (e) => {
@@ -407,35 +417,33 @@ index 459d60819480f18a86c3b292291761620c37ffad..fd2ce6d7b83458dbfb195b4fb21bf198
  	return {
  		isSelected,
 diff --git a/dist/dismissable-layer/DXLD03yU.js b/dist/dismissable-layer/DXLD03yU.js
-index fde40e74ee904abceeb2c1daa3ce86f8dd9e38c8..a28c305cc53bd4d1d96f786cf871c726c8a170c8 100644
+index fde40e74ee904abceeb2c1daa3ce86f8dd9e38c8..55c2181928583daea5c8563e465f5416b1889a1c 100644
 --- a/dist/dismissable-layer/DXLD03yU.js
 +++ b/dist/dismissable-layer/DXLD03yU.js
-@@ -1,6 +1,6 @@
- import { n as layerStack } from "../layer-stack/DUp9FXTP.js";
+@@ -2,3 +2,3 @@
  import { createComponent, insert, ref, spread, template } from "@solidjs/web";
 -import { createContext, createEffect, createMemo, createSignal, omit, onSettled, useContext } from "solid-js";
-+import { createContext, createEffect, createMemo, createSignal, omit, untrack, useContext } from "solid-js";
++import { createContext, createEffect, createMemo, createSignal, omit, useContext } from "solid-js";
  import { interactOutside } from "@solid-primitives/interaction";
- import { createShortcut } from "@solid-primitives/keyboard";
- //#region src/dismissable-layer/dismissable-layer-context.tsx
-@@ -54,22 +54,26 @@ function DismissableLayer(props) {
- 			props.onDismiss();
- 		}
+@@ -56,18 +56,24 @@
  	}, { preventDefault: false });
 -	onSettled(() => {
 -		if (!ref$1()) return;
 +	// Marion Agent patch: register the layer when the ref is set. Under Solid 2.0.0-rc.18 a dialog's
 +	// onSettled can run before its ref is set, so the layer was never added and Escape did nothing.
-+	createEffect(() => ({
++	const registration = createMemo(() => ({
 +		node: ref$1(),
-+		dismiss: untrack(() => props.onDismiss)
-+	}), ({ node, dismiss }) => {
++		blocking: isPointerBlocking(),
++		dismiss: () => props.onDismiss?.()
++	}), { equals: (a, b) => a.node === b.node });
++	createEffect(registration, ({ node, blocking, dismiss }) => {
 +		if (!node) return;
  		layerStack.addLayer({
 -			node: ref$1(),
-+			node,
- 			isPointerBlocking: isPointerBlocking(),
+-			isPointerBlocking: isPointerBlocking(),
 -			dismiss: props.onDismiss
++			node,
++			isPointerBlocking: blocking,
 +			dismiss
  		});
 -		const unregisterFromParentLayer = parentContext?.registerNestedLayer(ref$1());
@@ -452,37 +460,38 @@ index fde40e74ee904abceeb2c1daa3ce86f8dd9e38c8..a28c305cc53bd4d1d96f786cf871c726
 -			layerStack.restoreBodyPointerEvents(ref$1());
 +			layerStack.restoreBodyPointerEvents(node);
  		};
- 	});
- 	createEffect(() => ({
+@@ -82,2 +88,3 @@
+ 			layer.isPointerBlocking = disableOutsidePointerEvents;
++			if (!disableOutsidePointerEvents) layerStack.restoreBodyPointerEvents(ref);
+ 			layerStack.assignPointerEventToLayers();
 diff --git a/dist/dismissable-layer/RyRdwdaj.jsx b/dist/dismissable-layer/RyRdwdaj.jsx
-index 725bd171d1c95781d497718917d1dc3ebd363276..790355f63d6da1950c4b2fec0662fe35322e27ea 100644
+index 725bd171d1c95781d497718917d1dc3ebd363276..660fa66e2344815db168f2a36c9b7cb50e296141 100644
 --- a/dist/dismissable-layer/RyRdwdaj.jsx
 +++ b/dist/dismissable-layer/RyRdwdaj.jsx
-@@ -1,5 +1,5 @@
+@@ -1,3 +1,3 @@
  import { n as layerStack } from "../layer-stack/DUp9FXTP.jsx";
 -import { createContext, createEffect, createMemo, createSignal, omit, onSettled, useContext } from "solid-js";
-+import { createContext, createEffect, createMemo, createSignal, omit, untrack, useContext } from "solid-js";
++import { createContext, createEffect, createMemo, createSignal, omit, useContext } from "solid-js";
  import { interactOutside } from "@solid-primitives/interaction";
- import { createShortcut } from "@solid-primitives/keyboard";
- //#region src/dismissable-layer/dismissable-layer-context.tsx
-@@ -52,22 +52,26 @@ function DismissableLayer(props) {
- 			props.onDismiss();
- 		}
+@@ -54,18 +54,24 @@
  	}, { preventDefault: false });
 -	onSettled(() => {
 -		if (!ref()) return;
 +	// Marion Agent patch: register the layer when the ref is set. Under Solid 2.0.0-rc.18 a dialog's
 +	// onSettled can run before its ref is set, so the layer was never added and Escape did nothing.
-+	createEffect(() => ({
++	const registration = createMemo(() => ({
 +		node: ref(),
-+		dismiss: untrack(() => props.onDismiss)
-+	}), ({ node, dismiss }) => {
++		blocking: isPointerBlocking(),
++		dismiss: () => props.onDismiss?.()
++	}), { equals: (a, b) => a.node === b.node });
++	createEffect(registration, ({ node, blocking, dismiss }) => {
 +		if (!node) return;
  		layerStack.addLayer({
 -			node: ref(),
-+			node,
- 			isPointerBlocking: isPointerBlocking(),
+-			isPointerBlocking: isPointerBlocking(),
 -			dismiss: props.onDismiss
++			node,
++			isPointerBlocking: blocking,
 +			dismiss
  		});
 -		const unregisterFromParentLayer = parentContext?.registerNestedLayer(ref());
@@ -499,8 +508,10 @@ index 725bd171d1c95781d497718917d1dc3ebd363276..790355f63d6da1950c4b2fec0662fe35
 -			layerStack.restoreBodyPointerEvents(ref());
 +			layerStack.restoreBodyPointerEvents(node);
  		};
- 	});
- 	createEffect(() => ({
+@@ -80,2 +86,3 @@
+ 			layer.isPointerBlocking = disableOutsidePointerEvents;
++			if (!disableOutsidePointerEvents) layerStack.restoreBodyPointerEvents(ref);
+ 			layerStack.assignPointerEventToLayers();
 diff --git a/dist/dropdown-menu/BMbSJJfZ.js b/dist/dropdown-menu/BMbSJJfZ.js
 index 0f905b0a3446a618865e0a4d52e64d0fedced517..eb8f47d0efddb4b5a7342d98ef8cb59bbaf737dc 100644
 --- a/dist/dropdown-menu/BMbSJJfZ.js
@@ -581,12 +592,13 @@ index 52f73307c4ea3f22ea36f3ab05379730b2e116bd..862a2d44793ee509e75cd24d3270609f
  			cancelable: true
  		}));
 diff --git a/dist/menu-sub-trigger/CUZ7UcrE.js b/dist/menu-sub-trigger/CUZ7UcrE.js
-index 2304a4c0cedafe7d0b501e14a6097c19cc1de6ab..5e8f60fb17c0acc4ef5f68cef2ddc5330fa13130 100644
+index 2304a4c0cedafe7d0b501e14a6097c19cc1de6ab..39dc1e4b2954c1fa2d1fdc0b2f0232cf3dfc22ab 100644
 --- a/dist/menu-sub-trigger/CUZ7UcrE.js
 +++ b/dist/menu-sub-trigger/CUZ7UcrE.js
 @@ -129,7 +129,7 @@ function Menu(props) {
  	const [focusStrategy, setFocusStrategy] = createSignal(true);
- 	const [currentPlacement, setCurrentPlacement] = createSignal(others.placement);
+-	const [currentPlacement, setCurrentPlacement] = createSignal(others.placement);
++	const [currentPlacement, setCurrentPlacement] = createSignal(() => others.placement);
  	const [nestedMenus, setNestedMenus] = createSignal([]);
 -	const [items, setItems] = createSignal([]);
 +	const [items, setItems] = createSignal([], { ownedWrite: true });
@@ -614,12 +626,13 @@ index 2304a4c0cedafe7d0b501e14a6097c19cc1de6ab..5e8f60fb17c0acc4ef5f68cef2ddc533
  	});
  	createEffect(() => mergedProps.id, (id) => context.registerTriggerId(id));
 diff --git a/dist/menu-sub-trigger/Cj4RVVP4.jsx b/dist/menu-sub-trigger/Cj4RVVP4.jsx
-index b0a38568346e4997cc03f97803f316dd5cdebae1..8246fd0e5ef76aeccef54d3d3e40fd179594866c 100644
+index b0a38568346e4997cc03f97803f316dd5cdebae1..41c8c904a0938b14d76d27e833dbf3e56da87df5 100644
 --- a/dist/menu-sub-trigger/Cj4RVVP4.jsx
 +++ b/dist/menu-sub-trigger/Cj4RVVP4.jsx
 @@ -129,7 +129,7 @@ function Menu(props) {
  	const [focusStrategy, setFocusStrategy] = createSignal(true);
- 	const [currentPlacement, setCurrentPlacement] = createSignal(others.placement);
+-	const [currentPlacement, setCurrentPlacement] = createSignal(others.placement);
++	const [currentPlacement, setCurrentPlacement] = createSignal(() => others.placement);
  	const [nestedMenus, setNestedMenus] = createSignal([]);
 -	const [items, setItems] = createSignal([]);
 +	const [items, setItems] = createSignal([], { ownedWrite: true });
@@ -646,6 +659,24 @@ index b0a38568346e4997cc03f97803f316dd5cdebae1..8246fd0e5ef76aeccef54d3d3e40fd17
  		};
  	});
  	createEffect(() => mergedProps.id, (id) => context.registerTriggerId(id));
+diff --git a/dist/popover/BPBwQznN.jsx b/dist/popover/BPBwQznN.jsx
+index 4401a7c4343f20f3e415837b2eba23633d28e1a3..81fd616b5c27868c6eb9c13520096c29cd61ef41 100644
+--- a/dist/popover/BPBwQznN.jsx
++++ b/dist/popover/BPBwQznN.jsx
+@@ -234,3 +234,3 @@
+ 	};
+-	return <button_exports.Root ref={[context.setTriggerRef, p.ref]} aria-haspopup="dialog" aria-expanded={context.isOpen() ? "true" : "false"} aria-controls={context.isOpen() ? context.contentId() : void 0} onPointerDown={onPointerDown} onClick={onClick} {...context.dataset()} {...others} />;
++	return <button_exports.Root {...{ get ref() { return [context.setTriggerRef, p.ref]; } }} aria-haspopup="dialog" aria-expanded={context.isOpen() ? "true" : "false"} aria-controls={context.isOpen() ? context.contentId() : void 0} onPointerDown={onPointerDown} onClick={onClick} {...context.dataset()} {...others} />;
+ }
+diff --git a/dist/popover/Bk48aQeO.js b/dist/popover/Bk48aQeO.js
+index 04f019bd46ca16bd40dc9f56f96a719cc82e7b59..c6cb00665953abb3146fd38de4be53849ab99b19 100644
+--- a/dist/popover/Bk48aQeO.js
++++ b/dist/popover/Bk48aQeO.js
+@@ -294,3 +294,3 @@
+ 	return createComponent(ButtonRoot, mergeProps({
+-		ref: [context.setTriggerRef, p.ref],
++		get ref() { return [context.setTriggerRef, p.ref]; },
+ 		"aria-haspopup": "dialog",
 diff --git a/dist/popper/BzGqGM_d.jsx b/dist/popper/BzGqGM_d.jsx
 index 59a51a1abef975b10524d0eb99a2acdea8669fab..2bc6364286aafb2697203865f4996fe18363f170 100644
 --- a/dist/popper/BzGqGM_d.jsx
@@ -815,116 +846,119 @@ index f74d54461295486ec063fd32d5dfe5489be7a339..02c7b794bfd37aaa410a9b0faa82b38a
  	const dataset = createMemo(() => ({
  		"data-expanded": disclosureState.isOpen() ? "" : void 0,
 diff --git a/dist/slider/DP6fmlOK.jsx b/dist/slider/DP6fmlOK.jsx
-index 99232b6df91ac600326db388fdd42a96e396c343..6c6578432c83b4ccdfb3b29c9ae69213caeb0f4b 100644
+index 99232b6df91ac600326db388fdd42a96e396c343..9bf0e426a3a70ecc85860458ea87e93a1c5a90e0 100644
 --- a/dist/slider/DP6fmlOK.jsx
 +++ b/dist/slider/DP6fmlOK.jsx
-@@ -9,7 +9,7 @@ import { t as FormControlErrorMessage } from "../form-control-error-message/B1cN
- import { t as FormControlLabel } from "../form-control-label/Czoesrj9.jsx";
- import { a as stopEventDefaultAndPropagation, i as linearScale, n as getNextSortedValues, r as hasMinStepsBetweenValues, t as getClosestValueIndex } from "../utils/9uVKQNrd.jsx";
+@@ -11,3 +11,3 @@
  import { combineStyle } from "@solid-primitives/props";
 -import { createContext, createEffect, createMemo, createSignal, createUniqueId, merge, omit, onSettled, useContext } from "solid-js";
-+import { createContext, createEffect, createMemo, createSignal, createUniqueId, merge, omit, onSettled, untrack, useContext } from "solid-js";
++import { createContext, createEffect, createMemo, createSignal, createUniqueId, merge, omit, untrack, useContext } from "solid-js";
  import { access } from "@solid-primitives/utils";
- import { callHandler, clamp, snapValueToStep, visuallyHiddenStyles } from "@kobalte/utils";
- import { createFormResetListener } from "@solid-primitives/form";
-@@ -111,11 +111,14 @@ function SliderThumb(props) {
- 		callHandler(e, mergedProps.onBlur);
- 		context.state.setFocusedThumb(void 0);
+@@ -113,7 +113,8 @@
  	};
 -	onSettled(() => {
 -		context.state.setThumbEditable(index(), !context.state.isDisabled());
 +	// Marion Agent patch: mark the thumb editable once it has an index. Under Solid 2.0.0-rc.18 its
-+	// onSettled can run before the thumb joins the collection, so index() was -1, thumb 0 never became
-+	// editable, and every key press and drag was ignored.
 +	createEffect(() => index(), (thumbIndex) => {
-+		if (thumbIndex >= 0) context.state.setThumbEditable(thumbIndex, !context.state.isDisabled());
++		if (thumbIndex >= 0) context.state.setThumbEditable(thumbIndex);
  	});
  	return <ThumbContext value={{ index }}>
 -			<Polymorphic as="span" ref={[setRef, mergedProps.ref]} role="slider" id={fieldProps.id()} tabindex={context.state.isDisabled() ? void 0 : 0} style={combineStyle({
 +			<Polymorphic as="span" ref={[setRef, untrack(() => mergedProps.ref)]} role="slider" id={fieldProps.id()} tabindex={context.state.isDisabled() ? void 0 : 0} style={combineStyle({
  		display: value() === void 0 ? "none" : void 0,
- 		position: "absolute",
- 		[context.startEdge()]: `calc(${position() * 100}%)`,
-@@ -180,8 +183,8 @@ function createSliderState(props) {
- 		defaultValue,
- 		onChange: (values) => mergedProps.onChange?.(values)
+@@ -182,4 +183,4 @@
  	});
 -	const [isDragging, setIsDragging] = createSignal(new Array(values().length).fill(false));
 -	const [isEditables, setEditables] = createSignal(new Array(values().length).fill(false));
 +	const [isDragging, setIsDragging] = createSignal(new Array(untrack(() => values().length)).fill(false));
 +	const [isEditables, setEditables] = createSignal(new Array(untrack(() => values().length)).fill(false));
  	const [focusedIndex, setFocusedIndex] = createSignal(void 0);
- 	const resetValues = () => {
- 		setValues(defaultValue());
-@@ -311,7 +314,7 @@ function SliderRoot(props) {
- 		isDisabled: () => formControlContext.isDisabled() ?? false,
- 		orientation: () => mergedProps.orientation,
+@@ -210,3 +211,3 @@
+ 		if (!hasMinStepsBetweenValues(getNextSortedValues(values(), snappedValue, index), mergedProps.minStepsBetweenThumbs() * mergedProps.step())) return;
+-		setValues((prev) => [...replaceIndex(prev, index, snappedValue)]);
++		setValues((prev) => replaceIndex(prev, index, snappedValue));
+ 	};
+@@ -214,5 +215,6 @@
+ 		if (mergedProps.isDisabled() || !isThumbEditable(index)) return;
+-		const wasDragging = isDragging()[index];
+-		setIsDragging((p) => [...replaceIndex(p, index, dragging)]);
+-		if (wasDragging && !isDragging().some(Boolean)) mergedProps.onChangeEnd?.(values());
++		const previous = isDragging();
++		const next = replaceIndex(previous, index, dragging);
++		setIsDragging(next);
++		if (previous[index] && !next.some(Boolean)) mergedProps.onChangeEnd?.(values());
+ 	};
+@@ -313,3 +315,3 @@
  		step: () => mergedProps.step,
 -		numberFormatter: defaultFormatter(),
 +		numberFormatter: untrack(defaultFormatter),
  		onChange: mergedProps.onChange,
- 		onChangeEnd: mergedProps.onChangeEnd
- 	});
-@@ -436,7 +439,7 @@ function SliderRoot(props) {
- 	return <DomCollectionProvider>
- 			<FormControlContext value={formControlContext}>
+@@ -351,3 +353,2 @@
+ 			state.setThumbPercent(state.focusedThumb(), percent);
+-			mergedProps.onChange?.(state.values());
+ 		}
+@@ -438,3 +439,3 @@
  				<SliderContext value={context}>
 -					<Polymorphic as="div" ref={[setRef, mergedProps.ref]} role="group" id={access(mergedProps.id)} {...dataset()} {...others} />
 +					<Polymorphic as="div" ref={[setRef, untrack(() => mergedProps.ref)]} role="group" id={access(mergedProps.id)} {...dataset()} {...others} />
  				</SliderContext>
- 			</FormControlContext>
- 		</DomCollectionProvider>;
 diff --git a/dist/slider/DnOXsb56.js b/dist/slider/DnOXsb56.js
-index 5cf493ce13b9a9fa42bb01b383ac28bd4520fa09..93507225596660e81dc89f6a7aa2bf9dba5ed5f4 100644
+index 5cf493ce13b9a9fa42bb01b383ac28bd4520fa09..3136b77f271a61e64777881750ad425ab8b40c7b 100644
 --- a/dist/slider/DnOXsb56.js
 +++ b/dist/slider/DnOXsb56.js
-@@ -10,7 +10,7 @@ import { t as FormControlLabel } from "../form-control-label/DqQ24y8m.js";
- import { a as stopEventDefaultAndPropagation, i as linearScale, n as getNextSortedValues, r as hasMinStepsBetweenValues, t as getClosestValueIndex } from "../utils/9uVKQNrd.js";
- import { createComponent, mergeProps, spread, template } from "@solidjs/web";
+@@ -12,3 +12,3 @@
  import { combineStyle } from "@solid-primitives/props";
 -import { createContext, createEffect, createMemo, createSignal, createUniqueId, merge, omit, onSettled, useContext } from "solid-js";
-+import { createContext, createEffect, createMemo, createSignal, createUniqueId, merge, omit, onSettled, untrack, useContext } from "solid-js";
++import { createContext, createEffect, createMemo, createSignal, createUniqueId, merge, omit, untrack, useContext } from "solid-js";
  import { access } from "@solid-primitives/utils";
- import { callHandler, clamp, snapValueToStep, visuallyHiddenStyles } from "@kobalte/utils";
- import { createFormResetListener } from "@solid-primitives/form";
-@@ -125,7 +125,7 @@ function SliderThumb(props) {
- 		get children() {
- 			return createComponent(Polymorphic, mergeProps({
+@@ -119,4 +119,4 @@
+ 	};
+-	onSettled(() => {
+-		context.state.setThumbEditable(index(), !context.state.isDisabled());
++	createEffect(() => index(), (thumbIndex) => {
++		if (thumbIndex >= 0) context.state.setThumbEditable(thumbIndex);
+ 	});
+@@ -127,3 +127,3 @@
  				as: "span",
 -				ref: [setRef, mergedProps.ref],
 +				ref: [setRef, untrack(() => mergedProps.ref)],
  				role: "slider",
- 				get id() {
- 					return fieldProps.id();
-@@ -295,8 +295,8 @@ function createSliderState(props) {
- 		defaultValue,
- 		onChange: (values) => mergedProps.onChange?.(values)
+@@ -297,4 +297,4 @@
  	});
 -	const [isDragging, setIsDragging] = createSignal(new Array(values().length).fill(false));
 -	const [isEditables, setEditables] = createSignal(new Array(values().length).fill(false));
 +	const [isDragging, setIsDragging] = createSignal(new Array(untrack(() => values().length)).fill(false));
 +	const [isEditables, setEditables] = createSignal(new Array(untrack(() => values().length)).fill(false));
  	const [focusedIndex, setFocusedIndex] = createSignal(void 0);
- 	const resetValues = () => {
- 		setValues(defaultValue());
-@@ -426,7 +426,7 @@ function SliderRoot(props) {
- 		isDisabled: () => formControlContext.isDisabled() ?? false,
- 		orientation: () => mergedProps.orientation,
+@@ -325,3 +325,3 @@
+ 		if (!hasMinStepsBetweenValues(getNextSortedValues(values(), snappedValue, index), mergedProps.minStepsBetweenThumbs() * mergedProps.step())) return;
+-		setValues((prev) => [...replaceIndex(prev, index, snappedValue)]);
++		setValues((prev) => replaceIndex(prev, index, snappedValue));
+ 	};
+@@ -329,5 +329,6 @@
+ 		if (mergedProps.isDisabled() || !isThumbEditable(index)) return;
+-		const wasDragging = isDragging()[index];
+-		setIsDragging((p) => [...replaceIndex(p, index, dragging)]);
+-		if (wasDragging && !isDragging().some(Boolean)) mergedProps.onChangeEnd?.(values());
++		const previous = isDragging();
++		const next = replaceIndex(previous, index, dragging);
++		setIsDragging(next);
++		if (previous[index] && !next.some(Boolean)) mergedProps.onChangeEnd?.(values());
+ 	};
+@@ -428,3 +429,3 @@
  		step: () => mergedProps.step,
 -		numberFormatter: defaultFormatter(),
 +		numberFormatter: untrack(defaultFormatter),
  		onChange: mergedProps.onChange,
- 		onChangeEnd: mergedProps.onChangeEnd
- 	});
-@@ -557,7 +557,7 @@ function SliderRoot(props) {
- 					get children() {
- 						return createComponent(Polymorphic, mergeProps({
+@@ -466,3 +467,2 @@
+ 			state.setThumbPercent(state.focusedThumb(), percent);
+-			mergedProps.onChange?.(state.values());
+ 		}
+@@ -559,3 +559,3 @@
  							as: "div",
 -							ref: [setRef, mergedProps.ref],
 +							ref: [setRef, untrack(() => mergedProps.ref)],
  							role: "group",
- 							get id() {
- 								return access(mergedProps.id);
 diff --git a/dist/tabs/Bcy3rD0-.js b/dist/tabs/Bcy3rD0-.js
 index b50c5e60030cac03d97ab8f0b3749004568625f8..ebefc11fb327b83e1b516bf8f21d1c382025cd8e 100644
 --- a/dist/tabs/Bcy3rD0-.js
@@ -1101,3 +1135,21 @@ index 2de0aa7c76c766b076336b82e1d916366eb2d517..98d5f56053478b18d1120a3bd40d6b3c
  	const { DomCollectionProvider } = createDomCollection({
  		items,
  		onItemsChange: setItems
+diff --git a/dist/tooltip/Cpi4zRSr.js b/dist/tooltip/Cpi4zRSr.js
+index 776796387df06f08275abf2e0c7fc0f735778dc1..07bf694697387d1f74cfc382b44702d9c54972c6 100644
+--- a/dist/tooltip/Cpi4zRSr.js
++++ b/dist/tooltip/Cpi4zRSr.js
+@@ -143,3 +143,3 @@
+ 	const [contentRef, setContentRef] = createSignal(void 0, { ownedWrite: true });
+-	const [currentPlacement, setCurrentPlacement] = createSignal(others.placement);
++	const [currentPlacement, setCurrentPlacement] = createSignal(() => others.placement);
+ 	const disclosureState = createDisclosureState({
+diff --git a/dist/tooltip/DY7VSdv0.jsx b/dist/tooltip/DY7VSdv0.jsx
+index c5e6bc5a751a01080f7c4ada3d76ddd73493fc60..3947b7be9327368160236f292a0d4c27ed88af6f 100644
+--- a/dist/tooltip/DY7VSdv0.jsx
++++ b/dist/tooltip/DY7VSdv0.jsx
+@@ -124,3 +124,3 @@
+ 	const [contentRef, setContentRef] = createSignal(void 0, { ownedWrite: true });
+-	const [currentPlacement, setCurrentPlacement] = createSignal(others.placement);
++	const [currentPlacement, setCurrentPlacement] = createSignal(() => others.placement);
+ 	const disclosureState = createDisclosureState({

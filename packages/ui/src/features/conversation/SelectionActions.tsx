@@ -42,7 +42,6 @@ export interface SelectionRect {
 export interface SelectionActionsPosition {
   top: number;
   left: number;
-  placement: "top" | "bottom";
 }
 
 function messageTextSelection(selection: Selection | null): MessageTextSelection | null {
@@ -68,20 +67,21 @@ export function selectionActionsPosition(
 ): SelectionActionsPosition {
   const firstLine = rects[0];
   const lastLine = rects[rects.length - 1];
-  if (!firstLine || !lastLine) return { top: VIEWPORT_MARGIN, left: VIEWPORT_MARGIN, placement: "bottom" };
+  if (!firstLine || !lastLine) return { top: VIEWPORT_MARGIN, left: VIEWPORT_MARGIN };
   const leftEdge = Math.min(...rects.map((rect) => rect.left));
   const rightEdge = Math.max(...rects.map((rect) => rect.right));
   const idealLeft = leftEdge + (rightEdge - leftEdge - toolbar.width) / 2;
   const maximumLeft = Math.max(VIEWPORT_MARGIN, viewport.width - toolbar.width - VIEWPORT_MARGIN);
-  const left = clamp(idealLeft, VIEWPORT_MARGIN, maximumLeft);
+  const scale = globalThis.devicePixelRatio || 1;
+  const align = (value: number) => Math.round(value * scale) / scale;
+  const left = align(clamp(idealLeft, VIEWPORT_MARGIN, maximumLeft));
   const bottomTop = lastLine.bottom + TOOLBAR_GAP;
   const topTop = firstLine.top - TOOLBAR_GAP - toolbar.height;
   const bottomFits = bottomTop + toolbar.height <= viewport.height - VIEWPORT_MARGIN;
   const topFits = topTop >= VIEWPORT_MARGIN;
-  const placement = bottomFits || !topFits ? "bottom" : "top";
-  const idealTop = placement === "bottom" ? bottomTop : topTop;
+  const idealTop = bottomFits || !topFits ? bottomTop : topTop;
   const maximumTop = Math.max(VIEWPORT_MARGIN, viewport.height - toolbar.height - VIEWPORT_MARGIN);
-  return { top: clamp(idealTop, VIEWPORT_MARGIN, maximumTop), left, placement };
+  return { top: align(clamp(idealTop, VIEWPORT_MARGIN, maximumTop)), left };
 }
 
 let closeShownAction: (() => void) | undefined;
@@ -243,10 +243,8 @@ export function SelectionActionsBar(props: {
   const [lastInstruction, setLastInstruction] = createSignal("");
   const [position, setPosition] = createSignal<SelectionActionsPosition | null>(null);
   const [highlightRects, setHighlightRects] = createSignal<SelectionRect[]>([]);
-  const [barWidth, setBarWidth] = createSignal<number | null>(null);
   const [typingWidth, setTypingWidth] = createSignal<number | null>(null);
   let bar: HTMLDivElement | undefined;
-  let content: HTMLDivElement | undefined;
   let animationFrame: number | undefined;
   let previousSelectionKey = "";
   let selectionGeneration = 0;
@@ -288,28 +286,9 @@ export function SelectionActionsBar(props: {
     );
   };
 
-  const updateWidth = () => {
-    if (!content) return;
-    const heldTypingWidth = typingWidth();
-    if (mode() === "idle" && hasPrompt() && heldTypingWidth !== null) {
-      const nextWidth = Math.min(window.innerWidth - VIEWPORT_MARGIN * 2, heldTypingWidth);
-      setBarWidth(Math.max(44, nextWidth));
-      schedulePosition();
-      return;
-    }
-    const nextWidth = Math.min(window.innerWidth - VIEWPORT_MARGIN * 2, Math.ceil(content.scrollWidth) + 8);
-    setBarWidth(Math.max(44, nextWidth));
-    schedulePosition();
-  };
-
   const updatePrompt = (value: string) => {
-    if (!hasPrompt() && value.trim().length > 0 && bar) {
-      const currentWidth = Math.ceil(bar.getBoundingClientRect().width);
-      setTypingWidth(currentWidth);
-      setBarWidth(currentWidth);
-    } else if (value.trim().length === 0) {
-      setTypingWidth(null);
-    }
+    if (!value.trim()) setTypingWidth(null);
+    else if (!hasPrompt() && bar) setTypingWidth(bar.getBoundingClientRect().width);
     setPrompt(value);
   };
 
@@ -329,33 +308,12 @@ export function SelectionActionsBar(props: {
     },
   );
 
-  createEffect(
-    () => [prompt(), expanded(), mode(), typingWidth()],
-    () => {
-      queueMicrotask(updateWidth);
-    },
-  );
-
   onSettled(() => {
-    const observer = new ResizeObserver(() => {
-      updateWidth();
-      schedulePosition();
-    });
+    const observer = new ResizeObserver(schedulePosition);
     if (bar) observer.observe(bar);
-    if (content) {
-      observer.observe(content);
-      content
-        .querySelectorAll<HTMLElement>(
-          ".selection-actions-form-shell, .selection-actions-form, .selection-actions-presets, .selection-actions-more-presets, .selection-actions-send-shell",
-        )
-        .forEach((element) => {
-          observer.observe(element);
-        });
-    }
     window.addEventListener("resize", schedulePosition);
     window.addEventListener("scroll", schedulePosition, true);
     schedulePosition();
-    updateWidth();
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", schedulePosition);
@@ -408,7 +366,6 @@ export function SelectionActionsBar(props: {
       </Show>
       <div
         class="selection-actions-layer"
-        data-placement={position()?.placement ?? "bottom"}
         data-ready={position() ? "true" : "false"}
         style={{ top: `${position()?.top ?? 0}px`, left: `${position()?.left ?? 0}px` }}
         onPointerDown={(event) => event.stopPropagation()}
@@ -418,18 +375,11 @@ export function SelectionActionsBar(props: {
           class="selection-actions-bar"
           role="toolbar"
           aria-label={t("chat.selection.label")}
-          style={{ width: barWidth() ? `${barWidth()}px` : undefined }}
+          style={{
+            width: mode() === "idle" && hasPrompt() && typingWidth() !== null ? `${typingWidth()}px` : undefined,
+          }}
         >
-          <div
-            ref={(element) => (content = element)}
-            class="selection-actions-content"
-            style={{
-              width:
-                mode() === "idle" && hasPrompt() && typingWidth() !== null
-                  ? `${Math.max(1, (typingWidth() ?? 8) - 8)}px`
-                  : undefined,
-            }}
-          >
+          <div class="selection-actions-content">
             <Show when={mode() === "sending"}>
               <span class="selection-actions-status" role="status">
                 <span class="selection-actions-spinner" aria-hidden="true" />
@@ -465,22 +415,9 @@ export function SelectionActionsBar(props: {
             </Show>
 
             <Show when={mode() === "idle"}>
-              <div
-                class={["selection-actions-form-shell", { "selection-actions-form-shell-hidden": expanded() }]}
-                style={{
-                  "max-width": expanded()
-                    ? "0px"
-                    : hasPrompt() && typingWidth() !== null
-                      ? `${Math.max(1, (typingWidth() ?? 40) - 40)}px`
-                      : "145px",
-                }}
-              >
+              <Show when={!expanded()}>
                 <form
                   class="selection-actions-form"
-                  style={{
-                    width:
-                      hasPrompt() && typingWidth() !== null ? `${Math.max(1, (typingWidth() ?? 40) - 40)}px` : "145px",
-                  }}
                   onSubmit={(event) => {
                     event.preventDefault();
                     void submit(prompt());
@@ -494,90 +431,75 @@ export function SelectionActionsBar(props: {
                     onValueChange={updatePrompt}
                   />
                 </form>
-              </div>
+              </Show>
 
-              <div
-                class={[
-                  "selection-actions-presets",
-                  {
-                    "selection-actions-presets-hidden": hasPrompt(),
-                    "selection-actions-presets-expanded": expanded(),
-                  },
-                ]}
-                style={{
-                  "max-width": hasPrompt()
-                    ? "0px"
-                    : `${(expanded() ? 462 : 224) + (props.onQuote ? QUOTE_ACTION_WIDTH : 0)}px`,
-                }}
-              >
-                <Show when={!expanded()}>
-                  <span class="selection-actions-divider" aria-hidden="true" />
-                </Show>
-                <Show when={props.onQuote}>
-                  {(onQuote) => (
-                    <QuoteSelectionButton quoteShortcut={props.quoteShortcut} onQuote={() => onQuote()()} />
-                  )}
-                </Show>
-                <PresetButton
-                  label={t("chat.selection.explain")}
-                  icon={<ExplainIcon />}
-                  onSelect={() => void submit(SELECTION_ACTION_INSTRUCTIONS.Explain)}
-                />
-                <PresetButton
-                  label={t("chat.selection.improve")}
-                  icon={<ImproveIcon />}
-                  onSelect={() => void submit(SELECTION_ACTION_INSTRUCTIONS.Improve)}
-                />
-                <Show when={expanded()}>
-                  <div class="selection-actions-more-presets">
-                    <PresetButton
-                      label={t("chat.selection.shorten")}
-                      icon={<ShortenIcon />}
-                      onSelect={() => void submit(SELECTION_ACTION_INSTRUCTIONS.Shorten)}
-                    />
-                    <PresetButton
-                      label={t("chat.selection.tone")}
-                      icon={<ToneIcon />}
-                      onSelect={() => void submit(SELECTION_ACTION_INSTRUCTIONS.Tone)}
-                    />
-                    <PresetButton
-                      label={t("chat.selection.grammar")}
-                      icon={<GrammarIcon />}
-                      onSelect={() => void submit(SELECTION_ACTION_INSTRUCTIONS.Grammar)}
-                    />
-                  </div>
-                </Show>
-                <span class="selection-actions-divider selection-actions-more-divider" aria-hidden="true" />
-                <Button
-                  variant="ghost"
-                  type="button"
-                  class="selection-actions-icon-button selection-actions-expand"
-                  aria-label={t(expanded() ? "chat.selection.showFewer" : "chat.selection.showMore")}
-                  aria-expanded={expanded() ? "true" : "false"}
-                  data-cuelume-tap={expanded() ? "close" : "open"}
-                  onPointerDown={(event) => event.preventDefault()}
-                  onClick={() => setExpanded((value) => !value)}
-                >
-                  <ChevronIcon />
-                </Button>
-              </div>
+              <Show when={!hasPrompt()}>
+                <div class="selection-actions-presets">
+                  <Show when={!expanded()}>
+                    <span class="selection-actions-divider" aria-hidden="true" />
+                  </Show>
+                  <Show when={props.onQuote}>
+                    {(onQuote) => (
+                      <QuoteSelectionButton quoteShortcut={props.quoteShortcut} onQuote={() => onQuote()()} />
+                    )}
+                  </Show>
+                  <PresetButton
+                    label={t("chat.selection.explain")}
+                    icon={<ExplainIcon />}
+                    onSelect={() => void submit(SELECTION_ACTION_INSTRUCTIONS.Explain)}
+                  />
+                  <PresetButton
+                    label={t("chat.selection.improve")}
+                    icon={<ImproveIcon />}
+                    onSelect={() => void submit(SELECTION_ACTION_INSTRUCTIONS.Improve)}
+                  />
+                  <Show when={expanded()}>
+                    <div class="selection-actions-more-presets">
+                      <PresetButton
+                        label={t("chat.selection.shorten")}
+                        icon={<ShortenIcon />}
+                        onSelect={() => void submit(SELECTION_ACTION_INSTRUCTIONS.Shorten)}
+                      />
+                      <PresetButton
+                        label={t("chat.selection.tone")}
+                        icon={<ToneIcon />}
+                        onSelect={() => void submit(SELECTION_ACTION_INSTRUCTIONS.Tone)}
+                      />
+                      <PresetButton
+                        label={t("chat.selection.grammar")}
+                        icon={<GrammarIcon />}
+                        onSelect={() => void submit(SELECTION_ACTION_INSTRUCTIONS.Grammar)}
+                      />
+                    </div>
+                  </Show>
+                  <span class="selection-actions-divider selection-actions-more-divider" aria-hidden="true" />
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    class="selection-actions-icon-button selection-actions-expand"
+                    aria-label={t(expanded() ? "chat.selection.showFewer" : "chat.selection.showMore")}
+                    aria-expanded={expanded() ? "true" : "false"}
+                    data-cuelume-tap={expanded() ? "close" : "open"}
+                    onPointerDown={(event) => event.preventDefault()}
+                    onClick={() => setExpanded((value) => !value)}
+                  >
+                    <ChevronIcon />
+                  </Button>
+                </div>
+              </Show>
 
-              <div
-                class={["selection-actions-send-shell", { "selection-actions-send-shell-visible": hasPrompt() }]}
-                aria-hidden={hasPrompt() ? undefined : "true"}
-              >
+              <Show when={hasPrompt()}>
                 <Button
                   variant="ghost"
                   type="button"
                   class="selection-actions-send"
                   aria-label={t("chat.selection.send")}
-                  tabindex={hasPrompt() ? undefined : -1}
                   onPointerDown={(event) => event.preventDefault()}
                   onClick={() => void submit(prompt())}
                 >
                   <SendIcon />
                 </Button>
-              </div>
+              </Show>
             </Show>
           </div>
         </div>
@@ -622,8 +544,6 @@ export function QuoteSelectionButton(props: { quoteShortcut: QuoteShortcutModifi
     </Button>
   );
 }
-
-const QUOTE_ACTION_WIDTH = 84;
 
 export function isQuoteShortcut(
   event: Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "code">,

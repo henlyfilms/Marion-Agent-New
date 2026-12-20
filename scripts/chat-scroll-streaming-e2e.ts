@@ -192,15 +192,16 @@ async function assertStaysAtBottom(page: Page, story: StoryCase): Promise<Bottom
       const scroll = document.querySelector<HTMLElement>(scrollSelector);
       if (!scroll) throw new Error("The conversation is missing.");
       const from = scroll.scrollHeight;
-      const samples: Array<{ scrollTop: number; remaining: number }> = [];
+      const samples: Array<{ scrollTop: number; remaining: number; height: number }> = [];
       const record = () => {
         samples.push({
           scrollTop: scroll.scrollTop,
           remaining: scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight,
+          height: scroll.scrollHeight,
         });
       };
       record();
-      return new Promise<{ samples: Array<{ scrollTop: number; remaining: number }>; grew: boolean }>((done) => {
+      return new Promise<{ samples: typeof samples; grew: boolean }>((done) => {
         const step = () => {
           record();
           const grew = scroll.scrollHeight >= from + growth;
@@ -219,13 +220,22 @@ async function assertStaysAtBottom(page: Page, story: StoryCase): Promise<Bottom
     const previous = samples[index - 1];
     const current = samples[index];
     if (!previous || !current) continue;
+    if (story.anchor) {
+      assert.ok(
+        current.height + TOLERANCE >= previous.height,
+        `${story.id}: the growing reply briefly shrank the chat from ${previous.height} to ${current.height}.`,
+      );
+    }
     maxRemaining = Math.max(maxRemaining, current.remaining);
     minScrollTopDelta = Math.min(minScrollTopDelta, current.scrollTop - previous.scrollTop);
     assert.ok(
       current.remaining <= 80 || previous.remaining <= 80,
       `${story.id}: the chat left the bottom while a turn ran (remaining ${current.remaining}).`,
     );
-    assert.ok(current.scrollTop + TOLERANCE >= previous.scrollTop, `${story.id}: the chat jumped up while a turn ran.`);
+    assert.ok(
+      current.scrollTop + TOLERANCE >= previous.scrollTop,
+      `${story.id}: the chat jumped up while a turn ran (${previous.scrollTop} to ${current.scrollTop}, remaining ${previous.remaining} to ${current.remaining}).`,
+    );
   }
   return { samples: samples.length, maxRemaining, minScrollTopDelta };
 }

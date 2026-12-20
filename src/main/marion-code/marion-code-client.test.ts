@@ -26,7 +26,7 @@ async function server() {
   const baseUrl = `http://127.0.0.1:${address.port}`;
   const tokens: Array<string | undefined> = [];
   const requests: Array<{ tag: string; payload: unknown }> = [];
-  const control = { disconnect: false, status: "running" };
+  const control = { disconnect: false, status: "running", sendBatch: false };
   ws.on("connection", (socket, req) => {
     tokens.push(req.headers.authorization);
     socket.on("message", (data) => {
@@ -39,7 +39,13 @@ async function server() {
         socket.terminate();
         return;
       }
-      if (tag === "orchestration.subscribeThread") return;
+      if (tag === "orchestration.subscribeThread") {
+        if (control.sendBatch) {
+          const values = [1, 2].map((sequence) => ({ kind: "event", sequence, event: { type: "run.updated" } }));
+          socket.send(JSON.stringify({ _tag: "Chunk", requestId: id, values }));
+        }
+        return;
+      }
       const value =
         tag === "orchestration.getThreadLinkMetadata"
           ? { active: { title: "Test", projectId: null } }
@@ -122,6 +128,40 @@ describe("Marion Code connections", () => {
     await stale;
     await call();
     expect(tokens).toEqual(["Bearer old", "Bearer new"]);
+  });
+
+  it("stops delivering the current batch when its listener closes the subscription", async () => {
+    const { baseUrl, control } = await server();
+    control.sendBatch = true;
+    const client = new MarionCodeClient({ connect: () => Effect.succeed({ baseUrl, token: "test" }) });
+    resources.push(() => client.dispose());
+    const items: string[] = [];
+    await new Promise<void>((resolve) => {
+      const watch = client.subscribeThread("active", {
+        item: (item) => {
+          items.push(item.kind);
+          watch.close();
+          resolve();
+        },
+      });
+    });
+    expect(items).toEqual(["event"]);
+  });
+
+  it("releases the retry timer when a disconnected thread is closed", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const client = new MarionCodeClient({ connect: () => Effect.succeed(null), reconnectDelaysMs: [10_000] });
+    try {
+      const connection = vi.fn();
+      const watch = client.subscribeThread("active", { item: vi.fn(), connection });
+      await vi.waitFor(() => expect(connection).toHaveBeenCalledWith("lost", expect.any(String)));
+      expect(vi.getTimerCount()).toBe(1);
+      watch.close();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      client.dispose();
+      vi.useRealTimers();
+    }
   });
 
   it("uses metadata and run states, and only asks for bounded background snapshots", async () => {

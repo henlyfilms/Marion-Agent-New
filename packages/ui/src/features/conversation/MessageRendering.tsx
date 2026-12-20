@@ -477,8 +477,8 @@ export function MessageBody(props: {
         attachment.id !== generatedAttachmentId,
     );
   });
-  const [unloadedImages, setUnloadedImages] = createSignal<ReadonlySet<string>>(new Set());
-  const loadLimit = (attachment: AttachmentSummary) =>
+  const [unloadedImages, setUnloadedImages] = createSignal(() => ({ source: imageSource(), ids: new Set<string>() }));
+  const loadLimit = (attachment: AttachmentSummary): "thumbnail" | "generated" =>
     props.message.imageGeneration && props.message.attachments?.[0]?.id === attachment.id ? "generated" : "thumbnail";
   const arrivingImage = (attachment: AttachmentSummary) => {
     const source = imageSource();
@@ -487,7 +487,7 @@ export function MessageBody(props: {
       attachment.previewKind === "image" &&
       !attachment.previewUrl &&
       attachment.size <= (loadLimit(attachment) === "generated" ? source.generatedImageLimit : source.thumbnailLimit) &&
-      !unloadedImages().has(attachment.id)
+      !unloadedImages().ids.has(attachment.id)
     );
   };
   const standaloneImageAttachments = createMemo(() => {
@@ -501,25 +501,34 @@ export function MessageBody(props: {
     return standaloneAttachments().filter((attachment) => !images.has(attachment) && !isRevealedAgentImage(attachment));
   });
   const loadedImages = new Set<string>();
-  const loadingImages = new Set<string>();
-  let loadingSource = untrack(imageSource);
+  let loadingImages = new Set<string>();
+  let loadingSource: AttachmentMediaSource | undefined;
   createEffect(
-    () => standaloneImageAttachments().filter((attachment) => !attachment.previewUrl),
-    (arriving) => {
-      const source = imageSource();
+    () => ({
+      source: imageSource(),
+      arriving: standaloneImageAttachments()
+        .filter((attachment) => !attachment.previewUrl)
+        .map((attachment) => ({ attachment, limit: loadLimit(attachment) })),
+    }),
+    ({ source, arriving }) => {
       if (source !== loadingSource) {
-        loadingImages.clear();
+        loadingImages = new Set();
+        loadedImages.clear();
         loadingSource = source;
       }
-      const unloaded = (attachment: AttachmentSummary) =>
-        setUnloadedImages((current) => new Set(current).add(attachment.id));
-      for (const attachment of arriving) {
+      if (!source) return;
+      const pending = loadingImages;
+      const unloaded = (attachment: AttachmentSummary) => {
+        if (pending !== loadingImages) return;
+        setUnloadedImages((current) =>
+          current.source === source ? { source, ids: new Set(current.ids).add(attachment.id) } : current,
+        );
+      };
+      for (const { attachment, limit } of arriving) {
         if (loadedImages.has(attachment.id)) {
           unloaded(attachment);
           continue;
         }
-        if (!source) continue;
-        const limit = loadLimit(attachment);
         const loading = `${attachment.id}:${limit}`;
         if (loadingImages.has(loading)) continue;
         loadingImages.add(loading);
@@ -527,12 +536,13 @@ export function MessageBody(props: {
           .load(attachment, limit)
           .then(
             (shown) => {
+              if (pending !== loadingImages) return;
               if (shown) loadedImages.add(attachment.id);
               else unloaded(attachment);
             },
             () => unloaded(attachment),
           )
-          .finally(() => loadingImages.delete(loading));
+          .finally(() => pending.delete(loading));
       }
     },
   );
@@ -570,6 +580,7 @@ export function MessageBody(props: {
     container: () => messageContentResize,
     content: () => messageContent,
     enabled: () => props.message.author === "agent" && streamingBody.smoothHeight(),
+    holdHeightWhileEnabled: true,
   });
   const namedImageFile = (image: AttachmentSummary) => namedImageFiles().find((file) => fileImageId(file) === image.id);
   const downloadImage = (image: AttachmentSummary) => {
@@ -905,6 +916,7 @@ export function MessageBody(props: {
           <AttachmentCards
             attachments={standaloneFileAttachments()}
             mediaSource={imageSource()}
+            unavailablePreviews={unloadedImages().ids}
             downloads={props.downloads}
             onPreview={openAttachment}
             onAction={props.onAttachmentAction}

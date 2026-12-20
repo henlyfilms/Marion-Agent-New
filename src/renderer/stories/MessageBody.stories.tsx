@@ -1,9 +1,12 @@
-import { Bubble, BubbleContent, type BubbleVariant } from "@marion/ui";
+import { serializeAttachmentReference } from "@marion/contracts/attachment-references";
+import { Bubble, BubbleContent, type BubbleVariant, Button } from "@marion/ui";
 import type { AgentMessage } from "@marion/ui/data";
 import { MessageBody } from "@marion/ui/features/conversation/MessageRendering";
+import { useText } from "@marion/ui/text";
+import { createSignal } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import { STORY_AGENTS, STORY_ATTACHMENTS, STORY_REPLY_QUOTE_BODY } from "./fixtures";
+import { requireFixture, STORY_AGENTS, STORY_ATTACHMENTS, STORY_REPLY_QUOTE_BODY } from "./fixtures";
 
 const message: AgentMessage = {
   id: "message-body-1",
@@ -54,6 +57,46 @@ function MessageBodySurface(props: {
     </Bubble>
   );
 }
+
+export const DelayedAttachment: Story = {
+  render: (props) => {
+    const file = requireFixture(STORY_ATTACHMENTS[0], "attachment");
+    const body = serializeAttachmentReference("draft.d.ts", file.id);
+    const [attached, setAttached] = createSignal(false);
+    const { t } = useText();
+    return (
+      <>
+        <Button aria-pressed={attached() ? "true" : "false"} onClick={() => setAttached((value) => !value)}>
+          {t("composer.add.files")}
+        </Button>
+        <MessageBody {...props} message={{ ...props.message, body, attachments: attached() ? [file] : [] }} />
+      </>
+    );
+  },
+};
+
+export const FileDirectory: Story = {
+  render: (props) => {
+    const [shared, setShared] = createSignal(false);
+    const [opened, setOpened] = createSignal("");
+    const { t } = useText();
+    const body = () => `Review \`notes.md\`.\n\n${shared() ? "Folder `/data/Marion/Shared/demo/`" : "Preparing files"}`;
+    return (
+      <>
+        <Button aria-pressed={shared() ? "true" : "false"} onClick={() => setShared((value) => !value)}>
+          {t("composer.add.files")}
+        </Button>
+        <MessageBody
+          {...props}
+          message={{ ...props.message, body: body(), attachments: [] }}
+          onOpenSharedFile={(path) => setOpened(path)}
+          onOpenWorkspaceFile={(path) => setOpened(path)}
+        />
+        <output>{opened()}</output>
+      </>
+    );
+  },
+};
 
 export const RichMessage: Story = {};
 
