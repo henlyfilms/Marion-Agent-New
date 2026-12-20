@@ -1,4 +1,4 @@
-import { clamp } from "@marion/ui/utils";
+import { alignToDevicePixel, clamp } from "@marion/ui/utils";
 import { Portal } from "@solidjs/web";
 import { createSignal, onSettled } from "solid-js";
 
@@ -14,10 +14,9 @@ interface TooltipRect {
   height: number;
 }
 
-export interface TooltipPosition {
+interface TooltipPosition {
   top: number;
   left: number;
-  placement: "top" | "bottom";
 }
 
 function anchoredTooltipPosition(
@@ -30,13 +29,11 @@ function anchoredTooltipPosition(
   const topPosition = anchor.top - TOOLTIP_GAP - tooltip.height;
   const bottomPosition = anchor.bottom + TOOLTIP_GAP;
   const bottomFits = bottomPosition + tooltip.height <= viewport.height - TOOLTIP_VIEWPORT_MARGIN;
-  const placement = topPosition >= TOOLTIP_VIEWPORT_MARGIN || !bottomFits ? "top" : "bottom";
-  const preferredTop = placement === "top" ? topPosition : bottomPosition;
+  const preferredTop = topPosition >= TOOLTIP_VIEWPORT_MARGIN || !bottomFits ? topPosition : bottomPosition;
   const maximumTop = Math.max(TOOLTIP_VIEWPORT_MARGIN, viewport.height - tooltip.height - TOOLTIP_VIEWPORT_MARGIN);
   return {
-    left,
-    top: clamp(preferredTop, TOOLTIP_VIEWPORT_MARGIN, maximumTop),
-    placement,
+    left: alignToDevicePixel(left),
+    top: alignToDevicePixel(clamp(preferredTop, TOOLTIP_VIEWPORT_MARGIN, maximumTop)),
   };
 }
 
@@ -86,7 +83,6 @@ export function AnchoredTooltip(props: { id: string; anchor: HTMLElement; conten
         id={props.id}
         class={props.light ? "anchored-tooltip anchored-tooltip-light" : "anchored-tooltip"}
         role="tooltip"
-        data-placement={position()?.placement ?? "top"}
         data-ready={position() ? "true" : "false"}
         style={{
           left: `${position()?.left ?? 0}px`,

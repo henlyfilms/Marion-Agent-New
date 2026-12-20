@@ -32,6 +32,11 @@ export function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
+export function alignToDevicePixel(value: number): number {
+  const scale = globalThis.devicePixelRatio || 1;
+  return Math.round(value * scale) / scale;
+}
+
 export function mix(start: number, end: number, progress: number): number {
   return start + (end - start) * progress;
 }

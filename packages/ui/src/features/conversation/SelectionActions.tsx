@@ -6,7 +6,7 @@ import {
   serializeSelectionInstruction,
 } from "@marion/contracts/selection-instruction";
 import { Button, Input, TextQuote } from "@marion/ui";
-import { clamp } from "@marion/ui/utils";
+import { alignToDevicePixel, clamp } from "@marion/ui/utils";
 import { Portal } from "@solidjs/web";
 import type { Element as SolidElement } from "solid-js";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
@@ -72,16 +72,14 @@ export function selectionActionsPosition(
   const rightEdge = Math.max(...rects.map((rect) => rect.right));
   const idealLeft = leftEdge + (rightEdge - leftEdge - toolbar.width) / 2;
   const maximumLeft = Math.max(VIEWPORT_MARGIN, viewport.width - toolbar.width - VIEWPORT_MARGIN);
-  const scale = globalThis.devicePixelRatio || 1;
-  const align = (value: number) => Math.round(value * scale) / scale;
-  const left = align(clamp(idealLeft, VIEWPORT_MARGIN, maximumLeft));
+  const left = alignToDevicePixel(clamp(idealLeft, VIEWPORT_MARGIN, maximumLeft));
   const bottomTop = lastLine.bottom + TOOLBAR_GAP;
   const topTop = firstLine.top - TOOLBAR_GAP - toolbar.height;
   const bottomFits = bottomTop + toolbar.height <= viewport.height - VIEWPORT_MARGIN;
   const topFits = topTop >= VIEWPORT_MARGIN;
   const idealTop = bottomFits || !topFits ? bottomTop : topTop;
   const maximumTop = Math.max(VIEWPORT_MARGIN, viewport.height - toolbar.height - VIEWPORT_MARGIN);
-  return { top: align(clamp(idealTop, VIEWPORT_MARGIN, maximumTop)), left };
+  return { top: alignToDevicePixel(clamp(idealTop, VIEWPORT_MARGIN, maximumTop)), left };
 }
 
 let closeShownAction: (() => void) | undefined;
