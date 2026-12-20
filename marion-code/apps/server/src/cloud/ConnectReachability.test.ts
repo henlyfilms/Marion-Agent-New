@@ -89,6 +89,7 @@ const reachabilityLayer = (
           restartConnector,
         }),
         Layer.mock(ServerSecretStore.ServerSecretStore)({
+          directory: undefined,
           get: () => Effect.succeedSome(new Uint8Array()),
           set: () => Effect.void,
         }),

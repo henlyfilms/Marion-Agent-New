@@ -235,6 +235,7 @@ const layerService = (input: {
     Layer.provideMerge(Layer.mock(BackgroundPolicy.BackgroundPolicy)({})),
     Layer.provideMerge(
       Layer.mock(ServerSecretStore.ServerSecretStore)({
+        directory: undefined,
         get: () => Effect.succeedNone,
         ...input.secretStore,
       }),

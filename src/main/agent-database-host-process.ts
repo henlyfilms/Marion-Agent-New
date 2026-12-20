@@ -31,6 +31,17 @@ export function spawnAgentDatabaseHost(): AgentDatabaseHostProcess {
       child.once("exit", (code) => listener(code));
     },
     recentOutput: () => output.trim(),
+    shutdown: () => {
+      const force = setTimeout(() => child.kill(), 2_000);
+      force.unref();
+      child.once("exit", () => clearTimeout(force));
+      try {
+        child.postMessage({ kind: "shutdown" });
+      } catch {
+        clearTimeout(force);
+        child.kill();
+      }
+    },
     kill: () => {
       child.kill();
     },

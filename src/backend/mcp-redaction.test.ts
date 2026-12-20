@@ -179,7 +179,7 @@ describe("mcpSecretValues", () => {
     });
   });
 
-  it("gives Pi each value but only the credentials as secrets", async () => {
+  it("protects Pi credentials and the private role check while leaving the home folder visible", async () => {
     const directory = await mkdtemp(join(tmpdir(), "marion-pi-mcp-test-"));
     try {
       const local = {
@@ -204,7 +204,9 @@ describe("mcpSecretValues", () => {
           directory,
         ),
       );
-      expect(extension.secrets).toEqual(["svc-login-7f3k"]);
+      const guard = extension.environment.MARION_PI_ROLE_CHECK;
+      expect(guard).toMatch(/^[a-f0-9-]{36}$/u);
+      expect(extension.secrets).toEqual([guard, "svc-login-7f3k"]);
       expect(extension.environment).toMatchObject({
         MARION_PI_MCP_VALUE_0: home,
         MARION_PI_MCP_VALUE_1: "svc-login-7f3k",

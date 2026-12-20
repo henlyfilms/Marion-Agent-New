@@ -7,9 +7,10 @@ export const spawnElectronMarionCodeServer: MarionCodeSpawner = (
   env,
   cwd,
 ): MarionCodeProcessHandle => {
+  const emptyGitValues = Object.keys(env).filter((key) => /^GIT_CONFIG_VALUE_\d+$/u.test(key) && env[key] === "");
   const child = utilityProcess.fork(entryPath, [...args], {
     cwd,
-    env,
+    env: { ...env, MARION_CODE_EMPTY_GIT_VALUES: emptyGitValues.join(",") },
     serviceName: "Marion Code",
     stdio: ["ignore", "pipe", "pipe"],
   });

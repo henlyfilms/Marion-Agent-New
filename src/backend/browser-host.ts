@@ -1692,11 +1692,10 @@ export class BrowserHost {
     return Effect.map(tab.engine.teachIdentity(target, timeoutMs), (found) => {
       const element = found ? teachElementFrom(found.detail, found.role, found.name) : null;
       if (!found || !element) return null;
-      const scrub = (value: string | undefined) => (value === undefined ? undefined : tab.engine.scrubText(value));
       return {
         role: found.role,
-        ...(found.name ? { name: scrub(found.name) } : {}),
-        ...(element.target.text ? { text: scrub(element.target.text) } : {}),
+        ...(found.name ? { name: tab.engine.scrubText(found.name) } : {}),
+        ...(element.target.text ? { text: tab.engine.scrubText(element.target.text) } : {}),
         ...(element.target.testId ? { testId: element.target.testId } : {}),
         ...(element.target.id ? { id: element.target.id } : {}),
         kind: element.kind,

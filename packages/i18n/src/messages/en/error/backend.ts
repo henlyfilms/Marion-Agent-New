@@ -1,6 +1,10 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.backend", {
+  "error.backend.macTeachHelperMissing": "The Mac recording helper is missing.",
+  "error.backend.macTeachAccessMissing": "Accessibility access is missing.",
+  "error.backend.macTeachStartFailed": "The Mac recording helper did not start.",
+  "error.backend.macTeachStopped": "The Mac recording helper stopped.",
   "error.backend.databaseIntegrity": "Marion Agent database failed its integrity check.",
   "error.backend.creditsHoldAdminOnly": "Only an owner or admin of this server can let agents use credits.",
   "error.backend.creditsHoldShort": "There are not enough credits yet.",

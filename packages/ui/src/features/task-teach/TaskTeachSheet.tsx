@@ -90,7 +90,7 @@ export function TaskTeachSheet(props: TaskTeachSheetProps) {
       list.map((parameter, at) => {
         if (at !== index) return parameter;
         const next = { ...parameter, ...change };
-        if (next.type !== "secret") return next;
+        if (next.type !== "secret" && next.example !== "") return next;
         const { example: _example, ...secret } = next;
         return secret;
       }),
@@ -193,7 +193,7 @@ export function TaskTeachSheet(props: TaskTeachSheetProps) {
                                 maxlength={200}
                                 onInput={(event) => {
                                   const example = event.currentTarget.value;
-                                  update(index, example ? { example } : { example: undefined });
+                                  update(index, { example });
                                 }}
                               />
                             </Show>

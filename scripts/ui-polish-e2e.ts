@@ -326,7 +326,11 @@ async function tooltipChecks(page: Page): Promise<string> {
   await page.mouse.move(600, 400);
   await page.keyboard.press("Shift");
   await rail.focus();
-  await page.waitForTimeout(700);
+  await page
+    .getByRole("tooltip")
+    .filter({ hasText: t("app.rail.usage") })
+    .first()
+    .waitFor({ state: "visible" });
   const keyboard = await page.evaluate(() => ({
     tooltip: document.querySelector("[role=tooltip]") !== null,
     blocked: document.documentElement.hasAttribute("data-label-open"),
@@ -399,7 +403,7 @@ async function contrastChecks(page: Page): Promise<string> {
 
 async function sidebarClip(page: Page) {
   const box = await page.locator(".sidebar-new-button").first().boundingBox();
-  if (!box) return undefined;
+  if (!box) throw new Error("The sidebar button has no visible bounds.");
   return { x: Math.max(0, box.x - 220), y: Math.max(0, box.y - 20), width: 280, height: box.height + 40 };
 }
 

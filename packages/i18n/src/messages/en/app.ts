@@ -2,6 +2,7 @@ import { defineMessages } from "../../message";
 
 export const messages = defineMessages("app", {
   "app.loading": "Loading Marion Agent",
+  "app.phone.requestTooLarge": "This request is too large. Shorten the message or send the files separately.",
   "app.leftPanel.resize": "Resize left sidebar",
   "app.host.thisMac": "This Mac",
   "app.host.thisComputer": "This computer",
@@ -57,6 +58,7 @@ export const messages = defineMessages("app", {
   "app.marionCode.frameStalled": "Marion Code did not finish loading. Restart Marion Code to try again.",
   "app.marionCode.restart": "Restart Marion Code",
   "app.marionCode.backToAgent": "Back to Marion Agent",
+  "app.marionCode.phoneProjectHint": "Add a project in Marion Code on your computer. It will appear here.",
   "app.rail.schedule": "Schedule",
   "app.rail.tasks": "Tasks",
   "app.rail.tasksWaiting": "Threads ({count} waiting on you)",

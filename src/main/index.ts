@@ -156,10 +156,12 @@ import {
   windowsOpenInBackground,
 } from "./main-window";
 import { ensureMacApplicationPresence, secondLaunchResponse } from "./main-window-state";
+import { allocateMarionCodePorts } from "./marion-code/marion-code-service";
 import { recoverFromNewerDatabase } from "./newer-database-recovery";
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
 import { failureGroup, OutageMonitor } from "./outage-monitor";
 import { ownerAwayAfter } from "./owner-presence";
+import { ensurePrivateProfile } from "./profile-permissions";
 import { flushMainLog, startMainLog } from "./provider-log";
 import { createReleaseReadyNotifier } from "./release-ready-notifier";
 import { createRendererForwarders } from "./renderer-forwarders";
@@ -197,6 +199,8 @@ import { restartOutsideWindowsPackage } from "./windows-package-restart";
 guardConsoleOutput([process.stdout, process.stderr], () => {
   if (!app.isPackaged) app.quit();
 });
+if (app.isPackaged) delete process.env.ELECTRON_RENDERER_URL;
+
 const logger = createMarionLogger("main");
 
 let crashTrace: TraceFile | null = null;
@@ -291,6 +295,7 @@ if (commandLineUserDataDirectory) {
 } else {
   app.setPath("userData", join(app.getPath("appData"), PACKAGED_USER_DATA_NAME));
 }
+if (process.platform === "darwin") ensurePrivateProfile(app.getPath("userData"));
 app.setName(APP_DISPLAY_NAME);
 const systemTimezone = localTimezone;
 app.enableSandbox();
@@ -1313,7 +1318,11 @@ if (!hasSingleInstanceLock) {
       }
       if (forcedStartFailure === "crash") process.crash();
       if (forcedStartFailure === "hang") await new Promise<never>(() => {});
-      configureContentSecurityPolicy();
+      const marionCodePorts = await allocateMarionCodePorts().catch((error: unknown) => {
+        logger.warn("Could not assign local ports for Marion Code.", toLogValue(error));
+        return [];
+      });
+      configureContentSecurityPolicy(marionCodePorts);
       configureRendererPermissions();
       await Effect.runPromise(windows.restoreMainWindowBounds());
       if (process.platform === "darwin")
@@ -1325,6 +1334,7 @@ if (!hasSingleInstanceLock) {
 
       const built = await createApplicationServices({
         windows,
+        marionCodePorts,
         appIconPath,
         appVariant,
         filesHome: app.isPackaged ? homedir() : developmentFilesHome(app.getPath("userData")),

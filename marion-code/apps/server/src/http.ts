@@ -904,11 +904,21 @@ const streamStaticFile = (file: FileSystem.File, size: bigint) =>
     }),
   );
 
+function embeddedFrameParent(): string {
+  const parent = URL.parse(process.env.MARION_CODE_FRAME_PARENT_ORIGIN ?? "");
+  if (
+    parent &&
+    (parent.protocol === "http:" || parent.protocol === "https:") &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(parent.hostname)
+  )
+    return parent.origin;
+  return "marion-app://app";
+}
+
 const SPA_FRAME_HEADERS: Readonly<Record<string, string>> =
   process.env.MARION_CODE_EMBEDDED === "1"
     ? {
-        "Content-Security-Policy":
-          "frame-ancestors 'self' marion-app://app http://localhost:* http://127.0.0.1:*",
+        "Content-Security-Policy": `frame-ancestors ${embeddedFrameParent()}`,
       }
     : {
         "Content-Security-Policy": "frame-ancestors 'none'",

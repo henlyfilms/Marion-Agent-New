@@ -60,6 +60,7 @@ describe("IssueTrackerConnections", () => {
             IssueTrackerRegistry.fromTrackers([tracker]),
           ),
           Layer.mock(ServerSecretStore.ServerSecretStore)({
+            directory: undefined,
             get: (name) =>
               Effect.succeed(
                 Option.map(Option.fromNullishOr(secrets.get(name)), (value) =>

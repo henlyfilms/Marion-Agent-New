@@ -6,7 +6,7 @@ import { type DynamicRecord, isNumber, isString } from "@marion/contracts/runtim
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Fiber, Result, Schema } from "effect";
-import { CODEX_AGENT_PARAM, CodexReporterGuard, sandboxedTurnParams } from "./agent/codex-reporter-guard";
+import { CODEX_AGENT_PARAM, CodexReporterGuard } from "./agent/codex-reporter-guard";
 import { isTurnContextBlock } from "./agent/developer-instructions";
 import { imageProblemWarning, prepareImageFile } from "./agent/image-fit";
 import type { ImageFitter } from "./agent/image-reader";
@@ -78,6 +78,7 @@ const OUTPUT_ITEM_TYPES: ReadonlySet<unknown> = new Set(["agentMessage", "reason
 const logger = createMarionLogger("codex-app-server");
 
 interface TurnClock {
+  stalled?: boolean;
   threadId: string;
   turnId: string;
   lastActivityAt: number;
@@ -522,7 +523,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     if (method === "thread/resume") return { ...withoutTurnContextParams(params), excludeTurns: true };
     if (method !== "turn/start" || !isRecord(params) || !isString(params.threadId) || !Array.isArray(params.input))
       return params;
-    const turn = sandboxedTurnParams(params);
+    const turn = this.#reporterGuard.turnParams(params.threadId, params);
     const blocks = this.#turnContext.take(params.threadId);
     if (blocks.length === 0) return turn;
     return { ...turn, input: [...blocks.map((text) => ({ type: "text", text })), ...params.input] };
@@ -765,7 +766,16 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       watch.requests.push(requestId);
       return;
     }
-    const timer = setTimeout(() => this.#abandonStoppedTurn(threadId, turnId, child), CODEX_STOP_GRACE_MS);
+    const timer = setTimeout(
+      () =>
+        this.#abandonStoppedTurn(
+          threadId,
+          turnId,
+          child,
+          this.#turnClocks.get(key)?.stalled ? "failed" : "interrupted",
+        ),
+      CODEX_STOP_GRACE_MS,
+    );
     timer.unref?.();
     this.#stopWatches.set(key, { timer, requests: [requestId] });
   }
@@ -860,6 +870,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       const silentFor = now - clock.lastActivityAt;
       const limit = clock.openItems.size > 0 ? CODEX_TOOL_STALL_MS : CODEX_TURN_STALL_MS;
       if (
+        clock.stalled ||
         silentFor < limit ||
         this.#subagentParents.has(clock.threadId) ||
         this.#interruptedTurns.has(key) ||
@@ -878,7 +889,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       openItems: clock.openItems.size,
     });
     const child = this.#process;
-    Effect.runFork(this.request("turn/interrupt", { threadId, turnId }, decodeRecordResponse).pipe(Effect.ignore));
+    const key = JSON.stringify([threadId, turnId]);
+    clock.stalled = true;
     this.#handleMessage({
       method: "error",
       params: {
@@ -888,7 +900,18 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         causeCode: "stalled",
       },
     });
-    this.#abandonStoppedTurn(threadId, turnId, child, "failed");
+    Effect.runFork(
+      this.request("turn/interrupt", { threadId, turnId }, decodeRecordResponse).pipe(
+        Effect.timeout(CODEX_STOP_GRACE_MS),
+        Effect.ignore,
+        Effect.andThen(
+          Effect.sync(() => {
+            if (this.#turnClocks.get(key) !== clock || this.#stopWatches.has(key)) return;
+            this.#abandonStoppedTurn(threadId, turnId, child, "failed");
+          }),
+        ),
+      ),
+    );
   }
 
   #observeSubagents(method: string, params: unknown): void {

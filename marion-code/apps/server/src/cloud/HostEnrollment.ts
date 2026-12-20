@@ -1,4 +1,5 @@
 import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 
 import {
   RelayHostRequestHostView,
@@ -102,8 +103,8 @@ export const withHostRequestLock = Effect.fnUntraced(function* <A, E, R>(
   effect: Effect.Effect<A, E, R>,
 ) {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
-  if (secrets.directory === undefined) return yield* effect;
-  const lockPath = `${secrets.directory}/${CLOUD_HOST_REQUEST_SECRET}`;
+  if (typeof secrets.directory !== "string" || secrets.directory.length === 0) return yield* effect;
+  const lockPath = NodePath.join(secrets.directory, CLOUD_HOST_REQUEST_SECRET);
   return yield* Effect.acquireUseRelease(
     Effect.tryPromise({
       try: () => acquireServiceSelectionLock(lockPath),

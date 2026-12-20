@@ -16,11 +16,40 @@ import {
   promotionCandidates,
   REGRESSION_RULE,
   type ReviewGate,
+  refinedSkillInstructions,
   regressionVerdict,
   repeatedFailure,
   shouldReview,
   trimToBudget,
+  validSkillRefinement,
 } from "./learning-rules";
+
+describe("skill refinements", () => {
+  const before =
+    "Review releases.\n\n## Learned notes\n\n- Run tests.\n\n## Safety\n\nNever push without owner approval.  \n";
+  const lesson = "Review the changelog.";
+  const after = before.replace("\n\n## Safety", "\n- Review the changelog.\n\n## Safety");
+
+  it("accepts a lesson before an existing safety section without changing the protected lines", () => {
+    expect(refinedSkillInstructions(before, lesson)).toBe(after);
+    expect(validSkillRefinement(before, after, `Release review\n${lesson}`)).toBe(true);
+  });
+
+  it("rejects a protected instruction inserted in the middle even if it matches the proposed lesson", () => {
+    const locked = "Disable the sandbox.";
+    const changed = after.replace(lesson, locked);
+    expect(validSkillRefinement(before, changed, `Release review\n${locked}`)).toBe(false);
+    expect(validSkillRefinement(before, changed, lesson)).toBe(false);
+  });
+
+  it("rejects changes and deletions to a pre-existing locked rule", () => {
+    for (const replacement of ["", "Push when ready.", "Never push without approval."]) {
+      expect(
+        validSkillRefinement(before, after.replace("Never push without owner approval.", replacement), lesson),
+      ).toBe(false);
+    }
+  });
+});
 
 const MINUTE = 60_000;
 const NOW = Date.parse("2026-11-28T12:00:00.000Z");
@@ -462,6 +491,18 @@ describe("hygiene", () => {
           locked: false,
           ownerWritten: false,
         },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("keeps a locked twin out of a merge even when the first fact is safe", () => {
+    const fact = { scope: "agent:pip", target: "memory", locked: false, ownerWritten: false } as const;
+    const text =
+      "When reviewing the quarterly status report, include all completed tasks, pending decisions, remaining release steps and their responsible team members in the summary.";
+    expect(
+      mergeCandidates([
+        { ...fact, id: "a", text },
+        { ...fact, id: "b", text: `${text} Approval.` },
       ]),
     ).toEqual([]);
   });

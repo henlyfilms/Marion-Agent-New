@@ -141,6 +141,10 @@ describe("parseMarionAgentHostMessage", () => {
       shown: true,
     });
     expect(parseMarionAgentHostMessage({ type: "marion-code:set-shown" })).toBeNull();
+    const hint = { type: "marion-code:phone-project-hint", text: "Test hint" };
+    expect(parseMarionAgentHostMessage(hint)).toEqual(hint);
+    expect(parseMarionAgentHostMessage({ ...hint, text: "" })).toBeNull();
+    expect(parseMarionAgentHostMessage({ ...hint, text: "x".repeat(513) })).toBeNull();
     expect(
       parseMarionAgentHostMessage({
         type: "marion-code:set-toggle-shortcut",

@@ -79,7 +79,7 @@ export function AgentCompactionControl(props: AgentCompactionControlProps) {
         aria-label={t("agentSettings.compaction.label")}
         orientation="horizontal"
         value={choice()}
-        disabled={props.disabled}
+        disabled={props.disabled ?? false}
         onChange={(value) => {
           if (isCompactionChoice(value)) select(value);
         }}
@@ -103,7 +103,7 @@ export function AgentCompactionControl(props: AgentCompactionControlProps) {
           minValue={AGENT_COMPACTION_CUSTOM_MIN_TOKENS}
           maxValue={AGENT_COMPACTION_CUSTOM_MAX_TOKENS}
           step={AGENT_COMPACTION_CUSTOM_STEP_TOKENS}
-          disabled={props.disabled}
+          disabled={props.disabled ?? false}
           formatValue={(value) => t("agentSettings.compaction.tokens", { tokens: tokensText(value) })}
           onChange={(value) => setDraftTokens(value)}
           onChangeEnd={(value) => {

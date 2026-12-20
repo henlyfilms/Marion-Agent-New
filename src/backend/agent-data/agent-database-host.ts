@@ -70,12 +70,14 @@ function authorize(
     case constants.SQLITE_INSERT:
     case constants.SQLITE_UPDATE:
     case constants.SQLITE_DELETE:
-      return first === METADATA_TABLE && !(provisioning && triggerOrView === null)
+      return first?.toLowerCase() === METADATA_TABLE && !(provisioning && triggerOrView === null)
         ? constants.SQLITE_DENY
         : constants.SQLITE_OK;
     case constants.SQLITE_DROP_TABLE:
     case constants.SQLITE_DROP_VTABLE:
       return tableOwnedByAnother(first);
+    case constants.SQLITE_CREATE_INDEX:
+    case constants.SQLITE_DROP_INDEX:
     case constants.SQLITE_ALTER_TABLE:
       return tableOwnedByAnother(second);
     case constants.SQLITE_CREATE_TRIGGER:
@@ -271,7 +273,7 @@ function toFailure(error: unknown, request: AgentDatabaseStatement): AgentDataba
     return {
       kind: "not-authorized",
       message:
-        "SQLite refused part of this statement. ATTACH, DETACH, PRAGMA, VACUUM, extensions, and TEMP triggers are not available, and a table another agent created cannot be dropped, altered, or given a trigger.",
+        "SQLite refused part of this statement. ATTACH, DETACH, PRAGMA, VACUUM, extensions, and TEMP triggers are not available, and a table another agent created cannot be dropped, altered, or given a trigger or index.",
       ...(code === undefined ? {} : { sqliteCode: code }),
     };
   }
@@ -424,7 +426,21 @@ function isParentPort(value: unknown): value is ParentPort {
 
 const parentPort: ParentPort | undefined = isParentPort(process.parentPort) ? process.parentPort : undefined;
 
+function shutdown(): void {
+  Effect.runSync(runtime.disposeEffect);
+  process.exit(0);
+}
+
+process.once("SIGTERM", shutdown);
+process.once("SIGINT", shutdown);
+process.once("disconnect", shutdown);
+process.once("exit", closeEverything);
+
 function accept(value: unknown, respond: (response: AgentDatabaseResponse) => void): void {
+  if (typeof value === "object" && value !== null && "kind" in value && value.kind === "shutdown") {
+    shutdown();
+    return;
+  }
   if (!isRequest(value)) return;
   respond(handle(value));
 }
@@ -455,9 +471,6 @@ if (parentPort) {
     }
     accept(parsed, (response) => process.stdout.write(`${JSON.stringify(response)}\n`));
   });
-  lines.on("close", () => {
-    Effect.runSync(runtime.disposeEffect);
-    process.exit(0);
-  });
+  lines.on("close", shutdown);
   process.stdout.write(`${JSON.stringify(READY)}\n`);
 }

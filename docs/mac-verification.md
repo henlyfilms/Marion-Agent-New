@@ -16,6 +16,9 @@ its items here. Tick an item only after you saw the result in the installed app.
       in `~/Marion/Agents`.
 - [ ] The `marion-agent://` scheme is registered (`open 'marion-agent://mcp-auth?state=x&code=y'`
       brings the app to the front), and an MCP server sign-in that needs the scheme completes.
+- [ ] On a fresh, isolated Mac profile, start an ad-hoc build twice. There is no Keychain prompt.
+      Check the permissions of the profile folder (0700) and the local key file (0600) without
+      opening the key. Confirm that a test credential still works after the restart.
 
 ## Icons
 
@@ -41,6 +44,16 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
 - [ ] The accent (buttons, focus rings, text selection) is cobalt: `#2f6fed` in Light and Soft,
       `#6ea1ff` in Dark.
 - [ ] Messages from another agent show the teal marker color.
+
+## Sidebar and Usage
+
+- [ ] In Simple mode, resize the window from 960 to 1440 pixels. At 80%, 100% and 125% interface
+      size, the title shares the row with the Mac window buttons. All four controls work. Drag the
+      title to move the window. The collapsed sidebar toggle sits below the Mac window buttons.
+- [ ] Enter and leave full screen. The sidebar uses the space that the Mac buttons leave free.
+      In Light, Soft and Dark, check the Usage icon and the pending count in both sidebar sizes.
+- [ ] In each app, open Usage, change the chart, switch to Limits, leave and open Usage again.
+      Overview opens with the chart choices you made. In Marion Agent, click Usage again to close it.
 
 ## Agent avatars
 
@@ -471,6 +484,8 @@ restarts and is replaced. These checks stay for the owner's Mac:
 - [ ] On the iPhone (Tailscale on), scan the code. Marion Agent opens in Safari. Share > Add to Home
       Screen, then open it from the Home Screen. It opens without a second pairing.
 - [ ] Send a message from the iPhone. The Mac window shows it, and the reply streams on both.
+- [ ] Attach a photo larger than 8 MB and send it. Check that it opens on the Mac. Interrupt a
+      second upload, reconnect and send another photo. Check that the new message arrives once.
 - [ ] Lock the iPhone for a minute, then open the app again. It reconnects and shows new messages.
 - [ ] Click "Unpair all". The iPhone shows the pairing page.
 - [ ] Turn phone access off. `tailscale serve status` no longer lists port 10443.

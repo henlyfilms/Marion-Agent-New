@@ -1,6 +1,10 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.app", {
+  "error.app.profileExpected": "Expected an app profile directory.",
+  "error.app.profileOtherUser": "The profile belongs to a different user.",
+  "error.app.privateKeyExpected": "Expected a private key file.",
+  "error.app.launcherStopped": "The process launcher has stopped.",
   "error.app.externalLinkProtocol": "Only HTTP(S) links can open in the external browser.",
   "error.app.notificationsUnsupported": "This system does not support desktop notifications.",
   "error.app.notificationSettingsMissing": "This system has no notification settings page.",

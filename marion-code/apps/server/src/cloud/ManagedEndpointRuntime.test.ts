@@ -60,6 +60,7 @@ const decodeLogEntry = Schema.decodeUnknownSync(
 );
 
 const emptySecretStoreLayer = Layer.mock(ServerSecretStore.ServerSecretStore)({
+  directory: undefined,
   get: () => Effect.succeedNone,
   set: () => Effect.void,
 });

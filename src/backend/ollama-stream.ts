@@ -18,6 +18,8 @@ export const OLLAMA_STREAM_LIMITS: OllamaStreamLimits = {
   now: Date.now,
 };
 
+const ERROR_BODY_BYTES = 64 * 1024;
+
 class OllamaStreamFailed extends Schema.TaggedError<OllamaStreamFailed>()("OllamaStreamFailed", {
   reason: Schema.Literals(["unreachable", "stalled"]),
 }) {}
@@ -44,6 +46,7 @@ function openStream(input: StreamRequest, connectMs: number): Promise<IncomingMe
       signal: input.signal,
     });
     const waiting = setTimeout(() => request.destroy(new Error("The connection did not open in time.")), connectMs);
+    waiting.unref();
     const opened = () => clearTimeout(waiting);
     request.once("socket", (socket) => {
       if (socket.connecting) socket.once(secure ? "secureConnect" : "connect", opened);
@@ -98,13 +101,23 @@ export const postOllamaStream = Effect.fn("OllamaStream.post")(function* <E>(
       const parts = response[Symbol.asyncIterator]();
       const decoder = new TextDecoder();
       let pending = "";
+      let remaining = ERROR_BODY_BYTES;
       for (;;) {
         const part = yield* Effect.tryPromise({ try: () => parts.next(), catch: unreachable });
         if (part.done) break;
         activity.at = limits.now();
         activity.answered = true;
+        if (!accepted) {
+          const bytes = part.value.subarray(0, remaining);
+          remaining -= bytes.byteLength;
+          pending += decoder.decode(bytes, { stream: true });
+          if (remaining === 0) {
+            response.destroy();
+            break;
+          }
+          continue;
+        }
         pending += decoder.decode(part.value, { stream: true });
-        if (!accepted) continue;
         const lines = pending.split("\n");
         pending = lines.pop() ?? "";
         for (const line of lines) yield* read.line(line);

@@ -1,4 +1,4 @@
-import { buttonVariants, ChevronDown, DropdownMenu } from "@marion/ui";
+import { buttonVariants, ChevronDown, DropdownMenu, Filter, MotionTooltip } from "@marion/ui";
 import { For, Show } from "solid-js";
 import { useText } from "../../text";
 import { MenuMark } from "../sidebar/SidebarFilterMenu";
@@ -27,14 +27,20 @@ export function UsageProviderFilter(props: {
   };
   return (
     <DropdownMenu.Root placement="bottom-start" gutter={4}>
-      <DropdownMenu.Trigger
-        class={buttonVariants({ variant: "ghost", size: "sm", class: "usage-crumb-button" })}
-        disabled={props.providers.length === 0}
-      >
-        <span class="sr-only">{t("usage.providers.label")}</span>
-        <span>{label()}</span>
-        <ChevronDown aria-hidden="true" />
-      </DropdownMenu.Trigger>
+      <MotionTooltip content={label()} placement="bottom">
+        <DropdownMenu.Trigger
+          aria-label={`${t("usage.providers.label")} ${label()}`}
+          data-filtered={shown().length !== props.providers.length ? "" : undefined}
+          class={buttonVariants({ variant: "ghost", size: "sm", class: "usage-crumb-button" })}
+          disabled={props.providers.length === 0}
+        >
+          <Filter aria-hidden="true" class="usage-compact-icon" />
+          <span class="usage-provider-label" aria-hidden="true">
+            {label()}
+          </span>
+          <ChevronDown aria-hidden="true" />
+        </DropdownMenu.Trigger>
+      </MotionTooltip>
       <DropdownMenu.Portal>
         <DropdownMenu.Content class="ui-action-menu usage-crumb-menu" aria-label={t("usage.providers.label")}>
           <DropdownMenu.CheckboxItem
@@ -56,7 +62,9 @@ export function UsageProviderFilter(props: {
                 onChange={() => toggle(provider)}
               >
                 <MenuMark on={!props.hidden.has(provider)} />
-                <UsageProviderMark provider={provider} />
+                <span class="usage-provider-icon-slot" aria-hidden="true">
+                  <UsageProviderMark provider={provider} />
+                </span>
                 <span>{usageProviderName(provider)}</span>
               </DropdownMenu.CheckboxItem>
             )}

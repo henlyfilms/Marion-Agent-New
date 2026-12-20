@@ -3,6 +3,7 @@ import { type RelaySocket, WebhookRelayCore, type WebhookRelayOptions } from "./
 
 interface HostSocketData {
   socket: RelaySocket | null;
+  address: string;
 }
 
 export interface BunWebhookRelay {
@@ -22,7 +23,10 @@ export function startBunWebhookRelay(
     fetch(request, current) {
       const { pathname } = new URL(request.url);
       if (pathname === WEBHOOK_RELAY_HOST_PATH) {
-        if (current.upgrade(request, { data: { socket: null } })) return undefined;
+        const address = current.requestIP(request)?.address ?? "unknown";
+        const refused = core.hostAdmission(address);
+        if (refused) return refused;
+        if (current.upgrade(request, { data: { socket: null, address } })) return undefined;
         return new Response(null, { status: 426 });
       }
       return core.handleRequest(request, current.requestIP(request)?.address ?? "unknown");
@@ -37,7 +41,7 @@ export function startBunWebhookRelay(
           close: (code, reason) => ws.close(code, reason),
         };
         ws.data.socket = socket;
-        core.hostOpened(socket);
+        core.hostOpened(socket, ws.data.address);
       },
       message(ws, message) {
         const socket = ws.data.socket;

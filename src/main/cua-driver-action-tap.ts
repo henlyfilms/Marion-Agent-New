@@ -511,6 +511,7 @@ export class CuaDriverActionTap {
     daemon.on("error", end);
     client.on("close", end);
     daemon.on("close", (hadError: boolean) => {
+      this.#sockets.delete(daemon);
       if (hadError) end();
     });
     daemon.pipe(answers).pipe(client);

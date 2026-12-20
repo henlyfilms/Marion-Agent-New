@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMPUTER_USE_MCP_SERVER_NAME } from "@marion/contracts/ipc";
 import { Effect } from "effect";
+import { REPORTER_BUILD_GUARD_REASON } from "./agent/reporter-build-guard";
 import type { LocalMcpSession } from "./local-mcp-bridge";
 import { MARION_DYNAMIC_TOOLS } from "./marion-tools";
 import type { ClaudeMcpServer } from "./mcp-provider-shapes";
@@ -16,7 +18,17 @@ const EXTENSION = String.raw`export default function (pi) {
     if (event.toolName !== "tool_search" || event.isError) return undefined;
     return { content: [...event.content, { type: "text", text: ${JSON.stringify(piToolSearchNote())} }] };
   });
-  pi.on("tool_call", (event) => {
+  const guardSlot = Symbol.for("marion.pi.roleCheck");
+  globalThis[guardSlot] ??= process.env.MARION_PI_ROLE_CHECK;
+  delete process.env.MARION_PI_ROLE_CHECK;
+  pi.on("tool_call", async (event, ctx) => {
+    const tool = event.toolName;
+    if (tool === "edit" || tool === "write" || tool === "bash") {
+      const target = tool === "bash" ? event.input?.command : event.input?.path;
+      const title = globalThis[guardSlot];
+      if (title && typeof target === "string" && await ctx.ui.confirm(title, JSON.stringify({tool, target, cwd: ctx.cwd}))) return undefined;
+      return { block: true, reason: ${JSON.stringify(REPORTER_BUILD_GUARD_REASON)} };
+    }
     const path = event.toolName === "read" && typeof event.input?.path === "string" ? event.input.path : "";
     if (!/^@?skill:\/\//iu.test(path)) return undefined;
     return { block: true, reason: path.replace(/^@/u, "") + ${JSON.stringify(piSkillReadNote())} };
@@ -104,7 +116,9 @@ export const createPiMcpExtension = Effect.fn("PiMcp.createExtension")(function*
   const folder = yield* providerCall(() => mkdtemp(join(root, "marion-pi-")));
   const path = join(folder, "mcp.mjs");
   const environment: Record<string, string> = {};
-  const secrets: string[] = [];
+  const guard = randomUUID();
+  environment.MARION_PI_ROLE_CHECK = guard;
+  const secrets: string[] = [guard];
   let count = 0;
   const values = (pairs: Record<string, string>) =>
     Object.fromEntries(

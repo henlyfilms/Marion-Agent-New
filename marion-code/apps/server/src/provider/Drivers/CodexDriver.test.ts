@@ -70,7 +70,7 @@ const layerDeps = ServerConfig.layerTest(process.cwd(), {
       managedDirectory: "unused-managed-installation",
     }),
   ),
-  Layer.provideMerge(Layer.mock(ServerSecretStore.ServerSecretStore)({})),
+  Layer.provideMerge(Layer.mock(ServerSecretStore.ServerSecretStore)({ directory: undefined })),
   Layer.provideMerge(
     Layer.mock(CodexManagedTokenBroker.CodexManagedTokenBroker)({
       endpoint: Effect.succeed("unused-private-pipe"),

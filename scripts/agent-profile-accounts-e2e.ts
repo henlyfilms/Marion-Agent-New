@@ -28,6 +28,8 @@ const home = join(root, "home");
 const accountsRoot = join(root, "provider-accounts");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
+const releaseFile = join(root, "release-turn");
+const runtimeFile = join(root, "runtime-turn");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -50,7 +52,11 @@ const EXTRA_MODELS = Array.from({ length: 10 }, (_, index) => `gpt-6-extra-${ind
 const CATALOG = [
   { model: MODEL, displayName: "GPT-6 Luna" },
   ...EXTRA_MODELS.map((model, index) => ({ model, displayName: `GPT-6 Extra ${index + 1}` })),
-  { model: OTHER_MODEL, displayName: "GPT-6 Sol" },
+  {
+    model: OTHER_MODEL,
+    displayName: "GPT-6 Sol",
+    supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "high" }],
+  },
 ];
 const ACCOUNT_CATALOG = [...CATALOG, { model: ACCOUNT_MODEL, displayName: "GPT-6.1 Sol" }];
 const ENDPOINT = {
@@ -107,6 +113,17 @@ const answer = (message) => {
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      if (text.includes("HOLD-RUNTIME-CHANGE") && !require("node:fs").existsSync(${JSON.stringify(releaseFile)})) {
+        const watch = require("node:fs").watch(${JSON.stringify(root)}, (_, file) => {
+          if (file !== "release-turn") return;
+          watch.close();
+          finish(params.threadId, turnId);
+        });
+        require("node:fs").writeFileSync(${JSON.stringify(runtimeFile)}, "holding");
+        return;
+      }
+      if (text.includes("CHECK-RUNTIME-CHANGE"))
+        require("node:fs").writeFileSync(${JSON.stringify(runtimeFile)}, JSON.stringify([params.model,params.effort]));
       const match = text.includes(${JSON.stringify(CALL_MARK)}) ? /<<ARGS([\\s\\S]*?)ARGS>>/.exec(text) : null;
       if (!match) return setTimeout(() => finish(params.threadId, turnId), 20);
       const id = "tool-" + turnId;
@@ -315,6 +332,54 @@ try {
         initialMessage: "Hello.",
       }),
     );
+  const runtime = await create("Runtime");
+  await waitFor("the initial turn", () => idle(runtime.id));
+  const beforeRuntime = storedAgent(runtime.id);
+  const originalModel = beforeRuntime.model;
+  const originalEffort = beforeRuntime.reasoningEffort;
+  const chosen = originalModel === OTHER_MODEL ? MODEL : OTHER_MODEL;
+  await runCauseEffect(agents.sendMessage({ agentId: runtime.id, text: "HOLD-RUNTIME-CHANGE" }));
+  await waitFor("an active provider turn", () => existsSync(runtimeFile));
+  const queued = await runCauseEffect(
+    agents.updateAgent({
+      agentId: runtime.id,
+      model: chosen,
+      description: "Updated immediately",
+      fastMode: false,
+    }),
+  );
+  assert.equal(queued.description, "Updated immediately");
+  assert.equal(queued.pendingRuntime?.model, chosen);
+  const later = await runCauseEffect(agents.updateAgent({ agentId: runtime.id, reasoningEffort: "high" }));
+  pass(
+    "The current model and effort stay fixed while the next choices are queued",
+    later.model === originalModel &&
+      later.reasoningEffort === originalEffort &&
+      later.pendingRuntime?.model === chosen &&
+      later.pendingRuntime.reasoningEffort === "high",
+    JSON.stringify({
+      originalModel,
+      originalEffort,
+      model: later.model,
+      effort: later.reasoningEffort,
+      pending: later.pendingRuntime,
+    }),
+  );
+  writeFileSync(releaseFile, "");
+  await waitFor("the pending model and effort to land once", () => {
+    const current = storedAgent(runtime.id);
+    return (
+      !current.pendingRuntime && current.model === chosen && current.reasoningEffort === "high" && idle(runtime.id)
+    );
+  });
+  await runCauseEffect(agents.sendMessage({ agentId: runtime.id, text: "CHECK-RUNTIME-CHANGE" }));
+  await waitFor("the following provider turn", () => idle(runtime.id));
+  pass(
+    "The next turn uses the queued same-provider model and effort",
+    readFileSync(runtimeFile, "utf8") === JSON.stringify([chosen, "high"]),
+  );
+  await runCauseEffect(agents.deleteAgent(runtime.id));
+
   const coordinator = await create("Coordinator");
   const worker = await create("Worker");
   await waitFor("the first chat turns to end", () => idle(coordinator.id) && idle(worker.id));

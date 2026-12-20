@@ -285,6 +285,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
       <SidebarUtilityItem
         icon={<SettingsIcon />}
         label={gt`Settings`}
+        active={pathname === "/settings" || pathname.startsWith("/settings/")}
         onClick={handleSettingsClick}
       />
       {pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
@@ -307,6 +308,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
         <SidebarUtilityItem
           icon={<ChartNoAxesColumnIcon />}
           label={gt`Usage`}
+          active={pathname === "/usage"}
           onClick={handleUsageClick}
         />
       ) : null}

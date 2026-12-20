@@ -1,6 +1,7 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import {
   type BuilderClock,
   type BuilderThreadOutcome,
@@ -12,7 +13,11 @@ import type {
   MarionCodeThreadListener,
   MarionCodeThreads,
 } from "../src/main/marion-code/marion-code-client";
-import type { MarionCodeRun, MarionCodeTurnItem } from "../src/main/marion-code/marion-code-wire";
+import {
+  decodeStreamItem,
+  type MarionCodeRun,
+  type MarionCodeTurnItem,
+} from "../src/main/marion-code/marion-code-wire";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/builder-watchdog-e2e");
 const MINUTE = 60_000;
@@ -85,8 +90,10 @@ class TestThreads implements MarionCodeThreads {
   readonly startedQueued: string[] = [];
   readonly hostOptions: MarionCodeHostOptions[] = [];
   stopped = 0;
+  holdSnapshot = false;
 
   ensureProject = () => Effect.succeed("project:one");
+  threadRunStatuses = () => Effect.succeed([]);
   threadExists = (threadId: string) => Effect.succeed(threadId === THREAD);
   launchThread = () => Effect.succeed({ threadId: THREAD, snapshot: EMPTY_SNAPSHOT, notApplied: [] });
   dispatchMessage = (input: { messageId: string }) =>
@@ -119,7 +126,7 @@ class TestThreads implements MarionCodeThreads {
     this.listeners.add(listener);
     queueMicrotask(() => {
       listener.connection?.("connected");
-      this.snapshot();
+      if (!this.holdSnapshot) this.snapshot();
     });
     return { close: () => this.listeners.delete(listener) };
   }
@@ -183,7 +190,7 @@ function cutItem(runId: string): MarionCodeTurnItem {
   };
 }
 
-async function scene(): Promise<Scene> {
+async function scene(shutdown?: AbortSignal): Promise<Scene> {
   const clock = new TestClock();
   const threads = new TestThreads();
   const runs = new BuilderThreadRuns(threads, clock);
@@ -203,6 +210,7 @@ async function scene(): Promise<Scene> {
       worktree: null,
       hostOptions: { compactionWindowTokens: 200_000 },
       threadReady: () => {},
+      shutdown,
       signal: new AbortController().signal,
       stallTimeoutMs: STALL_MS,
       progress: (usage) => {
@@ -250,6 +258,32 @@ async function step(name: string, body: () => Promise<string>): Promise<void> {
 
 function expect(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
+}
+
+for (const separate of [false, true]) {
+  const delivery = separate ? "separate" : "combined";
+  await step(`Live Marion Code text deltas finish the reply and the mirrored item in ${delivery} frames`, async () => {
+    const fixture = resolve(import.meta.dirname, "../marion-code/apps/server/scripts/builder-stream-fixture.ts");
+    const frames = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.Unknown)))(
+      execFileSync("bun", ["--no-env-file", fixture, delivery], { encoding: "utf8" }),
+    );
+    const test = await scene();
+    let deltas = 0;
+    for (const frame of frames) {
+      const item = decodeStreamItem(frame);
+      if (item?.kind !== "event") throw new Error("Expected only live events.");
+      if (item.event.type === "text-delta") deltas++;
+      for (const listener of test.threads.listeners) listener.item(item);
+    }
+    test.threads.run(run("run:1", "completed", { userMessageId: test.messageId }));
+    await settle();
+    const result = test.outcome();
+    const activity = result?.usage?.activity?.find((item) => item.id === "item");
+    expect(deltas === (separate ? 6 : 3), `Unexpected number of ${delivery} updates.`);
+    expect(result?.text === "This reply 🔵 is complete.", "Incomplete Builder reply.");
+    expect(activity?.status === "done" && activity.detail === result?.text, "Mirrored item did not finish.");
+    return `received ${deltas} deltas, including an empty final chunk, without a new snapshot`;
+  });
 }
 
 await step("A 2 hour sleep does not end a healthy run", async () => {
@@ -385,6 +419,74 @@ await step("A held queued run is started once after a restart", async () => {
   await test.clock.advance(MINUTE);
   expect(test.threads.startedQueued.join() === "run:1", `started ${test.threads.startedQueued.join()}`);
   return "started once";
+});
+
+await step("Aborting before the initial snapshot never dispatches a resumed turn", async () => {
+  const threads = new TestThreads();
+  threads.holdSnapshot = true;
+  const controller = new AbortController();
+  const runs = new BuilderThreadRuns(threads, new TestClock());
+  const outcome = Effect.runPromise(
+    runs.run({
+      runId: "aaaaaaaaaaaaaaaa",
+      folder: "/tmp/none",
+      title: "Test",
+      prompt: "Test",
+      newThreadPrompt: "Test",
+      threadId: THREAD,
+      modelSelection: { instanceId: "codex", model: "gpt" },
+      runtimeMode: "full-access",
+      worktree: null,
+      hostOptions: { compactionWindowTokens: 200_000 },
+      threadReady: () => {},
+      signal: controller.signal,
+      stallTimeoutMs: STALL_MS,
+      progress: () => {},
+    }),
+  );
+  await settle();
+  expect(threads.listeners.size === 1, "The initial subscription was not ready.");
+  controller.abort();
+  threads.snapshot();
+  expect((await outcome).status === "stopped", "Aborted run did not settle.");
+  expect(threads.listeners.size === 0 && threads.messages.length === 0, "Sent a message after abort.");
+  expect(threads.interrupted.length === 0 && threads.stopped === 0, "An undispatched run interrupted another run.");
+  return "No message and no interrupt";
+});
+
+await step("Only failed error items count and both usage limit discriminators work", async () => {
+  for (const field of ["class", "kind"]) {
+    const test = await scene();
+    test.threads.snapshot(
+      [run("run:1", "failed", { userMessageId: test.messageId })],
+      [
+        {
+          id: "failed",
+          runId: "run:1",
+          type: "error",
+          status: "failed",
+          failure: { message: "quota", [field]: "usage_limit" },
+        },
+        { id: "recovered", runId: "run:1", type: "error", status: "completed", failure: { message: "recovered" } },
+      ],
+    );
+    await settle();
+    const result = test.outcome();
+    expect(result?.error === "quota" && result.usageLimited === true, "The recovered retry masked a quota failure.");
+  }
+  return "Handled class and kind";
+});
+
+await step("Closing the host detaches without interrupting the run", async () => {
+  const shutdown = new AbortController();
+  const test = await scene(shutdown.signal);
+  shutdown.abort();
+  await settle();
+  expect(test.outcome()?.status === "stopped" && test.threads.listeners.size === 0, "The subscription remained open.");
+  await test.clock.advance(2 * MINUTE);
+  await settle();
+  expect(test.threads.interrupted.length === 0 && test.threads.stopped === 0, "Shutdown stopped the actual thread.");
+  return "Detached without any stop command";
 });
 
 await step("A resumed thread gets the host options before the message", async () => {

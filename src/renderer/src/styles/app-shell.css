@@ -1,5 +1,6 @@
 :root {
   --window-buttons-end: calc(73px / var(--interface-zoom, 1));
+  --window-buttons-center: calc(23px / var(--interface-zoom, 1));
   --window-buttons-bottom: calc(30px / var(--interface-zoom, 1));
 }
 

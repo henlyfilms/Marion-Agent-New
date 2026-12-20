@@ -8,13 +8,16 @@ import {
 } from "@marion/contracts/ipc";
 import { OTHER_PROVIDERS_KEY } from "@marion/contracts/provider-visibility";
 import {
+  Bot,
   Button,
   ErrorReference,
+  MotionTooltip,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Server,
   SlidersHorizontal,
 } from "@marion/ui";
 import { ContentFlow, ContentSwap } from "@marion/ui/content-stage";
@@ -106,7 +109,6 @@ interface UsageChoice {
   agentId: string | undefined;
   metric: UsageMetric;
   period: UsagePeriod;
-  view: UsageView;
   hiddenProviders: string[];
 }
 
@@ -114,7 +116,6 @@ const FIRST_CHOICE: UsageChoice = {
   agentId: undefined,
   metric: "cost",
   period: "30d",
-  view: "overview",
   hiddenProviders: [],
 };
 const keptChoices = new Map<string, UsageChoice>();
@@ -144,24 +145,34 @@ function usageRange(period: UsagePeriod, agentId: string | undefined): HostAnaly
 }
 
 export function AgentUsagePanel(props: AgentUsagePanelProps) {
+  const target = createMemo(() => ({ serverId: props.serverId, agentId: props.agentId }), {
+    equals: (a, b) => a.serverId === b.serverId && a.agentId === b.agentId,
+  });
+  return (
+    <Show when={target()} keyed>
+      {(selection) => usageForTarget(props, selection)}
+    </Show>
+  );
+}
+
+function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePanelProps, "serverId" | "agentId">) {
   const text = useText();
   const { t } = text;
   const port = () => props.port ?? usagePort();
-  const kept = () => keptChoices.get(props.serverId) ?? FIRST_CHOICE;
-  const keep = (change: Partial<UsageChoice>) => keptChoices.set(props.serverId, { ...kept(), ...change });
+  const kept = () => keptChoices.get(target.serverId) ?? FIRST_CHOICE;
+  const keep = (change: Partial<UsageChoice>) => keptChoices.set(target.serverId, { ...kept(), ...change });
   const first = kept();
-  const initialRange = usageRange(first.period, props.agentId ?? first.agentId);
+  const initialRange = usageRange(first.period, target.agentId ?? first.agentId);
   const [state, setState] = createStore<UsageState>({
     range: initialRange,
     metric: first.metric,
     period: first.period,
-    view: first.view,
+    view: "overview",
     hiddenProviders: [...first.hiddenProviders],
   });
   const [now, setNow] = createSignal(Date.now());
   const clock = window.setInterval(() => setNow(Date.now()), CLOCK_MS);
   onCleanup(() => window.clearInterval(clock));
-  let loadedServer = props.serverId;
   const reports = createLatestLoad<UsageRequest, UsageReport>({
     run: async (request) => {
       const [result, agents] = await Promise.all([
@@ -172,16 +183,13 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
     },
     remembered: (request) => rememberedReports.get(reportKey(request)) ?? null,
     remember: rememberReport,
-    keepPrevious: (request) => request.serverId === loadedServer,
-    initial: { serverId: props.serverId, range: initialRange },
+    initial: { serverId: target.serverId, range: initialRange },
   });
   const agents = () => reports.state.value?.agents ?? [];
   const loading = () => reports.state.phase === "loading";
-  function load(range: HostAnalyticsInput, serverId: string): Promise<void> {
+  function load(range: HostAnalyticsInput): Promise<void> {
     setNow(Date.now());
-    const loaded = reports.load({ serverId, range: { ...range } });
-    loadedServer = serverId;
-    return loaded;
+    return reports.load({ serverId: target.serverId, range: { ...range } });
   }
   const showAgent = (agentId: string | undefined) => {
     setState((draft) => {
@@ -190,28 +198,11 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
     });
   };
   createEffect(
-    () => [props.agentId, props.serverId] as const,
-    ([agentId]) => {
-      const choice = kept();
-      setState((draft) => {
-        draft.metric = choice.metric;
-        draft.view = choice.view;
-        draft.hiddenProviders = [...choice.hiddenProviders];
-        if (draft.period !== choice.period) {
-          draft.period = choice.period;
-          draft.range = usageRange(choice.period, draft.range.agentId);
-        }
-      });
-      showAgent(agentId ?? choice.agentId);
-    },
-    { defer: true },
-  );
-  createEffect(
     () => {
       const report = reports.state.value;
       const agentId = state.range.agentId;
-      if (!report || report.serverId !== props.serverId || agentId === undefined) return false;
-      if (agentId === props.agentId || agentId === WORKFLOWS_USAGE_ID) return false;
+      if (!report || report.serverId !== target.serverId || agentId === undefined) return false;
+      if (agentId === target.agentId || agentId === WORKFLOWS_USAGE_ID) return false;
       return !report.agents.some((agent) => agent.id === agentId);
     },
     (missing) => {
@@ -224,28 +215,27 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
     () =>
       [
         state.range.agentId,
-        props.serverId,
         state.range.startDate,
         state.range.endDate,
         state.range.timeZone,
         state.range.since,
       ] as const,
-    ([agentId, serverId, startDate, endDate, timeZone, since]) => {
+    ([agentId, startDate, endDate, timeZone, since]) => {
       const window = since === undefined ? {} : { since };
       const range: HostAnalyticsInput =
         agentId === undefined
           ? { startDate, endDate, timeZone, ...window }
           : { startDate, endDate, timeZone, ...window, agentId };
-      void load(range, serverId);
+      void load(range);
     },
   );
   onSettled(() => {
     const refresh = createBackgroundRefresh(() =>
-      state.period === "24h" ? load(usageRange(state.period, state.range.agentId), props.serverId) : reports.refresh(),
+      state.period === "24h" ? load(usageRange(state.period, state.range.agentId)) : reports.refresh(),
     );
     const unsubscribe = port().agent.onScopedEvent(({ serverId, event }) => {
       if (
-        serverId === props.serverId &&
+        serverId === target.serverId &&
         event.type === "turn-completed" &&
         (!state.range.agentId || event.agentId === state.range.agentId)
       )
@@ -260,7 +250,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
     if (id === WORKFLOWS_USAGE_ID) return { name: t("usage.panel.workflows"), provider: "" };
     const agent = agents().find((candidate) => candidate.id === id);
     return {
-      name: agent?.name ?? (id === props.agentId ? props.agentName : undefined) ?? id,
+      name: agent?.name ?? (id === target.agentId ? props.agentName : undefined) ?? id,
       provider: agent?.provider ?? "",
     };
   };
@@ -274,7 +264,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
         );
   const shownResult = createMemo(() => {
     const report = reports.state.value;
-    return report?.serverId === props.serverId && report.result
+    return report?.serverId === target.serverId && report.result
       ? usageShownResult(snapshot(report.result), agentStatus().providers)
       : null;
   });
@@ -285,6 +275,8 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
   const filterOptions = () => [
     ...new Set([...providerOptions(), ...(props.limits?.rows ?? []).map((row) => row.provider)]),
   ];
+  const selectedAgentLabel = () =>
+    state.range.agentId ? agentLabel(state.range.agentId).name : t("usage.panel.allAgents");
   const hidden = () => new Set(state.hiddenProviders);
   const shownLimitRows = (rows: readonly AccountUsageProviderRow[]) =>
     rows.filter((row) => !hidden().has(row.provider));
@@ -302,7 +294,6 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
     });
   };
   const showView = (view: UsageView) => {
-    keep({ view });
     setState((draft) => {
       draft.view = view;
     });
@@ -316,7 +307,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
     });
   };
   const refreshAll = () => {
-    if (state.view === "overview") void load(usageRange(state.period, state.range.agentId), props.serverId);
+    if (state.view === "overview") void load(usageRange(state.period, state.range.agentId));
     props.limits?.onRefresh();
   };
   const environments = () => props.environments ?? [];
@@ -335,9 +326,9 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
             {(choose) => (
               <Select
                 options={environments().map((environment) => environment.id)}
-                value={props.serverId}
+                value={target.serverId}
                 onChange={(value) => {
-                  if (value && value !== props.serverId) choose()(value);
+                  if (value && value !== target.serverId) choose()(value);
                 }}
                 itemComponent={(itemProps) => (
                   <SelectItem item={itemProps.item}>
@@ -346,9 +337,12 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
                   </SelectItem>
                 )}
               >
-                <SelectTrigger aria-label={t("usage.environment.choose")} size="sm" class="usage-crumb-select">
-                  <SelectValue<string>>{() => props.hostName}</SelectValue>
-                </SelectTrigger>
+                <MotionTooltip content={props.hostName} placement="bottom">
+                  <SelectTrigger aria-label={t("usage.environment.choose")} size="sm" class="usage-crumb-select">
+                    <Server aria-hidden="true" class="usage-compact-icon" />
+                    <SelectValue<string>>{() => props.hostName}</SelectValue>
+                  </SelectTrigger>
+                </MotionTooltip>
                 <SelectContent />
               </Select>
             )}
@@ -398,15 +392,17 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
                 </SelectItem>
               )}
             >
-              <SelectTrigger aria-label={t("usage.panel.agents")} size="sm" class="usage-crumb-select">
-                <SelectValue<string>>
-                  {(selection) =>
-                    selection.selectedOption() === "all"
-                      ? t("usage.panel.allAgents")
-                      : agentLabel(selection.selectedOption().slice(6)).name
-                  }
-                </SelectValue>
-              </SelectTrigger>
+              <MotionTooltip content={selectedAgentLabel()} placement="bottom">
+                <SelectTrigger
+                  aria-label={t("usage.panel.agents")}
+                  size="sm"
+                  class="usage-crumb-select"
+                  data-filtered={state.range.agentId ? "" : undefined}
+                >
+                  <Bot aria-hidden="true" class="usage-compact-icon" />
+                  <SelectValue<string>>{selectedAgentLabel}</SelectValue>
+                </SelectTrigger>
+              </MotionTooltip>
               <SelectContent />
             </Select>
           </Show>
@@ -524,12 +520,12 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
                 {t("usage.panel.loadFailed")}
                 <ErrorReference reference={reports.state.errorReference} />
               </p>
-              <Button variant="secondary" size="sm" onClick={() => void load(state.range, props.serverId)}>
+              <Button variant="secondary" size="sm" onClick={() => void load(state.range)}>
                 {t("common.retry")}
               </Button>
             </div>
           </Show>
-          <Show when={reports.state.value?.serverId === props.serverId ? reports.state.value : null}>
+          <Show when={reports.state.value?.serverId === target.serverId ? reports.state.value : null}>
             {(report) => (
               <ContentSwap view={`${state.period}:${report().view}`}>
                 <Show

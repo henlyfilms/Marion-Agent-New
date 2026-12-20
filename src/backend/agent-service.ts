@@ -5060,7 +5060,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(input.followsDefaultModel === undefined ? {} : { followsDefaultModel: input.followsDefaultModel }),
       ...(input.followsDefaultEffort === undefined ? {} : { followsDefaultEffort: input.followsDefaultEffort }),
     };
-    const providerBound = Object.keys(input).some((key) => PROVIDER_BOUND_UPDATE_KEYS.has(key));
     const pinnedAccountId = this.#accountPin(
       input,
       move,
@@ -5074,7 +5073,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         : undefined,
     );
     const pin = pinnedAccountId === undefined ? {} : { pinnedAccountId };
-    const queue = (pendingRuntime: AgentPendingRuntime) =>
+    const queue = (pendingRuntime: AgentPendingRuntime | null) =>
       this.#store
         .updateAgent({ agentId: input.agentId, pendingRuntime, ...pin, ...defaultChoices }, initiatingAgentId)
         .pipe(
@@ -5087,38 +5086,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         );
     const queuedEffort = (effort: AgentReasoningEffort, model = requestedModel) =>
       model && !model.supportedReasoningEfforts.includes(effort) ? model.defaultReasoningEffort : effort;
-    if (
-      queueable &&
-      !providerBound &&
-      previous &&
-      requestedProvider &&
-      runtimeFields &&
-      handoverNeeded &&
-      idleRefusal(previous)
-    ) {
-      yield* this.#providers.ensureProvider(requestedProvider);
-      if (input.provider || input.model)
-        yield* lifecycleStep("check provider switch", () => this.#providers.requireProviderOn(requestedProvider));
-      if (!runtimeOnly) yield* this.#applyFieldsNow(input, initiatingAgentId);
-      return yield* queue({
-        provider: requestedProvider,
-        model: requestedModel?.id ?? previous.model,
-        reasoningEffort: queuedEffort(
-          input.reasoningEffort ?? previous.pendingRuntime?.reasoningEffort ?? previous.reasoningEffort,
-        ),
-        ...(requestedAccount ? { providerAccountId: requestedAccount } : {}),
-      });
-    }
     const queued = previous?.pendingRuntime;
     if (
       queueable &&
-      runtimeOnly &&
       queued &&
       !handoverNeeded &&
       input.provider === undefined &&
       input.providerAccountId === undefined &&
       (requestedModel ? requestedModel.provider === queued.provider : input.reasoningEffort !== undefined)
     ) {
+      if (!runtimeOnly) yield* this.#applyFieldsNow(input, initiatingAgentId);
       const queuedModel =
         requestedModel ??
         this.#agentModels(queued).find((model) => model.provider === queued.provider && model.id === queued.model);
@@ -5126,6 +5103,24 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...queued,
         ...(requestedModel ? { model: requestedModel.id } : {}),
         reasoningEffort: queuedEffort(input.reasoningEffort ?? queued.reasoningEffort, queuedModel),
+      });
+    }
+    if (queueable && previous && requestedProvider && runtimeFields && idleRefusal(previous)) {
+      if (handoverNeeded) yield* this.#providers.ensureProvider(requestedProvider);
+      if (input.provider || input.model)
+        yield* lifecycleStep("check provider switch", () => this.#providers.requireProviderOn(requestedProvider));
+      if (!runtimeOnly) yield* this.#applyFieldsNow(input, initiatingAgentId);
+      const model = requestedModel?.id ?? previous.model;
+      const reasoningEffort = queuedEffort(
+        input.reasoningEffort ?? queued?.reasoningEffort ?? previous.reasoningEffort,
+      );
+      if (!handoverNeeded && model === previous.model && reasoningEffort === previous.reasoningEffort)
+        return yield* queue(null);
+      return yield* queue({
+        provider: requestedProvider,
+        model,
+        reasoningEffort,
+        ...(requestedAccount ? { providerAccountId: requestedAccount } : {}),
       });
     }
     const wasHeld = !this.#usageLimits.mayDrain(input.agentId);
@@ -5185,7 +5180,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ? { providerAccountId: requestedAccount }
           : {}),
         ...(usageLimitReturn !== undefined ? { usageLimitReturn } : {}),
-        ...(runtimeFields && (queueWhileBusy || handoverNeeded) ? { pendingRuntime: null } : {}),
+        ...(runtimeFields && (queueWhileBusy || handoverNeeded || move === "next-turn")
+          ? { pendingRuntime: null }
+          : {}),
         ...pin,
       },
       initiatingAgentId,
@@ -9375,8 +9372,6 @@ const RUNTIME_UPDATE_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 const DEFAULT_CHOICE_KEYS: ReadonlySet<string> = new Set(["followsDefaultModel", "followsDefaultEffort"]);
-
-const PROVIDER_BOUND_UPDATE_KEYS: ReadonlySet<string> = new Set(["access", "fastMode", "ultrafast"]);
 
 function withoutRuntimeFields(update: AgentUpdate): AgentUpdate {
   const fields: AgentUpdate = { ...update };

@@ -278,17 +278,32 @@ const decodeSavedProviderInstances = Schema.decodeUnknownEffect(SavedProviderIns
 
 const HOST_MCP_SERVER_LIMIT = 32;
 const HOST_DIRECTORY_LIMIT = 16;
-const HOST_MCP_NAME_LIMIT = 45;
+const HOST_MCP_NAME_LIMIT = 48;
+const decodeLinks = Schema.decodeUnknownEffect(
+  Schema.Record(Schema.String, Schema.Struct({ title: Schema.String, projectId: Schema.NullOr(Schema.String) })),
+);
+const decodeStatuses = Schema.decodeUnknownEffect(
+  Schema.Struct({ runs: Schema.Array(Schema.Struct({ status: Schema.String })) }),
+);
 const IN_FOLDER_SCRIPT = 'cd "$0" && exec "$@"';
 
-function mcpServerName(name: string, index: number): string {
-  const accepted = name
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/gu, "-")
-    .replace(/^[^a-z]+/u, "")
-    .slice(0, HOST_MCP_NAME_LIMIT);
-  if (accepted === name) return name;
-  return `${accepted || "server"}-${index + 1}`;
+function mcpServerName(name: string, index: number, used: Set<string>): string {
+  const base =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/gu, "-")
+      .replace(/^[^a-z]+/u, "")
+      .slice(0, HOST_MCP_NAME_LIMIT) || "server";
+  let candidate = base;
+  let number = index + 1;
+  if (name !== base || used.has(base)) {
+    do {
+      const suffix = `-${number++}`;
+      candidate = base.slice(0, HOST_MCP_NAME_LIMIT - suffix.length) + suffix;
+    } while (used.has(candidate));
+  }
+  used.add(candidate);
+  return candidate;
 }
 
 export function marionCodeVariables(values: Readonly<Record<string, string>>): MarionCodeVariable[] {
@@ -300,10 +315,11 @@ export function marionCodeHostOptions(
   additionalDirectories: readonly string[],
   compactionWindowTokens: number | null = null,
 ): MarionCodeHostOptions | undefined {
+  const used = new Set(["marion-code", "marion-code-direct", ""]);
   const servers = Object.entries(mcpServers)
     .slice(0, HOST_MCP_SERVER_LIMIT)
     .map(([name, server], index): [string, MarionCodeMcpServer] => [
-      mcpServerName(name, index),
+      mcpServerName(name, index, used),
       {
         enabled: true,
         transport:
@@ -400,6 +416,7 @@ export interface MarionCodeClientOptions {
 export interface MarionCodeThreads {
   ensureProject(folder: string): Effect.Effect<string, MarionCodeRequestFailed>;
   threadExists(threadId: string): Effect.Effect<boolean, MarionCodeRequestFailed>;
+  threadRunStatuses(threadId: string): Effect.Effect<readonly string[], MarionCodeRequestFailed>;
   launchThread(input: MarionCodeLaunchInput): Effect.Effect<MarionCodeLaunchResult, MarionCodeRequestFailed>;
   dispatchMessage(input: MarionCodeDispatchInput): Effect.Effect<void, MarionCodeRequestFailed>;
   interruptRun(threadId: string, runId: string, reason: string): Effect.Effect<void, MarionCodeRequestFailed>;
@@ -442,7 +459,11 @@ export class MarionCodeClient implements MarionCodeThreads {
   readonly #connect: MarionCodeClientOptions["connect"];
   readonly #reconnectDelays: readonly number[];
   readonly #subscriptions = new Set<{ close: () => void }>();
-  #socket: Promise<RpcSocket> | null = null;
+  #socket: RpcSocket | null = null;
+  #acquiring: Promise<void> = Promise.resolve();
+  #requestGeneration = 0;
+  #generation = 0;
+  #latestConnection: MarionCodeConnection | null = null;
   #projects: Promise<unknown> = Promise.resolve();
   #disposed = false;
 
@@ -478,21 +499,21 @@ export class MarionCodeClient implements MarionCodeThreads {
     instanceId: string,
     instance: MarionCodeProviderInstance,
   ): Effect.Effect<void, MarionCodeRequestFailed> {
-    return Effect.asVoid(
+    return retryLost(
       this.#call("save the provider account", "server.updateSettings", {
         patch: {},
         providerInstanceMutation: { operation: "upsert", instanceId, instance },
       }),
-    );
+    ).pipe(Effect.asVoid);
   }
 
   removeProviderInstance(instanceId: string): Effect.Effect<void, MarionCodeRequestFailed> {
-    return Effect.asVoid(
+    return retryLost(
       this.#call("remove the provider account", "server.updateSettings", {
         patch: {},
         providerInstanceMutation: { operation: "remove", instanceId },
       }),
-    );
+    ).pipe(Effect.asVoid);
   }
 
   providerInstances(): Effect.Effect<MarionCodeSavedProviderInstances, MarionCodeRequestFailed> {
@@ -520,17 +541,27 @@ export class MarionCodeClient implements MarionCodeThreads {
 
   threadExists(threadId: string): Effect.Effect<boolean, MarionCodeRequestFailed> {
     const operation = "read the thread";
-    return retryLost(
-      Effect.tryPromise({
-        try: async () => {
-          const response = await this.#http(operation, `/api/orchestration/threads/${encodeURIComponent(threadId)}`);
-          if (response.status === 404) return false;
-          if (!response.ok) throw await this.#refused(operation, response);
-          await response.arrayBuffer();
-          return true;
-        },
-        catch: (error) => failure(operation, error),
-      }),
+    return retryLost(this.#call(operation, "orchestration.getThreadLinkMetadata", { threadIds: [threadId] })).pipe(
+      Effect.flatMap(decodeLinks),
+      Effect.map((links) => Object.hasOwn(links, threadId)),
+      Effect.mapError((error) =>
+        error instanceof MarionCodeRequestFailed
+          ? error
+          : new MarionCodeRequestFailed({ operation, detail: "The answer has no thread metadata.", retryable: false }),
+      ),
+    );
+  }
+
+  threadRunStatuses(threadId: string): Effect.Effect<readonly string[], MarionCodeRequestFailed> {
+    const operation = "read run states";
+    return this.#call(operation, "orchestration.getThreadProjection", { threadId, fields: ["runs"] }, "running").pipe(
+      Effect.flatMap(decodeStatuses),
+      Effect.map(({ runs }) => runs.map((run) => run.status)),
+      Effect.mapError((error) =>
+        error instanceof MarionCodeRequestFailed
+          ? error
+          : new MarionCodeRequestFailed({ operation, detail: "The answer has no run states.", retryable: false }),
+      ),
     );
   }
 
@@ -669,7 +700,13 @@ export class MarionCodeClient implements MarionCodeThreads {
             let connected = false;
             cancel = socket.stream(
               "orchestration.subscribeThread",
-              { threadId, acceptTextDeltas: true },
+              {
+                threadId,
+                acceptTextDeltas: true,
+                acceptBoundedSnapshot: true,
+                acceptCompactItemBodies: true,
+                acceptPrunedOffWindowMessages: true,
+              },
               {
                 values: (values) => {
                   if (closed) return;
@@ -712,12 +749,9 @@ export class MarionCodeClient implements MarionCodeThreads {
   dispose(): void {
     this.#disposed = true;
     for (const subscription of [...this.#subscriptions]) subscription.close();
-    const socket = this.#socket;
+    this.#socket?.close();
     this.#socket = null;
-    socket?.then(
-      (open) => open.close(),
-      () => undefined,
-    );
+    this.#latestConnection = null;
   }
 
   async #ensureProject(folder: string): Promise<string> {
@@ -797,26 +831,42 @@ export class MarionCodeClient implements MarionCodeThreads {
   }
 
   async #acquire(mode: MarionCodeConnectMode): Promise<RpcSocket> {
+    const requested = ++this.#requestGeneration;
     const connection = await this.#connection("connect", mode);
-    const current = this.#socket;
-    if (current) {
-      const socket = await current.catch(() => null);
-      if (
-        socket?.open &&
-        socket.connection.baseUrl === connection.baseUrl &&
-        socket.connection.token === connection.token
-      )
-        return socket;
-      if (this.#socket === current) this.#socket = null;
-      socket?.close();
-    }
-    if (this.#socket) return this.#socket;
-    const opening = RpcSocket.open(connection);
-    this.#socket = opening;
-    opening.catch(() => {
-      if (this.#socket === opening) this.#socket = null;
+    const generation = connection.generation ?? requested;
+    const next = this.#acquiring.then(async () => {
+      if (this.#disposed)
+        throw new MarionCodeRequestFailed({
+          operation: "connect",
+          detail: "Marion Agent is stopping.",
+          retryable: false,
+        });
+      if (generation >= this.#generation) {
+        this.#generation = generation;
+        this.#latestConnection = connection;
+      }
+      const latest = this.#latestConnection ?? connection;
+      const current = this.#socket;
+      if (current?.open && current.connection.baseUrl === latest.baseUrl && current.connection.token === latest.token)
+        return current;
+      const opened = await RpcSocket.open(latest);
+      if (this.#disposed) {
+        opened.close();
+        throw new MarionCodeRequestFailed({
+          operation: "connect",
+          detail: "Marion Agent is stopping.",
+          retryable: false,
+        });
+      }
+      this.#socket = opened;
+      current?.close();
+      return opened;
     });
-    return opening;
+    this.#acquiring = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
   }
 
   #call(

@@ -1,5 +1,4 @@
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -19,7 +18,6 @@ import { translateFor } from "@marion/i18n";
 import type { BrowserContext, Frame, Page } from "playwright-core";
 import { WebSocket } from "ws";
 import { marionCodeTokenCookieName } from "../src/main/marion-code/marion-code-cookies";
-import { MARION_CODE_DEV_HOME_VARIABLE } from "../src/main/marion-code/marion-code-dev-home";
 import { PHONE_SESSION_COOKIE } from "../src/main/phone-access/phone-server";
 import {
   type BuilderClient,
@@ -29,12 +27,17 @@ import {
   type StartedThread,
   startThread,
 } from "./phone-marion-code-threads";
-import { DEV_CODE_HTTPS_PORT, type PhoneRealPage, pairPhone, startPhoneRealPage } from "./phone-real-page-harness";
+import {
+  DEV_CODE_HTTPS_PORT,
+  type PhoneRealPage,
+  pairPhone,
+  phoneCodeTestHome,
+  startPhoneRealPage,
+} from "./phone-real-page-harness";
 
 const REPOSITORY = resolve(import.meta.dirname, "..");
 const OUT = join(REPOSITORY, ".marion-build/phone-marion-code-e2e");
 const SHOTS = join(REPOSITORY, ".marion-build/dev-automation/phonecode");
-const FAKE = join(REPOSITORY, "scripts/phone-marion-code-fake-codex.cjs");
 const THEMES = ["light", "soft", "dark"] as const;
 const SIZES = [
   { name: "portrait", width: 390, height: 844 },
@@ -531,14 +534,7 @@ function buildProblem(): string | null {
 async function runPhoneMarionCodeE2e(): Promise<Report> {
   const report: Report = { passed: false, checks: [], screenshots: [], measurements: [], error: null };
   const root = await mkdtemp(join(tmpdir(), "phone-marion-code-"));
-  const home = join(root, "code-home");
-  const logPath = join(root, "fake-codex.jsonl");
-  mkdirSync(join(home, "bin"), { recursive: true });
-  writeFileSync(
-    join(home, "bin", "codex"),
-    `#!/bin/sh\nPHONE_CODE_FAKE_LOG="${logPath}" exec "${process.execPath}" "${FAKE}" "$@"\n`,
-  );
-  chmodSync(join(home, "bin", "codex"), 0o755);
+  const { home, logPath, environment } = await phoneCodeTestHome(root);
   mkdirSync(SHOTS, { recursive: true });
   mkdirSync(OUT, { recursive: true });
   const check = async (name: CheckName, body: () => Promise<string>) => {
@@ -554,7 +550,7 @@ async function runPhoneMarionCodeE2e(): Promise<Report> {
   let builder: BuilderClient | null = null;
   const started: StartedThread[] = [];
   try {
-    run = await startPhoneRealPage({ root, environment: { [MARION_CODE_DEV_HOME_VARIABLE]: home } });
+    run = await startPhoneRealPage({ root, environment });
     const live = run;
     const phoneBase = live.base;
     const codeBase = await servedCodeBase(live);

@@ -4,8 +4,17 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PHONE_BUILD_HEADER, PHONE_UNPAIR_PATH } from "@marion/contracts/ipc";
-import { decodePhoneServerMessage, encodePhoneMessage, PHONE_SOCKET_PATH } from "@marion/contracts/phone-wire";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  decodePhoneClientMessage,
+  decodePhoneServerMessage,
+  decodePhoneUpload,
+  encodePhoneCall,
+  encodePhoneMessage,
+  PHONE_MESSAGE_LIMIT,
+  PHONE_SOCKET_PATH,
+  PHONE_UPLOAD_PATH,
+} from "@marion/contracts/phone-wire";
+import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import type { PhoneReply } from "../trusted-ipc";
 import { PHONE_SESSION_COOKIE, PhoneServer } from "./phone-server";
@@ -17,6 +26,8 @@ let directory = "";
 let server: PhoneServer;
 let base = "";
 const calls: string[] = [];
+const tailscaleHost = "mac.example.ts.net:10443";
+let downloadCancelled = false;
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "marion-phone-"));
@@ -25,15 +36,42 @@ beforeEach(async () => {
     '<html><head><meta name="viewport" content="x" /></head><body><script type="module" src="/app.js"></script></body></html>',
   );
   calls.length = 0;
+  downloadCancelled = false;
   server = new PhoneServer({
     rendererDirectory: directory,
+    trustedOrigin: (host) => (host === tailscaleHost ? `https://${host}` : null),
+    localChannel: (channel) =>
+      channel === "test:failure"
+        ? async () => {
+            throw new Error("apiKey=sk-secret-value");
+          }
+        : null,
     sessionMatches: (value) => value === SESSION,
     pair: (code) => (code === TOKEN ? SESSION : null),
     invoke: (channel: string, payload: unknown, reply: PhoneReply) => {
       calls.push(channel);
-      reply.done({ channel, payload });
+      if (channel === "test:pending") return;
+      if (channel === "test:size" && payload instanceof Uint8Array) reply.done(payload.byteLength);
+      else reply.done({ channel, payload });
     },
-    fetchResource: async () => new Response("<script>alert(1)</script>", { headers: { "content-type": "text/html" } }),
+    fetchResource: async (url) =>
+      url.endsWith("/stream")
+        ? new Response(
+            new ReadableStream<Uint8Array>({
+              pull(controller) {
+                controller.enqueue(new Uint8Array(256 * 1024));
+              },
+              cancel() {
+                downloadCancelled = true;
+              },
+            }),
+          )
+        : new Response("<script>alert(1)</script>", {
+            headers: {
+              "content-type": "text/html",
+              ...(url.endsWith("/strict") ? { "Content-Security-Policy": "sandbox; default-src 'none'" } : {}),
+            },
+          }),
     clientsChanged: () => undefined,
     resync: async () => [],
     image: async () => null,
@@ -64,6 +102,33 @@ describe("phone server access", () => {
     expect((await fetch(`${base}/__marion/resource/marion-attachment/file/1`)).status).toBe(401);
   });
 
+  it("never pairs from the URL, a missing origin, a different scheme or a spoofed forwarded host", async () => {
+    const query = await fetch(`${base}/pair?code=${TOKEN}`, { redirect: "manual" });
+    expect(query.status).toBe(403);
+    expect(query.headers.has("set-cookie")).toBe(false);
+    const pair = (headers: Record<string, string>) =>
+      fetch(`${base}/pair`, {
+        method: "POST",
+        redirect: "manual",
+        headers,
+        body: new URLSearchParams({ code: TOKEN }),
+      });
+    expect((await pair({})).status).toBe(403);
+    expect((await pair({ origin: base.replace("http:", "https:") })).status).toBe(403);
+    expect(
+      (await pair({ origin: "https://other.example.ts.net:10443", "x-forwarded-host": "other.example.ts.net:10443" }))
+        .status,
+    ).toBe(403);
+    expect((await pair({ origin: base, "x-forwarded-host": `${new URL(base).host}, evil.example` })).status).toBe(403);
+    expect((await pair({ origin: `http://${tailscaleHost}`, "x-forwarded-host": tailscaleHost })).status).toBe(403);
+    const accepted = await pair({ origin: `https://${tailscaleHost}`, "x-forwarded-host": tailscaleHost });
+    expect(accepted.status).toBe(303);
+    expect(accepted.headers.get("set-cookie")).toContain("Secure");
+    expect(
+      await openSocket({ ...paired.headers, origin: "https://evil.example", "x-forwarded-host": "evil.example" }),
+    ).toBe("refused");
+  });
+
   it("pairs only with the current token and sets an HttpOnly session cookie", async () => {
     const refused = await fetch(`${base}/pair?code=wrong`, { redirect: "manual" });
     expect(refused.status).toBe(403);
@@ -71,6 +136,7 @@ describe("phone server access", () => {
     const accepted = await fetch(`${base}/pair`, {
       method: "POST",
       redirect: "manual",
+      headers: { origin: base },
       body: new URLSearchParams({ code: `https://mac.example.ts.net:10443/pair?code=${TOKEN}` }),
     });
     expect(accepted.status).toBe(303);
@@ -89,7 +155,9 @@ describe("phone server access", () => {
 
   it("sandboxes agent files so they cannot act as the app", async () => {
     const resource = await fetch(`${base}/__marion/resource/marion-visual/file/1`, paired);
-    expect(resource.headers.get("content-security-policy")).toContain("sandbox");
+    expect(resource.headers.get("content-security-policy")).toBe("sandbox");
+    const strict = await fetch(`${base}/__marion/resource/marion-visual/file/strict`, paired);
+    expect(strict.headers.get("content-security-policy")).toBe("sandbox; default-src 'none'");
     expect(resource.headers.get("x-content-type-options")).toBe("nosniff");
     expect((await fetch(`${base}/__marion/resource/file/etc/passwd`, paired)).status).toBe(404);
   });
@@ -103,6 +171,7 @@ describe("phone server access", () => {
     const accepted = await fetch(`${base}/pair`, {
       method: "POST",
       redirect: "manual",
+      headers: { origin: base },
       body: new URLSearchParams({ code: `https://mac.example.ts.net:10443/pair#code=${TOKEN}` }),
     });
     expect(accepted.status).toBe(303);
@@ -114,7 +183,11 @@ describe("phone server access", () => {
     expect(page).toContain('autocomplete="one-time-code"');
     expect(page).toContain("Settings &#62; Phone");
     expect(page).not.toContain('href="/pair"');
-    const refused = await fetch(`${base}/pair`, { method: "POST", body: new URLSearchParams({ code: "1234 5678" }) });
+    const refused = await fetch(`${base}/pair`, {
+      method: "POST",
+      headers: { origin: base },
+      body: new URLSearchParams({ code: "1234 5678" }),
+    });
     expect(refused.status).toBe(403);
     const refusedPage = await refused.text();
     expect(refusedPage).toContain('inputmode="numeric"');
@@ -164,6 +237,81 @@ describe("phone server access", () => {
     expect(calls).toEqual(["test:echo"]);
     expect(message).toMatchObject({ t: "result", id: 7, ok: true, value: { channel: "test:echo" } });
     expect(message?.t === "result" && message.value).toMatchObject({ payload: new Uint8Array([1, 2, 3]) });
+  });
+
+  it("cancels backpressured streams when the phone disconnects and cancels HEAD bodies", async () => {
+    const url = `${base}/__marion/resource/marion-visual/file/stream`;
+    const response = await fetch(url, paired);
+    await response.body?.cancel();
+    await expect.poll(() => downloadCancelled).toBe(true);
+    downloadCancelled = false;
+    await fetch(url, { ...paired, method: "HEAD" });
+    await expect.poll(() => downloadCancelled).toBe(true);
+  });
+
+  it("rejects unsafe keys at any nesting depth and malformed binary metadata", () => {
+    for (const key of ["__proto__", "prototype", "constructor"]) {
+      const payload = `[{"${key}":{"bad":true}}]`;
+      expect(decodePhoneClientMessage(`{"t":"call","id":0,"channel":"test","payload":${payload}}`)).toBeNull();
+      expect(decodePhoneServerMessage(`{"t":"event","seq":1,"channel":"test","args":${payload}}`)).toBeNull();
+    }
+    const headerOnly = JSON.stringify({ t: "call", id: 0, channel: "test", payload: "not binary" });
+    expect(decodePhoneUpload(new TextEncoder().encode(`${headerOnly}\n`))).toBeNull();
+    const emptyFile = JSON.stringify({ t: "call", id: 0, channel: "test", payload: { $marionBytes: 0 } });
+    expect(decodePhoneUpload(new TextEncoder().encode(`${emptyFile}\n`))?.payload).toEqual(new Uint8Array(0));
+    for (const size of [-1, 0, 1.5, 3, "AA=="]) {
+      const header = JSON.stringify({ t: "call", id: 0, channel: "test", payload: { $marionBytes: size } });
+      expect(decodePhoneUpload(new TextEncoder().encode(`${header}\nab`))).toBeNull();
+    }
+  });
+
+  it("keeps large binary calls off the socket and applies session, origin and length checks", async () => {
+    const bytes = new Uint8Array(PHONE_MESSAGE_LIMIT + 1);
+    const body = encodePhoneCall({ t: "call", id: 44, channel: "test:size", payload: bytes });
+    assert.instanceOf(body, Blob);
+    const upload = (headers: Record<string, string>, data: Blob | string) =>
+      fetch(`${base}${PHONE_UPLOAD_PATH}`, { method: "POST", headers, body: data });
+    const same = { ...paired.headers, origin: base };
+    expect((await upload({ origin: base }, "missing cookie")).status).toBe(401);
+    expect((await upload(paired.headers, "missing origin")).status).toBe(403);
+    expect((await upload(same, "wrong format")).status).toBe(415);
+    expect((await upload(same, new Blob(["bad"], { type: "application/octet-stream" }))).status).toBe(400);
+    expect(calls).toEqual([]);
+    const response = await upload(same, body);
+    expect(response.status).toBe(200);
+    expect(decodePhoneServerMessage(await response.text())).toMatchObject({ id: 44, ok: true, value: bytes.length });
+    expect(calls).toEqual(["test:size"]);
+  });
+
+  it("releases the upload slot when a phone disconnects before its handler replies", async () => {
+    const transfer = (channel: string, signal: AbortSignal) =>
+      fetch(`${base}${PHONE_UPLOAD_PATH}`, {
+        method: "POST",
+        headers: { ...paired.headers, origin: base },
+        signal,
+        body: encodePhoneCall({ t: "call", id: 9, channel, payload: new Uint8Array([1]) }),
+      });
+    const client = new AbortController();
+    const pending = transfer("test:pending", client.signal);
+    await expect.poll(() => calls).toEqual(["test:pending"]);
+    const next = () => transfer("test:size", AbortSignal.timeout(3000));
+    expect((await next()).status).toBe(429);
+    client.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    await expect.poll(async () => (await next()).status).toBe(200);
+    expect(calls).toEqual(["test:pending", "test:size"]);
+  });
+
+  it("redacts local phone errors and closes oversized socket messages", async () => {
+    const socket = await openSocket({ ...paired.headers, origin: base });
+    if (socket === "refused") throw new Error("The paired socket was refused.");
+    const reply = new Promise<string>((resolve) => socket.once("message", (data) => resolve(data.toString())));
+    socket.send(encodePhoneMessage({ t: "call", id: 2, channel: "test:failure", payload: null }));
+    expect(decodePhoneServerMessage(await reply)).toMatchObject({ ok: false, error: { message: "apiKey=[redacted]" } });
+    const closed = new Promise<number>((resolve) => socket.once("close", (code) => resolve(code)));
+    socket.send(new Uint8Array(PHONE_MESSAGE_LIMIT + 1));
+    expect(await closed).toBe(1009);
+    expect(calls).toEqual([]);
   });
 
   it("names the app build in the page and in the header so a phone can see a new version", async () => {

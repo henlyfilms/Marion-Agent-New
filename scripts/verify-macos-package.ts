@@ -9,6 +9,7 @@ import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { isMissingFileError } from "../src/backend/file-errors";
 import { BACKGROUND_SERVICE_PLIST, backgroundServicePlist } from "../src/main/background-service";
+import { stopVerificationGroup } from "./verification-process-group";
 
 const logger = createMarionLogger("verify-macos-package");
 
@@ -307,7 +308,6 @@ async function verifyLaunch(): Promise<void> {
   try {
     await verifyLaunchOf(process.env.CI ? executablePath : hiddenCopy(copyFolder));
   } finally {
-    if (!process.env.CI) spawnSync("pkill", ["-KILL", "-f", copyFolder]);
     await rm(copyFolder, { recursive: true, force: true });
   }
 }
@@ -316,6 +316,7 @@ async function verifyLaunchOf(executable: string): Promise<void> {
   const userDataPath = await mkdtemp(join(tmpdir(), "marion-package-smoke-"));
   await mkdir(join(userDataPath, "home"));
   const child = spawn(executable, [`--user-data-dir=${userDataPath}`, "--use-mock-keychain"], {
+    detached: true,
     env: {
       ...process.env,
       MARION_PACKAGE_CHECK: process.env.CI ? "" : "1",
@@ -362,19 +363,13 @@ async function verifyLaunchOf(executable: string): Promise<void> {
       );
     }
   } finally {
-    child.kill("SIGTERM");
-    await Promise.race([
-      new Promise<void>((resolveExit) => child.once("exit", () => resolveExit())),
-      new Promise<void>((resolveDelay) =>
-        setTimeout(() => {
-          child.kill("SIGKILL");
-          resolveDelay();
-        }, 2_000),
-      ),
-    ]);
-    child.stderr.destroy();
-    child.unref();
-    await rm(userDataPath, { recursive: true, force: true });
+    try {
+      await stopVerificationGroup(child);
+    } finally {
+      child.stderr.destroy();
+      child.unref();
+      await rm(userDataPath, { recursive: true, force: true });
+    }
   }
 }
 
@@ -426,6 +421,7 @@ async function verifySecondInstanceExits(
   launchExit: Promise<never>,
 ): Promise<void> {
   const second = spawn(executable, [`--user-data-dir=${userDataPath}`, "--use-mock-keychain"], {
+    detached: true,
     env: {
       ...process.env,
       MARION_PACKAGE_CHECK: process.env.CI ? "" : "1",
@@ -462,8 +458,11 @@ async function verifySecondInstanceExits(
     }
   } finally {
     stop.abort();
-    if (second.exitCode === null && second.signalCode === null) second.kill("SIGKILL");
-    second.stderr.destroy();
-    second.unref();
+    try {
+      await stopVerificationGroup(second);
+    } finally {
+      second.stderr.destroy();
+      second.unref();
+    }
   }
 }

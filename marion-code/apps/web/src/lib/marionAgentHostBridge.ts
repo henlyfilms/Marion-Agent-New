@@ -1,6 +1,7 @@
 import { applyWindowControlsSpace, reportWindowDragGaps } from "./windowTitleStrip";
 
 export type MarionAgentHostIncomingMessage =
+  | { readonly type: "marion-code:phone-project-hint"; readonly text: string }
   | { readonly type: "marion-code:set-theme"; readonly appearance: "light" | "soft" | "dark" }
   | { readonly type: "marion-code:open-workspace"; readonly workspaceRoot: string }
   | {
@@ -222,6 +223,19 @@ export function isAllowedMarionAgentHostOrigin(
 }
 
 let phoneSurface = false;
+let phoneProjectHint = "";
+const phoneProjectListeners = new Set<() => void>();
+
+export function marionAgentPhoneProjectHint(): string {
+  return phoneProjectHint;
+}
+
+export function subscribeMarionAgentPhoneProjectHint(listener: () => void): () => void {
+  phoneProjectListeners.add(listener);
+  return () => {
+    phoneProjectListeners.delete(listener);
+  };
+}
 let terminalOff = false;
 
 export function isMarionAgentPhoneSurface(): boolean {
@@ -271,6 +285,10 @@ export function resolveMarionAgentHostOrigin(input: {
 export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncomingMessage | null {
   if (!isRecord(data) || typeof data.type !== "string") return null;
   switch (data.type) {
+    case "marion-code:phone-project-hint": {
+      const text = boundedText(data.text, 512);
+      return text === null ? null : { type: "marion-code:phone-project-hint", text };
+    }
     case "marion-code:set-theme": {
       const appearance = data.appearance;
       if (appearance !== "light" && appearance !== "soft" && appearance !== "dark") return null;
@@ -443,6 +461,12 @@ export function installMarionAgentHostBridge(): void {
       }
       case "marion-code:open-usage-prices": {
         deliverOpenRequest({ kind: "usage-prices", model: message.model });
+        return;
+      }
+      case "marion-code:phone-project-hint": {
+        if (!phoneSurface || phoneProjectHint === message.text) return;
+        phoneProjectHint = message.text;
+        for (const listener of phoneProjectListeners) listener();
         return;
       }
       case "marion-code:set-theme": {

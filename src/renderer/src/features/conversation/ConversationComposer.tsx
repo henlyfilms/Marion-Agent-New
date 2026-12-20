@@ -1160,7 +1160,11 @@ export function ConversationComposer() {
                       options={effortOptions()}
                       optionValue="id"
                       optionTextValue="name"
-                      value={effortOptions().find((option) => option.id === settingsReasoning()) ?? effortOptions()[0]}
+                      value={
+                        effortOptions().find((option) => option.id === settingsReasoning()) ??
+                        effortOptions()[0] ??
+                        null
+                      }
                       onChange={(option) => {
                         if (option && option.id !== settingsReasoning()) void selectAndConfirmReasoning(option.id);
                       }}

@@ -30,10 +30,14 @@ function runElectron(): Promise<number | null> {
   };
   delete env.ELECTRON_RUN_AS_NODE;
   return new Promise((resolveExit, reject) => {
-    const child = spawn(ELECTRON, [...(process.platform === "linux" ? ["--no-sandbox"] : []), BUNDLE], {
-      env,
-      stdio: ["ignore", "inherit", "inherit"],
-    });
+    const child = spawn(
+      ELECTRON,
+      [...(process.platform === "linux" ? ["--no-sandbox"] : []), `--user-data-dir=${join(OUTPUT, "profile")}`, BUNDLE],
+      {
+        env,
+        stdio: ["ignore", "inherit", "inherit"],
+      },
+    );
     const deadline = setTimeout(() => child.kill("SIGKILL"), 120_000);
     child.once("error", reject);
     child.once("exit", (code) => {
@@ -64,6 +68,10 @@ interface Report {
   kill: Outcome & { killAccepted: boolean; killedFlag: boolean };
   missing: Outcome;
   large: Outcome & { expectedBytes: number };
+  bounded: { queued: number[]; bytes: number[]; expected: number };
+  afterKill: number[];
+  afterDispose: number[];
+  pending: { commands: string[]; waitedForExit: boolean; spawned: boolean; errors: string[] };
   hostLoss: Outcome;
   afterHostLoss: Outcome;
   fallback: Outcome;
@@ -91,6 +99,20 @@ const checks: Array<[string, boolean]> = [
   ["a missing program gives an error", report.missing.error?.code === "ENOENT"],
   ["a missing program gives no exit event", report.missing.exit === null],
   ["5 MB of output arrives complete", report.large.stdoutBytes === report.large.expectedBytes],
+  [
+    "a paused reader limits both pipes to one small buffer",
+    report.bounded.queued.every((size) => size > 0 && size <= 512 * 1024),
+  ],
+  ["resuming reads every byte from both pipes", report.bounded.bytes.every((size) => size === report.bounded.expected)],
+  ["no children or grandchildren survive loss of the host", report.afterKill.length === 0],
+  ["no hosted or fallback processes survive disposal", report.afterDispose.length === 0],
+  ["teardown waits for the launcher to exit", report.pending.waitedForExit],
+  [
+    "disposal sends shutdown and rejects queued and later launches",
+    report.pending.commands.join() === "shutdown" &&
+      !report.pending.spawned &&
+      report.pending.errors.join() === "ECANCELED,ECANCELED",
+  ],
   ["a lost host ends its programs", report.hostLoss.exit?.signal === "SIGKILL"],
   ["the next launch starts a new host", report.afterHostLoss.exit?.code === 3 && report.hostStarts === 2],
   ["a host that cannot start falls back to a direct start", report.fallback.stdout === "FALLBACK"],

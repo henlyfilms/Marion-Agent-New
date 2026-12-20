@@ -14,6 +14,7 @@ import {
 import { Effect, Exit, Fiber, Option, Schema, Scope } from "effect";
 import { shownFailureDetail } from "./acp-flavor";
 import { secretElicitationField } from "./agent/prompts";
+import { reporterCommandRefusal, reporterEditRefusal } from "./agent/reporter-build-guard";
 import { TurnContext } from "./agent/turn-context";
 import {
   type AgentClient,
@@ -105,6 +106,7 @@ interface MuseTurn {
 }
 interface MuseThread {
   id: string;
+  agentId: string | null;
   cwd: string;
   instructions: string;
   instructionsSent: string | null;
@@ -567,6 +569,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         return yield* providerFailure(new Error(sourceText("error.provider.museMcpRequired")));
       const thread: MuseThread = {
         id,
+        agentId: mcpAgentParam(params),
         cwd,
         instructions: getString(params, "developerInstructions") ?? "",
         instructionsSent: null,
@@ -933,19 +936,33 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     approval: typeof MuseApproval.Type,
     signal: AbortSignal,
   ) {
-    const response = this.#options.profileGeneration
-      ? { decision: "decline" }
-      : yield* this.#requests.call(
-          "item/commandExecution/requestApproval",
-          {
-            threadId: thread.id,
-            turnId: thread.turn?.id,
-            command: approval.subject.command ?? null,
-            reason: approval.subject.path ?? approval.subject.kind,
-          },
-          signal,
-        );
-    const accept = getString(response, "decision") === "accept" || getString(response, "decision") === "approved";
+    const { command, path } = approval.subject;
+    const refused = () =>
+      (path && reporterEditRefusal(thread, thread.cwd, [path])) ||
+      (command &&
+        reporterCommandRefusal(
+          thread,
+          command,
+          thread.cwd,
+          thread.cwd,
+          this.#options.confine || this.#spawnGuard ? "sandboxed" : "unsandboxed",
+        ));
+    const response =
+      this.#options.profileGeneration || refused()
+        ? { decision: "decline" }
+        : yield* this.#requests.call(
+            "item/commandExecution/requestApproval",
+            {
+              threadId: thread.id,
+              turnId: thread.turn?.id,
+              command: approval.subject.command ?? null,
+              reason: approval.subject.path ?? approval.subject.kind,
+            },
+            signal,
+          );
+    if (signal.aborted) return;
+    const accept =
+      (getString(response, "decision") === "accept" || getString(response, "decision") === "approved") && !refused();
     const choices = approval.availableChoices;
     const choice = accept
       ? choices.find((candidate) => candidate.decision === "approved" && candidate.scope === "once")

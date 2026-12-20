@@ -41,8 +41,8 @@ export function BuilderLocationSelect(props: BuilderLocationSelectProps) {
       options={options()}
       optionValue="id"
       optionTextValue="name"
-      value={selected()}
-      disabled={props.disabled}
+      value={selected() ?? null}
+      disabled={props.disabled ?? false}
       onChange={(option) => {
         if (option && option.id !== props.value) props.onChange(option.id);
       }}

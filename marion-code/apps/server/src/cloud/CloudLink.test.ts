@@ -100,6 +100,7 @@ const withService = <A, E>(
     const layerDependencies = Layer.mergeAll(
       ServerSettings.ServerSettingsService.layerTest(),
       Layer.mock(ServerSecretStore.ServerSecretStore)({
+        directory: undefined,
         get: (name) =>
           (options.failActivityRead && name === PUBLISH_AGENT_ACTIVITY_SECRET) ||
           (options.failHoldRead && name === HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET)
@@ -269,6 +270,7 @@ it.effect("unlinks on startup and refuses to link when the policy turns Connect 
     const layerDependencies = Layer.mergeAll(
       ServerSettings.ServerSettingsService.layerTest(),
       Layer.mock(ServerSecretStore.ServerSecretStore)({
+        directory: undefined,
         get: (name) => Effect.succeed(Option.fromNullishOr(stored.get(name))),
         set: (name, value) => Effect.sync(() => void stored.set(name, value)),
         remove: (name) => Effect.sync(() => void stored.delete(name)),

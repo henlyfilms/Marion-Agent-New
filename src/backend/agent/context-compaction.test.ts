@@ -39,14 +39,14 @@ async function ledgerPath(): Promise<string> {
 class CompactionModeClient extends EventEmitter implements AgentClient {
   readonly provider = "codex";
   readonly running = true;
-  readonly contextCompaction: AgentClient["contextCompaction"];
-  readonly compactsOnDemand: boolean | undefined;
+  readonly contextCompaction?: NonNullable<AgentClient["contextCompaction"]>;
+  readonly compactsOnDemand?: boolean;
   readonly #answers: boolean;
 
   constructor(mode: Pick<AgentClient, "contextCompaction" | "compactsOnDemand">, answers = false) {
     super();
-    this.contextCompaction = mode.contextCompaction;
-    this.compactsOnDemand = mode.compactsOnDemand;
+    if (mode.contextCompaction !== undefined) this.contextCompaction = mode.contextCompaction;
+    if (mode.compactsOnDemand !== undefined) this.compactsOnDemand = mode.compactsOnDemand;
     this.#answers = answers;
   }
 

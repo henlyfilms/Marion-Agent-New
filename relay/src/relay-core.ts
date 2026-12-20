@@ -64,6 +64,37 @@ type SignedHeaders = Pick<WebhookRelayDelivery, "deliveryId" | "timestamp" | "si
 
 const DEFAULT_RATE_LIMIT: RelayRateLimit = { requests: 120, windowMs: 60_000 };
 const RATE_TABLE_LIMIT = 10_000;
+const AUTH_FAILURE_LIMIT = { requests: 5, windowMs: 60_000 };
+const HELLO_LIMIT = 32;
+const DELIVERY_LIMIT = 128;
+
+interface PendingHello {
+  timer: ReturnType<typeof setTimeout>;
+  address: string;
+  checking: boolean;
+}
+
+class AddressRates {
+  readonly #entries = new Map<string, RateWindow>();
+
+  blocked(address: string, limit: RelayRateLimit, now: number): boolean {
+    const window = this.#entries.get(address);
+    return window !== undefined && window.resetAt > now && window.count >= limit.requests;
+  }
+
+  record(address: string, limit: RelayRateLimit, now: number): boolean {
+    const previous = this.#entries.get(address);
+    this.#entries.delete(address);
+    if (this.#entries.size >= RATE_TABLE_LIMIT) {
+      const oldest = this.#entries.keys().next();
+      if (!oldest.done) this.#entries.delete(oldest.value);
+    }
+    const window = previous && previous.resetAt > now ? previous : { count: 0, resetAt: now + limit.windowMs };
+    window.count += 1;
+    this.#entries.set(address, window);
+    return window.count <= limit.requests;
+  }
+}
 const ROUTE_PREFIX = `${WEBHOOK_RELAY_WEBHOOKS_PATH}/`;
 const encoder = new TextEncoder();
 
@@ -180,9 +211,11 @@ export class WebhookRelayCore {
   readonly #rateLimit: RelayRateLimit;
   readonly #requestId: () => string;
   readonly #onHostChange: ((state: RelayHostState) => void) | undefined;
-  readonly #helloTimers = new Map<RelaySocket, ReturnType<typeof setTimeout>>();
+  readonly #hellos = new Map<RelaySocket, PendingHello>();
+  readonly #authFailures = new AddressRates();
   readonly #pending = new Map<string, PendingDelivery>();
-  readonly #rates = new Map<string, RateWindow>();
+  readonly #rates = new AddressRates();
+  #receiving = 0;
   #host: RelaySocket | null = null;
   #routes = new Set<string>();
 
@@ -200,12 +233,22 @@ export class WebhookRelayCore {
     return this.#host !== null;
   }
 
-  hostOpened(socket: RelaySocket): void {
+  hostAdmission(address: string): Response | null {
+    if (this.#authFailures.blocked(address, AUTH_FAILURE_LIMIT, this.#now()))
+      return answer(429, { "retry-after": "60" });
+    if (this.#hellos.size >= HELLO_LIMIT) return answer(503, { "retry-after": "10" });
+    return null;
+  }
+
+  hostOpened(socket: RelaySocket, address = "unknown"): void {
+    if (this.hostAdmission(address)) {
+      socket.close(4013, "try again later");
+      return;
+    }
     const timer = setTimeout(() => {
-      this.#helloTimers.delete(socket);
-      if (socket !== this.#host) socket.close(WEBHOOK_RELAY_CLOSE.helloTimeout, "hello timeout");
+      this.#refuse(socket, WEBHOOK_RELAY_CLOSE.helloTimeout, "hello timeout");
     }, this.#helloTimeoutMs);
-    this.#helloTimers.set(socket, timer);
+    this.#hellos.set(socket, { timer, address, checking: false });
   }
 
   restoreHost(socket: RelaySocket, state: RelayHostState): void {
@@ -215,13 +258,20 @@ export class WebhookRelayCore {
   }
 
   async hostMessage(socket: RelaySocket, text: string): Promise<void> {
+    const waiting = this.#hellos.get(socket);
+    if (socket !== this.#host && !waiting) return;
+    if (waiting?.checking) return this.#refuse(socket, WEBHOOK_RELAY_CLOSE.invalidMessage, "already authenticating");
     const message = decodeWebhookRelayHostMessage(text);
-    if (socket !== this.#host) {
+    if (waiting) {
+      if (this.#authFailures.blocked(waiting.address, AUTH_FAILURE_LIMIT, this.#now()))
+        return this.#refuse(socket, WEBHOOK_RELAY_CLOSE.unauthorized, "try again later");
       if (message?.type !== "hello") return this.#refuse(socket, WEBHOOK_RELAY_CLOSE.invalidMessage, "hello expected");
       if (message.version !== WEBHOOK_RELAY_PROTOCOL_VERSION)
         return this.#refuse(socket, WEBHOOK_RELAY_CLOSE.unsupportedVersion, "unsupported version");
-      if (!(await sameSecret(message.token, this.#token)))
-        return this.#refuse(socket, WEBHOOK_RELAY_CLOSE.unauthorized, "unauthorized");
+      waiting.checking = true;
+      const authorized = await sameSecret(message.token, this.#token);
+      if (this.#hellos.get(socket) !== waiting) return;
+      if (!authorized) return this.#refuse(socket, WEBHOOK_RELAY_CLOSE.unauthorized, "unauthorized");
       this.#accept(socket);
       return;
     }
@@ -245,9 +295,7 @@ export class WebhookRelayCore {
   }
 
   hostClosed(socket: RelaySocket): void {
-    const timer = this.#helloTimers.get(socket);
-    if (timer !== undefined) clearTimeout(timer);
-    this.#helloTimers.delete(socket);
+    this.#clearHello(socket);
     if (socket !== this.#host) return;
     this.#host = null;
     this.#routes = new Set();
@@ -261,9 +309,16 @@ export class WebhookRelayCore {
     const routeId = pathname.slice(ROUTE_PREFIX.length);
     if (!WEBHOOK_ROUTE_ID_PATTERN.test(routeId)) return answer(404);
     if (request.method !== "POST") return answer(405, { allow: "POST" });
-    if (!this.#allow(clientAddress)) return answer(429, { "retry-after": "60" });
+    if (!this.#rates.record(clientAddress, this.#rateLimit, this.#now())) return answer(429, { "retry-after": "60" });
     if (!isJsonContentType(request.headers.get("content-type"))) return answer(415);
-    const body = await readLimitedBody(request);
+    if (this.#pending.size + this.#receiving >= DELIVERY_LIMIT) return answer(503, { "retry-after": "3" });
+    this.#receiving += 1;
+    let body: Uint8Array | null;
+    try {
+      body = await readLimitedBody(request);
+    } finally {
+      this.#receiving -= 1;
+    }
     if (body === null) return answer(413);
     const headers = readSignedHeaders(request.headers, Math.floor(this.#now() / 1000));
     if (!headers.ok) return answer(headers.status);
@@ -274,15 +329,21 @@ export class WebhookRelayCore {
     return answer(status, status === 503 ? { "retry-after": "60" } : undefined);
   }
 
+  #clearHello(socket: RelaySocket): void {
+    const waiting = this.#hellos.get(socket);
+    if (waiting) clearTimeout(waiting.timer);
+    this.#hellos.delete(socket);
+  }
+
   #refuse(socket: RelaySocket, code: number, reason: string): void {
+    const waiting = this.#hellos.get(socket);
+    if (waiting) this.#authFailures.record(waiting.address, AUTH_FAILURE_LIMIT, this.#now());
     socket.close(code, reason);
     this.hostClosed(socket);
   }
 
   #accept(socket: RelaySocket): void {
-    const timer = this.#helloTimers.get(socket);
-    if (timer !== undefined) clearTimeout(timer);
-    this.#helloTimers.delete(socket);
+    this.#clearHello(socket);
     const previous = this.#host;
     if (previous && previous !== socket) {
       this.hostClosed(previous);
@@ -300,26 +361,13 @@ export class WebhookRelayCore {
     this.#onHostChange?.(state);
   }
 
-  #allow(clientAddress: string): boolean {
-    const now = this.#now();
-    if (this.#rates.size > RATE_TABLE_LIMIT) {
-      for (const [address, window] of this.#rates) if (window.resetAt <= now) this.#rates.delete(address);
-    }
-    const current = this.#rates.get(clientAddress);
-    if (!current || current.resetAt <= now) {
-      this.#rates.set(clientAddress, { count: 1, resetAt: now + this.#rateLimit.windowMs });
-      return true;
-    }
-    current.count += 1;
-    return current.count <= this.#rateLimit.requests;
-  }
-
   #forward(
     host: RelaySocket,
     fields: SignedHeaders & { routeId: string },
     body: Uint8Array,
   ): Promise<WebhookDeliveryStatus | 503> {
     const requestId = this.#requestId();
+    if (this.#pending.has(requestId)) return Promise.resolve(503);
     const delivery: WebhookRelayDelivery = {
       type: "webhook-delivery",
       requestId,

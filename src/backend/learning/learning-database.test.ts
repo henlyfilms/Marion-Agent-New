@@ -1,10 +1,15 @@
 // @vitest-environment node
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { LEARNING_SCHEMA_VERSION, NewerLearningDatabaseError, prepareLearningDatabase } from "./learning-database";
+import {
+  LEARNING_SCHEMA_VERSION,
+  NewerLearningDatabaseError,
+  openLearningDatabase,
+  prepareLearningDatabase,
+} from "./learning-database";
 import { LearningStore } from "./learning-store";
 
 const RELEASED_V1_SQL = `
@@ -165,6 +170,35 @@ function releasedV1(): DatabaseSync {
   ).run();
   return db;
 }
+
+describe("learning database startup", () => {
+  it("configures WAL, a busy timeout, normal sync and owner-only file access on reopen", () => {
+    const folder = mkdtempSync(join(tmpdir(), "marion-learning-settings-"));
+    folders.push(folder);
+    const path = join(folder, "learning.db");
+    openLearningDatabase(path).close();
+    chmodSync(path, 0o644);
+    const db = openLearningDatabase(path);
+    databases.push(db);
+    expect(db.prepare("PRAGMA busy_timeout").get()?.timeout).toBe(5000);
+    expect(db.prepare("PRAGMA journal_mode").get()?.journal_mode).toBe("wal");
+    expect(db.prepare("PRAGMA synchronous").get()?.synchronous).toBe(1);
+    if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
+  });
+
+  it("checks database integrity before using an existing WAL", () => {
+    const folder = mkdtempSync(join(tmpdir(), "marion-learning-recovery-"));
+    folders.push(folder);
+    const path = join(folder, "learning.db");
+    const db = openLearningDatabase(path);
+    databases.push(db);
+    db.exec("CREATE TABLE test_check (n INTEGER CHECK(n >= 0))");
+    db.exec("PRAGMA ignore_check_constraints=ON");
+    db.exec("INSERT INTO test_check VALUES(-1)");
+    expect(existsSync(`${path}-wal`)).toBe(true);
+    expect(() => openLearningDatabase(path)).toThrow();
+  });
+});
 
 describe("learning database upgrade", () => {
   it("keeps every row of a released version 1 file and adds the new columns and tables", () => {

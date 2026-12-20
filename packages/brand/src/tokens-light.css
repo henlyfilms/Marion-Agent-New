@@ -30,7 +30,7 @@
   --marion-glass-surface-hover: rgba(20, 20, 20, 0.07);
   --marion-glass-border: rgba(20, 20, 20, 0.12);
   --marion-glass-highlight: rgba(255, 255, 255, 0.6);
-  --marion-glass-shadow: transparent;
+  --marion-glass-shadow: rgba(20, 20, 20, 0.06);
   --marion-scroll-edge-overlay: rgba(245, 245, 246, 0.72);
 
   --marion-border: rgba(20, 20, 20, 0.07);
@@ -41,7 +41,7 @@
   --marion-text-primary: #141414;
   --marion-text-secondary: #3a3a3c;
   --marion-text-muted: #636368;
-  --marion-text-dim: #8e8e93;
+  --marion-text-dim: #66666b;
   --marion-text-placeholder: #5c5c61;
   --marion-text-readable: rgba(20, 20, 20, 0.6);
   --marion-settings-text-muted: rgba(20, 20, 20, 0.6);
@@ -126,11 +126,11 @@
   --marion-data-table-outer-border: rgba(20, 20, 20, 0);
   --marion-data-table-ring: rgba(20, 20, 20, 0.1);
 
-  --marion-shadow-popover-ambient: transparent;
-  --marion-shadow-dialog: transparent;
-  --marion-shadow-menu: transparent;
+  --marion-shadow-popover-ambient: rgba(20, 20, 20, 0.07);
+  --marion-shadow-dialog: rgba(20, 20, 20, 0.14);
+  --marion-shadow-menu: rgba(20, 20, 20, 0.1);
   --marion-shadow-ring: rgba(20, 20, 20, 0.04);
-  --marion-shadow-overlay: 0 0 0 transparent;
+  --marion-shadow-overlay: 0 12px 32px var(--marion-shadow-dialog);
   --marion-credit-star-fill: #9a6ad6;
 }
 
@@ -175,7 +175,7 @@
   --marion-text-primary: #2e2b27;
   --marion-text-secondary: #4a4640;
   --marion-text-muted: #666159;
-  --marion-text-dim: #948e86;
+  --marion-text-dim: #67625b;
   --marion-text-placeholder: #6f6a63;
   --marion-text-readable: rgba(46, 43, 39, 0.62);
   --marion-settings-text-muted: rgba(46, 43, 39, 0.7);

@@ -69,10 +69,12 @@ const SYSTEM_CLOCK: BuilderClock = {
   now: Date.now,
   every: (ms, run) => {
     const timer = setInterval(run, ms);
+    timer.unref();
     return () => clearInterval(timer);
   },
   after: (ms, run) => {
     const timer = setTimeout(run, ms);
+    timer.unref();
     return () => clearTimeout(timer);
   },
 };
@@ -249,6 +251,27 @@ class BuilderRunTracker {
       case "message":
         this.#messages.set(event.message.id, event.message);
         return;
+      case "text-delta": {
+        if (event.target === "message") {
+          const message = this.#messages.get(event.id);
+          if (message?.streaming && message.text.length === event.offset) {
+            this.#messages.set(event.id, { ...message, text: message.text + event.chunk, streaming: !event.done });
+          }
+        }
+        const itemId = event.target === "turn-item" ? event.id : event.mirrorItemId;
+        if (itemId === undefined) return;
+        const previous = this.#items.get(itemId);
+        if (previous?.status !== "running") return;
+        if (event.target === "message" && previous.messageId !== event.id) return;
+        const text = previous.text ?? "";
+        if (text.length !== event.offset) return;
+        this.#items.set(itemId, {
+          ...previous,
+          text: text + event.chunk,
+          status: event.done ? "completed" : previous.status,
+        });
+        return;
+      }
       case "turn-item":
         this.#items.set(event.item.id, event.item);
         return;
@@ -272,12 +295,14 @@ class BuilderRunTracker {
       (item) => item.runId !== null && this.#followed.has(item.runId),
     );
     const waitingItem = items.findLast(waitsForOwner);
-    const failed = items.findLast((item) => item.type === "error" && item.failure !== undefined);
+    const failed = items.findLast(
+      (item) => item.type === "error" && item.status === "failed" && item.failure !== undefined,
+    );
     return {
       run,
       text: run ? this.#finalText(run.id, items) : "",
       error: failed?.failure ? (failed.failure.detail ?? failed.failure.message) : null,
-      usageLimited: failed?.failure?.kind === "usage_limit",
+      usageLimited: failed?.failure?.kind === "usage_limit" || failed?.failure?.class === "usage_limit",
       waiting: waitingItem
         ? { requestId: waitingItem.requestId ?? waitingItem.id, detail: ownerRequestText(waitingItem) }
         : null,
@@ -429,6 +454,7 @@ class BuilderRunTracker {
 
 interface BuilderRunObserver {
   signal: AbortSignal;
+  shutdown?: AbortSignal | undefined;
   stallTimeoutMs: number;
   progress: (usage: CoderRunUsage) => void;
 }
@@ -442,6 +468,7 @@ export interface BuilderThreadStart extends BuilderRunObserver {
   threadId: string | null;
   modelSelection: MarionCodeModelSelection;
   runtimeMode: MarionCodeRuntimeMode;
+  currentRuntimeMode?: () => MarionCodeRuntimeMode;
   worktree: { baseRef: string; branch: string } | null;
   hostOptions?: MarionCodeHostOptions | undefined;
   threadReady: (thread: { threadId: string; resumed: boolean }) => void;
@@ -570,30 +597,11 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
   }
 
   idle(threadId: string): Effect.Effect<boolean> {
-    return Effect.callback<boolean>((resume) => {
-      let answered = false;
-      const answer = (idle: boolean) => {
-        if (answered) return;
-        answered = true;
-        cancel();
-        subscription?.close();
-        resume(Effect.succeed(idle));
-      };
-      const cancel = this.#clock.after(IDLE_CHECK_LIMIT_MS, () => answer(false));
-      let subscription: MarionCodeThreadSubscription | null = null;
-      subscription = this.#threads.subscribeThread(
-        threadId,
-        {
-          item: (item) => {
-            if (item.kind === "snapshot") answer(item.snapshot.runs.every((run) => isTerminalRunStatus(run.status)));
-          },
-          ended: () => answer(false),
-        },
-        "running",
-      );
-      if (answered) subscription.close();
-      return Effect.sync(() => answer(false));
-    });
+    return this.#threads.threadRunStatuses(threadId).pipe(
+      Effect.timeout(IDLE_CHECK_LIMIT_MS),
+      Effect.map((statuses) => statuses.every(isTerminalRunStatus)),
+      Effect.catch(() => Effect.succeed(false)),
+    );
   }
 
   async #run(start: BuilderThreadStart): Promise<BuilderThreadOutcome> {
@@ -638,9 +646,13 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
     for (const { option, reason } of notApplied)
       logger.warn("The provider cannot use an option of this Builder run.", { threadId, option, reason });
     start.threadReady({ threadId, resumed });
+    const currentMode = start.currentRuntimeMode?.() ?? start.runtimeMode;
+    if (!start.shutdown?.aborted && !start.signal.aborted && currentMode !== start.runtimeMode)
+      await Effect.runPromise(threads.setRuntimeMode(threadId, currentMode));
     let sent = !resumed;
     const outcome = await this.#track({
       signal: start.signal,
+      shutdown: start.shutdown,
       stallTimeoutMs: start.stallTimeoutMs,
       progress: start.progress,
       threadId,
@@ -697,6 +709,7 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
         cancelProgress?.();
         cancelGrace?.();
         tracked.signal.removeEventListener("abort", onAbort);
+        tracked.shutdown?.removeEventListener("abort", detach);
         subscription?.close();
       };
       const finish = (status: BuilderThreadOutcome["status"], error: string | null, cutByRestart = false) => {
@@ -765,6 +778,10 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
       const end = (kind: "stopped" | "stalled") => {
         if (settled || ending !== null) return;
         ending = kind;
+        if (!dispatched) {
+          finish(kind, null);
+          return;
+        }
         interrupt();
         cancelGrace = clock.after(INTERRUPT_GRACE_MS, () => {
           if (settled) return;
@@ -778,6 +795,7 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
           cancelGrace = clock.after(STOP_GRACE_MS, () => finish(kind, null));
         });
       };
+      const detach = () => finish("stopped", null);
       const onAbort = () => end("stopped");
       const send = () => {
         dispatched = true;
@@ -873,6 +891,11 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
         silentMs ??= now - lastEventAt;
         end("stalled");
       });
+      if (tracked.shutdown?.aborted) {
+        detach();
+        return;
+      }
+      tracked.shutdown?.addEventListener("abort", detach, { once: true });
       tracked.signal.addEventListener("abort", onAbort, { once: true });
       subscription = threads.subscribeThread(threadId, {
         connection: (state) => {
@@ -889,7 +912,13 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
           if (settled) return;
           if (item.kind === "event") lastEventAt = awake.read();
           tracker.apply(item);
-          if (item.kind === "snapshot" && !dispatched) send();
+          if (item.kind === "snapshot" && !dispatched) {
+            if (ending !== null || tracked.signal.aborted) {
+              finish(ending ?? "stopped", null);
+              return;
+            }
+            send();
+          }
           if (item.kind === "snapshot" && tracked.send === null && tracker.run === null) {
             cleanup();
             resolve(null);

@@ -16,6 +16,8 @@ export async function acquireServiceSelectionLock(
 ): Promise<() => void> {
   const waitForRetry =
     options?.waitForRetry ?? (() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+  if (!NodePath.isAbsolute(selectionPath))
+    throw new Error("The service selection path must be absolute.");
   const directory = NodePath.dirname(selectionPath);
   NodeFS.mkdirSync(directory, { recursive: true, mode: 0o700 });
   const lock = selectionPath + ".selection-lock";

@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { IPC_ENDPOINTS } from "@marion/contracts/ipc";
 import { describe, expect, it, vi } from "vitest";
 import {
   handleTrusted,
@@ -10,11 +11,13 @@ import {
 } from "./trusted-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 
-const { registrations } = vi.hoisted(() => ({
+const { registrations, app } = vi.hoisted(() => ({
+  app: { isPackaged: false },
   registrations: new Map<string, (event: unknown, ...arguments_: unknown[]) => unknown>(),
 }));
 
 vi.mock("electron", () => ({
+  app,
   ipcMain: {
     handle(channel: string, listener: (event: unknown, ...arguments_: unknown[]) => unknown) {
       registrations.set(channel, listener);
@@ -31,6 +34,21 @@ describe("trusted IPC renderer boundary", () => {
     expect(isTrustedRendererUrl("marion-app://other/index.html", undefined)).toBe(false);
     expect(isTrustedRendererUrl("https://app.example/index.html", undefined)).toBe(false);
     expect(isTrustedRendererUrl(null, undefined)).toBe(false);
+  });
+
+  it("ignores renderer overrides in the packaged app, even when passed explicitly", () => {
+    const other = "https://other.example";
+    vi.stubEnv("ELECTRON_RENDERER_URL", other);
+    app.isPackaged = true;
+    try {
+      expect(isTrustedRendererUrl(other)).toBe(false);
+      expect(isTrustedRendererUrl(other, other)).toBe(false);
+      expect(isTrustedRendererUrl("marion-app://app/index.html")).toBe(true);
+      expect(isTrustedRendererUrl("marion-app://other/")).toBe(false);
+    } finally {
+      app.isPackaged = false;
+      vi.unstubAllEnvs();
+    }
   });
 
   it("accepts only the configured development origin", () => {
@@ -151,7 +169,27 @@ describe("trusted IPC error references", () => {
     const refused = await Promise.resolve(registrations.get("test:refused")?.(TRUSTED_EVENT)).catch((error) => error);
     expect(String(refused)).toBe("Error[ref:signal/host_busy]: The host is busy.");
     const secret = await Promise.resolve(registrations.get("test:secret")?.(TRUSTED_EVENT)).catch((error) => error);
-    expect(String(secret)).toBe("Error: Request failed with apiKey=sk-secret-value.");
+    expect(String(secret)).toContain("apiKey=[redacted]");
+    if (!(secret instanceof Error)) throw new Error("Expected a sanitized error.");
+    expect(String(secret.stack)).not.toContain("sk-secret-value");
+    expect(secret.cause).toBeUndefined();
+  });
+
+  it("redacts runtime failures, untyped rejections and references before forwarding", async () => {
+    handleTrusted("test:typed", () => {
+      throw new TypeError("apiKey=sk-secret-value");
+    });
+    expect(() => registrations.get("test:typed")?.(TRUSTED_EVENT)).toThrow(TypeError);
+    expect(() => registrations.get("test:typed")?.(TRUSTED_EVENT)).toThrow("apiKey=[redacted]");
+    handleTrusted("test:untyped", () => Promise.reject("apiKey=sk-secret-value"));
+    await expect(registrations.get("test:untyped")?.(TRUSTED_EVENT)).rejects.toThrow("apiKey=[redacted]");
+    handleTrusted("test:carried", () =>
+      Promise.reject(Object.assign(new Error("apiKey=sk-secret-value"), { reference: "signal/host_busy" })),
+    );
+    const carried = await Promise.resolve(registrations.get("test:carried")?.(TRUSTED_EVENT)).catch((error) => error);
+    expect(String(carried)).toBe("Error[ref:signal/host_busy]: apiKey=[redacted]");
+    if (!(carried instanceof Error)) throw new Error("Expected an error reference.");
+    expect(carried.cause).toBeUndefined();
   });
 
   it("still rejects an untrusted renderer before the handler runs", () => {
@@ -206,6 +244,29 @@ function phoneCall(channel: string, payload: unknown): Promise<string | null> {
 }
 
 describe("phone calls", () => {
+  it("keeps privileged actions on the desktop and serves chat and approvals on the phone", async () => {
+    for (const endpoint of [
+      IPC_ENDPOINTS.mcpServers.saveMcpServer,
+      IPC_ENDPOINTS.mcpServers.testMcpServer,
+      IPC_ENDPOINTS.customAgents.save,
+      IPC_ENDPOINTS.customAgents.check,
+      IPC_ENDPOINTS.vault.reveal,
+      IPC_ENDPOINTS.vault.hostReveal,
+      IPC_ENDPOINTS.vault.reset,
+      IPC_ENDPOINTS.maintenance.exportData,
+    ]) {
+      const handler = vi.fn(() => "desktop");
+      handleTrusted(endpoint.channel, handler);
+      await expect(phoneCall(endpoint.channel, null)).rejects.toMatchObject({ name: "PhoneChannelUnavailable" });
+      expect(handler).not.toHaveBeenCalled();
+      expect(registrations.get(endpoint.channel)?.(TRUSTED_EVENT)).toBe("desktop");
+    }
+    for (const endpoint of [IPC_ENDPOINTS.agent.sendMessage, IPC_ENDPOINTS.agent.respondToApproval]) {
+      handleTrusted(endpoint.channel, () => "allowed");
+      await expect(phoneCall(endpoint.channel, null)).resolves.toBe("allowed");
+    }
+  });
+
   it("run the same decoder and handler as the desktop window", async () => {
     handleTrusted(
       "test:phone-decoded",

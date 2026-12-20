@@ -40,6 +40,7 @@ const HOST_SHORTCUT_COMMANDS = ["openSettings", "showShortcuts", "newAgent"] as 
 type HostShortcutCommand = (typeof HOST_SHORTCUT_COMMANDS)[number];
 
 export type HostToMarionCodeMessage =
+  | { readonly type: "marion-code:phone-project-hint"; readonly text: string }
   | { readonly type: "marion-code:set-theme"; readonly appearance: HostAppearance }
   | { readonly type: "marion-code:open-workspace"; readonly workspaceRoot: string }
   | { readonly type: "marion-code:open-thread"; readonly workspaceRoot: string; readonly threadId: string }

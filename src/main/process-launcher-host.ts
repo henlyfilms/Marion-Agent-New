@@ -1,13 +1,35 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import {
   isProcessLauncherRequest,
+  PROCESS_LAUNCHER_STOP_GRACE_MS,
   type ProcessLauncherEvent,
   type ProcessLauncherRequest,
 } from "./process-launcher-protocol";
+import { signalLauncherTree } from "./process-launcher-tree";
 
 type Send = (event: ProcessLauncherEvent) => void;
 
 const children = new Map<number, ChildProcess>();
+let shuttingDown = false;
+const stopping = new Set<number>();
+
+function terminate(signal: "SIGTERM" | "SIGKILL"): void {
+  for (const child of children.values()) if (child.pid !== undefined) stopping.add(child.pid);
+  for (const pid of stopping) signalLauncherTree(pid, signal);
+}
+
+function shutdown(): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  terminate("SIGTERM");
+  if (stopping.size === 0) process.exit(0);
+  setTimeout(() => process.exit(0), PROCESS_LAUNCHER_STOP_GRACE_MS);
+}
+
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
+process.once("disconnect", shutdown);
+process.once("exit", () => terminate("SIGKILL"));
 
 function errorCode(error: unknown): string | null {
   return typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
@@ -28,14 +50,22 @@ function start(request: Extract<ProcessLauncherRequest, { kind: "spawn" }>, send
       env: request.env,
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
+      detached: process.platform !== "win32",
     });
   } catch (error) {
     send({ kind: "error", id, message: errorMessage(error), code: errorCode(error), spawnFailed: true });
     return;
   }
   children.set(id, child);
-  child.stdout?.on("data", (data: Buffer) => send({ kind: "stdout", id, data: new Uint8Array(data) }));
-  child.stderr?.on("data", (data: Buffer) => send({ kind: "stderr", id, data: new Uint8Array(data) }));
+  if (child.pid !== undefined) send({ kind: "spawned", id, pid: child.pid });
+  for (const kind of ["stdout", "stderr"] as const) {
+    const stream = child[kind];
+    stream?.on("data", (data: Buffer) => {
+      if (shuttingDown) return;
+      stream.pause();
+      send({ kind, id, data: new Uint8Array(data) });
+    });
+  }
   child.stdin?.on("error", () => {});
   child.stdout?.on("error", () => {});
   child.stderr?.on("error", () => {});
@@ -55,8 +85,14 @@ function start(request: Extract<ProcessLauncherRequest, { kind: "spawn" }>, send
 }
 
 function accept(message: unknown, send: Send): void {
-  if (!isProcessLauncherRequest(message)) return;
+  if (shuttingDown || !isProcessLauncherRequest(message)) return;
   switch (message.kind) {
+    case "shutdown":
+      shutdown();
+      return;
+    case "resume":
+      children.get(message.id)?.[message.stream]?.resume();
+      return;
     case "spawn":
       start(message, send);
       return;
@@ -85,14 +121,20 @@ function isParentPort(value: unknown): value is ParentPort {
 const parentPort: ParentPort | undefined = isParentPort(process.parentPort) ? process.parentPort : undefined;
 
 if (parentPort) {
-  const send: Send = (event) => parentPort.postMessage(event);
+  const send: Send = (event) => {
+    if (!shuttingDown) parentPort.postMessage(event);
+  };
   parentPort.on("message", (message) => accept(message.data, send));
   parentPort.start();
   send({ kind: "ready" });
 } else if (process.send) {
   const post = process.send.bind(process);
-  const send: Send = (event) => post(event);
+  const send: Send = (event) => {
+    if (process.connected && !shuttingDown)
+      post(event, (error) => {
+        if (error) shutdown();
+      });
+  };
   process.on("message", (message: unknown) => accept(message, send));
-  process.on("disconnect", () => process.exit(0));
   send({ kind: "ready" });
 }

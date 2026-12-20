@@ -89,5 +89,6 @@ export interface AgentDatabaseHostProcess {
   onMessage(listener: (message: AgentDatabaseHostMessage) => void): void;
   onExit(listener: (code: number | null) => void): void;
   recentOutput?(): string;
+  shutdown?(): void;
   kill(): void;
 }

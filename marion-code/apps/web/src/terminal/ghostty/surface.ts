@@ -1120,33 +1120,33 @@ export class GhosttyTerminalSurface {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.clearHoveredLink();
-    this.stopObservingResize();
-    this.stopObservingI18n();
-    document.fonts.removeEventListener("loadingdone", this.onFontsLoaded);
-    this.dprMedia?.removeEventListener("change", this.onDevicePixelRatioChange);
-    this.dprMedia = null;
-    this.reducedMotionMedia?.removeEventListener("change", this.onReducedMotionChange);
-    if (this.selectionScrollTimer !== null) window.clearInterval(this.selectionScrollTimer);
-    if (this.resizeNotifyTimer !== null) {
-      window.clearTimeout(this.resizeNotifyTimer);
-      this.resizeNotifyTimer = null;
-      this.options.onResize(this.measuredCols, this.measuredRows);
-    }
-    this.cancelRender();
-    if (this.compositionSuppressionTimer !== null) {
-      window.clearTimeout(this.compositionSuppressionTimer);
-    }
-    this.removeEvents();
-    this.core.dispose();
-    if (
-      this.canvas.parentElement === this.mount ||
-      this.input.parentElement === this.mount ||
-      this.scrollbar.parentElement === this.mount
-    ) {
-      this.canvas.remove();
-      this.input.remove();
-      this.scrollbar.remove();
+    try {
+      this.clearHoveredLink();
+      this.stopObservingResize();
+      this.stopObservingI18n();
+      document.fonts.removeEventListener("loadingdone", this.onFontsLoaded);
+      this.dprMedia?.removeEventListener("change", this.onDevicePixelRatioChange);
+      this.dprMedia = null;
+      this.reducedMotionMedia?.removeEventListener("change", this.onReducedMotionChange);
+      if (this.selectionScrollTimer !== null) window.clearInterval(this.selectionScrollTimer);
+      if (this.resizeNotifyTimer !== null) {
+        window.clearTimeout(this.resizeNotifyTimer);
+        this.resizeNotifyTimer = null;
+        this.options.onResize(this.measuredCols, this.measuredRows);
+      }
+      this.cancelRender();
+      if (this.compositionSuppressionTimer !== null) {
+        window.clearTimeout(this.compositionSuppressionTimer);
+      }
+      this.removeEvents();
+    } finally {
+      try {
+        this.core.dispose();
+      } finally {
+        if (this.canvas.parentElement === this.mount) this.canvas.remove();
+        if (this.input.parentElement === this.mount) this.input.remove();
+        if (this.scrollbar.parentElement === this.mount) this.scrollbar.remove();
+      }
     }
   }
 

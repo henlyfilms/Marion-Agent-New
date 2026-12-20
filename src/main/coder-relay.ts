@@ -59,7 +59,11 @@ import {
   type ForeignBuilderRun,
 } from "./marion-code/builder-thread-runs";
 import { cleanBuilderWorktree } from "./marion-code/builder-worktree-cleanup";
-import { type MarionCodeRequestFailed, marionCodeHostOptions } from "./marion-code/marion-code-client";
+import {
+  type MarionCodeClient,
+  type MarionCodeRequestFailed,
+  marionCodeHostOptions,
+} from "./marion-code/marion-code-client";
 import { ParkedCoderRequests } from "./parked-coder-requests";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
 
@@ -195,6 +199,7 @@ export class CoderRelay implements CoderHost {
   readonly #fullAccess: () => boolean;
   readonly #builderSkillsDirectory: string | undefined;
   readonly #runs = new Map<string, ActiveRun>();
+  readonly #shutdown = new AbortController();
   readonly #watchers = new Map<string, { close(): void }>();
   readonly #folderTurns = new CoderFolderTurns();
   readonly #cleanup = Semaphore.makeUnsafe(1);
@@ -394,6 +399,28 @@ export class CoderRelay implements CoderHost {
     return [...this.#runs.values()].some((run) => run.usesLocalModel);
   }
 
+  syncRuntimeMode(client: Pick<MarionCodeClient, "setRuntimeMode">): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const ids = new Set<string>();
+      for (const run of this.#runs.values()) if (run.threadId && !run.controller.signal.aborted) ids.add(run.threadId);
+      const mode = this.#fullAccess() ? "full-access" : "auto";
+      return Effect.forEach(
+        ids,
+        (id) =>
+          client
+            .setRuntimeMode(id, mode)
+            .pipe(
+              Effect.catch((failure) =>
+                Effect.sync(() =>
+                  logger.warn("Could not update Builder access.", { threadId: id, detail: failure.detail }),
+                ),
+              ),
+            ),
+        { concurrency: 8, discard: true },
+      );
+    });
+  }
+
   running(): ReadonlyArray<{ runId: string; agentId: string; folder: string; provider: CoderRunStart["provider"] }> {
     return [...this.#runs.values()].map(({ runId, agentId, folder, provider }) => ({
       runId,
@@ -589,6 +616,7 @@ export class CoderRelay implements CoderHost {
         threadId: known?.entry.threadId ?? null,
         modelSelection: { ...marionCodeBuilderModel(run.provider, run.model, run.effort), instanceId },
         runtimeMode: this.#fullAccess() ? "full-access" : "auto",
+        currentRuntimeMode: () => (this.#fullAccess() ? "full-access" : "auto"),
         worktree: branchBase ? { baseRef: branchBase.baseRef, branch: builderWorktreeBranch(runId) } : null,
         hostOptions: marionCodeHostOptions(
           run.mcpServers,
@@ -600,6 +628,7 @@ export class CoderRelay implements CoderHost {
           ),
         ),
         signal: controller.signal,
+        shutdown: this.#shutdown.signal,
         stallTimeoutMs: this.#stallTimeoutMs(),
         threadReady: (thread) => {
           threadId = thread.threadId;
@@ -726,6 +755,7 @@ export class CoderRelay implements CoderHost {
             runId,
             threadId,
             signal: controller.signal,
+            shutdown: this.#shutdown.signal,
             stallTimeoutMs: this.#stallTimeoutMs(),
             progress: (usage) => resumed.progress(decorate(usage)),
           }),
@@ -1067,6 +1097,7 @@ export class CoderRelay implements CoderHost {
 
   dispose(): void {
     this.#disposed = true;
+    this.#shutdown.abort();
     this.waiting.stop();
     for (const watcher of this.#watchers.values()) watcher.close();
     this.#watchers.clear();

@@ -9,7 +9,7 @@ import {
   chatVisualDocument,
   withoutResourceHints,
 } from "@marion/contracts/chat-visual";
-import { isTrustedRendererUrl } from "./trusted-renderer";
+import { developmentRendererUrl, isTrustedRendererUrl } from "./trusted-renderer";
 
 const DOCUMENT_MIME_TYPES = new Set(["text/html", "application/xhtml+xml", "image/svg+xml"]);
 
@@ -17,8 +17,8 @@ function baseMimeType(mimeType: string): string {
   return (mimeType.split(";", 1)[0] ?? "").trim().toLowerCase();
 }
 
-const STATIC_PAGE_POLICY = [
-  "sandbox",
+const VISUAL_RESTRICTIONS = [
+  "connect-src 'none'",
   "default-src 'none'",
   "style-src 'unsafe-inline' marion-visual:",
   "img-src data: blob: marion-visual:",
@@ -26,6 +26,9 @@ const STATIC_PAGE_POLICY = [
   "media-src data: blob: marion-visual:",
   "form-action 'none'",
 ].join("; ");
+
+const STATIC_PAGE_POLICY = `sandbox; ${VISUAL_RESTRICTIONS}`;
+const INTERACTIVE_PAGE_POLICY = `sandbox ${CHAT_VISUAL_FRAME_SANDBOX}; script-src 'unsafe-inline'; ${VISUAL_RESTRICTIONS}`;
 
 export function staticChatVisualOptions(url: URL): ChatVisualDocumentOptions | null {
   if (url.searchParams.get(CHAT_VISUAL_STATIC_PARAMETER) !== "1") return null;
@@ -40,19 +43,17 @@ export function chatVisualResponse(
 ): Response {
   if (bytes.byteLength > CHAT_VISUAL_PAGE_LIMIT) return new Response("Not found", { status: 404 });
   const staticPage = staticOptions !== null;
-  const html = new TextDecoder().decode(bytes);
-  const document = staticPage
-    ? chatVisualDocument(withoutResourceHints(html), {
-        ...options,
-        ...staticOptions,
-        head: `${CHAT_VISUAL_NO_DNS_PREFETCH}${options.head ?? ""}`,
-        bootstrap: false,
-      })
-    : chatVisualDocument(html, options);
+  const html = withoutResourceHints(new TextDecoder().decode(bytes));
+  const document = chatVisualDocument(html, {
+    ...options,
+    ...staticOptions,
+    head: `${CHAT_VISUAL_NO_DNS_PREFETCH}${options.head ?? ""}`,
+    ...(staticPage ? { bootstrap: false } : {}),
+  });
   return new Response(document, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": staticPage ? STATIC_PAGE_POLICY : `sandbox ${CHAT_VISUAL_FRAME_SANDBOX}`,
+      "Content-Security-Policy": staticPage ? STATIC_PAGE_POLICY : INTERACTIVE_PAGE_POLICY,
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
     },
@@ -61,7 +62,7 @@ export function chatVisualResponse(
 
 export function attachmentCorsHeaders(
   origin: string | null,
-  developmentUrl = process.env.ELECTRON_RENDERER_URL,
+  developmentUrl = developmentRendererUrl(),
 ): Record<string, string> {
   if (origin && isTrustedRendererUrl(origin, developmentUrl)) {
     return { "Access-Control-Allow-Origin": origin, Vary: "Origin" };

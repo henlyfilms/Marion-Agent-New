@@ -100,6 +100,7 @@ const handlerFor = (
       Layer.provide([hooks, ManagedPolicy.layerTest()]),
       Layer.provide(
         Layer.mock(ServerSecretStore.ServerSecretStore)({
+          directory: undefined,
           get: (name) =>
             Effect.succeed(
               Option.map(Option.fromUndefinedOr(secrets.get(name)), (value) =>

@@ -1728,6 +1728,21 @@ export const IPC_ENDPOINTS = {
   },
 } as const;
 
+const DESKTOP_ONLY: ReadonlySet<string> = new Set([
+  IPC_ENDPOINTS.mcpServers.saveMcpServer.channel,
+  IPC_ENDPOINTS.mcpServers.testMcpServer.channel,
+  IPC_ENDPOINTS.customAgents.save.channel,
+  IPC_ENDPOINTS.customAgents.check.channel,
+  IPC_ENDPOINTS.vault.reveal.channel,
+  IPC_ENDPOINTS.vault.hostReveal.channel,
+  IPC_ENDPOINTS.vault.reset.channel,
+  IPC_ENDPOINTS.maintenance.exportData.channel,
+]);
+
+export function isDesktopOnlyRequest(channel: string): boolean {
+  return DESKTOP_ONLY.has(channel);
+}
+
 export type IpcEndpoints = typeof IPC_ENDPOINTS;
 
 export const IPC_GROUP_PATHS = {

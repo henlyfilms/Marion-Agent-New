@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CoderRunReport, CoderRunStart } from "../backend/agent/personal-tools";
 import { classifyClaudeCliFailure, classifyClaudeSpawnError, claudeCliFailureText } from "./claude-cli-failure";
 import {
@@ -86,6 +86,52 @@ describe("CoderRelay", () => {
     });
     const outcome = await Effect.runPromise(Effect.result(relay.start(run(join(folder, "missing")), () => undefined)));
     expect(outcome._tag).toBe("Failure");
+  });
+
+  it("updates all live threads and detaches when the host quits", async () => {
+    const folder = await tempFolder();
+    let full = false;
+    const { threads } = fakeThreads();
+    const active: BuilderThreadStart[] = [];
+    threads.run = (start) => {
+      active.push(start);
+      start.threadReady({ threadId: start.runId, resumed: true });
+      return Effect.promise(
+        () =>
+          new Promise<BuilderThreadOutcome>((resolve) => {
+            start.shutdown?.addEventListener(
+              "abort",
+              () =>
+                resolve({
+                  threadId: start.runId,
+                  resumed: true,
+                  status: "stopped",
+                  text: "",
+                  error: null,
+                  usage: null,
+                }),
+              { once: true },
+            );
+          }),
+      );
+    };
+    const relay = new CoderRelay({ path: join(folder, "approvals.json"), threads, fullAccess: () => full });
+    const reported = vi.fn();
+    const ended = vi.fn();
+    await Effect.runPromise(relay.start(run(folder), reported, undefined, ended));
+    await Effect.runPromise(relay.start(run(await tempFolder(), { runId: "run2" }), reported, undefined, ended));
+    await vi.waitFor(() => expect(active).toHaveLength(2));
+    const setRuntimeMode = vi.fn(() => Effect.void);
+    for (const enabled of [true, false]) {
+      full = enabled;
+      await Effect.runPromise(relay.syncRuntimeMode({ setRuntimeMode }));
+      for (const id of ["run1", "run2"])
+        expect(setRuntimeMode).toHaveBeenCalledWith(id, enabled ? "full-access" : "auto");
+    }
+    relay.dispose();
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(2));
+    expect(reported).not.toHaveBeenCalled();
+    expect(active.every((start) => start.shutdown?.aborted)).toBe(true);
   });
 
   it("asks Marion Code for approvals when Full access is off", async () => {

@@ -47,6 +47,7 @@ import {
   repeatedFailure,
   shouldReview,
   skillProposalLesson,
+  validSkillRefinement,
 } from "./learning-rules";
 import {
   type ChatSearchHit,
@@ -721,7 +722,11 @@ export class LearningService {
       this.#changed();
       return { ok: true } satisfies LearningResult;
     }
-    if (isLockedRule(refinement.afterInstructions.slice(refinement.beforeInstructions.length))) {
+    const proposal = store.proposal(proposalId);
+    if (
+      !proposal ||
+      !validSkillRefinement(refinement.beforeInstructions, refinement.afterInstructions, proposal.text)
+    ) {
       store.decideSkillRefinement(proposalId, "declined", "blocked", at);
       this.#changed();
       return { ok: false, reason: "locked" } satisfies LearningResult;

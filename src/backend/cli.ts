@@ -632,10 +632,6 @@ export function antigravityTakesStateFolders(version: string): boolean {
   return isMinimumVersion(version, [1, 5, 3]);
 }
 
-export function antigravityAcpSkipsPermissions(version: string): boolean {
-  return isMinimumVersion(version, [1, 5, 30]);
-}
-
 function isMinimumVersion(version: string, minimum: readonly number[]): boolean {
   const parts = version.split(".").map(Number);
   for (const [index, required] of minimum.entries()) {

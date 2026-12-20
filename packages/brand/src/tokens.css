@@ -96,7 +96,7 @@
   --marion-onboarding-window: #f3f5f8;
   --marion-text-secondary: #dcdcdc;
   --marion-text-muted: #979797;
-  --marion-text-dim: #6a6a6a;
+  --marion-text-dim: #8b8b8b;
   --marion-text-readable: rgba(255, 255, 255, 0.52);
   --marion-text-muted-on-light: rgba(20, 20, 20, 0.52);
   --marion-text-dim-on-light: rgba(20, 20, 20, 0.36);
@@ -206,6 +206,7 @@
   --marion-approval-badge-soft: rgba(255, 148, 18, 0.18);
 
   --marion-danger: #fd2f3b;
+  --marion-danger-solid: #e21b27;
   --marion-danger-hover: #fd5d67;
   --marion-danger-soft: rgba(253, 47, 59, 0.16);
   --marion-danger-soft-hover: rgba(253, 47, 59, 0.28);

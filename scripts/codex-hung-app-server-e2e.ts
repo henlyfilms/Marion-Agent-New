@@ -263,12 +263,16 @@ try {
   const restarted = await waitFor("Codex to start again", () =>
     protocol().find((line) => line.start && line.pid !== hungPid && line.pid !== clientPid),
   );
+  const secondTurn = await waitFor(
+    "the second message to start on the recovered process",
+    () => protocol().find((line) => line.pid === restarted.pid && line.method === "turn/start"),
+    40_000,
+  );
   await waitFor("the second message to settle", idle, 40_000);
   await waitFor("the provider to be ready again", () => agents.getStatus().phase === "ready");
   const failed = agents
     .listQueue(agent.id)
     .deliveries.find((delivery) => delivery.status === "failed" && delivery.error !== null);
-  const secondTurn = protocol().find((line) => line.pid === restarted.pid && line.method === "turn/start");
 
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Third message." }));
   const turn = await waitFor(
@@ -280,7 +284,7 @@ try {
     hungPid,
     restartedPid: restarted.pid,
     failedDeliveryError: failed?.error ?? null,
-    secondTurnPid: secondTurn?.pid ?? null,
+    secondTurnPid: secondTurn.pid,
     nextTurnPid: turn.pid,
   };
 

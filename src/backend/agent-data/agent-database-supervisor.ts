@@ -115,7 +115,8 @@ export class AgentDatabaseSupervisor {
     pending?.settle(shuttingDown());
     while (this.#queue.length > 0) this.#queue.shift()?.settle(shuttingDown());
     this.#generation += 1;
-    this.#host?.kill();
+    if (this.#host?.shutdown) this.#host.shutdown();
+    else this.#host?.kill();
     this.#host = null;
     this.#hostReady = false;
   }

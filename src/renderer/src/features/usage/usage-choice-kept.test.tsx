@@ -1,5 +1,6 @@
 import type { ClientAgentSummary, HostAnalyticsInput } from "@marion/contracts/ipc";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { createSignal } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { StoryAppProviders } from "../../../stories/conversation-story-support";
 import { createMockMarion } from "../../../stories/mock-marion";
@@ -76,10 +77,13 @@ it("keeps the agent filter, the metric and the period of each server when the pa
   fireEvent.click(await screen.findByRole("tab", { name: "Tokens" }));
   fireEvent.click(screen.getByRole("tab", { name: "1 year" }));
   await waitFor(() => expect(asked.at(-1)?.startDate).not.toBe(asked[0]?.startDate));
+  fireEvent.click(screen.getByRole("tab", { name: "Limits" }));
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Limits" })).toHaveAttribute("aria-selected", "true"));
   cleanup();
 
   open("kept");
   await waitFor(() => expect(asked[0]?.agentId).toBe(agent.id));
+  expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
   expect(await screen.findByRole("tab", { name: "Tokens" })).toHaveAttribute("aria-selected", "true");
   expect(screen.getByRole("tab", { name: "1 year" })).toHaveAttribute("aria-selected", "true");
   cleanup();
@@ -92,4 +96,48 @@ it("keeps the agent filter, the metric and the period of each server when the pa
   agents = agents.filter((other) => other.id !== agent.id);
   open("kept");
   await waitFor(() => expect(asked.at(-1)?.agentId).toBeUndefined());
+});
+
+it("requests only the selected machine's agent filter when the machine changes in place", async () => {
+  const agent = agents[0];
+  if (!agent) throw new Error("The mock has no agent.");
+  const requests = vi.spyOn(port.agent, "getHostAnalytics");
+  const [serverId, switchServer] = createSignal("room-a");
+  render(() => (
+    <StoryAppProviders>
+      <PresenceProvider>
+        <AgentsProvider>
+          <AgentUsagePanel serverId={serverId()} hostName="Machine" onBack={vi.fn()} port={port} />
+        </AgentsProvider>
+      </PresenceProvider>
+    </StoryAppProviders>
+  ));
+  await waitFor(() => expect(asked).toHaveLength(1));
+  await chooseAgent(agent.name);
+  await waitFor(() => expect(asked.at(-1)?.agentId).toBe(agent.id));
+  fireEvent.click(screen.getByRole("tab", { name: "Tokens" }));
+  switchServer("room-b");
+  await waitFor(() => expect(asked.at(-1)?.agentId).toBeUndefined());
+  switchServer("room-a");
+  await waitFor(() => expect(asked.at(-1)?.agentId).toBe(agent.id));
+  expect(requests.mock.calls.map(([range, host]) => [host, range.agentId])).toEqual([
+    ["room-a", undefined],
+    ["room-a", agent.id],
+    ["room-b", undefined],
+    ["room-a", agent.id],
+  ]);
+  expect(screen.getByRole("tab", { name: "Tokens" })).toHaveAttribute("aria-selected", "true");
+});
+
+it.each([
+  [1, 2, "1 message from you · 2 completed replies"],
+  [4, 1, "4 messages from you · 1 completed reply"],
+  [0, 0, "0 messages from you · 0 completed replies"],
+] as const)("counts %i messages and %i replies independently", async (userMessages, assistantMessages, label) => {
+  port.agent.getHostAnalytics = async (input) => {
+    const result = mockHostAnalytics(input, agents);
+    return { ...result, totals: { ...result.totals, userMessages, assistantMessages } };
+  };
+  open(`counts-${userMessages}-${assistantMessages}`);
+  expect(await screen.findByText(label)).toBeVisible();
 });

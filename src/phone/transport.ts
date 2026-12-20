@@ -1,13 +1,17 @@
 import { IPC_ENDPOINTS } from "@marion/contracts/ipc";
 import {
   decodePhoneServerMessage,
+  encodePhoneCall,
   encodePhoneMessage,
   PHONE_SOCKET_PATH,
+  PHONE_UPLOAD_PATH,
+  PHONE_UPLOAD_TIMEOUT_MS,
   type PhoneCallMessage,
   type PhoneServerMessage,
   type PhoneValue,
 } from "@marion/contracts/phone-wire";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import { translateFor } from "@marion/i18n";
 
 type Listener = (event: PhoneIpcEvent, ...args: unknown[]) => void;
 
@@ -37,6 +41,7 @@ interface PendingResync {
   restarted: boolean;
 }
 
+const t = translateFor("en");
 const RECONNECT_DELAYS_MS = [300, 1_000, 2_000, 4_000, 8_000];
 const PAIRING_RESET_CODE = 4001;
 const PHONE_EVENT: PhoneIpcEvent = Object.freeze({ sender: null });
@@ -73,6 +78,8 @@ class PhoneTransport {
   readonly #resyncListeners = new Set<(resync: PhoneResync) => void>();
   readonly #recentAgents: string[] = [];
   readonly #reports: string[] = [];
+  #uploads = Promise.resolve();
+  #activeUpload: AbortController | null = null;
   #socket: WebSocket | null = null;
   #nextId = 1;
   #attempt = 0;
@@ -207,7 +214,46 @@ class PhoneTransport {
     for (const pending of this.#pending.values()) {
       if (pending.sent) continue;
       pending.sent = true;
-      socket.send(encodePhoneMessage(pending.message));
+      try {
+        const data = encodePhoneCall(pending.message);
+        if (data === null) {
+          this.#pending.delete(pending.message.id);
+          pending.reject(new Error(t("app.phone.requestTooLarge")));
+          continue;
+        }
+        if (typeof data === "string") socket.send(data);
+        else this.#uploads = this.#uploads.then(() => this.#upload(pending, data));
+      } catch (error) {
+        this.#pending.delete(pending.message.id);
+        pending.reject(remoteError(pending.channel, "Error", String(error)));
+      }
+    }
+  }
+
+  async #upload(pending: PendingCall, body: Blob): Promise<void> {
+    const id = pending.message.id;
+    if (!this.#pending.has(id)) return;
+    const upload = new AbortController();
+    this.#activeUpload = upload;
+    const deadline = setTimeout(() => upload.abort(), PHONE_UPLOAD_TIMEOUT_MS);
+    try {
+      const response = await fetch(PHONE_UPLOAD_PATH, {
+        method: "POST",
+        body,
+        mode: "same-origin",
+        referrerPolicy: "same-origin",
+        redirect: "error",
+        signal: upload.signal,
+      });
+      if (!response.ok) throw new Error(`${t("composer.upload.failed")} (HTTP ${response.status}).`);
+      const message = decodePhoneServerMessage(await response.text());
+      if (message?.t !== "result" || message.id !== id) throw new Error(t("composer.upload.failed"));
+      this.#finish(message);
+    } catch (error) {
+      if (this.#pending.delete(id)) pending.reject(remoteError(pending.channel, "Error", String(error)));
+    } finally {
+      clearTimeout(deadline);
+      this.#activeUpload = null;
     }
   }
 
@@ -251,6 +297,10 @@ class PhoneTransport {
       this.#synced();
       return;
     }
+    this.#finish(message);
+  }
+
+  #finish(message: Extract<PhoneServerMessage, { t: "result" }>): void {
     const pending = this.#pending.get(message.id);
     if (!pending) return;
     this.#pending.delete(message.id);
@@ -300,6 +350,7 @@ class PhoneTransport {
 
   #closed(code: number): void {
     this.#socket = null;
+    this.#activeUpload?.abort();
     this.#held = null;
     this.#pendingResync = null;
     for (const [id, pending] of this.#pending) {

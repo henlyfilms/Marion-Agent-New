@@ -6,7 +6,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { UrgentAlert } from "@marion/contracts/ipc";
-import { teeLogLines } from "@marion/logging";
+import { redactText, teeLogLines } from "@marion/logging";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { VoiceApiKeyStore } from "../voice-api-key-store";
@@ -14,6 +14,7 @@ import { alertHeaderText } from "./alert-http";
 import { phoneAlertSettingsStore } from "./phone-alert-settings";
 import { PhoneAlerts } from "./phone-alerts";
 import { PushSubscriptionStore } from "./push-subscriptions";
+import { generateVapidKeys } from "./web-push";
 
 const alert: UrgentAlert = {
   kind: "blocked",
@@ -74,8 +75,23 @@ async function phoneAlerts() {
     now: () => Date.now(),
     subscriptionsChanged: () => undefined,
   });
-  return { alerts, subscriptions };
+  return { alerts, subscriptions, vapidKeys };
 }
+
+describe("push key handling", () => {
+  it("registers private keys generated on demand or loaded from disk for redaction", async () => {
+    const { alerts, vapidKeys } = await phoneAlerts();
+    const generated = await Effect.runPromise(alerts.publicKey());
+    expect(redactText(generated)).toBe(generated);
+    const key = /"privateKey":"([^"]+)"/u.exec(vapidKeys.get() ?? "")?.[1];
+    expect(key).toBeTruthy();
+    expect(redactText(key ?? "")).toBe("[redacted]");
+    const stored = generateVapidKeys();
+    await Effect.runPromise(vapidKeys.set(JSON.stringify(stored)));
+    expect(await Effect.runPromise(alerts.publicKey())).toBe(stored.publicKey);
+    expect(redactText(stored.privateKey)).toBe("[redacted]");
+  });
+});
 
 describe("the ntfy title header", () => {
   it("sends plain text as it is, with no percent codes", () => {

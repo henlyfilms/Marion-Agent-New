@@ -1,3 +1,5 @@
+import { isDesktopOnlyRequest } from "@marion/contracts/ipc";
+import { redactText } from "@marion/logging";
 import { errorReference, referenceCarrierName } from "@marion/user-errors";
 import { type IpcMainInvokeEvent, ipcMain } from "electron";
 import { isTrustedRendererUrl } from "./trusted-renderer";
@@ -44,7 +46,6 @@ let ipcCallObserver: ((call: IpcCallRecord) => void) | null = null;
 type PhoneHandler = (payload: unknown) => unknown;
 
 const phoneHandlers = new Map<string, PhoneHandler | null>();
-
 class PhoneChannelUnavailable extends Error {
   override readonly name = "PhoneChannelUnavailable";
 }
@@ -99,12 +100,14 @@ function observeCall<Result>(channel: string, run: () => Result): Result {
 
 const RUNTIME_ERRORS = [TypeError, SyntaxError, ReferenceError, RangeError];
 
-function withReference(error: Error): Error {
-  if (RUNTIME_ERRORS.some((type) => error instanceof type)) return error;
+function withReference(error: unknown): Error {
+  if (!(error instanceof Error)) return new Error(redactText(String(error)));
+  const message = redactText(error.message);
+  const RuntimeError = RUNTIME_ERRORS.find((type) => error instanceof type);
+  if (RuntimeError) return new RuntimeError(message);
   const reference = errorReference(error);
-  if (!reference) return error;
-  const carried = new Error(error.message, { cause: error });
-  carried.name = referenceCarrierName(reference);
+  const carried = new Error(message);
+  carried.name = redactText(reference ? referenceCarrierName(reference) : error.name);
   return carried;
 }
 
@@ -113,11 +116,11 @@ function carryReference<Result>(run: () => Result): Result | Promise<Awaited<Res
   try {
     result = run();
   } catch (error) {
-    throw error instanceof Error ? withReference(error) : error;
+    throw withReference(error);
   }
   if (!(result instanceof Promise)) return result;
   return result.catch((error: unknown) => {
-    throw error instanceof Error ? withReference(error) : error;
+    throw withReference(error);
   });
 }
 
@@ -139,7 +142,7 @@ export function handleTrusted(channel: string, ...registration: TrustedRegistrat
         return handler(decode(payload));
       }),
     );
-  phoneHandlers.set(channel, run);
+  phoneHandlers.set(channel, isDesktopOnlyRequest(channel) ? null : run);
   ipcMain.handle(channel, (event, payload: unknown) => {
     if (!isTrustedRendererUrl(event.senderFrame?.url)) {
       throw new Error("Rejected IPC request from an untrusted renderer.");

@@ -179,10 +179,17 @@ function installedAppSpawner(
   extra: NodeJS.ProcessEnv,
 ): MarionCodeSpawner {
   return (entryPath, args, env, cwd) => {
+    const next = Number(env.GIT_CONFIG_COUNT || 0);
     const child = launch(
       executable,
       { mode: "server", entryPath, args: [...args], cwd, userData },
-      { ...env, ...extra },
+      {
+        ...env,
+        ...extra,
+        GIT_CONFIG_COUNT: String(next + 1),
+        [`GIT_CONFIG_KEY_${next}`]: "marion.testEmptyValue",
+        [`GIT_CONFIG_VALUE_${next}`]: "",
+      },
       scratch,
     );
     return {

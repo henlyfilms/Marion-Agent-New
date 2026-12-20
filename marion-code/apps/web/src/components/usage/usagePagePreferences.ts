@@ -10,13 +10,20 @@ const UsagePagePreferencesSchema = Schema.Struct({
   chartMetric: Schema.optional(Schema.Literals(["cost", "tokens"])),
   hiddenProviders: Schema.optional(Schema.Array(UsageProviderKind)),
 });
-export type UsagePagePreferences = typeof UsagePagePreferencesSchema.Type;
+export type UsagePagePreferences = Omit<typeof UsagePagePreferencesSchema.Type, "metric"> & {
+  readonly metric: "cost" | "tokens";
+};
 
-const DEFAULT_PREFERENCES: UsagePagePreferences = { metric: "limits", windowDays: 30 };
+const DEFAULT_PREFERENCES: UsagePagePreferences = { metric: "cost", windowDays: 30 };
 
 export function readUsagePagePreferences(): UsagePagePreferences {
   try {
-    return getLocalStorageItem(STORAGE_KEY, UsagePagePreferencesSchema) ?? DEFAULT_PREFERENCES;
+    const saved = getLocalStorageItem(STORAGE_KEY, UsagePagePreferencesSchema);
+    if (!saved) return DEFAULT_PREFERENCES;
+    return {
+      ...saved,
+      metric: saved.metric === "limits" ? (saved.chartMetric ?? "cost") : saved.metric,
+    };
   } catch (error) {
     console.error("Could not read Usage page preferences.", error);
     return DEFAULT_PREFERENCES;

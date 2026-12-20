@@ -218,10 +218,9 @@ export function UsagePage() {
       preferences.windowDays === 1 ? "hour" : "day",
     ),
   }));
-  const metric = preferences.metric;
-  const showingLimits = metric === "limits";
-  const chartMetric = metric === "limits" ? (preferences.chartMetric ?? "cost") : metric;
-  const view: UsageView = showingLimits ? "limits" : "overview";
+  const [view, setView] = useState<UsageView>("overview");
+  const showingLimits = view === "limits";
+  const chartMetric = preferences.metric;
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [limitsNow, setLimitsNow] = useState(() => Date.now());
@@ -303,16 +302,15 @@ export function UsagePage() {
       window: makeWindow(days, undefined, days === 1 ? "hour" : "day"),
     });
   };
+  const selectView = (nextView: UsageView) => {
+    if (nextView === "limits") setLimitsNow(Date.now());
+    setView(nextView);
+  };
   const selectMetric = (nextMetric: UsageMetric) => {
-    if (nextMetric === "limits") {
-      setLimitsNow(Date.now());
-      updatePreferences({ metric: nextMetric });
-      return;
-    }
+    if (nextMetric === "limits") return selectView("limits");
+    selectView("overview");
     updatePreferences({ metric: nextMetric, chartMetric: nextMetric });
   };
-  const selectView = (nextView: UsageView) =>
-    selectMetric(nextView === "limits" ? "limits" : chartMetric);
   const refreshLimits = (automatic = false) =>
     // Settled so the timestamp still advances when a refresh throws.
     settlePromise(() =>

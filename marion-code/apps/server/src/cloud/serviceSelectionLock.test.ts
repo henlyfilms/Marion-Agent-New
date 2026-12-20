@@ -7,6 +7,15 @@ import * as Path from "effect/Path";
 import { acquireServiceSelectionLock } from "./serviceSelectionLock.ts";
 
 it.layer(NodeServices.layer)("service selection lock", (it) => {
+  it.effect("rejects a relative path before creating a lock directory", () =>
+    Effect.gen(function* () {
+      const result = yield* Effect.tryPromise(() =>
+        acquireServiceSelectionLock("relative/state.json"),
+      ).pipe(Effect.flip);
+      assert.match(String(result.cause), /must be absolute/);
+    }),
+  );
+
   it.effect("reclaims a lease from an earlier boot even when its PID is live again", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

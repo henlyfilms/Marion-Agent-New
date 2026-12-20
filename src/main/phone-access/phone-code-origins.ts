@@ -38,10 +38,9 @@ export function forwardedHost(headers: {
   readonly "x-forwarded-host"?: string | string[] | undefined;
 }): string | null {
   const forwarded = headers["x-forwarded-host"];
-  const raw = typeof forwarded === "string" ? forwarded : Array.isArray(forwarded) ? forwarded[0] : headers.host;
-  if (typeof raw !== "string") return null;
-  const first = raw.split(",")[0]?.trim().toLowerCase() ?? "";
-  return first.length > 0 ? first : null;
+  const raw = forwarded ?? headers.host;
+  if (typeof raw !== "string" || raw.includes(",")) return null;
+  return raw.trim().toLowerCase() || null;
 }
 
 export function codeSiteForPhoneHost(ports: PhoneCodePorts, phoneHost: string | null): PhoneCodeSite | null {

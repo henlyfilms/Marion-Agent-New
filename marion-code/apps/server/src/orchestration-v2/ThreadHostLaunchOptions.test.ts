@@ -13,6 +13,7 @@ let failWriteNumber = 0;
 let writes = 0;
 
 const layerSecrets = Layer.mock(ServerSecretStore.ServerSecretStore)({
+  directory: undefined,
   get: (name) => Effect.sync(() => Option.fromUndefinedOr(secrets.get(name))),
   set: (name, value) =>
     Effect.gen(function* () {

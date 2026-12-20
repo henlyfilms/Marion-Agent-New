@@ -17,7 +17,7 @@ export function AgentRoleControl(props: {
       aria-label={props.label}
       orientation="horizontal"
       value={props.value}
-      disabled={props.disabled}
+      disabled={props.disabled ?? false}
       onChange={(value) => {
         if (isAgentRoleMode(value) && value !== props.value) props.onChange(value);
       }}

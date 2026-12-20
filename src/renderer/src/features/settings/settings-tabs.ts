@@ -48,7 +48,10 @@ type SettingsRow = {
   macOS?: boolean;
 };
 
-export function settingsRowShown(row: { macOS?: boolean }, platform: AppInfo["platform"] | undefined): boolean {
+export function settingsRowShown(
+  row: { macOS?: boolean | undefined },
+  platform: AppInfo["platform"] | undefined,
+): boolean {
   return row.macOS === undefined || row.macOS === (platform === "darwin");
 }
 

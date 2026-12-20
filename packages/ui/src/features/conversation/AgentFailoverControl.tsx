@@ -39,7 +39,7 @@ export function AgentFailoverControl(props: AgentFailoverControlProps) {
         aria-label={t("agentSettings.failover.label")}
         orientation="horizontal"
         value={props.value}
-        disabled={props.disabled}
+        disabled={props.disabled ?? false}
         onChange={(value) => {
           if (isAgentFailoverPolicy(value) && value !== props.value) props.onChange(value);
         }}

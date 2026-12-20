@@ -49,7 +49,7 @@ import { isValidSemver } from "@marion/contracts/release-version";
 import { localeDirection } from "@marion/i18n";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, redactSecrets, toLogValue } from "@marion/logging";
-import { Effect, Fiber, Schema } from "effect";
+import { Effect, Fiber, Schema, Semaphore } from "effect";
 import {
   app,
   autoUpdater,
@@ -207,6 +207,7 @@ import {
   liveSession,
   pointerOnDesktop,
 } from "./computer-use-target-window";
+import { developmentOrigin } from "./content-security-policy";
 import { createCrmPreferenceStore, crmSettingsStore } from "./crm-preference-store";
 import { CuaDriverActionTap } from "./cua-driver-action-tap";
 import { isSupportedCuaDriverTarget, resolveCuaDriver } from "./cua-driver-artifact";
@@ -416,6 +417,7 @@ import type { TeardownRegistry } from "./teardown-registry";
 import { THEME_PALETTE_DIRECTORY } from "./theme-palette-files";
 import { TraceFile } from "./trace-file";
 import { invokeFromPhone } from "./trusted-ipc";
+import { developmentRendererUrl } from "./trusted-renderer";
 import { UniversalSkillSync } from "./universal-skill-sync";
 import { UniversalTeamPreferenceStore } from "./universal-team-preference-store";
 import {
@@ -597,7 +599,7 @@ const TEARDOWN_ORDER = {
   passwordManagers: 106.75,
   githubConnector: 107,
   marionLife: 107.55,
-  coderRelay: 107.56,
+  coderRelay: 85.54,
   linuxComputers: 107.57,
   linkAccount: 107.5,
   nearWallet: 107.6,
@@ -617,6 +619,7 @@ const TEARDOWN_ORDER = {
 } as const;
 
 export interface ApplicationServiceContext {
+  marionCodePorts: readonly number[];
   windows: MainWindowController;
   appIconPath: string;
   appVariant: AppVariant;
@@ -765,6 +768,7 @@ function computerUseCapability(state: ComputerUseState): CapabilityState {
 
 export async function createApplicationServices({
   windows,
+  marionCodePorts,
   appIconPath,
   appVariant,
   filesHome,
@@ -819,7 +823,7 @@ export async function createApplicationServices({
   const dynamicIsland = new DynamicIslandWindowController({
     windowKind,
     preferencePath: join(app.getPath("userData"), DYNAMIC_ISLAND_PREFERENCE_FILE),
-    ...(process.env.ELECTRON_RENDERER_URL
+    ...(developmentRendererUrl()
       ? { defaultPreference: { ...DEFAULT_DYNAMIC_ISLAND_PREFERENCE, enabled: false } }
       : {}),
     createWindow: createDynamicIslandWindow,
@@ -991,7 +995,7 @@ export async function createApplicationServices({
   const mailbox = new MailboxStore(app.getPath("userData"), store.sharedRoot, store.database);
   await runCauseEffect(mailbox.initialize());
   configureApplicationProtocol();
-  const developmentUrl = process.env.ELECTRON_RENDERER_URL;
+  const developmentUrl = developmentRendererUrl();
   const certificateEnvironment = await Effect.runPromise(
     agentCertificateEnvironment(join(app.getPath("userData"), AGENT_CERTIFICATES_FILE)).pipe(
       Effect.catch((error) =>
@@ -2766,6 +2770,8 @@ export async function createApplicationServices({
       sourceRoot: resolve(__dirname, "../.."),
     }),
     spawner: spawnElectronMarionCodeServer,
+    loopbackPorts: marionCodePorts,
+    rendererOrigin: developmentOrigin(developmentUrl),
     launchPath: () =>
       marionCodeHome === null ? Effect.runPromise(agentLaunchPath()) : Promise.resolve(marionCodeHome.searchPath),
     providerExecutable: (runtime) =>
@@ -2777,6 +2783,7 @@ export async function createApplicationServices({
     changed: (status) => {
       rememberMarionCodeOrigin(status);
       if (status.state === "ready") {
+        builderProviderInstances.reset();
         selfBuildSessions.ready();
         syncMarionCodeSettings();
       }
@@ -2793,9 +2800,28 @@ export async function createApplicationServices({
   marionCodeForBuilders = marionCode;
   providerRuntimes.on("ready", () => Effect.runFork(marionCode.refreshProviderCommands()));
   providerRuntimes.on("status", () => Effect.runFork(marionCode.refreshProviderCommands()));
+  const accessChanges = Semaphore.makeUnsafe(1);
   const syncMarionCode = Effect.gen(function* () {
     if ((yield* marionCode.connection()) === null) return;
-    yield* marionCodeClient.setDefaultRuntimeMode(fullAccess.enabled() ? "full-access" : "auto");
+    yield* accessChanges.withPermit(
+      Effect.suspend(() =>
+        Effect.all(
+          [
+            coderRelay.syncRuntimeMode(marionCodeClient),
+            marionCodeClient
+              .setDefaultRuntimeMode(fullAccess.enabled() ? "full-access" : "auto")
+              .pipe(
+                Effect.catch((failure) =>
+                  Effect.sync(() =>
+                    logger.warn("Could not update default Marion Code access.", { detail: failure.detail }),
+                  ),
+                ),
+              ),
+          ],
+          { concurrency: 2, discard: true },
+        ),
+      ),
+    );
     yield* marionCode.refreshProviderCommands();
     yield* sendMarionCodeProviderSwitches(marionCodeClient, marionCodeSwitchedOff());
   }).pipe(

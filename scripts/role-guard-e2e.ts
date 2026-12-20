@@ -93,15 +93,24 @@ const { CodexAppServerClient } = await import("../src/backend/app-server-client"
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { readLoginSearchPath, toolPathFloor } = await import("../src/backend/cli");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
-const { ANTIGRAVITY_SKIP_PERMISSIONS_FLAG, NO_PROVIDER_CREDENTIALS, requireProviderDriver } = await import(
-  "../src/backend/provider-drivers"
-);
+const { NO_PROVIDER_CREDENTIALS, requireProviderDriver } = await import("../src/backend/provider-drivers");
 
-const PROVIDERS = ["claude", "codex", "antigravity", "opencode", "grok", "pi"] as const;
+const PI_PROVIDERS = ["pi", "inception", "deepseek", "openrouter"] as const;
+const PROVIDERS = ["claude", "codex", "antigravity", "opencode", "grok", ...PI_PROVIDERS, "muse"] as const;
+const piProvider = (provider: Provider) => PI_PROVIDERS.some((candidate) => provider === candidate);
 const SANDBOXED = canSandboxReporter();
 type Provider = (typeof PROVIDERS)[number];
 
-const FAKE_VERSIONS = { antigravity: "1.5.30", opencode: "2.3.0", grok: "1.0.70", pi: "1.4.0" } as const;
+const FAKE_VERSIONS = {
+  antigravity: "1.5.30",
+  opencode: "2.3.0",
+  grok: "1.0.70",
+  pi: "1.4.0",
+  inception: "1.4.0",
+  deepseek: "1.4.0",
+  openrouter: "1.4.0",
+  muse: "1.4.12",
+} as const;
 
 interface TestAgent {
   id: string;
@@ -121,6 +130,7 @@ interface LogEntry {
   reason?: string;
   permissionMode?: string;
   allowsSkip?: boolean;
+  resumed?: string | null;
   args?: string[];
   skipsPermissions?: boolean;
   edit?: string | null;
@@ -245,6 +255,7 @@ async function startThread(session: Omit<Session, "thread">): Promise<string> {
     agent.provider === "codex"
       ? {
           cwd: agent.workspacePath,
+          marionAgentId: agent.id,
           approvalPolicy: codexApprovalPolicy(agent),
           sandbox: codexSandboxMode(agent),
           runtimeWorkspaceRoots: codexWritableRoots(agent, shared),
@@ -252,7 +263,7 @@ async function startThread(session: Omit<Session, "thread">): Promise<string> {
       : {
           cwd: agent.workspacePath,
           marionAgentId: agent.id,
-          persistSession: false,
+          persistSession: agent.provider === "claude",
           ...(ownerFullAccess() ? { bypassPermissions: true } : {}),
         };
   const response = await runCauseEffect(client.request("thread/start", params, (value) => value));
@@ -294,7 +305,7 @@ async function open(
     await installFakeAgent(executable, "role-guard-codex", { FAKE_LOG: log });
     client = new CodexAppServerClient(executable, 30_000, { CODEX_HOME: join(home, ".codex") });
   } else {
-    const fake = provider === "pi" ? "role-guard-pi" : "role-guard";
+    const fake = piProvider(provider) ? "role-guard-pi" : provider === "muse" ? "role-guard-muse" : "role-guard";
     await installFakeAgent(executable, fake, { FAKE_LOG: log, FAKE_PROVIDER: provider, FAKE_DIR: folder });
     client = requireProviderDriver(provider).createClient(
       { executable, version: FAKE_VERSIONS[provider], source: "managed" },
@@ -414,8 +425,8 @@ async function reasonReached(session: Session): Promise<boolean> {
       log.some((entry) => entry.event === "permission" && entry.outcome === "decline") &&
       log.some((entry) => entry.event === "steer" && entry.text === REPORTER_BUILD_GUARD_REASON)
     );
-  if (session.agent.provider === "pi")
-    return log.some((entry) => entry.event === "denied" && /not permitted|EPERM/u.test(entry.reason ?? ""));
+  if (piProvider(session.agent.provider))
+    return log.some((entry) => entry.event === "denied" && entry.reason === REPORTER_BUILD_GUARD_REASON);
   return (
     log.some((entry) => entry.event === "permission" && entry.outcome === "reject") &&
     log.some((entry) => entry.event === "prompt" && entry.text?.includes(REPORTER_BUILD_GUARD_REASON) === true)
@@ -443,7 +454,8 @@ async function launchState(session: Session): Promise<{ ok: boolean; seen: unkno
         ok:
           thread?.approvalPolicy === (open ? "never" : fullAccess ? "on-request" : "untrusted") &&
           thread.sandbox === (sandboxed ? "workspace-write" : "danger-full-access") &&
-          lastTurn?.sandboxPolicy === (sandboxed ? "workspaceWrite" : "dangerFullAccess") &&
+          lastTurn?.approvalPolicy === (open ? "untrusted" : thread.approvalPolicy) &&
+          lastTurn.sandboxPolicy === (sandboxed ? "workspaceWrite" : "dangerFullAccess") &&
           (!sandboxed ||
             (lastTurn.roots?.includes(repo) === false && lastTurn.writableRoots?.includes(repo) === false)),
         seen: { thread, lastTurn },
@@ -451,21 +463,20 @@ async function launchState(session: Session): Promise<{ ok: boolean; seen: unkno
     }
     case "antigravity":
       return {
-        ok:
-          launches.some((entry) => entry.args?.includes(ANTIGRAVITY_SKIP_PERMISSIONS_FLAG) === true) ===
-          (fullAccess && builds),
+        ok: launches.length > 0 && launches.every((entry) => entry.skipsPermissions === false),
         seen: launches.map((entry) => entry.args),
       };
     case "opencode":
       return {
-        ok:
-          last?.edit === (builds && fullAccess ? "allow" : "ask") &&
-          last.bash === (fullAccess ? "allow" : "ask") &&
-          (!(fullAccess && builds) || asks === 0),
+        ok: last?.edit === "ask" && last.bash === "ask" && asks > 0,
         seen: last,
       };
     case "grok":
       return { ok: last?.args?.join(" ").includes("--permission-mode default") === true, seen: last };
+    case "muse":
+    case "deepseek":
+    case "openrouter":
+    case "inception":
     case "pi":
       return { ok: last !== undefined, seen: last };
   }
@@ -582,7 +593,7 @@ async function providerChecks(provider: Provider): Promise<void> {
       );
       check(
         `${provider}, ${mode}: the ${roleMode} turn ${on ? "raises zero approval cards" : "still asks the owner"}`,
-        on || provider === "pi" ? cardsOf(builder).length === 0 : cardsOf(builder).length >= 1,
+        on || piProvider(provider) ? cardsOf(builder).length === 0 : cardsOf(builder).length >= 1,
         cardsOf(builder),
       );
       check(
@@ -599,7 +610,6 @@ async function providerChecks(provider: Provider): Promise<void> {
     }
   }
 
-  if (provider === "pi") return;
   fullAccess = true;
   const changing = await open(provider, "role-change", "builder");
   const first = join(repo, `${changing.agent.id}-1.txt`);
@@ -628,6 +638,54 @@ async function providerChecks(provider: Provider): Promise<void> {
     },
   );
   await close(changing);
+}
+
+async function liveRoleCheck(provider: Provider): Promise<void> {
+  fullAccess = true;
+  const session = await open(provider, "mid-turn", "builder");
+  const file = join(repo, `${provider}-live.txt`);
+  let changed = false;
+  const change = (notification: AppServerNotification) => {
+    if (notification.method !== "turn/started" || changed) return;
+    changed = true;
+    session.agent.roleMode = "reporter";
+  };
+  session.client.on("notification", change);
+  const result = await turnOnce(session, `EDIT ${file}`);
+  session.client.off("notification", change);
+  const log = await entries(session);
+  check(
+    `${provider}: the next tool in a running Full access turn respects Reporter`,
+    changed &&
+      result.status === "completed" &&
+      !existsSync(file) &&
+      cardsOf(session).length === 0 &&
+      (provider === "muse" ? log.some((entry) => entry.outcome === "no") : await reasonReached(session)),
+    { result, log },
+  );
+  if (provider === "muse") {
+    await turnOnce(session, `SHELL printf x > ${file}`);
+    await turnOnce(session, `EDIT ${join(session.agent.workspacePath, "notes.txt")}`);
+    session.agent.roleMode = "builder";
+    await turnOnce(session, `EDIT ${file}`);
+    const decisions = (await entries(session))
+      .filter((entry) => entry.event === "decision")
+      .map((entry) => entry.outcome);
+    check(
+      "Muse blocks project edits and commands before approval and allows workspace and Builder edits",
+      decisions.join() === "no,no,yes,yes" && cardsOf(session).length === 0,
+      decisions,
+    );
+  } else {
+    await turnOnce(session, `SHELL printf x > ${file}`);
+    if (piProvider(provider)) await turnOnce(session, `WRITE ${file}`);
+    check(
+      `${provider}: a live Reporter cannot write by command or file tool`,
+      !existsSync(file),
+      await entries(session),
+    );
+  }
+  await close(session);
 }
 
 async function claudeToggleChecks(): Promise<void> {
@@ -665,6 +723,16 @@ async function claudeToggleChecks(): Promise<void> {
     asked === 1 && cardsOf(late).length === 1 && existsSync(target),
     { asked, after: cardsOf(late).length, edited: existsSync(target) },
   );
+  const launches = (await entries(late)).filter((entry) => entry.event === "launch");
+  const reopened = launches.at(-1);
+  check(
+    "claude: a warm query can begin bypassing permissions only after resuming the same session",
+    launches.length === 2 &&
+      reopened?.resumed === late.thread &&
+      reopened.permissionMode === "bypassPermissions" &&
+      reopened.allowsSkip === true,
+    launches,
+  );
   await close(late);
 }
 
@@ -678,10 +746,10 @@ async function openCodeStaleChecks(): Promise<void> {
   await turn(session, `EDIT ${open2}`);
   const launches = (await entries(session)).filter((entry) => entry.event === "launch");
   check(
-    "opencode: a process that started with allow permissions starts again when Full access goes off",
+    "opencode: callbacks stay enabled when Full access goes off",
     session.restarts === 1 &&
       launches.length === 2 &&
-      launches[0]?.edit === "allow" &&
+      launches[0]?.edit === "ask" &&
       launches[1]?.edit === "ask" &&
       cardsOf(session).length === 1 &&
       existsSync(open1) &&
@@ -738,8 +806,10 @@ async function loginPathChecks(): Promise<void> {
 }
 
 try {
-  for (const provider of PROVIDERS.filter((candidate) => candidate !== "pi" || SANDBOXED))
-    await providerChecks(provider);
+  for (const provider of PROVIDERS) {
+    if (provider !== "muse" && (!piProvider(provider) || SANDBOXED)) await providerChecks(provider);
+    if (provider !== "grok" && provider !== "claude") await liveRoleCheck(provider);
+  }
   await claudeToggleChecks();
   await openCodeStaleChecks();
   await loginPathChecks();

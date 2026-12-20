@@ -1,5 +1,7 @@
+import { chmodSync, existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { withTransaction } from "../database/sqlite-transaction";
+import { assertQuickCheckResult } from "../marion-database-schema";
 
 export const LEARNING_DATABASE_FILE = "learning.db";
 export const LEARNING_SCHEMA_VERSION = 4;
@@ -196,9 +198,21 @@ export function prepareLearningDatabase(db: DatabaseSync, targetVersion = LEARNI
 }
 
 export function openLearningDatabase(path: string): DatabaseSync {
+  const file = path !== ":memory:" && path !== "";
+  const check = file && existsSync(`${path}-wal`);
   const db = new DatabaseSync(path);
   try {
+    if (file) chmodSync(path, 0o600);
+    db.exec("PRAGMA busy_timeout = 5000");
     db.exec("PRAGMA journal_mode = WAL");
+    db.exec("PRAGMA synchronous = NORMAL");
+    if (check)
+      assertQuickCheckResult(
+        db
+          .prepare("PRAGMA quick_check(20)")
+          .all()
+          .map((row) => row.quick_check),
+      );
     return prepareLearningDatabase(db);
   } catch (error) {
     db.close();

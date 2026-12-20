@@ -17,7 +17,9 @@ describe("workspace HTML preview pages", () => {
     const page = pages.get(new URL(address ?? ""));
     expect(page).toEqual(html);
     const response = await pages.response(new Request(address ?? ""));
-    expect(response.headers.get("Content-Security-Policy")).toBe("sandbox allow-scripts allow-forms");
+    const policy = response.headers.get("Content-Security-Policy");
+    expect(policy).toContain("sandbox allow-scripts allow-forms;");
+    expect(policy).toContain("connect-src 'none'");
     expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
     expect(await response.text()).toContain("drawChart()");
 

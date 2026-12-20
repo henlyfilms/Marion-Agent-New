@@ -156,7 +156,7 @@ const layerTest = ObservedAgentSessions.layer.pipe(
         Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
       ),
       ThreadHostLaunchOptions.layer.pipe(
-        Layer.provide(Layer.mock(ServerSecretStore.ServerSecretStore)({})),
+        Layer.provide(Layer.mock(ServerSecretStore.ServerSecretStore)({ directory: undefined })),
         Layer.provide(layerDatabase),
       ),
     ),

@@ -24,7 +24,7 @@ export async function requestJson(url: string, request: GatewayJsonRequest = {})
   const timeout = AbortSignal.timeout(request.timeoutMs ?? REQUEST_TIMEOUT_MS);
   const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
   const headers: Record<string, string> = { ...request.headers };
-  let body: string | undefined;
+  let body: string | null = null;
   if (request.form) {
     headers["content-type"] = "application/x-www-form-urlencoded";
     body = new URLSearchParams(request.form).toString();

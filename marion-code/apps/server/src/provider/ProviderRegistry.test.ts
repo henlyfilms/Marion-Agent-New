@@ -568,7 +568,7 @@ const layerTestNodeServices = Layer.mergeAll(
   Layer.mock(CodexInstallation.CodexInstallation)({
     managedDirectory: "unused-managed-installation",
   }),
-  Layer.mock(ServerSecretStore.ServerSecretStore)({}),
+  Layer.mock(ServerSecretStore.ServerSecretStore)({ directory: undefined }),
   Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
     getEnvironmentId: Effect.succeed(EnvironmentId.make("00000000-0000-4000-8000-000000000001")),
   }),

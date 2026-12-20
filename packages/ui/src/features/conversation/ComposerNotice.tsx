@@ -14,7 +14,7 @@ export function ComposerNotice(props: {
   reference?: string | null | undefined;
   action?: JSX.Element;
   conversationKey?: string | null | undefined;
-  onDismiss?: () => void;
+  onDismiss?: (() => void) | undefined;
 }) {
   const { t } = useText();
   return (

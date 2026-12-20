@@ -285,6 +285,7 @@ export function mergeCandidates(items: readonly KnownItem[]): MergeCandidate[] {
         other.id !== item.id &&
         !used.has(other.id) &&
         !fixedItem(other) &&
+        !isLockedRule(other.text) &&
         other.scope === item.scope &&
         other.target === item.target &&
         sameFact(other.text, item.text),
@@ -485,11 +486,22 @@ export function skillProposalLesson(text: string): string {
   return (rest.join(" ").trim() || first.trim()).replace(/\s+/gu, " ").slice(0, LEARNING_LIMITS.proposalTextCharacters);
 }
 
+export function validSkillRefinement(before: string, after: string, proposal: string): boolean {
+  const lesson = skillProposalLesson(proposal);
+  return lesson.length > 0 && !isLockedRule(lesson) && refinedSkillInstructions(before, lesson) === after;
+}
+
+function trimBlankLines(text: string): string {
+  const lines = text.split("\n");
+  while (lines.length > 0 && !lines.at(-1)?.trim()) lines.pop();
+  return lines.join("\n");
+}
+
 export function refinedSkillInstructions(instructions: string, lesson: string): string | null {
   const clean = lesson.trim();
   if (!clean) return null;
   const line = `- ${clean}`;
-  const text = instructions.trimEnd();
+  const text = trimBlankLines(instructions);
   if (text.split("\n").some((existing) => existing.trim() === line)) return null;
   const heading = text.startsWith(LEARNED_NOTES_HEADING)
     ? 0
@@ -498,5 +510,5 @@ export function refinedSkillInstructions(instructions: string, lesson: string): 
   if (!hasHeading) return `${text}\n\n${LEARNED_NOTES_HEADING}\n\n${line}\n`;
   const next = text.indexOf("\n## ", heading + LEARNED_NOTES_HEADING.length);
   if (next === -1) return `${text}\n${line}\n`;
-  return `${text.slice(0, next).trimEnd()}\n${line}\n${text.slice(next)}\n`;
+  return `${trimBlankLines(text.slice(0, next))}\n${line}\n${text.slice(next)}\n`;
 }

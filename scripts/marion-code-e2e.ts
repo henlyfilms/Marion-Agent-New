@@ -99,10 +99,7 @@ async function run(): Promise<void> {
     assert(indexResponse.ok, `Expected 200 for index.html, got ${indexResponse.status}`);
     const csp = indexResponse.headers.get("content-security-policy") ?? "";
     const xFrame = indexResponse.headers.get("x-frame-options");
-    assert(
-      csp.includes("frame-ancestors") && csp.includes("marion-app://app"),
-      `Expected embedded frame-ancestors CSP, got: ${csp}`,
-    );
+    assert(csp === "frame-ancestors marion-app://app", `Expected embedded frame-ancestors CSP, got: ${csp}`);
     assert(xFrame === null, `Expected X-Frame-Options omitted in embedded mode, got: ${xFrame}`);
     const html = await indexResponse.text();
     assert(html.includes("<title>Marion Code</title>"), "Expected Marion Code document title.");

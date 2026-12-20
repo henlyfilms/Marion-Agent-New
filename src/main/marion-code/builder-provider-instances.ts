@@ -49,7 +49,7 @@ function digest(text: string): string {
 export class BuilderProviderInstances {
   readonly #writer: BuilderProviderInstanceWriter;
   readonly #setup: (agentId: string, provider: CoderRunnerProvider) => BuilderProviderSetup;
-  readonly #saved = new Map<string, string>();
+  #saved = new Map<string, string>();
 
   constructor(
     writer: BuilderProviderInstanceWriter,
@@ -59,21 +59,26 @@ export class BuilderProviderInstances {
     this.#setup = setup;
   }
 
+  reset(): void {
+    this.#saved = new Map();
+  }
+
   instanceFor(agentId: string, provider: CoderRunnerProvider): Effect.Effect<string, MarionCodeRequestFailed> {
+    const saved = this.#saved;
     const route = MARION_CODE_PROVIDERS[provider];
     const setup = this.#setup(agentId, provider);
     const entries = Object.entries(setup.environment).sort(([left], [right]) => left.localeCompare(right));
     const account = setup.accountId ?? "default";
     const instanceId = `${INSTANCE_PREFIX}-${route.instanceId}-${digest(`${provider}\0${account}`).slice(0, 12)}`;
     if (entries.length === 0) {
-      if (this.#saved.get(instanceId) === REMOVED) return Effect.succeed(route.instanceId);
+      if (saved.get(instanceId) === REMOVED) return Effect.succeed(route.instanceId);
       return this.#writer.removeProviderInstance(instanceId).pipe(
-        Effect.tap(() => Effect.sync(() => this.#saved.set(instanceId, REMOVED))),
+        Effect.tap(() => Effect.sync(() => saved.set(instanceId, REMOVED))),
         Effect.as(route.instanceId),
       );
     }
     const fingerprint = digest(JSON.stringify(entries));
-    if (this.#saved.get(instanceId) === fingerprint) return Effect.succeed(instanceId);
+    if (saved.get(instanceId) === fingerprint) return Effect.succeed(instanceId);
     const label = CODER_DEFAULTS[provider].label;
     const instance: MarionCodeProviderInstance = {
       driver: route.instanceId,
@@ -82,7 +87,7 @@ export class BuilderProviderInstances {
       environment: marionCodeVariables(Object.fromEntries(entries)),
     };
     return this.#writer.upsertProviderInstance(instanceId, instance).pipe(
-      Effect.tap(() => Effect.sync(() => this.#saved.set(instanceId, fingerprint))),
+      Effect.tap(() => Effect.sync(() => saved.set(instanceId, fingerprint))),
       Effect.as(instanceId),
     );
   }

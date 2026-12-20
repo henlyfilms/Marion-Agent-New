@@ -28,13 +28,13 @@ import {
   ListChecks,
   Maximize2,
   Moon,
+  MotionTooltip,
   PanelLeft,
   Pencil,
   Pin,
   PinOff,
   Plus,
   Search,
-  Settings,
   SquareTerminal,
 } from "@marion/ui";
 import type { AgentProfile } from "@marion/ui/data";
@@ -161,6 +161,19 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     const page = windowPage.page();
     if (page === "tasks" || page === "sessions") return page;
     return null;
+  };
+  const [sortOpen, setSortOpen] = createSignal(false);
+  const togglePage = (page: "tasks" | "sessions" | "usage" | "stats", event: MouseEvent) => {
+    if (windowPage.page() === page) {
+      windowPage.showAgents();
+      return;
+    }
+    const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    if (page === "tasks") windowPage.openTasks(target);
+    else if (page === "sessions") windowPage.openSessions(target);
+    else if (page === "usage") windowPage.openUsage(target);
+    else windowPage.openStats(target);
+    props.onOpenPage();
   };
   const { approvals, pendingPrompts } = useTurns();
   const hideAllowed = () => activeServer() !== undefined;
@@ -525,7 +538,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
 
   const agentAvatar = (agent: AgentProfile, status: ReturnType<typeof agentStatus>, extraClass?: string) => (
     <span class={["simple-bot-avatar", extraClass, { "is-working": status.working() }]}>
-      <AgentAvatar agent={agent} mood={agentMoods()[agent.id]} />
+      <AgentAvatar agent={agent} mood={agentMoods()[agent.id] ?? "idle"} />
       <Show when={status.waiting()}>
         <span class="simple-status-dot is-attention" aria-hidden="true" />
       </Show>
@@ -845,7 +858,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             size="icon-sm"
             class="simple-sidebar-toggle"
             aria-label={collapseLabel()}
-            aria-expanded={!props.collapsed()}
+            aria-expanded={props.collapsed() ? "false" : "true"}
             onClick={props.onToggleCollapse}
           >
             <PanelLeft aria-hidden="true" />
@@ -864,14 +877,15 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               triggerClass="simple-sidebar-icon-btn simple-sidebar-help-btn no-drag"
               tooltipPlacement="bottom"
             />
-            <DropdownMenu.Root placement="bottom-end" gutter={4}>
-              <DropdownMenu.Trigger
-                class={[buttonVariants({ variant: "ghost", size: "icon-sm" }), "simple-sidebar-icon-btn", "no-drag"]}
-                aria-label={t("sidebar.order.title")}
-                title={t("sidebar.order.title")}
-              >
-                <ArrowDownWideNarrow aria-hidden="true" />
-              </DropdownMenu.Trigger>
+            <DropdownMenu.Root placement="bottom-end" gutter={4} onOpenChange={setSortOpen}>
+              <MotionTooltip content={t("sidebar.order.title")} placement="bottom" suppressed={sortOpen()}>
+                <DropdownMenu.Trigger
+                  class={[buttonVariants({ variant: "ghost", size: "icon-sm" }), "simple-sidebar-icon-btn", "no-drag"]}
+                  aria-label={t("sidebar.order.title")}
+                >
+                  <ArrowDownWideNarrow aria-hidden="true" />
+                </DropdownMenu.Trigger>
+              </MotionTooltip>
               <DropdownMenu.Portal>
                 <DropdownMenu.Content
                   class="ui-action-menu sidebar-filter-menu-content"
@@ -1066,12 +1080,9 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               size="sm"
               class={["simple-nav-pill-btn", { "is-active": navActive() === "tasks" }]}
               aria-label={t("app.simple.tasks")}
-              aria-pressed={navActive() === "tasks"}
-              onClick={(event: MouseEvent) => {
-                const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-                windowPage.openTasks(target);
-                props.onOpenPage();
-              }}
+              aria-pressed={navActive() === "tasks" ? "true" : "false"}
+              aria-current={windowPage.page() === "tasks" ? "page" : undefined}
+              onClick={(event: MouseEvent) => togglePage("tasks", event)}
             >
               <ListChecks aria-hidden="true" />
               <span class="simple-nav-pill-label">{t("app.simple.tasks")}</span>
@@ -1089,12 +1100,9 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               size="sm"
               class={["simple-nav-pill-btn", { "is-active": navActive() === "sessions" }]}
               aria-label={t("app.rail.sessions")}
-              aria-pressed={navActive() === "sessions"}
-              onClick={(event: MouseEvent) => {
-                const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-                windowPage.openSessions(target);
-                props.onOpenPage();
-              }}
+              aria-pressed={navActive() === "sessions" ? "true" : "false"}
+              aria-current={windowPage.page() === "sessions" ? "page" : undefined}
+              onClick={(event: MouseEvent) => togglePage("sessions", event)}
             >
               <Layers aria-hidden="true" />
               <span class="simple-nav-pill-label">{t("app.rail.sessions")}</span>
@@ -1110,7 +1118,8 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                 size="sm"
                 class={["simple-nav-pill-btn", { "is-active": navActive() === "code" }]}
                 aria-label={t("app.rail.marionCode")}
-                aria-pressed={navActive() === "code"}
+                aria-pressed={navActive() === "code" ? "true" : "false"}
+                aria-current={navActive() === "code" ? "page" : undefined}
                 onClick={() => marionCode.toggleMarionCode()}
               >
                 <SquareTerminal aria-hidden="true" />
@@ -1132,7 +1141,8 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             as={Button}
             type="button"
             variant="ghost"
-            class="simple-account-btn"
+            class={["simple-account-btn", { "is-active": windowPage.page() === "settings" }]}
+            aria-current={windowPage.page() === "settings" ? "page" : undefined}
             aria-label={t("app.rail.settings")}
             onClick={(event: MouseEvent) => {
               const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
@@ -1160,11 +1170,8 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               size="icon-sm"
               class={["simple-footer-icon-btn", { "is-active": windowPage.page() === "usage" }]}
               aria-label={t("app.rail.usage")}
-              onClick={(event: MouseEvent) => {
-                const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-                windowPage.openUsage(target);
-                props.onOpenPage();
-              }}
+              aria-current={windowPage.page() === "usage" ? "page" : undefined}
+              onClick={(event: MouseEvent) => togglePage("usage", event)}
             >
               <Gauge aria-hidden="true" />
             </LabelTooltipTrigger>
@@ -1178,35 +1185,12 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               size="icon-sm"
               class={["simple-footer-icon-btn", { "is-active": windowPage.page() === "stats" }]}
               aria-label={t("app.rail.stats")}
-              onClick={(event: MouseEvent) => {
-                const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-                windowPage.openStats(target);
-                props.onOpenPage();
-              }}
+              aria-current={windowPage.page() === "stats" ? "page" : undefined}
+              onClick={(event: MouseEvent) => togglePage("stats", event)}
             >
               <Flame aria-hidden="true" />
             </LabelTooltipTrigger>
           </LabelTooltip>
-
-          <Show when={props.collapsed()}>
-            <LabelTooltip content={t("app.rail.settings")} placement="right">
-              <LabelTooltipTrigger
-                as={Button}
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                class={["simple-footer-icon-btn", { "is-active": windowPage.page() === "settings" }]}
-                aria-label={t("app.rail.settings")}
-                onClick={(event: MouseEvent) => {
-                  const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-                  windowPage.openSettings(target);
-                  props.onOpenPage();
-                }}
-              >
-                <Settings aria-hidden="true" />
-              </LabelTooltipTrigger>
-            </LabelTooltip>
-          </Show>
 
           <LabelTooltip content={t("app.rail.switchToAdvanced")} placement={props.collapsed() ? "right" : "top"}>
             <LabelTooltipTrigger

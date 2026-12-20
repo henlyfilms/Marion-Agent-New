@@ -148,6 +148,9 @@
   height: var(--marion-space-4);
   flex-shrink: 0;
 }
+.usage-crumb-menu .agent-usage-provider-icon {
+  fill: color-mix(in srgb, var(--marion-provider-current) 72%, var(--marion-text-primary));
+}
 .usage-efficiency {
   padding: var(--marion-space-4);
   border: 1px solid var(--marion-border);

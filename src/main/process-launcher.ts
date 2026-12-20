@@ -2,14 +2,18 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
+import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { utilityProcess } from "electron";
 import type { LaunchedProcess, ProcessLaunchOptions } from "../backend/process-launch";
 import {
   PROCESS_LAUNCHER_START_DEADLINE_MS,
+  PROCESS_LAUNCHER_STOP_GRACE_MS,
   type ProcessLauncherEvent,
   type ProcessLauncherRequest,
 } from "./process-launcher-protocol";
+import { signalLauncherTree } from "./process-launcher-tree";
 
 const logger = createMarionLogger("process-launcher");
 
@@ -73,8 +77,11 @@ class LauncherChild extends EventEmitter implements LaunchedProcess {
     return true;
   }
 
-  output(stream: "stdout" | "stderr", data: Uint8Array): void {
-    if (!this.#done) this[stream].write(data);
+  output(stream: "stdout" | "stderr", data: Uint8Array, resume: () => void): void {
+    if (this.#done) return;
+    this[stream].write(data, () => {
+      if (!this.#done) resume();
+    });
   }
 
   exited(code: number | null, signal: NodeJS.Signals | null): void {
@@ -92,6 +99,7 @@ class LauncherChild extends EventEmitter implements LaunchedProcess {
   #finish(): boolean {
     if (this.#done) return false;
     this.#done = true;
+    this.stdin.destroy();
     this.stdout.end();
     this.stderr.end();
     return true;
@@ -108,7 +116,7 @@ function launchError(message: string, code: string | null): Error {
   return Object.assign(new Error(message), code ? { code } : {});
 }
 
-function spawnDirectly(child: LauncherChild, options: ProcessLaunchOptions): void {
+function spawnDirectly(child: LauncherChild, options: ProcessLaunchOptions, direct: Set<ChildProcess>): void {
   let spawned: ChildProcess;
   try {
     spawned = spawn(options.command, [...options.args], {
@@ -116,13 +124,20 @@ function spawnDirectly(child: LauncherChild, options: ProcessLaunchOptions): voi
       env: definedEnvironment(options.env),
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
+      detached: process.platform !== "win32",
     });
   } catch (error) {
     queueMicrotask(() => child.failed(error instanceof Error ? error : new Error(String(error))));
     return;
   }
-  spawned.stdout?.on("data", (data: Buffer) => child.output("stdout", data));
-  spawned.stderr?.on("data", (data: Buffer) => child.output("stderr", data));
+  direct.add(spawned);
+  for (const kind of ["stdout", "stderr"] as const) {
+    const stream = spawned[kind];
+    stream?.on("data", (data: Buffer) => {
+      stream.pause();
+      child.output(kind, data, () => stream.resume());
+    });
+  }
   spawned.stdin?.on("error", () => {});
   spawned.stdout?.on("error", () => {});
   spawned.stderr?.on("error", () => {});
@@ -130,6 +145,7 @@ function spawnDirectly(child: LauncherChild, options: ProcessLaunchOptions): voi
     if (spawned.pid === undefined) child.failed(error);
   });
   spawned.on("close", (code, signal) => {
+    direct.delete(spawned);
     if (spawned.pid !== undefined) child.exited(code, signal);
   });
   child.attach({
@@ -152,9 +168,12 @@ export class ProcessLauncher {
   #startDeadline: ReturnType<typeof setTimeout> | undefined;
   #pending: PendingLaunch[] = [];
   readonly #children = new Map<number, LauncherChild>();
+  readonly #leaders = new Map<number, number>();
+  readonly #direct = new Set<ChildProcess>();
   #nextId = 1;
   #failedStarts = 0;
   #disposed = false;
+  #disposal = Promise.resolve();
 
   constructor(startHost: () => ProcessLauncherHost = forkProcessLauncherHost) {
     this.#startHost = startHost;
@@ -162,9 +181,13 @@ export class ProcessLauncher {
 
   readonly launch = (options: ProcessLaunchOptions): LaunchedProcess => {
     const child = new LauncherChild();
+    if (this.#disposed) {
+      queueMicrotask(() => child.failed(launchError(sourceText("error.app.launcherStopped"), "ECANCELED")));
+      return child;
+    }
     const host = this.#availableHost();
     if (!host) {
-      spawnDirectly(child, options);
+      spawnDirectly(child, options, this.#direct);
       return child;
     }
     const launch = { id: this.#nextId++, child, options };
@@ -173,9 +196,19 @@ export class ProcessLauncher {
     return child;
   };
 
-  dispose(): void {
+  dispose(): Promise<void> {
+    if (this.#disposed) return this.#disposal;
     this.#disposed = true;
-    this.#stopHost();
+    this.#disposal = Promise.all([this.#stopHost(), this.#stopDirect()]).then(() => undefined);
+    return this.#disposal;
+  }
+
+  async #stopDirect(): Promise<void> {
+    const leaders = [...this.#direct].flatMap((child) => (child.pid === undefined ? [] : [child.pid]));
+    if (leaders.length === 0) return;
+    for (const pid of leaders) signalLauncherTree(pid, "SIGTERM");
+    await delay(PROCESS_LAUNCHER_STOP_GRACE_MS);
+    for (const pid of leaders) signalLauncherTree(pid, "SIGKILL");
   }
 
   #availableHost(): ProcessLauncherHost | null {
@@ -200,7 +233,7 @@ export class ProcessLauncher {
     this.#startDeadline = setTimeout(() => {
       if (this.#host !== host || this.#ready) return;
       logger.warn("The process launcher did not start in time.");
-      this.#stopHost();
+      void this.#stopHost();
     }, PROCESS_LAUNCHER_START_DEADLINE_MS);
     return host;
   }
@@ -218,16 +251,24 @@ export class ProcessLauncher {
     const child = this.#children.get(event.id);
     if (!child) return;
     switch (event.kind) {
+      case "spawned":
+        this.#leaders.set(event.id, event.pid);
+        return;
       case "stdout":
       case "stderr":
-        child.output(event.kind, event.data);
+        child.output(event.kind, event.data, () => {
+          if (this.#host === host && this.#children.get(event.id) === child)
+            host.send({ kind: "resume", id: event.id, stream: event.kind });
+        });
         return;
       case "error":
         if (!event.spawnFailed) return;
+        this.#leaders.delete(event.id);
         this.#children.delete(event.id);
         child.failed(launchError(event.message, event.code));
         return;
       case "exit":
+        this.#leaders.delete(event.id);
         this.#children.delete(event.id);
         child.exited(event.code, event.signal);
         return;
@@ -254,15 +295,43 @@ export class ProcessLauncher {
   #lostHost(code: number): void {
     if (!this.#ready) this.#failedStarts += 1;
     if (!this.#disposed) logger.warn("The process launcher stopped.", { code, ready: this.#ready });
+    for (const pid of this.#leaders.values()) signalLauncherTree(pid, "SIGKILL");
     this.#release();
   }
 
-  #stopHost(): void {
+  #stopHost(): Promise<void> {
     const host = this.#host;
-    if (!host) return;
+    if (!host) return Promise.resolve();
     if (!this.#ready) this.#failedStarts += 1;
+    const leaders = [...this.#leaders.values()];
     this.#release();
-    host.kill();
+    return new Promise<void>((finish) => {
+      const stopRemaining = () => {
+        for (const pid of leaders.splice(0)) signalLauncherTree(pid, "SIGKILL");
+      };
+      const force = () => {
+        stopRemaining();
+        try {
+          host.kill();
+        } catch (error) {
+          logger.warn("Could not stop the process launcher.", toLogValue(error));
+        }
+        finish();
+      };
+      const deadline = setTimeout(force, PROCESS_LAUNCHER_STOP_GRACE_MS * 2);
+      deadline.unref();
+      host.onExit((code) => {
+        clearTimeout(deadline);
+        if (code !== 0) stopRemaining();
+        finish();
+      });
+      try {
+        host.send({ kind: "shutdown" });
+      } catch {
+        clearTimeout(deadline);
+        force();
+      }
+    });
   }
 
   #release(): void {
@@ -271,7 +340,11 @@ export class ProcessLauncher {
     this.#ready = false;
     const pending = this.#pending;
     this.#pending = [];
-    for (const launch of pending) spawnDirectly(launch.child, launch.options);
+    this.#leaders.clear();
+    for (const launch of pending) {
+      if (this.#disposed) launch.child.failed(launchError(sourceText("error.app.launcherStopped"), "ECANCELED"));
+      else spawnDirectly(launch.child, launch.options, this.#direct);
+    }
     const children = [...this.#children.values()];
     this.#children.clear();
     for (const child of children) child.exited(null, "SIGKILL");

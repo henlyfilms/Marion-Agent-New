@@ -1,4 +1,4 @@
-import { isTrustedRendererUrl } from "./trusted-renderer";
+import { developmentRendererUrl, isTrustedRendererUrl } from "./trusted-renderer";
 
 interface RendererPermissionDetails {
   mediaType?: string;
@@ -39,7 +39,7 @@ export function canCheckRendererPermission(
   permission: string,
   requestingOrigin: string,
   details: RendererPermissionDetails,
-  developmentUrl = process.env.ELECTRON_RENDERER_URL,
+  developmentUrl = developmentRendererUrl(),
   embedded?: EmbeddedMarionCodeFrame,
 ): boolean {
   if (isEmbeddedMarionCode(requestingOrigin, embedded, developmentUrl)) {
@@ -59,7 +59,7 @@ interface RendererPermissionRequest {
 export function canRequestRendererPermission(
   permission: string,
   request: RendererPermissionRequest,
-  developmentUrl = process.env.ELECTRON_RENDERER_URL,
+  developmentUrl = developmentRendererUrl(),
   embedded?: EmbeddedMarionCodeFrame,
 ): boolean {
   const mediaTypes = request.mediaTypes ?? [];

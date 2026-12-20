@@ -966,6 +966,7 @@ export class DrainScheduler {
         }
         const lane = { agentId: agent.id, taskId: laneId };
         const key = laneKey(lane);
+        this.#clearQuotaWait(key);
         const timer = setTimeout(
           () => {
             this.#clearQuotaWait(key);
@@ -973,6 +974,7 @@ export class DrainScheduler {
           },
           Math.min(QUOTA_RECHECK_MS, Math.max(1_000, (admission.resetsAt ?? Infinity) - Date.now())),
         );
+        timer.unref();
         this.#quotaWaits.set(key, {
           deliveryId: delivery.id,
           scope,
@@ -1457,10 +1459,11 @@ export class DrainScheduler {
                 Effect.as(true),
                 Effect.timeoutOrElse({ duration: TURN_START_GRACE_MS, orElse: () => Effect.succeed(false) }),
                 Effect.flatMap((resumed) =>
-                  this.#settleUnstarted(delivery.recipientAgentId, ids, releaseReservation, routineThreadId, resumed),
+                  this.#settleUnstarted(delivery.recipientAgentId, ids, routineThreadId, resumed),
                 ),
                 Effect.ensuring(
                   Effect.sync(() => {
+                    releaseReservation();
                     releaseQuotaStart();
                     for (const id of ids)
                       if (this.#unconfirmedStarts.get(id) === settleNow) this.#unconfirmedStarts.delete(id);
@@ -1684,7 +1687,6 @@ export class DrainScheduler {
       this: DrainScheduler,
       agentId: string,
       deliveryIds: readonly string[],
-      releaseReservation: () => void,
       routineThreadId: string | null,
       resumed: boolean,
     ) {
@@ -1702,7 +1704,6 @@ export class DrainScheduler {
       }
       if (!settled) return;
       if (routineThreadId) yield* this.#threads.closeRoutineThread(routineThreadId);
-      releaseReservation();
       this.#mailboxSync.emitQueue(agentId);
       if (!resumed)
         this.#hooks.emitError("delivery_start_unconfirmed", sourceText("error.backend.turnStartAbandoned"), agentId);

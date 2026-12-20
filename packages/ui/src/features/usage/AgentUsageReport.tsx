@@ -694,8 +694,14 @@ export function AgentUsageReport(props: {
         <footer class="agent-usage-footer">
           <p>
             {t("usage.activity", {
-              user: usageNumber(props.result.totals.userMessages, text),
-              assistant: usageNumber(props.result.totals.assistantMessages, text),
+              user: t("usage.activity.messages", {
+                count: props.result.totals.userMessages,
+                amount: usageNumber(props.result.totals.userMessages, text),
+              }),
+              assistant: t("usage.activity.replies", {
+                count: props.result.totals.assistantMessages,
+                amount: usageNumber(props.result.totals.assistantMessages, text),
+              }),
             })}
           </p>
           <p>

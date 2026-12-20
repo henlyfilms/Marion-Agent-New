@@ -146,7 +146,7 @@ const OPENCODE_AGENT_CONFIG: OpenCodeConfigBase = {
 
 const OPENCODE_MEDIA_TOOLS_OFF = { image_generate: false, video_generate: false } as const;
 
-const OPENCODE_REPORTER_GUARD: OpenCodePermissionLayer = { edit: "ask" };
+const OPENCODE_REPORTER_GUARD: OpenCodePermissionLayer = { edit: "ask", bash: "ask" };
 
 export function openCodeAgentConfig(mediaSignIn: boolean, reporterGuard = false): OpenCodeConfigBase {
   const permission = reporterGuard

@@ -68,13 +68,15 @@ function SegmentDetails(props: { segment: UsageLimitSegment; now: number; onRese
             </div>
           )}
         </Show>
-        <Show when={props.segment.paceRemainingPercent}>
-          {(pace) => (
-            <div>
-              <dt>{t("usage.limits.evenPace")}</dt>
-              <dd>{t("usage.limits.evenPaceValue", { percent: format.percent(pace() / 100) })}</dd>
-            </div>
-          )}
+        <Show when={props.segment.paceRemainingPercent !== null}>
+          <div>
+            <dt>{t("usage.limits.evenPace")}</dt>
+            <dd>
+              {t("usage.limits.evenPaceValue", {
+                percent: format.percent((props.segment.paceRemainingPercent ?? 0) / 100),
+              })}
+            </dd>
+          </div>
         </Show>
       </dl>
       <Show when={props.onReset}>

@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  allocateMarionCodePorts,
   describeStartupFailure,
   type MarionCodeClock,
   type MarionCodeProcessHandle,
@@ -68,6 +69,7 @@ function fakeSpawner(options: {
   readonly exitDelayMs: number;
   readonly ignoresTerminate?: boolean;
   readonly readyStarts?: number;
+  readonly unrelated?: boolean;
 }) {
   const servers: FakeServer[] = [];
   const ready = () => options.ready && servers.length <= (options.readyStarts ?? Number.POSITIVE_INFINITY);
@@ -84,7 +86,11 @@ function fakeSpawner(options: {
     const port = Number(args[args.indexOf("--port") + 1]);
     let http: Server | null = null;
     if (ready()) {
-      http = createServer((_request, response) => response.end("ok"));
+      http = createServer((request, response) => {
+        if (options.unrelated || request.url !== "/.well-known/t3/environment") return response.end("ok");
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ environmentId: "test", serverVersion: "1.0", orchestrationProtocolVersion: 2 }));
+      });
       http.listen(port, "127.0.0.1");
     }
     const exitListeners: Array<(code: number | null) => void> = [];
@@ -161,6 +167,62 @@ describe("MarionCodeService", () => {
 
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("does not trust an unrelated HTTP server that answers every route", async () => {
+    const fake = fakeSpawner({ ready: true, exitDelayMs: 5, unrelated: true });
+    const service = new MarionCodeService({
+      dataDir: dir,
+      serverEntryPath: entry,
+      spawner: fake.spawner,
+      readinessTimeoutMs: 300,
+    });
+    expect((await Effect.runPromise(service.ensureStarted())).state).toBe("error");
+    expect(await Effect.runPromise(service.connection())).toBeNull();
+    await Effect.runPromise(service.dispose());
+  });
+
+  it.each([1, 2])("reallocates the port once after %s address conflicts", async (conflicts) => {
+    const fake = fakeSpawner({ ready: true, exitDelayMs: 5 });
+    const occupied = crashingSpawner("Error: listen EADDRINUSE: address already in use", 1);
+    const ports: string[] = [];
+    const spawner: MarionCodeSpawner = (path, args, env, cwd) => {
+      ports.push(args[args.indexOf("--port") + 1] ?? "");
+      return (ports.length <= conflicts ? occupied : fake.spawner)(path, args, env, cwd);
+    };
+    const loopbackPorts = await allocateMarionCodePorts();
+    const service = new MarionCodeService({
+      dataDir: dir,
+      serverEntryPath: entry,
+      spawner,
+      loopbackPorts,
+      rendererOrigin: "http://localhost:5173",
+    });
+    expect((await Effect.runPromise(service.ensureStarted())).state).toBe(conflicts === 1 ? "ready" : "error");
+    expect(ports).toEqual(loopbackPorts.map(String));
+    if (conflicts === 1) expect(fake.environments[0]?.MARION_CODE_FRAME_PARENT_ORIGIN).toBe("http://localhost:5173");
+    await Effect.runPromise(service.dispose());
+  });
+
+  it("rotates the allowed ports so connected phones see a new origin on restart", async () => {
+    const fake = fakeSpawner({ ready: true, exitDelayMs: 5 });
+    const ports = await allocateMarionCodePorts();
+    const service = new MarionCodeService({
+      dataDir: dir,
+      serverEntryPath: entry,
+      spawner: fake.spawner,
+      loopbackPorts: ports,
+    });
+    try {
+      expect(ports).toHaveLength(2);
+      for (const [index, port] of [ports[0], ports[1], ports[0]].entries()) {
+        const status = await Effect.runPromise(index === 0 ? service.ensureStarted() : service.restart());
+        expect(status.state).toBe("ready");
+        expect((await Effect.runPromise(service.connection()))?.baseUrl).toBe(`http://127.0.0.1:${port}`);
+      }
+    } finally {
+      await Effect.runPromise(service.dispose());
+    }
   });
 
   it("waits for the old server to exit before a restart starts a new one", async () => {
@@ -283,7 +345,9 @@ describe("MarionCodeService", () => {
     fake.servers.at(-1)?.crash(1);
     await vi.waitFor(async () => expect((await Effect.runPromise(service.status())).state).toBe("error"));
     expect(time.waits).toEqual([100, 100, 200]);
-    expect((await Effect.runPromise(service.restart())).state).toBe("ready");
+    expect((await Effect.runPromise(service.ensureStarted())).state).toBe("ready");
+    expect((await crashLast()).state).toBe("ready");
+    expect(time.waits).toEqual([100, 100, 200, 100]);
     await Effect.runPromise(service.dispose());
   });
 
@@ -321,6 +385,7 @@ describe("MarionCodeService", () => {
     const env = fake.environments[0] ?? {};
     expect(env.MARION_CODE_TELEMETRY_ENABLED).toBe("false");
     expect(env.MARION_CODE_NO_BROWSER).toBe("true");
+    expect(env.MARION_CODE_FRAME_PARENT_ORIGIN).toBe("marion-app://app");
     expect(env.MARION_CODE_DEV_AUTH_TOKEN).toMatch(/^[0-9a-f]{64}$/);
     expect(Object.keys(env).filter((name) => /^T3(?:CODE)?_/.test(name))).toEqual([]);
     expect(env.MARION_CODE_ANTIGRAVITY_SIGN_IN_HOME).toBeUndefined();

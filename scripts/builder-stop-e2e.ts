@@ -32,12 +32,11 @@ async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
 }
 
 function withDeadline<T>(promise: Promise<T>, label: string): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error(`Timed out waiting for ${label}.`)), DEADLINE_MS),
-    ),
-  ]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Timed out waiting for ${label}.`)), DEADLINE_MS);
+  });
+  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
 }
 
 const harness = await startBuilderThreadHarness("marion-builder-stop");

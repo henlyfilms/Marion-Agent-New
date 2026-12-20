@@ -30,7 +30,8 @@ export class WebhookRelayObject extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(WEBHOOK_RELAY_PING, WEBHOOK_RELAY_PONG));
     for (const ws of ctx.getWebSockets()) {
       const state = ws.deserializeAttachment();
-      if (isRelayHostState(state)) this.#core.restoreHost(this.#socket(ws), state);
+      if (isRelayHostState(state) && state.authenticated) this.#core.restoreHost(this.#socket(ws), state);
+      else this.#socket(ws).close(4013, "reconnect");
     }
   }
 
@@ -40,11 +41,14 @@ export class WebhookRelayObject extends DurableObject<Env> {
     if (pathname !== WEBHOOK_RELAY_HOST_PATH)
       return this.#core.handleRequest(request, request.headers.get("cf-connecting-ip") ?? "unknown");
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response(null, { status: 426 });
+    const address = request.headers.get("cf-connecting-ip") ?? "unknown";
+    const refused = this.#core.hostAdmission(address);
+    if (refused) return refused;
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server);
-    this.#core.hostOpened(this.#socket(server));
+    this.#core.hostOpened(this.#socket(server), address);
     return new Response(null, { status: 101, webSocket: client });
   }
 

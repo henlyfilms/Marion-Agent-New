@@ -4,7 +4,7 @@ import { useText } from "../../text";
 export interface ChangelogButtonProps {
   triggerClass?: string;
   size?: ButtonProps["size"];
-  tooltipPlacement?: "right" | "bottom";
+  tooltipPlacement?: "right" | "bottom" | undefined;
   onOpenChangelog: () => void;
 }
 

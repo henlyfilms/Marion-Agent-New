@@ -32,6 +32,7 @@ const waiting = new Map<string, (response: DynamicRecord | null) => void>();
 
 logEntry({
   event: "launch",
+  resumed: option("--resume"),
   permissionMode,
   allowsSkip: args.includes("--allow-dangerously-skip-permissions"),
 });

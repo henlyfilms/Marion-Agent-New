@@ -163,7 +163,10 @@ it.effect("parks automatic pull until activation without delaying command readin
       Layer.mock(AnalyticsService.AnalyticsService)({ record: () => Effect.succeed(true) }),
       // No provider logins or Connect link, so startup records no owners.
       FileSystem.layerNoop({}),
-      Layer.mock(ServerSecretStore.ServerSecretStore)({ get: () => Effect.succeedNone }),
+      Layer.mock(ServerSecretStore.ServerSecretStore)({
+        directory: undefined,
+        get: () => Effect.succeedNone,
+      }),
       NodeCrypto.layer,
       Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
       Layer.mock(ExternalLauncher.ExternalLauncher)({}),

@@ -239,6 +239,8 @@ export async function createPhoneServices(options: PhoneServicesOptions): Promis
     resync: phoneResync(options),
     image: phoneImageRenderer(options.iconFile),
     localChannel: codeChannels,
+    trustedOrigin: (phoneHost) => codeSite(phoneHost)?.phoneOrigin ?? null,
+    refreshHost,
     frameOrigin: async (phoneHost) => (await refreshedCodeSite(phoneHost))?.codeOrigin ?? null,
     clientEvents: statusEvents,
   });

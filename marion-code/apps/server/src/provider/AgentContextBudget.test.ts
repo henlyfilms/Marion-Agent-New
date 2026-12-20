@@ -104,7 +104,7 @@ const toolHandlerServices = Layer.mergeAll(
   NodeSqliteClient.layer({ filename: ":memory:" }),
   ServerConfig.layerTest(process.cwd(), { prefix: "mc-agent-context-budget-" }),
   Layer.mock(ServerEnvironment)({}),
-  Layer.mock(ServerSecretStore)({}),
+  Layer.mock(ServerSecretStore)({ directory: undefined }),
   Layer.mock(ServerSettingsService)({}),
   Layer.mock(SourceControlRepositoryService)({}),
   Layer.mock(ThreadIssueService)({}),

@@ -12,7 +12,7 @@ export const withChatGptSessionLock = <A, E, R>(
   instanceId: ProviderInstanceId,
   task: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E | ProviderSetupError, R> => {
-  if (!directory) return task;
+  if (typeof directory !== "string" || directory.length === 0) return task;
   const failure = () =>
     new ProviderSetupError({
       instanceId,

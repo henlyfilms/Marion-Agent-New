@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
+import { StringDecoder } from "node:string_decoder";
 import type { TaskTeachStep, TaskTeachTarget } from "@marion/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
 import { Effect } from "effect";
 import type { TaskTeachObserverSource } from "./teach-observers";
 import type { TaskTeachObserved } from "./teach-recorder";
@@ -8,6 +10,8 @@ import type { TaskTeachDriver } from "./teach-replay";
 import type { TaskTeachLive } from "./teach-safety";
 
 const READY_TIMEOUT_MS = 5_000;
+const STOP_GRACE_MS = 1_000;
+const MAX_LINE_LENGTH = 64 * 1024;
 const TEXT_CHARACTERS = 160;
 
 export class MacTeachAccessMissing extends Error {}
@@ -83,8 +87,9 @@ export function macTeachObservedFrom(line: string): TaskTeachObserved | null {
 export interface MacTeachProcess {
   readonly stdout: NodeJS.ReadableStream | null;
   readonly stdin: NodeJS.WritableStream | null;
-  kill(): boolean;
+  kill(signal?: NodeJS.Signals): boolean;
   once(event: "exit", listener: () => void): unknown;
+  once(event: "error", listener: (error: Error) => void): unknown;
 }
 
 export interface MacTeachMonitorOptions {
@@ -104,45 +109,87 @@ export function macTeachMonitor(options: MacTeachMonitorOptions): TaskTeachObser
       Effect.callback<() => void, Error>((resume) => {
         const path = options.helperPath();
         if (!path) {
-          resume(Effect.fail(new Error("The Mac recording helper is missing.")));
+          resume(Effect.fail(new Error(sourceText("error.backend.macTeachHelperMissing"))));
           return;
         }
         if (!options.trusted()) {
           options.missingAccess();
-          resume(Effect.fail(new MacTeachAccessMissing("Accessibility access is missing.")));
+          resume(Effect.fail(new MacTeachAccessMissing(sourceText("error.backend.macTeachAccessMissing"))));
           return;
         }
-        const child = (options.spawn ?? spawnHelper)(path);
+        let child: MacTeachProcess;
+        try {
+          child = (options.spawn ?? spawnHelper)(path);
+        } catch (error) {
+          resume(
+            Effect.fail(error instanceof Error ? error : new Error(sourceText("error.backend.macTeachStartFailed"))),
+          );
+          return;
+        }
         let ready = false;
-        let ended = false;
+        let stopped = false;
+        let exited = false;
+        let force: NodeJS.Timeout | undefined;
+        const decoder = new StringDecoder("utf8");
         let buffer = "";
+        let skipping = false;
         const stop = () => {
-          if (ended) return;
-          ended = true;
+          if (stopped || exited) return;
+          stopped = true;
+          buffer = "";
+          clearTimeout(timer);
           child.stdin?.end();
-          child.kill();
+          child.kill("SIGTERM");
+          if (!exited) {
+            force = setTimeout(() => {
+              if (!exited) child.kill("SIGKILL");
+            }, STOP_GRACE_MS);
+            force.unref();
+          }
         };
         const timer = setTimeout(() => {
-          if (ready) return;
+          if (ready || stopped || exited) return;
           stop();
-          resume(Effect.fail(new Error("The Mac recording helper did not start.")));
+          resume(Effect.fail(new Error(sourceText("error.backend.macTeachStartFailed"))));
         }, READY_TIMEOUT_MS);
+        child.once("error", (error) => {
+          if (stopped || exited) return;
+          stop();
+          if (!ready) resume(Effect.fail(error));
+        });
         child.once("exit", () => {
-          ended = true;
+          exited = true;
           clearTimeout(timer);
-          if (!ready) resume(Effect.fail(new Error("The Mac recording helper stopped.")));
+          clearTimeout(force);
+          if (!ready && !stopped) resume(Effect.fail(new Error(sourceText("error.backend.macTeachStopped"))));
         });
         child.stdout?.on("data", (chunk: Buffer | string) => {
-          buffer += chunk.toString();
-          for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
-            const line = buffer.slice(0, end);
-            buffer = buffer.slice(end + 1);
+          if (stopped || exited) return;
+          const text = isString(chunk) ? chunk : decoder.write(chunk);
+          for (let start = 0; start < text.length; ) {
+            const end = text.indexOf("\n", start);
+            const length = (end < 0 ? text.length : end) - start;
+            if (skipping || buffer.length + length > MAX_LINE_LENGTH) {
+              if (!skipping && ready) emit({ kind: "gap", surface: "mac", reason: "hidden" });
+              buffer = "";
+              skipping = end < 0;
+              if (skipping) return;
+              start = end + 1;
+              continue;
+            }
+            if (end < 0) {
+              buffer += text.slice(start);
+              return;
+            }
+            const line = buffer + text.slice(start, end);
+            buffer = "";
+            start = end + 1;
             if (!ready) {
               if (line.includes('"accessibility"')) {
                 clearTimeout(timer);
                 stop();
                 options.missingAccess();
-                resume(Effect.fail(new MacTeachAccessMissing("Accessibility access is missing.")));
+                resume(Effect.fail(new MacTeachAccessMissing(sourceText("error.backend.macTeachAccessMissing"))));
                 return;
               }
               if (line.includes('"ready"')) {

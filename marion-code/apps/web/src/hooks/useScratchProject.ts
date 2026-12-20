@@ -15,6 +15,7 @@ import { useContext } from "react";
 
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { m } from "~/i18n/messages";
+import { isMarionAgentPhoneSurface } from "~/lib/marionAgentHostBridge";
 import {
   type EnvironmentPresentation,
   useEnvironments,
@@ -53,6 +54,7 @@ export function createScratchProjectActions(input: {
 
   // The primary (local) environment wins; `fallback` only applies when it offers no scratch root.
   const scratchEnvironmentId = (fallback: EnvironmentId | null): EnvironmentId | null => {
+    if (isMarionAgentPhoneSurface()) return null;
     const primary = input.primaryEnvironmentId();
     if (primary !== null && scratchWorkspaceRootFor(primary) !== null) return primary;
     if (fallback !== null && scratchWorkspaceRootFor(fallback) !== null) return fallback;
@@ -66,6 +68,7 @@ export function createScratchProjectActions(input: {
     environmentId: EnvironmentId,
     failureTitle = m(msg("Could not start without a project")),
   ): Promise<EnvironmentProject | null> => {
+    if (isMarionAgentPhoneSurface()) return null;
     const command = projectEnvironment.openScratch;
     const result = await runAtomCommand(
       input.registry,

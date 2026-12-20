@@ -63,15 +63,16 @@ try {
     return { error: failed.error };
   });
 
-  await step("Quit stops the run in Marion Code and sends no report", async () => {
+  await step("Host shutdown detaches without a report. An explicit stop cancels the same run.", async () => {
     const stopping = harness.relay({ path: sharedPath });
     await Effect.runPromise(stopping.load());
     let reported = false;
     let ended = false;
     const progress: CoderRunUsage[] = [];
+    const runId = "aaaaaaaaaaaaaaa5";
     await Effect.runPromise(
       stopping.start(
-        harness.run(project, { runId: "aaaaaaaaaaaaaaa5", prompt: "FAKE:WORK long task", newSession: true }),
+        harness.run(project, { runId, prompt: "FAKE:WORK long task", newSession: true }),
         () =>
           Effect.sync(() => {
             reported = true;
@@ -90,16 +91,40 @@ try {
       DEADLINE_MS,
       "work in the run",
     );
-    const cancelsBefore = harness.fakeLog().filter((entry) => entry.notification === "session/cancel").length;
+    const threadId = progress.at(-1)?.marionCodeThreadId;
+    assert.ok(threadId);
+    const cancels = () => harness.fakeLog().filter((entry) => entry.notification === "session/cancel").length;
+    const cancelsBefore = cancels();
+    const promptsBefore = prompts();
     stopping.dispose();
-    await waitUntil(() => ended, DEADLINE_MS, "the stopped run to end");
-    await waitUntil(
-      () => harness.fakeLog().filter((entry) => entry.notification === "session/cancel").length > cancelsBefore,
-      15_000,
-      "the cancel in the provider",
-    );
+    await waitUntil(() => ended, 5_000, "the relay to detach");
+    assert.equal(stopping.running().length, 0);
     assert.equal(reported, false);
-    return { reported, providerCancelled: true };
+    assert.deepEqual(await Effect.runPromise(harness.client.threadRunStatuses(threadId)), ["running"]);
+    assert.equal(cancels(), cancelsBefore);
+
+    const ownerStop = new AbortController();
+    const outcome = await Effect.runPromise(
+      harness.threads
+        .follow({
+          runId,
+          threadId,
+          signal: ownerStop.signal,
+          stallTimeoutMs: DEADLINE_MS,
+          progress: (usage) => {
+            if (usage.activity?.some((entry) => entry.status === "running" && entry.detail === "Ran command"))
+              ownerStop.abort();
+          },
+        })
+        .pipe(Effect.timeout(DEADLINE_MS)),
+    );
+    assert.equal(ownerStop.signal.aborted, true);
+    assert.equal(outcome?.status, "stopped");
+    assert.equal(prompts(), promptsBefore);
+    await waitUntil(() => cancels() > cancelsBefore, 15_000, "the cancel in the provider");
+    assert.equal(cancels(), cancelsBefore + 1);
+    assert.equal(reported, false);
+    return { reported, detached: true, providerCancelledOnStop: true };
   });
 
   await step("Restart restores the interrupted Builder card without running the provider again", async () => {

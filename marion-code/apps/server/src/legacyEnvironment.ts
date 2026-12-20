@@ -8,6 +8,15 @@ export function marionCodeNameOfLegacyVariable(name: string): string | undefined
     : `${ENVIRONMENT_PREFIX}${name.slice(prefix.length)}`;
 }
 
+export function restoreEmptyGitValues(environment: Record<string, string | undefined>): void {
+  const empty = environment.MARION_CODE_EMPTY_GIT_VALUES;
+  delete environment.MARION_CODE_EMPTY_GIT_VALUES;
+  if (!empty || environment.MARION_CODE_EMBEDDED !== "1") return;
+  for (const name of empty.split(",")) {
+    if (/^GIT_CONFIG_VALUE_\d+$/u.test(name)) environment[name] ??= "";
+  }
+}
+
 export function adoptLegacyEnvironment(environment: Record<string, string | undefined>): void {
   for (const [name, value] of Object.entries(environment)) {
     const renamed = marionCodeNameOfLegacyVariable(name);

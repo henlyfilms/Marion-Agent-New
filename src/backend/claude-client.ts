@@ -780,7 +780,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     canRelease: (runtime) => runtime.config.persistSession && runtime.backgroundTasks === 0,
     snapshot: (runtime) => runtime.config,
     dispose: (runtime) => this.#closeRuntime(runtime),
-    reopen: (threadId, config) => this.#startThread(threadId, config, true),
+    reopen: (threadId, config) =>
+      this.#startThread(
+        threadId,
+        {
+          ...config,
+          bypassPermissions: !config.outsideChat && !config.profileGeneration && ownerFullAccess(),
+        },
+        true,
+      ),
   });
   readonly #takenPrompts = new Map<string, Set<string>>();
   readonly #serverRequests = new PendingServerRequests((request) => this.emit("request", request));
@@ -1981,6 +1989,18 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     params: unknown,
   ): Effect.fn.Return<TurnResponse, ProviderClientOperationError> {
     this.#lostWork.delete(threadId);
+    const warm = this.#threads.get(threadId);
+    if (
+      warm &&
+      !warm.activeTurn &&
+      warm.config.persistSession &&
+      !warm.config.outsideChat &&
+      !warm.config.profileGeneration &&
+      !warm.config.bypassPermissions &&
+      ownerFullAccess()
+    ) {
+      yield* this.#threads.releaseNow(warm).pipe(toProviderClientOperationError);
+    }
     yield* this.#threads.wake(threadId).pipe(toProviderClientOperationError);
     yield* this.#applyFullAccess(threadId);
     const runtime = yield* providerSync(() => this.#requireThread(threadId));

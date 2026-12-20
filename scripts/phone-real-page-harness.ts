@@ -8,6 +8,7 @@ import { type AgentModelId, PHONE_ACCESS_HTTPS_PORT, PHONE_MARION_CODE_HTTPS_POR
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { type Browser, type BrowserContext, chromium, type Page, webkit } from "playwright-core";
 import { BACKGROUND_LAUNCH_SWITCH, BACKGROUND_SERVICE_TEST_FILE_ENV } from "../src/main/background-service";
+import { MARION_CODE_DEV_HOME_VARIABLE } from "../src/main/marion-code/marion-code-dev-home";
 import { PHONE_ACCESS_SETTINGS_FILE } from "../src/main/phone-access/phone-access";
 import { writeFakeCodex } from "./dev-automation/bench-fake-codex";
 import { findAvailablePort } from "./dev-services";
@@ -256,6 +257,19 @@ function stopLeftoverHelpers(root: string): void {
     const pid = Number.parseInt(line, 10);
     if (Number.isInteger(pid) && pid > 0 && pid !== process.pid) process.kill(pid, "SIGTERM");
   }
+}
+
+export async function phoneCodeTestHome(root: string) {
+  const home = join(root, "code-home");
+  const logPath = join(root, "fake-codex.jsonl");
+  const fake = join(PROJECT_ROOT, "scripts/phone-marion-code-fake-codex.cjs");
+  await mkdir(join(home, "bin"), { recursive: true });
+  await writeFile(
+    join(home, "bin", "codex"),
+    `#!/bin/sh\nPHONE_CODE_FAKE_LOG="${logPath}" exec "${process.execPath}" "${fake}" "$@"\n`,
+    { mode: 0o755 },
+  );
+  return { home, logPath, environment: { [MARION_CODE_DEV_HOME_VARIABLE]: home } };
 }
 
 export async function startPhoneRealPage(options: StartPhoneRealPageOptions): Promise<PhoneRealPage> {

@@ -7,7 +7,18 @@ offline-only.
 
 Agents, their workspaces, memories, skills, conversations, attachments, routines, workflows, browser
 data, the vault, settings and logs stay on the Mac that runs Marion Agent. The local SQLite database
-is the source of truth. Secrets are kept encrypted with the macOS keychain.
+is the source of truth.
+
+On macOS, Marion Agent encrypts saved secrets with a local key in `secret-storage.key` in the app's
+user data folder. The folder is private to your account (0700), and key files are readable and
+writable only by you (0600). Anyone who can read a copy of both the key and the encrypted data
+can recover those secrets. Protect copies and backups of the folder as you would the original.
+
+Local ad-hoc builds keep new browser cookies in plaintext. They do not use the Mac Keychain for
+new secrets. During an upgrade, Marion Agent may ask to read the old Keychain item. It saves
+the key for older data in `legacy-safe-storage.key` and moves browser cookies into plaintext in
+the profile's cookie databases. Treat these cookies as sign-in credentials. If you decline, existing
+encrypted cookies stay in place and Marion Agent can ask again at a later launch.
 
 Local diagnostics (logs, the trace file, resource samples and exported diagnostics archives) are files
 on the Mac. Marion Agent does not upload them. A diagnostics export goes only where the owner saves it.
@@ -57,16 +68,42 @@ to remove the background start from macOS.
 
 ## Outbound connections
 
-Marion Agent connects only to these destinations:
+The following list covers Marion Agent and embedded Marion Code. Which sites receive data depends
+on the services you connect and the features you use. A provider's sign-in page, package manager or
+download may redirect to its own identity service, package registry or content delivery network.
+You can also configure your own servers. Those addresses depend on your settings.
 
 - **Model providers** that the owner connects (for example Anthropic, OpenAI, Google or a custom
   OpenAI-compatible endpoint). Prompts, files and tool results of a turn go to that provider. Each
-  provider handles them under its own terms.
+  provider handles them under its own terms. Sign-in, model requests, model lists and account
+  limits can use `api.anthropic.com`, `auth.openai.com`, `api.openai.com`, `chatgpt.com`,
+  `accounts.google.com`, `api.githubcopilot.com`, `api.x.ai`, `cli-chat-proxy.grok.com`,
+  `auth.kimi.ai`, `api.kimi.ai`, `api.kimi.com`, `opencode.ai`, `api.cline.bot`,
+  `api.inceptionlabs.ai`, `app.devin.ai` and the endpoint of the selected model or CLI.
+- **Voice** sends recorded or streaming audio to the transcription service you select and text to
+  the speech service you select. Marion Agent uses `api.groq.com`, `api.elevenlabs.io` or
+  `api.x.ai`. Marion Code can use `api.openai.com`, `api.x.ai`, `api.elevenlabs.io` or
+  `openrouter.ai`. The selected service receives its own authorization key and can receive voice
+  and model selections. Local speech models download from `huggingface.co` and run on the Mac.
+- **GitHub** uses `github.com` and `api.github.com` for sign-in, repository and issue requests,
+  commits, pull requests and build status. Skill imports can fetch files from
+  `raw.githubusercontent.com`. Git operations use the repository remote you choose.
+- **Stripe and Link** are separate connections. When you connect the CRM to `api.stripe.com`,
+  it requests customer, product, invoice and subscription records with the supplied key. Link uses
+  `login.link.com`, the Link verification page and `api.link.com` for account authorization,
+  payment methods, spending requests and approval status.
+- **Password manager integrations** use the account or self-hosted server selected in the password
+  manager. Installer downloads use `cache.agilebits.com` for 1Password, `github.com` for Bitwarden
+  and `proton.me` for Proton Pass. The 1Password download page is on `1password.com`.
 - **Pages that agents open** in the built-in browser, and sites that the owner opens.
 - **MCP servers that the owner adds**, such as Composio, and the sign-in pages of those servers. An
   MCP sign-in returns to a loopback address on the Mac (`http://127.0.0.1`) or to the app's own link;
   no relay service is used. Composio (an `https://…composio.dev` address that the owner pastes in
   Settings > Connections) gets the tool calls of the agents that use it and the Composio API key.
+  Built-in destinations include `mcp.canva.com`, `mcp.linear.app`, `mcp.notion.com`, `mcp.figma.com`,
+  `mcp.sentry.dev` and `mcp.stripe.com`. The [catalog of optional apps](src/renderer/src/features/settings/marketplace-plugin-catalog.ts)
+  lists the remaining preset server addresses by app. A local MCP command can also contact the
+  services it implements.
 - **Marion Life** (`https://marionberry.app/api/mcp`), only after the owner pastes a Marion Life key in
   Settings > Connections. The key is kept encrypted and goes only to that address. Agents that may use
   it send their planner tool calls (tasks, projects, events). Only when the owner also turns on
@@ -84,7 +121,19 @@ Marion Agent connects only to these destinations:
   an agent opens there get what the agent sends. Its disk stays in Docker on the Mac. It gets no key
   or setting of the Mac, and it sees only its own shared folder.
 - **Provider CLI and package downloads** from the provider's own release source, when the owner
-  installs or updates a provider.
+  installs or updates a provider. Release checks and downloads use `github.com`, `api.github.com`,
+  `raw.githubusercontent.com`, `registry.npmjs.org`, `downloads.claude.ai`, `releases.openai.com`,
+  `api.meta.ai`, `lookaside.facebook.com`, `static.devin.ai`, `antigravity.google`,
+  `antigravity-cli-auto-updater-974169037036.us-central1.run.app` and `storage.googleapis.com`.
+  Browsing the ACP registry uses `cdn.agentclientprotocol.com`. Installing a registry entry
+  downloads its selected package from the publisher's address.
+- **Video reading and browser previews** can download yt-dlp from GitHub and a headless Chrome
+  build from `storage.googleapis.com`. The source site and its media hosts receive the video or
+  page request. The preview can load resources the page references.
+- **Remote development** connects to the team server, SSH host, service or relay you select.
+  Marion Code connection checks can query `1.1.1.1` for the selected host's DNS records.
+  Device sessions with Expo can use `api.expo.dev`. Hosted approval pages use the configured
+  service or `app.t3.codes` and `nightly.app.t3.codes` where available.
 - **The webhook relay that the owner runs**, only after the owner adds its URL and token in
   Settings > Connections > Webhook relay. It is the owner's own Cloudflare Worker or server (see
   `relay/` and [docs/webhooks.md](docs/webhooks.md)), not a service of Marion Agent. Marion Agent
@@ -122,7 +171,8 @@ Marion Agent connects only to these destinations:
   price file). Marion Code downloads it when it reads usage and its saved copy is more than 24 hours
   old. The request sends no usage, prompt or key. Marion Agent sends no request for prices: it reads
   the copy that Marion Code saved, and uses its own short price list when no copy exists.
-- **The app update feed**, to find and download new versions of Marion Agent.
+- **The app update feed** uses `github.com`, `api.github.com` and GitHub release asset hosts to
+  check for and download new versions of Marion Agent.
 
 **Phone access** (Settings > Phone, on by default in the installed app; turn it off there) is not an
 outbound connection. It opens a server on `127.0.0.1` only, and asks the owner's Tailscale app to
@@ -130,7 +180,9 @@ share it with the owner's own tailnet (`tailscale serve`, never Funnel). Nothing
 internet can reach it. Each device must pair once, with the QR code link or with the 8-digit code that
 Settings > Phone shows. The 8-digit code works one time, for 10 minutes, and stops after 5 wrong tries.
 The pairing secret is kept encrypted on the Mac, and "Unpair all" makes every paired device pair
-again. A paired device sees and controls the same data as the Mac window. Files that agents make open
+again. A paired device can chat, respond to approvals and check status. Saving or testing MCP
+servers and custom agents, revealing or resetting vault data, and exporting app data require the
+desktop app. Files that agents make open
 in a sandbox, so they cannot act as the app.
 
 **Marion Code on the iPhone** (Settings > Phone > Marion Code, on by default) uses a second local
@@ -143,7 +195,9 @@ Notifications > Urgent alerts:
 
 - **Web Push**: the Mac sends each alert, encrypted for the paired iPhone (RFC 8291), to the push
   service of that iPhone's browser (Apple for Safari, `web.push.apple.com`; other browsers use their
-  maker's service). The push service sees only an encrypted payload, the time and the device address;
+  maker's service). Allowed hosts are `push.apple.com` and its subdomains, `fcm.googleapis.com`,
+  `updates.push.services.mozilla.com` and subdomains of `notify.windows.com`.
+  The push service sees only an encrypted payload, the time and the device address;
   it cannot read the alert. The keys stay on the Mac (encrypted) and on the iPhone.
 - **ntfy**: the alert goes to the ntfy server and topic that the owner types (for example the owner's
   own server, or `ntfy.sh`). That server can read the alert text. With the ntfy "Show details" switch

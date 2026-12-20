@@ -6,6 +6,11 @@ const ALLOWED_DIRECTORIES = [
   "src/renderer/src/assets/",
   "src/renderer/stories/assets/",
   "packages/ui/src/assets/",
+  "marion-code/apps/web/public/",
+  "marion-code/apps/web/src/components/mcp/logos/",
+  "marion-code/apps/web/test/fixtures/images/",
+  "marion-code/assets/dev/",
+  "marion-code/assets/prod/",
 ] as const;
 
 const IMAGE_FILE = /\.(avif|bmp|gif|heic|icns|ico|jpe?g|mov|mp4|png|svg|tiff?|webm|webp)$/i;

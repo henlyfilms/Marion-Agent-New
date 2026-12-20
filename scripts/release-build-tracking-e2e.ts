@@ -159,8 +159,12 @@ try {
     "settings.updates.releaseBuild.installableTitle",
   );
   assert.equal(releaseBuildView({ ...baseStatus, checkedAt: "2026-12-01T15:01:00Z", releaseBuild: ready }), null);
-  assert.equal(releaseBuildView({ ...baseStatus, releaseBuild: failed.changes[1] ?? undefined })?.tone, "danger");
-  assert.equal(releaseBuildView({ ...baseStatus, releaseBuild: canceled.changes[1] ?? undefined })?.tone, "neutral");
+  const failure = failed.changes[1];
+  const cancellation = canceled.changes[1];
+  assert.ok(failure);
+  assert.ok(cancellation);
+  assert.equal(releaseBuildView({ ...baseStatus, releaseBuild: failure })?.tone, "danger");
+  assert.equal(releaseBuildView({ ...baseStatus, releaseBuild: cancellation })?.tone, "neutral");
   checks.push("Settings shows ready to install only for an installable version and hides an installed build");
 
   const shown: string[] = [];

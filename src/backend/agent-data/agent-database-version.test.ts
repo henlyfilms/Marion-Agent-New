@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -41,6 +41,7 @@ function stdioHost(): AgentDatabaseHostProcess {
     send: (request) => child.stdin.write(`${JSON.stringify(request)}\n`),
     onMessage: (listener) => listeners.push(listener),
     onExit: (listener) => child.once("exit", (code) => listener(code)),
+    shutdown: () => child.stdin.end(`${JSON.stringify({ kind: "shutdown" })}\n`),
     kill: () => child.kill("SIGKILL"),
   };
 }
@@ -108,6 +109,48 @@ afterAll(async () => {
 });
 
 describe("agent database schema version", () => {
+  it("protects index changes on another agent's table and mixed-case metadata", async () => {
+    const { sharedRoot } = await releasedFile("indexes", 1);
+    const agentTables = tables(sharedRoot);
+    const write = async (agentId: string, sql: string) => Effect.runPromise(agentTables.execute(agentId, sql, []));
+    expect((await write("agent-b", "CREATE INDEX other ON NoTeS(body)")).ok).toBe(false);
+    expect((await write("agent-a", "CREATE INDEX own ON notes(body)")).ok).toBe(true);
+    expect((await write("agent-b", "DROP INDEX own")).ok).toBe(false);
+    expect((await write("agent-a", "DROP INDEX own")).ok).toBe(true);
+    expect((await write("agent-b", "UPDATE MARION_METADATA SET owner_agent_id = 'agent-b'")).ok).toBe(false);
+    await stopHosts();
+  });
+
+  it("retries provisioning after an initial filesystem error", async () => {
+    const sharedRoot = join(root, "retry");
+    await mkdir(sharedRoot);
+    const blocker = join(sharedRoot, "Data");
+    await writeFile(blocker, "fixture");
+    const agentTables = tables(sharedRoot);
+    expect((await Effect.runPromiseExit(agentTables.list()))._tag).toBe("Failure");
+    await rm(blocker);
+    expect(await Effect.runPromise(agentTables.list())).toEqual({ ok: true, value: [] });
+    const child = children.at(-1);
+    await stopHosts();
+    expect(child?.exitCode).toBe(0);
+  });
+
+  it.each(["INSERT OR IGNORE", "DELETE FROM"])("surfaces failed metadata maintenance for %s", async (prefix) => {
+    const sharedRoot = join(root, prefix);
+    const supervisor = new AgentDatabaseSupervisor({ spawnHost: stdioHost });
+    const send = supervisor.send.bind(supervisor);
+    supervisor.send = (request) =>
+      request.kind === "statement" && request.provision && request.sql.startsWith(prefix)
+        ? Effect.succeed({ ok: false, failure: { kind: "sqlite", message: "Metadata denied" } })
+        : send(request);
+    const agentTables = new AgentTables({ sharedRoot, supervisor });
+    opened.push(agentTables);
+    expect(await Effect.runPromise(agentTables.execute("agent-a", "CREATE TABLE example (n INTEGER)", []))).toEqual({
+      ok: false,
+      message: "Metadata denied",
+    });
+  });
+
   it("opens a released file with no version, keeps its rows and owner, and records version 1", async () => {
     const { sharedRoot, path } = await releasedFile("released", 0);
     const agentTables = tables(sharedRoot);

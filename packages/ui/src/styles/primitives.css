@@ -391,10 +391,6 @@
   text-box: trim-both cap alphabetic;
 }
 
-svg[class~="lucide-gauge"] {
-  translate: 0 3%;
-}
-
 svg[class~="lucide-flame"] {
   translate: 0 -3%;
 }

@@ -658,7 +658,7 @@ export function fakeClaudeQuery(records: ClaudeQueryRecord[], canaries: { outsid
             type: "assistant",
             uuid: randomUUID(),
             parent_tool_use_id: null,
-            session_id: message.session_id,
+            ...(message.session_id === undefined ? {} : { session_id: message.session_id }),
             message: { id: randomUUID(), role: "assistant", content: [{ type: "text", text: reply }] },
           };
           yield {
@@ -668,8 +668,8 @@ export function fakeClaudeQuery(records: ClaudeQueryRecord[], canaries: { outsid
             is_error: false,
             num_turns: 1,
             total_cost_usd: 0,
-            user_message_uuid: message.uuid,
-            session_id: message.session_id,
+            ...(message.uuid === undefined ? {} : { user_message_uuid: message.uuid }),
+            ...(message.session_id === undefined ? {} : { session_id: message.session_id }),
             parent_tool_use_id: null,
             uuid: randomUUID(),
           };

@@ -15,7 +15,7 @@ import { type SourceMessages, sourceText } from "@marion/i18n/source";
 
 type SourceTextKey = keyof SourceMessages;
 
-import { createMarionLogger, toLogValue } from "@marion/logging";
+import { createMarionLogger, registerSecretValue, toLogValue } from "@marion/logging";
 import { Effect, Schema } from "effect";
 import type { PreferenceStore } from "../preference-file";
 import type { VoiceApiKeyStore } from "../voice-api-key-store";
@@ -294,8 +294,9 @@ export class PhoneAlerts {
 
   readonly #vapid = Effect.fn("PhoneAlerts.vapid")(function* (this: PhoneAlerts) {
     const stored = decodeVapidKeys(this.#options.vapidKeys.get());
-    if (stored) return stored;
-    const keys = generateVapidKeys();
+    const keys = stored ?? generateVapidKeys();
+    registerSecretValue(keys.privateKey);
+    if (stored) return keys;
     yield* this.#options.vapidKeys.set(JSON.stringify(keys)).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => logger.error("The push key could not be saved.", toLogValue(error))),

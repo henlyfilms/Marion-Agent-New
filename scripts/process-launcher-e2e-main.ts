@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
+import { setTimeout as delay } from "node:timers/promises";
 import { app } from "electron";
 import type { LaunchedProcess, ProcessLaunchOptions } from "../src/backend/process-launch";
 import { keepInBackground } from "../src/main/background-windows";
@@ -104,6 +105,92 @@ function directSpawn(options: ProcessLaunchOptions): LaunchedProcess {
   });
 }
 
+async function stalledReader(launcher: ProcessLauncher) {
+  const child = launcher.launch(
+    nodeProgram(`
+    const data = Buffer.alloc(${LARGE_OUTPUT_BYTES}, 120);
+    process.stdout.write(data);
+    process.stderr.write(data);
+  `),
+  );
+  const expires = Date.now() + 5_000;
+  while ((!child.stdout.readableLength || !child.stderr.readableLength) && Date.now() < expires) await delay(10);
+  await delay(200);
+  const queued = [child.stdout.readableLength, child.stderr.readableLength];
+  const result = await settle(child);
+  return { queued, bytes: [result.stdoutBytes, result.stderr.length], expected: LARGE_OUTPUT_BYTES };
+}
+
+async function tree(launcher: ProcessLauncher) {
+  const child = launcher.launch(
+    nodeProgram(`
+    const { spawn } = require("node:child_process");
+    process.on("SIGTERM", () => {});
+    const worker = spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {});process.stdout.write('ready');setTimeout(() => {}, 15000)"], {stdio:["ignore","pipe","ignore"]});
+    worker.stdout.once("data", () => process.stdout.write(process.pid + " " + worker.pid));
+    setTimeout(() => process.exit(0), 15000);
+  `),
+  );
+  const done = settle(child);
+  const pids = await new Promise<number[]>((resolve, reject) => {
+    child.once("error", reject);
+    child.stdout.once("data", (chunk) => resolve(String(chunk).split(" ").map(Number)));
+  });
+  if (pids.length !== 2 || pids.some((pid) => !Number.isSafeInteger(pid) || pid <= 1))
+    throw new Error("Missing launcher test child.");
+  return { done, pids };
+}
+
+async function survivors(pids: number[]): Promise<number[]> {
+  const live = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const deadline = Date.now() + 4_000;
+  while (pids.some(live) && Date.now() < deadline) await delay(25);
+  const remaining = pids.filter(live);
+  for (const pid of remaining) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {}
+  }
+  return remaining;
+}
+
+async function pendingOnDispose() {
+  const marker = `${reportPath}.started`;
+  const commands: string[] = [];
+  const exits: Array<(code: number) => void> = [];
+  const launcher = new ProcessLauncher(() => ({
+    send: (request) => commands.push(request.kind),
+    onEvent: () => {},
+    onExit: (onExit) => exits.push(onExit),
+    kill: () => {},
+  }));
+  const program = nodeProgram(`require("node:fs").writeFileSync(${JSON.stringify(marker)}, "started")`);
+  const first = settle(launcher.launch(program));
+  let stopped = false;
+  const stopping = launcher.dispose();
+  void stopping.then(() => {
+    stopped = true;
+  });
+  const second = settle(launcher.launch(program));
+  const outcomes = await Promise.all([first, second]);
+  const waitedForExit = !stopped && launcher.dispose() === stopping;
+  for (const exit of exits) exit(0);
+  await stopping;
+  return {
+    commands,
+    waitedForExit,
+    spawned: existsSync(marker),
+    errors: outcomes.map((outcome) => outcome.error?.code),
+  };
+}
+
 async function run() {
   const hosts: ProcessLauncherHost[] = [];
   const launcher = new ProcessLauncher(() => {
@@ -130,11 +217,11 @@ async function run() {
 
   const large = await settle(launcher.launch(nodeProgram(LARGE_OUTPUT_PROGRAM)));
 
-  const orphanChild = launcher.launch(nodeProgram(WAIT_PROGRAM));
-  const orphanDone = settle(orphanChild);
-  await firstOutput(orphanChild);
+  const bounded = await stalledReader(launcher);
+  const orphan = await tree(launcher);
   hosts.at(-1)?.kill();
-  const hostLoss = await orphanDone;
+  const hostLoss = await orphan.done;
+  const afterKill = await survivors(orphan.pids);
   const afterHostLoss = await settle(launcher.launch(nodeProgram(EXIT_PROGRAM)));
 
   const failingLauncher = new ProcessLauncher(() => {
@@ -148,8 +235,12 @@ async function run() {
   const launcherTiming = await measureSpawns(launcher.launch);
   const directTiming = await measureSpawns(directSpawn);
 
-  launcher.dispose();
-  failingLauncher.dispose();
+  const active = await tree(launcher);
+  const direct = await tree(failingLauncher);
+  await Promise.all([launcher.dispose(), failingLauncher.dispose()]);
+  const afterDispose = await survivors([...active.pids, ...direct.pids]);
+  await Promise.all([active.done, direct.done]);
+  const pending = await pendingOnDispose();
 
   writeFileSync(
     reportPath,
@@ -163,6 +254,10 @@ async function run() {
         kill,
         missing,
         large: { ...large, stdout: undefined, expectedBytes: LARGE_OUTPUT_BYTES },
+        bounded,
+        afterKill,
+        afterDispose,
+        pending,
         hostLoss,
         afterHostLoss,
         fallback,

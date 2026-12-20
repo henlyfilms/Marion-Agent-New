@@ -1,5 +1,6 @@
 import {
   type AgentReasoningEffort,
+  type AgentRuntimeFields,
   type ClientAgentModelOption,
   type ClientAgentSummary,
   isKnownAgentProvider,
@@ -52,10 +53,7 @@ export function createModelDefaults(): () => ModelDefaults | null {
 }
 
 export function agentRuntimeDefaultsView(
-  agent: Pick<
-    ClientAgentSummary,
-    "provider" | "model" | "reasoningEffort" | "followsDefaultModel" | "followsDefaultEffort"
-  >,
+  agent: Pick<ClientAgentSummary, "provider"> & Omit<AgentRuntimeFields, "provider">,
   defaults: ModelDefaults,
   models: readonly ClientAgentModelOption[],
   t: AppTranslate,

@@ -269,6 +269,21 @@ describe("GhosttyTerminalSurface visibility", () => {
     vi.restoreAllMocks();
   });
 
+  it("removes terminal controls even when core disposal fails", async () => {
+    const harness = createHarness();
+    const surface = await harness.create();
+    const dispose = vi
+      .spyOn(GhosttyTerminalCore.prototype, "dispose")
+      .mockImplementationOnce(() => {
+        throw new Error("terminal disposal failed");
+      });
+    expect(() => surface.dispose()).toThrow("terminal disposal failed");
+    expect(harness.canvas.parentElement).toBeNull();
+    expect(surface.input.parentElement).toBeNull();
+    surface.dispose();
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
   it("preserves shell Ctrl+A and ordinary application navigation", async () => {
     vi.stubGlobal("navigator", { platform: "Linux x86_64" });
     const harness = createHarness();

@@ -1,8 +1,8 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect } from "effect";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { Deferred, Effect } from "effect";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MarionDatabase } from "../marion-database";
 import { type MissionDeliveryState, MissionOperationFailed, MissionRunner } from "./mission-runner";
 import { MissionStore } from "./mission-store";
@@ -22,6 +22,103 @@ beforeEach(async () => {
 afterEach(async () => {
   database.close();
   await rm(root, { recursive: true, force: true });
+});
+
+async function scheduledMission(wait: Effect.Effect<void> = Effect.void) {
+  const store = new MissionStore({ database });
+  const callbacks: Effect.Effect<void>[] = [];
+  const agentId = "agent-1";
+  let deliveries = 0;
+  const send = vi.fn(() => wait.pipe(Effect.map(() => `delivery-${++deliveries}`)));
+  const runner = new MissionRunner({
+    clock: { now: Date.now, schedule: () => () => {} },
+    store,
+    hooks: {
+      send,
+      delivery: (id) => ({ status: "completed", currentTurnId: null, turnIds: [`turn-${id}`] }),
+      withdraw: () => Effect.void,
+      expireRequests: vi.fn(),
+      turnTokens: () => 10_000,
+      agentPlan: () => null,
+      agentExists: () => true,
+      agentThreadId: () => "thread-1",
+      emit: vi.fn(),
+      emitError: (_code, error) => {
+        throw error;
+      },
+      run: (effect) => callbacks.push(effect),
+    },
+  });
+  const { id: missionId } = await Effect.runPromise(
+    runner.create({
+      agentId,
+      objective: "Review the report",
+      criteria: ["The report is complete"],
+      deadline: new Date(Date.now() + 60_000).toISOString(),
+      budget: { kind: "tokens", limit: 1000 },
+    }),
+  );
+  const start = () => Effect.runPromise(runner.act({ missionId, action: "start" }));
+  const settle = async () => {
+    expect(callbacks).toHaveLength(1);
+    await Effect.runPromise(Effect.all(callbacks.splice(0)));
+  };
+  return { start, runner, missionId, agentId, store, send, settle };
+}
+
+describe("MissionRunner scheduling", () => {
+  it.each(["pause", "stop"] as const)("ignores a delayed completion after %s", async (action) => {
+    const { start, runner, missionId, store, send, settle } = await scheduledMission();
+    await start();
+    const result = await Effect.runPromise(runner.act({ missionId, action }));
+    await settle();
+    expect(store.get(missionId)?.mission).toEqual(result);
+    expect(result.state).toBe(action === "pause" ? "paused" : "stopped");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not recreate a removed mission when its callback runs", async () => {
+    const { start, runner, missionId, store, send, settle } = await scheduledMission();
+    await start();
+    await Effect.runPromise(runner.act({ missionId, action: "stop" }));
+    await Effect.runPromise(runner.remove(missionId));
+    await settle();
+    expect(store.get(missionId)).toBeNull();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("serializes a pause and queued tool write with an active send", async () => {
+    const started = Effect.runSync(Deferred.make<void>());
+    const release = Effect.runSync(Deferred.make<void>());
+    const { start, runner, agentId, missionId, store, send, settle } = await scheduledMission(
+      Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(release))),
+    );
+    const sent = start();
+    await Effect.runPromise(Deferred.await(started));
+    const pause = Effect.runPromise(runner.act({ missionId, action: "pause" }));
+    const note = Effect.runPromiseExit(runner.toolProgress(agentId, "Late progress"));
+    expect(store.get(missionId)?.mission.state).toBe("running");
+    await Effect.runPromise(Deferred.succeed(release, undefined));
+    await Promise.all([sent, pause]);
+    expect((await note)._tag).toBe("Failure");
+    await settle();
+    expect(store.get(missionId)?.mission).toMatchObject({ state: "paused", lastNote: null });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains new owner edits and progress when a running mission settles", async () => {
+    const { start, runner, agentId, missionId, store, send, settle } = await scheduledMission();
+    await start();
+    await Effect.runPromise(runner.update({ missionId, objective: "Revised report" }));
+    await Effect.runPromise(runner.toolProgress(agentId, "Drafted report"));
+    await settle();
+    expect(store.get(missionId)?.mission).toMatchObject({
+      objective: "Revised report",
+      lastNote: "Drafted report",
+      ending: "out-of-budget",
+    });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
 });
 
 async function runningMission() {

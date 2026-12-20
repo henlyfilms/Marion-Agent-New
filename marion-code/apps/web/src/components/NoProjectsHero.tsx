@@ -2,6 +2,12 @@ import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { T, useGT } from "gt-react";
 import { MessageSquareDashedIcon, PlusIcon } from "lucide-react";
 
+import { useSyncExternalStore } from "react";
+import {
+  isMarionAgentPhoneSurface,
+  marionAgentPhoneProjectHint,
+  subscribeMarionAgentPhoneProjectHint,
+} from "../lib/marionAgentHostBridge";
 import { openCommandPalette } from "../commandPaletteBus";
 import { isElectron } from "../env";
 import { useScratchProject } from "../hooks/useScratchProject";
@@ -10,6 +16,15 @@ import { Button } from "./ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
+
+function PhoneProjectHint() {
+  const hint = useSyncExternalStore(
+    subscribeMarionAgentPhoneProjectHint,
+    marionAgentPhoneProjectHint,
+    marionAgentPhoneProjectHint,
+  );
+  return <EmptyDescription>{hint}</EmptyDescription>;
+}
 
 export function NoProjectsHero() {
   const gt = useGT();
@@ -33,27 +48,33 @@ export function NoProjectsHero() {
               <EmptyTitle>
                 <T>What should we work on?</T>
               </EmptyTitle>
-              <EmptyDescription>
-                {scratchTargetEnvironmentId === null
-                  ? gt`Add a project to start your first thread.`
-                  : gt`Add a project, or start without one.`}
-              </EmptyDescription>
-              <div className="mt-6 flex justify-center gap-2">
-                <Button size="sm" onClick={() => openCommandPalette({ open: "add-project" })}>
-                  <PlusIcon className="size-4" />
-                  <T>Add project</T>
-                </Button>
-                {scratchTargetEnvironmentId === null ? null : (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => void startScratchThread(scratchTargetEnvironmentId)}
-                  >
-                    <MessageSquareDashedIcon className="size-4" />
-                    <T>Start without a project</T>
-                  </Button>
-                )}
-              </div>
+              {isMarionAgentPhoneSurface() ? (
+                <PhoneProjectHint />
+              ) : (
+                <>
+                  <EmptyDescription>
+                    {scratchTargetEnvironmentId === null
+                      ? gt`Add a project to start your first thread.`
+                      : gt`Add a project, or start without one.`}
+                  </EmptyDescription>
+                  <div className="mt-6 flex flex-wrap justify-center gap-2">
+                    <Button size="sm" onClick={() => openCommandPalette({ open: "add-project" })}>
+                      <PlusIcon className="size-4" />
+                      <T>Add project</T>
+                    </Button>
+                    {scratchTargetEnvironmentId === null ? null : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void startScratchThread(scratchTargetEnvironmentId)}
+                      >
+                        <MessageSquareDashedIcon className="size-4" />
+                        <T>Start without a project</T>
+                      </Button>
+                    )}
+                  </div>
+                </>
+              )}
             </EmptyHeader>
           </div>
         </Empty>

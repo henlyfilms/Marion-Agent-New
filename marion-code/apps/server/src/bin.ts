@@ -5,7 +5,7 @@ import * as NodeSea from "node:sea";
 import * as NodeURL from "node:url";
 
 import { isEntrypoint } from "./entrypoint.ts";
-import { adoptLegacyEnvironment } from "./legacyEnvironment.ts";
+import { adoptLegacyEnvironment, restoreEmptyGitValues } from "./legacyEnvironment.ts";
 
 // Loads the CLI outside the launcher's module graph. Packaged builds embed it as a raw asset.
 async function loadCliMain(): Promise<typeof import("./binMain.ts")> {
@@ -53,6 +53,7 @@ if (
     runtimeMain: import.meta.main,
   })
 ) {
+  restoreEmptyGitValues(process.env);
   adoptLegacyEnvironment(process.env);
   // oxlint-disable-next-line marion-code/no-global-process-runtime -- The bootstrap runs before the CLI runtime.
   if (process.platform === "linux") {

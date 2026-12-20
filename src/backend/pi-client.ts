@@ -17,6 +17,7 @@ import type { ImageFitter } from "./agent/image-reader";
 import { secretElicitationField } from "./agent/prompts";
 import { isContextTooSmallFailure, isPiCompactionNoOp } from "./agent/provider-diagnostics";
 import { waitForSuccessfulProcess } from "./agent/provider-status";
+import { reporterCommandRefusal, reporterEditRefusal } from "./agent/reporter-build-guard";
 import { TurnContext } from "./agent/turn-context";
 import {
   type AgentClient,
@@ -138,6 +139,16 @@ const PiSessionHeader = Schema.Struct({ type: Schema.Literal("session"), cwd: Sc
 const PI_SESSION_HEADER_BYTES = 65_536;
 
 const PiSessionCost = Schema.Struct({ cost: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)) });
+
+const decodeRoleCheck = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      tool: Schema.Literals(["edit", "write", "bash"]),
+      target: Schema.NonEmptyString,
+      cwd: Schema.optionalKey(Schema.String),
+    }),
+  ),
+);
 
 const PiContextUsage = Schema.Struct({
   tokens: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -1245,6 +1256,24 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     if (!id || !method || !["confirm", "select", "input", "editor"].includes(method)) return;
     if (this.options.profileGeneration) {
       thread.rpc.send({ type: "extension_ui_response", id, cancelled: true });
+      return;
+    }
+    if (method === "confirm" && record.title === thread.extension.environment.MARION_PI_ROLE_CHECK) {
+      const check = Option.getOrNull(decodeRoleCheck(record.message));
+      const key = { agentId: mcpAgentParam(thread.params), cwd: thread.cwd };
+      const cwd = check?.cwd ? resolve(thread.cwd, check.cwd) : thread.cwd;
+      const confirmed =
+        check !== null &&
+        (check.tool === "bash"
+          ? reporterCommandRefusal(
+              key,
+              check.target,
+              cwd,
+              thread.cwd,
+              this.options.confine || this.#spawnGuard ? "sandboxed" : "unsandboxed",
+            )
+          : reporterEditRefusal(key, thread.cwd, [resolve(cwd, check.target)])) === null;
+      thread.rpc.send({ type: "extension_ui_response", id, confirmed });
       return;
     }
     const confirm = sourceText("status.provider.confirmContinue");

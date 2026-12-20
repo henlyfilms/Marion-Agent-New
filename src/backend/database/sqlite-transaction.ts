@@ -14,6 +14,7 @@ export function withTransaction<T>(db: DatabaseSync, work: () => T): T {
 }
 
 export async function withTransactionAsync<T>(db: DatabaseSync, work: () => Promise<T>): Promise<T> {
+  if (db.isTransaction) throw new Error("An asynchronous transaction cannot run inside another transaction.");
   db.exec("BEGIN IMMEDIATE");
   try {
     const result = await work();

@@ -1,21 +1,12 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
-import {
-  chmodSync,
-  closeSync,
-  fsyncSync,
-  linkSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  rmSync,
-  writeSync,
-} from "node:fs";
+import { chmodSync, closeSync, fsyncSync, linkSync, mkdirSync, openSync, rmSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger } from "@marion/logging";
 import { app, safeStorage } from "electron";
 import { isMissingFileError } from "../backend/file-errors";
 import { decryptLegacySafeStorage, isLegacySafeStorageValue, readLegacySafeStorageKey } from "./keychain-release";
+import { ensurePrivateProfile, readPrivateKeyText } from "./profile-permissions";
 
 export const SECRET_STORAGE_KEY_FILE = "secret-storage.key";
 
@@ -46,12 +37,13 @@ export function createSecretStorage(options: { keyPath: string; platform?: NodeJ
   const linux = platform === "linux";
   const mac = platform === "darwin";
   const keyFileFallback = linux || mac;
+  if (mac) ensurePrivateProfile(dirname(options.keyPath));
   let madeKeyFile = false;
 
   function readKey(): Buffer | null {
     let text: string;
     try {
-      text = readFileSync(options.keyPath, "utf8");
+      text = readPrivateKeyText(options.keyPath);
     } catch (error) {
       if (isMissingFileError(error)) return null;
       throw error;
@@ -65,7 +57,7 @@ export function createSecretStorage(options: { keyPath: string; platform?: NodeJ
     const existing = readKey();
     if (existing) return existing;
     const folder = dirname(options.keyPath);
-    mkdirSync(folder, { recursive: true });
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
     const temporaryPath = `${options.keyPath}.${randomUUID()}.tmp`;
     try {
       const file = openSync(temporaryPath, "wx", 0o600);

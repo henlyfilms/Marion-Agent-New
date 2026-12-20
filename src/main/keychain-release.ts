@@ -8,7 +8,6 @@ import {
   linkSync,
   openSync,
   readdirSync,
-  readFileSync,
   rmSync,
   writeSync,
 } from "node:fs";
@@ -18,6 +17,7 @@ import { createMarionLogger } from "@marion/logging";
 import { Effect, Schema } from "effect";
 import { withTransaction } from "../backend/database/sqlite-transaction";
 import { isMissingFileError } from "../backend/file-errors";
+import { ensurePrivateProfile, readPrivateKeyText } from "./profile-permissions";
 
 export const LEGACY_SAFE_STORAGE_KEY_FILE = "legacy-safe-storage.key";
 
@@ -63,7 +63,7 @@ export function decryptLegacySafeStorage(value: Uint8Array, key: Buffer): Buffer
 export function readLegacySafeStorageKey(userDataPath: string): Buffer | null {
   let text: string;
   try {
-    text = readFileSync(join(userDataPath, LEGACY_SAFE_STORAGE_KEY_FILE), "utf8");
+    text = readPrivateKeyText(join(userDataPath, LEGACY_SAFE_STORAGE_KEY_FILE));
   } catch (error) {
     if (isMissingFileError(error)) return null;
     throw error;
@@ -101,6 +101,7 @@ function captureLegacySafeStorageKey(input: {
   serviceName: string;
   security: SecurityRunner;
 }): LegacyKeyCapture {
+  ensurePrivateProfile(input.userDataPath);
   const cached = readLegacySafeStorageKey(input.userDataPath);
   if (cached) return { outcome: "cached", key: cached };
   const found = input.security(["find-generic-password", "-s", input.serviceName]);

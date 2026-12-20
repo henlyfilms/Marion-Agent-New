@@ -51,7 +51,6 @@ import { ClaudeAgentClient } from "./claude-client";
 import {
   type AgentCliInfo,
   ANTIGRAVITY_UPDATE_ENV,
-  antigravityAcpSkipsPermissions,
   antigravityTakesStateFolders,
   COPILOT_ENV,
   cliPathEnvironment,
@@ -333,17 +332,6 @@ const antigravityArgv = (env: Readonly<Record<string, string | undefined>>): rea
   ...antigravityFolderFlags(env),
 ];
 
-export const ANTIGRAVITY_SKIP_PERMISSIONS_FLAG = "--dangerously-skip-permissions";
-
-function antigravitySessionArgv(agentId: string | null, cliVersion: string): readonly string[] {
-  return agentId !== null &&
-    ownerFullAccess() &&
-    !reporterGuardApplies({ agentId }) &&
-    antigravityAcpSkipsPermissions(cliVersion)
-    ? [ANTIGRAVITY_SKIP_PERMISSIONS_FLAG]
-    : [];
-}
-
 interface OpenCodeLaunch {
   readonly approvals: OpenCodeApprovals;
   readonly reporterGuard: boolean;
@@ -354,7 +342,7 @@ function openCodeLaunch(confinement: ProcessConfinement | undefined): OpenCodeLa
     return { approvals: "confined", reporterGuard: reporterGuardApplies({ cwd: confinement.writableRoots[0] }) };
   return {
     approvals: ownerFullAccess() ? "full-access" : "provider-asks",
-    reporterGuard: reporterUsesProvider("opencode"),
+    reporterGuard: ownerFullAccess() || reporterUsesProvider("opencode"),
   };
 }
 
@@ -1074,7 +1062,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         provider: "antigravity",
         flavor: ANTIGRAVITY_ACP_FLAVOR,
         argv: antigravityArgv({ ...process.env, ...context.accountEnvironment }),
-        sessionArgv: (agentId) => antigravitySessionArgv(agentId, cli.version),
         env: ANTIGRAVITY_ENV,
         discoveryCwd: () => discoveryFolder("antigravity"),
         privateTemp: antigravityTemp(context),

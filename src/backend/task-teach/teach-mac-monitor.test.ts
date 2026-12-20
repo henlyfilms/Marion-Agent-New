@@ -36,7 +36,7 @@ function fakeHelper() {
     },
     once: (event, listener) => events.once(event, listener),
   };
-  return { process, write: (line: string) => stdout.write(`${line}\n`), killed: () => killed };
+  return { process, events, stdout, write: (line: string) => stdout.write(`${line}\n`), killed: () => killed };
 }
 
 describe("Mac recording helper lines", () => {
@@ -65,6 +65,65 @@ describe("Mac recording helper lines", () => {
 });
 
 describe("Mac recording helper process", () => {
+  it("reports an asynchronous helper launch error", async () => {
+    const helper = fakeHelper();
+    const source = macTeachMonitor({
+      helperPath: () => "/fake",
+      trusted: () => true,
+      missingAccess: vi.fn(),
+      spawn: () => helper.process,
+    });
+    const failed = Effect.runPromise(Effect.flip(source.start("agent", vi.fn())));
+    helper.events.emit("error", new Error("launch refused"));
+    expect((await failed).message).toBe("launch refused");
+  });
+
+  it("skips an oversized partial line and resumes with the next valid event", async () => {
+    const helper = fakeHelper();
+    const emit = vi.fn();
+    const source = macTeachMonitor({
+      helperPath: () => "/fake",
+      trusted: () => true,
+      missingAccess: vi.fn(),
+      spawn: () => helper.process,
+    });
+    const started = Effect.runPromise(source.start("agent", emit));
+    helper.write('{"type":"ready"}');
+    const stop = await started;
+    helper.stdout.write("x".repeat(90_000));
+    helper.write('{"type":"app","app":"Discard"}');
+    helper.write('{"type":"app","app":"Notes"}');
+    expect(emit.mock.calls).toEqual([
+      [{ kind: "gap", surface: "mac", reason: "hidden" }],
+      [{ kind: "app", surface: "mac", app: "Notes" }],
+    ]);
+    stop();
+  });
+
+  it("escalates once when a helper ignores termination", async () => {
+    vi.useFakeTimers();
+    try {
+      const helper = fakeHelper();
+      const kill = vi.fn(() => true);
+      const source = macTeachMonitor({
+        helperPath: () => "/fake",
+        trusted: () => true,
+        missingAccess: vi.fn(),
+        spawn: () => ({ ...helper.process, kill }),
+      });
+      const started = Effect.runPromise(source.start("agent", vi.fn()));
+      helper.write('{"type":"ready"}');
+      const stop = await started;
+      stop();
+      stop();
+      expect(kill.mock.calls).toEqual([["SIGTERM"]]);
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(kill.mock.calls).toEqual([["SIGTERM"], ["SIGKILL"]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("starts only after ready, records through the recorder and stops the helper", async () => {
     const helper = fakeHelper();
     const seen: TaskTeachObserved[] = [];

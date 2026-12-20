@@ -199,9 +199,10 @@ export class AgentTables {
         > {
           const result = yield* this.#write(sql, parameters, protectedTables);
           if (!result.ok) return result;
-          yield* this.#forgetRemovedTables();
-          yield* this.#claimNewTables(agentId, existing.value);
-          return result;
+          const forgotten = yield* this.#forgetRemovedTables();
+          if (!forgotten.ok) return forgotten;
+          const claimed = yield* this.#claimNewTables(agentId, existing.value);
+          return claimed.ok ? result : claimed;
         }),
       );
     });
@@ -227,8 +228,8 @@ export class AgentTables {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<AgentDatabaseCheck<string>, AgentTablesError> {
       const result = yield* this.#send({ mode: "write", sql: `DROP TABLE "${quote(name)}"`, provision: true });
       if (!result.ok) return { ok: false, message: result.message };
-      yield* this.#forgetRemovedTables();
-      return { ok: true, value: name };
+      const forgotten = yield* this.#forgetRemovedTables();
+      return forgotten.ok ? { ok: true, value: name } : forgotten;
     });
   }
 
@@ -275,28 +276,33 @@ export class AgentTables {
       }
       yield* tableIO(() => chmod(this.#path, 0o600)).pipe(Effect.catch(() => Effect.void));
       return { ok: true, value: true };
+    }).pipe(
+      Effect.tapError(() =>
+        Effect.sync(() => {
+          this.#ready = null;
+        }),
+      ),
+    );
+  }
+
+  #forgetRemovedTables(): Effect.Effect<AgentDatabaseCheck<AgentDatabaseRows>, AgentTablesError> {
+    return this.#send({
+      mode: "write",
+      provision: true,
+      sql: `DELETE FROM ${AGENT_DATABASE_METADATA_TABLE} WHERE table_name NOT IN (SELECT name FROM sqlite_master WHERE type = 'table')`,
     });
   }
 
-  #forgetRemovedTables(): Effect.Effect<void, AgentTablesError> {
-    return Effect.asVoid(
-      this.#send({
-        mode: "write",
-        provision: true,
-        sql: `DELETE FROM ${AGENT_DATABASE_METADATA_TABLE} WHERE table_name NOT IN (SELECT name FROM sqlite_master WHERE type = 'table')`,
-      }),
-    );
-  }
-
-  #claimNewTables(agentId: string, existing: string[]): Effect.Effect<void, AgentTablesError> {
-    return Effect.asVoid(
-      this.#send({
-        mode: "write",
-        provision: true,
-        sql: `INSERT OR IGNORE INTO ${AGENT_DATABASE_METADATA_TABLE} (table_name, owner_agent_id, created_at) SELECT name, ?, ? FROM sqlite_master WHERE type = 'table' AND ${HIDDEN_TABLES} AND name NOT IN (SELECT value FROM json_each(?))`,
-        parameters: [agentId, new Date().toISOString(), JSON.stringify(existing)],
-      }),
-    );
+  #claimNewTables(
+    agentId: string,
+    existing: string[],
+  ): Effect.Effect<AgentDatabaseCheck<AgentDatabaseRows>, AgentTablesError> {
+    return this.#send({
+      mode: "write",
+      provision: true,
+      sql: `INSERT OR IGNORE INTO ${AGENT_DATABASE_METADATA_TABLE} (table_name, owner_agent_id, created_at) SELECT name, ?, ? FROM sqlite_master WHERE type = 'table' AND ${HIDDEN_TABLES} AND name NOT IN (SELECT value FROM json_each(?))`,
+      parameters: [agentId, new Date().toISOString(), JSON.stringify(existing)],
+    });
   }
 
   #tableNames(): Effect.Effect<AgentDatabaseCheck<string[]>, AgentTablesError> {
@@ -317,7 +323,7 @@ export class AgentTables {
         sql: `SELECT table_name, owner_agent_id FROM ${AGENT_DATABASE_METADATA_TABLE}`,
       });
       const owners = new Map<string, string>();
-      if (!result.ok) return owners;
+      if (!result.ok) return yield* new AgentTablesError({ message: result.message });
       for (const row of result.value.rows) {
         if (typeof row[0] === "string" && typeof row[1] === "string" && row[1].length > 0) owners.set(row[0], row[1]);
       }

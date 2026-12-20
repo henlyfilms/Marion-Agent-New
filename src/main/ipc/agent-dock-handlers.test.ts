@@ -17,6 +17,7 @@ const { registrations } = vi.hoisted(() => ({
 }));
 
 vi.mock("electron", () => ({
+  app: { isPackaged: false },
   ipcMain: {
     handle(channel: string, listener: (event: unknown, payload?: unknown) => unknown) {
       registrations.set(channel, listener);

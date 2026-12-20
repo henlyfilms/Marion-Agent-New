@@ -237,6 +237,8 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
         case "marion-code:ready": {
           setFrameStalled(false);
           setFrameReadyCount((count) => count + 1);
+          if (phoneHost)
+            postToFrame({ type: "marion-code:phone-project-hint", text: t("app.marionCode.phoneProjectHint") });
           return;
         }
         case "marion-code:drag-gaps": {

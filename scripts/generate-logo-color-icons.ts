@@ -114,7 +114,8 @@ function colorsFor(color: AppLogoColor) {
   return { berry: APP_LOGO_COLOR_HEX[color], eye: APP_LOGO_EYE_HEX[color] };
 }
 
-const browser = await chromium.launch({ executablePath: process.env.MARION_ICON_CHROMIUM });
+const executablePath = process.env.MARION_ICON_CHROMIUM;
+const browser = await chromium.launch(executablePath ? { executablePath } : {});
 try {
   const page = await browser.newPage({ deviceScaleFactor: 1 });
   await mkdir(LOGO_COLORS, { recursive: true });

@@ -59,6 +59,7 @@ const Failure = Schema.Struct({
   message: Schema.String,
   detail: Schema.optionalKey(Schema.String),
   kind: Schema.optionalKey(Schema.String),
+  class: Schema.optionalKey(Schema.String),
 });
 
 const ApprovalOption = Schema.Struct({ decision: Schema.String, label: Schema.optionalKey(Schema.String) });
@@ -178,6 +179,16 @@ const LaunchResult = Schema.Struct({
   hostOptions: Schema.optionalKey(HostOptionsOutcome),
 });
 
+const TextDelta = Schema.Struct({
+  sequence: Schema.Int,
+  target: Schema.Literals(["message", "turn-item", "plan"]),
+  id: Schema.String,
+  mirrorItemId: Schema.optionalKey(Schema.String),
+  offset: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  chunk: Schema.String,
+  done: Schema.optionalKey(Schema.Boolean),
+});
+
 const StreamEnvelope = Schema.Struct({
   kind: Schema.String,
   sequence: Schema.optionalKey(Schema.Number),
@@ -250,6 +261,7 @@ const decodeThread = Schema.decodeUnknownOption(Thread);
 const decodeProjection = Schema.decodeUnknownOption(Projection);
 const decodeLaunchResult = Schema.decodeUnknownOption(LaunchResult);
 const decodeHostOptionsOutcome = Schema.decodeUnknownOption(HostOptionsOutcome);
+const decodeTextDelta = Schema.decodeUnknownOption(TextDelta);
 const decodeEnvelope = Schema.decodeUnknownOption(StreamEnvelope);
 const decodeTranscript = Schema.decodeUnknownOption(Transcript);
 const decodeFrame = Schema.decodeUnknownOption(RpcFrame);
@@ -274,6 +286,7 @@ interface MarionCodeThreadSnapshot {
 }
 
 type MarionCodeThreadEvent =
+  | ({ type: "text-delta" } & typeof TextDelta.Type)
   | { type: "run"; sequence: number; run: MarionCodeRun }
   | { type: "message"; sequence: number; runId: string | null; message: MarionCodeMessage }
   | { type: "turn-item"; sequence: number; item: MarionCodeTurnItem }
@@ -344,6 +357,10 @@ function eventOf(sequence: number, event: { type: string; runId?: string; payloa
 export function decodeStreamItem(value: unknown): MarionCodeStreamItem | null {
   const envelope = Option.getOrNull(decodeEnvelope(value));
   if (!envelope) return null;
+  if (envelope.kind === "text-delta") {
+    const delta = Option.getOrNull(decodeTextDelta(value));
+    return delta ? { kind: "event", event: { type: "text-delta", ...delta } } : null;
+  }
   if (envelope.kind === "snapshot") {
     const snapshot = snapshotOf(envelope.snapshotSequence ?? 0, envelope.projection);
     return snapshot ? { kind: "snapshot", snapshot } : null;

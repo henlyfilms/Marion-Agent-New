@@ -61,7 +61,7 @@ import { pageWorkActive } from "./page-work";
 import { createQuitShortcut, isQuitGuarded, type QuitShortcut } from "./quit-shortcut";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 import { sendToRenderer } from "./renderer-ipc";
-import { isTrustedRendererUrl } from "./trusted-renderer";
+import { developmentRendererUrl, isTrustedRendererUrl } from "./trusted-renderer";
 import type { UpdateService } from "./update-service";
 import { followAppearance, followWindowGlass, glassWindowOptions, windowBackgroundColor } from "./window-appearance";
 import { followWindowButtonSide, WINDOW_BUTTON_INSET } from "./window-buttons";
@@ -454,7 +454,7 @@ export function createMainWindowController({
     allowPinchZoom(window.webContents);
     followWindowButtonSide(window, getLayoutDirection);
     announceChatWindows();
-    const url = appRendererUrl(process.env.ELECTRON_RENDERER_URL);
+    const url = appRendererUrl(developmentRendererUrl());
     url.searchParams.set("window", "chat");
     url.searchParams.set("server", target.serverId);
     url.searchParams.set("agent", target.agentId);
@@ -569,7 +569,7 @@ export function createMainWindowController({
   function loadRendererOnce(window: BrowserWindow, options: { restarted?: boolean } = {}): Promise<void> {
     stopFirstRendererForTest(window);
     onRendererLoadStarted();
-    const url = appRendererUrl(process.env.ELECTRON_RENDERER_URL);
+    const url = appRendererUrl(developmentRendererUrl());
     if (options.restarted) url.searchParams.set(RESTARTED_RENDERER_QUERY, "1");
     return window
       .loadURL(url.toString())
@@ -985,7 +985,7 @@ export function loadComputerUsePermissionHelpRenderer(
   window: BrowserWindow,
   permission: MacPermissionId,
 ): Promise<void> {
-  const developmentUrl = process.env.ELECTRON_RENDERER_URL;
+  const developmentUrl = developmentRendererUrl();
   const url = helperRendererUrl(developmentUrl);
   url.searchParams.set("surface", "computer-use-permission-help");
   url.searchParams.set("permission", permission);
@@ -993,13 +993,13 @@ export function loadComputerUsePermissionHelpRenderer(
 }
 
 export function loadBrowserDockRenderer(contents: WebContents): Promise<void> {
-  const url = helperRendererUrl(process.env.ELECTRON_RENDERER_URL);
+  const url = helperRendererUrl(developmentRendererUrl());
   url.searchParams.set("surface", "browser-dock");
   return contents.loadURL(url.toString());
 }
 
 export function loadComputerUseHighlightRenderer(window: BrowserWindow): Promise<void> {
-  const developmentUrl = process.env.ELECTRON_RENDERER_URL;
+  const developmentUrl = developmentRendererUrl();
   const url = helperRendererUrl(developmentUrl);
   url.searchParams.set("surface", "computer-use-highlight");
   return window.loadURL(url.toString());
@@ -1068,7 +1068,7 @@ export function showMainWindow(window: BrowserWindow): void {
 }
 
 export function loadAgentDockRenderer(window: BrowserWindow): Promise<void> {
-  const url = helperRendererUrl(process.env.ELECTRON_RENDERER_URL);
+  const url = helperRendererUrl(developmentRendererUrl());
   url.searchParams.set("surface", "agent-dock");
   return window.loadURL(url.toString());
 }
@@ -1076,7 +1076,7 @@ export function loadAgentDockRenderer(window: BrowserWindow): Promise<void> {
 export function loadDynamicIslandRenderer(window: BrowserWindow, display: Display, variant: AppVariant): Promise<void> {
   const notchDisplay = process.platform !== "linux";
   const displayMode = notchDisplay && display.internal ? "notch" : "island";
-  const developmentUrl = process.env.ELECTRON_RENDERER_URL;
+  const developmentUrl = developmentRendererUrl();
   const url = helperRendererUrl(developmentUrl);
   url.searchParams.set("surface", "dynamic-island");
   url.searchParams.set("display", displayMode);

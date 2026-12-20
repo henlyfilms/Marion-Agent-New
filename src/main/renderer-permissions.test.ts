@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { canCheckRendererPermission, canRequestRendererPermission } from "./renderer-permissions";
+
+vi.mock("electron", () => ({ app: { isPackaged: false } }));
 
 const developmentUrl = "http://localhost:5173";
 

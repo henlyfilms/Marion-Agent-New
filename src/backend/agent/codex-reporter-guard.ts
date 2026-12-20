@@ -46,7 +46,23 @@ export class CodexReporterGuard {
     if (cwd === null) return;
     const threadId =
       method === "thread/start" ? getString(getRecord(result, "thread"), "id") : getString(params, "threadId");
-    if (threadId !== null) this.#folders.set(threadId, { cwd, agentId: getString(params, CODEX_AGENT_PARAM) });
+    if (threadId === null) return;
+    const previous = this.#folders.get(threadId);
+    this.#folders.set(threadId, {
+      cwd: method === "turn/start" && previous ? previous.cwd : cwd,
+      agentId: getString(params, CODEX_AGENT_PARAM) ?? previous?.agentId ?? null,
+    });
+  }
+
+  turnParams(threadId: string, params: DynamicRecord): DynamicRecord {
+    const thread = this.#folders.get(threadId);
+    if (
+      thread?.agentId &&
+      params.approvalPolicy === "never" &&
+      getString(params.sandboxPolicy, "type") === "dangerFullAccess"
+    )
+      return { ...params, approvalPolicy: "untrusted" };
+    return sandboxedTurnParams(params);
   }
 
   noteNotification(method: string, params: unknown): void {
@@ -136,7 +152,7 @@ export class CodexReporterGuard {
   }
 }
 
-export function sandboxedTurnParams(params: DynamicRecord): DynamicRecord {
+function sandboxedTurnParams(params: DynamicRecord): DynamicRecord {
   if (!Array.isArray(params.runtimeWorkspaceRoots)) return params;
   const policy = getRecord(params, "sandboxPolicy");
   if (policy?.type !== "workspaceWrite") return params;

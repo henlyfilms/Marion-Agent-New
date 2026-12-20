@@ -4,14 +4,18 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AppAppearance } from "@marion/contracts/app-appearance";
+import { decodePhoneServerMessage, PHONE_UPLOAD_PATH } from "@marion/contracts/phone-wire";
 import { translateFor } from "@marion/i18n";
+import { Effect } from "effect";
 import type { Page } from "playwright-core";
+import { builderClient, codeConnection, gitFolder } from "./phone-marion-code-threads";
 import {
   dismissDesktopToasts,
   makeHeicPhoto,
   openDesktopPhoneSettings,
   type PhoneRealPage,
   pairPhone,
+  phoneCodeTestHome,
   readShortCode,
   startPhoneRealPage,
 } from "./phone-real-page-harness";
@@ -46,10 +50,9 @@ const report: {
   desktop: Array<{ theme: string; state: string; screenshot: string; text: string }>;
   push: { passed?: boolean; served?: Record<string, string>; iconPixels?: number };
   pairing: { voidedAfterFiveTries?: boolean; unpairedThisPhone?: boolean };
-  skipped: Array<{ name: string; width: number; reason: string }>;
   passed: boolean;
   error?: string;
-} = { flows: [], desktop: [], push: {}, pairing: {}, skipped: [], passed: false };
+} = { flows: [], desktop: [], push: {}, pairing: {}, passed: false };
 
 mkdirSync(OUT, { recursive: true });
 
@@ -95,7 +98,7 @@ async function flow(phone: PhoneRun, name: string, action: () => Promise<unknown
     assert.ok(measured.conversationOverflow <= 1, `${name} at ${width} px has a chat wider than the phone.`);
     result.passed = true;
   } catch (error) {
-    result.error = error instanceof Error ? error.message.split("\n")[0] : String(error);
+    result.error = error instanceof Error ? (error.message.split("\n")[0] ?? error.message) : String(error);
     await page.screenshot({ path: screenshot }).catch(() => undefined);
     result.screenshot = screenshot;
   }
@@ -176,6 +179,70 @@ function boxesOverlap(
 ): boolean {
   if (!a || !b) return false;
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+async function openPhoneCode(page: Page): Promise<void> {
+  await page
+    .getByRole("button", { name: t("app.rail.marionCode"), exact: true })
+    .first()
+    .click();
+}
+
+async function waitForCodeComposer(page: Page): Promise<void> {
+  await page
+    .frameLocator("iframe.marion-code-frame")
+    .getByRole("textbox", { name: /^Message /u })
+    .first()
+    .waitFor({ timeout: 60_000 });
+  const code = page.frameLocator("iframe.marion-code-frame");
+  assert.equal(await code.getByText("or start without a project", { exact: true }).count(), 0);
+}
+
+async function closePhoneCode(page: Page): Promise<void> {
+  await page
+    .frameLocator("iframe.marion-code-frame")
+    .getByRole("button", { name: t("app.marionCode.backToAgent") })
+    .first()
+    .click();
+  await backToChats(page);
+}
+
+async function phoneCodeProjects(run: PhoneRealPage): Promise<void> {
+  const { client } = builderClient(() => codeConnection(run.desktop));
+  try {
+    for (const [index, { width, height }] of SIZES.entries()) {
+      const theme: (typeof PHONE_THEMES)[number] = PHONE_THEMES[index] ?? "light";
+      await run.desktop.evaluate((appearance) => window.marion.setAppAppearancePreference({ appearance }), theme);
+      const context = await run.newPhone(width, height, theme);
+      try {
+        const page = await context.newPage();
+        const phone = { page, width, theme } satisfies PhoneRun;
+        await pairPhone(run, page);
+        await page.getByRole("button", { name: t("webClient.phone.install.later") }).click();
+        await flow(phone, "marion-code-empty", async () => {
+          await openPhoneCode(page);
+          const code = page.frameLocator("iframe.marion-code-frame");
+          const hint = code.getByText(t("app.marionCode.phoneProjectHint"), { exact: true });
+          await hint.waitFor({ timeout: 30_000 });
+          await dismissNotices(page);
+          const box = await hint.boundingBox();
+          assert.ok(box && box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= height);
+          assert.equal(await code.getByRole("button", { name: /^(Add project|Start without a project)$/u }).count(), 0);
+        });
+        if (index === SIZES.length - 1) {
+          await flow(phone, "marion-code-first-project", async () => {
+            await Effect.runPromise(client.ensureProject(gitFolder(run.root, "Notes")));
+            await waitForCodeComposer(page);
+          });
+        }
+        await closePhoneCode(page);
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    client.dispose();
+  }
 }
 
 async function phonePass(
@@ -262,7 +329,14 @@ async function phonePass(
     const chooser = page.waitForEvent("filechooser", { timeout: 8_000 });
     await page.getByRole("button", { name: t("composer.add.label") }).click();
     await page.getByRole("menuitem", { name: t("composer.add.files") }).click();
-    await (await chooser).setFiles(photo);
+    const selected = await chooser;
+    const [result] = await Promise.all([
+      page.waitForResponse((response) => new URL(response.url()).pathname === PHONE_UPLOAD_PATH, { timeout: 15_000 }),
+      selected.setFiles(photo),
+    ]);
+    assert.equal(result.status(), 200, "The phone upload request did not succeed.");
+    const reply = decodePhoneServerMessage(await result.text());
+    assert.ok(reply?.t === "result" && reply.ok, "The Mac did not accept the phone attachment.");
     await page.getByText("phone-photo", { exact: false }).first().waitFor({ timeout: 15_000 });
   });
   await flow(phone, "photo-sent", async () => {
@@ -270,7 +344,12 @@ async function phonePass(
     await composer.click();
     await page.keyboard.type("Here is a photo");
     await page.keyboard.press("Enter");
-    await page.getByText("Here is a photo").first().waitFor({ timeout: 15_000 });
+    await page
+      .locator(".conversation-scroll")
+      .getByText("Here is a photo", { exact: true })
+      .last()
+      .waitFor({ timeout: 15_000 });
+    assert.equal((await composer.innerText()).trim(), "", "The photo message stayed in the composer.");
   });
   await flow(phone, "question-card", async () => {
     await sendInChat(page, "CARD:ask");
@@ -371,16 +450,11 @@ async function phonePass(
     });
     await backToChats(page);
   }
-  const marionCode = page.getByRole("button", { name: t("app.rail.switchToMarionCode") });
-  if (await marionCode.isVisible()) {
-    await flow(phone, "marion-code", async () => {
-      await marionCode.click();
-      await page.waitForTimeout(2_000);
-    });
-    await backToChats(page);
-  } else {
-    report.skipped.push({ name: "marion-code", width, reason: "The phone page does not offer Marion Code." });
-  }
+  await flow(phone, "marion-code", async () => {
+    await openPhoneCode(page);
+    await waitForCodeComposer(page);
+  });
+  await closePhoneCode(page);
   await flow(phone, "settings", async () => {
     await page.getByRole("button", { name: t("app.rail.settings") }).click();
     await page.getByRole("tab", { name: t("settings.tab.phone.title") }).click();
@@ -815,13 +889,16 @@ async function pushPath(run: PhoneRealPage): Promise<void> {
 const root = await mkdtemp(join(tmpdir(), "marion-phone-real-"));
 let run: PhoneRealPage | null = null;
 try {
-  run = await startPhoneRealPage({ root });
+  const { environment } = await phoneCodeTestHome(root);
+  run = await startPhoneRealPage({ root, environment });
   if (process.argv.includes("--shell-only")) {
     for (const theme of THEMES) for (const size of SHELL_SIZES) await shellPass(run, theme, size);
   } else await pushPath(run);
   if (!process.argv.includes("--push-only") && !process.argv.includes("--shell-only")) {
     const photo = makeHeicPhoto(root);
     await pairingChecks(run);
+    await run.desktop.evaluate(() => window.marion.phoneAccess.setMarionCode({ enabled: true, terminal: false }));
+    await phoneCodeProjects(run);
     for (const theme of PHONE_THEMES) {
       await run.desktop.evaluate((appearance) => window.marion.setAppAppearancePreference({ appearance }), theme);
       for (const size of SIZES) await phonePass(run, theme, size.width, size.height, photo);
@@ -843,7 +920,6 @@ try {
   );
   for (const entry of failed)
     process.stdout.write(`  FAIL ${entry.theme} ${entry.width} ${entry.name}: ${entry.error ?? ""}\n`);
-  for (const entry of report.skipped) process.stdout.write(`  SKIP ${entry.width} ${entry.name}: ${entry.reason}\n`);
   if (report.error) process.stdout.write(`${report.error}\n`);
   if (!report.passed) process.exitCode = 1;
 }

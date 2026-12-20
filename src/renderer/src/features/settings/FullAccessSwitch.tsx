@@ -18,7 +18,7 @@ export function FullAccessSwitch(props: { class?: string }) {
   return (
     <SwitchField
       data-settings-row="settings.fullAccess.title"
-      class={props.class}
+      class={props.class ?? ""}
       checked={fullAccess.enabled()}
       disabled={!fullAccess.ready()}
       onChange={(checked) => void change(checked)}

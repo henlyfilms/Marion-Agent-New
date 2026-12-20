@@ -117,6 +117,7 @@ const expiredStoredToken = new TextEncoder().encode(
 const provideRefreshManager = (
   httpClient: HttpClient.HttpClient,
   secrets = Layer.mock(ServerSecretStore.ServerSecretStore)({
+    directory: undefined,
     get: () => Effect.succeedSome(expiredStoredToken),
   }),
 ) =>
@@ -161,6 +162,7 @@ it.effect(
         }),
       );
       const secrets = Layer.mock(ServerSecretStore.ServerSecretStore)({
+        directory: undefined,
         get: () =>
           Effect.sync(() => {
             reads++;

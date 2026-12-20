@@ -107,6 +107,44 @@ describe("GitHub webhook signatures", () => {
 });
 
 describe("webhook relay host connection", () => {
+  it("bounds outstanding handshakes and frees slots on disconnect", async () => {
+    const core = new WebhookRelayCore({ token: TOKEN });
+    const waiting = Array.from({ length: 32 }, () => new FakeSocket());
+    for (const socket of waiting) core.hostOpened(socket, "client");
+    expect(core.hostAdmission("other")?.status).toBe(503);
+    const overflow = new FakeSocket();
+    core.hostOpened(overflow, "other");
+    expect(overflow.closedWith).toBe(4013);
+    await core.hostMessage(overflow, hello());
+    expect(core.hostConnected()).toBe(false);
+    for (const socket of waiting) core.hostClosed(socket);
+    expect(core.hostAdmission("other")).toBeNull();
+    const host = await connectedHost(core);
+    core.hostClosed(host);
+  });
+
+  it("limits failed handshakes by peer and ignores authentication that finishes after close", async () => {
+    let now = 100;
+    const core = new WebhookRelayCore({ token: TOKEN, now: () => now });
+    for (let i = 0; i < 5; i++) {
+      const socket = new FakeSocket();
+      core.hostOpened(socket, "client");
+      await core.hostMessage(socket, hello("wrong-token-0123456789"));
+      expect(socket.closedWith).toBe(WEBHOOK_RELAY_CLOSE.unauthorized);
+    }
+    expect(core.hostAdmission("client")?.status).toBe(429);
+    expect(core.hostAdmission("other")).toBeNull();
+    now += 60_000;
+    expect(core.hostAdmission("client")).toBeNull();
+    const gone = new FakeSocket();
+    core.hostOpened(gone, "client");
+    const checking = core.hostMessage(gone, hello());
+    core.hostClosed(gone);
+    await checking;
+    expect(core.hostConnected()).toBe(false);
+    expect(gone.sent).toEqual([]);
+  });
+
   it("closes a host that sends a wrong token and never forwards to it", async () => {
     const core = new WebhookRelayCore({ token: TOKEN });
     const host = new FakeSocket();
@@ -233,6 +271,33 @@ describe("webhook relay requests", () => {
     await sent;
     core.hostClosed(host);
     expect((await response).status).toBe(503);
+  });
+
+  it("keeps recent request windows and evicts the least recently used at capacity", async () => {
+    const core = new WebhookRelayCore({ token: TOKEN, now: () => 100, rateLimit: { requests: 1, windowMs: 60_000 } });
+    const request = webhookRequest({ "content-type": "text/plain" });
+    for (let id = 0; id < 10_000; id++) await core.handleRequest(request, String(id));
+    expect((await core.handleRequest(request, "0")).status).toBe(429);
+    expect((await core.handleRequest(request, "extra")).status).toBe(415);
+    expect((await core.handleRequest(request, "0")).status).toBe(429);
+    expect((await core.handleRequest(request, "1")).status).toBe(415);
+  });
+
+  it("caps pending deliveries across addresses and releases capacity on disconnect", async () => {
+    const { core, host } = await relayWithHost();
+    const jobs = Array.from({ length: 128 }, (_, index) =>
+      core.handleRequest(webhookRequest(marionHeaders), String(index)),
+    );
+    await expect.poll(() => host.sent.length).toBe(129);
+    const busy = await core.handleRequest(webhookRequest(marionHeaders), "other");
+    expect(busy.status).toBe(503);
+    expect(busy.headers.get("retry-after")).toBe("3");
+    expect(host.sent.length).toBe(129);
+    core.hostClosed(host);
+    expect((await Promise.all(jobs)).every((reply) => reply.status === 503)).toBe(true);
+    const replacement = await connectedHost(core);
+    expect((await forwarded(core, replacement, webhookRequest(marionHeaders), 202)).response.status).toBe(202);
+    core.hostClosed(replacement);
   });
 
   it("limits requests from one address", async () => {

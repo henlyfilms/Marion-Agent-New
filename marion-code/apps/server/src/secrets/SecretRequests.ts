@@ -107,7 +107,9 @@ const make = Effect.gen(function* () {
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
   const resolver = yield* SecretResolver.SecretResolver;
   // Beside the store's own files so the same owner-only directory and cleanup rules apply.
-  const filesDir = store.directory === undefined ? undefined : path.join(store.directory, "files");
+  const directory =
+    typeof store.directory === "string" && store.directory.length > 0 ? store.directory : undefined;
+  const filesDir = directory === undefined ? undefined : path.join(directory, "files");
 
   const mac = yield* Mac.Mac;
   // Keyed by the salt's hex text, as refs saved by earlier versions were.
@@ -399,9 +401,9 @@ const make = Effect.gen(function* () {
   });
 
   const sweepExpired = Effect.gen(function* () {
-    if (store.directory === undefined) return;
+    if (directory === undefined) return;
     const now = yield* Clock.currentTimeMillis;
-    const names = (yield* fileSystem.readDirectory(store.directory)).flatMap((file) => {
+    const names = (yield* fileSystem.readDirectory(directory)).flatMap((file) => {
       const match = STORE_NAME_PATTERN.exec(file);
       return match?.[1] === undefined ? [] : [match[1]];
     });

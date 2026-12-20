@@ -1,6 +1,27 @@
 import { assert, it } from "@effect/vitest";
 
-import { adoptLegacyEnvironment, marionCodeNameOfLegacyVariable } from "./legacyEnvironment.ts";
+import {
+  adoptLegacyEnvironment,
+  marionCodeNameOfLegacyVariable,
+  restoreEmptyGitValues,
+} from "./legacyEnvironment.ts";
+
+it("restores only missing Git values dropped on embedded utility process launch", () => {
+  const environment: NodeJS.ProcessEnv = {
+    MARION_CODE_EMBEDDED: "1",
+    MARION_CODE_EMPTY_GIT_VALUES: "GIT_CONFIG_VALUE_0,GIT_CONFIG_VALUE_1,PATH,GIT_CONFIG_VALUE_BAD",
+    GIT_CONFIG_VALUE_1: "configured",
+  };
+  restoreEmptyGitValues(environment);
+  assert.deepStrictEqual(environment, {
+    MARION_CODE_EMBEDDED: "1",
+    GIT_CONFIG_VALUE_0: "",
+    GIT_CONFIG_VALUE_1: "configured",
+  });
+  const standalone: NodeJS.ProcessEnv = { MARION_CODE_EMPTY_GIT_VALUES: "GIT_CONFIG_VALUE_0" };
+  restoreEmptyGitValues(standalone);
+  assert.deepStrictEqual(standalone, {});
+});
 
 it("names the Marion Code variable for each legacy prefix", () => {
   assert.equal(marionCodeNameOfLegacyVariable("T3CODE_HOME"), "MARION_CODE_HOME");

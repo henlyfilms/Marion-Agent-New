@@ -151,7 +151,8 @@ export function createSimpleReorder(options: SimpleReorderOptions) {
         ? { id: current.id, targetId: target.id, after: targetIndex > sourceIndex }
         : undefined;
     if (current.drop?.targetId === next?.targetId && current.drop?.after === next?.after) return;
-    current.drop = next;
+    if (next) current.drop = next;
+    else delete current.drop;
     const first = next ? Math.min(sourceIndex, targetIndex) : -1;
     const last = next ? Math.max(sourceIndex, targetIndex) : -1;
     const step = next?.after ? -1 : 1;

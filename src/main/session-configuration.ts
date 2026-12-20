@@ -15,16 +15,21 @@ import {
   staticChatVisualOptions,
 } from "./chat-visual-protocol";
 import { inlineContentDisposition } from "./content-disposition";
-import { buildContentSecurityPolicy } from "./content-security-policy";
+import { allowCodeFrame, buildContentSecurityPolicy } from "./content-security-policy";
 import { filePreviewPages } from "./file-preview-pages";
 import { fileResponse } from "./file-response";
 import { embeddedMarionCodeOrigin } from "./marion-code/marion-code-origin";
 import { canCheckRendererPermission, canRequestRendererPermission } from "./renderer-permissions";
 import type { TeamStore } from "./team-store";
-import { isTrustedRendererUrl } from "./trusted-renderer";
+import { developmentRendererUrl, isTrustedRendererUrl } from "./trusted-renderer";
 
-export function configureContentSecurityPolicy(): void {
-  const policy = buildContentSecurityPolicy(app.isPackaged);
+export function configureContentSecurityPolicy(marionCodePorts: readonly number[]): void {
+  const policy = buildContentSecurityPolicy(app.isPackaged, marionCodePorts, developmentRendererUrl());
+
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ["http://127.0.0.1/*"] }, (details, callback) => {
+    const frame = details.resourceType === "subFrame" && isTrustedRendererUrl(details.webContents?.getURL());
+    callback({ cancel: frame && !allowCodeFrame(details.url, marionCodePorts, embeddedMarionCodeOrigin()) });
+  });
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     if (details.resourceType !== "mainFrame" || !isTrustedRendererUrl(details.url)) {

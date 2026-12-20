@@ -100,6 +100,7 @@ try {
     const security = fakeSecurity({ item: false, allow: true });
     const outcome = releaseKeychain({ userDataPath: userData, serviceName: SERVICE, security: security.runner });
     assert.equal(outcome, "no-keychain-item");
+    assert.equal(statSync(userData).mode & 0o777, 0o700);
     assert.equal(
       security.calls.some((args) => args.includes("-w")),
       false,
@@ -130,6 +131,7 @@ try {
     const security = fakeSecurity({ item: true, allow: true });
     const outcome = releaseKeychain({ userDataPath: userData, serviceName: SERVICE, security: security.runner });
     assert.equal(outcome, "captured");
+    assert.equal(statSync(userData).mode & 0o777, 0o700);
     assert.equal(security.calls.filter((args) => args.includes("-w")).length, 1);
     const main = readCookies(join(userData, "Cookies"));
     assert.deepEqual(
