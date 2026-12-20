@@ -17,6 +17,7 @@ import { FuseV1Options, FuseVersion, flipFuses, getCurrentFuseWire } from "@elec
 import { Effect, Schema } from "effect";
 import WebSocket from "ws";
 import { parse as parseYaml } from "yaml";
+import type { ProbeCase } from "../marion-code/apps/server/scripts/installed-helpers-input";
 import type { MarionCodeConnection, MarionCodeSpawner } from "../src/main/marion-code/marion-code-service";
 import {
   decodeRpcFrames,
@@ -24,7 +25,6 @@ import {
   rpcFailureText,
 } from "../src/main/marion-code/marion-code-wire";
 import { runBuilder, startBuilderThreadHarness } from "./builder-thread-fakes/harness";
-import type { ProbeCase } from "./installed-helpers-app/probe";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const RUNTIME_ROOT_PREFIX = "--runtime-root=";
@@ -153,7 +153,7 @@ async function buildInstalledApp(scratch: string): Promise<{ executable: string;
   bundle("scripts/installed-helpers-app/main.ts", join(source, "main.js"), "cjs");
   writeFileSync(join(source, "package.json"), JSON.stringify({ name: "marion-installed-helpers", main: "main.js" }));
   const probe = join(scratch, "probe.cjs");
-  bundle("scripts/installed-helpers-app/probe.ts", probe, "cjs");
+  bundle("marion-code/apps/server/scripts/installed-helpers-probe.ts", probe, "cjs");
   run("plutil", ["-replace", "LSUIElement", "-bool", "true", join(app, "Contents", "Info.plist")]);
   const executable = join(app, "Contents", "MacOS", "Electron");
   await flipFuses(executable, { version: FuseVersion.V1, ...shippedFuses() });
@@ -287,7 +287,7 @@ function waitForExit(child: ChildProcess, timeoutMs: number): Promise<number | n
 async function runProbe(executable: string, probe: string, scratch: string, distDir: string): Promise<void> {
   const work = join(scratch, "probe");
   mkdirSync(work);
-  const environment: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", HOME: join(scratch, "home") };
+  const environment = { PATH: "/usr/bin:/bin", HOME: join(scratch, "home") };
   const binMjs = join(distDir, "bin.mjs");
   const docx = join(work, "notes.docx");
   writeDocx(docx, "Installed app document text");

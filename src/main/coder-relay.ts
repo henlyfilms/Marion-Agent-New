@@ -6,7 +6,7 @@ import type { AccountSessionUsage, AgentCompaction } from "@marion/contracts/ipc
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
-import { Effect, Result, Semaphore } from "effect";
+import { Effect, Fiber, Result, Semaphore } from "effect";
 import { builderRunCompactionTokens } from "../backend/agent/bot-compaction";
 import { builderInstructions, readBuilderSkills } from "../backend/agent/builder-skills";
 import { coderFileMatches } from "../backend/agent/coder-file-evidence";
@@ -596,6 +596,7 @@ export class CoderRelay implements CoderHost {
         : {}),
     });
     const emptyUsage: CoderRunUsage = { model: null, context: null, usage: null };
+    let threadSave: Fiber.Fiber<void> | undefined;
     const launch = Effect.gen({ self: this }, function* () {
       yield* this.#prepare();
       planAtStart = yield* readPlan;
@@ -636,7 +637,7 @@ export class CoderRelay implements CoderHost {
           replacedOldSession = !thread.resumed && !run.newSession && oldSession;
           if (thread.resumed && known) threadKey = known.key;
           else created = branchBase;
-          Effect.runFork(
+          threadSave = Effect.runFork(
             this.#rememberThread(threadKey, run, thread.threadId, { oldSession, created }).pipe(
               Effect.andThen(this.#rememberRecoveryThread(runId, thread.threadId)),
             ),
@@ -645,7 +646,7 @@ export class CoderRelay implements CoderHost {
         },
         progress: (usage) => progress?.(decorate(usage)),
       });
-    });
+    }).pipe(Effect.ensuring(Effect.suspend(() => (threadSave ? Fiber.join(threadSave) : Effect.void))));
     const guarded = Effect.suspend(() =>
       controller.signal.aborted ? Effect.fail(new Error(sourceText("error.agent.coderRunStoppedBeforeStart"))) : launch,
     );

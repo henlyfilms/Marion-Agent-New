@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.83.2",
+    "date": "2026-12-20",
+    "notices": [],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Keep an immediate Builder follow-up in the same thread. Marion now saves the thread before it reports that the run is complete."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.83.1",
     "date": "2026-12-20",
     "notices": [],

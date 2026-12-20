@@ -6,6 +6,12 @@ All notable changes to Marion Agent are recorded here. The project follows
 
 ## [Unreleased]
 
+## [0.83.2] - 2026-12-20
+
+### Fixed
+
+- Keep an immediate Builder follow-up in the same thread. Marion now saves the thread before it reports that the run is complete.
+
 ## [0.83.1] - 2026-12-20
 
 ### Fixed

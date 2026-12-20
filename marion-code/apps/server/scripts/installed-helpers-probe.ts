@@ -1,27 +1,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import * as Effect from "../../marion-code/apps/server/node_modules/effect/dist/Effect.js";
-import * as Schema from "../../marion-code/apps/server/node_modules/effect/dist/Schema.js";
-import { runSelfHelper, type SelfHelperRequest } from "../../marion-code/apps/server/src/process/SelfHelper";
-import * as HostProcess from "../../marion-code/packages/shared/src/HostProcess";
+import * as HostProcess from "@marion-code/shared/HostProcess";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { runSelfHelper } from "../src/process/SelfHelper.ts";
+import { InputSchema } from "./installed-helpers-input.ts";
 
-const RequestSchema = Schema.Struct({
-  entry: Schema.String,
-  args: Schema.Array(Schema.String),
-  environment: Schema.Record(Schema.String, Schema.String),
-  maxOldGenerationSizeMb: Schema.optionalKey(Schema.Number),
-  maxStdoutBytes: Schema.optionalKey(Schema.Number),
-});
-const InputSchema = Schema.Struct({
-  outputPath: Schema.String,
-  cases: Schema.Array(Schema.Struct({ name: Schema.String, legacy: RequestSchema, current: RequestSchema })),
-});
 const decodeInput = Schema.decodeUnknownSync(Schema.fromJsonString(InputSchema));
-
-export interface ProbeCase {
-  readonly name: string;
-  readonly legacy: SelfHelperRequest;
-  readonly current: SelfHelperRequest;
-}
 
 interface ProbeRun {
   readonly exitCode: number | null;
@@ -65,14 +49,16 @@ async function main(): Promise<void> {
   const input = decodeInput(readFileSync(process.argv[2] ?? "", "utf8"));
   const outcomes: ProbeOutcome[] = [];
   for (const probe of input.cases) {
-    const legacy = await run(runSelfHelper(probe.legacy).pipe(Effect.provideService(HostProcess.CanRunSelf, true)));
+    const legacy = await run(
+      runSelfHelper(probe.legacy).pipe(Effect.provideService(HostProcess.CanRunSelf, true)),
+    );
     const current = await run(runSelfHelper(probe.current));
     outcomes.push({ name: probe.name, legacy, current });
   }
   const report: ProbeReport = {
     canRunSelf: HostProcess.CanRunSelf.defaultValue(),
     electron: process.versions.electron,
-    processType: process.type,
+    processType: "type" in process && typeof process.type === "string" ? process.type : undefined,
     outcomes,
   };
   writeFileSync(input.outputPath, JSON.stringify(report, null, 2));
@@ -80,6 +66,8 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  process.stderr.write(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
+  process.stderr.write(
+    `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+  );
   process.exit(1);
 });

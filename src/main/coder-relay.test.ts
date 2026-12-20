@@ -134,7 +134,7 @@ describe("CoderRelay", () => {
     expect(active.every((start) => start.shutdown?.aborted)).toBe(true);
   });
 
-  it("asks Marion Code for approvals when Full access is off", async () => {
+  it("keeps the same thread and asks for approvals on an immediate follow-up with Full access off", async () => {
     const folder = await tempFolder();
     const { starts, threads } = fakeThreads();
     const relay = new CoderRelay({ path: join(folder, "approvals.json"), threads });
@@ -142,6 +142,11 @@ describe("CoderRelay", () => {
     await Effect.runPromise(relay.start(run(folder), report.finished));
     await report.promise;
     expect(starts[0]?.runtimeMode).toBe("auto");
+    const next = waitForReport();
+    await Effect.runPromise(relay.start(run(folder, { runId: "run2" }), next.finished));
+    await next.promise;
+    expect(starts[1]?.threadId).toBe("thread:project:p1:t1");
+    expect(starts[1]?.runtimeMode).toBe("auto");
   });
 
   it("approves every folder and runs without approvals while Full access is on", async () => {
