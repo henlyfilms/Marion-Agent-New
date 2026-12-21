@@ -408,4 +408,12 @@ it("orders a task's assistant messages by turn item, not by timestamps", () => {
     ).text,
     "Requested model gpt-5.4; the provider reported running gpt-5.4-mini.\n\nAll steps passed.",
   );
+  const effortInId = { runAttemptId: run.activeAttemptId, ordinal: 1, model: "gpt-5.4-high" };
+  assert.equal(
+    subagentResultForRun(
+      { ...projection, messages: [report.message], providerTurns: [effortInId as never] },
+      run,
+    ).text,
+    "All steps passed.",
+  );
 });
