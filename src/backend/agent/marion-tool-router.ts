@@ -154,6 +154,7 @@ import {
 } from "./coder-relay-rules";
 import { handleSetCommitCoAuthorTool, type SetCommitCoAuthor } from "./commit-co-author-tool";
 import type { ConversationRuntime } from "./conversation-runtime";
+import { type AskCouncilInput, askCouncilToolSchema } from "./council";
 import { CRM_TOOL_NAMES, handleCrmTool } from "./crm-tool";
 import { handleDataTool } from "./data-tools";
 import { handleDeleteAgentTool } from "./delete-agent-tool";
@@ -434,6 +435,11 @@ export interface MarionToolRouterHooks {
   requestNewChat(agentId: string): void;
   steerAgentMessage(recipientAgentId: string, deliveryId: string): Effect.Effect<AgentMessageSteer>;
   searchWeb(agentId: string, query: string): Effect.Effect<string, ToolOperationFailed>;
+  askCouncil(
+    agentId: string,
+    input: AskCouncilInput,
+    show: (run: ConversationWorkRun) => void,
+  ): Effect.Effect<string, ToolOperationFailed>;
   providerVersion(provider: AgentProvider): string | null;
   readCoderQuota?(provider: AgentProvider, model: string): Effect.Effect<QuotaReading>;
   coderUsageLimit?(provider: AgentProvider, model: string): { limited: boolean; resetsAt: number | null };
@@ -1009,6 +1015,7 @@ export class MarionToolRouter {
               tool === "list_library_folders" ||
               tool === "organize_library" ||
               tool === "send_message" ||
+              tool === "ask_council" ||
               tool === "web_search";
             const correctable = (cause: unknown) =>
               correctableTool ||
@@ -1026,7 +1033,12 @@ export class MarionToolRouter {
             );
             if (tool === "attach_files_to_response" || tool === "html_render" || tool === "set_backdrop")
               yield* Effect.uninterruptible(response);
-            else if (tool === "web_search" || tool === "read_video" || LINUX_COMPUTER_TOOLS.has(tool)) {
+            else if (
+              tool === "web_search" ||
+              tool === "ask_council" ||
+              tool === "read_video" ||
+              LINUX_COMPUTER_TOOLS.has(tool)
+            ) {
               if (toolRequest.signal?.aborted) return;
               yield* response.pipe(Effect.raceFirst(requestAborted(toolRequest.signal)));
             } else yield* response;
@@ -1613,6 +1625,14 @@ export class MarionToolRouter {
       const args = webSearchToolSchema.parse(params.arguments ?? {}, { reportInput: true });
       const answer = yield* this.#hooks.searchWeb(senderAgentId, args.query);
       return { success: true, contentItems: [{ type: "inputText", text: answer }] };
+    }
+
+    if (params.tool === "ask_council") {
+      const args = askCouncilToolSchema.parse(params.arguments ?? {}, { reportInput: true });
+      const report = yield* this.#hooks.askCouncil(senderAgentId, args, (run) =>
+        this.#showWorkRun(senderAgentId, executionThreadId, params.turnId, run),
+      );
+      return { success: true, contentItems: [{ type: "inputText", text: report }] };
     }
 
     if (params.tool === "read_video") {

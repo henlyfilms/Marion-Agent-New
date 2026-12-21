@@ -336,6 +336,10 @@
       "types": "./src/threadPullRequests.ts",
       "import": "./src/threadPullRequests.ts"
     },
+    "./promptCommands": {
+      "types": "./src/promptCommands.ts",
+      "import": "./src/promptCommands.ts"
+    },
     "./composerTrigger": {
       "types": "./src/composerTrigger.ts",
       "import": "./src/composerTrigger.ts"

@@ -22,6 +22,7 @@ import { interruptAgentToolSchema } from "./agent/agent-interrupt-tool";
 import { setBrowserProfileToolSchema } from "./agent/browser-profile-tool";
 import { createChannelToolSchema, listChannelsToolSchema, updateChannelToolSchema } from "./agent/channel-agent-tools";
 import { setCommitCoAuthorToolSchema } from "./agent/commit-co-author-tool";
+import { askCouncilToolSchema } from "./agent/council";
 import { CRM_TOOL_DEFINITIONS } from "./agent/crm-tool";
 import { DATA_TOOL_DEFINITIONS } from "./agent/data-tools";
 import { deleteAgentToolSchema } from "./agent/delete-agent-tool";
@@ -299,7 +300,7 @@ export const MARION_TOOL_DEFINITIONS: readonly MarionToolDefinition[] = [
   {
     name: "list_library_folders",
     description:
-      "List your Library folders by path, with the id, name and stored path of each file in them, your files in no folder, and workflow files. Pass folder to list one folder. Change folders and move files with organize_library.",
+      "List your Library folders by path, with the id, name and stored path of each file in them, your files in no folder, and workflow files. Pass folder to list one folder.",
     shape: listLibraryFoldersToolSchema.shape,
   },
   {
@@ -340,6 +341,11 @@ export const MARION_TOOL_DEFINITIONS: readonly MarionToolDefinition[] = [
     description:
       "Search the web for current facts. Returns a short answer with source URLs. One question per call. To read or use a page, use marion_browser.",
     shape: webSearchToolSchema.shape,
+  },
+  {
+    name: "ask_council",
+    description: "Ask Claude, ChatGPT and Gemini one question. They answer, then vote on the best answer.",
+    shape: askCouncilToolSchema.shape,
   },
   {
     name: "read_video",
@@ -407,7 +413,7 @@ export const MARION_TOOL_DEFINITIONS: readonly MarionToolDefinition[] = [
   {
     name: "list_agents",
     description:
-      "The team roster, read live: name, title, description (300 characters; read_agent has all), executive (the agent that leads the team), provider, model, state (idle, working or waiting on owner), status (working, queued or ready), queuedMessages, turnStartedAt, waitingFor (approval, answer, browser) while working, lastActivityAt, openWaits. Name agents in messagesFrom to also get the start of their latest message. Changed files are not tracked.",
+      "The team roster, read live: name, title, description (300 characters; read_agent has all), executive (the agent that leads the team), provider, model, state (idle, working or waiting on owner), status (working, queued or ready), queuedMessages, turnStartedAt, waitingFor (approval, answer, browser) while working, lastActivityAt, openWaits. Name agents in messagesFrom to also get the start of their latest message.",
     shape: {
       messagesFrom: z
         .array(z.string().trim().min(1).max(200))

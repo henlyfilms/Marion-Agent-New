@@ -74,7 +74,7 @@ export const routineInstructionZodSchema = z
 export const routineLimitPolicyZodSchema = z
   .enum(ROUTINE_LIMIT_POLICIES)
   .describe(
-    "What a run does while the agent's provider account is at its usage limit: wait runs it after the reset, skip drops it. New routines use wait. A one-time schedule always uses wait.",
+    "At the usage limit of the agent's account: wait (default) runs it after the reset, skip drops it. A one-time schedule always waits.",
   );
 
 const ROUTINE_MISSED_POLICY_MEANING =

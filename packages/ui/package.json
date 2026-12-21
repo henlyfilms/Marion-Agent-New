@@ -149,6 +149,7 @@
     "./features/conversation/StepsRingPill": "./src/features/conversation/StepsRingPill.tsx",
     "./features/conversation/LivePlanCard": "./src/features/conversation/LivePlanCard.tsx",
     "./features/conversation/ParallelWorkPill": "./src/features/conversation/ParallelWorkPill.tsx",
+    "./features/conversation/CouncilCard": "./src/features/conversation/CouncilCard.tsx",
     "./features/conversation/WorkRunCard": "./src/features/conversation/WorkRunCard.tsx",
     "./features/conversation/TraceWaterfall": "./src/features/conversation/TraceWaterfall.tsx",
     "./features/conversation/AwaitingReplies": "./src/features/conversation/AwaitingReplies.tsx",

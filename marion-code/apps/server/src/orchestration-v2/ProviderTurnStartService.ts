@@ -7,6 +7,7 @@ import {
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@marion-code/shared/model";
 import { projectComposerContextForProvider } from "@marion-code/shared/composerContextReferences";
+import { expandPromptCommand } from "@marion-code/shared/promptCommands";
 import { expandAssistantCitationsForProvider } from "@marion-code/shared/assistantCitations";
 import {
   CommandId,
@@ -1497,10 +1498,12 @@ export const layer: Layer.Layer<
       let resumeFellBack = false;
       const messageText = withMessageSenderNote(
         providerMessage,
-        projectComposerContextForProvider({
-          text: providerMessage.text,
-          records: providerMessage.context?.records ?? [],
-        }),
+        expandPromptCommand(
+          projectComposerContextForProvider({
+            text: providerMessage.text,
+            records: providerMessage.context?.records ?? [],
+          }),
+        ),
       );
       const slashCommand = isSlashCommandMessage(providerMessage);
       const goalDriver =

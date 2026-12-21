@@ -1,0 +1,262 @@
+.council-card {
+  display: flex;
+  width: min(560px, 100%);
+  min-width: 0;
+  flex-direction: column;
+  border: 1px solid var(--marion-border);
+  border-radius: var(--marion-radius-card);
+  background: var(--marion-bg-surface);
+  padding: var(--marion-space-3);
+  container: council-card / inline-size;
+}
+
+.council-header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--marion-space-2);
+}
+
+.council-seats {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.council-mark {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-bg-surface-raised);
+  color: var(--marion-provider-current);
+}
+
+.council-seats .council-mark {
+  box-shadow: 0 0 0 2px var(--marion-bg-surface);
+}
+
+.council-seats .council-mark + .council-mark {
+  margin-inline-start: -7px;
+}
+
+.council-logo {
+  display: block;
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
+  fill: currentcolor;
+}
+
+.council-title {
+  display: -webkit-box;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-md);
+  font-weight: var(--marion-weight-semibold);
+  line-height: var(--marion-leading-md);
+  overflow-wrap: anywhere;
+}
+
+.council-status,
+.council-votes {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--marion-space-1-5);
+  border-radius: var(--marion-radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
+.council-members {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--marion-space-0-5);
+  margin: var(--marion-space-2) calc(-1 * var(--marion-space-1)) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.council-card .council-member-row {
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-height: 42px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--marion-space-2);
+  border-radius: var(--marion-radius-sm);
+  padding: var(--marion-space-1);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.council-card .council-member-row:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.council-card .council-member-row[aria-expanded="true"]:not(:hover) {
+  background: transparent;
+}
+
+.council-member-heading {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.council-member-name {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--marion-space-1-5);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-sm);
+  font-weight: var(--marion-weight-semibold);
+  line-height: var(--marion-leading-sm);
+}
+
+.council-member-model {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--marion-text-muted);
+  font-weight: var(--marion-weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.council-member-state {
+  overflow: hidden;
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.council-member[data-busy] .council-member-state {
+  animation: council-thinking 1.6s ease-in-out infinite;
+}
+
+.council-member[data-status="failed"] .council-member-state {
+  white-space: normal;
+}
+
+@keyframes council-thinking {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.council-card .council-member-warning,
+.council-card .council-chevron {
+  width: var(--marion-icon-xs);
+  height: var(--marion-icon-xs);
+  flex: 0 0 auto;
+  color: var(--marion-text-muted);
+}
+
+.council-card .council-chevron {
+  transition: rotate var(--marion-duration-disclosure) var(--marion-ease-ios);
+}
+
+.council-member-row[data-expanded] .council-chevron {
+  rotate: 180deg;
+}
+
+.council-answer {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--marion-space-2);
+  padding: var(--marion-space-1) var(--marion-space-2) var(--marion-space-3) calc(26px + var(--marion-space-3));
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.council-objection {
+  margin: 0;
+  color: var(--marion-text-secondary);
+}
+
+.council-objection strong {
+  color: var(--marion-text-primary);
+}
+
+.council-result-slot {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--marion-duration-disclosure) var(--marion-ease-ios),
+    opacity var(--marion-duration-disclosure) var(--marion-ease-ios);
+}
+
+.council-result-slot[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.council-result-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.council-result {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--marion-space-2);
+  margin: var(--marion-space-2) 0 0;
+  border-top: 1px solid var(--marion-border);
+  padding-top: var(--marion-space-2);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-sm);
+  font-weight: var(--marion-weight-medium);
+  line-height: var(--marion-leading-sm);
+}
+
+.council-result svg {
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
+  flex: 0 0 auto;
+  color: var(--marion-text-muted);
+}
+
+.council-result[data-agreement="unanimous"] svg,
+.council-result[data-agreement="majority"] svg {
+  color: var(--marion-success-text);
+}
+
+@container council-card (width < 400px) {
+  .council-header {
+    flex-wrap: wrap;
+  }
+
+  .council-title {
+    flex-basis: 60%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .council-member[data-busy] .council-member-state {
+    animation: none;
+  }
+
+  .council-chevron,
+  .council-result-slot {
+    transition: none;
+  }
+}

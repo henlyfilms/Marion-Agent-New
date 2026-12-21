@@ -952,6 +952,17 @@ export function ComposerEditor(props: ComposerEditorProps) {
     void Promise.resolve().then(() => command.run(argument));
   }
 
+  function sendCommandText(command: ComposerCommand, typed: boolean) {
+    const context = mention();
+    if (!editor || !context) return;
+    if (!typed) replaceMentionText(context, `/${command.name}`);
+    setMention(null);
+    emitValue();
+    editor.focus();
+    flush();
+    props.onSubmit();
+  }
+
   function completeCommand(command: ComposerCommand) {
     const context = mention();
     if (!editor || !context) return;
@@ -993,6 +1004,10 @@ export function ComposerEditor(props: ComposerEditorProps) {
     const command = option.command;
     const takesArgument = commandTakesArgument(command);
     const typedArgument = query?.hasArgument && exactCommand(props.commands ?? [], query.name) === command;
+    if (command.sendsText)
+      return key === "Enter" && (typedArgument || !command.argumentHint)
+        ? sendCommandText(command, Boolean(typedArgument))
+        : completeCommand(command);
     if (takesArgument && !typedArgument && (key === "Tab" || command.choices?.length)) return completeCommand(command);
     if (key === "Tab" && !typedArgument && !takesArgument) return completeCommand(command);
     return runCommand(command, typedArgument ? (query?.argument ?? "") : "");

@@ -106,6 +106,7 @@ export { default as LayoutDashboard } from "lucide-solid/icons/layout-dashboard"
 export { default as LayoutGrid } from "lucide-solid/icons/layout-grid";
 export { default as LetterText } from "lucide-solid/icons/letter-text";
 export { default as LifeBuoy } from "lucide-solid/icons/life-buoy";
+export { default as Lightbulb } from "lucide-solid/icons/lightbulb";
 export { default as Link } from "lucide-solid/icons/link";
 export { default as Link2 } from "lucide-solid/icons/link-2";
 export { default as Link2Off } from "lucide-solid/icons/link-2-off";
@@ -162,8 +163,10 @@ export { default as Repeat2 } from "lucide-solid/icons/repeat-2";
 export { default as RotateCcw } from "lucide-solid/icons/rotate-ccw";
 export { default as History } from "lucide-solid/icons/rotate-ccw-clock";
 export { default as Rows2 } from "lucide-solid/icons/rows-2";
+export { default as Scale } from "lucide-solid/icons/scale";
 export { default as Scan } from "lucide-solid/icons/scan";
 
+export { default as ScrollText } from "lucide-solid/icons/scroll-text";
 export { default as Search } from "lucide-solid/icons/search";
 export { default as Send } from "lucide-solid/icons/send";
 export { default as SendToBack } from "lucide-solid/icons/send-to-back";

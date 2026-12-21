@@ -39,6 +39,7 @@ import { AgentAvatar } from "../agents/AgentAvatar";
 import { MISSION_MARKER_LABELS } from "../missions/mission-view";
 import type { AgentInstructionsFileCalls } from "./AgentInstructionsView";
 import type { AgentStepsTrace } from "./AgentSteps";
+import { CouncilCard } from "./CouncilCard";
 import { formatChatTimestamp } from "./chat-timestamp";
 import { FeedbackSentCard } from "./FeedbackSentCard";
 import { InstructionsChangeActions } from "./InstructionsChangeActions";
@@ -169,15 +170,30 @@ export function ChatActionMarker(props: ChatActionMarkerProps) {
                   }
                 >
                   {(marker) => (
-                    <WorkRunCard
-                      run={marker().run}
-                      trace={props.workRunTrace}
-                      session={props.workRunSession?.(marker().run.provider) ?? null}
-                      showFiveHourPercent={props.showWorkRunFiveHour}
-                      onOpenLink={props.onOpenLink}
-                      onStop={props.onStopWorkRun ? () => props.onStopWorkRun?.(marker().run.id) : undefined}
-                      onOpenInMarionCode={props.onOpenInMarionCode}
-                    />
+                    <Show
+                      when={marker().run.council}
+                      fallback={
+                        <WorkRunCard
+                          run={marker().run}
+                          trace={props.workRunTrace}
+                          session={props.workRunSession?.(marker().run.provider) ?? null}
+                          showFiveHourPercent={props.showWorkRunFiveHour}
+                          onOpenLink={props.onOpenLink}
+                          onStop={props.onStopWorkRun ? () => props.onStopWorkRun?.(marker().run.id) : undefined}
+                          onOpenInMarionCode={props.onOpenInMarionCode}
+                        />
+                      }
+                    >
+                      {(council) => (
+                        <CouncilCard
+                          run={marker().run}
+                          council={council()}
+                          agents={props.agents}
+                          onSelectAgent={props.onSelectAgent}
+                          onOpenLink={props.onOpenLink}
+                        />
+                      )}
+                    </Show>
                   )}
                 </Show>
               }

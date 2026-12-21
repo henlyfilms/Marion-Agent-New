@@ -58,6 +58,8 @@ import type {
   ConversationSearchPage,
   ConversationSnapshot,
   ConversationWithReadState,
+  ConversationWorkRun,
+  CouncilProvider,
   CreateAgentInput,
   CreateAgentMemoryInput,
   CreateChannelMemoryInput,
@@ -255,6 +257,7 @@ import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
 import { CHARACTERS_PER_TOKEN, ContextCompaction, compactsOnBudget } from "./agent/context-compaction";
 import { ConversationReader } from "./agent/conversation-reader";
 import { ConversationRuntime } from "./agent/conversation-runtime";
+import { type AskCouncilInput, type CouncilSeat, councilReport, runCouncil } from "./agent/council";
 import { CustomEndpoints, toEndpointChangeFailed } from "./agent/custom-endpoints";
 import { agentNamesById, displayMessageReferences, type TagReferenceSource } from "./agent/delivery-content";
 import { DeltaBuffer } from "./agent/delta-buffer";
@@ -525,6 +528,8 @@ export interface DeletingAgentSnapshot {
 const DELETING_AGENT_MESSAGES = 400;
 
 const AGENT_SERVICE_LISTENER_LIMIT = 32;
+const COUNCIL_LIMIT = 2;
+const asError = (cause: unknown) => (cause instanceof Error ? cause : new Error(String(cause)));
 const ROUTINE_DUE_AWAKE_MS = 15 * 60_000;
 
 export interface ActiveWorkSource {
@@ -708,6 +713,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly channels: ChannelService;
   readonly #profileSave: ProfileSave;
   readonly #profileClients = new ProfileClients();
+  readonly #councilClients = new ProfileClients();
+  readonly #councils = new Set<string>();
   readonly #warmGenerations = new WarmGenerations({
     ownerFor: (provider) => this.#providers.currentClient(provider),
     createClient: (provider) => this.#providers.createProfileClient(provider),
@@ -2554,6 +2561,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         steerAgentMessage: (recipientAgentId, deliveryId) =>
           this.#steerAgentMessage(recipientAgentId, deliveryId, true),
         searchWeb: (agentId, query) => this.#searchWeb(agentId, query),
+        askCouncil: (agentId, input, show) => this.#askCouncil(agentId, input, show),
         providerVersion: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.version ?? null,
       },
     });
@@ -7243,6 +7251,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #isProviderBusy(provider: AgentProvider): boolean {
     return (
       this.#profileClients.usesProvider(provider) ||
+      this.#councilClients.usesProvider(provider) ||
       this.#drain.hasStartingDeliveries(provider) ||
       this.#store.list().some((agent) => providerForAgent(agent) === provider && this.#runsTurn(agent.id))
     );
@@ -7251,6 +7260,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #isProviderBusyApartFrom(provider: AgentProvider, agentId: string): boolean {
     return (
       this.#profileClients.usesProvider(provider) ||
+      this.#councilClients.usesProvider(provider) ||
       this.#store
         .list()
         .some(
@@ -7334,7 +7344,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#attention.clearPrompts();
     this.#attention.clearBrowserTakeovers();
     this.#attention.clearApprovals();
-    const clients = [...(yield* this.#providers.dispose()), ...this.#profileClients.release()];
+    const clients = [
+      ...(yield* this.#providers.dispose()),
+      ...this.#profileClients.release(),
+      ...this.#councilClients.release(),
+    ];
     for (const client of clients) client.markTurnsStoppedForShutdown?.();
     for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
       if (!snapshot.activeTurnId) continue;
@@ -7580,6 +7594,92 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ),
         ),
       );
+  }).bind(this);
+
+  readonly #councilSeat = Effect.fn("AgentService.councilSeat")(function* (
+    this: AgentService,
+    provider: CouncilProvider,
+  ) {
+    yield* this.#providers.ensureProvider(provider).pipe(Effect.mapError((failure) => asError(failure.cause)));
+    const model = startingModel(provider, this.#endpoints.available(), this.#preference());
+    if (!model) return yield* Effect.fail(new Error(sourceText("error.provider.noModel")));
+    const limit = usageLimitOf({ provider, model: model.id });
+    if (this.#usageLimits.isLimited(limit) || this.#usageLimits.isSpent(limit))
+      return yield* Effect.fail(new Error(sourceText("error.provider.usageLimitReached")));
+    return {
+      provider,
+      model: model.supportedReasoningEfforts.includes("medium")
+        ? { ...model, defaultReasoningEffort: "medium" as const }
+        : model,
+    };
+  }).bind(this);
+
+  readonly #askCouncilMember = Effect.fn("AgentService.askCouncilMember")(function* (
+    this: AgentService,
+    agent: AgentSummary,
+    seat: CouncilSeat,
+    prompt: string,
+  ) {
+    if (this.#stopping) return yield* Effect.fail(new Error(sourceText("error.backend.shuttingDown")));
+    const client = yield* Effect.try({
+      try: () =>
+        this.#providers.createProfileClient(
+          seat.provider,
+          agent.provider === seat.provider ? agent.providerAccountId : undefined,
+        ),
+      catch: asError,
+    });
+    return yield* this.#councilClients
+      .run(client, (cancelled) =>
+        generateTextWithoutTools(
+          client,
+          seat.model,
+          prompt,
+          cancelled,
+          sideSessionUsageObserver("council", this.#store.database.usage, agent.id, seat.provider, seat.model.id),
+        ),
+      )
+      .pipe(
+        Effect.tapError((failure) =>
+          Effect.sync(() =>
+            logger.warn("A council member did not answer.", { provider: seat.provider, error: failure.cause }),
+          ),
+        ),
+        Effect.mapError(
+          (failure) =>
+            new Error(
+              failure instanceof GenerationUsageLimitError
+                ? sourceText("error.provider.usageLimitReached")
+                : sourceText("error.agent.councilNoAnswer"),
+            ),
+        ),
+      );
+  }).bind(this);
+
+  readonly #askCouncil = Effect.fn("AgentService.askCouncil")(function* (
+    this: AgentService,
+    agentId: string,
+    input: AskCouncilInput,
+    show: (run: ConversationWorkRun) => void,
+  ) {
+    const failed = (message: string) => new ToolOperationFailed({ cause: new Error(message) });
+    const agent = this.listAgents().find((candidate) => candidate.id === agentId);
+    if (!agent) return yield* failed(sourceText("error.agent.gone"));
+    if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
+    if (this.#councils.has(agentId) || this.#councils.size >= COUNCIL_LIMIT)
+      return yield* failed(sourceText("error.agent.councilBusy"));
+    this.#councils.add(agentId);
+    const council = yield* runCouncil({
+      runId: randomUUID(),
+      input,
+      seat: (provider) => this.#councilSeat(provider),
+      ask: (seat, prompt) => this.#askCouncilMember(agent, seat, prompt),
+      show,
+    }).pipe(
+      Effect.mapError((failure) => failed(failure.message)),
+      Effect.ensuring(Effect.sync(() => this.#councils.delete(agentId))),
+    );
+    return councilReport(input, council);
   }).bind(this);
 
   outsideDelivery(deliveryId: string): { agentId: string; status: string; turnId: string | null } | null {

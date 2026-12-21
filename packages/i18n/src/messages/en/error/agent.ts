@@ -179,6 +179,9 @@ export const messages = defineMessages("error.agent", {
   "error.agent.sideQuestionFailed": "The agent could not answer the side question. Try again.",
   "error.agent.webSearchSignIn": "Web search needs a Codex sign-in with a ChatGPT account.",
   "error.agent.webSearchBusy": "Too many searches and side questions are running. Try again shortly.",
+  "error.agent.councilBusy": "A council is already running. Wait for it to finish, then try again.",
+  "error.agent.councilNoAnswer": "It did not finish an answer.",
+  "error.agent.councilNobodyAnswered": "No council member could answer. Check your providers in Settings.",
   "error.agent.webSearchFailed": "The web search did not finish. Try again.",
   "error.agent.defaultModelUnavailable":
     "The default model {model} is not available now. Sign in to its provider, or choose a model for this agent.",

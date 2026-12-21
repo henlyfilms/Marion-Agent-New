@@ -180,7 +180,8 @@ function workRunsQuery(scope: LocalStatsScope): ScopedWhere {
       SELECT thread.agent_id, message.message_json
       FROM projection_threads AS thread
       JOIN projection_thread_messages AS message ON message.thread_id = thread.thread_id
-      WHERE message.item_type = 'work_run'${agentId === undefined ? "" : " AND thread.agent_id = ?"}`,
+      WHERE message.item_type = 'work_run'
+        AND json_extract(message.message_json, '$.workRun.kind') <> 'council'${agentId === undefined ? "" : " AND thread.agent_id = ?"}`,
     params: agentId === undefined ? [] : [agentId],
   };
 }

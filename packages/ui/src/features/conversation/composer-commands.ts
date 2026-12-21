@@ -17,6 +17,7 @@ export interface ComposerCommand {
   group: ComposerCommandGroup;
   argumentHint?: string | undefined;
   choices?: readonly ComposerCommandChoice[] | undefined;
+  sendsText?: boolean | undefined;
   run: (argument: string) => void | Promise<void>;
 }
 
@@ -39,7 +40,7 @@ export function slashQueryAt(beforeCaret: string): SlashQuery | null {
 }
 
 export function commandTakesArgument(command: ComposerCommand): boolean {
-  return Boolean(command.choices?.length) || command.argumentHint !== undefined;
+  return Boolean(command.choices?.length) || command.argumentHint !== undefined || command.sendsText === true;
 }
 
 function commandNames(command: ComposerCommand): string[] {
@@ -92,7 +93,7 @@ export function commandForSubmit(
   const query = slashQueryAt(text);
   if (!query?.name) return null;
   const command = exactCommand(commands, query.name);
-  if (!command) return null;
+  if (!command || command.sendsText) return null;
   if (query.argument && !commandTakesArgument(command)) return null;
   if (command.choices && query.argument) {
     const choice = matchingChoices(command, query.argument)[0];

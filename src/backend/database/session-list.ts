@@ -43,6 +43,7 @@ const WORK_RUNS_SQL = `
   JOIN projection_threads AS thread ON thread.thread_id = message.thread_id
   LEFT JOIN projection_agent_threads AS side ON side.thread_id = message.thread_id
   WHERE message.item_type = 'work_run'
+    AND json_extract(message.message_json, '$.workRun.kind') <> 'council'
   ORDER BY message.created_at DESC
   LIMIT ?`;
 
