@@ -633,7 +633,14 @@ try {
       );
     await waitFor(page, "B's own chat is idle", () => bridge.main(to), idle, TURN_MS);
     await page.evaluate((agentId) => window.marion.agent.clearContext(agentId), to);
+    const workload = await page.evaluate(() => window.marion.marionStats.workloadSettings());
+    const parallelReplies = (value: number) =>
+      page.evaluate((input) => window.marion.marionStats.setWorkloadSettings(input), {
+        ...workload,
+        parallelReplies: value,
+      });
     await mode("steer");
+    await parallelReplies(0);
     try {
       await bridge.send(to, `First ${busyFor(120)}, then reply with the single word ${personSlept}.`);
       const personBusy = await waitFor(
@@ -727,6 +734,7 @@ try {
       await waitFor(page, "A's own chat is idle at the end", () => bridge.main(from), idle, TURN_MS);
       await waitFor(page, "B's own chat is idle at the end", () => bridge.main(to), idle, TURN_MS);
     } finally {
+      await parallelReplies(workload.parallelReplies);
       await mode(settings.busyMessageMode);
     }
   });

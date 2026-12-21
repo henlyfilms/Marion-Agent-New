@@ -32,16 +32,28 @@ export const DEFAULT_MODEL_DEFAULTS: ModelDefaults = {
   quotaFallback: true,
 };
 
-const MARION_MODEL_LABELS: Readonly<Record<string, string>> = {
-  "gemini-4-neon": "Gemini 4 Neon",
-  "gpt-6.2-sol": "GPT-6.2 Sol",
-  "claude-opus-5-5": "Claude Opus 5.5",
-  "claude-sonnet-5-5": "Claude Sonnet 5.5",
-  "claude-haiku-5-5": "Claude Haiku 5.5",
-};
+const MODEL_ID = /^(claude|gemini|gpt)-(\d[\d.]*|[a-z]+)((?:-[a-z\d.]+)*)$/;
+
+function titleCase(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+function readableModelId(id: string): string {
+  const match = MODEL_ID.exec(id);
+  if (!match) return id;
+  const [, family = "", first = "", rest = ""] = match;
+  const parts = [first, ...rest.split("-").filter(Boolean)].filter((part) => !/^\d{6,}$/.test(part));
+  const words = parts
+    .join("-")
+    .replace(/(?<=^|-)(\d+)-(\d+)(?=-|$)/, "$1.$2")
+    .split("-")
+    .map(titleCase)
+    .join(" ");
+  return family === "gpt" ? `GPT-${words}` : `${titleCase(family)} ${words}`;
+}
 
 export function modelLabelOrId(id: string, listedName?: string | undefined): string {
-  return listedName ?? (Object.hasOwn(MARION_MODEL_LABELS, id) ? (MARION_MODEL_LABELS[id] ?? id) : id);
+  return listedName ?? readableModelId(id);
 }
 
 export interface QuotaFallbackStep {

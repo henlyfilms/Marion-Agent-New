@@ -1122,6 +1122,12 @@ its own after it: the tools that only a person's message can start check each me
 and a message from an agent in the person's turn would make them refuse the person's own request
 (#11165). That is the person's choice, so it can take one answer of a group before the others.
 
+While an agent works in its own chat, `ReplyBursts` can move an independent queued message to a new
+side thread, so that the sender does not wait. A message is independent when it replies to nothing, comes
+from a sender that has no message in the running turn, and is no channel, routine or setup work. The
+"Parallel replies" workload setting gives the limit for each agent (0 to 4, default 2). With 0, the
+message waits in the queue. `scripts/reply-bursts-ram-e2e.ts` checks the limit.
+
 This policy lives in `src/backend/agent/developer-instructions.ts` and is supplied on both thread
 start and resume. Codex receives `developerInstructions`; Claude and Pi append them to the system
 prompt; Grok and the other ACP agents receive them as a tagged instruction block in normal turn

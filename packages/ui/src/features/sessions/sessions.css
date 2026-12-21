@@ -6,6 +6,10 @@
   background: var(--marion-bg-canvas);
 }
 
+.sessions-page > .page-header {
+  padding: var(--marion-space-2) var(--marion-space-3);
+}
+
 .sessions-live-chip {
   display: inline-flex;
   align-items: center;

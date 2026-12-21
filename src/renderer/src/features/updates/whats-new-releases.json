@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.84.0",
+    "date": "2026-12-21",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "See and answer the sessions of your other apps. Sessions has a new Desktop apps view with live sessions from Claude, Claude Code, ChatGPT, Codex and Antigravity. Marion Code has the same view in its sidebar.",
+          "Ask a council with /council. Claude, ChatGPT and Gemini answer, vote on each other's answers and give you one recommendation.",
+          "Use four more commands in both apps: /second checks an answer with another provider, /plan gives steps and risks first, /recap shows what is done and open, and /check reviews the last work and fixes its mistakes."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": ["Show the Gemini logo in its four colors and all Claude, GPT and Gemini models with readable names."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Show the Back and Forward buttons on every page. Before, pages such as Sessions, Usage and Settings covered them.",
+          "Count only the sessions that work now as running."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.83.2",
     "date": "2026-12-20",
     "notices": [],
