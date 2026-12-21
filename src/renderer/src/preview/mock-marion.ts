@@ -249,6 +249,7 @@ import { createMockBrowser, type MockBrowserOptions } from "./mock-browser";
 import { createMockChannels, type MockChannelSeed } from "./mock-channels";
 import { type MockCrmSeed, mockCrm } from "./mock-crm";
 import { createMockEvents } from "./mock-events";
+import { createMockExternalSessions } from "./mock-external-sessions";
 import { createMockGitHubConnector } from "./mock-github-connector";
 import { createMockHostPersonality } from "./mock-host-personality";
 import { createMockHostTimezone } from "./mock-host-timezone";
@@ -2195,6 +2196,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     vault: createMockVault(),
     routineFeed: createMockRoutineFeed(),
     sessions: createMockSessions(),
+    externalSessions: createMockExternalSessions(),
     customProviders: {
       list: async () => clone(customProviders),
       refreshModels: async () => clone(customProviders),

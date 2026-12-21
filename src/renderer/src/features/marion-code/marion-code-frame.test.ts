@@ -172,6 +172,23 @@ describe("messages from the Marion Code frame", () => {
     );
   });
 
+  it("reads the requests for sessions of other apps", () => {
+    const request = (op: unknown, input?: unknown, requestId: unknown = "r1") =>
+      decodeFrameMessage({ type: "marion-code:external-sessions-request", requestId, op, input });
+    const id = "claude:00000000-0000-4000-8000-000000000001";
+    expect(request("list")).toMatchObject({ requestId: "r1", request: { op: "list" } });
+    expect(request("read", { id, limit: 50 })).toMatchObject({ request: { op: "read", input: { id, limit: 50 } } });
+    expect(request("reply", { id, text: "Go", copy: false })).toMatchObject({ request: { op: "reply" } });
+    expect(request("stop", id)).toMatchObject({ request: { op: "stop", input: id } });
+    expect(request("setClaudeReplies", true)).toMatchObject({ request: { input: true } });
+    expect(request("list", undefined, "")).toBeNull();
+    expect(request("read", { id: "../../etc", limit: 50 })).toBeNull();
+    expect(request("reply", { id, text: " ", copy: false })).toBeNull();
+    expect(request("open", "https://example.com")).toBeNull();
+    expect(request("setClaudeReplies", "yes")).toBeNull();
+    expect(request("remove", id)).toBeNull();
+  });
+
   it("refuses malformed and unknown messages", () => {
     expect(decodeFrameMessage(null)).toBeNull();
     expect(decodeFrameMessage("marion-code:ready")).toBeNull();

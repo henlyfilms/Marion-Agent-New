@@ -54,6 +54,7 @@
 @import "@marion/ui/features/usage/usage-machine-meter.css";
 @import "@marion/ui/features/usage/usage-wheel.css";
 @import "@marion/ui/features/sessions/sessions.css";
+@import "@marion/ui/features/sessions/external-sessions.css";
 @import "./features/usage/usage.css";
 @import "@marion/ui/features/stats/stats.css";
 @import "./features/stats/stats.css";

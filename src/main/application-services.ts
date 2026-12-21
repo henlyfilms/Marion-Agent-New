@@ -93,6 +93,7 @@ import { CrmError } from "../backend/crm/crm-handle";
 import { stripeSource } from "../backend/crm/crm-stripe";
 import { diskRestoreEnded, diskRestoring } from "../backend/disk-restore";
 import { runCauseEffect } from "../backend/effect-boundary";
+import type { ExternalSessions } from "../backend/external-sessions/external-sessions";
 import { embeddingRefusal } from "../backend/learning/embedder";
 import { OllamaEmbedder } from "../backend/learning/ollama-embedder";
 import { LIBRARY_FOLDERS_FILE, LibraryFoldersStore } from "../backend/library-folders-store";
@@ -231,6 +232,7 @@ import {
   ExternalLinkOpener,
   type ExternalLinkPreferenceStore,
 } from "./external-link-opener";
+import { createExternalSessions } from "./external-sessions";
 import { FULL_ACCESS_PREFERENCE_FILE, FullAccessPreferenceStore } from "./full-access-preference-store";
 import { type GeminiBatchKeyControl, geminiBatchKeyControl } from "./gemini-batch-key";
 import {
@@ -570,6 +572,7 @@ const TEARDOWN_ORDER = {
   browserDock: 42,
   browserView: 45,
   providerDetection: 48,
+  externalSessions: 49,
   providerRuntimes: 50,
   localServers: 57,
   remoteServers: 60,
@@ -646,6 +649,7 @@ export interface ApplicationServices {
   workflowFiles: WorkflowFileExporter;
   workflowGitHub: WorkflowGitHubDirectory;
   crm: CrmHandle;
+  externalSessions: ExternalSessions;
   providerRuntimes: ProviderRuntimeManager;
   providerCredentials: ProviderCredentialStore;
   mcpOAuth: McpOAuth;
@@ -1307,6 +1311,8 @@ export async function createApplicationServices({
   });
   let updateCheckWait: Fiber.Fiber<void> | null = null;
   let modelReasoningWait: Fiber.Fiber<void> | null = null;
+  const externalSessions = createExternalSessions((provider) => providerRuntimes.executablePath(provider) ?? null);
+  teardown.push(TEARDOWN_ORDER.externalSessions, "the replies to other apps", () => externalSessions.stopAll());
   teardown.push(TEARDOWN_ORDER.providerRuntimes, "the provider runtimes", () =>
     runCauseEffect(
       Effect.gen(function* () {
@@ -3535,6 +3541,7 @@ export async function createApplicationServices({
     person,
     ownerProfile,
     skills,
+    externalSessions,
     routineFeed,
     events,
     eventsRuntime,

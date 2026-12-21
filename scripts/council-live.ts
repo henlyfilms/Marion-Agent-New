@@ -43,7 +43,8 @@ const council = await Effect.runPromise(
     ask: ({ provider, model }, prompt) =>
       Effect.gen(function* () {
         const driver = requireProviderDriver(provider);
-        const cli = yield* driver.resolveCli();
+        const bundledExecutable = process.env[`MARION_${provider.toUpperCase()}_PATH`] ?? null;
+        const cli = yield* driver.resolveCli({ bundledExecutable });
         const client = (driver.createProfileClient ?? driver.createClient)(
           cli,
           REQUEST_TIMEOUT_MS,

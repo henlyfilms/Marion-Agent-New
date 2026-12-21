@@ -348,6 +348,13 @@ import type {
   ExternalLinkFallback,
   ExternalLinkPreference,
 } from "./ipc-external-links";
+import type {
+  ExternalSessionList,
+  ExternalSessionReadInput,
+  ExternalSessionReplyInput,
+  ExternalSessionReplyResult,
+  ExternalSessionTranscript,
+} from "./ipc-external-sessions";
 import type { GitHubConnectorRepositories, GitHubConnectorStatus } from "./ipc-github-connector";
 import type { GithubSkillSource } from "./ipc-github-skills";
 import type { ApplyHermesImportInput, HermesImportPreview } from "./ipc-hermes-import";
@@ -1263,6 +1270,14 @@ export const IPC_ENDPOINTS = {
   sessions: {
     list: request<undefined, SessionList>()("sessions:list"),
   },
+  externalSessions: {
+    list: request<undefined, ExternalSessionList>()("external-sessions:list"),
+    read: request<ExternalSessionReadInput, ExternalSessionTranscript>()("external-sessions:read"),
+    reply: request<ExternalSessionReplyInput, ExternalSessionReplyResult>()("external-sessions:reply"),
+    stop: request<string, void>()("external-sessions:stop"),
+    open: request<string, void>()("external-sessions:open"),
+    setClaudeReplies: request<boolean, void>()("external-sessions:set-claude-replies"),
+  },
   routineFeed: {
     get: request<undefined, RoutineFeed>()("routine-feed:get"),
     create: request<undefined, RoutineFeed>()("routine-feed:create"),
@@ -1783,6 +1798,7 @@ export const IPC_GROUP_PATHS = {
   linkAccount: "linkAccount",
   vault: "vault",
   sessions: "sessions",
+  externalSessions: "externalSessions",
   routineFeed: "routineFeed",
   workflows: "workflows",
   crm: "crm",

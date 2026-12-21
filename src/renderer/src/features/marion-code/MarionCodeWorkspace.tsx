@@ -5,6 +5,8 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack }
 import { appPort } from "../../app-port";
 import { currentShortcut } from "../../keyboard-shortcut-preference";
 import { usePlatform } from "../../platform";
+import { runExternalSessionsRequest } from "../sessions/external-sessions-request";
+import { externalSessionsPort } from "../sessions/sessions-port";
 import { useSettings } from "../settings/settings-context";
 import { runWorkspaceShortcut } from "../window/workspace-shortcuts";
 import { useMarionCode } from "./marion-code-context";
@@ -65,7 +67,7 @@ function readHostAppearance(): HostAppearance {
 }
 
 export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined }) {
-  const { t } = useText();
+  const { t, errorMessage } = useText();
   const marionCode = useMarionCode();
   const settings = useSettings();
   const platform = usePlatform();
@@ -258,6 +260,22 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
           if (!isSafeExternalUrl(message.url)) return;
           if (phoneHost === null) void appPort().openUrl(message.url);
           else openOnPhone(message.url);
+          return;
+        }
+        case "marion-code:external-sessions-request": {
+          const { requestId, request } = message;
+          void runExternalSessionsRequest(externalSessionsPort(), request)
+            .then((value) => {
+              postToFrame({ type: "marion-code:external-sessions-result", requestId, ok: true, value });
+            })
+            .catch((error: unknown) => {
+              postToFrame({
+                type: "marion-code:external-sessions-result",
+                requestId,
+                ok: false,
+                error: errorMessage(error, t("app.sessions.error")),
+              });
+            });
           return;
         }
         case "marion-code:pick-folder": {

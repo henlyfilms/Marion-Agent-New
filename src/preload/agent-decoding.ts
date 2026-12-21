@@ -25,6 +25,9 @@ import {
   isAgentStatus,
   isClientAgentModelOption,
   isClientAgentSummary,
+  isExternalSessionList,
+  isExternalSessionReplyResult,
+  isExternalSessionTranscript,
   isHiddenAgentsSnapshot,
   isRoutine,
   isRoutineCalendar,
@@ -56,6 +59,12 @@ export const decodeAutomationRunCommand = guardedDecoder(isString, "run command 
 export const decodeSideQuestionAnswer = guardedDecoder(isString, "side question answer");
 export const decodeRoutineCalendar = guardedDecoder(isRoutineCalendar, "routine calendar response");
 export const decodeRoutineFeed = guardedDecoder(isRoutineFeed, "routine feed response");
+export const decodeExternalSessionList = guardedDecoder(isExternalSessionList, "external session list response");
+export const decodeExternalSessionTranscript = guardedDecoder(isExternalSessionTranscript, "external session response");
+export const decodeExternalSessionReplyResult = guardedDecoder(
+  isExternalSessionReplyResult,
+  "external session reply response",
+);
 export const decodeSessionList = guardedDecoder(isSessionList, "session list response");
 
 export function decodeProviderApiKeyState(value: unknown): ProviderApiKeyState {

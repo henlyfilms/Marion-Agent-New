@@ -7,6 +7,9 @@ export type SessionKindFilter = (typeof SESSION_KIND_FILTERS)[number];
 export const SESSION_SORTS = ["recent", "longest", "usage", "context"] as const;
 export type SessionSort = (typeof SESSION_SORTS)[number];
 
+export const SESSIONS_VIEWS = ["marion", "desktop"] as const;
+export type SessionsView = (typeof SESSIONS_VIEWS)[number];
+
 export const ALL = "all";
 
 export interface SessionFilters {
