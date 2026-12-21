@@ -6,7 +6,7 @@ import { join, relative, resolve } from "node:path";
 import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import { type BuilderThreadHarness, startBuilderThreadHarness } from "../builder-thread-fakes/harness";
 import { InspectorClient } from "../dev-automation/inspector-client";
-import { findAvailablePort } from "../dev-services";
+import { findFreePort } from "../dev-services";
 import type { PhoneRealPage } from "../phone-real-page-harness";
 import { replaceFakeCodex } from "./fake-codex";
 
@@ -198,7 +198,7 @@ export class RoomContext {
       const harness = await import("../phone-real-page-harness");
       const root = await mkdtemp(join(tmpdir(), "marion-test-room-app-"));
       this.#appRoot = root;
-      const inspectorPort = await findAvailablePort(9_781, new Set(), new Set());
+      const inspectorPort = await findFreePort();
       const earlierOptions = process.env.NODE_OPTIONS;
       process.env.NODE_OPTIONS = `--inspect=127.0.0.1:${inspectorPort}`;
       const page = await harness.startPhoneRealPage({ root }).finally(() => {
@@ -216,6 +216,17 @@ export class RoomContext {
       return { ...page, inspector, codexLogPath };
     })();
     return this.#app;
+  }
+
+  async captureApp(name: string): Promise<string | null> {
+    const app = await this.#app?.catch(() => null);
+    if (!app) return null;
+    const path = join(OUT, `${name}.png`);
+    mkdirSync(OUT, { recursive: true });
+    return app.desktop.screenshot({ path, timeout: 5_000 }).then(
+      () => path,
+      () => null,
+    );
   }
 
   async temporaryFolder(name: string): Promise<string> {

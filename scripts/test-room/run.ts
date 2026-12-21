@@ -47,6 +47,8 @@ try {
         status = "PASS";
       } catch (error) {
         evidence = error instanceof Error ? error.message : String(error);
+        const picture = await context.captureApp(`failed-${requirement.id}`);
+        if (picture) evidence += `\nWindow: ${picture}`;
         if (!(error instanceof ProofFailed))
           logger.error("A Test Room proof stopped with an error.", { id: requirement.id, cause: toLogValue(error) });
       }

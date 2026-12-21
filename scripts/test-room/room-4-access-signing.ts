@@ -209,12 +209,12 @@ export const room4: Room = {
     },
     {
       id: "4.2",
-      text: 'Full access gives OpenCode "allow", not "provider-asks"',
+      text: "Full access gives OpenCode turns with no approval cards, and the callbacks stay on",
       prove: async (room) =>
         requireChecks(await roleGuard(room), [
           /^opencode, Full access on: the (builder|builder_reporter) session has the expected launch state$/u,
           /^opencode, Full access on: the (builder|builder_reporter) turn raises zero approval cards$/u,
-          /^opencode: a process that started with allow permissions starts again when Full access goes off$/u,
+          /^opencode: callbacks stay enabled when Full access goes off$/u,
         ]),
     },
     {
