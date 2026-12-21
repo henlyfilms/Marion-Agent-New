@@ -1,4 +1,10 @@
-import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ChartNoAxesColumnIcon,
+  MonitorIcon,
+  SettingsIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useGT } from "gt-react";
 import { memo } from "react";
@@ -42,6 +48,7 @@ import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
+import { isMarionAgentEmbedded } from "~/lib/marionAgentHostBridge";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -275,6 +282,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     void navigate({ to: "/usage" });
   };
 
+  const handleDesktopSessionsClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/desktop-sessions" });
+  };
+
   const handleBackClick = () => {
     closeMobileSidebar();
     void navigateToMainApp();
@@ -310,6 +322,14 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           label={gt`Usage`}
           active={pathname === "/usage"}
           onClick={handleUsageClick}
+        />
+      ) : null}
+      {isMarionAgentEmbedded() ? (
+        <SidebarUtilityItem
+          icon={<MonitorIcon />}
+          label={gt`Desktop apps`}
+          active={pathname === "/desktop-sessions"}
+          onClick={handleDesktopSessionsClick}
         />
       ) : null}
       <SidebarThreadUndoNotice />

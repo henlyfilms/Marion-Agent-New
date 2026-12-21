@@ -361,13 +361,25 @@
 }
 
 [data-slot="command-panel"][data-entering],
-:is([data-workspace-area="issues"], [data-workspace-area="pull-requests"], [data-chat-column]) {
+:is(
+  [data-workspace-area="issues"],
+  [data-workspace-area="pull-requests"],
+  [data-workspace-area="desktop-sessions"],
+  [data-desktop-session-pane],
+  [data-chat-column]
+) {
   animation: mc-page-enter var(--mc-dur-popup) var(--mc-ease-out) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
   [data-slot="command-panel"][data-entering],
-  :is([data-workspace-area="issues"], [data-workspace-area="pull-requests"], [data-chat-column]) {
+  :is(
+    [data-workspace-area="issues"],
+    [data-workspace-area="pull-requests"],
+    [data-workspace-area="desktop-sessions"],
+    [data-desktop-session-pane],
+    [data-chat-column]
+  ) {
     animation: none;
   }
 }

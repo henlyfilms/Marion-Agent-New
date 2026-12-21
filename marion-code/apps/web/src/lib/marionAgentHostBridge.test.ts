@@ -163,6 +163,33 @@ describe("parseMarionAgentHostMessage", () => {
   });
 });
 
+describe("answers about the sessions of the desktop apps", () => {
+  const answer = { type: "marion-code:external-sessions-result", requestId: "one" };
+
+  it("reads a value or an error", () => {
+    expect(parseMarionAgentHostMessage({ ...answer, ok: true, value: { any: 1 } })).toEqual({
+      ...answer,
+      ok: true,
+      value: { any: 1 },
+    });
+    expect(parseMarionAgentHostMessage({ ...answer, ok: false, error: " Busy " })).toEqual({
+      ...answer,
+      ok: false,
+      error: "Busy",
+    });
+    expect(parseMarionAgentHostMessage({ ...answer, ok: false, error: 5 })).toEqual({
+      ...answer,
+      ok: false,
+      error: null,
+    });
+  });
+
+  it("refuses an answer without a request or a result", () => {
+    expect(parseMarionAgentHostMessage({ ...answer, requestId: "", ok: true })).toBeNull();
+    expect(parseMarionAgentHostMessage(answer)).toBeNull();
+  });
+});
+
 describe("focus while Marion Agent hides the page", () => {
   it("keeps the last focus request until the page shows", () => {
     const asked: string[] = [];
