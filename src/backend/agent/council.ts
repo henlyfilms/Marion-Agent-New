@@ -23,6 +23,11 @@ const COUNCIL_QUESTION_LIMIT = 8_000;
 const COUNCIL_CONTEXT_LIMIT = 24_000;
 const ANSWER_LABELS = ["A", "B", "C"] as const;
 type AnswerLabel = (typeof ANSWER_LABELS)[number];
+const MEMBER_NAMES = {
+  claude: "Claude",
+  codex: "ChatGPT",
+  antigravity: "Gemini",
+} as const satisfies Record<CouncilProvider, string>;
 
 export const askCouncilToolSchema = z.strictObject({
   question: z.string().trim().min(1).max(COUNCIL_QUESTION_LIMIT),
@@ -74,8 +79,8 @@ export function labelledAnswers(answers: readonly { provider: CouncilProvider; a
 function councilReviewPrompt(input: AskCouncilInput, answers: readonly LabelledAnswer[]): string {
   return [
     "Independent advisers answered the question below. Their names are hidden, and one answer can be yours. Judge each answer only on its facts and its reasoning.",
-    "Choose the one answer that the user should follow. Then name the most important error, gap or risk that is still in it.",
-    `Return only one JSON object: {"best": ${answers.map(({ label }) => `"${label}"`).join(" | ")}, "objection": "one or two sentences, or an empty string when nothing important is wrong"}.`,
+    "Choose the one answer that the user should follow. List each other answer that recommends the same main option, also when its reasons or details differ. Then name the most important error, gap or risk that is still in the best answer, and write Answer A, Answer B or Answer C when you mention one.",
+    `Return only one JSON object: {"best": ${answers.map(({ label }) => `"${label}"`).join(" | ")}, "same": ["labels of the other answers with the same main recommendation"], "objection": "one or two sentences, or an empty string when nothing important is wrong"}.`,
     ...(input.context ? ["<context>", promptJson(redactText(input.context)), "</context>"] : []),
     "<question>",
     promptJson(redactText(input.question)),
@@ -86,41 +91,75 @@ function councilReviewPrompt(input: AskCouncilInput, answers: readonly LabelledA
   ].join("\n");
 }
 
-export function readReview(
-  text: string,
-  answers: readonly LabelledAnswer[],
-): { vote: CouncilProvider; objection: string | null } | null {
+export interface CouncilReview {
+  vote: CouncilProvider;
+  supports: CouncilProvider[];
+  objection: string | null;
+}
+
+export function readReview(text: string, answers: readonly LabelledAnswer[]): CouncilReview | null {
   let review: ReturnType<typeof extractJsonObject>;
   try {
     review = extractJsonObject(text);
   } catch {
     return null;
   }
-  const label = isString(review.best) ? review.best.trim().toUpperCase() : "";
-  const chosen = answers.find((answer) => answer.label === label);
+  const answerOf = (value: unknown) => {
+    const label = isString(value)
+      ? value
+          .trim()
+          .replace(/^answer\s+/iu, "")
+          .toUpperCase()
+      : "";
+    return answers.find((answer) => answer.label === label);
+  };
+  const chosen = answerOf(review.best);
   if (!chosen) return null;
-  const objection = isString(review.objection) ? workRunText(review.objection, COUNCIL_NOTE_LIMIT) : "";
-  return { vote: chosen.provider, objection: objection || null };
+  const same = Array.isArray(review.same) ? review.same.flatMap((value) => answerOf(value) ?? []) : [];
+  const objection = isString(review.objection)
+    ? workRunText(namedAnswers(review.objection, answers), COUNCIL_NOTE_LIMIT)
+    : "";
+  return {
+    vote: chosen.provider,
+    supports: [...new Set([chosen, ...same].map(({ provider }) => provider))],
+    objection: objection || null,
+  };
 }
 
-export function tallyVotes(votes: readonly CouncilProvider[]): {
+function namedAnswers(text: string, answers: readonly LabelledAnswer[]): string {
+  return text.replace(/\banswer ([ABC])\b/giu, (mention, label: string) => {
+    const answer = answers.find((candidate) => candidate.label === label.toUpperCase());
+    return answer ? `the answer of ${MEMBER_NAMES[answer.provider]}` : mention;
+  });
+}
+
+export function tallyVotes(reviews: readonly Pick<CouncilReview, "vote" | "supports">[]): {
   agreement: CouncilAgreement;
   choice: CouncilProvider | null;
 } {
-  const counts = new Map<CouncilProvider, number>();
-  for (const vote of votes) counts.set(vote, (counts.get(vote) ?? 0) + 1);
-  const [first, second] = [...counts].sort((left, right) => right[1] - left[1]);
-  if (!first || votes.length < 2 || first[1] === second?.[1]) return { agreement: "split", choice: null };
-  if (first[1] === votes.length) return { agreement: "unanimous", choice: first[0] };
-  return first[1] * 2 > votes.length
-    ? { agreement: "majority", choice: first[0] }
-    : { agreement: "split", choice: null };
+  const split = { agreement: "split", choice: null } as const;
+  if (reviews.length < 2) return split;
+  const count = (provider: CouncilProvider) => ({
+    provider,
+    supports: reviews.filter((review) => review.supports.includes(provider)).length,
+    votes: reviews.filter((review) => review.vote === provider).length,
+  });
+  const [first, second] = COUNCIL_PROVIDERS.map(count).sort(
+    (left, right) => right.supports - left.supports || right.votes - left.votes,
+  );
+  if (!first || first.supports * 2 <= reviews.length) return split;
+  const tied = second?.supports === first.supports && second.votes === first.votes;
+  return {
+    agreement: first.supports === reviews.length ? "unanimous" : "majority",
+    choice: tied ? null : first.provider,
+  };
 }
 
 const CHAIR_RULES = {
-  unanimous: "All votes went to the same answer. Give that answer as the consensus, corrected by the valid objections.",
+  unanimous:
+    "All members support the same option. Give it as the consensus, from the chosen answer or the best parts of all, corrected by the valid objections.",
   majority:
-    "Most votes went to one answer. Give it as the decision, corrected by the valid objections, and say in one sentence what the other member wanted and why.",
+    "Most members support the same option. Give it as the decision, corrected by the valid objections, and say in one sentence what the other member wanted and why.",
   split:
     "There is no majority. Say so. Compare the answers on the facts, give the option that you recommend and why, and name the one fact that would settle it.",
   single:
@@ -133,10 +172,10 @@ export function councilReport(input: AskCouncilInput, council: ConversationCounc
     question: redactText(input.question),
     agreement,
     choice: council.choice,
-    members: council.members.map(({ provider, model, answer, vote, objection, error }) => ({
+    members: council.members.map(({ provider, model, answer, vote, supports, objection, error }) => ({
       provider,
       model,
-      ...(error ? { didNotAnswer: error } : { answer, vote, objection }),
+      ...(error ? { didNotAnswer: error } : { answer, vote, supports, objection }),
     })),
     yourTask: [
       "You are the chair. Write the result for the user now, in the language of the user.",
@@ -161,6 +200,7 @@ export const runCouncil = Effect.fn("Agent.runCouncil")(function* (options: Coun
         status: "answering",
         answer: null,
         vote: null,
+        supports: [],
         objection: null,
         error: null,
       },
@@ -234,21 +274,21 @@ export const runCouncil = Effect.fn("Agent.runCouncil")(function* (options: Coun
     }
     const answers = answered.map(({ seat, answer }) => ({ provider: seat.provider, answer }));
     for (const { seat } of answered) update(seat.provider, { status: "reviewing" });
-    const votes = yield* Effect.forEach(
+    const reviews = yield* Effect.forEach(
       answered,
       ({ seat }, index) => {
         const labelled = labelledAnswers(answers, index);
         return Effect.result(options.ask(seat, councilReviewPrompt(input, labelled))).pipe(
           Effect.map((result) => {
             const review = Result.isSuccess(result) ? readReview(redactText(result.success), labelled) : null;
-            update(seat.provider, { status: "done", vote: review?.vote ?? null, objection: review?.objection ?? null });
-            return review?.vote ?? null;
+            update(seat.provider, { status: "done", ...review });
+            return review;
           }),
         );
       },
       { concurrency: "unbounded" },
     );
-    const tally = tallyVotes(votes.filter((vote) => vote !== null));
+    const tally = tallyVotes(reviews.filter((review) => review !== null));
     agreement = tally.agreement;
     choice = tally.choice;
     show("completed");

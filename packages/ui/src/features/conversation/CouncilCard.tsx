@@ -52,16 +52,16 @@ function statusText(t: AppTranslate, run: ConversationWorkRun, council: Conversa
   }
 }
 
-function resultText(t: AppTranslate, agreement: CouncilAgreement, name: string): string {
+function resultText(t: AppTranslate, agreement: CouncilAgreement, name: string | null): string {
   switch (agreement) {
     case "unanimous":
-      return t("chat.council.result.unanimous", { name });
+      return name ? t("chat.council.result.unanimous", { name }) : t("chat.council.result.unanimousTie");
     case "majority":
-      return t("chat.council.result.majority", { name });
+      return name ? t("chat.council.result.majority", { name }) : t("chat.council.result.majorityTie");
     case "split":
       return t("chat.council.result.split");
     case "single":
-      return t("chat.council.result.single", { name });
+      return t("chat.council.result.single", { name: name ?? "" });
   }
 }
 
@@ -172,7 +172,7 @@ export function CouncilCard(props: CouncilCardProps) {
   const result = () => {
     const { agreement, choice } = props.council;
     if (props.run.status === "failed") return props.run.error;
-    return agreement ? resultText(t, agreement, choice ? t(MEMBER_NAME[choice]) : "") : null;
+    return agreement ? resultText(t, agreement, choice ? t(MEMBER_NAME[choice]) : null) : null;
   };
   return (
     <section
@@ -221,7 +221,10 @@ export function CouncilCard(props: CouncilCardProps) {
           <Show when={result()}>
             {(text) => (
               <p class="council-result" data-agreement={props.council.agreement ?? "none"}>
-                <Show when={props.council.choice} fallback={<Scale aria-hidden="true" />}>
+                <Show
+                  when={props.council.agreement === "unanimous" || props.council.agreement === "majority"}
+                  fallback={<Scale aria-hidden="true" />}
+                >
                   <CircleCheck aria-hidden="true" />
                 </Show>
                 <span>{text()}</span>

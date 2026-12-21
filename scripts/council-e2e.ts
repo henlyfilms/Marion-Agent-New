@@ -139,6 +139,25 @@ async function engine(): Promise<void> {
   assert.equal(new Set(orders).size, COUNCIL_PROVIDERS.length, "Each member sees another order.");
   assert.equal(readReview('{"best":"D"}', labelledAnswers(answers, 0)), null);
   assert.deepEqual(tallyVotes([]), { agreement: "split", choice: null });
+  assert.deepEqual(
+    tallyVotes([
+      { vote: "claude", supports: ["claude", "codex"] },
+      { vote: "codex", supports: ["codex", "claude"] },
+    ]),
+    { agreement: "unanimous", choice: null },
+    "Two members that recommend the same option agree, also when each one prefers its own text.",
+  );
+  assert.deepEqual(
+    readReview(
+      '{"best":"Answer B","same":["C","Z"],"objection":"Answer A is better on cost."}',
+      labelledAnswers(answers, 0),
+    ),
+    {
+      vote: "codex",
+      supports: ["codex", "antigravity"],
+      objection: "the answer of Claude is better on cost.",
+    },
+  );
   check("each voter sees another order of the answers");
 }
 

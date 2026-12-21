@@ -344,7 +344,7 @@ export const MARION_TOOL_DEFINITIONS: readonly MarionToolDefinition[] = [
   },
   {
     name: "ask_council",
-    description: "Ask Claude, ChatGPT and Gemini one question. They answer, then vote on the best answer.",
+    description: "Ask Claude, ChatGPT and Gemini one question. They answer, then vote on the best.",
     shape: askCouncilToolSchema.shape,
   },
   {

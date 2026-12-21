@@ -16,6 +16,7 @@ export interface ConversationCouncilMember {
   status: CouncilMemberStatus;
   answer: string | null;
   vote: CouncilProvider | null;
+  supports: CouncilProvider[];
   objection: string | null;
   error: string | null;
 }
@@ -38,6 +39,9 @@ function isCouncilMember(value: unknown): value is ConversationCouncilMember {
     isOneOf(COUNCIL_MEMBER_STATUSES, value.status) &&
     (value.answer === null || isBoundedString(value.answer, COUNCIL_ANSWER_LIMIT)) &&
     (value.vote === null || isOneOf(COUNCIL_PROVIDERS, value.vote)) &&
+    Array.isArray(value.supports) &&
+    value.supports.length <= COUNCIL_PROVIDERS.length &&
+    value.supports.every((provider) => isOneOf(COUNCIL_PROVIDERS, provider)) &&
     isNullableBoundedString(value.objection, COUNCIL_NOTE_LIMIT) &&
     isNullableBoundedString(value.error, COUNCIL_NOTE_LIMIT)
   );
