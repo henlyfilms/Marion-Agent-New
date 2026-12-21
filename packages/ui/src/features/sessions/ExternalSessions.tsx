@@ -112,20 +112,22 @@ export function ExternalSessions(props: ExternalSessionsProps) {
     <div class="external-sessions" data-selected={selected() ? "" : undefined}>
       <div class="external-sessions-side">
         <div class="external-sessions-tools">
-          <SlidingTabs.Root
-            value={props.filters.app}
-            onChange={(value: string) => {
-              const app = value === ALL ? ALL : EXTERNAL_SESSION_APPS.find((candidate) => candidate === value);
-              if (app) change({ app });
-            }}
-          >
-            <SlidingTabs.List class="external-sessions-apps" aria-label={t("app.externalSessions.apps")}>
-              <SlidingTabs.Trigger value={ALL}>{t("app.externalSessions.app.all")}</SlidingTabs.Trigger>
-              <For each={apps()}>
-                {(app) => <SlidingTabs.Trigger value={app}>{t(APP_NAME[app])}</SlidingTabs.Trigger>}
-              </For>
-            </SlidingTabs.List>
-          </SlidingTabs.Root>
+          <Show when={apps().length > 1}>
+            <SlidingTabs.Root
+              value={props.filters.app}
+              onChange={(value: string) => {
+                const app = value === ALL ? ALL : EXTERNAL_SESSION_APPS.find((candidate) => candidate === value);
+                if (app) change({ app });
+              }}
+            >
+              <SlidingTabs.List class="external-sessions-apps" aria-label={t("app.externalSessions.apps")}>
+                <SlidingTabs.Trigger value={ALL}>{t("app.externalSessions.app.all")}</SlidingTabs.Trigger>
+                <For each={apps()}>
+                  {(app) => <SlidingTabs.Trigger value={app}>{t(APP_NAME[app])}</SlidingTabs.Trigger>}
+                </For>
+              </SlidingTabs.List>
+            </SlidingTabs.Root>
+          </Show>
           <div class="external-sessions-search">
             <Input
               type="search"

@@ -164,7 +164,7 @@ try {
 
   await page
     .getByRole("navigation", { name: english("sidebar.nav.label") })
-    .getByRole("button", { name: new RegExp(`^${literal(agent.name)},`) })
+    .getByRole("button", { name: new RegExp(`^${literal(agent.name)}[,.]`) })
     .first()
     .click();
   await client.sendToAgent(

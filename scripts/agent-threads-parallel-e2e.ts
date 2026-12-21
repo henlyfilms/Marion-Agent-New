@@ -178,7 +178,7 @@ try {
   await sideCard.waitFor({ state: "detached", timeout: WAIT_MS });
   await waitFor(page, "the side turn ends", readTask, (latest) => latest?.state !== "running");
   const stillInNeedsYou = await agentInNeedsYou();
-  await tab(before.name).click();
+  await page.getByRole("button", { name: english("conversation.header.mainChat"), exact: true }).click();
   await threadView.waitFor({ state: "detached", timeout: UI_WAIT_MS });
   const mainCard = approvalCard().first();
   const mainCardShown = await mainCard

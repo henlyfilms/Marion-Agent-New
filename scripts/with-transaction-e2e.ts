@@ -131,7 +131,7 @@ try {
       return refusal;
     },
     ["outer"],
-    /within a transaction/,
+    /cannot run inside another transaction/,
   );
 
   const effects: string[] = [];

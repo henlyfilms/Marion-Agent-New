@@ -645,8 +645,8 @@ try {
       );
       const personTurnId = personBusy.activeTurnId;
       await sendFromA(`${personNotice}: For your information, the build number is 12. No answer is necessary.`);
+      const waiting = await waitFor(page, "A sends the notice", () => fromA(personNotice), Boolean, TURN_MS);
       await waitFor(page, "A's own chat is idle", () => bridge.main(from), idle, TURN_MS);
-      const waiting = await fromA(personNotice);
       details.personTurnStillRuns = (await bridge.main(to)).activeTurnId === personTurnId;
       details.personNoticeStatus = waiting?.status ?? null;
       assert.equal(details.personTurnStillRuns, true, "B's turn ended before A sent the notice.");

@@ -64,7 +64,9 @@ async function percent(): Promise<number> {
 }
 
 async function settledBox(): Promise<Box> {
-  await desktop.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  await desktop.evaluate(() =>
+    Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))),
+  );
   const box = await image().boundingBox();
   assert.ok(box, "The viewer shows no image.");
   return box;

@@ -36,7 +36,7 @@ import { PageHeader, type PageHeaderFrame } from "../window/PageHeader";
 import { ExternalSessions, type ExternalSessionsProps } from "./ExternalSessions";
 import {
   ALL,
-  liveSessionCounts,
+  runningSessionCounts,
   SESSION_KIND_FILTERS,
   SESSION_SORTS,
   SESSIONS_VIEWS,
@@ -105,7 +105,7 @@ const STATUS_LABEL = {
 
 const STATUS_BADGE = {
   running: "primary-light",
-  active: "success-light",
+  active: "secondary",
   completed: "secondary",
   inactive: "secondary",
   failed: "destructive-light",
@@ -186,7 +186,7 @@ export function SessionsPage(props: SessionsPageProps) {
   const rows = () => props.list?.sessions ?? [];
   const anyRunning = () => rows().some((row) => row.status === "running");
   const now = createClock(anyRunning);
-  const live = createMemo(() => liveSessionCounts(rows()));
+  const runningCounts = createMemo(() => runningSessionCounts(rows()));
   const shown = createMemo(() => visibleSessions(rows(), props.filters, now()));
   const [openId, setOpenId] = createSignal<string | null>(null);
   const agentName = (agentId: string) =>
@@ -198,10 +198,10 @@ export function SessionsPage(props: SessionsPageProps) {
   return (
     <section class="sessions-page" aria-label={t("app.sessions.title")}>
       <PageHeader title={t("app.sessions.title")} hostName={props.hostName} onBack={props.onBack} frame={props.frame}>
-        <Show when={props.view === "marion" && live().all > 0}>
+        <Show when={props.view === "marion" && runningCounts().all > 0}>
           <span class="sessions-live-chip">
             <span class="sessions-live-dot" aria-hidden="true" />
-            {t("app.sessions.liveCount", { count: live().all })}
+            {t("app.sessions.liveCount", { count: runningCounts().all })}
           </span>
         </Show>
         <SlidingTabs.Root
@@ -232,8 +232,8 @@ export function SessionsPage(props: SessionsPageProps) {
                 {(kind) => (
                   <SlidingTabs.Trigger value={kind}>
                     {t(KIND_LABEL[kind])}
-                    <Show when={live()[kind] > 0}>
-                      <small class="sessions-kind-count">{live()[kind]}</small>
+                    <Show when={runningCounts()[kind] > 0}>
+                      <small class="sessions-kind-count">{runningCounts()[kind]}</small>
                     </Show>
                   </SlidingTabs.Trigger>
                 )}

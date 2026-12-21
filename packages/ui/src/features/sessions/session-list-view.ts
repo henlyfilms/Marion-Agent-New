@@ -67,10 +67,10 @@ export function visibleSessions(rows: readonly SessionRow[], filters: SessionFil
     .toSorted((left, right) => key(right) - key(left) || right.startedAt.localeCompare(left.startedAt));
 }
 
-export function liveSessionCounts(rows: readonly SessionRow[]): Record<SessionKindFilter, number> {
+export function runningSessionCounts(rows: readonly SessionRow[]): Record<SessionKindFilter, number> {
   const counts: Record<SessionKindFilter, number> = { all: 0, reporter: 0, builder: 0, cloud: 0 };
   for (const row of rows) {
-    if (!isLiveSession(row.status)) continue;
+    if (row.status !== "running") continue;
     counts.all += 1;
     counts[row.kind] += 1;
   }
