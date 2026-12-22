@@ -569,7 +569,9 @@
 .stats-key-mark svg {
   width: 0.875rem;
   height: 0.875rem;
-  fill: currentColor;
+}
+.stats-key-mark svg[data-provider] {
+  fill: var(--marion-provider-current, currentColor);
 }
 .stats-key-name {
   overflow: hidden;

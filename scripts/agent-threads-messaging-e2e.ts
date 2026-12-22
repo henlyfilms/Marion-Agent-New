@@ -633,7 +633,14 @@ try {
       );
     await waitFor(page, "B's own chat is idle", () => bridge.main(to), idle, TURN_MS);
     await page.evaluate((agentId) => window.marion.agent.clearContext(agentId), to);
+    const workload = await page.evaluate(() => window.marion.marionStats.workloadSettings());
+    const parallelReplies = (value: number) =>
+      page.evaluate((input) => window.marion.marionStats.setWorkloadSettings(input), {
+        ...workload,
+        parallelReplies: value,
+      });
     await mode("steer");
+    await parallelReplies(0);
     try {
       await bridge.send(to, `First ${busyFor(120)}, then reply with the single word ${personSlept}.`);
       const personBusy = await waitFor(
@@ -645,8 +652,8 @@ try {
       );
       const personTurnId = personBusy.activeTurnId;
       await sendFromA(`${personNotice}: For your information, the build number is 12. No answer is necessary.`);
+      const waiting = await waitFor(page, "A sends the notice", () => fromA(personNotice), Boolean, TURN_MS);
       await waitFor(page, "A's own chat is idle", () => bridge.main(from), idle, TURN_MS);
-      const waiting = await fromA(personNotice);
       details.personTurnStillRuns = (await bridge.main(to)).activeTurnId === personTurnId;
       details.personNoticeStatus = waiting?.status ?? null;
       assert.equal(details.personTurnStillRuns, true, "B's turn ended before A sent the notice.");
@@ -727,6 +734,7 @@ try {
       await waitFor(page, "A's own chat is idle at the end", () => bridge.main(from), idle, TURN_MS);
       await waitFor(page, "B's own chat is idle at the end", () => bridge.main(to), idle, TURN_MS);
     } finally {
+      await parallelReplies(workload.parallelReplies);
       await mode(settings.busyMessageMode);
     }
   });

@@ -10,7 +10,7 @@ import { BACKGROUND_LAUNCH_SWITCH, BACKGROUND_SERVICE_TEST_FILE_ENV } from "../s
 import { MARION_CODE_DEV_HOME_VARIABLE } from "../src/main/marion-code/marion-code-dev-home";
 import { PHONE_ACCESS_SETTINGS_FILE } from "../src/main/phone-access/phone-access";
 import { writeFakeCodex } from "./dev-automation/bench-fake-codex";
-import { findAvailablePort } from "./dev-services";
+import { findFreePort } from "./dev-services";
 import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
 import { seedDevelopmentState } from "./seed-dev-state";
 
@@ -292,7 +292,7 @@ export async function startPhoneRealPage(options: StartPhoneRealPageOptions): Pr
     commands: true,
   });
   const codexEnvironment = await writeCardCodex(join(options.root, "codex"), codex.environment);
-  const debugPort = await findAvailablePort(9_533, new Set(), new Set());
+  const debugPort = await findFreePort();
   const logPath = join(options.root, "app.log");
   const launch = (args: readonly string[], environment: Readonly<Record<string, string>>) => {
     const logFile = openSync(logPath, "a", 0o600);

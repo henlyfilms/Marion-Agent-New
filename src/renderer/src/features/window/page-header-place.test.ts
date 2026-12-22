@@ -12,4 +12,16 @@ describe("page title in Advanced mode", () => {
     const rule = css.slice(start, css.indexOf("}", start));
     expect(rule).toContain("margin-inline-start: var(--top-row-tabs-start");
   });
+
+  it("draws the Back and Forward buttons above the open page", () => {
+    const frame =
+      '.app-window > .window-rail:not([hidden]) ~ .app-frame-edge:not([data-window-page-kind="agents"]) > .sidebar {';
+    const start = css.indexOf(frame);
+    expect(start).toBeGreaterThan(-1);
+    expect(css.slice(start, css.indexOf("}", start))).toContain("z-index: 2");
+  });
+
+  it("lets the desktop app sessions take clicks", () => {
+    expect(css).toMatch(/\.sessions-scroll,\s+\.external-sessions\s+\) \{\s+pointer-events: auto;/);
+  });
 });

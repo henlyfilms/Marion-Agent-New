@@ -84,7 +84,12 @@ export function runningParallelWork(messages: readonly AgentMessage[]): Parallel
     const message = messages[index];
     if (!message) continue;
     const marker = message.actionMarker;
-    if (marker?.kind === "work-run" && marker.run.status === "running" && !seen.has(marker.run.id)) {
+    if (
+      marker?.kind === "work-run" &&
+      marker.run.kind !== "council" &&
+      marker.run.status === "running" &&
+      !seen.has(marker.run.id)
+    ) {
       seen.add(marker.run.id);
       sources.push(builderWorker(marker.run, message.id));
     }

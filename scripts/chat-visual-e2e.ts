@@ -233,11 +233,15 @@ try {
   const page: FrameLocator = frame.contentFrame();
   const counter = page.getByRole("button", { name: /^Count: / });
   await counter.waitFor({ timeout: UI_WAIT_MS });
-  await desktop.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  await desktop.evaluate(() =>
+    Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))),
+  );
   const quoteAgain = await quoteButton.count();
   assert.equal(quoteAgain, 0, "Quote shows again for the quoted text after the side panel opens.");
   report.inline = { framesInChat, count: inlineCount, quoteId: inlineQuoteId, openedInPanel: true };
-  await desktop.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  await desktop.evaluate(() =>
+    Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))),
+  );
   await clickInPage(frame, counter);
   assert.equal(
     await counter.innerText(),
@@ -256,7 +260,9 @@ try {
   const closeViewer = desktop.getByRole("button", { name: english("chat.image.lightbox.close"), exact: true });
   await closeViewer.waitFor({ timeout: UI_WAIT_MS });
   report.imageViewer = true;
-  await desktop.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  await desktop.evaluate(() =>
+    Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))),
+  );
   await shot("image-viewer", desktop.locator("body"));
   await closeViewer.click();
   await closeViewer.waitFor({ state: "detached", timeout: UI_WAIT_MS });

@@ -1,4 +1,5 @@
 import { projectComposerContextForProvider } from "@marion-code/shared/composerContextReferences";
+import { expandPromptCommand } from "@marion-code/shared/promptCommands";
 import {
   MessageId,
   type ModelSelection,
@@ -466,10 +467,12 @@ export const layer: Layer.Layer<
                 messageId: message.id,
                 text: withMessageSenderNote(
                   message,
-                  projectComposerContextForProvider({
-                    text: message.text,
-                    records: message.context?.records ?? [],
-                  }),
+                  expandPromptCommand(
+                    projectComposerContextForProvider({
+                      text: message.text,
+                      records: message.context?.records ?? [],
+                    }),
+                  ),
                 ),
                 attachments: message.attachments,
                 createdBy: message.createdBy,

@@ -91,6 +91,7 @@ import { customProviderIpcHandlers } from "./ipc/custom-provider-handlers";
 import { registerIpcGroups } from "./ipc/define-ipc-group";
 import { dynamicIslandIpcHandlers } from "./ipc/dynamic-island-handlers";
 import { eventsIpcHandlers } from "./ipc/events-handlers";
+import { externalSessionsIpcHandlers } from "./ipc/external-sessions-handlers";
 import { githubConnectorIpcHandlers } from "./ipc/github-connector-handlers";
 import { hostAdminIpcHandlers } from "./ipc/host-admin-handlers";
 import { instanceTransferIpcHandlers } from "./ipc/instance-transfer-handlers";
@@ -804,6 +805,7 @@ function registerIpcHandlers({
   bitwardenConnector,
   passwordManagers,
   vault,
+  externalSessions,
   routineFeed,
   events,
   customProviderChanges,
@@ -934,6 +936,7 @@ function registerIpcHandlers({
     ...vaultIpcHandlers({ vault, getMainWindow: getDialogParent, translate: language.translate }),
     ...routineFeedIpcHandlers({ routineFeed }),
     ...sessionsIpcHandlers({ service }),
+    ...externalSessionsIpcHandlers(externalSessions),
     ...eventsIpcHandlers({ events }),
     ...customProviderIpcHandlers(customProviderChanges),
     ...customAgentIpcHandlers({ changes: customAgentChanges }),

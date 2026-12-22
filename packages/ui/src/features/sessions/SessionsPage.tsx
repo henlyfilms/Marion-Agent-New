@@ -33,14 +33,17 @@ import { createClock } from "../conversation/Subagents";
 import { shortModelLabel } from "../conversation/short-model-label";
 import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
 import { PageHeader, type PageHeaderFrame } from "../window/PageHeader";
+import { ExternalSessions, type ExternalSessionsProps } from "./ExternalSessions";
 import {
   ALL,
-  liveSessionCounts,
+  runningSessionCounts,
   SESSION_KIND_FILTERS,
   SESSION_SORTS,
+  SESSIONS_VIEWS,
   type SessionFilters,
   type SessionKindFilter,
   type SessionSort,
+  type SessionsView,
   sessionAgents,
   sessionDurationMs,
   sessionProviders,
@@ -61,7 +64,15 @@ export interface SessionsPageProps {
   onBack?: (() => void) | undefined;
   frame?: PageHeaderFrame | undefined;
   hostName?: string | undefined;
+  view: SessionsView;
+  onViewChange: (view: SessionsView) => void;
+  external: ExternalSessionsProps;
 }
+
+const VIEW_LABEL = {
+  marion: "app.externalSessions.view.marion",
+  desktop: "app.externalSessions.view.desktop",
+} as const satisfies Record<SessionsView, AppTextKey>;
 
 const KIND_LABEL = {
   all: "app.sessions.kind.all",
@@ -94,7 +105,7 @@ const STATUS_LABEL = {
 
 const STATUS_BADGE = {
   running: "primary-light",
-  active: "success-light",
+  active: "secondary",
   completed: "secondary",
   inactive: "secondary",
   failed: "destructive-light",
@@ -175,7 +186,7 @@ export function SessionsPage(props: SessionsPageProps) {
   const rows = () => props.list?.sessions ?? [];
   const anyRunning = () => rows().some((row) => row.status === "running");
   const now = createClock(anyRunning);
-  const live = createMemo(() => liveSessionCounts(rows()));
+  const runningCounts = createMemo(() => runningSessionCounts(rows()));
   const shown = createMemo(() => visibleSessions(rows(), props.filters, now()));
   const [openId, setOpenId] = createSignal<string | null>(null);
   const agentName = (agentId: string) =>
@@ -187,116 +198,131 @@ export function SessionsPage(props: SessionsPageProps) {
   return (
     <section class="sessions-page" aria-label={t("app.sessions.title")}>
       <PageHeader title={t("app.sessions.title")} hostName={props.hostName} onBack={props.onBack} frame={props.frame}>
-        <Show when={live().all > 0}>
+        <Show when={props.view === "marion" && runningCounts().all > 0}>
           <span class="sessions-live-chip">
             <span class="sessions-live-dot" aria-hidden="true" />
-            {t("app.sessions.liveCount", { count: live().all })}
+            {t("app.sessions.liveCount", { count: runningCounts().all })}
           </span>
         </Show>
-      </PageHeader>
-      <div class="sessions-toolbar">
         <SlidingTabs.Root
-          value={props.filters.kind}
+          value={props.view}
           onChange={(value: string) => {
-            const kind = SESSION_KIND_FILTERS.find((candidate) => candidate === value);
-            if (kind) change({ kind });
+            const view = SESSIONS_VIEWS.find((candidate) => candidate === value);
+            if (view) props.onViewChange(view);
           }}
         >
-          <SlidingTabs.List class="sessions-kinds" aria-label={t("app.sessions.kinds")}>
-            <For each={SESSION_KIND_FILTERS}>
-              {(kind) => (
-                <SlidingTabs.Trigger value={kind}>
-                  {t(KIND_LABEL[kind])}
-                  <Show when={live()[kind] > 0}>
-                    <small class="sessions-kind-count">{live()[kind]}</small>
-                  </Show>
-                </SlidingTabs.Trigger>
-              )}
+          <SlidingTabs.List class="sessions-views" aria-label={t("app.externalSessions.view")}>
+            <For each={SESSIONS_VIEWS}>
+              {(view) => <SlidingTabs.Trigger value={view}>{t(VIEW_LABEL[view])}</SlidingTabs.Trigger>}
             </For>
           </SlidingTabs.List>
         </SlidingTabs.Root>
-        <div class="sessions-selects">
-          <ChoiceSelect
-            label={t("app.sessions.provider")}
-            options={providers()}
-            value={props.filters.provider}
-            text={(provider) => (provider === ALL ? t("app.sessions.provider.all") : agentProviderName(provider))}
-            onChange={(provider) => change({ provider })}
-          />
-          <ChoiceSelect
-            label={t("app.sessions.agent")}
-            options={agentIds()}
-            value={props.filters.agentId}
-            text={(agentId) => (agentId === ALL ? t("app.sessions.agent.all") : agentName(agentId))}
-            onChange={(agentId) => change({ agentId })}
-          />
-          <ChoiceSelect
-            label={t("app.sessions.sort")}
-            options={SESSION_SORTS}
-            value={props.filters.sort}
-            text={(sort) => t(SORT_LABEL[sort])}
-            onChange={(sort) => change({ sort })}
-          />
-        </div>
-      </div>
-      <div class="sessions-scroll">
-        <Switch>
-          <Match when={props.phase === "loading" && !props.list}>
-            <div class="sessions-skeleton" aria-hidden="true">
-              <For each={[0, 1, 2, 3, 4]}>{() => <span />}</For>
-            </div>
-          </Match>
-          <Match when={props.phase === "error" && !props.list}>
-            <div class="sessions-empty" role="alert">
-              <p class="sessions-empty-title">{t("app.sessions.error")}</p>
-              <Button type="button" variant="outline" size="sm" onClick={() => props.onRetry()}>
-                <RefreshCw data-icon="inline-start" aria-hidden="true" />
-                {t("app.sessions.retry")}
-              </Button>
-            </div>
-          </Match>
-          <Match when={shown().length === 0}>
-            <div class="sessions-empty">
-              <p class="sessions-empty-title">
-                {t(filtered() ? "app.sessions.empty.filtered" : "app.sessions.empty.title")}
-              </p>
-              <p class="sessions-empty-detail">{t("app.sessions.empty.detail")}</p>
-              <Show when={filtered()}>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => change({ kind: ALL, provider: ALL, agentId: ALL })}
-                >
-                  {t("app.sessions.empty.clear")}
-                </Button>
-              </Show>
-            </div>
-          </Match>
-          <Match when={shown().length > 0}>
-            <ul class="sessions-list" aria-label={t("app.sessions.list")}>
-              <For each={shown()} keyed={(row) => row.id}>
-                {(row) => (
-                  <SessionRowItem
-                    row={row()}
-                    now={now()}
-                    open={openId() === row().id}
-                    onToggle={() => setOpenId((current) => (current === row().id ? null : row().id))}
-                    agent={props.agents.find((agent) => agent.id === row().agentId)}
-                    agentName={agentName(row().agentId)}
-                    plan={props.plan?.(row().provider) ?? null}
-                    onOpenChat={props.onOpenChat}
-                    onOpenLink={props.onOpenLink}
-                  />
+      </PageHeader>
+      <Show when={props.view === "marion"} fallback={<ExternalSessions {...props.external} />}>
+        <div class="sessions-toolbar">
+          <SlidingTabs.Root
+            value={props.filters.kind}
+            onChange={(value: string) => {
+              const kind = SESSION_KIND_FILTERS.find((candidate) => candidate === value);
+              if (kind) change({ kind });
+            }}
+          >
+            <SlidingTabs.List class="sessions-kinds" aria-label={t("app.sessions.kinds")}>
+              <For each={SESSION_KIND_FILTERS}>
+                {(kind) => (
+                  <SlidingTabs.Trigger value={kind}>
+                    {t(KIND_LABEL[kind])}
+                    <Show when={runningCounts()[kind] > 0}>
+                      <small class="sessions-kind-count">{runningCounts()[kind]}</small>
+                    </Show>
+                  </SlidingTabs.Trigger>
                 )}
               </For>
-            </ul>
-            <Show when={props.list?.truncated}>
-              <p class="sessions-note">{t("app.sessions.truncated")}</p>
-            </Show>
-          </Match>
-        </Switch>
-      </div>
+            </SlidingTabs.List>
+          </SlidingTabs.Root>
+          <div class="sessions-selects">
+            <ChoiceSelect
+              label={t("app.sessions.provider")}
+              options={providers()}
+              value={props.filters.provider}
+              text={(provider) => (provider === ALL ? t("app.sessions.provider.all") : agentProviderName(provider))}
+              onChange={(provider) => change({ provider })}
+            />
+            <ChoiceSelect
+              label={t("app.sessions.agent")}
+              options={agentIds()}
+              value={props.filters.agentId}
+              text={(agentId) => (agentId === ALL ? t("app.sessions.agent.all") : agentName(agentId))}
+              onChange={(agentId) => change({ agentId })}
+            />
+            <ChoiceSelect
+              label={t("app.sessions.sort")}
+              options={SESSION_SORTS}
+              value={props.filters.sort}
+              text={(sort) => t(SORT_LABEL[sort])}
+              onChange={(sort) => change({ sort })}
+            />
+          </div>
+        </div>
+        <div class="sessions-scroll">
+          <Switch>
+            <Match when={props.phase === "loading" && !props.list}>
+              <div class="sessions-skeleton" aria-hidden="true">
+                <For each={[0, 1, 2, 3, 4]}>{() => <span />}</For>
+              </div>
+            </Match>
+            <Match when={props.phase === "error" && !props.list}>
+              <div class="sessions-empty" role="alert">
+                <p class="sessions-empty-title">{t("app.sessions.error")}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => props.onRetry()}>
+                  <RefreshCw data-icon="inline-start" aria-hidden="true" />
+                  {t("app.sessions.retry")}
+                </Button>
+              </div>
+            </Match>
+            <Match when={shown().length === 0}>
+              <div class="sessions-empty">
+                <p class="sessions-empty-title">
+                  {t(filtered() ? "app.sessions.empty.filtered" : "app.sessions.empty.title")}
+                </p>
+                <p class="sessions-empty-detail">{t("app.sessions.empty.detail")}</p>
+                <Show when={filtered()}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => change({ kind: ALL, provider: ALL, agentId: ALL })}
+                  >
+                    {t("app.sessions.empty.clear")}
+                  </Button>
+                </Show>
+              </div>
+            </Match>
+            <Match when={shown().length > 0}>
+              <ul class="sessions-list" aria-label={t("app.sessions.list")}>
+                <For each={shown()} keyed={(row) => row.id}>
+                  {(row) => (
+                    <SessionRowItem
+                      row={row()}
+                      now={now()}
+                      open={openId() === row().id}
+                      onToggle={() => setOpenId((current) => (current === row().id ? null : row().id))}
+                      agent={props.agents.find((agent) => agent.id === row().agentId)}
+                      agentName={agentName(row().agentId)}
+                      plan={props.plan?.(row().provider) ?? null}
+                      onOpenChat={props.onOpenChat}
+                      onOpenLink={props.onOpenLink}
+                    />
+                  )}
+                </For>
+              </ul>
+              <Show when={props.list?.truncated}>
+                <p class="sessions-note">{t("app.sessions.truncated")}</p>
+              </Show>
+            </Match>
+          </Switch>
+        </div>
+      </Show>
     </section>
   );
 }

@@ -27,7 +27,7 @@ const runOf = (channel: ChannelPage, rootTaskId: string) =>
 const agentText = (message: ChannelMessage) =>
   message.message.author === "assistant" &&
   !message.message.uiBlock &&
-  (!message.message.itemType || message.message.itemType === "agentMessage");
+  (!message.message.itemType || ["agentMessage", "final_answer"].includes(message.message.itemType));
 
 function newRoot(channel: ChannelPage, agentId: string, sequence: number): ChannelTask | undefined {
   const requests = new Set(

@@ -302,6 +302,27 @@ export function useComposerMenuItems({
               },
             ] as const)
           : []),
+        {
+          id: "slash:council",
+          type: "slash-command",
+          command: "council",
+          label: "/council",
+          description: gt`Claude, Codex and Gemini answer, vote and agree on the best option`,
+        },
+        {
+          id: "slash:second",
+          type: "slash-command",
+          command: "second",
+          label: "/second",
+          description: gt`Get a second opinion from another provider`,
+        },
+        {
+          id: "slash:check",
+          type: "slash-command",
+          command: "check",
+          label: "/check",
+          description: gt`Review the last work strictly and fix its mistakes`,
+        },
       ] satisfies ReadonlyArray<Extract<ComposerCommandItem, { type: "slash-command" }>>;
       const slashMenuSkills = getProviderSkillsForSlashMenu(
         selectedProviderSkills,

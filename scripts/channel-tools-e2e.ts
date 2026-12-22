@@ -232,7 +232,7 @@ try {
     (message) =>
       message.message.author === "assistant" &&
       !message.message.uiBlock &&
-      (!message.message.itemType || message.message.itemType === "agentMessage"),
+      (!message.message.itemType || ["agentMessage", "final_answer"].includes(message.message.itemType)),
   );
   report.result = {
     answers: answers.map((message) => message.message.text),

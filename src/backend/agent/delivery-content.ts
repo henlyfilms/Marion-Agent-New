@@ -20,6 +20,7 @@ import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
 import type { DeliveryContext } from "../mailbox-store";
 import type { LiveVoiceRelayed } from "./live-voice";
 import { isOutsideChatRoutine, outsideChatPrompt } from "./outside-chat";
+import { expandOwnerCommand } from "./owner-commands";
 import { quietRoutineRun, ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
 
 export function responseAttachmentMessageId(threadId: string, turnId: string, callId: string): string {
@@ -410,10 +411,11 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   const { agentNames, snapshot } = sources;
   const fromTeammate = delivery.sender.kind === "agent" && delivery.sender.agentId !== delivery.recipientAgentId;
   const answersRequest = Boolean(delivery.replyToMessageId) && sources.followsUpOwnAnswer !== true;
-  const displayText = displayMessageReferences(delivery.text, delivery.attachments, agentNames, {
+  const shownText = displayMessageReferences(delivery.text, delivery.attachments, agentNames, {
     fileHeadings: true,
     tags: fromTeammate ? undefined : sources.tags,
   });
+  const displayText = delivery.sender.kind === "user" ? expandOwnerCommand(shownText) : shownText;
   let text = sources.executionText ?? (displayText || "The user shared attached local files.");
   if (delivery.sender.kind === "user" && delivery.replyToMessageId) {
     const referenced = snapshot.messages.find((message) => message.id === delivery.replyToMessageId);

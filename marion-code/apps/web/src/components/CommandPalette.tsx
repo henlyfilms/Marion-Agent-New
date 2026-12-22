@@ -1993,6 +1993,19 @@ function OpenCommandPaletteDialog(props: {
     },
   });
 
+  if (isMarionAgentEmbedded()) {
+    actionItems.push({
+      kind: "action",
+      value: "action:desktop-sessions",
+      searchTerms: ["desktop", "apps", "sessions", "claude", "chatgpt", "codex", "antigravity"],
+      title: gt`Open desktop apps`,
+      icon: <MonitorIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/desktop-sessions" });
+      },
+    });
+  }
+
   for (const direction of [1, -1] as const) {
     const title =
       direction === 1 ? gt`Focus Next Workspace Area` : gt`Focus Previous Workspace Area`;

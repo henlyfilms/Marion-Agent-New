@@ -181,13 +181,24 @@ export function makeSubagentConversationArtifacts(input: {
   return { message, turnItem };
 }
 
+/** Antigravity reports the thinking level as a part of the model id, for example `gemini-4-neon-high`. */
+const EFFORT_SUFFIX = /^-(?:minimal|low|medium|high|xhigh|max)$/u;
+
+function isRequestedModel(requestedModel: string, executedModel: string): boolean {
+  return (
+    executedModel === requestedModel ||
+    (executedModel.startsWith(requestedModel) &&
+      EFFORT_SUFFIX.test(executedModel.slice(requestedModel.length)))
+  );
+}
+
 /** A delegated result, led by a note when the provider reported running another model than requested. */
 export function withExecutedModelNote(
   result: string,
   requestedModel: string,
   executedModel: string | null | undefined,
 ): string {
-  return executedModel == null || executedModel === requestedModel
+  return executedModel == null || isRequestedModel(requestedModel, executedModel)
     ? result
     : `Requested model ${requestedModel}; the provider reported running ${executedModel}.\n\n${result}`;
 }

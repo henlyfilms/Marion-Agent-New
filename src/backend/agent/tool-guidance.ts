@@ -185,10 +185,12 @@ function marionGuidance(namespace: string, tool: string): string {
     case "message_task":
     case "close_task":
       return [
-        "When a request has two or more independent parts that each take more than a few steps, such as research, a review or a build, start one marion.start_task for each part in the same turn, so they run at the same time. Also use a task for long work when the user wants the chat free. Do quick parts yourself. Do not start a task for work that this turn needs next, or for work on the same files as another running task: tasks share your workspace. A task has its own browser tabs and no Computer Use, so keep desktop work in your own chat.",
-        "Ask in the brief for a compact result. Tell the user in one sentence what runs, then end your turn. Do not wait for, poll or read a running task: its final answer comes back to this chat as a task report.",
+        "When a request has two or more independent parts that each take more than a few steps, start one marion.start_task for each part in the same turn, so they run at the same time. Also use a task for long work when the user wants the chat free. Do not start a task for work that this turn needs next, or for work on the same files as another running task: tasks share your workspace. A task has its own browser tabs and no Computer Use, so keep desktop work in your own chat.",
+        "Ask in the brief for a compact result. Tell the user in one sentence what runs, then end your turn. Do not wait for or poll a running task.",
         "On a task report, give the user the result. While other tasks for the same request still run, give a partial result only when it is useful alone, and combine all results when the last one arrives. Use marion.message_task to continue or correct a task, history_read with its taskId when a report is cut, and marion.close_task to stop a task that is no longer needed. Leave finished tasks open.",
       ].join("\n");
+    case "ask_council":
+      return "Use it only when the user asks for a council or a second opinion. The members see only your arguments.";
     case "request_api_key":
     case "list_api_keys":
     case "save_api_key":

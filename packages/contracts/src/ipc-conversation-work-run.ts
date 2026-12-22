@@ -1,11 +1,12 @@
 import { type AgentReasoningEffort, isReasoningEffort } from "./ipc-agent-identity";
 import { isBoundedString, isIdentifier, isNullableBoundedString } from "./ipc-bounded-values";
+import { type ConversationCouncil, isConversationCouncil } from "./ipc-conversation-council";
 import { type ConversationPlan, isConversationPlan } from "./ipc-conversation-plan";
 import { isDynamicRecord, isNumber, isOneOf } from "./runtime-values";
 
 export const CONVERSATION_WORK_RUN_ITEM_TYPE = "work_run";
 
-const WORK_RUN_KINDS = ["coder", "cloud"] as const;
+const WORK_RUN_KINDS = ["coder", "cloud", "council"] as const;
 export type ConversationWorkRunKind = (typeof WORK_RUN_KINDS)[number];
 
 const WORK_RUN_PROVIDERS = ["claude", "codex", "gemini", "antigravity", "opencode", "ollama"] as const;
@@ -93,6 +94,7 @@ export interface ConversationWorkRun {
   steps: ConversationWorkRunStep[];
   activity?: ConversationWorkRunActivity[] | undefined;
   plan?: ConversationPlan | undefined;
+  council?: ConversationCouncil | undefined;
   error: string | null;
   context?: ConversationWorkRunContext | undefined;
   usage?: ConversationWorkRunUsage | undefined;
@@ -135,6 +137,7 @@ export function isConversationWorkRun(value: unknown): value is ConversationWork
         value.activity.length <= WORK_RUN_ACTIVITY_LIMIT &&
         value.activity.every(isConversationWorkRunActivity))) &&
     (value.plan === undefined || isConversationPlan(value.plan)) &&
+    (value.council === undefined || isConversationCouncil(value.council)) &&
     isNullableBoundedString(value.error, WORK_RUN_DETAIL_LIMIT) &&
     (value.context === undefined || isConversationWorkRunContext(value.context)) &&
     (value.usage === undefined || isConversationWorkRunUsage(value.usage))

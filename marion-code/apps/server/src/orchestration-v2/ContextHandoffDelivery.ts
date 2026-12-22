@@ -5,6 +5,7 @@ import type {
 } from "@marion-code/contracts";
 import type * as ProviderAdapter from "@marion-code/provider-core/server/ProviderAdapter";
 import { ContextHandoffBudgetError } from "@marion-code/provider-core/server/failure";
+import { parsePromptCommand } from "@marion-code/shared/promptCommands";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
@@ -23,7 +24,10 @@ const quoteSlashCommands = (text: string) => text.replace(QUOTED_SLASH_COMMAND, 
 export const isSlashCommandMessage = (message: {
   readonly role: string;
   readonly text: string;
-}): boolean => message.role === "user" && SLASH_COMMAND.test(message.text);
+}): boolean =>
+  message.role === "user" &&
+  SLASH_COMMAND.test(message.text) &&
+  parsePromptCommand(message.text) === null;
 
 /** The provider prompt for a turn that carries inline context ahead of the user's text. */
 export const withInlineContext = (context: string, userText: string): string =>

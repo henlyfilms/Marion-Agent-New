@@ -7,6 +7,7 @@ import type {
   SteerQueuedMessageInput,
   UpdateQueuedMessageInput,
 } from "@marion/contracts/ipc";
+import { ownerCommandOf } from "@marion/contracts/owner-commands";
 import { QueueEditRejectedError, type QueueEditRequest } from "@marion/contracts/team-protocol/queue-edit-v1";
 import { sourceText } from "@marion/i18n/source";
 import { Effect, Schema } from "effect";
@@ -390,7 +391,7 @@ const PROVIDERS_THAT_FRAME_STEERS: ReadonlySet<AgentProvider> = new Set(["claude
 
 export function steerNoteFor(provider: AgentProvider, sender: QueueDelivery["sender"], text: string): string | null {
   if (PROVIDERS_THAT_FRAME_STEERS.has(provider)) return null;
-  if (sender.kind === "user") return text.startsWith("/") ? null : steerNote("user");
+  if (sender.kind === "user") return text.startsWith("/") && !ownerCommandOf(text) ? null : steerNote("user");
   return sender.kind === "agent" ? steerNote("teammate") : null;
 }
 

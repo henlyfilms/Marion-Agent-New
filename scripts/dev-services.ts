@@ -398,6 +398,20 @@ export async function findAvailablePort(
   throw new Error("No available development port was found.");
 }
 
+export function findFreePort(): Promise<number> {
+  return new Promise((resolvePort, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() => {
+        if (address && typeof address === "object") resolvePort(address.port);
+        else reject(new Error("The system gave no free port."));
+      });
+    });
+  });
+}
+
 function isPortAvailable(port: number): Promise<boolean> {
   return Promise.all([isAddressPortAvailable(port, "127.0.0.1"), isAddressPortAvailable(port, "::1")]).then((results) =>
     results.every(Boolean),

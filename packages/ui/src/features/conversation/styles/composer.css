@@ -991,6 +991,7 @@
 .mention-picker-skill-icon > svg {
   width: 15px;
   height: 15px;
+  translate: 0 1px;
 }
 
 .mention-picker-option > strong {

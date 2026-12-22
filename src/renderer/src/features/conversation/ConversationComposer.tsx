@@ -460,6 +460,7 @@ export function ConversationComposer() {
       compactionRunning: context()?.compaction?.status === "running",
       stop: channel ? undefined : props.onStop,
       working: working(),
+      ownerCommands: agent !== undefined,
       sideQuestion: sideQuestion
         ? (question) => {
             openSideQuestion();

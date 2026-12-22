@@ -7,6 +7,7 @@ import { messages as errorBilling } from "./error/billing";
 import { messages as errorComputerUse } from "./error/computerUse";
 import { messages as errorConnector } from "./error/connector";
 import { messages as errorCrm } from "./error/crm";
+import { messages as errorExternalSession } from "./error/externalSession";
 import { messages as errorHost } from "./error/host";
 import { messages as errorImport } from "./error/import";
 import { messages as errorKind } from "./error/kind";
@@ -55,6 +56,7 @@ export const source = {
   ...errorVault,
   ...errorMcp,
   ...errorConnector,
+  ...errorExternalSession,
   ...errorStorage,
   ...errorMessaging,
   ...errorMission,

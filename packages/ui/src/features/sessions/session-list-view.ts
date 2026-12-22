@@ -7,6 +7,9 @@ export type SessionKindFilter = (typeof SESSION_KIND_FILTERS)[number];
 export const SESSION_SORTS = ["recent", "longest", "usage", "context"] as const;
 export type SessionSort = (typeof SESSION_SORTS)[number];
 
+export const SESSIONS_VIEWS = ["marion", "desktop"] as const;
+export type SessionsView = (typeof SESSIONS_VIEWS)[number];
+
 export const ALL = "all";
 
 export interface SessionFilters {
@@ -64,10 +67,10 @@ export function visibleSessions(rows: readonly SessionRow[], filters: SessionFil
     .toSorted((left, right) => key(right) - key(left) || right.startedAt.localeCompare(left.startedAt));
 }
 
-export function liveSessionCounts(rows: readonly SessionRow[]): Record<SessionKindFilter, number> {
+export function runningSessionCounts(rows: readonly SessionRow[]): Record<SessionKindFilter, number> {
   const counts: Record<SessionKindFilter, number> = { all: 0, reporter: 0, builder: 0, cloud: 0 };
   for (const row of rows) {
-    if (!isLiveSession(row.status)) continue;
+    if (row.status !== "running") continue;
     counts.all += 1;
     counts[row.kind] += 1;
   }

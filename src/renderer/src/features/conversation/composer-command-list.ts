@@ -1,18 +1,24 @@
 import type { AgentReasoningEffort } from "@marion/contracts/ipc";
+import { OWNER_COMMAND_ALIASES, OWNER_COMMANDS, type OwnerCommandName } from "@marion/contracts/owner-commands";
 import type { AppTextKey } from "@marion/i18n";
 import {
   AudioLines,
   Brain,
+  CircleCheck,
   Eraser,
   File,
   Gauge,
   History,
   Image,
   Layers,
+  Lightbulb,
+  ListChecks,
   MessageCircleQuestionMark,
+  MessagesSquare,
   MousePointerClick,
   Puzzle,
   Repeat,
+  ScrollText,
   Search,
   Settings,
   Split,
@@ -32,6 +38,7 @@ export interface ComposerCommandActions {
   compactionRunning: boolean;
   stop?: (() => void) | undefined;
   working: boolean;
+  ownerCommands: boolean;
   sideQuestion?: ((question: string) => void) | undefined;
   newThread?: (() => void) | undefined;
   search?: ((query: string) => void) | undefined;
@@ -54,7 +61,28 @@ export interface ComposerCommandActions {
   teach?: (() => void) | undefined;
 }
 
+const OWNER_COMMAND_ICONS = {
+  council: MessagesSquare,
+  second: Lightbulb,
+  plan: ListChecks,
+  recap: ScrollText,
+  check: CircleCheck,
+} as const satisfies Record<OwnerCommandName, ComposerCommand["icon"]>;
+
 const COMMAND_TEXT = {
+  council: {
+    title: "composer.command.council.title",
+    description: "composer.command.council.description",
+    hint: "composer.command.council.hint",
+  },
+  second: { title: "composer.command.second.title", description: "composer.command.second.description" },
+  plan: {
+    title: "composer.command.plan.title",
+    description: "composer.command.plan.description",
+    hint: "composer.command.plan.hint",
+  },
+  recap: { title: "composer.command.recap.title", description: "composer.command.recap.description" },
+  check: { title: "composer.command.check.title", description: "composer.command.check.description" },
   clear: { title: "composer.command.clear.title", description: "composer.command.clear.description" },
   compact: { title: "composer.command.compact.title", description: "composer.command.compact.description" },
   stop: { title: "composer.command.stop.title", description: "composer.command.stop.description" },
@@ -116,7 +144,19 @@ export function composerCommands(actions: ComposerCommandActions): ComposerComma
     current: effort === actions.effort,
   }));
   const { clearContext, compactContext, stop, sideQuestion, search, setEffort, fastMode } = actions;
+  const ownerCommands = OWNER_COMMANDS.map(
+    (name): CommandSpec => ({
+      key: name,
+      name,
+      aliases: OWNER_COMMAND_ALIASES[name],
+      icon: OWNER_COMMAND_ICONS[name],
+      group: "chat",
+      sendsText: true,
+      run: () => undefined,
+    }),
+  );
   const specs: (CommandSpec | false | undefined)[] = [
+    ...(actions.ownerCommands ? ownerCommands : []),
     clearContext && {
       key: "clear",
       name: "clear",

@@ -140,7 +140,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
   const { agentList, activeAgent, openAgentSetup, userHiddenAgents, userPausedAgentIds, mutedAgentIds } = useAgents();
   const { editAgent, setAgentHiddenByUser, setAgentMuted } = useAgentActions();
   const { activeServer } = useServers();
-  const { agentUnreadReplies, conversations, markAgentChatRead, markAgentChatUnread } = useConversation();
+  const { unreadReplies, conversations, markAgentChatRead, markAgentChatUnread } = useConversation();
   const { selectAgent, setGlobalSearchVisibility } = useNavigation();
   const {
     pinnedSidebarItems,
@@ -221,7 +221,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
   let heldUnreadIds: ReadonlySet<string> = new Set();
   const unreadIds = createMemo(() => {
     const next = new Set(
-      Object.entries(agentUnreadReplies())
+      Object.entries(unreadReplies())
         .filter(([, count]) => count > 0)
         .map(([id]) => id),
     );
@@ -409,6 +409,11 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     }).length;
   });
 
+  const hasNewTaskAnswers = createMemo(() => {
+    const totals = agentTasks.unreadTotals();
+    return agentList().some((agent) => !userPausedAgentIds().has(agent.id) && (totals[agent.id] ?? 0) > 0);
+  });
+
   const activeAgentId = () => (channels.state.selectedId ? "" : (activeAgent()?.id ?? ""));
 
   let pendingSlide: { before: Map<string, DOMRect>; until: number } | undefined;
@@ -523,7 +528,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
 
   const agentStatus = (agent: AgentProfile) => {
     const state = () => agentStates()[agent.id];
-    const unread = () => (!userPausedAgentIds().has(agent.id) ? (agentUnreadReplies()[agent.id] ?? 0) : 0);
+    const unread = () => (!userPausedAgentIds().has(agent.id) ? (unreadReplies()[agent.id] ?? 0) : 0);
     return {
       state,
       unread,
@@ -552,7 +557,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
   const agentMenu = (agent: AgentProfile) => {
     const explicitPinned = () => pinnedAgentIds().has(agent.id);
     const muted = () => mutedAgentIds().has(agent.id);
-    const hasUnread = () => (agentUnreadReplies()[agent.id] ?? 0) > 0;
+    const hasUnread = () => (unreadReplies()[agent.id] ?? 0) > 0;
     return (
       <ContextMenu.Portal>
         <ContextMenu.Content class="agent-context-menu" aria-label={t("sidebar.agentMenu.label")}>
@@ -655,7 +660,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             "simple-bot-row",
             { "is-selected": status.selected(), "is-working": status.working() },
           ]}
-          aria-label={`${agentRowLabel(agent)}${agent.privateChat ? `. ${t("agent.privateChat.badge")}` : ""}`}
+          aria-label={`${agentRowLabel(agent)}${agent.privateChat ? `. ${t("agent.privateChat.badge")}` : ""}${status.unread() > 0 ? `. ${t("sidebar.state.unread", { count: status.unread() })}` : ""}`}
           aria-current={status.selected() ? "page" : undefined}
           onClick={() => openAgent(agent.id)}
         >
@@ -826,7 +831,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     toggle: toggleSidebarSection,
     unreadCount: (agentIds) =>
       agentIds.reduce(
-        (total, agentId) => total + (userPausedAgentIds().has(agentId) ? 0 : (agentUnreadReplies()[agentId] ?? 0)),
+        (total, agentId) => total + (userPausedAgentIds().has(agentId) ? 0 : (unreadReplies()[agentId] ?? 0)),
         0,
       ),
     canHoldFolder: (sectionId) => (folderTree().nodes.get(sectionId)?.depth ?? 0) + 1 < SIDEBAR_FOLDER_LEVELS,
@@ -1080,14 +1085,21 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               variant="ghost"
               size="sm"
               class={["simple-nav-pill-btn", { "is-active": navActive() === "tasks" }]}
-              aria-label={t("app.simple.tasks")}
+              aria-label={hasNewTaskAnswers() ? t("app.simple.tasksNewAnswers") : t("app.simple.tasks")}
               aria-pressed={navActive() === "tasks" ? "true" : "false"}
               aria-current={windowPage.page() === "tasks" ? "page" : undefined}
               onClick={(event: MouseEvent) => togglePage("tasks", event)}
             >
               <ListChecks aria-hidden="true" />
               <span class="simple-nav-pill-label">{t("app.simple.tasks")}</span>
-              <Show when={formatWaitingBadgeCount(tasksWaitingCount())}>
+              <Show
+                when={formatWaitingBadgeCount(tasksWaitingCount())}
+                fallback={
+                  <Show when={hasNewTaskAnswers()}>
+                    <span class="simple-nav-new-dot" aria-hidden="true" />
+                  </Show>
+                }
+              >
                 {(badge) => <span class="simple-footer-badge cap-centered">{badge()}</span>}
               </Show>
             </LabelTooltipTrigger>

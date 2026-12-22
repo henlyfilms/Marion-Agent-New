@@ -1,5 +1,27 @@
 import { applyWindowControlsSpace, reportWindowDragGaps } from "./windowTitleStrip";
 
+export type ExternalSessionsOperation =
+  | "list"
+  | "read"
+  | "reply"
+  | "stop"
+  | "open"
+  | "setClaudeReplies";
+
+type ExternalSessionsResultMessage =
+  | {
+      readonly type: "marion-code:external-sessions-result";
+      readonly requestId: string;
+      readonly ok: true;
+      readonly value: unknown;
+    }
+  | {
+      readonly type: "marion-code:external-sessions-result";
+      readonly requestId: string;
+      readonly ok: false;
+      readonly error: string | null;
+    };
+
 export type MarionAgentHostIncomingMessage =
   | { readonly type: "marion-code:phone-project-hint"; readonly text: string }
   | { readonly type: "marion-code:set-theme"; readonly appearance: "light" | "soft" | "dark" }
@@ -15,6 +37,7 @@ export type MarionAgentHostIncomingMessage =
       readonly requestId: string;
       readonly path: string | null;
     }
+  | ExternalSessionsResultMessage
   | { readonly type: "marion-code:focus" }
   | { readonly type: "marion-code:set-shown"; readonly shown: boolean }
   | { readonly type: "marion-code:set-window-controls"; readonly controls: WindowControlsSpace }
@@ -61,6 +84,12 @@ export type MarionAgentHostOutgoingMessage =
       readonly requestId: string;
       readonly initialPath?: string;
     }
+  | {
+      readonly type: "marion-code:external-sessions-request";
+      readonly requestId: string;
+      readonly op: ExternalSessionsOperation;
+      readonly input: unknown;
+    }
   | { readonly type: "marion-code:open-external"; readonly url: string };
 
 export type MarionAgentOpenRequest =
@@ -81,15 +110,24 @@ export interface MarionAgentPageAddress {
 const MAX_WORKSPACE_ROOT_LENGTH = 4096;
 const MAX_THREAD_ID_LENGTH = 512;
 const MAX_MODEL_LENGTH = 512;
+const MAX_HOST_ERROR_LENGTH = 2000;
+const EXTERNAL_SESSIONS_TIMEOUT_MS = 60_000;
 const MARION_AGENT_APP_ORIGIN = "marion-app://app";
 const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 const pendingFolderPicks = new Map<string, (path: string | null) => void>();
+const pendingExternalSessionRequests = new Map<
+  string,
+  (message: ExternalSessionsResultMessage) => void
+>();
+const shownListeners = new Set<() => void>();
 const openRequestListeners = new Set<(request: MarionAgentOpenRequest) => void>();
 const themeListeners = new Set<(appearance: "light" | "soft" | "dark") => void>();
 const queuedOpenRequests: MarionAgentOpenRequest[] = [];
 let bridgeInstalled = false;
 let pickSequence = 0;
+let externalSessionsSequence = 0;
+const externalSessionsPageKey = Date.now().toString(36);
 let toggleShortcut: ToggleShortcut | null = null;
 let hostShortcuts: readonly HostShortcut[] = [];
 let hiddenByHost = false;
@@ -321,6 +359,17 @@ export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncom
         path: typeof path === "string" && path.length > 0 ? path : null,
       };
     }
+    case "marion-code:external-sessions-result": {
+      if (typeof data.requestId !== "string" || data.requestId.length === 0) return null;
+      const answer = {
+        type: "marion-code:external-sessions-result",
+        requestId: data.requestId,
+      } as const;
+      if (data.ok === true) return { ...answer, ok: true, value: data.value };
+      if (data.ok !== false) return null;
+      const error = typeof data.error === "string" ? data.error.trim() : "";
+      return { ...answer, ok: false, error: error.slice(0, MAX_HOST_ERROR_LENGTH) || null };
+    }
     case "marion-code:focus":
       return { type: "marion-code:focus" };
     case "marion-code:set-shown":
@@ -406,11 +455,24 @@ function deliverOpenRequest(request: MarionAgentOpenRequest): void {
 }
 
 export function setShownByMarionAgent(shown: boolean): void {
+  const changed = hiddenByHost === shown;
   hiddenByHost = !shown;
+  if (changed) for (const listener of shownListeners) listener();
   if (!shown) return;
   const focus = focusWhenShown;
   focusWhenShown = null;
   focus?.();
+}
+
+export function isShownByMarionAgent(): boolean {
+  return !hiddenByHost;
+}
+
+export function subscribeShownByMarionAgent(listener: () => void): () => void {
+  shownListeners.add(listener);
+  return () => {
+    shownListeners.delete(listener);
+  };
 }
 
 export function postponeFocusWhileHidden(focus: () => void): boolean {
@@ -445,6 +507,10 @@ export function installMarionAgentHostBridge(): void {
         if (!resolver) return;
         pendingFolderPicks.delete(message.requestId);
         resolver(message.path);
+        return;
+      }
+      case "marion-code:external-sessions-result": {
+        pendingExternalSessionRequests.get(message.requestId)?.(message);
         return;
       }
       case "marion-code:open-workspace": {
@@ -597,4 +663,47 @@ export function requestMarionAgentPickFolder(initialPath?: string): Promise<stri
 export function requestMarionAgentOpenExternal(url: string): boolean {
   if (!isMarionAgentEmbedded()) return false;
   return postToMarionAgentHost({ type: "marion-code:open-external", url });
+}
+
+export type ExternalSessionsAnswer =
+  | { readonly ok: true; readonly value: unknown }
+  | {
+      readonly ok: false;
+      readonly reason: "unavailable" | "timeout" | "failed";
+      readonly error: string | null;
+    };
+
+export function requestMarionAgentExternalSessions(
+  op: ExternalSessionsOperation,
+  input?: unknown,
+): Promise<ExternalSessionsAnswer> {
+  installMarionAgentHostBridge();
+  const unavailable = { ok: false, reason: "unavailable", error: null } as const;
+  if (!isMarionAgentEmbedded()) return Promise.resolve(unavailable);
+  const requestId = `mc-sessions-${externalSessionsPageKey}-${++externalSessionsSequence}`;
+  return new Promise((resolve) => {
+    const settle = (answer: ExternalSessionsAnswer) => {
+      window.clearTimeout(timer);
+      pendingExternalSessionRequests.delete(requestId);
+      resolve(answer);
+    };
+    const timer = window.setTimeout(
+      () => settle({ ok: false, reason: "timeout", error: null }),
+      EXTERNAL_SESSIONS_TIMEOUT_MS,
+    );
+    pendingExternalSessionRequests.set(requestId, (message) =>
+      settle(
+        message.ok
+          ? { ok: true, value: message.value }
+          : { ok: false, reason: "failed", error: message.error },
+      ),
+    );
+    const posted = postToMarionAgentHost({
+      type: "marion-code:external-sessions-request",
+      requestId,
+      op,
+      input,
+    });
+    if (!posted) settle(unavailable);
+  });
 }

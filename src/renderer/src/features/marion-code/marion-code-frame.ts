@@ -1,3 +1,13 @@
+import {
+  type ExternalSessionList,
+  type ExternalSessionReadInput,
+  type ExternalSessionReplyInput,
+  type ExternalSessionReplyResult,
+  type ExternalSessionTranscript,
+  isExternalSessionReadInput,
+  isExternalSessionReplyInput,
+  parseExternalSessionId,
+} from "@marion/contracts/ipc";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
 
 export type HostAppearance = "light" | "soft" | "dark";
@@ -39,7 +49,25 @@ export interface FrameShortcutChord {
 const HOST_SHORTCUT_COMMANDS = ["openSettings", "showShortcuts", "newAgent"] as const;
 type HostShortcutCommand = (typeof HOST_SHORTCUT_COMMANDS)[number];
 
+export type ExternalSessionsRequest =
+  | { readonly op: "list" }
+  | { readonly op: "read"; readonly input: ExternalSessionReadInput }
+  | { readonly op: "reply"; readonly input: ExternalSessionReplyInput }
+  | { readonly op: "stop" | "open"; readonly input: string }
+  | { readonly op: "setClaudeReplies"; readonly input: boolean };
+
+export type ExternalSessionsValue =
+  | ExternalSessionList
+  | ExternalSessionTranscript
+  | ExternalSessionReplyResult
+  | undefined;
+
+type ExternalSessionsResult =
+  | { readonly ok: true; readonly value: ExternalSessionsValue }
+  | { readonly ok: false; readonly error: string };
+
 export type HostToMarionCodeMessage =
+  | ({ readonly type: "marion-code:external-sessions-result"; readonly requestId: string } & ExternalSessionsResult)
   | { readonly type: "marion-code:phone-project-hint"; readonly text: string }
   | { readonly type: "marion-code:set-theme"; readonly appearance: HostAppearance }
   | { readonly type: "marion-code:open-workspace"; readonly workspaceRoot: string }
@@ -56,6 +84,11 @@ export type HostToMarionCodeMessage =
     };
 
 export type MarionCodeToHostMessage =
+  | {
+      readonly type: "marion-code:external-sessions-request";
+      readonly requestId: string;
+      readonly request: ExternalSessionsRequest;
+    }
   | { readonly type: "marion-code:ready" }
   | { readonly type: "marion-code:toggle-host" }
   | { readonly type: "marion-code:host-shortcut"; readonly command: HostShortcutCommand }
@@ -163,6 +196,16 @@ function decodeDragStrip(value: unknown): DragStrip | null {
   return { height: value.height, gaps };
 }
 
+function decodeExternalSessionsRequest(op: unknown, input: unknown): ExternalSessionsRequest | null {
+  if (op === "list") return { op };
+  if (op === "read") return isExternalSessionReadInput(input) ? { op, input } : null;
+  if (op === "reply") return isExternalSessionReplyInput(input) ? { op, input } : null;
+  if (op === "stop" || op === "open")
+    return typeof input === "string" && parseExternalSessionId(input) !== null ? { op, input } : null;
+  if (op === "setClaudeReplies") return typeof input === "boolean" ? { op, input } : null;
+  return null;
+}
+
 export function decodeFrameMessage(value: unknown): MarionCodeToHostMessage | null {
   if (!isDynamicRecord(value)) return null;
   const type = typeof value.type === "string" ? value.type : undefined;
@@ -178,6 +221,11 @@ export function decodeFrameMessage(value: unknown): MarionCodeToHostMessage | nu
   }
   if (type === "marion-code:open-external") {
     return typeof value.url === "string" ? { type: "marion-code:open-external", url: value.url } : null;
+  }
+  if (type === "marion-code:external-sessions-request") {
+    const request = decodeExternalSessionsRequest(value.op, value.input);
+    if (typeof value.requestId !== "string" || value.requestId.length === 0 || request === null) return null;
+    return { type, requestId: value.requestId, request };
   }
   if (type === "marion-code:pick-folder") {
     if (typeof value.requestId !== "string" || value.requestId.length === 0) return null;

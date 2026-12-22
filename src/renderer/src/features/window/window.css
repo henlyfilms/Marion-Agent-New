@@ -806,6 +806,29 @@
     display: none;
   }
 
+  .app-window > .window-rail:not([hidden]) ~ .app-frame-edge:not([data-window-page-kind="agents"]) > .sidebar {
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  .app-window
+    > .window-rail:not([hidden])
+    ~ .app-frame-edge:not([data-window-page-kind="agents"])
+    > .sidebar
+    > .sidebar-topbar {
+    visibility: hidden;
+  }
+
+  .app-window
+    > .window-rail:not([hidden])
+    ~ .app-frame-edge:not([data-window-page-kind="agents"])
+    > .sidebar
+    > .sidebar-topbar
+    .sidebar-history-button {
+    visibility: visible;
+    pointer-events: auto;
+  }
+
   .app-window > .app-frame-edge[data-window-page-kind="titled"] > .window-page {
     --page-gutter: var(--marion-space-8);
     --page-column: 1120px;
@@ -831,7 +854,8 @@
       .marketplace-nav,
       .skills-marketplace-body,
       .sessions-toolbar,
-      .sessions-scroll
+      .sessions-scroll,
+      .external-sessions
     ) {
     pointer-events: auto;
   }

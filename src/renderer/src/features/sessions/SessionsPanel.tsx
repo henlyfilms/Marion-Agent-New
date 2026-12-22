@@ -14,6 +14,7 @@ import { useAgents } from "../agents/agents-context";
 import { workRunSessionUsage } from "../conversation/work-run-session";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import { useWindowPage } from "../window/window-page-context";
+import { createExternalSessions } from "./external-sessions-controller";
 import { readSessionFilters, saveSessionFilters } from "./session-filters-storage";
 import { desktopSessionsSource, type SessionsSource } from "./sessions-port";
 
@@ -46,6 +47,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
     filters: SessionFilters;
     archivedRow: SessionRow | null;
   }>({ phase: "loading", list: null, filters: readSessionFilters(), archivedRow: null });
+  const external = createExternalSessions();
   let generation = 0;
 
   async function load(): Promise<void> {
@@ -68,7 +70,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
   onSettled(() => {
     holdViewSwap(load());
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void load();
+      if (document.visibilityState === "visible" && external.view() === "marion") void load();
     }, REFRESH_MS);
     return () => {
       generation++;
@@ -134,6 +136,9 @@ export function SessionsPanel(props: SessionsPanelProps) {
         onBack={props.onBack}
         frame={frame()}
         hostName={props.hostName}
+        view={external.view()}
+        onViewChange={external.setView}
+        external={external.props}
       />
       <ConfirmDialog
         open={state.archivedRow !== null}
