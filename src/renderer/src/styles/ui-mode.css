@@ -1236,10 +1236,27 @@
   -webkit-app-region: drag;
 }
 
-@container (max-width: 1050px) {
+@container (max-width: 780px) {
   .simple-shell .simple-page-view .agent-usage-header {
     padding-inline: calc(var(--marion-space-3) + var(--simple-window-clearance, 0px)) var(--marion-space-3);
   }
+}
+
+:root:not([data-marion-phone]) .simple-main-content .tasks-page {
+  position: relative;
+  padding-top: var(--simple-header-height);
+}
+
+:root:not([data-marion-phone]) .simple-main-content .tasks-page-header {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  min-height: var(--simple-header-height);
+  border-bottom: 1px solid var(--marion-border);
+  padding-block: var(--marion-space-1);
+  padding-inline: calc(var(--marion-space-6) + var(--simple-window-clearance, 0px)) var(--marion-space-6);
+  -webkit-app-region: drag;
 }
 
 .simple-shell .simple-page-view .page-header :is(button, a, input, label, [role="button"], [role="tablist"]) {

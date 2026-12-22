@@ -1,4 +1,4 @@
-import { buttonVariants, ChevronDown, DropdownMenu, Filter, MotionTooltip } from "@marion/ui";
+import { buttonVariants, ChevronsUpDown, DropdownMenu, Filter, MotionTooltip } from "@marion/ui";
 import { For, Show } from "solid-js";
 import { useText } from "../../text";
 import { MenuMark } from "../sidebar/SidebarFilterMenu";
@@ -38,7 +38,7 @@ export function UsageProviderFilter(props: {
           <span class="usage-provider-label" aria-hidden="true">
             {label()}
           </span>
-          <ChevronDown aria-hidden="true" />
+          <ChevronsUpDown aria-hidden="true" />
         </DropdownMenu.Trigger>
       </MotionTooltip>
       <DropdownMenu.Portal>

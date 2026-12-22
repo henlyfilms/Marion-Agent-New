@@ -262,6 +262,7 @@
   position: relative;
   display: inline-block;
   overflow: hidden;
+  vertical-align: top;
   white-space: nowrap;
 }
 
@@ -500,16 +501,15 @@
 }
 
 .provider-model-rail-button .provider-model-mark {
-  opacity: 0.48;
+  opacity: 0.72;
 }
 
 .provider-model-rail-button:not(.provider-model-rail-button-selected, .provider-model-rail-button-unavailable):hover
   .provider-model-mark {
-  opacity: 0.8;
+  opacity: 1;
 }
 
 .provider-model-rail-button-selected .provider-model-mark {
-  fill: var(--marion-text-primary);
   opacity: 1;
 }
 
