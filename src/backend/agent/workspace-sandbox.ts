@@ -122,14 +122,18 @@ export function agentWriteAreas(
   ];
 }
 
+const fixedRealPaths = Effect.fn("fixedRealPaths")(function* (paths: readonly string[], writeAreas: readonly string[]) {
+  const areas = yield* Effect.forEach([...new Set([...writeAreas, ...paths])], realOrResolved, {
+    concurrency: "unbounded",
+  });
+  return yield* Effect.forEach(paths, (path) => fixedRealPath(path, areas), { concurrency: "unbounded" });
+});
+
 export const sandboxWritePaths = Effect.fn("sandboxWritePaths")(function* (
   paths: readonly string[],
   writeAreas: readonly string[],
 ) {
-  const areas = yield* Effect.forEach([...new Set([...writeAreas, ...paths])], realOrResolved, {
-    concurrency: "unbounded",
-  });
-  const resolved = yield* Effect.forEach(paths, (path) => fixedRealPath(path, areas), { concurrency: "unbounded" });
+  const resolved = yield* fixedRealPaths(paths, writeAreas);
   return [
     ...new Set(
       paths.flatMap((path, index) => {
@@ -194,8 +198,23 @@ export function codexWritableRoots(agent: SandboxedAgent, sharedRoot: string): s
   return agentEditsProjects(agent) ? workspaceWritableRoots(agent, sharedRoot) : [agent.workspacePath, sharedRoot];
 }
 
-const sandboxWritableRoots = (agent: SandboxedAgent, sharedRoot: string, writeAreas: readonly string[]) =>
-  sandboxWritePaths(codexWritableRoots(agent, sharedRoot), writeAreas);
+const sandboxWritableRoots = Effect.fn("sandboxWritableRoots")(function* (
+  agent: SandboxedAgent,
+  sharedRoot: string,
+  writeAreas: readonly string[],
+) {
+  const resolved = yield* fixedRealPaths(codexWritableRoots(agent, sharedRoot), writeAreas);
+  return [...new Set(resolved.filter((path) => path !== null))];
+});
+
+export const codexRuntimeRoots = Effect.fn("codexRuntimeRoots")(function* (
+  agent: SandboxedAgent,
+  sharedRoot: string,
+  writeAreas: readonly string[],
+) {
+  if (!codexSandboxed(agent)) return codexWritableRoots(agent, sharedRoot);
+  return yield* sandboxWritableRoots(agent, sharedRoot, writeAreas);
+});
 
 export const codexSandboxPolicy = Effect.fn("codexSandboxPolicy")(function* (
   agent: SandboxedAgent,

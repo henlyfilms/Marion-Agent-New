@@ -112,9 +112,9 @@ import {
   type CodexSandboxConfig,
   checkAgentFolders,
   codexApprovalPolicy,
+  codexRuntimeRoots,
   codexSandboxConfig,
   codexSandboxMode,
-  codexWritableRoots,
   existingAgentFolders,
   workspaceExcludedFolders,
   workspaceWritableRoots,
@@ -327,10 +327,10 @@ export class ThreadLifecycle {
     return codexApprovalPolicy(agent);
   }
 
-  #runtimeWorkspaceRoots(agent: AgentSummary, client: AgentClient): string[] {
+  runtimeWorkspaceRoots(agent: AgentSummary, client: AgentClient): Effect.Effect<string[]> {
     return client.provider === "codex"
-      ? codexWritableRoots(agent, this.#store.sharedRoot)
-      : workspaceWritableRoots(agent, this.#store.sharedRoot);
+      ? codexRuntimeRoots(agent, this.#store.sharedRoot, this.writeAreas())
+      : Effect.succeed(workspaceWritableRoots(agent, this.#store.sharedRoot));
   }
 
   #toolRuntimes(): McpToolRuntimes {
@@ -734,7 +734,7 @@ export class ThreadLifecycle {
       model: agent.model,
       effort: agent.reasoningEffort,
       cwd: agent.workspacePath,
-      runtimeWorkspaceRoots: this.#runtimeWorkspaceRoots(agent, client),
+      runtimeWorkspaceRoots: yield* this.runtimeWorkspaceRoots(agent, client),
       approvalPolicy: this.approvalPolicy(agent),
       approvalsReviewer: "user",
       sandbox: codexSandboxMode(agent),
@@ -1515,7 +1515,7 @@ export class ThreadLifecycle {
       model: agent.model,
       effort: agent.reasoningEffort,
       cwd: agent.workspacePath,
-      runtimeWorkspaceRoots: this.#runtimeWorkspaceRoots(agent, client),
+      runtimeWorkspaceRoots: yield* this.runtimeWorkspaceRoots(agent, client),
       approvalPolicy: this.approvalPolicy(agent),
       approvalsReviewer: "user",
       sandbox: codexSandboxMode(agent),

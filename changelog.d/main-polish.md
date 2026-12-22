@@ -29,3 +29,5 @@
 - Fill the Cost by type bar when the total is less than $1. Before, the bar was a few dots.
 - Click a button next to an open label. Before, the label could block the click.
 - Keep the default provider that you choose. Before, a new custom endpoint replaced it.
+- Let a ChatGPT agent with limited folders write when a link leads to one of its folders. Before, the
+  newest Codex refused every command of that agent.

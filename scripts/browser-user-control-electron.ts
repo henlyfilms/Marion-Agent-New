@@ -397,7 +397,11 @@ async function main(): Promise<void> {
           };
         });
       const press = async (y: number, x = 50) => {
-        const before = Number(await contents.executeJavaScript("window.presses"));
+        const before = Number(
+          await contents.executeJavaScript(
+            "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.presses))))",
+          ),
+        );
         contents.sendInputEvent({ type: "mouseDown", x, y, button: "left", clickCount: 1 });
         contents.sendInputEvent({ type: "mouseUp", x, y, button: "left", clickCount: 1 });
         await contents.executeJavaScript(
@@ -405,6 +409,7 @@ async function main(): Promise<void> {
         );
       };
 
+      window.showInactive();
       await runCauseEffect(host.activate(tab.id));
       await runCauseEffect(host.setVisible({ visible: true, bounds: { x: 0, y: 0, width: 800, height: 600 } }));
       await runCauseEffect(host.loadUrl(tab.id, `${origin}/capture?token=QUERY-SECRET#part`));

@@ -104,7 +104,8 @@ const read = async (id: string, limit = 100) => {
 };
 
 try {
-  await waitFor(async () => (await find(codex(FIXTURE.codexOpen)))?.open === true, 10_000);
+  for (const id of [codex(FIXTURE.codexOpen), antigravity(FIXTURE.antigravityOpen)])
+    await waitFor(async () => (await find(id))?.open === true, 10_000);
   const list = await service.list();
   assert(isExternalSessionList(JSON.parse(JSON.stringify(list))));
   assert.deepEqual(list.apps, ["claude", "codex", "antigravity"]);

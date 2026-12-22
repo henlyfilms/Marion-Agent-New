@@ -67,13 +67,7 @@ import type { ThreadLifecycle } from "./thread-lifecycle";
 import type { DeliveryStart } from "./turn-lifecycle";
 import { TurnSlots } from "./turn-slots";
 import type { UsageLimitGate } from "./usage-limit-gate";
-import {
-  type CodexSandboxPolicy,
-  checkAgentFolders,
-  codexSandboxPolicy,
-  codexWritableRoots,
-  workspaceWritableRoots,
-} from "./workspace-sandbox";
+import { type CodexSandboxPolicy, checkAgentFolders, codexSandboxPolicy } from "./workspace-sandbox";
 
 export const REMOVED_ENDPOINT_MESSAGE = sourceText("error.agent.endpointRemoved");
 
@@ -1234,6 +1228,7 @@ export class DrainScheduler {
           const sandboxPolicy = outside
             ? OUTSIDE_CHAT_SANDBOX_POLICY
             : yield* codexSandboxPolicy(agent, this.#store.sharedRoot, this.#threads.writeAreas());
+          const runtimeWorkspaceRoots = outside ? [] : yield* this.#threads.runtimeWorkspaceRoots(agent, client);
           return yield* this.#threads
             .requestWithArchivedThreadRecovery(
               agent,
@@ -1258,11 +1253,7 @@ export class DrainScheduler {
                 ...(outside ? {} : this.#threads.writeAreasParam(agent, client)),
                 input: inputForThread(providerThreadId),
                 cwd: outside ? this.#threads.outsideChatFolder() : agent.workspacePath,
-                runtimeWorkspaceRoots: outside
-                  ? []
-                  : client.provider === "codex"
-                    ? codexWritableRoots(agent, this.#store.sharedRoot)
-                    : workspaceWritableRoots(agent, this.#store.sharedRoot),
+                runtimeWorkspaceRoots,
                 approvalPolicy: outside ? "never" : this.#threads.approvalPolicy(agent),
                 approvalsReviewer: "user",
                 sandboxPolicy,
