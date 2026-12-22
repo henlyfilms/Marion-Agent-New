@@ -500,6 +500,7 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
         workspaceRoot,
         created: true,
         messageReceived: false,
+        synced: true,
         hold: "free",
       });
       assert.deepStrictEqual(copiedFrom, []);

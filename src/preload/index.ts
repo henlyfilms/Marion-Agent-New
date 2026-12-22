@@ -119,6 +119,7 @@ import {
   decodeDuplicateAgentResultFromMain,
   decodeExternalSessionContinueResult,
   decodeExternalSessionList,
+  decodeExternalSessionThread,
   decodeExternalSessionTranscript,
   decodeHiddenAgentsFromMain,
   decodeHostAnalyticsFromMain,
@@ -1135,6 +1136,8 @@ const marionApi: MarionDesktopApi = {
     read: decodeExternalSessionTranscript,
     continue: decodeExternalSessionContinueResult,
     open: decodeVoid,
+    thread: decodeExternalSessionThread,
+    takeOver: decodeExternalSessionThread,
   }),
   routineFeed: bridgeGroup(IPC_ENDPOINTS.routineFeed, {
     get: decodeRoutineFeed,

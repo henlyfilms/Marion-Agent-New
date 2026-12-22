@@ -127,6 +127,15 @@ export interface ExternalSessionContinueInput {
   id: string;
   messageId: string;
   text: string;
+  copy?: boolean;
+}
+
+const EXTERNAL_SESSION_HOLDS = ["free", "open", "working", "unknown"] as const;
+export type ExternalSessionHold = (typeof EXTERNAL_SESSION_HOLDS)[number];
+
+export interface ExternalSessionThread {
+  thread: ExternalSessionContinueResult | null;
+  hold: ExternalSessionHold;
 }
 
 export interface ExternalSessionContinueResult {
@@ -271,6 +280,18 @@ export function isExternalSessionContinueResult(value: unknown): value is Extern
   );
 }
 
+export function isExternalSessionHold(value: unknown): value is ExternalSessionHold {
+  return isOneOf(EXTERNAL_SESSION_HOLDS, value);
+}
+
+export function isExternalSessionThread(value: unknown): value is ExternalSessionThread {
+  return (
+    isDynamicRecord(value) &&
+    (value.thread === null || isExternalSessionContinueResult(value.thread)) &&
+    isExternalSessionHold(value.hold)
+  );
+}
+
 export function isExternalSessionReadInput(value: unknown): value is ExternalSessionReadInput {
   return (
     isDynamicRecord(value) &&
@@ -292,6 +313,7 @@ export function isExternalSessionContinueInput(value: unknown): value is Externa
     /^[A-Za-z0-9-]+$/u.test(value.messageId) &&
     typeof value.text === "string" &&
     value.text.trim().length > 0 &&
-    value.text.length <= EXTERNAL_REPLY_LIMIT
+    value.text.length <= EXTERNAL_REPLY_LIMIT &&
+    (value.copy === undefined || isBoolean(value.copy))
   );
 }

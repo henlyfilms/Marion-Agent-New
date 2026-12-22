@@ -32,6 +32,8 @@ export function externalSessionsIpcHandlers(
         continuer.continue(externalSessions, input),
       ),
       open: payloadHandler(decodeId, (id) => externalSessions.open(id)),
+      thread: payloadHandler(decodeId, (id) => continuer.thread(externalSessions, id)),
+      takeOver: payloadHandler(decodeId, (id) => continuer.takeOver(externalSessions, id)),
     },
   };
 }

@@ -32,6 +32,8 @@ const home = await realpath(await mkdtemp(join(tmpdir(), "marion-external-sessio
 const paths = fixturePaths(home);
 const links: string[] = [];
 const requests: DynamicRecord[] = [];
+const openRequests: DynamicRecord[] = [];
+let runActive = false;
 const dispatched: MarionCodeDispatchInput[] = [];
 let loseAnswer = false;
 const deletedThreads = new Set<string>();
@@ -44,9 +46,24 @@ const holder = holdOpenCommand(home);
 const held = spawn(holder.command, holder.args, { stdio: "ignore" });
 
 const marionCode: typeof fetch = Object.assign(
-  async (_url: string | URL | Request, init?: RequestInit) => {
+  async (url: string | URL | Request, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body));
     assert(isDynamicRecord(body));
+    if (String(url).endsWith("/take-over")) return Response.json({ hold: "free" });
+    if (String(url).endsWith("/open")) {
+      openRequests.push(body);
+      const attempt = deletedThreads.has(String(body.threadId)) ? ":2" : "";
+      const threadId = `${String(body.threadId)}${attempt}`;
+      return Response.json({
+        status: "ready",
+        threadId,
+        workspaceRoot: body.cwd,
+        created: false,
+        synced: !runActive,
+        hold: "open",
+        messageReceived: dispatched.some((sent) => sent.threadId === threadId && sent.messageId === body.messageId),
+      });
+    }
     requests.push(body);
     if (deletedThreads.has(String(body.threadId))) return Response.json({ status: "deleted" });
     const messageReceived = dispatched.some(
@@ -254,6 +271,48 @@ try {
   assert.deepEqual(restarted.of(target), third);
   assert(restarted.copies().has(copyId));
   check("knows the continued sessions after a restart");
+
+  const here = {
+    snapshot: async (id: string) => {
+      const snapshot = await service.snapshot(id);
+      return { ...snapshot, session: { ...snapshot.session, folder: home } };
+    },
+  };
+  assert.deepEqual(await continuer.thread(service, target), { thread: null, hold: "free" });
+  assert.deepEqual(await continuer.thread(here, antigravity(FIXTURE.antigravityClosed)), {
+    thread: null,
+    hold: "free",
+  });
+  const chat = { workspaceRoot: home, threadId: `desktop-session:claudeAgent:${FIXTURE.claudeOpen}` };
+  runActive = true;
+  assert.deepEqual(await continuer.thread(here, target), { thread: chat, hold: "open" });
+  runActive = false;
+  await continuer.thread(here, target);
+  await continuer.thread(here, target);
+  const sentEntries = openRequests.map(({ entries }) => (Array.isArray(entries) ? entries : []));
+  assert.deepEqual(
+    sentEntries.map((entries) => entries.length > 0),
+    [true, true, false],
+  );
+  assert(sentEntries[0]?.every((entry) => isDynamicRecord(entry) && entry.origin === "claude-desktop"));
+  await continuer.thread(here, codex(FIXTURE.codexClosed));
+  const turns = openRequests.at(-1)?.entries;
+  assert(Array.isArray(turns) && turns.every((entry) => isDynamicRecord(entry) && typeof entry.origin === "string"));
+  check("opens a session as the same chat and sends its messages again only after a change");
+
+  const sameInput = { id: target, messageId: crypto.randomUUID(), text: "In the same chat" };
+  const copies = requests.length;
+  assert.deepEqual(await continuer.continue(here, sameInput), chat);
+  assert.deepEqual(await continuer.continue(here, sameInput), chat);
+  assert.equal(requests.length, copies);
+  assert.equal(dispatched.filter(({ messageId }) => messageId === sameInput.messageId).length, 1);
+  assert.equal(dispatched.at(-1)?.threadId, chat.threadId);
+  assert((await find(target)) !== undefined, "the original stays in the list");
+  assert.deepEqual(await continuer.takeOver(here, target), { thread: chat, hold: "free" });
+  const copied = await continuer.continue(here, { ...sameInput, messageId: crypto.randomUUID(), copy: true });
+  assert(copied.threadId.startsWith("desktop-app:"));
+  assert.equal(requests.length, copies + 1);
+  check("replies in the same chat, sends one time, and makes a copy only on request");
 
   connected = false;
   const count = dispatched.length;

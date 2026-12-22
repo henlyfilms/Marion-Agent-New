@@ -27,6 +27,7 @@ import {
   isClientAgentSummary,
   isExternalSessionContinueResult,
   isExternalSessionList,
+  isExternalSessionThread,
   isExternalSessionTranscript,
   isHiddenAgentsSnapshot,
   isRoutine,
@@ -65,6 +66,7 @@ export const decodeExternalSessionContinueResult = guardedDecoder(
   isExternalSessionContinueResult,
   "external session continue response",
 );
+export const decodeExternalSessionThread = guardedDecoder(isExternalSessionThread, "external session thread response");
 export const decodeSessionList = guardedDecoder(isSessionList, "session list response");
 
 export function decodeProviderApiKeyState(value: unknown): ProviderApiKeyState {

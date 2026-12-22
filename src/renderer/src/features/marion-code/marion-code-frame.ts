@@ -3,6 +3,7 @@ import {
   type ExternalSessionContinueResult,
   type ExternalSessionList,
   type ExternalSessionReadInput,
+  type ExternalSessionThread,
   type ExternalSessionTranscript,
   isExternalSessionContinueInput,
   isExternalSessionReadInput,
@@ -53,12 +54,13 @@ export type ExternalSessionsRequest =
   | { readonly op: "list" }
   | { readonly op: "read"; readonly input: ExternalSessionReadInput }
   | { readonly op: "continue"; readonly input: ExternalSessionContinueInput }
-  | { readonly op: "open"; readonly input: string };
+  | { readonly op: "open" | "thread" | "takeOver"; readonly input: string };
 
 export type ExternalSessionsValue =
   | ExternalSessionList
   | ExternalSessionTranscript
   | ExternalSessionContinueResult
+  | ExternalSessionThread
   | undefined;
 
 type ExternalSessionsResult =
@@ -199,7 +201,8 @@ function decodeExternalSessionsRequest(op: unknown, input: unknown): ExternalSes
   if (op === "list") return { op };
   if (op === "read") return isExternalSessionReadInput(input) ? { op, input } : null;
   if (op === "continue") return isExternalSessionContinueInput(input) ? { op, input } : null;
-  if (op === "open") return typeof input === "string" && parseExternalSessionId(input) !== null ? { op, input } : null;
+  if (op === "open" || op === "thread" || op === "takeOver")
+    return typeof input === "string" && parseExternalSessionId(input) !== null ? { op, input } : null;
   return null;
 }
 

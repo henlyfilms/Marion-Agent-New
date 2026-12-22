@@ -11,6 +11,7 @@ export function addCodexItem(builder: TranscriptBuilder, row: DynamicRecord): vo
   const id = textOf(row.item_id);
   const item = isString(row.item_json) ? jsonRecord(row.item_json) : null;
   if (!id || !item) return;
+  builder.from(textOf(row.turn_id));
   const at = timeOf(row.created_at_ms);
   const state = stepState(item.status);
   switch (row.item_type) {

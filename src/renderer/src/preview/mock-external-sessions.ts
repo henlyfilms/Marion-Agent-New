@@ -116,5 +116,17 @@ export function createMockExternalSessions(): MarionDesktopApi["externalSessions
       return found.continued;
     },
     open: async () => undefined,
+    thread: async (id) => ({
+      thread: { workspaceRoot: find(id).folder ?? "/Users/you", threadId: `desktop-session:${id}` },
+      hold: find(id).status === "working" ? "working" : "free",
+    }),
+    takeOver: async (id) => {
+      const found = find(id);
+      found.status = "idle";
+      return {
+        thread: { workspaceRoot: found.folder ?? "/Users/you", threadId: `desktop-session:${id}` },
+        hold: "free",
+      };
+    },
   };
 }

@@ -135,9 +135,9 @@ function codexItem(home: string, thread: string, type: string, item: DynamicReco
   withDatabase(join(fixturePaths(home).codex, "thread_history_1.sqlite"), (database) =>
     database
       .prepare(
-        "INSERT INTO thread_items SELECT ?, ?, ?, ?, ?, COALESCE(MAX(rollout_ordinal), 0) + 1 FROM thread_items WHERE thread_id = ?",
+        "INSERT INTO thread_items SELECT ?, ?, ?, ?, ?, ?, COALESCE(MAX(rollout_ordinal), 0) + 1 FROM thread_items WHERE thread_id = ?",
       )
-      .run(thread, randomUUID(), type, JSON.stringify(item), Date.now(), thread),
+      .run(thread, `turn-of-${thread}`, randomUUID(), type, JSON.stringify(item), Date.now(), thread),
   );
 }
 
@@ -193,7 +193,7 @@ export function writeFixture(home: string): void {
   });
   withDatabase(join(paths.codex, "thread_history_1.sqlite"), (database) => {
     database.exec(
-      "PRAGMA journal_mode = WAL; CREATE TABLE thread_items (thread_id TEXT, item_id TEXT, item_type TEXT, item_json TEXT, created_at_ms INTEGER, rollout_ordinal INTEGER); CREATE TABLE thread_turns (thread_id TEXT, status TEXT)",
+      "PRAGMA journal_mode = WAL; CREATE TABLE thread_items (thread_id TEXT, turn_id TEXT, item_id TEXT, item_type TEXT, item_json TEXT, created_at_ms INTEGER, rollout_ordinal INTEGER); CREATE TABLE thread_turns (thread_id TEXT, status TEXT)",
     );
   });
   for (const thread of [FIXTURE.codexOpen, FIXTURE.codexClosed]) {

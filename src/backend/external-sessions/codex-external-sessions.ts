@@ -28,7 +28,7 @@ const THREADS_SQL = `
   LIMIT ?`;
 
 const ITEMS_SQL = `
-  SELECT item_id, item_type, item_json, created_at_ms
+  SELECT turn_id, item_id, item_type, item_json, created_at_ms
   FROM thread_items
   WHERE thread_id = ?
   ORDER BY rollout_ordinal DESC

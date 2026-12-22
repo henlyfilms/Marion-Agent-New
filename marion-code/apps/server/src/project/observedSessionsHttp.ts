@@ -83,7 +83,9 @@ const OpenDesktopSessionRequest = Schema.Struct({
 });
 
 const TakeOverRequest = Schema.Struct({
-  threadId: OpenDesktopSessionRequest.fields.threadId,
+  threadId: Schema.String.check(
+    Schema.isPattern(/^(?:desktop-session|import):[A-Za-z0-9:_-]{1,240}$/),
+  ),
 });
 
 const decodeRequest = Schema.decodeUnknownOption(ObservedSessionRequest);

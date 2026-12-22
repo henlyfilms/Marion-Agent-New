@@ -5,6 +5,10 @@ import {
   type ExternalSessionApp,
   type ExternalSessionContinueInput,
   type ExternalSessionContinueResult,
+  type ExternalSessionHold,
+  type ExternalSessionMessage,
+  type ExternalSessionThread,
+  isExternalSessionHold,
   parseExternalSessionId,
 } from "@marion/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@marion/contracts/runtime-values";
@@ -23,12 +27,18 @@ const logger = createMarionLogger("desktop-session-continuer");
 
 export const DESKTOP_CONTINUATIONS_FILE = "desktop-session-continuations-v1.json";
 const DESKTOP_SESSIONS_PATH = "/api/marion-agent/desktop-sessions";
+const OPEN_SESSION_PATH = `${DESKTOP_SESSIONS_PATH}/open`;
+const TAKE_OVER_PATH = `${DESKTOP_SESSIONS_PATH}/take-over`;
+const SAME_CHAT_APPS: ReadonlySet<ExternalSessionApp> = new Set(["claude", "codex"]);
+const POSTED_SESSIONS = 200;
 const REQUEST_TIMEOUT_MS = 90_000;
 const KEPT_CONTINUATIONS = 1_000;
 const DELETED_THREAD_ATTEMPTS = 20;
 const MESSAGE_LIMIT = 400;
 const MESSAGE_LENGTH = 20_000;
 const TITLE_LENGTH = 200;
+const ENTRY_LENGTH = 40_000;
+const STEP_LENGTH = 8_000;
 const THREAD_CHECK_MS = 15_000;
 const CHECKED_THREADS = 100;
 const EFFORT = /^[a-z]{1,20}$/u;
@@ -58,6 +68,13 @@ export interface SessionPlace {
   cwd: string;
   projectRoot: string | null;
   native: boolean;
+}
+
+type SnapshotSource = Pick<ExternalSessions, "snapshot">;
+
+interface OpenedThread extends ExternalSessionContinueResult {
+  hold: ExternalSessionHold;
+  received: boolean;
 }
 
 interface ThreadReply {
@@ -150,11 +167,95 @@ function transcriptMessages({ session, transcript }: ExternalSessionSnapshot): {
   return { messages: messages.slice(-MESSAGE_LIMIT), earlier: transcript.earlier || messages.length > MESSAGE_LIMIT };
 }
 
+function sameChat({ session }: ExternalSessionSnapshot, place: SessionPlace): boolean {
+  return place.native && SAME_CHAT_APPS.has(session.app);
+}
+
+function isCopy(entry: DesktopContinuation | undefined): boolean {
+  return entry?.threadId.startsWith("desktop-app:") === true;
+}
+
+function sessionBody(session: ExternalSessionSnapshot["session"], place: SessionPlace) {
+  const { instanceId, effortOption } = MARION_CODE_PROVIDERS[session.app];
+  const { effort } = session.settings;
+  return {
+    provider: instanceId,
+    providerSessionId: session.nativeId,
+    appName: APP_NAMES[session.app],
+    cwd: place.cwd,
+    ...(place.projectRoot === null ? {} : { projectRoot: place.projectRoot }),
+    ...(session.model ? { model: session.model.slice(0, TITLE_LENGTH) } : {}),
+    ...(effortOption !== null && effort !== null && EFFORT.test(effort)
+      ? { modelOptions: [{ id: effortOption, value: effort }] }
+      : {}),
+    ...(session.title ? { title: redacted(session.title, TITLE_LENGTH) } : {}),
+  };
+}
+
+function redacted(text: string, limit: number): string {
+  return redactText(text).slice(0, limit);
+}
+
+function historyEntry(message: ExternalSessionMessage): DynamicRecord {
+  const cut = (text: string | null) => text && redacted(text, STEP_LENGTH);
+  switch (message.type) {
+    case "user":
+    case "assistant":
+      return { ...message, text: redacted(message.text, ENTRY_LENGTH) };
+    case "steps":
+      return {
+        ...message,
+        steps: message.steps.map((step) => ({
+          ...step,
+          title: redacted(step.title, STEP_LENGTH),
+          detail: cut(step.detail),
+          output: cut(step.output),
+        })),
+      };
+    case "plan":
+      return {
+        ...message,
+        intro: cut(message.intro),
+        items: message.items.map((item) => ({ ...item, text: redacted(item.text, STEP_LENGTH) })),
+      };
+    case "report":
+      return { ...message, title: cut(message.title), text: redacted(message.text, ENTRY_LENGTH) };
+    case "question":
+      return {
+        ...message,
+        questions: message.questions.map(({ question, options, answer }) => ({
+          question: redacted(question, STEP_LENGTH),
+          options: options.map((option) => redacted(option, STEP_LENGTH)),
+          answer: cut(answer),
+        })),
+      };
+    case "recap":
+      return { ...message, text: redacted(message.text, ENTRY_LENGTH), ask: cut(message.ask) };
+    case "notice":
+      return { ...message, text: cut(message.text) };
+  }
+}
+
+function historyEntries({ session, transcript }: ExternalSessionSnapshot): {
+  entries: DynamicRecord[];
+  earlier: boolean;
+} {
+  let time = validTime(session.createdAt) ?? 0;
+  const entries = transcript.messages.map((message) => {
+    time = validTime(message.at) ?? time;
+    const { at: _at, ...entry } = historyEntry(message);
+    const origin = transcript.origins[message.id];
+    return { ...entry, createdAt: new Date(time).toISOString(), ...(origin === undefined ? {} : { origin }) };
+  });
+  return { entries: entries.slice(-MESSAGE_LIMIT), earlier: transcript.earlier || entries.length > MESSAGE_LIMIT };
+}
+
 export class DesktopSessionContinuer implements ExternalSessionContinuations {
   readonly #options: DesktopSessionContinuerOptions;
   readonly #fetch: typeof fetch;
   readonly #entries = new Map<string, DesktopContinuation>();
   readonly #running = new Map<string, Promise<ExternalSessionContinueResult>>();
+  readonly #posted = new Map<string, { version: string; threadId: string }>();
   #copies = new Set<string>();
   #deleted: ReadonlySet<string> = new Set();
   #checkedAt = 0;
@@ -194,10 +295,23 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
     );
   }
 
-  continue(
-    sessions: Pick<ExternalSessions, "snapshot">,
-    input: ExternalSessionContinueInput,
-  ): Promise<ExternalSessionContinueResult> {
+  async thread(sessions: SnapshotSource, id: string): Promise<ExternalSessionThread> {
+    const snapshot = await sessions.snapshot(id);
+    const place = await this.#place(snapshot);
+    if (!sameChat(snapshot, place)) return { thread: null, hold: "free" };
+    const opened = await this.#open(await this.#connected(), snapshot, place, null);
+    return { thread: { workspaceRoot: opened.workspaceRoot, threadId: opened.threadId }, hold: opened.hold };
+  }
+
+  async takeOver(sessions: SnapshotSource, id: string): Promise<ExternalSessionThread> {
+    const { thread } = await this.thread(sessions, id);
+    if (thread === null) return { thread, hold: "free" };
+    const reply = await this.#post(await this.#connected(), TAKE_OVER_PATH, { threadId: thread.threadId });
+    if (!isDynamicRecord(reply) || !isExternalSessionHold(reply.hold)) throw this.#failure("take-over");
+    return { thread, hold: reply.hold };
+  }
+
+  continue(sessions: SnapshotSource, input: ExternalSessionContinueInput): Promise<ExternalSessionContinueResult> {
     const running = this.#running.get(input.messageId);
     if (running) return running;
     const work = this.#continue(sessions, input).finally(() => this.#running.delete(input.messageId));
@@ -205,54 +319,100 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
     return work;
   }
 
+  #place({ session }: ExternalSessionSnapshot): Promise<SessionPlace> {
+    return sessionPlace(session.folder, this.#options.home ?? homedir(), this.#options.spareFolder);
+  }
+
+  async #connected(): Promise<MarionCodeConnection> {
+    const connection = await this.#options.connection();
+    if (connection === null) throw new Error(sourceText("error.externalSession.marionCode"));
+    return connection;
+  }
+
+  async #open(
+    connection: MarionCodeConnection,
+    snapshot: ExternalSessionSnapshot,
+    place: SessionPlace,
+    messageId: string | null,
+  ): Promise<OpenedThread> {
+    const { session, version } = snapshot;
+    const history = historyEntries(snapshot);
+    if (history.entries.length === 0) throw new Error(sourceText("error.externalSession.empty"));
+    const body = {
+      ...sessionBody(session, place),
+      threadId: `desktop-session:${MARION_CODE_PROVIDERS[session.app].instanceId}:${session.nativeId}`,
+      origin: session.origin,
+      ...(messageId === null ? {} : { messageId }),
+    };
+    const posted = this.#posted.get(session.id);
+    const send = async (entries: DynamicRecord[]) => {
+      const reply = await this.#post(connection, OPEN_SESSION_PATH, { ...body, ...history, entries });
+      if (
+        !isDynamicRecord(reply) ||
+        !isString(reply.threadId) ||
+        !isString(reply.workspaceRoot) ||
+        !isExternalSessionHold(reply.hold)
+      )
+        throw this.#failure(session.app);
+      return {
+        threadId: reply.threadId,
+        workspaceRoot: reply.workspaceRoot,
+        hold: reply.hold,
+        received: reply.messageReceived === true,
+        synced: reply.synced === true,
+      };
+    };
+    const known = posted?.version === version ? posted.threadId : null;
+    let opened = await send(known === null ? history.entries : []);
+    if (known !== null && opened.threadId !== known) opened = await send(history.entries);
+    this.#posted.delete(session.id);
+    if (opened.synced) this.#posted.set(session.id, { version, threadId: opened.threadId });
+    for (const old of this.#posted.keys()) {
+      if (this.#posted.size <= POSTED_SESSIONS) break;
+      this.#posted.delete(old);
+    }
+    return opened;
+  }
+
   async #continue(
-    sessions: Pick<ExternalSessions, "snapshot">,
-    { id, messageId, text }: ExternalSessionContinueInput,
+    sessions: SnapshotSource,
+    { id, messageId, text, copy }: ExternalSessionContinueInput,
   ): Promise<ExternalSessionContinueResult> {
     const snapshot = await sessions.snapshot(id);
     const { session } = snapshot;
     const history = transcriptMessages(snapshot);
     if (history.messages.length === 0) throw new Error(sourceText("error.externalSession.empty"));
-    const place = await sessionPlace(session.folder, this.#options.home ?? homedir(), this.#options.spareFolder);
-    const connection = await this.#options.connection();
-    if (connection === null) throw new Error(sourceText("error.externalSession.marionCode"));
-    const { instanceId, effortOption } = MARION_CODE_PROVIDERS[session.app];
-    const { effort } = session.settings;
-    const body = {
-      provider: instanceId,
-      providerSessionId: session.nativeId,
-      appName: APP_NAMES[session.app],
-      cwd: place.cwd,
-      native: place.native,
-      ...(place.projectRoot === null ? {} : { projectRoot: place.projectRoot }),
-      ...(session.model ? { model: session.model.slice(0, TITLE_LENGTH) } : {}),
-      ...(effortOption !== null && effort !== null && EFFORT.test(effort)
-        ? { modelOptions: [{ id: effortOption, value: effort }] }
-        : {}),
-      ...(session.title ? { title: redactText(session.title).slice(0, TITLE_LENGTH) } : {}),
-      ...history,
-      messageId,
-    };
-    const base = `desktop-app:${instanceId}:${session.nativeId}:${snapshot.version.slice(0, 16)}`;
+    const place = await this.#place(snapshot);
+    const connection = await this.#connected();
     const tried = [...this.#entries.values()].find(
       (entry) => entry.sessionId === session.id && entry.messageId === messageId,
     );
+    if (copy !== true && !isCopy(tried) && sameChat(snapshot, place)) {
+      const opened = await this.#open(connection, snapshot, place, messageId);
+      return this.#send(session.id, { messageId, text }, { ...opened, copyId: null });
+    }
+    const body = { ...sessionBody(session, place), native: place.native, ...history, messageId };
+    const base = `desktop-app:${body.provider}:${session.nativeId}:${snapshot.version.slice(0, 16)}`;
     const threadIds = new Set(tried ? [tried.threadId] : []);
     for (let attempt = 1; attempt <= DELETED_THREAD_ATTEMPTS; attempt += 1)
       threadIds.add(attempt === 1 ? base : `${base}:${attempt}`);
     for (const threadId of threadIds) {
       const thread = await this.#thread(connection, { ...body, threadId });
       if (thread === null) continue;
-      const known = this.#entries.get(threadId);
-      this.#keep({
-        sessionId: session.id,
-        threadId,
-        workspaceRoot: thread.workspaceRoot,
-        copyId: thread.copyId ?? known?.copyId ?? null,
-        messageId,
-      });
-      await this.#save();
-      if (thread.received) return { workspaceRoot: thread.workspaceRoot, threadId };
+      const copyId = thread.copyId ?? this.#entries.get(threadId)?.copyId ?? null;
+      return this.#send(session.id, { messageId, text }, { ...thread, threadId, copyId });
+    }
+    throw new Error(sourceText("error.externalSession.marionCode"));
+  }
+
+  async #send(
+    sessionId: string,
+    { messageId, text }: Pick<ExternalSessionContinueInput, "messageId" | "text">,
+    { threadId, workspaceRoot, copyId, received }: ThreadReply & { threadId: string },
+  ): Promise<ExternalSessionContinueResult> {
+    this.#keep({ sessionId, threadId, workspaceRoot, copyId, messageId });
+    await this.#save();
+    if (!received)
       await this.#options.dispatch({
         threadId,
         messageId,
@@ -260,19 +420,28 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
         dispatchMode: { type: "queue_after_active" },
         sender: "owner",
       });
-      return { workspaceRoot: thread.workspaceRoot, threadId };
-    }
-    throw new Error(sourceText("error.externalSession.marionCode"));
+    return { workspaceRoot, threadId };
   }
 
-  async #thread(connection: MarionCodeConnection, body: DynamicRecord): Promise<ThreadReply | null> {
-    const response = await this.#fetch(`${connection.baseUrl}${DESKTOP_SESSIONS_PATH}`, {
+  #failure(place: string): Error {
+    logger.warn("Marion Code gave an answer about a session of another app that is not valid.", { place });
+    return new Error(sourceText("error.externalSession.marionCode"));
+  }
+
+  async #post(connection: MarionCodeConnection, path: string, body: DynamicRecord): Promise<unknown> {
+    const response = await this.#fetch(`${connection.baseUrl}${path}`, {
       method: "POST",
       headers: { authorization: `Bearer ${connection.token}`, "content-type": "application/json" },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    const reply = response.ok ? await response.json() : null;
+    if (response.ok) return response.json();
+    logger.warn("Marion Code refused a request about a session of another app.", { path, status: response.status });
+    return null;
+  }
+
+  async #thread(connection: MarionCodeConnection, body: DynamicRecord): Promise<ThreadReply | null> {
+    const reply = await this.#post(connection, DESKTOP_SESSIONS_PATH, body);
     if (isDynamicRecord(reply) && reply.status === "deleted") return null;
     if (isDynamicRecord(reply) && reply.status === "ready" && isString(reply.workspaceRoot))
       return {
@@ -280,11 +449,7 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
         copyId: isString(reply.nativeSessionId) ? reply.nativeSessionId : null,
         received: reply.messageReceived === true,
       };
-    logger.warn("Marion Code did not continue a session of another app.", {
-      status: response.status,
-      provider: String(body.provider),
-    });
-    throw new Error(sourceText("error.externalSession.marionCode"));
+    throw this.#failure(String(body.provider));
   }
 
   #keep(entry: DesktopContinuation): void {

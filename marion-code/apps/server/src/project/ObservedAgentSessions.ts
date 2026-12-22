@@ -166,6 +166,8 @@ export interface OpenDesktopSessionResult {
   readonly workspaceRoot: string;
   readonly created: boolean;
   readonly messageReceived: boolean;
+  /** False when a turn runs here, so the messages of this call are not in the thread yet. */
+  readonly synced: boolean;
   readonly hold: DesktopGateState;
 }
 
@@ -1080,14 +1082,14 @@ const make = Effect.gen(function* () {
     const records = yield* orchestrator
       .getThreadRecords(threadId, ["runs", "providerTurns", "turnItems"])
       .pipe(Effect.mapError((cause) => new ObservedSessionWriteError({ cause })));
-    if (records.runs.some((run) => ACTIVE_RUN_STATUSES.has(run.status))) return;
+    if (records.runs.some((run) => ACTIVE_RUN_STATUSES.has(run.status))) return false;
     const isOwn = ownEntryTest({ ...records, turnOrigins: input.source === "codex" });
     const items = input.entries
       .filter((entry) => !isOwn(entry))
       .flatMap((entry) => desktopHistoryItems(threadId, entry));
     const stored = new Map(records.turnItems.map((item) => [item.id, item]));
     const changed = changedHistoryItems(items, stored);
-    if (changed.length === 0) return;
+    if (changed.length === 0) return true;
     for (const item of changed) {
       const after = precedingRunOrdinal(DateTime.formatIso(item.updatedAt), records.runs);
       if (after === null || stored.has(item.id)) continue;
@@ -1112,6 +1114,7 @@ const make = Effect.gen(function* () {
         payload: { ...records.thread, updatedAt },
       },
     ]);
+    return true;
   });
 
   const createDesktop = Effect.fn("ObservedAgentSessions.createDesktop")(function* (
@@ -1189,9 +1192,10 @@ const make = Effect.gen(function* () {
   )(function* (input) {
     const { threadId, exists } = yield* desktopThreadFor(input);
     if (!exists) yield* createDesktop(input, threadId);
-    else if (isDesktopSessionThread(threadId)) {
-      yield* threadCommands.withLock(threadId, syncDesktopHistory(input, threadId));
-    }
+    const synced =
+      !exists ||
+      !isDesktopSessionThread(threadId) ||
+      (yield* threadCommands.withLock(threadId, syncDesktopHistory(input, threadId)));
     const { thread, messages } = yield* orchestrator
       .getThreadRecords(threadId, ["messages"])
       .pipe(Effect.mapError((cause) => new ObservedSessionWriteError({ cause })));
@@ -1210,6 +1214,7 @@ const make = Effect.gen(function* () {
       workspaceRoot: yield* workspaceRootOf(thread.projectId, input.cwd),
       created: !exists,
       messageReceived: messages.some((message) => message.id === input.messageId),
+      synced,
       hold: yield* holdOf(threadId, "peek"),
     } as const;
   }, desktopSerial.withPermits(1));
