@@ -126,6 +126,7 @@ import type {
   SetMcpServerEnabledInput,
   SetMessagePinnedInput,
   SetMessageReactionInput,
+  SetQueuePausedInput,
   SharedTable,
   SidebarLayoutSnapshot,
   SidebarSection,
@@ -2058,7 +2059,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       runningSenders: (agentId) => this.#burstRunningSenders(agentId),
       queued: (agentId) =>
-        this.#mailbox.laneQueuedIds(agentId, null).flatMap((deliveryId) => {
+        this.#mailbox.laneWaitingIds(agentId, null).flatMap((deliveryId) => {
           const context = this.#mailbox.getDelivery(deliveryId);
           return context ? [{ delivery: context.delivery, independent: this.#burstIndependent(agentId, context) }] : [];
         }),
@@ -8582,6 +8583,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .reorder(input)
       .pipe(
         Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "reorderQueue", cause: failure.cause })),
+      );
+  }
+
+  setQueuePaused(input: SetQueuePausedInput): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#queue
+      .setPaused(input)
+      .pipe(
+        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "setQueuePaused", cause: failure.cause })),
       );
   }
 

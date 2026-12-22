@@ -145,6 +145,7 @@ interface StoredDelivery {
   createdAt: string;
   steeredAt?: string;
   steerFallback?: QueueSteerFallback;
+  held?: true;
   resumeAfterUsageLimit?: UsageLimitContinuation;
   planContinuation?: PlanContinuationMarker;
 }
@@ -740,6 +741,11 @@ export class MailboxStore {
         ...(input.agentSetup ? { agentSetup: true as const } : {}),
         createdAt,
       };
+      const joinsPausedQueue = (agentId: string) => {
+        if (!pausableMessage(message)) return false;
+        const lane = message.taskId ?? null;
+        return this.laneActive(agentId, lane) && this.queuePaused(agentId, lane);
+      };
       const deliveries = recipients.map<StoredDelivery>((recipientAgentId) => ({
         id: randomUUID(),
         messageId,
@@ -749,6 +755,7 @@ export class MailboxStore {
         turnId: null,
         error: null,
         createdAt,
+        ...(joinsPausedQueue(recipientAgentId) ? { held: true as const } : {}),
       }));
 
       this.#state.messages.push(message);
@@ -1237,6 +1244,87 @@ export class MailboxStore {
       .map((delivery) => delivery.id);
   }
 
+  laneWaitingIds(agentId: string, taskId: string | null): string[] {
+    return this.laneQueuedIds(agentId, taskId).filter((deliveryId) => !this.#deliveryById(deliveryId)?.held);
+  }
+
+  queuePaused(agentId: string, taskId: string | null): boolean {
+    const messages = this.#messagesById();
+    return this.#queuedFor(agentId).some(
+      (delivery) => delivery.held === true && this.#laneOf(delivery, messages) === taskId,
+    );
+  }
+
+  setQueuePaused = Effect.fn("MailboxStore.setQueuePaused")(function* (
+    this: MailboxStore,
+    agentId: string,
+    taskId: string | null,
+    paused: boolean,
+    deliveryId?: string,
+  ): Effect.fn.Return<boolean, StoredStateFailure> {
+    try {
+      const messages = this.#messagesById();
+      const changed = this.#queuedFor(agentId).filter(
+        (delivery) =>
+          (delivery.held === true) !== paused &&
+          (deliveryId === undefined || delivery.id === deliveryId) &&
+          this.#laneOf(delivery, messages) === taskId &&
+          (!paused || this.#pausable(delivery, messages)),
+      );
+      if (changed.length === 0) return false;
+      const undo = paused ? this.#hold(changed) : this.#release(changed);
+      try {
+        this.#persist("delivery.updated");
+      } catch (error) {
+        undo();
+        throw error;
+      }
+      return true;
+    } catch (cause) {
+      return yield* new StoredStateFailure({ cause });
+    }
+  }, Effect.uninterruptible).bind(this);
+
+  #pausable(delivery: StoredDelivery, messages: ReadonlyMap<string, StoredMessage>): boolean {
+    return (
+      delivery.resumeAfterUsageLimit === undefined &&
+      !waitsForPlanContinuation(delivery) &&
+      !this.#queueUpdates.has(delivery.id) &&
+      pausableMessage(this.#requireMessage(delivery.messageId, messages))
+    );
+  }
+
+  #hold(deliveries: readonly StoredDelivery[]): () => void {
+    for (const delivery of deliveries) {
+      delivery.held = true;
+      this.#changes.deliveryIds.add(delivery.id);
+    }
+    return () => {
+      for (const delivery of deliveries) delete delivery.held;
+    };
+  }
+
+  #release(deliveries: readonly StoredDelivery[]): () => void {
+    const held = deliveries.filter((delivery) => delivery.status === "queued" && delivery.held);
+    if (held.length === 0) return () => {};
+    const previous = this.#state.messages;
+    const now = Date.now();
+    const sentAt = new Map(held.map((delivery, index) => [delivery.messageId, new Date(now + index).toISOString()]));
+    this.#state.messages = previous.map((message) => {
+      const createdAt = sentAt.get(message.id);
+      return createdAt === undefined ? message : { ...message, createdAt };
+    });
+    for (const delivery of held) {
+      delete delivery.held;
+      this.#changes.deliveryIds.add(delivery.id);
+      this.#changes.messageIds.add(delivery.messageId);
+    }
+    return () => {
+      this.#state.messages = previous;
+      for (const delivery of held) delivery.held = true;
+    };
+  }
+
   taskBusy(agentId: string, taskId: string): boolean {
     const messages = this.#messagesById();
     return this.#deliveriesFor(agentId).some(
@@ -1706,13 +1794,17 @@ export class MailboxStore {
         recipients.length !== 1
       )
         throw new Error(sourceText("error.backend.threadMoveRefused"));
+      const undoRelease = this.#release([delivery]);
       const previous = this.#state.messages;
-      this.#state.messages = previous.map((candidate) => (candidate === message ? { ...message, taskId } : candidate));
+      this.#state.messages = previous.map((candidate) =>
+        candidate.id === message.id ? { ...candidate, taskId } : candidate,
+      );
       this.#changes.messageIds.add(message.id);
       try {
         this.#persist("mailbox.task-assigned", `mailbox:task-assigned:${deliveryId}`);
       } catch (error) {
         this.#state.messages = previous;
+        undoRelease();
         throw error;
       }
     } catch (cause) {
@@ -2113,7 +2205,8 @@ export class MailboxStore {
     if (this.laneActive(agentId, taskId)) return null;
     const messages = this.#messagesById();
     const delivery = this.#queuedFor(agentId).find(
-      (candidate) => this.#laneOf(candidate, messages) === taskId && !this.#isHeldReply(candidate, messages),
+      (candidate) =>
+        !candidate.held && this.#laneOf(candidate, messages) === taskId && !this.#isHeldReply(candidate, messages),
     );
     return delivery && this.#mayStart(delivery) ? this.#context(delivery, undefined, messages) : null;
   }
@@ -2268,7 +2361,7 @@ export class MailboxStore {
   }
 
   #mayStart(delivery: StoredDelivery): boolean {
-    return !this.#isHeldByEdit(delivery) && !this.#queueUpdates.has(delivery.id);
+    return !delivery.held && !this.#isHeldByEdit(delivery) && !this.#queueUpdates.has(delivery.id);
   }
 
   agentsWithEditHolds(): string[] {
@@ -3379,6 +3472,8 @@ export class MailboxStore {
     try {
       this.#assertQueueNotEditing(deliveryId);
       this.#clearSteerFallback(deliveryId);
+      const delivery = this.#deliveryById(deliveryId);
+      if (delivery) this.#release([delivery]);
       yield* this.#updateDeliveryEffect(deliveryId, ["queued"], {
         status: "starting",
         turnId,
@@ -3603,7 +3698,7 @@ export class MailboxStore {
   }, Effect.uninterruptible).bind(this);
 
   hasUnfinishedDelivery(agentId: string): boolean {
-    return this.#openDeliveriesOf(agentId).length > 0;
+    return this.#openDeliveriesOf(agentId).some((delivery) => !(delivery.status === "queued" && delivery.held));
   }
 
   hasUnfinishedDeliveryOutsideTasks(
@@ -3625,7 +3720,7 @@ export class MailboxStore {
   }
 
   hasQueuedDelivery(agentId: string): boolean {
-    return this.#openDeliveriesOf(agentId).some((delivery) => delivery.status === "queued");
+    return this.#openDeliveriesOf(agentId).some((delivery) => delivery.status === "queued" && !delivery.held);
   }
 
   hasStartedDelivery(agentId: string): boolean {
@@ -4662,6 +4757,7 @@ function isStoredDelivery(value: unknown): value is StoredDelivery {
     isString(value.createdAt) &&
     (value.steeredAt === undefined || (isString(value.steeredAt) && Number.isFinite(Date.parse(value.steeredAt)))) &&
     (value.steerFallback === undefined || isOneOf(QUEUE_STEER_FALLBACKS, value.steerFallback)) &&
+    (value.held === undefined || value.held === true) &&
     (value.resumeAfterUsageLimit === undefined ||
       (isRecord(value.resumeAfterUsageLimit) &&
         isString(value.resumeAfterUsageLimit.turnId) &&
@@ -4736,6 +4832,10 @@ function isChatMessageFromPerson(message: StoredMessage): boolean {
     message.messaging === undefined &&
     message.messagingReturn === undefined
   );
+}
+
+function pausableMessage(message: StoredMessage): boolean {
+  return isChatMessageFromPerson(message) && message.agentSetup !== true;
 }
 
 function isAnswer(

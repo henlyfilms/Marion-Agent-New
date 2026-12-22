@@ -16,6 +16,7 @@ export interface TurnsPort {
     | "listWaits"
     | "readPendingApproval"
     | "reorderQueue"
+    | "setQueuePaused"
     | "respondToApproval"
     | "respondToBrowserTakeover"
     | "respondToPrompt"

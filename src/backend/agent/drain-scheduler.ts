@@ -462,7 +462,9 @@ export class DrainScheduler {
 
   #waitsToStart(deliveryId: string): boolean {
     const context = this.#mailbox.getDelivery(deliveryId);
-    return context?.delivery.status === "queued" || context?.planContinuation?.queued === true;
+    return (
+      (context?.delivery.status === "queued" && !context.delivery.held) || context?.planContinuation?.queued === true
+    );
   }
 
   #reportHold(lane: Lane, reason: string): void {
@@ -796,7 +798,7 @@ export class DrainScheduler {
             agentId,
             taskId,
             context.delivery.id,
-            this.#mailbox.laneQueuedIds(agentId, taskId).length > 0,
+            this.#mailbox.laneWaitingIds(agentId, taskId).length > 0,
           )
         : null;
       if (context.planContinuation?.queued && planNote === null) {
@@ -1579,7 +1581,7 @@ export class DrainScheduler {
   }
 
   #onlyScheduledWorkQueued(agentId: string, laneId: string | null): boolean {
-    return this.#mailbox.laneQueuedIds(agentId, laneId).every((id) => {
+    return this.#mailbox.laneWaitingIds(agentId, laneId).every((id) => {
       const kind = this.#mailbox.getDelivery(id)?.delivery.sender.kind;
       return kind === "routine" || kind === "mission";
     });

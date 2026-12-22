@@ -177,6 +177,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
             if (task.activeTurnId) tasks.steerQueuedMessage(agentId, task.id, deliveryId, task.activeTurnId);
           },
           reorder: (taskId, deliveryIds) => tasks.reorderQueue(agentId, taskId, deliveryIds),
+          setPaused: (taskId, paused, deliveryId) => tasks.setQueuePaused(agentId, taskId, paused, deliveryId),
         }
       : undefined,
     onBranch: tasks.canBranch()

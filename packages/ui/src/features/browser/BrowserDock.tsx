@@ -79,6 +79,7 @@ export interface BrowserDockProps {
   onEdit: (delivery: QueueDelivery) => void;
   onCancelEdit: () => void;
   onReorder: (deliveryIds: string[]) => void;
+  onSetPaused?: ((paused: boolean, deliveryId?: string) => void) | undefined;
   onHandoff?: (() => void) | undefined;
   vault?: BrowserSecretVault | undefined;
   onRespondSecret: (input: LocalBrowserSecretResponse) => Promise<void>;
@@ -620,6 +621,7 @@ export function BrowserDock(props: BrowserDockProps) {
                 onCancel={props.onCancel}
                 onEdit={props.onEdit}
                 onReorder={props.onReorder}
+                onSetPaused={props.onSetPaused}
               />
             </Show>
           </div>

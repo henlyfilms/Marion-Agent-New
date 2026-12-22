@@ -129,6 +129,7 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
     sendQueuedMessageNow,
     updateQueuedMessage,
     reorderQueue,
+    setQueuePaused,
     stopActiveTurn,
     stopBuilderRun,
     stoppableSubagentTurn,
@@ -550,6 +551,7 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
         onSendQueuedMessageNow={sendQueuedMessageNow}
         onUpdateQueuedMessage={updateQueuedMessage}
         onReorderQueue={reorderQueue}
+        onSetQueuePaused={setQueuePaused}
         onActivateBrowserTab={activateBrowserTab}
         onCloseBrowserTab={closeBrowserTab}
         onStop={stopActiveTurn}

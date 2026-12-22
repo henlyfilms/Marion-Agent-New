@@ -77,6 +77,7 @@ import {
   parseSetAgentAvatar,
   parseSetChannelImage,
   parseSetMessagePinned,
+  parseSetQueuePaused,
   parseSidebarFolderAction,
   parseStartAgentTask,
   parseSteerQueuedMessage,
@@ -319,6 +320,7 @@ export function agentIpcHandlers({
         runCauseEffect(service.updateQueuedMessage(parsed, person.conversationSender())),
       ),
       reorderQueue: scopedHandler(parseReorderQueue, (parsed) => runCauseEffect(service.reorderQueue(parsed))),
+      setQueuePaused: scopedHandler(parseSetQueuePaused, (parsed) => runCauseEffect(service.setQueuePaused(parsed))),
       interrupt: scopedHandler(parseInterrupt, (parsed) =>
         runCauseEffect(service.interrupt(parsed.agentId, parsed.turnId)),
       ),

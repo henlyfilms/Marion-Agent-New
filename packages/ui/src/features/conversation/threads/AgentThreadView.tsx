@@ -174,6 +174,7 @@ export interface AgentThreadQueue {
   onEdit: (delivery: QueueDelivery) => void;
   onCancelEdit: () => void;
   onReorder: (deliveryIds: string[]) => void;
+  onSetPaused?: ((paused: boolean, deliveryId?: string) => void) | undefined;
 }
 
 export interface AgentThreadViewProps {
@@ -1099,6 +1100,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           onCancel={(deliveryId) => queue().onCancel(deliveryId)}
                           onEdit={(delivery) => queue().onEdit(delivery)}
                           onReorder={(deliveryIds) => queue().onReorder(deliveryIds)}
+                          onSetPaused={queue().onSetPaused}
                         />
                       )}
                     </Show>
