@@ -6,6 +6,7 @@ import {
   bitwardenStatus,
 } from "../settings/BitwardenConnectorPanel";
 import { GITHUB_STATUS, GitHubConnectorPanel, type GitHubConnectorPanelProps } from "../settings/GitHubConnectorPanel";
+import { GmailConnectorPanel, type GmailConnectorPanelProps, gmailStatus } from "../settings/GmailConnectorPanel";
 import {
   type IntegrationAgent,
   type IntegrationPageSlots,
@@ -26,7 +27,8 @@ export type ConnectorDetail =
   | { id: "github"; props: GitHubConnectorPanelProps }
   | { id: "onepassword"; props: OnePasswordConnectorPanelProps }
   | { id: "bitwarden"; props: BitwardenConnectorPanelProps }
-  | { id: "protonpass"; props: ProtonPassConnectorPanelProps };
+  | { id: "protonpass"; props: ProtonPassConnectorPanelProps }
+  | { id: "gmail"; props: GmailConnectorPanelProps };
 
 export interface ConnectorSummary {
   status: IntegrationStatus;
@@ -102,6 +104,20 @@ export function connectorSummary(detail: ConnectorDetail, t: TextValue["t"]): Co
                 : t("connector.protonPass.description"),
       };
     }
+    case "gmail": {
+      if (detail.props.statusError) return unknownSummary(t);
+      const { accounts, agentIds } = detail.props.status;
+      const header = gmailStatus(detail.props);
+      return {
+        status: header.status,
+        statusLabel: t(header.label),
+        summary:
+          accounts.length > 0
+            ? accounts.map((account) => account.address).join(", ")
+            : t("connector.gmail.description"),
+        agents: detail.props.agents.filter((agent) => agentIds.includes(agent.id)),
+      };
+    }
   }
 }
 
@@ -123,6 +139,8 @@ export function connectorDescription(detail: ConnectorDetail, t: TextValue["t"])
       const host = detail.props.hostName;
       return host ? t("connector.protonPass.descriptionHost", { host }) : t("connector.protonPass.description");
     }
+    case "gmail":
+      return t("connector.gmail.description");
   }
 }
 
@@ -130,6 +148,7 @@ export function ConnectorDetailPanel(props: { detail: ConnectorDetail } & Integr
   const github = () => (props.detail.id === "github" ? props.detail : undefined);
   const onePassword = () => (props.detail.id === "onepassword" ? props.detail : undefined);
   const bitwarden = () => (props.detail.id === "bitwarden" ? props.detail : undefined);
+  const gmail = () => (props.detail.id === "gmail" ? props.detail : undefined);
   const protonPass = () => (props.detail.id === "protonpass" ? props.detail : undefined);
   return (
     <Switch>
@@ -156,6 +175,16 @@ export function ConnectorDetailPanel(props: { detail: ConnectorDetail } & Integr
       <Match when={bitwarden()}>
         {(detail) => (
           <BitwardenConnectorPanel
+            {...detail().props}
+            tagline={props.tagline}
+            intro={props.intro}
+            details={props.details}
+          />
+        )}
+      </Match>
+      <Match when={gmail()}>
+        {(detail) => (
+          <GmailConnectorPanel
             {...detail().props}
             tagline={props.tagline}
             intro={props.intro}

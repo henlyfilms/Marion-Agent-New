@@ -626,6 +626,11 @@ export function createRendererForwarders({
   function forwardBitwardenConnectorStatus(status: import("@marion/contracts/ipc").BitwardenConnectorStatus): void {
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.bitwardenConnector.changed, status);
   }
+
+  function forwardGmailConnectorStatus(status: import("@marion/contracts/ipc").GmailConnectorStatus): void {
+    for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.gmailConnector.changed, status);
+  }
+
   function forwardPasswordManagerStatus(status: import("@marion/contracts/ipc").PasswordManagerStatus): void {
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.passwordManagers.changed, status);
   }
@@ -657,6 +662,7 @@ export function createRendererForwarders({
     forwardLinkAccountStatus,
     forwardOnePasswordConnectorStatus,
     forwardBitwardenConnectorStatus,
+    forwardGmailConnectorStatus,
     forwardPasswordManagerStatus,
     forwardVaultState,
     forwardAttachmentImportProgress,

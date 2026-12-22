@@ -184,6 +184,7 @@ import {
   decodeFullAccessPreference,
   decodeGitHubConnectorRepositories,
   decodeGitHubConnectorStatus,
+  decodeGmailConnectorStatus,
   decodeInstalledFonts,
   decodeLinkAccountStatus,
   decodeModelDefaults,
@@ -917,6 +918,10 @@ const marionApi: MarionDesktopApi = {
     addPayments: decodeBillingOverview,
     editPayment: decodeBillingOverview,
     removePayment: decodeBillingOverview,
+    ignoreMail: decodeBillingOverview,
+    saveKey: decodeBillingOverview,
+    saveBalance: decodeBillingOverview,
+    setAgents: decodeBillingOverview,
   }),
   marionStats: bridgeGroup(IPC_ENDPOINTS.marionStats, {
     importStats: decodeMarionStatsImportResult,
@@ -1126,6 +1131,14 @@ const marionApi: MarionDesktopApi = {
     hostStatus: decodeOnePasswordConnectorStatus,
     hostConnectWithToken: decodeOnePasswordConnectorStatus,
     hostDisconnect: decodeOnePasswordConnectorStatus,
+  }),
+  gmailConnector: bridgeGroup(IPC_ENDPOINTS.gmailConnector, {
+    status: decodeGmailConnectorStatus,
+    connect: decodeGmailConnectorStatus,
+    disconnect: decodeGmailConnectorStatus,
+    check: decodeGmailConnectorStatus,
+    setAgents: decodeGmailConnectorStatus,
+    changed: decodeGmailConnectorStatus,
   }),
   sessions: bridgeGroup(IPC_ENDPOINTS.sessions, {
     list: decodeSessionList,

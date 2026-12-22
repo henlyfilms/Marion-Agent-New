@@ -1,0 +1,624 @@
+import { createHash } from "node:crypto";
+import {
+  BILLING_LIMITS,
+  BILLING_PLAN_PROVIDERS,
+  type BillingInterval,
+  type BillingMailProblem,
+  type BillingService,
+  billingCalendarDay,
+  billingDayDistance,
+  readBillingAmount,
+} from "@marion/contracts/ipc";
+import { isOneOf } from "@marion/contracts/runtime-values";
+import type { GmailMail } from "../../backend/gmail/gmail-mail";
+import { localDay } from "./billing-days";
+
+export const BILLING_MAIL_PARSER = 1;
+
+const MONEY_WORDS =
+  "(receipt OR invoice OR payment OR paid OR order OR refund OR refunded OR charged OR funded OR credit OR credits OR subscription OR cancelled OR canceled)";
+
+export const BILLING_MAIL_QUERIES = [
+  `from:(anthropic.com OR claude.com OR claude.ai OR openai.com OR modal.com) ${MONEY_WORDS}`,
+  "from:stripe.com (anthropic OR openai OR modal)",
+  `from:google.com ("google ai" OR "google one" OR gemini OR colab OR "google cloud" OR "ai studio") ${MONEY_WORDS}`,
+  'from:apple.com (chatgpt OR claude OR gemini OR "google one" OR "google ai")',
+] as const;
+
+export interface MailFact {
+  id: string;
+  accountId: string;
+  account: string;
+  from: string;
+  subject: string;
+  at: string;
+  kind: "payment" | "refund" | "cancelled" | "resumed" | "problem";
+  problem: BillingMailProblem | null;
+  service: BillingService | null;
+  date: string;
+  amountUsd: number | null;
+  taxUsd: number | null;
+  priceUsd: number | null;
+  references: string[];
+  plan: string | null;
+  interval: BillingInterval | null;
+  periodStart: string | null;
+  nextDate: string | null;
+  full: boolean;
+}
+
+type Merchant = "anthropic" | "openai" | "google" | "modal" | "apple";
+
+const MERCHANT_DOMAINS: readonly (readonly [string, Merchant])[] = [
+  ["anthropic.com", "anthropic"],
+  ["claude.com", "anthropic"],
+  ["claude.ai", "anthropic"],
+  ["openai.com", "openai"],
+  ["modal.com", "modal"],
+  ["google.com", "google"],
+  ["apple.com", "apple"],
+];
+
+const RECEIPT_SUBJECT =
+  /\b(?:receipts?|invoices?|orders?|payments?|paid|purchases?|refund(?:ed)?|charged|funded|credits?|subscription|subscribed)\b/iu;
+const FAILURE =
+  "(?:fail(?:ed|ure|s)?|unsuccessful|declined|past due|not (?:be )?(?:processed|charged|completed|successful))";
+const NOT_ABLE =
+  "(?:could ?n[o']t|cannot|can't|unable to|not able to|failed to|did(?: not|n't)|was(?: not|n't)|(?:problem|issue|trouble) (?:with|processing|charging))";
+const PAID_THING = "(?:payments?|charge|card|process|bill(?:ing)?|renew(?:al)?)";
+const FAILED_PAYMENT = new RegExp(
+  `\\b${PAID_THING}\\b[^\\n]{0,40}\\b${FAILURE}\\b|\\b${FAILURE}\\b[^\\n]{0,20}\\b${PAID_THING}\\b|\\b${NOT_ABLE}\\b[^\\n]{0,40}\\b${PAID_THING}\\b|\\b(?:unpaid|overdue)\\b`,
+  "iu",
+);
+const FAILED_SUBJECT =
+  /\b(?:action (?:needed|required)|payment (?:problem|issue|error)|update your (?:payment|billing|card)|payment method)\b/iu;
+const FUTURE_CHARGE =
+  /\b(?:will be|would be|will|won't|if you|upcoming|next (?:payment|charge|billing)|renews?|is due|are due|due (?:on|by))\b/iu;
+const REFUND_SUBJECT = /\brefund(?:ed)?\b/iu;
+const CANCEL_SUBJECT = /\bcancell?(?:ed|ation)\b|\b(?:won't|will not) renew\b/iu;
+const NOT_CANCEL_SUBJECT = /\b(?:polic(?:y|ies)|terms|orders?|payments?|invit(?:e|ation)s?|if|how to)\b/iu;
+const CANCEL_TEXT =
+  /\b(?:subscription|plan|membership)\b[^.\n]{0,60}\b(?:has been|was|is now|is) (?:cancell?ed|set to cancel)\b|\byou(?:'ve| have)? cancell?ed your\b/iu;
+const CONDITION = /\b(?:if|when|whenever|until|unless|once|after|before|should)\b/iu;
+const RESUME_SUBJECT =
+  /\bresubscribed\b|\b(?:subscription|plan|membership)\b.{0,60}\b(?:reactivated|resumed|restored)\b|\b(?:reactivated|resumed|restored)\b.{0,60}\b(?:subscription|plan|membership)\b/iu;
+
+const PAID_LABEL =
+  /\b(?:amount (?:paid|charged)|total (?:paid|charged)|you paid|(?:was|were|have|we|we've) charged|payment (?:amount|total|of)|payment received)\b/iu;
+const DUE_LABEL = /\b(?:amount|balance|total) due\b/iu;
+const PAID_SUBJECT =
+  /\breceipt\b|\bpayment received\b|\bthank(?:s| you) for your (?:payment|order|purchase)\b|\b(?:subscribed|funded|charged|paid)\b/iu;
+const PAID_TEXT =
+  /\b(?:order|receipt|transaction) (?:number|id|no)\b|\bthank(?:s| you) for your (?:payment|order|purchase)\b|\bpayment received\b/iu;
+const BILL_SUBJECT = /\b(?:receipts?|invoices?|orders?|purchases?|charged?|payments?)\b/iu;
+const TOTAL_LABEL =
+  /(?<!sub[- ]?)\btotal\b(?! (?:excluding|excl|before|tax|savings|discount|credits?|value|usage|due))/iu;
+const SUBTOTAL_LABEL = /\bsub[- ]?total\b|\btotal (?:excluding|excl\.?|before) (?:tax|vat)\b/iu;
+const REFUND_LABEL = /\b(?:refund(?:ed)?(?: amount| total)?|total refund(?:ed)?|amount refunded)\b/iu;
+const TAX_LABEL = /\b(?:tax(?:es)?|vat|gst|hst|pst|qst)\b/iu;
+const NOT_TAX_LABEL =
+  /\b(?:excluding|excl\.?|before|incl(?:uding|usive|udes)?\.?(?: of)?|total) (?:sales )?(?:tax(?:es)?|vat|gst)\b|\btax (?:id|number|invoice)\b/iu;
+const ANY_LABEL = /\b(?:total|sub-?total|tax(?:es)?|vat|gst|amount (?:paid|due|charged)|balance|discount)\b/iu;
+const PART_PERIOD = /\b(?:unused time|remaining time|prorat\w*|proration|credit for)\b/iu;
+const EXTRA_USAGE = /\bextra usage\b/iu;
+const UNUSED_TIME = /\bunused time\b|\bcredit for\b/iu;
+
+const NUMBER = "\\d[\\d,]{0,11}(?:\\.\\d{1,2})?(?![\\d.]*\\d)";
+const FOREIGN =
+  "(?:AED|AUD|BRL|CAD|CHF|CNY|CZK|DKK|EUR|GBP|HKD|HUF|IDR|ILS|INR|JPY|KRW|MXN|MYR|NOK|NZD|PHP|PLN|RON|SEK|SGD|THB|TRY|TWD|VND|ZAR)";
+const MONEY = new RegExp(
+  `(?<foreign>\\b(?:CA|C|A|AU|NZ|HK|SG|S|MX|R)\\$\\s?${NUMBER}|[€£¥₹₩]\\s?${NUMBER}|\\b${FOREIGN}\\s?${NUMBER}|(?<![\\d.,])${NUMBER}\\s?(?:[€£¥₹₩]|${FOREIGN}\\b))|(?<usd>[-−(]?\\s?(?:US|USD\\s?)?\\$\\s?[-−]?${NUMBER}(?!\\s?${FOREIGN}\\b)|\\bUSD\\s?${NUMBER}|(?<![\\d.,])${NUMBER}\\s?USD\\b)`,
+  "gu",
+);
+
+interface Money {
+  usd: number | null;
+  start: number;
+}
+
+const MINUS = /^\s?[-−]\S|\$\s?[-−]/u;
+
+function moneyIn(text: string): Money[] {
+  return [...text.matchAll(MONEY)].map((match) => {
+    const usd = match.groups?.usd;
+    const amount = usd === undefined ? null : readBillingAmount(usd.replace(/[^\d.,]/gu, ""));
+    return {
+      usd: amount !== null && amount > 0 && MINUS.test(usd ?? "") ? -amount : amount,
+      start: match.index,
+    };
+  });
+}
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MONTH = "(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]{0,6}\\.?";
+const DATE = new RegExp(
+  `\\b(?<iso>\\d{4}-\\d{2}-\\d{2})|\\b(?<month>${MONTH})\\s(?<day>\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s(?<year>\\d{4})\\b)?|\\b(?<day2>\\d{1,2})(?:st|nd|rd|th)?\\s(?<month2>${MONTH})(?:,?\\s(?<year2>\\d{4})\\b)?`,
+  "giu",
+);
+
+interface FoundDate {
+  day: string;
+  start: number;
+  end: number;
+}
+
+function datesIn(text: string, near: string): FoundDate[] {
+  const found = [...text.matchAll(DATE)].flatMap((match) => {
+    const groups = match.groups ?? {};
+    const place = { start: match.index, end: match.index + match[0].length };
+    if (groups.iso) {
+      const [year = 0, month = 0, day = 0] = groups.iso.split("-").map(Number);
+      const known = billingCalendarDay(year, month, day);
+      return known ? [{ ...place, day: known, dated: true }] : [];
+    }
+    const month = MONTHS.indexOf((groups.month ?? groups.month2 ?? "").slice(0, 3).toLowerCase()) + 1;
+    const date = Number(groups.day ?? groups.day2);
+    const year = groups.year ?? groups.year2;
+    const day = year ? billingCalendarDay(Number(year), month, date) : nearestYear(month, date, near);
+    return day ? [{ ...place, day, dated: year !== undefined }] : [];
+  });
+  return found.map(({ dated, ...entry }, index) => {
+    const next = found[index + 1];
+    const isRange = !dated && next?.dated && RANGE_JOIN.test(text.slice(entry.end, next.start));
+    return isRange ? { ...entry, day: lastBefore(entry.day, next.day) } : entry;
+  });
+}
+
+const RANGE_JOIN = /^\s?(?:[-–—]|to|until|through)\s?$/iu;
+
+function nearestYear(month: number, date: number, near: string): string | null {
+  const year = Number(near.slice(0, 4));
+  const days = [year - 1, year, year + 1].flatMap((option) => billingCalendarDay(option, month, date) ?? []);
+  return days.toSorted((a, b) => billingDayDistance(a, near) - billingDayDistance(b, near))[0] ?? null;
+}
+
+function lastBefore(day: string, end: string): string {
+  const [, month = 0, date = 0] = day.split("-").map(Number);
+  const year = Number(end.slice(0, 4));
+  const same = billingCalendarDay(year, month, date);
+  return same !== null && same <= end ? same : (billingCalendarDay(year - 1, month, date) ?? day);
+}
+
+const SPLIT_ITEM = /\b(?:unused|remaining) time on$/iu;
+const TEAM_SIGNATURE = /\bthe (?:\w+ ){0,2}team\b/giu;
+
+function plainText(text: string): string {
+  return text.replace(/[‘’]/gu, "'").replace(/\s+/gu, " ").trim();
+}
+
+function mailLines(text: string): string[] {
+  const lines: string[] = [];
+  for (const source of text.split("\n")) {
+    const line = plainText(source).replace(TEAM_SIGNATURE, "").trim();
+    const before = lines.at(-1);
+    if (line === "") continue;
+    if (before !== undefined && SPLIT_ITEM.test(before)) lines[lines.length - 1] = `${before} ${line}`;
+    else lines.push(line);
+  }
+  return lines;
+}
+
+function sentencesOf(lines: readonly string[]): string[] {
+  return lines.flatMap((line) => line.split(/(?<=[.!?])\s(?=[A-Z])/u));
+}
+
+function isMet(pattern: RegExp, sentence: string): boolean {
+  const match = pattern.exec(sentence);
+  return match !== null && !CONDITION.test(sentence.slice(0, match.index + match[0].length));
+}
+
+function withoutBrackets(line: string): string {
+  return line.replace(/\([^()]{0,120}\)/gu, (part) => " ".repeat(part.length));
+}
+
+const VALUE_GAP = 60;
+
+function labelled(lines: readonly string[], label: RegExp, not?: RegExp): Money[] {
+  return lines.flatMap((source, index): Money[] => {
+    const line = withoutBrackets(source);
+    const match = label.exec(line);
+    if (!match || not?.test(line) || FUTURE_CHARGE.test(line) || FAILED_PAYMENT.test(line)) return [];
+    const after = line.slice(match.index + match[0].length);
+    const own = moneyIn(after)[0];
+    if (own) return own.start <= VALUE_GAP ? [own] : [];
+    const next = lines[index + 1];
+    const value = next === undefined || after.length > VALUE_GAP ? undefined : moneyIn(next)[0];
+    return value && value.start <= 2 ? [value] : [];
+  });
+}
+
+function headerAmount(lines: readonly string[]): Money[] {
+  return lines.flatMap((line, index) => {
+    const amounts = moneyIn(line);
+    const value = amounts[0];
+    if (!value || amounts.length !== 1 || line.length > 24) return [];
+    return lines.slice(index + 1, index + 3).some((next) => /^(?:date )?paid\b/iu.test(next)) ? [value] : [];
+  });
+}
+
+function oneAmount(amounts: readonly Money[]): number | "foreign" | "mixed" | null {
+  if (amounts.length === 0) return null;
+  if (amounts.some((amount) => amount.usd === null)) return "foreign";
+  const values = new Set(amounts.map((amount) => amount.usd));
+  return values.size === 1 ? (amounts[0]?.usd ?? null) : "mixed";
+}
+
+function sameCents(a: number, b: number): boolean {
+  return Math.round(a * 100) === Math.round(b * 100);
+}
+
+function taxOf(lines: readonly string[], total: number): number | null {
+  const taxes = labelled(lines, TAX_LABEL, NOT_TAX_LABEL).flatMap((amount) => amount.usd ?? []);
+  const before = labelled(lines, SUBTOTAL_LABEL).flatMap((amount) => amount.usd ?? []);
+  if (taxes.length === 0) return before.some((amount) => sameCents(amount, total)) ? 0 : null;
+  const sum = taxes.reduce((left, tax) => left + tax, 0);
+  const options = [...taxes, sum];
+  const proved = options.find((tax) => before.some((amount) => sameCents(amount + tax, total)));
+  if (proved !== undefined) return Math.round(proved * 100) / 100;
+  return taxes.length === 1 && before.length === 0 && sum < total / 2 ? sum : null;
+}
+
+function merchantOf(mail: GmailMail): Merchant | null {
+  const domain = mail.from.address.split("@").at(-1)?.toLowerCase() ?? "";
+  const isUnder = (parent: string) => domain === parent || domain.endsWith(`.${parent}`);
+  const known = MERCHANT_DOMAINS.find(([parent]) => isUnder(parent));
+  if (known) return known[1];
+  if (!isUnder("stripe.com")) return null;
+  const named = `${mail.from.name} ${mail.subject}`;
+  if (/\banthropic\b/iu.test(named)) return "anthropic";
+  if (/\bopenai\b/iu.test(named)) return "openai";
+  return /\bmodal(?: labs)?\b/iu.test(named) ? "modal" : null;
+}
+
+interface ServiceMatch {
+  service: BillingService;
+  sure: boolean;
+}
+
+const EXTRA_USAGE_CREDIT = /\bextra usage(?: credits?)?(?: (?:purchase|grant|balance|top[- ]?up))?/giu;
+
+const SERVICE_WORDS: Readonly<Record<Merchant, readonly (readonly [RegExp, BillingService])[]>> = {
+  anthropic: [
+    [/\bextra usage\b/iu, "claude"],
+    [
+      /\b(?:api|console|prepaid|one-time|usage) credits?\b|\bcredits? (?:purchase|grant|balance|top[- ]?up)|\bauto[- ]?(?:recharge|reload)|\b(?:claude|anthropic) api\b|\bapi usage\b/iu,
+      "claude-api",
+    ],
+    [/\bclaude (?:pro|max|team)\b|\b(?:pro|max|team) plan\b|\bclaude\.ai\b/iu, "claude"],
+  ],
+  openai: [
+    [/\bchatgpt\b|\bcodex\b/iu, "chatgpt"],
+    [/\bapi\b|\bcredits?\b|\busage\b/iu, "openai-api"],
+  ],
+  google: [
+    [/\bcolab\b/iu, "colab"],
+    [/\bgemini api\b|\bai studio\b|\bgenerative language\b/iu, "gemini-api"],
+    [/\bgoogle ai (?:plus|pro|ultra|max)\b|\bgoogle one\b|\bgemini advanced\b|\bai premium\b/iu, "google"],
+  ],
+  modal: [[/(?:)/u, "modal"]],
+  apple: [
+    [/\bchatgpt\b/iu, "chatgpt"],
+    [/\bclaude\b/iu, "claude"],
+    [/\bgoogle (?:one|ai)\b|\bgemini\b/iu, "google"],
+  ],
+};
+
+function serviceIn(merchant: Merchant, source: string): ServiceMatch | null {
+  const text = source.replace(EXTRA_USAGE_CREDIT, "extra usage");
+  const found = [
+    ...new Set(SERVICE_WORDS[merchant].flatMap(([words, service]) => (words.test(text) ? [service] : []))),
+  ];
+  const first = found[0];
+  if (first !== undefined) return { service: first, sure: found.length === 1 && merchant !== "apple" };
+  return merchant === "google" && /\bgoogle cloud\b|\bcloud platform\b|\bvertex\b/iu.test(text)
+    ? { service: "gemini-api", sure: false }
+    : null;
+}
+
+const ITEM_LINES_BEFORE = 3;
+
+interface Item {
+  text: string;
+  usd: number | null;
+}
+
+function itemsOf(lines: readonly string[]): Item[] {
+  const items: Item[] = [];
+  let first = 0;
+  lines.forEach((line, index) => {
+    const isLabel = ANY_LABEL.test(line);
+    const amount = moneyIn(line)[0];
+    if (!isLabel && amount === undefined) return;
+    const text = lines.slice(Math.max(first, index - ITEM_LINES_BEFORE), index + 1).join("\n");
+    first = index + 1;
+    if (!isLabel && amount !== undefined && /\p{L}{2}/u.test(text) && !UNUSED_TIME.test(text))
+      items.push({ text, usd: amount.usd });
+  });
+  return items;
+}
+
+function textOf(items: readonly Item[]): string {
+  return items.map((item) => item.text).join("\n");
+}
+
+interface FoundService {
+  match: ServiceMatch;
+  others: Item[];
+}
+
+function boughtService(
+  merchant: Merchant,
+  subject: string,
+  lines: readonly string[],
+  items: readonly Item[],
+): FoundService | null {
+  const isShop = merchant === "google" || merchant === "apple";
+  const matched = items.filter((item) => serviceIn(merchant, item.text) !== null);
+  if (isShop && matched.length > 0 && matched.every((item) => item.usd !== null && item.usd <= 0)) return null;
+  const others = items.filter(
+    (item) => (item.usd ?? 0) > 0 && !matched.includes(item) && !matched.some((known) => known.usd === item.usd),
+  );
+  const inItems = serviceIn(merchant, textOf(matched));
+  if (inItems && matched.length > 0) return { match: inItems, others: isShop ? others : [] };
+  const inSubject = serviceIn(merchant, subject);
+  if (inSubject) return { match: inSubject, others };
+  const total = lines.findLastIndex((line) => TOTAL_LABEL.test(line));
+  const body = isShop && others.length > 0 && total !== -1 ? lines.slice(0, total) : lines;
+  const inText = serviceIn(merchant, body.join("\n"));
+  return inText && { match: inText, others };
+}
+
+const PLAN_SIZE = "(?:[^\\n]{0,16}?\\b(?<size>\\d{1,2}x)\\b)?";
+const PLAN_WORDS: Partial<Record<BillingService, { words: readonly RegExp[]; prefix: string }>> = {
+  claude: {
+    words: [
+      new RegExp(`\\bclaude (?<name>max|pro|team)\\b${PLAN_SIZE}`, "iu"),
+      new RegExp(`\\b(?<name>max|pro|team) (?:plan|subscription)\\b${PLAN_SIZE}`, "iu"),
+      /\b(?<name>max)\b[^\n]{0,4}?\b(?<size>\d{1,2}x)\b/iu,
+    ],
+    prefix: "",
+  },
+  chatgpt: { words: [new RegExp(`\\bchatgpt (?<name>pro|plus|go|business|team)\\b${PLAN_SIZE}`, "iu")], prefix: "" },
+  google: { words: [new RegExp(`\\bgoogle ai (?<name>ultra|max|pro|plus)\\b${PLAN_SIZE}`, "iu")], prefix: "AI " },
+};
+
+function planIn(service: BillingService, text: string): string | null {
+  const plan = PLAN_WORDS[service];
+  const groups = plan?.words
+    .map((words) => words.exec(text))
+    .filter((match) => match !== null)
+    .toSorted((a, b) => a.index - b.index)[0]?.groups;
+  if (!plan || !groups) {
+    const storage = service === "google" ? /\bgoogle one\b[^\n]{0,16}?\b(\d+ ?[TG]B)\b/iu.exec(text) : null;
+    return storage ? `Google One ${storage[1]}` : null;
+  }
+  const name = (groups.name ?? "").toLowerCase();
+  const size = groups.size ? ` ${groups.size.toLowerCase()}` : "";
+  return `${plan.prefix}${name.charAt(0).toUpperCase()}${name.slice(1)}${size}`;
+}
+
+interface Period {
+  start: string | null;
+  next: string | null;
+  interval: BillingInterval | null;
+}
+
+const NEXT_DATE =
+  /\b(?:next (?:billing|payment|charge|renewal)(?: date)?|renews?|auto-?renews?|valid until)\b[^\d\n]{0,24}$/iu;
+const END_DATE = /\b(?:until|through|expires?|ends?|ending)\b[^\d\n]{0,24}$/iu;
+
+const NO_PERIOD: Period = { start: null, next: null, interval: null };
+
+function periodIn(lines: readonly string[], day: string): Period {
+  for (const line of lines) {
+    if (UNUSED_TIME.test(line)) continue;
+    const dates = datesIn(line, day);
+    for (const [index, start] of dates.entries()) {
+      const end = dates[index + 1];
+      if (!end || !RANGE_JOIN.test(line.slice(start.end, end.start)) || end.day <= start.day) continue;
+      const length = billingDayDistance(start.day, end.day);
+      if (length > 370) continue;
+      return {
+        start: start.day,
+        next: end.day,
+        interval: length >= 300 ? "year" : length >= 27 && length <= 31 ? "month" : null,
+      };
+    }
+  }
+  const named = lines.join("\n");
+  const next = datedAfter(lines, NEXT_DATE, day);
+  const interval = /\/ ?(?:month|mo)\b|\bmonthly\b|\bper month\b/iu.test(named)
+    ? "month"
+    : /\/ ?(?:year|yr)\b|\b(?:yearly|annual)\b|\bper year\b/iu.test(named)
+      ? "year"
+      : null;
+  return { start: null, next: next !== null && next > day ? next : null, interval };
+}
+
+function datedAfter(lines: readonly string[], label: RegExp, day: string): string | null {
+  for (const [index, line] of lines.entries()) {
+    const dates = datesIn(line, day);
+    const own = dates.find((date) => label.test(line.slice(0, date.start)));
+    if (own) return own.day;
+    const first = dates[0];
+    if (first?.start === 0 && label.test(lines[index - 1] ?? "")) return first.day;
+  }
+  return null;
+}
+
+const PAID_DATE =
+  /\b(?:date paid|paid(?: on)?|order date|payment date|purchase date|refunded(?: on)?)\b[^\d\n]{0,16}$/iu;
+const LATE_MAIL_DAYS = 400;
+
+function namedPaidDay(lines: readonly string[], received: string): string | null {
+  const named = datedAfter(lines, PAID_DATE, received);
+  return named !== null && named <= received && billingDayDistance(named, received) <= LATE_MAIL_DAYS ? named : null;
+}
+
+const REFERENCE =
+  /\b(?:receipt|invoice|order|transaction|payment)(?: (?:number|id|no\.?))?\s?[:#]?\s?#?\s?([A-Z0-9][A-Z0-9.-]{5,40})/giu;
+
+const SUBJECT_REFERENCE = /#\s?([A-Z0-9][A-Z0-9-]{5,40})/giu;
+
+function referencesIn(subject: string, text: string): string[] {
+  const found = [...`${subject}\n${text}`.matchAll(REFERENCE), ...subject.matchAll(SUBJECT_REFERENCE)].flatMap(
+    (match) => {
+      const value = (match[1] ?? "").replace(/[.-]+$/u, "").toUpperCase();
+      return /\d{3}/u.test(value) && !/^\d{4}-\d{2}-\d{2}$/u.test(value) ? [value] : [];
+    },
+  );
+  return [...new Set(found)].slice(0, 8);
+}
+
+export function billingMailId(mail: Pick<GmailMail, "messageId" | "accountId" | "uid">): string {
+  const key = mail.messageId.trim() || `${mail.accountId}:${mail.uid}`;
+  return createHash("sha256").update(key).digest("hex").slice(0, 32);
+}
+
+function planService(merchant: Merchant, found: ServiceMatch | null): BillingService | null {
+  if (found && isOneOf(BILLING_PLAN_PROVIDERS, found.service)) return found.service;
+  if (found) return null;
+  return merchant === "anthropic" ? "claude" : merchant === "openai" ? "chatgpt" : null;
+}
+
+type Read = ReturnType<typeof oneAmount>;
+
+interface Paid {
+  read: Read;
+  total: number | null;
+  proven: boolean;
+}
+
+function refunded(sentences: readonly string[]): Paid {
+  const amounts = (label: RegExp) =>
+    labelled(sentences, label).map((amount) => ({
+      ...amount,
+      usd: amount.usd === null ? null : Math.abs(amount.usd),
+    }));
+  return { read: oneAmount(amounts(REFUND_LABEL)) ?? oneAmount(amounts(TOTAL_LABEL)), total: null, proven: true };
+}
+
+function paidIn(subject: string, sentences: readonly string[], hasPaidDay: boolean): Paid | null {
+  if (FAILED_PAYMENT.test(subject) || FAILED_SUBJECT.test(subject)) return null;
+  const sum = oneAmount(labelled(sentences, TOTAL_LABEL, DUE_LABEL));
+  const total = typeof sum === "number" ? sum : null;
+  const isDue = labelled(sentences, DUE_LABEL).some((amount) => amount.usd === null || amount.usd > 0);
+  const paid = oneAmount(labelled(sentences, PAID_LABEL, DUE_LABEL)) ?? oneAmount(headerAmount(sentences));
+  if (paid !== null)
+    return typeof paid === "number" && (paid < 0 || (paid === 0 && isDue)) ? null : { read: paid, total, proven: true };
+  if (isDue && !hasPaidDay) return null;
+  if (FUTURE_CHARGE.test(subject) || sentences.some((sentence) => isMet(FAILED_PAYMENT, sentence))) return null;
+  const proven = hasPaidDay || PAID_SUBJECT.test(subject) || sentences.some((sentence) => isMet(PAID_TEXT, sentence));
+  if (total !== null && (total < 0 || (total === 0 && !proven))) return null;
+  if (sum === null) return /\breceipt\b|\bpayment received\b/iu.test(subject) ? { read: null, total, proven } : null;
+  return proven || BILL_SUBJECT.test(subject) ? { read: sum, total, proven } : null;
+}
+
+export function readBillingMail(mail: GmailMail): MailFact | null {
+  const merchant = merchantOf(mail);
+  if (merchant === null) return null;
+  const subject = plainText(mail.subject);
+  const lines = mailLines(mail.text);
+  const sentences = sentencesOf(lines);
+  const text = lines.join("\n");
+  const received = localDay(Date.parse(mail.receivedAt));
+  const paidDay = namedPaidDay(lines, received);
+  const isRefund = REFUND_SUBJECT.test(subject);
+  const paid = isRefund ? refunded(sentences) : paidIn(subject, sentences, paidDay !== null);
+  const fact: MailFact = {
+    id: billingMailId(mail),
+    accountId: mail.accountId,
+    account: mail.account.slice(0, BILLING_LIMITS.address),
+    from: mail.from.address.slice(0, BILLING_LIMITS.address),
+    subject: subject.slice(0, BILLING_LIMITS.subject),
+    at: mail.receivedAt,
+    kind: "payment",
+    problem: null,
+    service: null,
+    date: received,
+    amountUsd: null,
+    taxUsd: null,
+    priceUsd: null,
+    references: referencesIn(subject, text),
+    plan: null,
+    interval: null,
+    periodStart: null,
+    nextDate: null,
+    full: false,
+  };
+
+  const notice = isRefund ? undefined : noticeOf(mail, merchant, subject, sentences, paid, fact);
+  if (notice !== undefined) return notice;
+  if (paid === null) return null;
+  if (!RECEIPT_SUBJECT.test(subject) && !/\breceipt\b|\border (?:number|id)\b|\binvoice number\b/iu.test(text))
+    return null;
+
+  const items = itemsOf(lines);
+  const found = boughtService(merchant, subject, lines, items);
+  if (found === null && (merchant === "google" || merchant === "apple")) return null;
+
+  const { read, total, proven } = paid;
+  const amount = typeof read === "number" ? read : null;
+  if (isRefund && read === null && !/\breceipt\b/iu.test(`${subject}\n${text}`)) return null;
+  const price = amount !== null && total !== null && total > amount ? total : amount;
+  const others = (found?.others ?? []).filter((item) => item.usd !== amount && item.usd !== price);
+  const service = found?.match.service ?? null;
+  const planItems = items.filter((item) => !EXTRA_USAGE.test(item.text));
+  const hasExtra = service === "claude" && planItems.length < items.length;
+  const itemPlan = service === null ? null : planIn(service, textOf(planItems));
+  const isExtra = hasExtra && itemPlan === null;
+  const period = isExtra ? NO_PERIOD : periodIn(lines, received);
+  const known: MailFact = {
+    ...fact,
+    kind: isRefund ? "refund" : "payment",
+    service,
+    date: paidDay ?? received,
+    amountUsd: amount === null ? null : isRefund ? -amount : amount,
+    taxUsd: price === null ? null : taxOf(lines, price),
+    priceUsd: isRefund ? null : price,
+    plan: service === null || isExtra ? null : (itemPlan ?? planIn(service, subject) ?? planIn(service, text)),
+    interval: period.interval,
+    periodStart: period.start,
+    nextDate: period.next,
+    full: !PART_PERIOD.test(text) && !isRefund && !hasExtra && period.interval !== null,
+  };
+  const problem: BillingMailProblem | null = !mail.verified
+    ? "sender"
+    : read === "foreign"
+      ? "currency"
+      : amount === null
+        ? "amount"
+        : found?.match.sure !== true || others.length > 0
+          ? "service"
+          : proven
+            ? null
+            : "unproven";
+  return problem === null ? known : { ...known, kind: "problem", problem };
+}
+
+function noticeOf(
+  mail: GmailMail,
+  merchant: Merchant,
+  subject: string,
+  sentences: readonly string[],
+  paid: Paid | null,
+  fact: MailFact,
+): MailFact | null | undefined {
+  const text = sentences.join("\n");
+  const hasPaid = paid?.proven && paid.read !== null && paid.read !== 0;
+  const isCancel = CANCEL_SUBJECT.test(subject)
+    ? !NOT_CANCEL_SUBJECT.test(subject)
+    : !hasPaid && !/\breceipt\b/iu.test(subject) && sentences.some((sentence) => isMet(CANCEL_TEXT, sentence));
+  const isResume = !isCancel && RESUME_SUBJECT.test(subject);
+  if (!isCancel && !isResume) return undefined;
+  const service = planService(merchant, serviceIn(merchant, subject) ?? serviceIn(merchant, text));
+  if (!mail.verified || service === null) return null;
+  const end = isCancel ? datedAfter(sentences, END_DATE, fact.date) : null;
+  return {
+    ...fact,
+    kind: isCancel ? "cancelled" : "resumed",
+    service,
+    plan: planIn(service, `${subject}\n${text}`),
+    nextDate: end !== null && end >= fact.date ? end : null,
+  };
+}

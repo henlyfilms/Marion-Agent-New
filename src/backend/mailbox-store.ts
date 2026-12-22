@@ -53,6 +53,7 @@ import { StoredStateFailure, storedIO, storedSync, toStoredStateFailure } from "
 
 export type { ExportedAttachmentFile, GeneratedAttachmentSource } from "./attachment-files";
 
+import { isOutsideChatRoutine } from "./agent/outside-chat";
 import { isEmptyStoredFile, parseStoredJson } from "./atomic-json-file";
 import { routineNameInLimit } from "./database/legacy-conversation-message";
 import { type MailboxRowLookup, mailboxReactionRowKey } from "./database/mailbox-projection";
@@ -2431,6 +2432,7 @@ export class MailboxStore {
         const message = messages.get(delivery.messageId);
         if (!message) return false;
         if (message.messaging || message.messagingReturn) return true;
+        if (message.sender.kind === "routine" && isOutsideChatRoutine(message.sender.routineId)) return true;
         const sourceTurn = sourceTurnIds.get(message.id);
         return (
           message.sender.kind === "agent" &&

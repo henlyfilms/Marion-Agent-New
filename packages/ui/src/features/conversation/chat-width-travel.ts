@@ -133,7 +133,12 @@ export function createChatWidthTravel(options: ChatWidthTravelOptions): ChatWidt
       if (Math.abs(down) < SMALLEST_GLIDE_PX && Math.abs(across) < SMALLEST_GLIDE_PX) return [];
       const glide = row.animate(
         { translate: [`${across}px ${down}px`, "0 0"] },
-        { duration: timing.duration, delay: timing.delay, easing: timing.easing, fill: "backwards" },
+        {
+          duration: timing.duration ?? 0,
+          delay: timing.delay ?? 0,
+          easing: timing.easing ?? "linear",
+          fill: "backwards",
+        },
       );
       glide.currentTime = longest.currentTime;
       return [glide];

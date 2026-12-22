@@ -60,6 +60,7 @@ export const messages = defineMessages("marketplace", {
   "marketplace.app.onePasswordTagline": "Sign in to sites with logins you share",
   "marketplace.app.bitwardenTagline": "Sign in to sites with logins from a shared folder",
   "marketplace.app.protonPassTagline": "Sign in to sites with logins from a shared vault",
+  "marketplace.app.gmailTagline": "Read mail for the bots you choose",
   "marketplace.app.onePasswordCategory": "Login and Credential Management",
   "marketplace.app.yourApps": "Your apps",
   "marketplace.app.addCustom": "Add custom",

@@ -215,7 +215,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   browserTool({
     name: "list_tabs",
     description:
-      "List browser tabs owned by this agent, including popup openerTabId and blocked-popup feedback. After a sign-in click, check for a new tab, take a fresh snapshot there, and continue the sign-in. When it closes, return to the opener and verify sign-in succeeded.",
+      "List this agent's browser tabs, with popup openerTabId and blocked-popup feedback. After a sign-in click, check for a new tab, take a fresh snapshot there, and continue. When it closes, return to the opener and verify the sign-in.",
     shape: {},
   }),
   browserTool({

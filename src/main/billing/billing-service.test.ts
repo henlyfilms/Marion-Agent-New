@@ -2,38 +2,41 @@ import type { ChildProcess } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { BillingOverview, BillingPlanInput } from "@marion/contracts/ipc";
+import type { BillingKeyProvider, BillingPlanInput } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import { GmailFailure } from "../../backend/gmail/gmail-failure";
+import type { GmailMail, GmailSearch } from "../../backend/gmail/gmail-mail";
+import { decodeBillingOverview } from "../../preload/billing-decoding";
 import { runBillingCommand } from "./billing-command";
-import { mergeColabDays, readClaudePlan, readColabLog, readMachineUse, readModalMonth } from "./billing-readers";
+import { BILLING_MAIL_QUERIES } from "./billing-mails";
+import {
+  mergeColabDays,
+  readChatgptPlan,
+  readClaudePlan,
+  readColabLog,
+  readGooglePlan,
+  readMachineUse,
+  readModalMonth,
+} from "./billing-readers";
 import { BillingService } from "./billing-service";
 import { BILLING_FILE, BillingStore, decodeBillingFile } from "./billing-store";
 
+const CLAUDE_KEY = "sk-ant-admin01-test";
+const OPENAI_KEY = "sk-admin-test";
+
 let home: string;
 let now: number;
-let answer: () => Response;
-let modes: string[];
-let requests: { url: string; headers: Headers }[];
-
-const claims = {
-  "https://api.openai.com/auth": {
-    chatgpt_plan_type: "plus",
-    chatgpt_subscription_active_start: "2026-11-16T20:00:00Z",
-  },
-};
-
-function subscription(): Response {
-  return Response.json({
-    plan_type: "prolite",
-    active_start: "2026-12-16T20:00:00Z",
-    active_until: "2027-01-16T20:00:00Z",
-    billing_period: "monthly",
-    billing_currency: "USD",
-    will_renew: false,
-  });
-}
+let answer: (url: URL) => Response;
+let requests: { url: URL; headers: Headers }[];
+let searches: GmailSearch[];
+let inbox: Record<string, GmailMail[] | GmailFailure>;
+let olderMails: GmailMail[];
+let keys: Map<BillingKeyProvider, string>;
+let findMails: ((query: string) => GmailMail[]) | null;
+let waitFor: Promise<void> | null;
+let planTypes: Record<"chatgpt" | "google", string | null>;
 
 async function command(name: string, script: string): Promise<void> {
   const path = join(home, ".local", "bin", name);
@@ -43,6 +46,21 @@ async function command(name: string, script: string): Promise<void> {
 
 const sources = ["claude", "codex"].map((provider) => ({ fingerprint: { provider }, status: "ok" }));
 
+function receipt(change: Partial<GmailMail>): GmailMail {
+  return {
+    accountId: "one",
+    account: "one@example.com",
+    uid: 1,
+    messageId: "<one@example>",
+    from: { address: "billing@mail.anthropic.com", name: "Anthropic" },
+    subject: "Your receipt from Anthropic, PBC #1000-0001",
+    receivedAt: "2026-12-09T20:00:00.000Z",
+    verified: true,
+    text: "Paid December 9, 2026\nReceipt number 1000-0001\nDec 9, 2026 – Jan 9, 2027\nMax plan - 5x\nQty 1\t$100.00\nSubtotal\t$100.00\nTax\t$8.25\nTotal\t$108.25\nAmount paid\t$108.25",
+    ...change,
+  };
+}
+
 async function open(use: unknown = { buckets: [], sources }) {
   const store = new BillingStore(join(home, BILLING_FILE));
   await Effect.runPromise(store.load());
@@ -51,38 +69,56 @@ async function open(use: unknown = { buckets: [], sources }) {
     home,
     searchPath: async () => ["/usr/bin", "/bin"],
     fetch: async (url, init) => {
-      requests.push({ url, headers: new Headers(init.headers) });
-      return answer();
+      requests.push({ url: new URL(url), headers: new Headers(init.headers) });
+      await waitFor;
+      return answer(new URL(url));
     },
-    googlePlan: () => null,
-    machineUse: async (_since, _until, mode) => {
-      modes.push(mode);
+    accountPlan: (provider) => (planTypes[provider] === null ? null : { planType: planTypes[provider] }),
+    mail: {
+      accounts: () => Object.keys(inbox).map((id) => ({ id, address: `${id}@example.com` })),
+      search: (input) => {
+        searches.push(input);
+        if (findMails) return Effect.succeed(findMails(input.query));
+        const mails = input.query.includes(" before:") ? olderMails : (inbox[input.accountId] ?? []);
+        if (mails instanceof GmailFailure) return Effect.fail(mails);
+        return Effect.succeed(input.query.startsWith(BILLING_MAIL_QUERIES[0]) ? mails : []);
+      },
+    },
+    keys: {
+      get: (provider) => keys.get(provider) ?? null,
+      set: async (provider, key) => {
+        if (key === null) keys.delete(provider);
+        else keys.set(provider, key);
+      },
+    },
+    machineUse: async () => {
+      if (use === null) throw new Error("No answer.");
       return use;
     },
     now: () => now,
   });
-  return { store, service, refresh: () => Effect.runPromise(service.overview(true)) };
+  const refresh = async () => {
+    const overview = await Effect.runPromise(service.overview(true));
+    expect(decodeBillingOverview(structuredClone(overview))).toEqual(overview);
+    return overview;
+  };
+  return { store, service, refresh };
 }
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), "marion-billing-"));
   now = Date.parse("2026-12-22T20:00:00Z");
-  answer = () => subscription();
+  answer = () => new Response("no", { status: 500 });
   requests = [];
-  modes = [];
+  searches = [];
+  inbox = {};
+  olderMails = [];
+  findMails = null;
+  waitFor = null;
+  keys = new Map();
+  planTypes = { chatgpt: "prolite", google: null };
   await mkdir(join(home, ".local", "bin"), { recursive: true });
-  await mkdir(join(home, ".codex"), { recursive: true });
   await mkdir(join(home, ".config", "colab-cli"), { recursive: true });
-  await writeFile(
-    join(home, ".codex", "auth.json"),
-    JSON.stringify({
-      tokens: {
-        access_token: "secret-access",
-        account_id: "account-1",
-        id_token: `a.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.c`,
-      },
-    }),
-  );
   await writeFile(
     join(home, ".claude.json"),
     JSON.stringify({
@@ -114,165 +150,353 @@ beforeEach(async () => {
 
 afterEach(() => rm(home, { recursive: true, force: true }));
 
+const claudeCosts = (url: URL) =>
+  Response.json({
+    data:
+      url.searchParams.get("starting_at")?.startsWith("2026-12") === true
+        ? [
+            { starting_at: "2026-12-05T00:00:00Z", cost: { currency: "USD", amount: "310.500000" } },
+            { starting_at: "2026-12-06T00:00:00Z", cost: { currency: "USD", amount: "89.500000" } },
+          ]
+        : [],
+    has_more: false,
+    next_page: null,
+    data_refreshed_at: "2026-12-22T16:00:00Z",
+  });
+
 describe("billing service", () => {
-  it("reads the plans, dates, cloud costs and known periods, and keeps no token", async () => {
+  it("reads nothing until the page asks, and calls no page of a provider", async () => {
+    const { service, refresh } = await open();
+    expect(service.read().receipts.state).toBe("not-set-up");
+    await Effect.runPromise(service.overview(false));
+    expect([requests, searches]).toEqual([[], []]);
+    await refresh();
+    expect([requests, searches]).toEqual([[], []]);
+    expect("startBackgroundReads" in service).toBe(false);
+  });
+
+  it("reads plans, receipts and cloud costs, and never estimates a payment", async () => {
+    inbox = { one: [receipt({})] };
     const { refresh } = await open({
       sources,
       buckets: [
         { day: "2026-12-10", provider: "claude", billingKind: "subscription", costUsd: 40 },
         { day: "2026-12-08", provider: "claude", billingKind: "subscription", costUsd: 5 },
         { day: "2026-12-17", provider: "codex", billingKind: "subscription", costUsd: 30 },
-        { day: "2026-12-17", provider: "codex", billingKind: "api", costUsd: 2 },
-        { day: "2026-11-30", provider: "codex", billingKind: "subscription", costUsd: 900 },
-        { day: "2026-12-17", provider: "codex", billingKind: "unknown", costUsd: 7 },
       ],
     });
     const overview = await refresh();
     const [claude, chatgpt, google] = overview.plans;
     expect(claude).toMatchObject({
       name: "Max 5x",
-      priceUsd: 100,
-      periodStart: "2026-12-09",
+      priceUsd: 108.25,
       nextDate: "2027-01-09",
-      dateSource: "estimated",
+      dateSource: "receipt",
       periodValueUsd: 40,
     });
-    expect(chatgpt).toMatchObject({
-      name: "Pro 5x",
-      priceUsd: 100,
-      nextDate: "2027-01-16",
-      dateSource: "provider",
-      renews: false,
-      periodValueUsd: 30,
-    });
-    expect(google).toMatchObject({ state: "signed-out", nextDate: null });
+    expect(chatgpt).toMatchObject({ name: "Pro 5x", nameSource: "provider", priceUsd: null, nextDate: null });
+    expect(google).toMatchObject({ state: "signed-out", name: null, nextDate: null });
     expect(overview.modal).toMatchObject({ state: "ready", usedUsd: 24.36, billedUsd: 3.1, coveredUsd: 21.26 });
     expect(overview.colab).toMatchObject({ state: "ready", balanceUnits: 1190.5, monthUnits: 9.5 });
-    expect(overview.payments.map(({ id, amountUsd, state }) => [id, amountUsd, state])).toEqual([
-      ["modal:2026-12", 3.1, "estimated"],
-      ["period:chatgpt:2026-12-16", 100, "estimated"],
-      ["period:claude:2026-12-09", 100, "estimated"],
-      ["modal:2026-11", 2, "confirmed"],
-      ["period:chatgpt:2026-11-16", 20, "estimated"],
-      ["period:claude:2026-11-09", null, "unknown"],
-      ["period:claude:2026-10-09", null, "unknown"],
+    expect(overview.payments).toMatchObject([
+      { service: "claude", amountUsd: 108.25, taxUsd: 8.25, source: "receipt" },
     ]);
-    expect(overview.totals.month).toEqual({ confirmedUsd: 0, estimatedUsd: 203.1, unknownPayments: 0 });
-    expect(overview.totals.all).toEqual({ confirmedUsd: 2, estimatedUsd: 223.1, unknownPayments: 2 });
-    expect([overview.monthPlanValueUsd, overview.monthApiUseUsd]).toEqual([75, 2]);
-    expect(requests[0]?.headers.get("authorization")).toBe("Bearer secret-access");
-    expect(await readFile(join(home, BILLING_FILE), "utf8")).not.toMatch(/secret-access|account-1/u);
+    expect(overview.totals).toMatchObject({ monthUsd: 108.25, yearUsd: 108.25, allUsd: 108.25 });
+    expect(overview.receipts).toMatchObject({ state: "ready", accounts: ["one@example.com"], unread: [] });
+    expect(overview.monthPlanValueUsd).toBe(75);
   });
 
-  it("keeps the last known data when every source fails, and after a restart", async () => {
-    const first = await open();
-    await first.refresh();
+  it("keeps the last exact data when every source fails, and after a restart", async () => {
+    inbox = { one: [receipt({})] };
+    keys.set("claude-api", CLAUDE_KEY);
+    answer = claudeCosts;
+    await (await open()).refresh();
+    inbox = { one: new GmailFailure({ reason: "unreachable", message: "offline" }) };
     answer = () => new Response("no", { status: 500 });
     await command("modal", "exit 1");
     await writeFile(join(home, ".claude.json"), "{ broken");
+    planTypes = { chatgpt: null, google: null };
     now += 3_600_000;
-    const second = await open();
-    const overview = await second.refresh();
-    expect(overview.plans.map((plan) => [plan.state, plan.nextDate])).toEqual([
-      ["signed-out", "2027-01-09"],
-      ["failed", "2027-01-16"],
+    const overview = await (await open()).refresh();
+    expect(overview.plans.map((plan) => [plan.state, plan.name])).toEqual([
+      ["signed-out", "Max 5x"],
+      ["signed-out", "Pro 5x"],
       ["signed-out", null],
     ]);
     expect(overview.modal).toMatchObject({ state: "failed", usedUsd: 24.36 });
-    expect(overview.payments).toHaveLength(7);
+    expect(overview.receipts).toMatchObject({ state: "failed", readAt: "2026-12-22T20:00:00.000Z" });
+    expect(overview.credits[0]).toMatchObject({ report: "failed", readAt: "2026-12-22T16:00:00.000Z", usedUsd: 4 });
+    expect(overview.totals.allUsd).toBe(108.25);
   });
 
-  it("replaces an estimate with the payment that the owner confirms, and never counts it twice", async () => {
-    const { service, refresh } = await open();
-    await refresh();
-    const payment = { date: "2026-12-10", amountUsd: 106.25, note: "" };
-    const add = () =>
-      Effect.runPromise(service.addPayments({ service: "claude", source: "pasted", payments: [payment] }));
-    await add();
-    const overview = await add();
-    expect(overview.payments.filter((entry) => entry.service === "claude" && entry.date >= "2026-12-01")).toEqual([
-      { id: expect.any(String), service: "claude", ...payment, state: "confirmed" },
-    ]);
-    expect(overview.totals.month).toEqual({ confirmedUsd: 106.25, estimatedUsd: 103.1, unknownPayments: 0 });
-    const id = overview.payments.find((entry) => entry.amountUsd === 106.25)?.id ?? "";
-    const edited = await Effect.runPromise(service.editPayment({ id, service: "claude", ...payment, amountUsd: 0 }));
-    expect(edited.totals.month).toEqual({ confirmedUsd: 0, estimatedUsd: 103.1, unknownPayments: 0 });
-    const removed = await Effect.runPromise(service.removePayment(id));
-    expect(removed.totals.month.estimatedUsd).toBe(203.1);
+  it("reads each mailbox one time, then only new mail, and shows a refused one", async () => {
+    inbox = { one: [receipt({})], two: [receipt({ accountId: "two" })] };
+    const { refresh, service } = await open();
+    expect((await refresh()).payments).toHaveLength(1);
+    expect(searches).toHaveLength(2 * BILLING_MAIL_QUERIES.length);
+    expect(searches.some((search) => search.query.includes("after:"))).toBe(false);
+    searches = [];
+    now += 120_000;
+    inbox = {
+      one: [
+        receipt({
+          messageId: "<b>",
+          subject: "Your receipt #1000-0002",
+          receivedAt: "2026-12-22T20:01:00.000Z",
+          text: "Claude Pro\nAmount paid\t$5.00",
+        }),
+      ],
+      two: new GmailFailure({ reason: "refused", message: "no" }),
+    };
+    const next = await refresh();
+    expect(searches.every((search) => / after:\d{10}/u.test(search.query))).toBe(true);
+    expect(next.receipts.state).toBe("refused");
+    expect(next.totals.allUsd).toBe(113.25);
+    inbox = {};
+    expect(service.read()).toMatchObject({ receipts: { state: "not-set-up" }, totals: { allUsd: 113.25 } });
   });
 
-  it("keeps the plan estimate beside a small extra charge, and tells why an edit is refused", async () => {
-    const { service, refresh } = await open();
-    await refresh();
-    const extra = { date: "2026-12-14", amountUsd: 5, note: "Extra use" };
-    const overview = await Effect.runPromise(
-      service.addPayments({ service: "claude", source: "typed", payments: [extra] }),
-    );
-    expect(overview.totals.month).toMatchObject({ confirmedUsd: 5, estimatedUsd: 203.1 });
-    await expect(runCauseEffect(service.editPayment({ id: "gone", service: "claude", ...extra }))).rejects.toThrow(
-      "no longer in the list",
-    );
+  it("reads a mailbox with more than one page", async () => {
+    const mail = { subject: "Sign in", text: "code", receivedAt: "2026-06-01T00:00:00.000Z" };
+    inbox = { one: Array.from({ length: 1_000 }, (_, index) => receipt({ ...mail, messageId: `<${index}>` })) };
+    olderMails = [receipt({ receivedAt: "2026-05-09T20:00:00.000Z", text: "Claude Pro\nAmount paid\t$21.65" })];
+    expect((await (await open()).refresh()).payments).toMatchObject([{ date: "2026-05-09", amountUsd: 21.65 }]);
+    expect(searches.filter((search) => / after:\d+ before:\d+$/u.test(search.query))).toHaveLength(1);
   });
 
-  it("starts Marion Code for the plan value only when the owner opens the page", async () => {
-    const { service } = await open();
-    await Effect.runPromise(service.refresh("running"));
-    now += 3_600_000;
-    await Effect.runPromise(service.overview(true));
-    await Effect.runPromise(service.overview(true));
-    expect(modes).toEqual(["running", "start"]);
-  });
-
-  it("adds two equal payments of one day from one pasted list, but not again", async () => {
-    const { service } = await open();
-    const payment = { date: "2026-12-01", amountUsd: 9.99, note: "" };
-    const add = () =>
-      Effect.runPromise(service.addPayments({ service: "colab", source: "pasted", payments: [payment, payment] }));
-    await add();
-    expect((await add()).totals.all.confirmedUsd).toBe(19.98);
-  });
-
-  it("keeps one charge for a month when the plan changes, and starts a new one the next month", async () => {
-    const { service, refresh, store } = await open();
-    await refresh();
-    await Effect.runPromise(
-      service.savePlan({
-        provider: "claude",
-        name: "Max 20x",
-        priceUsd: 212.5,
-        interval: "month",
-        nextDate: "2027-01-12",
+  it("reads every mail of a full mailbox when an old import is on the first page", async () => {
+    const days = Array.from({ length: 2_500 }, (_, index) => Date.parse("2026-01-01T00:00:00Z") + index * 3_600_000);
+    const mails = days.map((at, index) =>
+      receipt({
+        messageId: `<${index}>`,
+        subject: index % 500 === 0 ? `Your receipt #9000-${index}000` : "Sign in",
+        receivedAt: new Date(at).toISOString(),
+        text: index % 500 === 0 ? "Claude Pro\nAmount paid\t$20.00" : "code",
       }),
     );
-    expect(store.get().periods.filter((period) => period.provider === "claude")).toEqual([
-      {
-        provider: "claude",
-        start: "2026-12-12",
-        next: "2027-01-12",
-        name: "Max 20x",
-        priceUsd: 212.5,
-        renews: true,
-      },
-    ]);
-    now = Date.parse("2027-01-13T20:00:00Z");
-    const overview = await refresh();
-    expect(overview.plans[0]).toMatchObject({ periodStart: "2027-01-12", nextDate: "2027-02-12", dateSource: "user" });
-    expect(
-      store
-        .get()
-        .periods.filter((period) => period.provider === "claude")
-        .map((period) => period.start),
-    ).toEqual(["2026-12-12", "2027-01-12"]);
+    const old = receipt({ messageId: "<old>", subject: "Sign in", text: "", receivedAt: "2012-01-01T00:00:00.000Z" });
+    findMails = (query) => {
+      const from = Number(/ after:(\d+)/u.exec(query)?.[1] ?? 0) * 1000;
+      const to = Number(/ before:(\d+)/u.exec(query)?.[1] ?? 1e12) * 1000;
+      const isIn = (mail: GmailMail) => Date.parse(mail.receivedAt) >= from && Date.parse(mail.receivedAt) < to;
+      return [old, ...mails.toReversed()].filter(isIn).slice(0, 1_000);
+    };
+    inbox = { one: [] };
+    expect((await (await open()).refresh()).payments).toHaveLength(5);
   });
 
-  it("adds no charge after a plan that does not renew has ended", async () => {
-    const { refresh, store } = await open();
+  it("does not show an account as read before its first read, and reads a new account at once", async () => {
+    inbox = { one: [] };
+    const { service, refresh } = await open();
+    expect(service.read()).toMatchObject({ receipts: { state: "unread" }, totals: { yearUsd: null } });
+    expect((await refresh()).totals.yearUsd).toBe(0);
+    inbox = { one: [], two: [receipt({ accountId: "two" })] };
+    expect(service.read()).toMatchObject({ receipts: { state: "unread", readAt: null }, totals: { yearUsd: null } });
+    expect((await refresh()).totals.yearUsd).toBe(108.25);
+  });
+
+  it("keeps a good receipt when another account has a forged copy with the same id", async () => {
+    inbox = { one: [receipt({})] };
+    const { refresh } = await open();
     await refresh();
-    now = Date.parse("2027-02-20T20:00:00Z");
-    answer = () => subscription();
-    const overview = await refresh();
-    expect(overview.plans[1]).toMatchObject({ nextDate: "2027-01-16", renews: false });
-    expect(store.get().periods.filter((period) => period.provider === "chatgpt")).toHaveLength(2);
+    inbox = { one: [], two: [receipt({ accountId: "two", verified: false })] };
+    expect((await refresh()).payments).toMatchObject([{ amountUsd: 108.25 }]);
+    now += 120_000;
+    inbox = { one: [], two: [receipt({ accountId: "two", subject: "Hello", text: "" })] };
+    expect((await refresh()).payments).toHaveLength(1);
+  });
+
+  it("takes a readable copy from another account in place of an unclear one", async () => {
+    inbox = { one: [receipt({ verified: false })], two: [receipt({ accountId: "two" })] };
+    expect(await (await open()).refresh()).toMatchObject({
+      payments: [{ amountUsd: 108.25 }],
+      receipts: { unread: [] },
+    });
+  });
+
+  it("refreshes after the clock goes back", async () => {
+    const { refresh } = await open();
+    inbox = { one: [] };
+    await refresh();
+    now -= 86_400_000;
+    searches = [];
+    await refresh();
+    expect(searches).not.toEqual([]);
+  });
+
+  it("does not take a missing Claude report as no use", async () => {
+    const empty = () => Response.json({ data: [], has_more: false, next_page: null, data_refreshed_at: null });
+    answer = empty;
+    const { refresh, service } = await open();
+    const save = (key: string) => runCauseEffect(service.saveKey({ provider: "claude-api", key }));
+    expect((await save(CLAUDE_KEY)).credits[0]).toMatchObject({ report: "no-data", usedUsd: null, readAt: null });
+    now += 120_000;
+    expect((await refresh()).credits[0]).toMatchObject({ report: "no-data", usedUsd: null });
+    answer = claudeCosts;
+    now += 120_000;
+    expect((await refresh()).credits[0]).toMatchObject({ report: "ready", usedUsd: 4 });
+    answer = empty;
+    now += 120_000;
+    const later = await refresh();
+    expect(later.credits[0]).toMatchObject({ usedUsd: 4, readAt: "2026-12-22T16:00:00.000Z" });
+    expect((await save("sk-ant-admin01-other")).credits[0]).toMatchObject({ report: "no-data", usedUsd: null });
+  });
+
+  it("keeps the state of a new key when the read with the old key ends late", async () => {
+    keys.set("openai-api", OPENAI_KEY);
+    const { refresh, service } = await open();
+    let refuse = () => {};
+    answer = () => new Response("no", { status: 401 });
+    const held = new Promise<void>((resolve) => {
+      refuse = resolve;
+    });
+    waitFor = held;
+    const reading = refresh();
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    waitFor = null;
+    answer = () => Response.json({ data: [], has_more: false });
+    await runCauseEffect(service.saveKey({ provider: "openai-api", key: "sk-admin-new" }));
+    answer = () => new Response("no", { status: 401 });
+    refuse();
+    await reading;
+    expect(service.read().credits[1]).toMatchObject({ report: "ready" });
+  });
+
+  it("edits, removes and answers receipts, and a new read does not bring them back", async () => {
+    const unclear = receipt({
+      messageId: "<c>",
+      subject: "Your receipt",
+      text: "Claude Pro\nThank you for your payment",
+    });
+    inbox = { one: [receipt({}), unclear] };
+    const { refresh, service } = await open();
+    const first = await refresh();
+    const [payment] = first.payments;
+    const [mail] = first.receipts.unread;
+    if (!payment || !mail) throw new Error("The receipts are missing.");
+    const input = { service: "claude", date: "2026-12-09", amountUsd: 99.14, note: "" } as const;
+    expect((await runCauseEffect(service.editPayment({ id: payment.id, ...input }))).totals.allUsd).toBe(99.14);
+    const { service: name, ...paid } = input;
+    const answered = await runCauseEffect(
+      service.addPayments({ service: name, source: "typed", payments: [{ ...paid, amountUsd: 20 }], mailId: mail.id }),
+    );
+    expect(answered).toMatchObject({ totals: { allUsd: 119.14 }, receipts: { unread: [] } });
+    await runCauseEffect(service.removePayment(payment.id));
+    now += 120_000;
+    expect((await refresh()).totals.allUsd).toBe(20);
+    expect((await runCauseEffect(service.ignoreMail(mail.id))).totals.allUsd).toBe(0);
+    await expect(runCauseEffect(service.editPayment({ id: "mail:none", ...input }))).rejects.toThrow("no longer");
+  });
+
+  it("reads the official Claude costs with the key, in spans of 31 days", async () => {
+    answer = claudeCosts;
+    const { refresh, service } = await open();
+    const saved = await runCauseEffect(service.saveKey({ provider: "claude-api", key: CLAUDE_KEY }));
+    expect(saved.credits[0]).toMatchObject({ report: "ready", usedUsd: 4, monthUsedUsd: 4 });
+    expect(requests.every(({ url }) => url.origin === "https://api.anthropic.com")).toBe(true);
+    expect(requests[0]?.headers.get("x-api-key")).toBe(CLAUDE_KEY);
+    for (const { url } of requests) {
+      const span =
+        Date.parse(url.searchParams.get("ending_at") ?? "") - Date.parse(url.searchParams.get("starting_at") ?? "");
+      expect(span).toBeLessThanOrEqual(31 * 86_400_000);
+    }
+    expect(requests[0]?.url.searchParams.get("starting_at")).toBe("2026-01-01T00:00:00Z");
+    expect(requests.at(-1)?.url.searchParams.get("ending_at")).toBe("2026-12-23T00:00:00Z");
+    requests = [];
+    expect((await refresh()).credits[0]).toMatchObject({ usedUsd: 4 });
+    expect(requests.length).toBeLessThan(4);
+    expect(await readFile(join(home, BILLING_FILE), "utf8")).not.toContain(CLAUDE_KEY);
+  });
+
+  it("reads the official OpenAI costs over all pages", async () => {
+    const dayAt = Date.parse("2026-12-05T00:00:00Z") / 1000;
+    const bucket = (at: number, value: number | string) => ({
+      start_time: at,
+      results: [{ amount: { value, currency: "usd" } }],
+    });
+    answer = (url) =>
+      url.searchParams.has("page")
+        ? Response.json({ data: [bucket(dayAt, 1.25)], has_more: false })
+        : Response.json({ data: [bucket(dayAt - 86_400, "0.5")], has_more: true, next_page: "p2" });
+    const { service } = await open();
+    const overview = await runCauseEffect(service.saveKey({ provider: "openai-api", key: OPENAI_KEY }));
+    expect(overview.credits[1]).toMatchObject({ report: "ready", usedUsd: 1.75 });
+    expect(requests.map(({ url }) => url.searchParams.get("page"))).toEqual([null, "p2"]);
+    expect(requests[0]?.headers.get("authorization")).toBe(`Bearer ${OPENAI_KEY}`);
+  });
+
+  it("refuses a key that is no Admin key or that the provider refuses, and keeps the old one", async () => {
+    const { service, refresh } = await open();
+    const save = (key: string | null) => runCauseEffect(service.saveKey({ provider: "claude-api", key }));
+    await expect(save("sk-ant-api03-x")).rejects.toThrow("not a Claude Admin key");
+    expect(requests).toEqual([]);
+    answer = claudeCosts;
+    await save(CLAUDE_KEY);
+    answer = () => new Response("no", { status: 401 });
+    await expect(save("sk-ant-admin01-other")).rejects.toThrow("refused this key");
+    expect(keys.get("claude-api")).toBe(CLAUDE_KEY);
+    expect((await refresh()).credits[0]).toMatchObject({ report: "refused", usedUsd: 4 });
+    expect((await save(null)).credits[0]).toMatchObject({ report: "no-key", usedUsd: 4 });
+  });
+
+  it("reads whole days when the provider refuses a range that ends in the future", async () => {
+    answer = (url) =>
+      url.searchParams.get("ending_at") === "2026-12-23T00:00:00Z"
+        ? new Response("no", { status: 400 })
+        : claudeCosts(url);
+    const { service } = await open();
+    const overview = await runCauseEffect(service.saveKey({ provider: "claude-api", key: CLAUDE_KEY }));
+    expect(overview.credits[0]).toMatchObject({ report: "ready", usedUsd: 4 });
+  });
+
+  it("notices a plan that changes in the account", async () => {
+    const { refresh } = await open();
+    await refresh();
+    planTypes.chatgpt = "plus";
+    now += 86_400_000;
+    const changed = await refresh();
+    expect(changed.plans[1]).toMatchObject({ name: "Plus" });
+    expect(changed.warnings).toMatchObject([{ kind: "changed", provider: "chatgpt", from: "Pro 5x", to: "Plus" }]);
+    planTypes.chatgpt = "free";
+    now += 86_400_000;
+    expect((await refresh()).warnings[0]).toMatchObject({ change: "cancelled", from: "Plus" });
+  });
+
+  it("saves balances and the bots that can read billing", async () => {
+    const { service } = await open();
+    const saved = await runCauseEffect(service.saveBalance({ provider: "gemini-api", balanceUsd: 4.2 }));
+    expect(saved.credits[2]).toMatchObject({ leftUsd: 4.2, leftReadOn: "2026-12-22" });
+    expect(service.isAgentAllowed("bot")).toBe(false);
+    expect((await runCauseEffect(service.setAgents(["bot"]))).agentIds).toEqual(["bot"]);
+    const reopened = (await open()).service;
+    expect(reopened.isAgentAllowed("bot")).toBe(true);
+    const cleared = await runCauseEffect(reopened.saveBalance({ provider: "gemini-api", balanceUsd: null }));
+    expect(cleared.credits[2]).toMatchObject({ leftUsd: null });
+  });
+
+  it("keeps the payments, dates and Colab days that 0.86 saved", () => {
+    const decoded = decodeBillingFile({
+      version: 1,
+      payments: [{ id: "a", service: "claude", date: "2026-12-09", amountUsd: 100, note: "", source: "confirmed" }],
+      periods: [{ provider: "claude", start: "2026-11-09", next: "2026-12-09", name: "Pro", priceUsd: 20 }],
+      readings: {
+        chatgpt: {
+          readAt: "2026-12-22T10:00:00Z",
+          name: "Pro 5x",
+          priceUsd: 100,
+          periodStart: "2026-12-16",
+          nextDate: "2027-01-16",
+          exact: true,
+          renews: false,
+        },
+        claude: { readAt: "2026-12-22T10:00:00Z", name: "Max 5x", firstDate: "2026-07-08", exact: false },
+      },
+      colab: { days: { "2026-12-15": { used: 9.5, added: 1000 } } },
+    });
+    expect(decoded?.payments).toMatchObject([{ amountUsd: 100, source: "typed" }]);
+    expect(decoded?.readings.chatgpt?.dates).toMatchObject({ next: "2027-01-16", renews: false });
+    expect(decoded?.readings.claude).toMatchObject({ name: "Max 5x", dates: null });
+    expect(decoded?.colab.days).toEqual({ "2026-12-15": { used: 9.5, added: 1000 } });
   });
 
   it("keeps a copy of a file that it cannot read, and drops only the bad rows of one that it can", async () => {
@@ -284,373 +508,46 @@ describe("billing service", () => {
       version: 1,
       payments: [good, { ...good, date: "2026-02-31" }, { ...good, amountUsd: 1e9 }, null],
     });
-    expect(decoded?.payments).toEqual([good]);
-  });
-});
-
-describe("billing periods", () => {
-  const plan = (change: Partial<BillingPlanInput>): BillingPlanInput => ({
-    provider: "google",
-    name: null,
-    priceUsd: null,
-    interval: "month",
-    nextDate: null,
-    ...change,
-  });
-  const rows = (overview: BillingOverview, service: string) =>
-    overview.payments
-      .filter((payment) => payment.service === service)
-      .map(({ date, amountUsd, state }) => [date, amountUsd, state]);
-
-  it("moves one charge when the owner corrects the billing date", async () => {
-    const { service, refresh } = await open();
-    await refresh();
-    const save = (nextDate: string) => Effect.runPromise(service.savePlan(plan({ name: "AI Pro", nextDate })));
-    expect(rows(await save("2027-01-02"), "google")).toEqual([["2026-12-02", 19.99, "estimated"]]);
-    expect(rows(await save("2027-01-20"), "google")).toEqual([["2026-12-20", 19.99, "estimated"]]);
-    expect(rows(await save("2027-01-02"), "google")).toEqual([["2026-12-02", 19.99, "estimated"]]);
-  });
-
-  it("matches pasted payments to the whole period, also on another day of the month", async () => {
-    const { service, refresh } = await open();
-    await refresh();
-    const payments = ["2026-10-20", "2026-11-20", "2026-12-20"].map((date) => ({ date, amountUsd: 106.25, note: "" }));
-    const overview = await Effect.runPromise(service.addPayments({ service: "claude", source: "pasted", payments }));
-    expect(rows(overview, "claude")).toEqual(payments.map(({ date }) => [date, 106.25, "confirmed"]).toReversed());
-  });
-
-  it("uses no monthly price for a yearly plan, and keeps the choice of a year alone", async () => {
-    const { service, refresh, store } = await open();
-    await refresh();
-    const year = await Effect.runPromise(service.savePlan(plan({ provider: "claude", interval: "year" })));
-    expect(year.plans[0]).toMatchObject({ interval: "year", priceUsd: null });
-    expect(rows(year, "claude")).toEqual([["2026-10-09", null, "unknown"]]);
-    const priced = await Effect.runPromise(
-      service.savePlan(plan({ provider: "claude", interval: "year", priceUsd: 200, nextDate: "2027-10-09" })),
-    );
-    expect(rows(priced, "claude")).toEqual([["2026-10-09", 200, "estimated"]]);
-    await Effect.runPromise(service.savePlan(plan({ provider: "claude" })));
-    expect(store.get().choices.claude).toBeUndefined();
-  });
-
-  it("drops the price and date of the owner when the account changes its plan", async () => {
-    const { service, refresh } = await open();
-    await refresh();
-    await Effect.runPromise(service.savePlan(plan({ provider: "claude", priceUsd: 106.25, nextDate: "2027-01-12" })));
-    const account = (organizationType: string, organizationRateLimitTier: string) =>
-      writeFile(
-        join(home, ".claude.json"),
-        JSON.stringify({
-          oauthAccount: { organizationType, organizationRateLimitTier, subscriptionCreatedAt: "2026-10-09T20:00:00Z" },
-        }),
-      );
-    await account("claude_max", "default_claude_max_20x");
-    now += 3_600_000;
-    expect((await refresh()).plans[0]).toMatchObject({
-      name: "Max 20x",
-      priceUsd: 200,
-      priceSource: "list",
-      choice: null,
-    });
-    await account("claude_free", "");
-    now = Date.parse("2027-03-20T20:00:00Z");
-    const free = await refresh();
-    expect(free.plans[0]).toMatchObject({ name: "Free", priceUsd: 0, nextDate: null });
-    expect(rows(free, "claude").filter(([date]) => String(date) > "2027-01-08")).toEqual([]);
-  });
-
-  it("keeps the first charge of a ChatGPT plan that was upgraded during its month", async () => {
-    answer = () =>
-      Response.json({ plan_type: "plus", active_start: "2026-12-10T20:00:00Z", active_until: "2027-01-10T20:00:00Z" });
-    const { refresh } = await open();
-    await refresh();
-    answer = () =>
-      Response.json({
-        plan_type: "prolite",
-        active_start: "2026-12-20T20:00:00Z",
-        active_until: "2027-01-20T20:00:00Z",
-      });
-    now += 3_600_000;
-    expect(rows(await refresh(), "chatgpt")).toEqual([
-      ["2026-12-20", 100, "estimated"],
-      ["2026-12-10", 20, "estimated"],
-      ["2026-11-16", 20, "estimated"],
-    ]);
-  });
-
-  it("adds the charges of the months in which the app was closed", async () => {
-    const { service, refresh } = await open();
-    await refresh();
-    await Effect.runPromise(service.savePlan(plan({ name: "AI Pro", nextDate: "2027-01-15" })));
-    now = Date.parse("2027-03-20T20:00:00Z");
-    const later = await refresh();
-    expect(rows(later, "google").map(([date]) => date)).toEqual([
-      "2027-03-15",
-      "2027-02-15",
-      "2027-01-15",
-      "2026-12-15",
-    ]);
-    expect(rows(later, "chatgpt").map(([date]) => date)).toEqual(["2026-12-16", "2026-11-16"]);
-  });
-
-  it("takes Modal payments off the bill of their month, and never hides the rest", async () => {
-    await command(
-      "modal",
-      `case "$4" in 2026-12) echo '{"metered_cost":"60","billed_cost":"60"}';; 2026-11) echo '{"metered_cost":"50","billed_cost":"50"}';; *) exit 1;; esac`,
-    );
-    const { service, refresh } = await open();
-    await refresh();
-    const payments = [
-      { date: "2026-12-01", amountUsd: 50, note: "" },
-      { date: "2026-12-10", amountUsd: 20, note: "" },
-    ];
-    const overview = await Effect.runPromise(service.addPayments({ service: "modal", source: "pasted", payments }));
-    expect(rows(overview, "modal")).toEqual([
-      ["2026-12-22", 40, "estimated"],
-      ["2026-12-10", 20, "confirmed"],
-      ["2026-12-01", 50, "confirmed"],
-    ]);
+    expect(decoded?.payments).toEqual([{ ...good, separate: false }]);
   });
 
   it("refuses a payment in the future, counts a refund, and always adds a payment that the owner types", async () => {
-    const { service } = await open();
-    const add = (date: string, amountUsd: number) =>
-      runCauseEffect(
-        service.addPayments({ service: "colab", source: "typed", payments: [{ date, amountUsd, note: "" }] }),
-      );
+    inbox = { one: [receipt({})] };
+    const { service, refresh } = await open();
+    await refresh();
+    const add = (date: string, amountUsd: number, source: "typed" | "pasted" = "typed") =>
+      runCauseEffect(service.addPayments({ service: "claude", source, payments: [{ date, amountUsd, note: "" }] }));
     await expect(add("2026-12-30", 9.99)).rejects.toThrow("cannot be in the future");
-    await add("2026-12-01", 9.99);
-    await add("2026-12-01", 9.99);
-    expect((await add("2026-12-02", -9.99)).totals.all.confirmedUsd).toBe(9.99);
-    const reopened = await open();
-    expect(reopened.service.read().totals.all.confirmedUsd).toBe(9.99);
-  });
-
-  it("says at least when a price is not known, names a plan that it could not read, and waits after a longer period", async () => {
-    const bucket = { day: "2026-12-17", billingKind: "subscription", records: 3 };
-    const { service, refresh } = await open({
-      sources: [sources[0], { fingerprint: { provider: "codex" }, status: "ok" }],
-      accessRequests: [{ provider: "antigravity" }],
-      buckets: [
-        { ...bucket, provider: "claude", costUsd: 40, unpricedRecords: 0 },
-        { ...bucket, provider: "claude", costUsd: 0, unpricedRecords: 3 },
-        { ...bucket, provider: "codex", costUsd: 0, unpricedRecords: 3 },
-      ],
-    });
-    const overview = await refresh();
-    expect(overview).toMatchObject({ monthPlanValueUsd: 40, monthValuePartial: true, valueMissing: ["google"] });
-    expect(overview.plans.map((entry) => [entry.periodValueUsd, entry.periodValuePartial])).toEqual([
-      [40, true],
-      [null, false],
-      [null, false],
-    ]);
-    const longer = await Effect.runPromise(
-      service.savePlan(plan({ provider: "claude", interval: "year", nextDate: "2027-03-05" })),
-    );
-    expect(longer.plans[0]?.periodValueUsd).toBeNull();
-    expect((await refresh()).plans[0]?.periodValueUsd).toBe(40);
-  });
-
-  const readClaude = (organizationType: string, tier: string, subscriptionCreatedAt: string) =>
-    writeFile(
-      join(home, ".claude.json"),
-      JSON.stringify({ oauthAccount: { organizationType, organizationRateLimitTier: tier, subscriptionCreatedAt } }),
-    );
-  const paid = (date: string, amountUsd: number) => ({ date, amountUsd, note: "" });
-
-  it("replaces a payment that the owner confirmed with the same payment from the invoice list", async () => {
-    const { service, refresh } = await open();
-    await refresh();
-    const add = (source: "confirmed" | "pasted" | "typed", ...payments: ReturnType<typeof paid>[]) =>
-      Effect.runPromise(service.addPayments({ service: "claude", source, payments }));
-    await add("confirmed", paid("2026-12-09", 100));
-    const list = [paid("2026-12-09", 106.25), paid("2026-11-09", 106.25), paid("2026-12-10", 5)];
-    for (let time = 0; time < 2; time += 1)
-      expect(rows(await add("pasted", ...list), "claude")).toEqual([
-        ["2026-12-10", 5, "confirmed"],
-        ["2026-12-09", 106.25, "confirmed"],
-        ["2026-11-09", 106.25, "confirmed"],
-        ["2026-10-09", null, "unknown"],
-      ]);
-  });
-
-  it("keeps the estimate beside a small extra payment, but not beside a confirmed one", async () => {
-    const { service, refresh } = await open();
-    await refresh();
-    const add = (source: "confirmed" | "typed", amountUsd: number) =>
-      Effect.runPromise(service.addPayments({ service: "claude", source, payments: [paid("2026-12-09", amountUsd)] }));
-    expect(rows(await add("typed", 5), "claude").slice(0, 2)).toEqual([
-      ["2026-12-09", 5, "confirmed"],
-      ["2026-12-09", 100, "estimated"],
-    ]);
-    expect(rows(await add("confirmed", 3), "claude").slice(0, 3)).toEqual([
-      expect.arrayContaining(["2026-12-09", "confirmed"]),
-      expect.arrayContaining(["2026-12-09", "confirmed"]),
-      ["2026-11-09", null, "unknown"],
-    ]);
-  });
-
-  it("invents no charge between a cancelled plan and its restart", async () => {
-    const { refresh } = await open();
-    await refresh();
-    await readClaude("claude_free", "", "2026-10-09T20:00:00Z");
-    answer = () => Response.json({ plan_type: "free" });
-    now = Date.parse("2027-01-25T20:00:00Z");
-    await refresh();
-    await readClaude("claude_max", "default_claude_max_5x", "2027-04-20T20:00:00Z");
-    answer = () =>
-      Response.json({ plan_type: "plus", active_start: "2027-04-21T20:00:00Z", active_until: "2027-05-21T20:00:00Z" });
-    now = Date.parse("2027-04-25T20:00:00Z");
-    const overview = await refresh();
-    const dates = (name: string) => rows(overview, name).map(([date]) => date);
-    expect(dates("claude")).toEqual(["2027-04-20", "2026-12-09", "2026-11-09", "2026-10-09"]);
-    expect(dates("chatgpt")).toEqual(["2027-04-21", "2026-12-16", "2026-11-16"]);
-  });
-
-  it("starts again with the date, price and plan of a restart that it did not see", async () => {
-    const { service, refresh } = await open();
-    await refresh();
-    await Effect.runPromise(service.savePlan(plan({ provider: "claude", priceUsd: 106.25, nextDate: "2027-01-12" })));
-    now = Date.parse("2027-08-08T20:00:00Z");
-    await readClaude("claude_max", "default_claude_max_5x", "2027-06-02T20:00:00Z");
-    const overview = await refresh();
-    expect(overview.plans[0]).toMatchObject({ nextDate: "2027-09-02", dateSource: "estimated", priceUsd: 106.25 });
-    expect(rows(overview, "claude").slice(0, 4)).toEqual([
-      ["2027-08-02", 106.25, "estimated"],
-      ["2027-07-02", 106.25, "estimated"],
-      ["2027-06-02", 106.25, "estimated"],
-      ["2026-12-12", 106.25, "estimated"],
-    ]);
-  });
-
-  it("keeps a typed payment that is not in the pasted list", async () => {
-    const { service } = await open();
-    const add = (source: "pasted" | "typed", date: string, amountUsd: number, name: "claude" | "modal" = "claude") =>
-      Effect.runPromise(service.addPayments({ service: name, source, payments: [paid(date, amountUsd)] }));
-    await add("typed", "2026-12-20", 25);
-    expect((await add("pasted", "2026-12-09", 20)).totals.all.confirmedUsd).toBe(45);
-    await add("typed", "2026-12-01", 50, "modal");
-    expect((await add("pasted", "2026-12-02", 53.13, "modal")).totals.all.confirmedUsd).toBe(98.13);
-  });
-
-  it("forgets the charge of a wrong plan that the owner corrects on the same day", async () => {
-    const { service, refresh } = await open();
-    await refresh();
-    const save = (change: Partial<BillingPlanInput>) => Effect.runPromise(service.savePlan(plan(change)));
-    await save({ name: "AI Pro", nextDate: "2027-01-10" });
-    now += 40 * 86_400_000;
-    await refresh();
-    const before = rows(await refresh(), "google");
-    expect(before).toHaveLength(2);
-    await save({ name: "AI Pro", interval: "year", priceUsd: 199, nextDate: "2027-06-01" });
-    const corrected = await save({ name: "AI Pro", nextDate: "2027-02-10" });
-    expect(rows(corrected, "google")).toEqual(before);
-  });
-
-  it("replaces a confirmed amount with the real invoice of that day", async () => {
-    const { service, refresh } = await open();
-    await refresh();
-    const add = (source: "confirmed" | "pasted", amountUsd: number) =>
-      Effect.runPromise(service.addPayments({ service: "claude", source, payments: [paid("2026-12-09", amountUsd)] }));
-    await add("confirmed", 100);
-    expect(rows(await add("pasted", 212.5), "claude")[0]).toEqual(["2026-12-09", 212.5, "confirmed"]);
-    expect(rows(await add("pasted", 212.5), "claude")[1]?.[0]).toBe("2026-11-09");
-  });
-
-  it("keeps the charge of a year when the owner changes to another plan by month", async () => {
-    const { service, refresh } = await open();
-    await refresh();
-    const save = (change: Partial<BillingPlanInput>) => Effect.runPromise(service.savePlan(plan(change)));
-    await save({ name: "AI Pro", interval: "year", priceUsd: 199, nextDate: "2027-06-01" });
-    now = Date.parse("2027-01-12T20:00:00Z");
-    expect(rows(await save({ name: "AI Ultra 5x", nextDate: "2027-02-10" }), "google")).toEqual([
-      ["2027-01-10", 100, "estimated"],
-      ["2026-06-01", 199, "estimated"],
-    ]);
-    now = Date.parse("2027-04-12T20:00:00Z");
-    expect(rows(await refresh(), "google").map(([, amount]) => amount)).toEqual([100, 100, 100, 100, 199]);
-  });
-
-  it("keeps the month that was paid before a ChatGPT plan by year", async () => {
-    const chatgpt = (start: string, end: string, period: string) => () =>
-      Response.json({ plan_type: "plus", active_start: start, active_until: end, billing_period: period });
-    answer = chatgpt("2026-12-10T20:00:00Z", "2027-01-10T20:00:00Z", "monthly");
-    const { refresh } = await open();
-    await refresh();
-    answer = chatgpt("2026-12-20T20:00:00Z", "2027-12-20T20:00:00Z", "yearly");
-    now += 3_600_000;
-    expect(rows(await refresh(), "chatgpt").map(([date]) => date)).toEqual(["2026-12-20", "2026-12-10", "2026-11-16"]);
+    expect((await add("2026-12-09", 108.25, "pasted")).totals.allUsd).toBe(108.25);
+    expect((await add("2026-12-09", 108.25)).totals.allUsd).toBe(216.5);
+    expect((await add("2026-12-10", -8.25)).totals.allUsd).toBe(208.25);
+    expect((await open()).service.read().totals.allUsd).toBe(208.25);
   });
 
   it("refuses a next date that is more than one period away", async () => {
     const { service } = await open();
-    const save = (change: Partial<BillingPlanInput>) => runCauseEffect(service.savePlan(plan(change)));
+    const plan: BillingPlanInput = {
+      provider: "google",
+      name: null,
+      priceUsd: null,
+      interval: "month",
+      nextDate: null,
+    };
+    const save = (change: Partial<BillingPlanInput>) => runCauseEffect(service.savePlan({ ...plan, ...change }));
     await expect(save({ nextDate: "2027-03-05" })).rejects.toThrow("too far away");
     await save({ nextDate: "2027-03-05", interval: "year" });
-    await save({ nextDate: "2027-01-22" });
-    await save({ nextDate: "2026-10-05" });
+    const saved = await save({ nextDate: "2027-01-22", name: "Google AI max 5x" });
+    expect(saved.plans[2]).toMatchObject({ name: "Google AI max 5x", nextDate: "2027-01-22", dateSource: "user" });
+    expect((await save({})).plans[2]).toMatchObject({ name: null, choice: null });
   });
 
-  it.each([
-    ["a late invoice", [paid("2026-12-08", 50)], [["2026-12-22", 10]]],
-    ["the bill of the same month", [paid("2026-12-20", 10)], [["2026-11-30", 50]]],
-    ["an invoice with tax", [paid("2026-12-01", 53.13)], [["2026-12-22", 10]]],
-    ["the last day of the bill", [paid("2026-11-30", 50)], [["2026-12-22", 10]]],
-    [
-      "a part of the bill",
-      [paid("2026-12-02", 20)],
-      [
-        ["2026-12-22", 10],
-        ["2026-11-30", 30],
-      ],
-    ],
-  ] as const)("takes %s off the right Modal month", async (_name, payments, rest) => {
-    await command(
-      "modal",
-      `case "$4" in 2026-12) echo '{"metered_cost":"10","billed_cost":"10"}';; 2026-11) echo '{"metered_cost":"50","billed_cost":"50"}';; *) exit 1;; esac`,
-    );
-    const { service, refresh } = await open();
-    await refresh();
-    const overview = await Effect.runPromise(
-      service.addPayments({ service: "modal", source: "pasted", payments: [...payments] }),
-    );
-    const unpaid = overview.payments.filter((payment) => payment.id.startsWith("modal:"));
-    expect(unpaid.map(({ date, amountUsd }) => [date, amountUsd])).toEqual(rest);
-  });
-
-  it("shows no old use as the use of today, and no known amount for use with no price", async () => {
-    const day = { day: "2026-12-17", provider: "claude", records: 3 };
-    let use: unknown = {
-      sources,
-      accessRequests: [],
-      buckets: [
-        { ...day, billingKind: "subscription", costUsd: 40, unpricedRecords: 0 },
-        { ...day, billingKind: "api", costUsd: 0, unpricedRecords: 3 },
-      ],
-    };
-    const store = new BillingStore(join(home, BILLING_FILE));
-    await Effect.runPromise(store.load());
-    const service = new BillingService({
-      store,
-      home,
-      searchPath: async () => [],
-      fetch: async () => answer(),
-      googlePlan: () => null,
-      machineUse: async () => {
-        if (use === null) throw new Error("No answer.");
-        return use;
-      },
-      now: () => now,
-    });
-    const read = () => Effect.runPromise(service.overview(true));
-    expect(await read()).toMatchObject({ monthPlanValueUsd: 40, monthApiUseUsd: null, monthValuePartial: true });
-    use = null;
-    now += 3_600_000;
-    expect(await read()).toMatchObject({ valueState: "failed", monthPlanValueUsd: 40 });
+  it("shows no old use as the use of today", async () => {
+    const day = { day: "2026-12-17", provider: "claude", records: 3, billingKind: "subscription", costUsd: 40 };
+    const use: { sources: typeof sources; buckets: (typeof day)[] } | null = { sources, buckets: [day] };
+    const { refresh } = await open(use);
+    expect(await refresh()).toMatchObject({ monthPlanValueUsd: 40, monthValuePartial: false });
     now += 8 * 86_400_000;
-    const later = await read();
-    expect(later).toMatchObject({ valueState: "failed", monthPlanValueUsd: null });
-    expect(later.plans.map((entry) => entry.periodValueUsd)).toEqual([null, null, null]);
+    expect((await open(null)).service.read()).toMatchObject({ monthPlanValueUsd: null, valueState: "unread" });
   });
 
   it("starts no command after the service stops", async () => {
@@ -699,13 +596,15 @@ describe("billing readers", () => {
     expect(readModalMonth('{"metered_cost":"1","billed_cost":"0E-8"}', true)?.billedUsd).toBe(0);
   });
 
-  it("names Claude plans and leaves an unknown price empty", () => {
+  it("names the plans of each account", () => {
     const plan = (organizationType: string, organizationRateLimitTier: string) =>
-      readClaudePlan({ oauthAccount: { organizationType, organizationRateLimitTier } }, "2026-12-22T00:00:00Z");
-    expect(plan("claude_max", "default_claude_max_20x")).toMatchObject({ name: "Max 20x", priceUsd: 200 });
-    expect(plan("claude_pro", "default_claude_ai")).toMatchObject({ name: "Pro", priceUsd: 20 });
-    expect(plan("claude_team", "x")).toMatchObject({ name: "team", priceUsd: null });
-    expect(readClaudePlan({}, "2026-12-22T00:00:00Z")).toBeNull();
+      readClaudePlan({ oauthAccount: { organizationType, organizationRateLimitTier } });
+    expect(plan("claude_max", "default_claude_max_20x")).toBe("Max 20x");
+    expect(plan("claude_pro", "default_claude_ai")).toBe("Pro");
+    expect(plan("claude_team", "x")).toBe("team");
+    expect(readClaudePlan({})).toBeNull();
+    expect(["prolite", "pro", "unknown", null].map(readChatgptPlan)).toEqual(["Pro 5x", "Pro 20x", null, null]);
+    expect(["Google AI Ultra", "", null].map(readGooglePlan)).toEqual(["AI Ultra", null, null]);
   });
 
   it("never shows a value of zero for use that was not read", async () => {
@@ -713,11 +612,11 @@ describe("billing readers", () => {
     const blocked = await (
       await open({ buckets: [], sources: [], accessRequests: [{ provider: "claude" }] })
     ).refresh();
-    expect(blocked).toMatchObject({ valueState: "not-allowed", monthPlanValueUsd: null, monthApiUseUsd: null });
+    expect(blocked).toMatchObject({ valueState: "not-allowed", monthPlanValueUsd: null });
     expect(blocked.plans.map((plan) => plan.periodValueUsd)).toEqual([null, null, null]);
     const failed = await (
       await open({ buckets: [], sources: [{ fingerprint: { provider: "claude" }, status: "failed" }, sources[1]] })
     ).refresh();
-    expect(failed.plans.map((plan) => plan.periodValueUsd)).toEqual([null, 0, null]);
+    expect(failed.plans.map((plan) => plan.periodValueUsd)).toEqual([null, null, null]);
   });
 });

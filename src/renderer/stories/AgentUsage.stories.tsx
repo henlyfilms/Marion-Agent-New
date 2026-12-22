@@ -72,6 +72,8 @@ function UsageStory(props: {
           serverId="local"
           agentId={props.agentId}
           onBack={fn()}
+          onOpenApp={fn()}
+          onOpenProviders={fn()}
           machine={machine()}
         />
       </main>
@@ -112,6 +114,12 @@ export const SmallCosts: Story = { args: { state: "small" } };
 export const LongModelNames: Story = { args: { state: "long", narrow: true } };
 
 export const SingleAgent: Story = { args: { agentId: "chief" } };
+
+const openBilling: Story["play"] = async ({ canvas, userEvent }) =>
+  userEvent.click(await canvas.findByRole("tab", { name: "Billing" }));
+
+export const Billing: Story = { play: openBilling };
+export const BillingNarrow: Story = { args: { narrow: true }, play: openBilling };
 
 export const Machine: Story = { args: { machine: "normal" } };
 export const MachineHigh: Story = { args: { machine: "high" } };

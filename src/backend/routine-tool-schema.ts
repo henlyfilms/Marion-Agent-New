@@ -63,7 +63,7 @@ export const routineScheduleZodSchema = z
   .describe("Routine schedule. Weekdays use 0 for Sunday through 6 for Saturday; clock values use HH:mm local time.");
 
 export const ROUTINE_INSTRUCTION_RULE =
-  "Each run starts a new session that sees only the newest chat messages, so write an instruction that a reader with no chat can follow. Name the service and the tool to use, such as marion_browser for a website with the site and its signed-in tab, or the MCP tool or teammate. Also name the account, the steps, what to report and where, and when to report nothing. Do not write 'as before' or refer to the chat.";
+  "Each run starts a new session that sees only the newest chat messages, so write an instruction that a reader with no chat can follow. Name the service and tool, such as marion_browser for a website with the site and its signed-in tab, or the MCP tool or teammate. Also name the account, the steps, what to report and where, and when to report nothing. Do not write 'as before' or refer to the chat.";
 
 export const routineInstructionZodSchema = z
   .string()
@@ -74,11 +74,11 @@ export const routineInstructionZodSchema = z
 export const routineLimitPolicyZodSchema = z
   .enum(ROUTINE_LIMIT_POLICIES)
   .describe(
-    "At the usage limit of the agent's account: wait (default) runs it after the reset, skip drops it. A one-time schedule always waits.",
+    "At the account's usage limit: wait (default) runs it after the reset, skip drops it. A one-time schedule always waits.",
   );
 
 const ROUTINE_MISSED_POLICY_MEANING =
-  "What the routine does with occurrences that came due while Marion Agent or its server was off: skip records and drops them, run-once runs the newest one when Marion Agent starts and records the others.";
+  "For runs that came due while Marion Agent or its server was off: skip records and drops them, run-once runs the newest at the next start and records the others.";
 
 export const routineMissedPolicyZodSchema = z
   .enum(ROUTINE_MISSED_POLICIES)

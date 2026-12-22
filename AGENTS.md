@@ -76,8 +76,9 @@ tool or command output.
 - Workspaces, conversations, attachments, browser data, memories and skills stay on the owner's Mac.
   The SQLite database is the source of truth.
 - Outbound network use is limited to: the model providers, pages that agents visit, MCP servers that
-  the owner adds (such as Marion Life at `https://marionberry.app/api/mcp` and Composio), and the
-  update feed. Nothing else sends data off the Mac. `PRIVACY.md` lists each one.
+  the owner adds (such as Marion Life at `https://marionberry.app/api/mcp` and Composio), Gmail and
+  the official cost reports that the owner connects, and the update feed. Nothing else sends data off
+  the Mac. `PRIVACY.md` lists each one.
 - Agents keep their workspace, thread, and identity across provider switches and restarts.
   Do not reset an agent to simplify state.
 - macOS-only behavior (TCC permissions, the screenshots folder, the microphone, native

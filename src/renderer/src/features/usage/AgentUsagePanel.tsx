@@ -24,7 +24,7 @@ import { ContentFlow, ContentSwap } from "@marion/ui/content-stage";
 import { formatUsageRefreshedAt } from "@marion/ui/features/account/AccountUsageDetails";
 import type { AccountUsageProviderRow } from "@marion/ui/features/account/account-usage-view";
 import { AgentUsageReport } from "@marion/ui/features/usage/AgentUsageReport";
-import { BillingView } from "@marion/ui/features/usage/BillingView";
+import { type BillingLinks, BillingView } from "@marion/ui/features/usage/BillingView";
 import { type UsageLimitsActions, UsageLimitsPooled } from "@marion/ui/features/usage/UsageLimitsPooled";
 import { UsageProviderFilter } from "@marion/ui/features/usage/UsageProviderFilter";
 import { UsageQuotaStrip } from "@marion/ui/features/usage/UsageQuotaStrip";
@@ -81,6 +81,9 @@ interface AgentUsagePanelProps {
   environments?: readonly UsagePanelEnvironment[] | undefined;
   onEnvironment?: ((serverId: string) => void) | undefined;
   onSetPrices?: ((model?: string) => void) | undefined;
+  covered?: boolean | undefined;
+  onOpenApp?: ((appId: string) => void) | undefined;
+  onOpenProviders?: (() => void) | undefined;
 }
 
 interface UsageState {
@@ -157,7 +160,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
   );
 }
 
-function BillingPanel(props: { billing: BillingController }) {
+function BillingPanel(props: { billing: BillingController; links: BillingLinks }) {
   const { t } = useText();
   return (
     <>
@@ -180,8 +183,10 @@ function BillingPanel(props: { billing: BillingController }) {
         {(overview) => (
           <BillingView
             overview={overview()}
+            agents={props.billing.state.agents}
             refreshing={props.billing.state.refreshing}
             actions={props.billing.actions}
+            links={props.links}
           />
         )}
       </Show>
@@ -220,6 +225,16 @@ function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePane
     initial: { serverId: target.serverId, range: initialRange },
   });
   const billing = createBillingController(port);
+  const billingLinks: BillingLinks = {
+    openUrl: (url) => void port().openUrl(url),
+    get openGmail() {
+      const open = props.onOpenApp;
+      return open && (() => open("gmail"));
+    },
+    get openProviders() {
+      return props.onOpenProviders;
+    },
+  };
   const agents = () => reports.state.value?.agents ?? [];
   const loading = () => reports.state.phase === "loading";
   function load(range: HostAnalyticsInput): Promise<void> {
@@ -264,6 +279,8 @@ function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePane
       void load(range);
     },
   );
+  const billingShown = createMemo(() => state.view === "billing" && !props.covered);
+  createEffect(billingShown, (shown) => (shown ? billing.watch() : undefined));
   onSettled(() => {
     const refresh = createBackgroundRefresh(() =>
       state.period === "24h" ? load(usageRange(state.period, state.range.agentId)) : reports.refresh(),
@@ -333,7 +350,6 @@ function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePane
       draft.view = view;
     });
     setNow(Date.now());
-    if (view === "billing") void billing.open();
   };
   const showPeriod = (period: UsagePeriod) => {
     keep({ period });
@@ -344,7 +360,7 @@ function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePane
   };
   const refreshAll = () => {
     if (state.view === "billing") {
-      void billing.refresh();
+      void billing.actions.refresh();
       return;
     }
     if (state.view === "overview") void load(usageRange(state.period, state.range.agentId));
@@ -518,7 +534,7 @@ function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePane
             <Show
               when={state.view === "limits" ? props.limits : null}
               fallback={
-                <Show when={state.view === "limits"} fallback={<BillingPanel billing={billing} />}>
+                <Show when={state.view === "limits"} fallback={<BillingPanel billing={billing} links={billingLinks} />}>
                   <p class="agent-usage-notice" role="status">
                     {t("usage.limits.empty")}
                   </p>

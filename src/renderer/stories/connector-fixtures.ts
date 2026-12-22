@@ -2,6 +2,7 @@ import {
   DISCONNECTED_BITWARDEN_CONNECTOR,
   DISCONNECTED_ONEPASSWORD_CONNECTOR,
   disconnectedPasswordManager,
+  EMPTY_GMAIL_STATUS,
 } from "@marion/contracts/ipc";
 import type { ConnectorDetail } from "@marion/ui/features/connectors/ConnectorDetailPanel";
 import { fn } from "storybook/test";
@@ -72,6 +73,22 @@ export const STORY_CONNECTOR_DETAILS: readonly ConnectorDetail[] = [
       onOpenSignIn: fn(),
     },
   },
+  {
+    id: "gmail",
+    props: {
+      status: EMPTY_GMAIL_STATUS,
+      agents: [
+        { id: "agent-ada", name: "Ada", avatarSeed: "ada", avatarHue: 215, avatarUrl: null },
+        { id: "agent-lin", name: "Lin", avatarSeed: "lin", avatarHue: 30, avatarUrl: null },
+      ],
+      busy: false,
+      onConnect: fn(async () => null),
+      onDisconnect: fn(),
+      onCheck: fn(),
+      onAgentAccess: fn(),
+      onOpenUrl: fn(),
+    },
+  },
 ];
 
 export const CONNECTED_CONNECTOR_DETAILS: readonly ConnectorDetail[] = STORY_CONNECTOR_DETAILS.map((detail) => {
@@ -86,6 +103,30 @@ export const CONNECTED_CONNECTOR_DETAILS: readonly ConnectorDetail[] = STORY_CON
             state: "connected",
             vaultNames: ["Shared with Marion Agent"],
             loginCount: 3,
+          },
+        },
+      };
+    case "gmail":
+      return {
+        ...detail,
+        props: {
+          ...detail.props,
+          status: {
+            accounts: [
+              {
+                id: "gmail-1",
+                address: "ada@gmail.com",
+                state: "connected",
+                checkedAt: "2026-12-22T09:30:00.000Z",
+              },
+              {
+                id: "gmail-2",
+                address: "ada.studio@gmail.com",
+                state: "refused",
+                checkedAt: "2026-12-22T09:31:00.000Z",
+              },
+            ],
+            agentIds: ["agent-ada"],
           },
         },
       };

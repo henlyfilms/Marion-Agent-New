@@ -74,3 +74,20 @@ Marion Agent, or in the `env` block of `~/.claude/settings.json`. For a cloud pr
 
 Marion Agent runs each provider's CLI with your own sign-in or key, and that provider's terms apply.
 Before you use a subscription plan, read what the provider says about third-party tools.
+
+## Billing data
+
+Usage > Billing uses only sources that the providers publish for programs, and the owner's own mail:
+
+- Receipts in the owner's Gmail, read with an
+  [app password](https://support.google.com/accounts/answer/185833).
+- The [Claude cost report](https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api)
+  and the [OpenAI costs report](https://platform.openai.com/docs/api-reference/usage/costs), with an
+  Admin key that the owner makes.
+- The own commands of Modal and Google Colab.
+
+The terms of [Anthropic](https://www.anthropic.com/legal/consumer-terms),
+[OpenAI](https://openai.com/policies/row-terms-of-use/) and
+[Google](https://policies.google.com/terms), read on 2026-12-22, limit automated access to their
+sites. For this reason Marion Agent does not read their billing pages. Google has no official report
+for the cost or the credits of the Gemini API, so the owner types that balance.

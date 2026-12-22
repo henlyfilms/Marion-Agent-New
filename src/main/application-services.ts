@@ -68,6 +68,7 @@ import {
 } from "electron";
 import { antigravityGeminiHome } from "../backend/acp-flavor-antigravity";
 import { toAgentRemovalFailed } from "../backend/agent/agent-removal";
+import type { BillingToolHost } from "../backend/agent/billing-tool";
 import { BUILDER_SKILLS_FOLDER } from "../backend/agent/builder-skills";
 import { builderEngineProviders, CODER_DEFAULTS } from "../backend/agent/coder-relay-rules";
 import { namesSameOllamaModel } from "../backend/agent/local-model-load";
@@ -94,6 +95,7 @@ import { stripeSource } from "../backend/crm/crm-stripe";
 import { diskRestoreEnded, diskRestoring } from "../backend/disk-restore";
 import { runCauseEffect } from "../backend/effect-boundary";
 import type { ExternalSessions } from "../backend/external-sessions/external-sessions";
+import { GmailService } from "../backend/gmail/gmail-service";
 import { embeddingRefusal } from "../backend/learning/embedder";
 import { OllamaEmbedder } from "../backend/learning/ollama-embedder";
 import { LIBRARY_FOLDERS_FILE, LibraryFoldersStore } from "../backend/library-folders-store";
@@ -249,6 +251,7 @@ import { GitHubConnectorStore } from "./github-connector-store";
 import { startReleaseBuildWatcher } from "./github-release-build";
 import { createGitHubRest, type WorkflowGitHubDirectory, workflowGitHubDirectory } from "./github-rest";
 import { githubSkillSource } from "./github-skill-source";
+import { createGmailPreferenceStore } from "./gmail-preference-store";
 import { HermesImportService } from "./hermes-import-service";
 import { HermesInstaller } from "./hermes-installer";
 import { HostEventsRuntime } from "./host-events-runtime";
@@ -549,6 +552,9 @@ const MCP_OAUTH_PROXY_FILE = "marion-mcp-oauth-proxy-v1.json";
 const GITHUB_CONNECTOR_FILE = "marion-github-connector-v1.json";
 const LINK_ACCOUNT_FILE = "marion-link-account-v1.json";
 const ONEPASSWORD_CONNECTOR_FILE = "marion-onepassword-connector-v1.json";
+const GMAIL_PREFERENCE_FILE = "marion-gmail-v1.json";
+const BILLING_KEY_FILE = "marion-billing-keys.json";
+const GMAIL_CREDENTIAL_FILE = "marion-gmail-credentials.json";
 const BITWARDEN_CONNECTOR_FILE = "marion-bitwarden-connector-v1.json";
 const PROTONPASS_CONNECTOR_FILE = "marion-protonpass-connector-v1.json";
 const VAULT_FILE = "marion-vault-v1.json";
@@ -611,6 +617,7 @@ const TEARDOWN_ORDER = {
   onePasswordConnector: 106,
   bitwardenConnector: 106.5,
   passwordManagers: 106.75,
+  gmail: 106.8,
   githubConnector: 107,
   marionLife: 107.55,
   coderRelay: 85.54,
@@ -673,6 +680,7 @@ export interface ApplicationServices {
   linkAccount: LinkAccountService;
   onePasswordConnector: OnePasswordConnectorService;
   bitwardenConnector: BitwardenConnectorService;
+  gmail: GmailService;
   passwordManagers: PasswordManagersService;
   vault: VaultService;
   mailbox: MailboxStore;
@@ -1047,6 +1055,7 @@ export async function createApplicationServices({
   let browserProxyStatusChanged = () => {};
   let agentBrowserProfiles: BrowserProfileService | null = null;
   let crmHandle: CrmHandle | null = null;
+  let billingToolHost: BillingToolHost | null = null;
   const agentThreads = new AgentThreadStore(store.database);
   const agentMemoryOn = (agentId: string) => {
     const agent = store.get(agentId);
@@ -1524,6 +1533,22 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.passwordManagers, "the password managers", () =>
     runCauseEffect(passwordManagers.dispose()),
   );
+  const gmailPreference = createGmailPreferenceStore(join(app.getPath("userData"), GMAIL_PREFERENCE_FILE));
+  await runCauseEffect(gmailPreference.load());
+  const gmailCredentials = new GatewayCredentialStore(
+    join(app.getPath("userData"), GMAIL_CREDENTIAL_FILE),
+    secretCipher,
+  );
+  if (!(await gmailCredentials.load())) logger.warn("The saved Gmail app passwords cannot be read.");
+  const gmail = new GmailService({
+    store: gmailPreference,
+    credentials: gmailCredentials,
+    agentExists: (agentId) => store.get(agentId) !== undefined,
+  });
+  const gmailAccessKept = () =>
+    Effect.sync(() => logger.warn("Could not save that a deleted agent has no Gmail access."));
+  await Effect.runPromise(gmail.forgetMissingAgents().pipe(Effect.catch(gmailAccessKept)));
+  teardown.push(TEARDOWN_ORDER.gmail, "the Gmail connections", () => gmail.dispose());
   const statementTimings = new StatementTimings();
   const tables = new AgentTables({
     sharedRoot: store.sharedRoot,
@@ -2124,6 +2149,8 @@ export async function createApplicationServices({
     browserProfiles: () => agentBrowserProfiles,
     crm: () => crmHandle,
     crmAgentVisibleToMembers: () => false,
+    gmail: () => gmail,
+    billing: () => billingToolHost,
     reviewSkills: (agentId) => skills.listInstalledForChatTags(agentId),
     reviewSkillsFull: (agentId) =>
       skills.lockedSkillIds(agentId).pipe(Effect.map((ids) => ids.length >= INPUT_LIMITS.agentSkills)),
@@ -2500,6 +2527,9 @@ export async function createApplicationServices({
   });
   service.on("agentDeleting", (snapshot) => {
     void Effect.runPromise(linuxComputers.agentDeleted(snapshot.agent.id, snapshot.agent.name));
+  });
+  service.on("agentDeleted", (agentId) => {
+    void Effect.runPromise(gmail.agentDeleted(agentId).pipe(Effect.catch(gmailAccessKept)));
   });
   const claudeTurnStarts = new Map<string, number>();
   service.on("event", (event) => {
@@ -3007,22 +3037,35 @@ export async function createApplicationServices({
   });
   const billingStore = new BillingStore(join(app.getPath("userData"), BILLING_FILE));
   await runCauseEffect(billingStore.load());
+  const billingKeys = new GatewayCredentialStore(join(app.getPath("userData"), BILLING_KEY_FILE), secretCipher);
+  await billingKeys.load();
   const billing = new BillingService({
     store: billingStore,
     home: homedir(),
     searchPath: () => Effect.runPromise(loginSearchPath()),
     fetch: (url, init) => net.fetch(url, init),
-    googlePlan: () => service.getProviderAccountKind("antigravity"),
-    machineUse: (sinceDay, untilDay, mode) =>
+    accountPlan: (provider) => service.getProviderAccountKind(provider === "chatgpt" ? "codex" : "antigravity"),
+    mail: { accounts: () => gmail.status().accounts, search: gmail.search },
+    keys: {
+      get: (provider) => billingKeys.get(provider)?.key ?? null,
+      set: (provider, key) => (key === null ? billingKeys.clear(provider) : billingKeys.set(provider, { key })),
+    },
+    machineUse: (sinceDay, untilDay) =>
       Effect.runPromise(
         marionCodeClient.usageSummary(
           { sinceDay, untilDay, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-          mode,
+          "start",
         ),
       ),
   });
-  teardown.push(TEARDOWN_ORDER.agentLog, "the billing commands", () => billing.dispose());
-  if (app.isPackaged) teardown.push(TEARDOWN_ORDER.agentLog, "the billing reads", billing.startBackgroundReads());
+  billingToolHost = {
+    allows: (agentId) => billing.isAgentAllowed(agentId),
+    read: () => billing.overview(true),
+  };
+  teardown.push(TEARDOWN_ORDER.agentLog, "the billing commands", () => {
+    billingToolHost = null;
+    billing.dispose();
+  });
   const marionStats = new MarionStatsService({
     store: new MarionStatsStore({
       database: store.database,
@@ -3535,6 +3578,7 @@ export async function createApplicationServices({
     linkAccount,
     onePasswordConnector,
     bitwardenConnector,
+    gmail,
     passwordManagers,
     vault,
     mailbox,

@@ -1,12 +1,18 @@
 import { copyFile } from "node:fs/promises";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
+  BILLING_API_PROVIDERS,
+  BILLING_CHANGE_KINDS,
   BILLING_INTERVALS,
+  BILLING_KEY_PROVIDERS,
   BILLING_LIMITS,
-  BILLING_PAYMENT_SOURCES,
+  BILLING_MAIL_PROBLEMS,
   BILLING_PLAN_PROVIDERS,
   BILLING_SERVICES,
+  type BillingApiProvider,
   type BillingInterval,
-  type BillingPaymentSource,
+  type BillingKeyProvider,
+  type BillingPlanChange,
   type BillingPlanChoice,
   type BillingPlanProvider,
   type BillingService,
@@ -17,6 +23,8 @@ import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect, Semaphore } from "effect";
 import { isMissingFileError } from "../../backend/file-errors";
 import { PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "../preference-file";
+import { localDay } from "./billing-days";
+import type { MailFact } from "./billing-mails";
 
 const logger = createMarionLogger("billing-store");
 
@@ -30,36 +38,48 @@ export interface SavedPayment {
   date: string;
   amountUsd: number;
   note: string;
-  source: BillingPaymentSource;
+  source: "typed" | "pasted";
+  separate: boolean;
 }
 
-export interface SavedPeriod {
-  provider: BillingPlanProvider;
-  start: string;
-  next: string;
-  name: string | null;
-  priceUsd: number | null;
-  renews: boolean;
-}
-
-export interface SavedPlanChoice extends BillingPlanChoice {
+interface SavedPlanChoice extends BillingPlanChoice {
   interval: BillingInterval;
   forPlan: string | null;
-  since: string | null;
   savedOn: string | null;
-  before: SavedPeriod[];
+}
+
+interface PlanDates {
+  readOn: string;
+  start: string | null;
+  next: string;
+  renews: boolean;
 }
 
 export interface PlanReading {
   readAt: string;
   name: string | null;
-  priceUsd: number | null;
-  interval: BillingInterval;
-  firstDate: string | null;
-  periodStart: string | null;
-  nextDate: string | null;
-  exact: boolean;
-  renews: boolean;
+  dates: PlanDates | null;
+}
+
+export type MailEdit =
+  | { kind: "removed" }
+  | { kind: "payment"; service: BillingService; date: string; amountUsd: number; note: string };
+
+interface MailCursor {
+  at: string;
+  parser: number;
+}
+
+export interface CostReport {
+  readAt: string;
+  since: string;
+  days: Record<string, number>;
+}
+
+export interface TypedBalance {
+  usd: number;
+  on: string;
+  at: string;
 }
 
 export interface ModalMonth {
@@ -76,7 +96,13 @@ export interface ColabDay {
 
 export interface BillingFile {
   payments: SavedPayment[];
-  periods: SavedPeriod[];
+  mails: MailFact[];
+  mailEdits: Record<string, MailEdit>;
+  mailCursors: Record<string, MailCursor>;
+  changes: BillingPlanChange[];
+  reports: Partial<Record<BillingKeyProvider, CostReport>>;
+  balances: Partial<Record<BillingApiProvider, TypedBalance>>;
+  agentIds: string[];
   choices: Partial<Record<BillingPlanProvider, SavedPlanChoice>>;
   readings: Partial<Record<BillingPlanProvider, PlanReading>>;
   modal: { readAt: string | null; months: Record<string, ModalMonth> };
@@ -91,7 +117,13 @@ export interface BillingFile {
 export function emptyBillingFile(): BillingFile {
   return {
     payments: [],
-    periods: [],
+    mails: [],
+    mailEdits: {},
+    mailCursors: {},
+    changes: [],
+    reports: {},
+    balances: {},
+    agentIds: [],
     choices: {},
     readings: {},
     modal: { readAt: null, months: {} },
@@ -132,34 +164,79 @@ function entries(value: unknown): [string, DynamicRecord][] {
   return Object.entries(value).flatMap(([key, entry]) => (isDynamicRecord(entry) ? [[key, entry]] : []));
 }
 
-function perProvider<Value>(
+function perKey<const Key extends string, Value>(
+  keys: readonly Key[],
   value: unknown,
   decode: (entry: DynamicRecord) => Value | null,
-): Partial<Record<BillingPlanProvider, Value>> {
-  const result: Partial<Record<BillingPlanProvider, Value>> = {};
+): Partial<Record<Key, Value>> {
+  const result: Partial<Record<Key, Value>> = {};
   for (const [key, entry] of entries(value)) {
-    const decoded = isOneOf(BILLING_PLAN_PROVIDERS, key) ? decode(entry) : null;
-    if (isOneOf(BILLING_PLAN_PROVIDERS, key) && decoded !== null) result[key] = decoded;
+    if (!isOneOf(keys, key)) continue;
+    const decoded = decode(entry);
+    if (decoded !== null) result[key] = decoded;
   }
   return result;
 }
 
-function savedPeriods(value: unknown): SavedPeriod[] {
-  return records(value).flatMap((entry): SavedPeriod[] => {
-    const start = day(entry.start);
-    const next = day(entry.next);
-    if (!start || !next || next <= start || !isOneOf(BILLING_PLAN_PROVIDERS, entry.provider)) return [];
-    return [
-      {
-        provider: entry.provider,
-        start,
-        next,
-        name: text(entry.name, BILLING_LIMITS.name),
-        priceUsd: money(entry.priceUsd),
-        renews: entry.renews !== false,
-      },
-    ];
-  });
+const MAIL_KINDS = ["payment", "refund", "cancelled", "resumed", "problem"] as const;
+const MAIL_REFERENCES = 8;
+
+function mailFact(entry: DynamicRecord): MailFact[] {
+  const id = text(entry.id, BILLING_LIMITS.id);
+  const at = instant(entry.at);
+  const date = day(entry.date);
+  if (!id || !at || !date || !isOneOf(MAIL_KINDS, entry.kind)) return [];
+  return [
+    {
+      id,
+      accountId: text(entry.accountId, BILLING_LIMITS.id) ?? "",
+      account: text(entry.account, BILLING_LIMITS.address) ?? "",
+      from: text(entry.from, BILLING_LIMITS.address) ?? "",
+      subject: text(entry.subject, BILLING_LIMITS.subject) ?? "",
+      at,
+      kind: entry.kind,
+      problem: isOneOf(BILLING_MAIL_PROBLEMS, entry.problem) ? entry.problem : null,
+      service: isOneOf(BILLING_SERVICES, entry.service) ? entry.service : null,
+      date,
+      amountUsd: signedMoney(entry.amountUsd),
+      taxUsd: money(entry.taxUsd),
+      priceUsd: money(entry.priceUsd),
+      references: Array.isArray(entry.references)
+        ? entry.references.flatMap((value) => text(value, BILLING_LIMITS.id) ?? []).slice(0, MAIL_REFERENCES)
+        : [],
+      plan: text(entry.plan, BILLING_LIMITS.name),
+      interval: isOneOf(BILLING_INTERVALS, entry.interval) ? entry.interval : null,
+      periodStart: day(entry.periodStart),
+      nextDate: day(entry.nextDate),
+      full: entry.full === true,
+    },
+  ];
+}
+
+function mailEdit(entry: DynamicRecord): MailEdit | null {
+  if (entry.kind === "removed") return { kind: "removed" };
+  const date = day(entry.date);
+  const amountUsd = signedMoney(entry.amountUsd);
+  if (!date || amountUsd === null || !isOneOf(BILLING_SERVICES, entry.service)) return null;
+  return {
+    kind: "payment",
+    service: entry.service,
+    date,
+    amountUsd,
+    note: text(entry.note, BILLING_LIMITS.note) ?? "",
+  };
+}
+
+function planDates(entry: DynamicRecord, readAt: string): PlanDates | null {
+  const saved = isDynamicRecord(entry.dates) ? entry.dates : null;
+  const next = day(saved?.next ?? (entry.exact === true ? entry.nextDate : null));
+  if (next === null) return null;
+  return {
+    readOn: day(saved?.readOn) ?? localDay(Date.parse(readAt)),
+    start: day(saved ? saved.start : entry.periodStart),
+    next,
+    renews: (saved ?? entry).renews !== false,
+  };
 }
 
 export function decodeBillingFile(value: unknown): BillingFile | null {
@@ -173,34 +250,68 @@ export function decodeBillingFile(value: unknown): BillingFile | null {
       const date = day(entry.date);
       if (!id || !date || amountUsd === null || !isOneOf(BILLING_SERVICES, entry.service)) return [];
       const note = text(entry.note, BILLING_LIMITS.note) ?? "";
-      const source = isOneOf(BILLING_PAYMENT_SOURCES, entry.source) ? entry.source : "typed";
-      return [{ id, service: entry.service, date, amountUsd, note, source }];
+      const source = entry.source === "pasted" ? "pasted" : "typed";
+      return [{ id, service: entry.service, date, amountUsd, note, source, separate: entry.separate === true }];
     }),
-    periods: savedPeriods(value.periods),
-    choices: perProvider(value.choices, (entry) => ({
+    mails: records(value.mails).flatMap(mailFact),
+    mailEdits: Object.fromEntries(
+      entries(value.mailEdits).flatMap(([id, entry]) => {
+        const edit = mailEdit(entry);
+        return edit ? [[id, edit]] : [];
+      }),
+    ),
+    mailCursors: Object.fromEntries(
+      entries(value.mailCursors).flatMap(([id, entry]) => {
+        const at = instant(entry.at);
+        return at && typeof entry.parser === "number" ? [[id, { at, parser: entry.parser }]] : [];
+      }),
+    ),
+    changes: records(value.changes).flatMap((entry): BillingPlanChange[] => {
+      const date = day(entry.date);
+      if (!date || !isOneOf(BILLING_PLAN_PROVIDERS, entry.provider) || !isOneOf(BILLING_CHANGE_KINDS, entry.change))
+        return [];
+      return [
+        {
+          kind: "changed",
+          provider: entry.provider,
+          date,
+          change: entry.change,
+          from: text(entry.from, BILLING_LIMITS.name),
+          to: text(entry.to, BILLING_LIMITS.name),
+        },
+      ];
+    }),
+    reports: perKey(BILLING_KEY_PROVIDERS, value.reports, (entry) => {
+      const readAt = instant(entry.readAt);
+      const since = day(entry.since);
+      if (!readAt || !since || !isDynamicRecord(entry.days)) return null;
+      const days = Object.entries(entry.days).flatMap(([date, usd]): [string, number][] => {
+        const amount = signedMoney(usd);
+        return isBillingDay(date) && amount !== null ? [[date, amount]] : [];
+      });
+      return { readAt, since, days: Object.fromEntries(days) };
+    }),
+    balances: perKey(BILLING_API_PROVIDERS, value.balances, (entry) => {
+      const usd = money(entry.usd);
+      const on = day(entry.on);
+      const at = instant(entry.at);
+      return usd === null || on === null || at === null ? null : { usd, on, at };
+    }),
+    agentIds: Array.isArray(value.agentIds)
+      ? value.agentIds.flatMap((id) => text(id, INPUT_LIMITS.identifier) ?? []).slice(0, BILLING_LIMITS.agents)
+      : [],
+    choices: perKey(BILLING_PLAN_PROVIDERS, value.choices, (entry) => ({
       name: text(entry.name, BILLING_LIMITS.name),
       priceUsd: money(entry.priceUsd),
       interval: isOneOf(BILLING_INTERVALS, entry.interval) ? entry.interval : "month",
       nextDate: day(entry.nextDate),
       forPlan: text(entry.forPlan, BILLING_LIMITS.name),
-      since: day(entry.since),
       savedOn: day(entry.savedOn),
-      before: savedPeriods(entry.before),
     })),
-    readings: perProvider(value.readings, (entry) => {
+    readings: perKey(BILLING_PLAN_PROVIDERS, value.readings, (entry) => {
       const readAt = instant(entry.readAt);
       if (!readAt) return null;
-      return {
-        readAt,
-        name: text(entry.name, BILLING_LIMITS.name),
-        priceUsd: money(entry.priceUsd),
-        interval: isOneOf(BILLING_INTERVALS, entry.interval) ? entry.interval : "month",
-        firstDate: day(entry.firstDate),
-        periodStart: day(entry.periodStart),
-        nextDate: day(entry.nextDate),
-        exact: entry.exact === true,
-        renews: entry.renews !== false,
-      };
+      return { readAt, name: text(entry.name, BILLING_LIMITS.name), dates: planDates(entry, readAt) };
     }),
     modal: {
       readAt: instant(modal.readAt),

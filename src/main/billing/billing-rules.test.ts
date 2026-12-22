@@ -1,11 +1,10 @@
 import {
   addBillingMonths,
   type BillingService,
-  billingPeriodAt,
   isBillingDay,
   parseBillingHistory,
   readBillingAmount,
-  sumBillingPayments,
+  sumBillingAmounts,
 } from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
 
@@ -16,15 +15,6 @@ describe("billing dates", () => {
     expect(addBillingMonths("2026-12-16", 1)).toBe("2027-01-16");
     expect(addBillingMonths("2027-01-16", -1)).toBe("2026-12-16");
     expect(addBillingMonths("2028-02-29", 12)).toBe("2029-02-28");
-  });
-
-  it("finds the period that holds today", () => {
-    expect(billingPeriodAt("2026-07-09", "month", "2026-12-22")).toEqual({ start: "2026-12-09", next: "2027-01-09" });
-    expect(billingPeriodAt("2026-07-09", "month", "2027-01-08")).toEqual({ start: "2026-12-09", next: "2027-01-09" });
-    expect(billingPeriodAt("2026-07-09", "month", "2027-01-09")).toEqual({ start: "2027-01-09", next: "2027-02-09" });
-    expect(billingPeriodAt("2027-01-20", "month", "2026-12-22")).toEqual({ start: "2026-12-20", next: "2027-01-20" });
-    expect(billingPeriodAt("2025-03-01", "year", "2026-12-22")).toEqual({ start: "2026-03-01", next: "2027-03-01" });
-    expect(billingPeriodAt("2026-08-31", "month", "2026-09-30")).toEqual({ start: "2026-09-30", next: "2026-10-31" });
   });
 
   it("refuses dates that do not exist", () => {
@@ -319,15 +309,8 @@ describe("pasted billing history", () => {
 });
 
 describe("billing sums", () => {
-  it("keeps confirmed, estimated and unknown payments apart", () => {
-    const row = { service: "claude", date: "2026-12-09", note: "" } as const;
-    expect(
-      sumBillingPayments([
-        { ...row, id: "a", amountUsd: 0.1, state: "confirmed" },
-        { ...row, id: "b", amountUsd: 0.2, state: "confirmed" },
-        { ...row, id: "c", amountUsd: 100, state: "estimated" },
-        { ...row, id: "d", amountUsd: null, state: "unknown" },
-      ]),
-    ).toEqual({ confirmedUsd: 0.3, estimatedUsd: 100, unknownPayments: 1 });
+  it("adds amounts in whole cents", () => {
+    expect(sumBillingAmounts([0.1, 0.2, 99.14, -5.41])).toBe(94.03);
+    expect(sumBillingAmounts([])).toBe(0);
   });
 });

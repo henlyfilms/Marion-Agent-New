@@ -19,6 +19,7 @@ import { z } from "zod";
 import pluginCatalog from "../../resources/plugin-catalog/catalog.json";
 import { advertisedJsonSchema } from "./agent/advertised-json-schema";
 import { interruptAgentToolSchema } from "./agent/agent-interrupt-tool";
+import { BILLING_TOOL_DEFINITIONS } from "./agent/billing-tool";
 import { setBrowserProfileToolSchema } from "./agent/browser-profile-tool";
 import { createChannelToolSchema, listChannelsToolSchema, updateChannelToolSchema } from "./agent/channel-agent-tools";
 import { setCommitCoAuthorToolSchema } from "./agent/commit-co-author-tool";
@@ -26,6 +27,7 @@ import { askCouncilToolSchema } from "./agent/council";
 import { CRM_TOOL_DEFINITIONS } from "./agent/crm-tool";
 import { DATA_TOOL_DEFINITIONS } from "./agent/data-tools";
 import { deleteAgentToolSchema } from "./agent/delete-agent-tool";
+import { GMAIL_TOOL_DEFINITIONS } from "./agent/gmail-tool";
 import { HISTORY_TOOL_DEFINITIONS } from "./agent/history-tools";
 import { readImageToolShape } from "./agent/image-reader";
 import { PROPOSE_LEARNING_TOOL_DEFINITION, SESSION_SEARCH_TOOL_DEFINITION } from "./agent/learning-tools";
@@ -170,7 +172,7 @@ const uiActionSchema = z.strictObject({
     .boolean()
     .optional()
     .describe(
-      "The desktop and web apps ask the user again before they send this action. An app that shows only the plain question does not.",
+      "The desktop and web apps ask the user again before this action. An app that shows only the plain question does not.",
     ),
 });
 const uiStringOptionsSchema = (max: number) => z.array(uiLabelSchema).min(1).max(max);
@@ -286,12 +288,14 @@ export const MARION_TOOL_DEFINITIONS: readonly MarionToolDefinition[] = [
   ...WORKFLOW_TOOL_DEFINITIONS,
   WORKFLOW_ANSWER_TOOL_DEFINITION,
   ...CRM_TOOL_DEFINITIONS,
+  ...GMAIL_TOOL_DEFINITIONS,
+  ...BILLING_TOOL_DEFINITIONS,
   ...MISSION_TOOL_DEFINITIONS,
   ...MCP_SERVER_TOOL_DEFINITIONS,
   {
     name: "attach_files_to_response",
     description:
-      'Attach existing local files, such as screenshots, charts, reports or ZIP archives, to the current response for the user. Marion Agent copies each file and shows image previews in the conversation. Pass folder, such as "Reports/2026", only when the user or your instructions name a Library folder; a missing folder is made.',
+      'Attach existing local files, such as screenshots, charts, reports or ZIP archives, to the current response for the user. Marion Agent copies each file and shows image previews. Pass folder, such as "Reports/2026", only when the user or your instructions name a Library folder; a missing folder is made.',
     shape: {
       paths: z.array(z.string().min(1).max(INPUT_LIMITS.path)).min(1),
       folder: libraryFolderArgument.optional(),
@@ -518,7 +522,7 @@ export const MARION_TOOL_DEFINITIONS: readonly MarionToolDefinition[] = [
   {
     name: CREATE_WEBHOOK_ROUTINE_TOOL,
     description:
-      "Create a routine that a signed HTTP request starts, for this agent or for another local agent when agentId is provided. Use it when the user wants work to start when something happens in another system. It works only in a turn that a person's message started, not in a routine run or for an agent's message. It is active by default. The result has the webhook URL and the request format. The signing secret is not in the result; the result says where the user gets it. Never ask the user for the secret. A null url means the URL is not ready yet; the Routines settings show it when it is.",
+      "Create a routine that a signed HTTP request starts, for this agent or for another local agent when agentId is provided. Use it when the user wants work to start when something happens in another system. It works only in a turn that a person's message started. It is active by default. The result has the webhook URL and the request format. The signing secret is not in the result; the result says where the user gets it. Never ask the user for the secret. A null url means the URL is not ready yet; the Routines settings show it when it is.",
     shape: {
       agentId: z.string().min(1).max(INPUT_LIMITS.identifier).optional(),
       name: z.string().min(1).max(INPUT_LIMITS.routineName),

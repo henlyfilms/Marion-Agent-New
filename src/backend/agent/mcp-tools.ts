@@ -61,7 +61,7 @@ const saveMcpServerToolSchema = z.strictObject({
     .max(INPUT_LIMITS.mcpHeaders)
     .optional()
     .describe(
-      "Headers that the user gave, such as Authorization: Bearer <token>. Each sets or replaces the header of its name; an empty value removes it.",
+      "Headers that the user gave, such as Authorization: Bearer <token>. Each sets its header; an empty value removes it.",
     ),
   enabled: z.boolean().optional().describe("A new server is on unless this is false."),
 });

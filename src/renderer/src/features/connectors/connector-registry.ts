@@ -6,6 +6,8 @@ import { type BitwardenConnectorPort, bitwardenConnectorPort } from "./bitwarden
 import type { ConnectorController } from "./connector-controller";
 import { createGitHubConnector } from "./github-connector";
 import type { GitHubConnectorPort } from "./github-connector-port";
+import { createGmailConnector, type GmailAgents } from "./gmail-connector";
+import { type GmailConnectorPort, gmailConnectorPort } from "./gmail-connector-port";
 import { createOnePasswordConnector } from "./onepassword-connector";
 import { type OnePasswordConnectorPort, onePasswordConnectorPort } from "./onepassword-connector-port";
 import { createPasswordManagerConnector } from "./password-manager-connector";
@@ -18,16 +20,19 @@ export interface ConnectorTransports {
   onePassword?: () => OnePasswordConnectorPort;
   bitwarden?: () => BitwardenConnectorPort;
   passwordManagers?: () => PasswordManagerPort;
+  gmail?: () => GmailConnectorPort;
 }
 
 export const LOCAL_CONNECTOR_TRANSPORTS = {
   onePassword: onePasswordConnectorPort,
   bitwarden: bitwardenConnectorPort,
   passwordManagers: passwordManagerPort,
+  gmail: gmailConnectorPort,
 } as const satisfies ConnectorTransports;
 
 export interface ConnectorOptions {
   hostName?: () => string | undefined;
+  agents?: GmailAgents;
 }
 
 export function createConnectorSet(transports: ConnectorTransports, options: ConnectorOptions): ConnectorSet {
@@ -38,6 +43,7 @@ export function createConnectorSet(transports: ConnectorTransports, options: Con
   if (transports.passwordManagers) {
     set.protonpass = createPasswordManagerConnector("protonpass", transports.passwordManagers, options.hostName);
   }
+  if (transports.gmail) set.gmail = createGmailConnector(transports.gmail, options.agents);
   return set;
 }
 

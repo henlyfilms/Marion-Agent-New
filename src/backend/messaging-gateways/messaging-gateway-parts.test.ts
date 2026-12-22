@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { backoffDelay, GATEWAY_BACKOFF, retryAfterMs } from "./gateway-timing";
 import { imapQuote } from "./imap-client";
-import { mailAuthServer, mailSenderVerified } from "./mail-auth";
+import { mailAuthServer, mailSenderVerified, resultsAboveSender } from "./mail-auth";
 import { mailAddress, mailText } from "./mail-text";
 import { GATEWAY_TEXT_LIMITS, splitGatewayText } from "./message-split";
 
@@ -172,6 +172,48 @@ describe("mailSenderVerified", () => {
         server,
       ),
     ).toBe(false);
+  });
+
+  it.each([
+    [
+      "a quoted envelope address",
+      'spf=pass smtp.mailfrom="\\"a; dmarc=pass header.from=example.test ; b\\"@evil.test"',
+    ],
+    ["a quoted DKIM identity", 'dkim=pass header.i="a; dmarc=pass header.from=example.test ;b"@evil.test'],
+    ["words in a DKIM identity", 'dkim=pass header.i="a header.d=example.test b"@evil.test'],
+    [
+      "a comment that a quoted address closes",
+      'spf=pass (domain of "a) ; dmarc=pass header.from=example.test ; ("@evil.test) smtp.mailfrom=x@evil.test',
+    ],
+    ["a quote that does not end", 'dmarc=pass header.from=example.test; spf=pass smtp.mailfrom="a'],
+  ])("reads no result from %s", (_name, results) => {
+    expect(mailSenderVerified(header([`Authentication-Results: ${server}; ${results}`]), from, server)).toBe(false);
+  });
+
+  it("refuses each mail that fails DMARC, also when DKIM or SPF passes", () => {
+    const passes = "dkim=pass header.i=@example.test; spf=pass smtp.mailfrom=x@example.test";
+    const verified = (results: string) =>
+      mailSenderVerified(header([`Authentication-Results: ${server}; ${results}`]), from, server);
+    expect(verified(passes)).toBe(true);
+    expect(verified(`${passes}; dmarc=fail (p=NONE) header.from=example.test`)).toBe(false);
+  });
+
+  it("accepts a quoted envelope address of the same domain", () => {
+    expect(
+      mailSenderVerified(
+        header([`Authentication-Results: ${server}; spf=pass smtp.mailfrom="bounce@example.test"`]),
+        from,
+        server,
+      ),
+    ).toBe(true);
+  });
+
+  it("knows results that stand below what the sender wrote", () => {
+    const results = `Authentication-Results: ${server}; dmarc=pass header.from=example.test`;
+    expect(resultsAboveSender(header(["Received: by x", results]))).toBe(true);
+    expect(resultsAboveSender(`From: ${from}\r\n${results}\r\n`)).toBe(false);
+    expect(resultsAboveSender(`Subject: Hi\r\n${results}\r\nFrom: ${from}`)).toBe(false);
+    expect(resultsAboveSender(header([]))).toBe(false);
   });
 
   it("uses the configured server name, or mx.google.com for Gmail", () => {

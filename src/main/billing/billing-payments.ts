@@ -1,0 +1,240 @@
+import {
+  BILLING_API_PROVIDERS,
+  type BillingPayment,
+  type BillingService,
+  billingDayDistance,
+} from "@marion/contracts/ipc";
+import { isOneOf } from "@marion/contracts/runtime-values";
+import type { MailFact } from "./billing-mails";
+import type { BillingFile, MailEdit, SavedPayment } from "./billing-store";
+
+const SAME_PAYMENT_DAYS = 2;
+const OWN_PAYMENT_DAYS = 3;
+const TYPED_LEAST_SHARE = 0.7;
+const TYPED_MOST_SHARE = 1.35;
+
+export interface ReceiptPayment {
+  id: string;
+  mailIds: string[];
+  service: BillingService;
+  date: string;
+  at: string;
+  amountUsd: number;
+  taxUsd: number | null;
+  priceUsd: number;
+  note: string;
+  plan: string | null;
+  interval: MailFact["interval"];
+  periodStart: string | null;
+  nextDate: string | null;
+  full: boolean;
+  edited: boolean;
+}
+
+interface Group {
+  mails: MailFact[];
+  payment: ReceiptPayment;
+}
+
+function mailShape(mail: MailFact): string {
+  return `${mail.accountId} ${mail.from} ${mail.subject.replace(/\S*\d\S*/gu, "#")}`;
+}
+
+function isWithoutTax(mail: MailFact, whole: MailFact): boolean {
+  if (mail.taxUsd !== null || !whole.taxUsd || mail.amountUsd === null || whole.amountUsd === null) return false;
+  return (
+    mail.kind === "payment" &&
+    mail.references.length === 0 &&
+    isOneOf(BILLING_API_PROVIDERS, mail.service) &&
+    Math.round((mail.amountUsd + whole.taxUsd) * 100) === Math.round(whole.amountUsd * 100)
+  );
+}
+
+function isSamePayment(group: Group, mail: MailFact): boolean {
+  const [first] = group.mails;
+  if (!first || first.kind !== mail.kind || first.service !== mail.service) return false;
+  const isSameAmount = group.mails.some((known) => known.amountUsd === mail.amountUsd);
+  if (!isSameAmount && !group.mails.some((known) => isWithoutTax(known, mail) || isWithoutTax(mail, known)))
+    return false;
+  if (group.mails.some((known) => known.references.some((reference) => mail.references.includes(reference))))
+    return true;
+  if (billingDayDistance(first.date, mail.date) > SAME_PAYMENT_DAYS) return false;
+  if (group.mails.some((known) => mailShape(known) === mailShape(mail))) return false;
+  return mail.references.length === 0 || group.mails.some((known) => known.references.length === 0);
+}
+
+function receiptOf(mail: MailFact, service: BillingService, amountUsd: number): ReceiptPayment {
+  return {
+    id: mail.id,
+    mailIds: [mail.id],
+    service,
+    date: mail.date,
+    at: mail.at,
+    amountUsd,
+    taxUsd: mail.taxUsd,
+    priceUsd: mail.priceUsd ?? amountUsd,
+    note: mail.plan ?? "",
+    plan: mail.plan,
+    interval: mail.interval,
+    periodStart: mail.periodStart,
+    nextDate: mail.nextDate,
+    full: mail.full,
+    edited: false,
+  };
+}
+
+function joined(known: ReceiptPayment, next: ReceiptPayment): ReceiptPayment {
+  const { amountUsd, priceUsd } = next.amountUsd > known.amountUsd ? next : known;
+  return {
+    ...known,
+    mailIds: [...known.mailIds, ...next.mailIds],
+    amountUsd,
+    priceUsd,
+    taxUsd: known.taxUsd ?? next.taxUsd,
+    note: known.note || next.note,
+    plan: known.plan ?? next.plan,
+    interval: known.interval ?? next.interval,
+    periodStart: known.periodStart ?? next.periodStart,
+    nextDate: known.nextDate ?? next.nextDate,
+    full: known.full || next.full,
+  };
+}
+
+type PaymentEdit = Extract<MailEdit, { kind: "payment" }>;
+
+function answered(mail: MailFact, edit: PaymentEdit): MailFact {
+  const { service, amountUsd, date } = edit;
+  const isSame = amountUsd === mail.amountUsd && service === mail.service;
+  return {
+    ...mail,
+    kind: amountUsd < 0 ? "refund" : "payment",
+    problem: null,
+    service,
+    amountUsd,
+    date,
+    taxUsd: isSame ? mail.taxUsd : null,
+    priceUsd: isSame ? mail.priceUsd : null,
+  };
+}
+
+function edited(payment: ReceiptPayment, edit: PaymentEdit): ReceiptPayment {
+  const { service, amountUsd, date, note } = edit;
+  const isSame = amountUsd === payment.amountUsd && service === payment.service;
+  return {
+    ...payment,
+    service,
+    amountUsd,
+    date,
+    note,
+    taxUsd: isSame ? payment.taxUsd : null,
+    priceUsd: isSame ? payment.priceUsd : amountUsd,
+    edited: true,
+  };
+}
+
+function withRefundTax(group: Group, groups: readonly Group[]): ReceiptPayment {
+  const { payment, mails } = group;
+  if (payment.amountUsd >= 0 || payment.taxUsd !== null) return payment;
+  const references = new Set(mails.flatMap((mail) => mail.references));
+  const original = groups.find(
+    (known) =>
+      known.payment.service === payment.service &&
+      known.payment.amountUsd === -payment.amountUsd &&
+      known.mails.some((mail) => mail.references.some((reference) => references.has(reference))),
+  );
+  return { ...payment, taxUsd: original?.payment.taxUsd ?? null };
+}
+
+export function receiptPayments(file: Pick<BillingFile, "mails" | "mailEdits">): ReceiptPayment[] {
+  const groups: Group[] = [];
+  for (const source of file.mails.toSorted((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))) {
+    const edit = file.mailEdits[source.id];
+    const mail = source.kind === "problem" && edit?.kind === "payment" ? answered(source, edit) : source;
+    if (mail.kind === "problem" || mail.kind === "cancelled" || mail.kind === "resumed") continue;
+    if (mail.service === null || mail.amountUsd === null) continue;
+    const payment = receiptOf(mail, mail.service, mail.amountUsd);
+    const group = groups.find((known) => isSamePayment(known, mail));
+    if (group) {
+      group.mails.push(mail);
+      group.payment = joined(group.payment, payment);
+    } else groups.push({ mails: [mail], payment });
+  }
+  return groups.flatMap((group) => {
+    const edits = group.mails.flatMap((mail) => file.mailEdits[mail.id] ?? []);
+    const payment = withRefundTax(group, groups);
+    const edit = edits.find((entry) => entry.kind === "payment");
+    if (edit) return [edited(payment, edit)];
+    return edits.length > 0 ? [] : [payment];
+  });
+}
+
+function coversOwn(receipt: ReceiptPayment, own: SavedPayment): boolean {
+  if (billingDayDistance(receipt.date, own.date) > OWN_PAYMENT_DAYS) return false;
+  if (receipt.service !== own.service) return own.service === "other" && receipt.amountUsd === own.amountUsd;
+  if (receipt.amountUsd === own.amountUsd) return true;
+  return (
+    own.source === "typed" &&
+    own.service !== "other" &&
+    own.amountUsd > 0 &&
+    receipt.amountUsd >= own.amountUsd * TYPED_LEAST_SHARE &&
+    receipt.amountUsd <= own.amountUsd * TYPED_MOST_SHARE
+  );
+}
+
+export function uncoveredPayments(
+  payments: readonly SavedPayment[],
+  receipts: readonly ReceiptPayment[],
+): SavedPayment[] {
+  const left = [...receipts];
+  const isCovered = new Set<SavedPayment>();
+  const exact = payments.toSorted(
+    (a, b) =>
+      Number(a.service === "other") - Number(b.service === "other") ||
+      Number(isExact(b, receipts)) - Number(isExact(a, receipts)) ||
+      a.date.localeCompare(b.date),
+  );
+  for (const own of exact) {
+    if (own.separate) continue;
+    const match = left
+      .filter((receipt) => coversOwn(receipt, own))
+      .toSorted(
+        (a, b) =>
+          Number(b.amountUsd === own.amountUsd) - Number(a.amountUsd === own.amountUsd) ||
+          billingDayDistance(a.date, own.date) - billingDayDistance(b.date, own.date),
+      )[0];
+    if (!match) continue;
+    left.splice(left.indexOf(match), 1);
+    isCovered.add(own);
+  }
+  return payments.filter((own) => !isCovered.has(own));
+}
+
+function isExact(own: SavedPayment, receipts: readonly ReceiptPayment[]): boolean {
+  return receipts.some((receipt) => receipt.amountUsd === own.amountUsd && coversOwn(receipt, own));
+}
+
+export const MAIL_PAYMENT_PREFIX = "mail:";
+
+export interface KnownPayment extends BillingPayment {
+  at: string | null;
+}
+
+export function billingPayments(file: BillingFile): KnownPayment[] {
+  const receipts = receiptPayments(file);
+  const own = uncoveredPayments(file.payments, receipts).map(
+    ({ separate: _separate, ...payment }): KnownPayment => ({ ...payment, taxUsd: null, at: null }),
+  );
+  const read = receipts.map(
+    (receipt): KnownPayment => ({
+      id: `${MAIL_PAYMENT_PREFIX}${receipt.id}`,
+      service: receipt.service,
+      date: receipt.date,
+      amountUsd: receipt.amountUsd,
+      taxUsd: receipt.taxUsd,
+      note: receipt.note,
+      source: receipt.edited ? "typed" : "receipt",
+      at: receipt.at,
+    }),
+  );
+  return [...own, ...read].sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+}

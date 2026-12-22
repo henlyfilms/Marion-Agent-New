@@ -1,39 +1,33 @@
 import {
   BILLING_INTERVALS,
   BILLING_LIMITS,
-  BILLING_LIST_PRICES,
+  BILLING_PLAN_NAMES,
   BILLING_SERVICES,
   type BillingAddPaymentsInput,
+  type BillingApiCredit,
+  type BillingBalanceInput,
+  type BillingKeyInput,
+  type BillingKeyProvider,
+  type BillingMail,
   type BillingPayment,
   type BillingPaymentInput,
   type BillingPlan,
   type BillingPlanInput,
   type BillingService,
-  billingListPrice,
   isBillingDay,
   isFarBillingDate,
   parseBillingHistory,
   readBillingAmount,
 } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
-import { Button, Dialog, Field, IconButton, Input, NativeSelect, Textarea, X } from "@marion/ui";
+import { Button, Dialog, ExternalLink, Field, IconButton, Input, NativeSelect, Textarea, X } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show, snapshot, untrack } from "solid-js";
-import { type TextValue, useText } from "../../text";
+import { useText } from "../../text";
+import type { BillingKeyTarget } from "./BillingCredits";
+import { createBillingWork } from "./BillingNotes";
+import { BILLING_BALANCE_PAGES, billingDate, billingServiceLabels } from "./billing-format";
 import { usageCost } from "./usage-format";
-
-export const billingServiceLabels = {
-  claude: "billing.service.claude",
-  chatgpt: "billing.service.chatgpt",
-  google: "billing.service.google",
-  colab: "billing.service.colab",
-  modal: "billing.service.modal",
-  other: "billing.service.other",
-} as const satisfies Record<BillingService, AppTextKey>;
-
-export function billingDate(day: string, text: Pick<TextValue, "format">): string {
-  return text.format.date(new Date(`${day}T12:00:00`), { month: "short", day: "numeric", year: "numeric" });
-}
 
 function readAmount(value: string): number | null {
   return readBillingAmount(value.trim().replace(/^\$\s*/u, ""));
@@ -51,26 +45,20 @@ function BillingDialog(props: {
   saveLabel: string;
   saveDisabled?: boolean;
   onSave: () => Promise<void> | null;
+  other?: { label: string; run: () => Promise<void> } | undefined;
   onClose: () => void;
   children: JSX.Element;
 }) {
-  const { t, errorMessage } = useText();
-  const [saving, setSaving] = createSignal(false);
-  const [failure, setFailure] = createSignal<string | null>(null);
-  const save = async () => {
+  const { t } = useText();
+  const work = createBillingWork();
+  const saving = () => work.state.busy;
+  const finish = async (run: () => Promise<void>) => {
+    if (await work.run(run)) props.onClose();
+  };
+  const save = () => {
     if (saving()) return;
-    const work = props.onSave();
-    if (work === null) return;
-    setSaving(true);
-    setFailure(null);
-    try {
-      await work;
-      props.onClose();
-    } catch (error) {
-      setFailure(errorMessage(error, t("billing.form.saveFailed")));
-    } finally {
-      setSaving(false);
-    }
+    const started = props.onSave();
+    if (started !== null) void finish(() => started);
   };
   return (
     <Dialog.Root
@@ -86,7 +74,7 @@ function BillingDialog(props: {
               novalidate
               onSubmit={(event) => {
                 event.preventDefault();
-                void save();
+                save();
               }}
             >
               <header class="billing-dialog-header">
@@ -102,7 +90,7 @@ function BillingDialog(props: {
                 </IconButton>
               </header>
               {props.children}
-              <Show when={failure()}>
+              <Show when={work.state.failure}>
                 {(message) => (
                   <p class="ui-field-error" role="alert">
                     {message()}
@@ -110,6 +98,19 @@ function BillingDialog(props: {
                 )}
               </Show>
               <footer class="billing-dialog-footer">
+                <Show when={props.other}>
+                  {(other) => (
+                    <Button
+                      class="billing-dialog-other"
+                      variant="destructive-ghost"
+                      type="button"
+                      disabled={saving()}
+                      onClick={() => void finish(other().run)}
+                    >
+                      {other().label}
+                    </Button>
+                  )}
+                </Show>
                 <Button variant="ghost" type="button" disabled={saving()} onClick={() => props.onClose()}>
                   {t("common.cancel")}
                 </Button>
@@ -125,6 +126,14 @@ function BillingDialog(props: {
   );
 }
 
+type PlanSelection = "automatic" | "other" | `name:${string}`;
+
+function planSelection(plan: BillingPlan): PlanSelection {
+  const name = plan.choice?.name ?? null;
+  if (name === null) return "automatic";
+  return BILLING_PLAN_NAMES[plan.provider].includes(name) ? `name:${name}` : "other";
+}
+
 export function BillingPlanDialog(props: {
   plan: BillingPlan;
   today: string;
@@ -133,19 +142,26 @@ export function BillingPlanDialog(props: {
 }) {
   const { t } = useText();
   const plan = untrack(() => snapshot(props.plan));
-  const [name, setName] = createSignal(plan.choice?.name ?? "");
+  const options = [
+    { value: "automatic", label: null },
+    ...BILLING_PLAN_NAMES[plan.provider].map((name) => ({ value: `name:${name}` as const, label: name })),
+    { value: "other", label: null },
+  ] as const satisfies readonly { value: PlanSelection; label: string | null }[];
+  const [selection, setSelection] = createSignal<PlanSelection>(planSelection(plan));
+  const [otherName, setOtherName] = createSignal(planSelection(plan) === "other" ? (plan.choice?.name ?? "") : "");
   const [price, setPrice] = createSignal(plan.choice?.priceUsd?.toString() ?? "");
   const [interval, setInterval] = createSignal(plan.interval);
   const [nextDate, setNextDate] = createSignal(plan.choice?.nextDate ?? "");
   const [checked, setChecked] = createSignal(false);
-  const names = [
-    ...new Set([
-      ...BILLING_LIST_PRICES[plan.provider].map((entry) => entry.name),
-      ...(plan.choice?.name ? [plan.choice.name] : []),
-    ]),
-  ];
-  const listPrice = () =>
-    interval() === "year" ? null : name() ? billingListPrice(plan.provider, name()) : plan.detected.priceUsd;
+  const name = () => {
+    if (selection() === "automatic") return null;
+    return selection() === "other" ? otherName().trim() : selection().slice("name:".length);
+  };
+  const optionLabel = (option: (typeof options)[number]) => {
+    if (option.label !== null) return option.label;
+    if (option.value === "other") return t("billing.form.otherPlan");
+    return plan.detectedName ? t("billing.form.automaticOf", { name: plan.detectedName }) : t("billing.form.automatic");
+  };
   const priceWrong = () => price().trim() !== "" && readAmount(price()) === null;
   const dateWrong = () => nextDate() !== "" && !isBillingDay(nextDate());
   const dateFar = () => isBillingDay(nextDate()) && isFarBillingDate(nextDate(), interval(), props.today);
@@ -156,10 +172,10 @@ export function BillingPlanDialog(props: {
       onClose={props.onClose}
       onSave={() => {
         setChecked(true);
-        if (priceWrong() || dateWrong() || dateFar()) return null;
+        if (name() === "" || priceWrong() || dateWrong() || dateFar()) return null;
         return props.onSave({
           provider: plan.provider,
-          name: name() || null,
+          name: name(),
           priceUsd: price().trim() === "" ? null : readAmount(price()),
           interval: interval(),
           nextDate: nextDate() || null,
@@ -168,33 +184,32 @@ export function BillingPlanDialog(props: {
     >
       <Field label={t("billing.form.plan")}>
         <NativeSelect
-          value={name()}
+          value={selection()}
           onChange={(event) => {
-            setName(event.currentTarget.value);
+            const next = options.find((option) => option.value === event.currentTarget.value);
+            if (!next || next.value === selection()) return;
+            setSelection(next.value);
             setPrice("");
           }}
         >
-          <option value="">
-            {plan.detected.name
-              ? t("billing.form.automaticOf", { name: plan.detected.name })
-              : t("billing.form.automatic")}
-          </option>
-          <For each={names}>{(option) => <option value={option}>{option}</option>}</For>
+          <For each={options}>{(option) => <option value={option.value}>{optionLabel(option)}</option>}</For>
         </NativeSelect>
       </Field>
+      <Show when={selection() === "other"}>
+        <Field
+          label={t("billing.form.planName")}
+          error={checked() && name() === "" ? t("billing.form.invalidPlanName") : undefined}
+        >
+          <Input autocomplete="off" maxlength={BILLING_LIMITS.name} value={otherName()} onValueChange={setOtherName} />
+        </Field>
+      </Show>
       <div class="billing-dialog-pair">
         <Field
           label={t("billing.form.price")}
           description={t(interval() === "year" ? "billing.form.priceHintYear" : "billing.form.priceHint")}
           error={checked() && priceWrong() ? t("billing.form.invalidAmount") : undefined}
         >
-          <Input
-            inputmode="decimal"
-            autocomplete="off"
-            placeholder={listPrice()?.toString() ?? ""}
-            value={price()}
-            onValueChange={setPrice}
-          />
+          <Input inputmode="decimal" autocomplete="off" value={price()} onValueChange={setPrice} />
         </Field>
         <Field label={t("billing.form.interval")}>
           <NativeSelect
@@ -232,32 +247,37 @@ export function BillingPlanDialog(props: {
 
 export interface BillingPaymentDraft {
   id: string | null;
-  source: "typed" | "confirmed";
+  mailId: string | null;
   service: BillingService;
   date: string;
   amountUsd: number | null;
   note: string;
 }
 
-export function ownBillingPayment(payment: BillingPayment): boolean {
-  return !payment.id.includes(":");
+export function newBillingPayment(today: string): BillingPaymentDraft {
+  return { id: null, mailId: null, service: "claude", date: today, amountUsd: null, note: "" };
 }
 
-export function billingPaymentDraft(payment: BillingPayment): BillingPaymentDraft {
+export function paymentDraftOf(payment: BillingPayment): BillingPaymentDraft {
+  const { id, service, date, amountUsd, note } = payment;
+  return { id, mailId: null, service, date, amountUsd, note };
+}
+
+export function mailPaymentDraft(mail: BillingMail): BillingPaymentDraft {
   return {
-    id: ownBillingPayment(payment) ? payment.id : null,
-    source: ownBillingPayment(payment) ? "typed" : "confirmed",
-    service: payment.service,
-    date: payment.date,
-    amountUsd: payment.amountUsd,
-    note: payment.note,
+    id: null,
+    mailId: mail.id,
+    service: mail.service ?? "other",
+    date: mail.date,
+    amountUsd: mail.amountUsd,
+    note: "",
   };
 }
 
 export function BillingPaymentDialog(props: {
   draft: BillingPaymentDraft;
   today: string;
-  onSave: (draft: { id: string | null; service: BillingService; payment: BillingPaymentInput }) => Promise<void>;
+  onSave: (service: BillingService, payment: BillingPaymentInput) => Promise<void>;
   onClose: () => void;
 }) {
   const { t } = useText();
@@ -277,11 +297,7 @@ export function BillingPaymentDialog(props: {
         setChecked(true);
         const amountUsd = readPaidAmount(amount());
         if (amountUsd === null || wrongDate()) return null;
-        return props.onSave({
-          id: draft.id,
-          service: service(),
-          payment: { date: date(), amountUsd, note: note().trim() },
-        });
+        return props.onSave(service(), { date: date(), amountUsd, note: note().trim() });
       }}
     >
       <BillingServiceField value={service()} onChange={setService} />
@@ -380,6 +396,136 @@ export function BillingPasteDialog(props: {
           </ul>
         </Show>
       </Show>
+    </BillingDialog>
+  );
+}
+
+export function BillingBalanceDialog(props: {
+  credit: BillingApiCredit;
+  onSave: (input: BillingBalanceInput) => Promise<void>;
+  onOpenUrl: (url: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useText();
+  const credit = untrack(() => snapshot(props.credit));
+  const [amount, setAmount] = createSignal("");
+  const [checked, setChecked] = createSignal(false);
+  const wrong = () => readAmount(amount()) === null;
+  return (
+    <BillingDialog
+      title={t("billing.balance.title", { service: t(billingServiceLabels[credit.provider]) })}
+      saveLabel={t("common.save")}
+      other={
+        credit.leftSource === "typed"
+          ? {
+              label: t("billing.balance.clear"),
+              run: () => props.onSave({ provider: credit.provider, balanceUsd: null }),
+            }
+          : undefined
+      }
+      onClose={props.onClose}
+      onSave={() => {
+        setChecked(true);
+        const balanceUsd = readAmount(amount());
+        return balanceUsd === null ? null : props.onSave({ provider: credit.provider, balanceUsd });
+      }}
+    >
+      <Field
+        label={t("billing.balance.amount")}
+        description={t(BALANCE_HINTS[credit.provider])}
+        error={checked() && wrong() ? t("billing.form.invalidAmount") : undefined}
+      >
+        <Input inputmode="decimal" autocomplete="off" value={amount()} onValueChange={setAmount} />
+      </Field>
+      <BillingPageLink
+        label={t("billing.balance.open")}
+        onOpen={() => props.onOpenUrl(BILLING_BALANCE_PAGES[credit.provider])}
+      />
+    </BillingDialog>
+  );
+}
+
+const BALANCE_HINTS = {
+  "claude-api": "billing.balance.claudeHint",
+  "openai-api": "billing.balance.openaiHint",
+  "gemini-api": "billing.balance.geminiHint",
+} as const satisfies Record<BillingApiCredit["provider"], AppTextKey>;
+
+function BillingPageLink(props: { label: string; onOpen: () => void }) {
+  return (
+    <Button class="billing-dialog-link" variant="outline" size="sm" type="button" onClick={() => props.onOpen()}>
+      <ExternalLink aria-hidden="true" />
+      {props.label}
+    </Button>
+  );
+}
+
+const KEY_GUIDES = {
+  "claude-api": {
+    steps: ["billing.key.claudeOrganization", "billing.key.claudeCreate", "billing.key.paste"],
+    links: [
+      { label: "billing.key.openOrganization", url: "https://platform.claude.com/settings/organization" },
+      { label: "billing.key.openKeys", url: "https://platform.claude.com/keys/admin-keys" },
+    ],
+  },
+  "openai-api": {
+    steps: ["billing.key.openaiCreate", "billing.key.openaiAccess", "billing.key.paste"],
+    links: [{ label: "billing.key.openKeys", url: "https://platform.openai.com/settings/organization/admin-keys" }],
+  },
+} as const satisfies Record<
+  BillingKeyProvider,
+  { steps: readonly AppTextKey[]; links: readonly { label: AppTextKey; url: string }[] }
+>;
+
+export function BillingKeyDialog(props: {
+  target: BillingKeyTarget;
+  onSave: (input: BillingKeyInput) => Promise<void>;
+  onOpenUrl: (url: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useText();
+  const target = untrack(() => ({ ...props.target }));
+  const guide = KEY_GUIDES[target.provider];
+  const [key, setKey] = createSignal("");
+  const [checked, setChecked] = createSignal(false);
+  const save = async (value: string | null) => {
+    await props.onSave({ provider: target.provider, key: value });
+    setKey("");
+  };
+  return (
+    <BillingDialog
+      title={t("billing.key.title", { service: t(billingServiceLabels[target.provider]) })}
+      saveLabel={t("common.save")}
+      other={target.saved ? { label: t("billing.key.remove"), run: () => save(null) } : undefined}
+      onClose={props.onClose}
+      onSave={() => {
+        setChecked(true);
+        const value = key().trim();
+        return value === "" ? null : save(value);
+      }}
+    >
+      <ol class="billing-dialog-steps">
+        <For each={guide.steps}>{(step) => <li>{t(step)}</li>}</For>
+      </ol>
+      <div class="billing-dialog-links">
+        <For each={guide.links}>
+          {(link) => <BillingPageLink label={t(link.label)} onOpen={() => props.onOpenUrl(link.url)} />}
+        </For>
+      </div>
+      <Field
+        label={t("billing.key.label")}
+        description={t("billing.key.hint")}
+        error={checked() && key().trim() === "" ? t("billing.key.empty") : undefined}
+      >
+        <Input
+          type="password"
+          autocomplete="off"
+          spellcheck={false}
+          maxlength={BILLING_LIMITS.key}
+          value={key()}
+          onValueChange={setKey}
+        />
+      </Field>
     </BillingDialog>
   );
 }

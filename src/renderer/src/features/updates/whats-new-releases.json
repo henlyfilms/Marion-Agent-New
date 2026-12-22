@@ -1,5 +1,32 @@
 [
   {
+    "version": "0.87.0",
+    "date": "2026-12-22",
+    "notices": ["Connect your Gmail accounts in Marketplace to fill Billing with your real receipts."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "See exact payments with tax in Usage, Billing. Marion Agent reads the receipts in your Gmail accounts.",
+          "See the API credits of Claude, OpenAI and Gemini: bought, used and left, for each provider and in total.",
+          "Connect Gmail in Marketplace and choose which bots can read your mail. Marion Agent cannot send, change or delete it.",
+          "Get a note in Billing when a plan changes, renews soon or ends, and when your API credits are low.",
+          "Let the bots that you choose update and read your billing when you ask them."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Update billing only while you look at the Billing page. Before, Marion Agent also checked every six hours."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": ["Show only exact figures in Billing. Before, prices without tax showed as estimates."]
+      }
+    ]
+  },
+  {
     "version": "0.86.0",
     "date": "2026-12-22",
     "notices": [],
