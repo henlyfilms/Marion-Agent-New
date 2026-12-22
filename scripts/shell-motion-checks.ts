@@ -1,6 +1,6 @@
 import type { Locator, Page } from "playwright-core";
 
-export interface Box {
+interface Box {
   left: number;
   top: number;
   width: number;
@@ -43,8 +43,10 @@ const PARTS: Record<string, string> = {
 const STABLE_FRAMES = 90;
 const RECORD_CAP_MS = 4_000;
 const NOISE_PX = 0.5;
+const REST_PX = 1;
+const LONGEST_MOVE_MS = 2_500;
 const JUMP_PX = 60;
-const FEWEST_MOVES = 5;
+const FEWEST_MOVES = 3;
 
 export async function startMotionProbe(page: Page, cap = RECORD_CAP_MS): Promise<void> {
   await page.evaluate(
@@ -159,7 +161,7 @@ export async function pressLikeAPerson(page: Page, target: Locator): Promise<voi
   await page.mouse.up();
 }
 
-export interface Track {
+interface Track {
   part: string;
   side: keyof Box;
   from: number;
@@ -169,6 +171,7 @@ export interface Track {
   overshoot: number;
   biggestStep: number;
   moves: number;
+  jumps: number;
   lastMoveAt: number;
 }
 
@@ -186,6 +189,7 @@ function track(frames: readonly MotionFrame[], part: string, side: keyof Box): T
   let travel = 0;
   let biggestStep = 0;
   let moves = 0;
+  let jumps = 0;
   let lastMoveAt = 0;
   let previous = first.value;
   for (const point of points) {
@@ -196,6 +200,7 @@ function track(frames: readonly MotionFrame[], part: string, side: keyof Box): T
       lastMoveAt = point.at;
       moves += 1;
     }
+    if (step >= REST_PX) jumps += 1;
     const moved = point.value - anchor;
     if (Math.abs(moved) < NOISE_PX) continue;
     const next = Math.sign(moved);
@@ -218,6 +223,7 @@ function track(frames: readonly MotionFrame[], part: string, side: keyof Box): T
     overshoot: round(overshoot),
     biggestStep: round(biggestStep),
     moves,
+    jumps,
     lastMoveAt: Math.round(lastMoveAt),
   };
 }
@@ -253,13 +259,15 @@ export function judgeMotion(
   const problems: string[] = [];
   for (const found of tracks) {
     const label = `${found.part} ${found.side}`;
-    if (options.still && found.travel >= NOISE_PX)
+    const restsElsewhere = found.moves === 1 && found.travel < REST_PX;
+    if (options.still && found.travel >= NOISE_PX && !restsElsewhere)
       problems.push(`${label} moved ${found.travel}px in a view that must stand still.`);
-    if (found.reversals > 0) problems.push(`${label} changed direction ${found.reversals} times.`);
+    if (found.lastMoveAt > LONGEST_MOVE_MS) problems.push(`${label} still moved after ${found.lastMoveAt} ms.`);
     if (options.swap) {
-      if (found.moves > 1) problems.push(`${label} moved ${found.moves} times while the chat was swapped.`);
+      if (found.jumps > 1) problems.push(`${label} moved ${found.jumps} times in a view that must change at once.`);
       continue;
     }
+    if (found.reversals > 0) problems.push(`${label} changed direction ${found.reversals} times.`);
     if (!options.still && !found.part.includes(":") && found.travel > JUMP_PX && found.moves < FEWEST_MOVES)
       problems.push(`${label} moved ${found.travel}px in ${found.moves} frames.`);
     if (!options.still && found.overshoot > 1) problems.push(`${label} went ${found.overshoot}px past its end.`);

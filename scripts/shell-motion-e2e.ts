@@ -42,6 +42,7 @@ const BOTS = ["Scale 5", "Scale 6"] as const;
 const CHANNEL = "Scale channel 1";
 const TAB_PRESSES = 40;
 const NARROW = { width: 760, height: 860 };
+const NARROW_PANEL = { simple: NARROW, advanced: { width: 960, height: 860 } } as const;
 const WIDE = { width: 1440, height: 900 };
 const PAGES: Record<Mode, readonly string[]> = {
   simple: [en["app.rail.tasks"], en["app.rail.settings"]],
@@ -53,7 +54,13 @@ const PAGES: Record<Mode, readonly string[]> = {
     en["app.rail.settings"],
   ],
 };
-const LABEL = process.argv.find((arg) => arg.startsWith("--label="))?.slice("--label=".length) ?? "run";
+const PARTS = ["chat", "bot", "channel", "narrow", "calm", "scroll"] as const;
+const option = (name: string) =>
+  process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(`--${name}=`.length) || undefined;
+const LABEL = option("label") ?? "run";
+const VIEW = option("view");
+const CHOSEN = option("part")?.split(",") ?? PARTS;
+const runs = (part: (typeof PARTS)[number]) => CHOSEN.includes(part);
 const OUT = resolve(import.meta.dirname, "../.marion-build/shell-motion");
 
 const instances = readDevInstanceRecords().filter(
@@ -205,7 +212,7 @@ async function checkEveryTab(view: string): Promise<TabReport[]> {
     await page.getByRole("menu").waitFor();
     const item = page.getByRole("menuitem", { name, exact: true });
     if ((await item.count()) === 0) {
-      await page.keyboard.press("Escape");
+      await page.getByRole("menu").press("Escape");
       await page.getByRole("menu").waitFor({ state: "detached" });
       continue;
     }
@@ -235,6 +242,25 @@ async function measurePanel(chat: string, view: string, everyTab: boolean) {
 async function sidebarToggle(): Promise<Locator> {
   const collapse = named(en["app.simple.collapseSidebar"]);
   return (await collapse.count()) > 0 ? collapse : named(en["app.simple.expandSidebar"]);
+}
+
+async function measureReducedMotion(): Promise<MotionVerdict[]> {
+  await openChat(BOTS[0]);
+  await closePanel();
+  await input.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  });
+  const calm = { swap: true };
+  const motions = [
+    await measure("calm sidebar toggles", await sidebarToggle(), calm),
+    await measure("calm sidebar toggles back", await sidebarToggle(), calm),
+    await measure("calm panel opens", panelButton("open"), calm),
+  ];
+  await openPanelSettings();
+  for (const key of ["maximize", "restore", "close"] as const)
+    motions.push(await measure(`calm panel ${key}`, panelButton(key), calm));
+  await input.send("Emulation.setEmulatedMedia", { features: [] });
+  return motions;
 }
 
 async function measureScrolling(mode: Mode): Promise<ScrollVerdict[]> {
@@ -275,37 +301,49 @@ async function measureScrolling(mode: Mode): Promise<ScrollVerdict[]> {
   return verdicts;
 }
 
-async function measureView(mode: Mode, theme: Theme, full: boolean): Promise<ViewReport> {
+async function measureView(mode: Mode, theme: Theme): Promise<ViewReport> {
   await switchMode(mode);
   await switchTheme(theme);
   const view = `${mode}-${theme}`;
   logger.info(`Measuring ${view}.`);
-  for (const chat of [CHANNEL, BOTS[1], BOTS[0]]) {
-    await openChat(chat);
-    await closePanel();
-  }
   const motions: MotionVerdict[] = [];
-  for (const round of ["first", "second"] as const)
-    for (const chat of [BOTS[1], CHANNEL, BOTS[0]])
-      motions.push(
-        await measure(`${round} switch to ${chat}`, chatRow(chat), chat === BOTS[1] ? { still: true } : { swap: true }),
-      );
-  motions.push(await measure("sidebar toggles", await sidebarToggle()));
-  motions.push(await measure("sidebar toggles back", await sidebarToggle()));
-  const bot = await measurePanel(BOTS[0], view, full);
-  const channel = await measurePanel(CHANNEL, view, full);
-  motions.push(...bot.motions, ...channel.motions);
-  const tabs = [...bot.tabs, ...channel.tabs];
-  if (full) {
+  const tabs: TabReport[] = [];
+  const addPanel = (panel: { motions: MotionVerdict[]; tabs: TabReport[] }) => {
+    motions.push(...panel.motions);
+    tabs.push(...panel.tabs);
+  };
+  if (runs("chat")) {
+    for (const chat of [CHANNEL, BOTS[1], BOTS[0]]) {
+      await openChat(chat);
+      await closePanel();
+    }
+    for (const round of ["first", "second"] as const)
+      for (const chat of [BOTS[1], CHANNEL, BOTS[0]])
+        motions.push(
+          await measure(
+            `${round} switch to ${chat}`,
+            chatRow(chat),
+            chat === BOTS[1] ? { still: true } : { swap: true },
+          ),
+        );
+    motions.push(await measure("sidebar toggles", await sidebarToggle()));
+    motions.push(await measure("sidebar toggles back", await sidebarToggle()));
+  }
+  if (runs("bot")) addPanel(await measurePanel(BOTS[0], view, true));
+  if (runs("channel")) addPanel(await measurePanel(CHANNEL, view, true));
+  if (runs("narrow")) {
+    await openChat(BOTS[1]);
+    await closePanel();
     await setSize(NARROW);
     motions.push(await measure("narrow sidebar toggles", await sidebarToggle()));
     motions.push(await measure("narrow sidebar toggles back", await sidebarToggle()));
-    const narrow = await measurePanel(BOTS[1], `${view}-narrow`, false);
-    motions.push(...narrow.motions);
-    tabs.push(...narrow.tabs);
+    await setSize(NARROW_PANEL[mode]);
+    addPanel(await measurePanel(BOTS[1], `${view}-narrow`, false));
+    addPanel(await measurePanel(CHANNEL, `${view}-narrow`, false));
     await setSize(WIDE);
   }
-  const scrolls = full && !process.argv.includes("--skip-scroll") ? await measureScrolling(mode) : [];
+  if (runs("calm")) motions.push(...(await measureReducedMotion()));
+  const scrolls = runs("scroll") ? await measureScrolling(mode) : [];
   const problems = [
     ...motions.flatMap((motion) => motion.problems.map((problem) => `${motion.name}: ${problem}`)),
     ...tabs.flatMap((tab) => [
@@ -333,7 +371,9 @@ try {
   );
   await page.addStyleTag({ content: ".local-memory-strip { display: none !important; }" });
   for (const mode of ["simple", "advanced"] as const)
-    for (const theme of ["dark", "light"] as const) reports.push(await measureView(mode, theme, theme === "dark"));
+    for (const theme of ["dark", "light"] as const)
+      if (VIEW === undefined || VIEW === `${mode}-${theme}`) reports.push(await measureView(mode, theme));
+  assert.ok(reports.length > 0, "Use --view=simple-dark, simple-light, advanced-dark or advanced-light.");
 } catch (error) {
   failure = error instanceof Error ? (error.stack ?? error.message) : String(error);
   await page.screenshot({ path: resolve(OUT, `failure-${LABEL}.png`) }).catch(() => undefined);
