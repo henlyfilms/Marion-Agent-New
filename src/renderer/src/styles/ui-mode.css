@@ -1511,6 +1511,18 @@
   padding-bottom: 0;
 }
 
+.simple-shell[data-ui-mode="simple"]
+  .composer-stack:not(
+    :has(
+      > .composer-stack-card[data-open="true"],
+      > .agent-queue-slot[data-open="true"],
+      > .composer-notice:not([data-leaving]),
+      > .composer-reply-preview
+    )
+  ) {
+  margin-bottom: 0;
+}
+
 .simple-composer-runtime-bar {
   display: flex;
   flex-wrap: nowrap;

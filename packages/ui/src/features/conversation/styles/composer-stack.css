@@ -5,6 +5,8 @@
   border: 0 solid transparent;
   background: transparent;
   transition:
+    border-width var(--composer-stack-duration) var(--marion-ease-out),
+    margin-bottom var(--composer-stack-duration) var(--marion-ease-out),
     border-color var(--composer-stack-duration) var(--marion-ease-out),
     background-color var(--composer-stack-duration) var(--marion-ease-out);
 }
@@ -166,6 +168,7 @@
     > .composer-reply-preview
   )
 ) {
+  border-width: 0;
   border-color: transparent;
   background: transparent;
 }

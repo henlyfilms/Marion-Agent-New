@@ -6,7 +6,7 @@ import {
 import { Button, buttonVariants, Dialog, DropdownMenu, Link2, Maximize2, SlidingTabs } from "@marion/ui";
 import { prefersReducedMotion } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Match, onSettled, Show, Switch } from "solid-js";
+import { createEffect, createSignal, For, Match, onSettled, Show, Switch, untrack } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { documentColorScheme } from "../../document-color-scheme";
 import { useText } from "../../text";
@@ -16,7 +16,8 @@ import { createSmoothHeightResize } from "./createSmoothHeightResize";
 import type { MessageCodeBlock } from "./DataTable";
 import { DiagramCanvas } from "./DiagramCanvas";
 import { BACKDROP_IN, BACKDROP_OUT, IMAGE_FADE_IN, ZOOM_IN, ZOOM_OUT, ZOOM_OUT_DURATION } from "./lightbox-motion";
-import { type MermaidDiagram, mermaidDiagram } from "./mermaid-diagram";
+import { drawnMermaidDiagram, type MermaidDiagram, mermaidDiagram } from "./mermaid-diagram";
+import { notePreviewLoading } from "./preview-loading";
 import { decodedUrlComponent, safeBrowserUrl } from "./RichMessageText";
 
 type DiagramState = { status: "drawing" } | MermaidDiagram;
@@ -36,10 +37,19 @@ export function CodePreview(props: {
     props.remoteContent !== true &&
     !remoteAllowed() &&
     mermaidMayLoadRemoteContent(props.block.code);
+  const drawnDiagram = () => drawnMermaidDiagram(props.block.code, documentColorScheme());
   const [view, setView] = createSignal<PreviewView>("preview");
   const [expanded, setExpanded] = createSignal(false);
-  const [diagram, setDiagram] = createSignal<DiagramState>({ status: "drawing" });
+  const [diagram, setDiagram] = createSignal<DiagramState>(
+    untrack(() => (props.kind === "mermaid" && !props.streaming && !remoteBlocked() ? drawnDiagram() : undefined)) ?? {
+      status: "drawing",
+    },
+  );
   const [diagramAttempt, setDiagramAttempt] = createSignal(0);
+  untrack(() => {
+    if (props.kind === "mermaid" && !props.streaming && !remoteBlocked() && diagram().status === "drawing")
+      notePreviewLoading(mermaidDiagram(props.block.code, documentColorScheme()));
+  });
   let diagramRun = 0;
   let card: HTMLElement | undefined;
   let expandButton: HTMLButtonElement | undefined;
@@ -56,6 +66,11 @@ export function CodePreview(props: {
     (drawn) => {
       const run = ++diagramRun;
       if (drawn === null) return;
+      const ready = drawnMermaidDiagram(drawn.source, drawn.scheme);
+      if (ready && ready.status !== "unavailable") {
+        setDiagram(ready);
+        return;
+      }
       setDiagram({ status: "drawing" });
       void mermaidDiagram(drawn.source, drawn.scheme).then((result) => {
         if (run === diagramRun) setDiagram(result);
@@ -100,12 +115,19 @@ export function CodePreview(props: {
           {t("chat.preview.drawing")}
         </p>
       </Match>
-      <Match when={diagramUrl(diagram())}>
-        {(url) =>
+      <Match when={readyDiagram(diagram())}>
+        {(ready) =>
           fill ? (
-            <DiagramCanvas url={url()} title={title()} />
+            <DiagramCanvas url={ready().url} title={title()} />
           ) : (
-            <img class="message-preview-diagram" src={url()} alt={title()} />
+            <img
+              class="message-preview-diagram"
+              src={ready().url}
+              alt={title()}
+              width={ready().width}
+              height={ready().height}
+              decoding="sync"
+            />
           )
         }
       </Match>
@@ -225,8 +247,19 @@ export function CodePreview(props: {
   );
 }
 
-function diagramUrl(state: DiagramState): string | undefined {
-  return state.status === "ready" ? state.url : undefined;
+function readyDiagram(state: DiagramState): Extract<MermaidDiagram, { status: "ready" }> | undefined {
+  return state.status === "ready" ? state : undefined;
+}
+
+const FRAME_HEIGHT_LIMIT = 100;
+const frameHeights = new Map<string, number>();
+
+function rememberFrameHeight(html: string, height: number): void {
+  frameHeights.delete(html);
+  frameHeights.set(html, height);
+  if (frameHeights.size <= FRAME_HEIGHT_LIMIT) return;
+  const oldest = frameHeights.keys().next();
+  if (!oldest.done) frameHeights.delete(oldest.value);
 }
 
 const CONTENT_FADE_IN: KeyframeAnimationOptions = { ...IMAGE_FADE_IN, delay: 90, fill: "backwards" };
@@ -402,11 +435,18 @@ function PreviewLinks(props: { surface: () => HTMLElement | undefined; onOpenLin
 }
 
 function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; onOpenLink: (url: string) => void }) {
-  const [height, setHeight] = createSignal<number>();
+  const [height, setHeight] = createSignal(untrack(() => frameHeights.get(props.html)));
   let frame: HTMLIFrameElement | undefined;
+  let loaded: (() => void) | undefined;
+  untrack(() => {
+    if (!props.fill && height() === undefined) notePreviewLoading(new Promise<void>((resolve) => (loaded = resolve)));
+  });
   const measure = () => {
     const root = frame?.contentDocument?.documentElement;
-    if (root) setHeight(Math.ceil(root.getBoundingClientRect().height));
+    if (!root) return;
+    const next = Math.ceil(root.getBoundingClientRect().height);
+    if (!props.fill && next > 0) rememberFrameHeight(props.html, next);
+    setHeight(next);
   };
   const openLink = (event: MouseEvent) => {
     const page = frame?.contentDocument;
@@ -448,6 +488,7 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
       style={props.fill || height() === undefined ? undefined : `--message-preview-height: ${height()}px`}
       onLoad={() => {
         measure();
+        loaded?.();
         frame?.contentDocument?.addEventListener("click", openLink);
       }}
     />

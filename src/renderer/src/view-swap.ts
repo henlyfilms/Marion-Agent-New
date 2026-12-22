@@ -1,3 +1,4 @@
+import { onPreviewLoading } from "@marion/ui/features/conversation/preview-loading";
 import { prefersReducedMotion } from "@marion/ui/utils";
 import { createEffect, createSignal, flush, onCleanup, untrack } from "solid-js";
 
@@ -21,6 +22,7 @@ interface ScopedTransitionHost extends Partial<HTMLElement> {
 const hosts: ViewSwapHost[] = [];
 let queued: Apply[] | null = null;
 let applying = 0;
+let updating = 0;
 let running: ScopedTransition | null = null;
 let holds: Promise<unknown>[] = [];
 
@@ -33,8 +35,10 @@ export function bindViewSwapHost(host: ViewSwapHost): () => void {
 }
 
 export function holdViewSwap(ready: Promise<unknown>): void {
-  if (applying > 0) holds.push(ready.catch(() => undefined));
+  if (applying > 0 || updating > 0) holds.push(ready.catch(() => undefined));
 }
+
+onPreviewLoading(holdViewSwap);
 
 function runApply(tasks: readonly Apply[]): void {
   applying += 1;
@@ -47,11 +51,21 @@ function runApply(tasks: readonly Apply[]): void {
 }
 
 async function settleHolds(): Promise<void> {
-  const waiting = holds;
+  if (holds.length === 0) return;
+  let late = false;
+  const limit = new Promise<void>((resolve) =>
+    setTimeout(() => {
+      late = true;
+      resolve();
+    }, READY_LIMIT_MS),
+  );
+  while (holds.length > 0 && !late) {
+    const waiting = holds;
+    holds = [];
+    await Promise.race([Promise.all(waiting), limit]);
+    flush();
+  }
   holds = [];
-  if (waiting.length === 0) return;
-  await Promise.race([Promise.all(waiting), new Promise((resolve) => setTimeout(resolve, READY_LIMIT_MS))]);
-  flush();
 }
 
 export function swapView(apply: Apply, area: ViewSwapArea | HTMLElement = "chat"): void {
@@ -77,8 +91,13 @@ export function swapView(apply: Apply, area: ViewSwapArea | HTMLElement = "chat"
     update: async () => {
       queued = null;
       holds = [];
-      runApply(tasks);
-      await settleHolds();
+      updating += 1;
+      try {
+        runApply(tasks);
+        await settleHolds();
+      } finally {
+        updating -= 1;
+      }
     },
   });
   running = transition;

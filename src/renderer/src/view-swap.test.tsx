@@ -77,6 +77,26 @@ describe("view swap", () => {
     expect(shown).toBe(true);
   });
 
+  it("also waits for a preview that starts after the first data arrives", async () => {
+    let dataReady: () => void = () => undefined;
+    let previewReady: () => void = () => undefined;
+    let shown = false;
+    const data = new Promise<void>((resolve) => (dataReady = resolve)).then(() =>
+      holdViewSwap(new Promise<void>((resolve) => (previewReady = resolve))),
+    );
+    swapView(() => holdViewSwap(data));
+    const run = transitions[0]?.run().then(() => {
+      shown = true;
+    });
+    dataReady();
+    await data;
+    await Promise.resolve();
+    expect(shown).toBe(false);
+    previewReady();
+    await run;
+    expect(shown).toBe(true);
+  });
+
   it("changes the view at once with reduced motion", () => {
     setReducedMotion(true);
     const apply = vi.fn();

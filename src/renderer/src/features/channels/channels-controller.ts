@@ -12,6 +12,7 @@ import type { AgentProfile } from "@marion/ui/data";
 import { currentText } from "@marion/ui/text";
 import { createEffect, createStore, flush, onSettled, reconcile, snapshot, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
+import { holdViewSwap } from "../../view-swap";
 import { mergeChannelPage } from "./channel-page-merge";
 
 function takeOlderWindow(target: ChannelPage, source: ChannelPage): void {
@@ -322,7 +323,9 @@ export function createChannelsController(env: ChannelsEnvironment) {
         if (!failedCommand) Object.assign(state, { error: null, errorReference: null });
       }),
     );
-    await refresh(channelId);
+    const opened = refresh(channelId);
+    if (kept === null) holdViewSwap(opened);
+    await opened;
   }
   async function perform(action: () => Promise<void>): Promise<boolean> {
     const account = env.scopeKey();
