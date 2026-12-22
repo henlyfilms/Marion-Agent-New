@@ -2,6 +2,9 @@
 
 - See who uses a chat of the Claude or ChatGPT app. While the other app has the chat, your reply waits in
   the queue. **Make a copy** continues in a separate chat, and **Take over** closes the chat in Claude.
+- Pause and resume the messages that wait for a bot. **Send now** sends one of them and keeps the others
+  paused. The pause stays after a restart.
+- Add an answer of a side chat (`/btw`) to your message with **Use in message**.
 
 ### Changed
 
@@ -10,3 +13,5 @@
   copy, because Antigravity loses messages when two apps write to one chat.
 - New chats and bots use Claude Opus 5.6 and GPT-6.3 Astra with Medium effort by default. Your own choices
   stay.
+- Use `/btw` in side threads and with several lines. Muse, Hermes and custom agents cannot answer a side
+  question, because their tools cannot be turned off. The app now says so.
