@@ -580,15 +580,15 @@ function SidePanelTabRow(
     const list = tabList;
     if (!list || !actions) return;
     const need = wantedTabsWidth(list);
+    const style = getComputedStyle(actions);
+    const room = list.clientWidth + pixels(style.marginInlineStart);
     if (!crowded()) {
-      if (need > list.clientWidth + 1) setCrowded(true);
+      if (need > room + 1) setCrowded(true);
       return;
     }
     const trigger = actions.querySelector<HTMLElement>(".side-panel-all-actions");
-    const style = getComputedStyle(actions);
     const step = (trigger?.offsetWidth ?? 0) + pixels(style.columnGap);
     const freed = combined() ? (actionCount() - 1) * step : 0;
-    const room = list.clientWidth + pixels(style.marginInlineStart);
     if (need + freed <= room) setCrowded(false);
   };
   const tabRow = createTabRow({
@@ -1242,10 +1242,12 @@ function SidePanelTabRow(
               </Show>
             </Button>
           </Show>
-          <Show when={props.maximized && !props.outerToggle}>
+          <Show when={!props.outerToggle && showMaximize()}>
             <Button
               variant="ghost"
               size="icon-sm"
+              class="side-panel-own-toggle"
+              data-shown={props.maximized ? "true" : "false"}
               aria-label={t("conversation.sidePanel.close")}
               title={t("conversation.sidePanel.close")}
               onClick={() => props.onCollapse()}

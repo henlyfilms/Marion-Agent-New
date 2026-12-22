@@ -9,6 +9,7 @@ import {
   Virtualizer,
 } from "@tanstack/virtual-core";
 import { createEffect, createMemo, createSignal, createStore, flush, onCleanup, onSettled, untrack } from "solid-js";
+import { moveRowBack } from "./chat-row-hold";
 import { createChatRowRest } from "./chat-row-rest";
 
 interface ChatVirtualizerOptions<TScrollElement extends Element, TItemElement extends Element> {
@@ -21,8 +22,10 @@ interface ChatVirtualizerOptions<TScrollElement extends Element, TItemElement ex
   keptIndexes?: () => readonly number[];
   stickToLatest?: () => boolean;
   followLatest?: (element: TScrollElement) => void;
+  hostHoldsStaticRows?: boolean;
   onChange?: (virtualizer: Virtualizer<TScrollElement, TItemElement>) => void;
   drawLatestFirst?: () => boolean;
+  onBeforeRowsDrawn?: (element: TScrollElement) => void;
   onRowsDrawn?: (element: TScrollElement) => void;
 }
 
@@ -31,8 +34,10 @@ export interface ChatVirtualizer<TItemElement extends Element> {
   getTotalSize: () => number;
   isVirtualized: () => boolean;
   measureElement: (element: TItemElement | null) => void;
+  measureRowsNow: () => void;
   scrollMargin: () => number;
   itemStart: (index: number) => number | undefined;
+  undrawnSize: () => number;
   scrollToIndex: (index: number, options?: { smooth?: boolean }) => void;
   scrollToOffset: (offset: number) => void;
   firstDrawnIndex: () => number;
@@ -87,8 +92,14 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   );
   const [totalSize, setTotalSize] = createSignal(initialCount * options.estimateSize(0));
   const stableItems = new Map<VirtualItem["key"], { item: VirtualItem; update: (next: VirtualItem) => void }>();
+  const virtualized = createMemo((previous?: boolean) => {
+    const count = options.count();
+    return previous ? count > STATIC_CHAT_LIMIT - STATIC_CHAT_RETURN : count > STATIC_CHAT_LIMIT;
+  });
+  const hostHoldsRows = (): boolean => options.hostHoldsStaticRows === true && !untrack(virtualized);
   const syncScrollEndThreshold = (instance: Virtualizer<TScrollElement, TItemElement>): void => {
-    instance.options.scrollEndThreshold = options.stickToLatest?.() === false ? -1 : CHAT_SCROLL_END_THRESHOLD;
+    instance.options.scrollEndThreshold =
+      hostHoldsRows() || options.stickToLatest?.() === false ? -1 : CHAT_SCROLL_END_THRESHOLD;
   };
   const virtualizer = new Virtualizer<TScrollElement, TItemElement>({
     count: 0,
@@ -127,10 +138,6 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     followOnAppend: "auto",
     scrollEndThreshold: CHAT_SCROLL_END_THRESHOLD,
     initialRect: { width: 1, height: 600 },
-  });
-  const virtualized = createMemo((previous?: boolean) => {
-    const count = options.count();
-    return previous ? count > STATIC_CHAT_LIMIT - STATIC_CHAT_RETURN : count > STATIC_CHAT_LIMIT;
   });
   let refreshQueued = false;
   const rest = createChatRowRest({
@@ -196,17 +203,42 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     const scroll = virtualizer.scrollElement;
     if (scroll && anchor?.row.isConnected) {
       scroll.scrollTop += anchor.row.getBoundingClientRect().top - anchor.top;
+      untrack(() => options.onRowsDrawn?.(scroll));
     }
+  };
+
+  const measureRowsNow = (): void => {
+    for (const element of virtualizer.elementsCache.values()) {
+      if (!element.isConnected) continue;
+      const height = Math.round(element.getBoundingClientRect().height);
+      if (height > 0) virtualizer.resizeItem(virtualizer.indexFromElement(element), height);
+    }
+    flush();
+  };
+
+  const latestDrawnRow = (): HTMLElement | undefined => {
+    let latest: HTMLElement | undefined;
+    let latestIndex = -1;
+    for (const row of virtualizer.elementsCache.values()) {
+      if (!(row instanceof HTMLElement) || !row.isConnected) continue;
+      const index = virtualizer.indexFromElement(row);
+      if (index <= latestIndex) continue;
+      latest = row;
+      latestIndex = index;
+    }
+    return latest;
   };
 
   const drawRowsFrom = (index: number): void => {
     const element = options.getScrollElement();
-    const distanceFromEnd = element ? element.scrollHeight - element.scrollTop : undefined;
+    if (element) untrack(() => options.onBeforeRowsDrawn?.(element));
+    const held = element ? latestDrawnRow() : undefined;
+    const heldTop = held?.getBoundingClientRect().top;
     drawFrom = index;
     flush(refresh);
     measureNewRows(true);
-    if (element && distanceFromEnd !== undefined) {
-      element.scrollTop = element.scrollHeight - distanceFromEnd;
+    if (element) {
+      if (held && heldTop !== undefined) moveRowBack(element, held, held.getBoundingClientRect().top - heldTop);
       untrack(() => options.onRowsDrawn?.(element));
     }
     untrack(() => options.onChange?.(virtualizer));
@@ -383,8 +415,10 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         if (keptKeys) keepRows(rowsWithKeys(keptKeys, count));
         rememberPrependedRow(count);
         syncScrollEndThreshold(virtualizer);
+        virtualizer.shouldAdjustScrollPositionOnItemSizeChange = hostHoldsRows() ? () => false : undefined;
         virtualizer.setOptions({
           ...virtualizer.options,
+          useAnimationFrameWithResizeObserver: !hostHoldsRows(),
           followOnAppend: options.followLatest || options.stickToLatest?.() === false ? false : "auto",
           count,
           getScrollElement: options.getScrollElement,
@@ -437,8 +471,15 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
       measureQueued = true;
       queueMicrotask(measureNewRows);
     },
+    measureRowsNow,
     scrollMargin: options.scrollMargin,
     itemStart: (index) => virtualizer.measurementsCache[index]?.start,
+    undrawnSize: () => {
+      const first = virtualized() ? undefined : virtualItems()[0]?.index;
+      const firstStart = virtualizer.measurementsCache[0]?.start;
+      const drawnStart = first === undefined ? undefined : virtualizer.measurementsCache[first]?.start;
+      return firstStart === undefined || drawnStart === undefined ? 0 : drawnStart - firstStart;
+    },
     scrollToIndex: (index, scroll) =>
       drawAllRows(() =>
         virtualizer.scrollToIndex(index, { align: "start", behavior: scroll?.smooth ? "smooth" : "auto" }),

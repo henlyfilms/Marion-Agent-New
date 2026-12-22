@@ -14,6 +14,7 @@ import {
 import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, flush, onSettled, Show } from "solid-js";
+import { scrollRowByWheel } from "../../../wheel-glide";
 import { modelPickerFit } from "../model-picker-fit";
 import { ThreadStatusText, ThreadTabIcon, threadAttention } from "./ThreadStatusMark";
 import { ThreadTabGhost } from "./ThreadTabGhost";
@@ -369,8 +370,7 @@ export function ThreadTabs(props: ThreadHeaderProps) {
       if (event.ctrlKey) return;
       if (element.scrollWidth <= element.clientWidth) return;
       if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
-      event.preventDefault();
-      element.scrollLeft += event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY;
+      scrollRowByWheel(element, event);
     };
 
     const endChoice = () => {

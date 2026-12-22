@@ -32,17 +32,27 @@ function initializeMermaid(api: Mermaid, scheme: DocumentColorScheme): void {
 }
 
 export type MermaidDiagram =
-  | { status: "ready"; url: string }
+  | { status: "ready"; url: string; width: number | undefined; height: number | undefined }
   | { status: "unavailable" }
   | { status: "invalid"; message: string };
 
 const DIAGRAM_CACHE_LIMIT = 100;
 const diagramCache = new Map<string, Promise<MermaidDiagram>>();
+const drawnDiagrams = new WeakMap<Promise<MermaidDiagram>, MermaidDiagram>();
 let diagramCount = 0;
 let drawing: Promise<unknown> = Promise.resolve();
 
+function diagramKey(source: string, scheme: DocumentColorScheme): string {
+  return `${scheme}\n${source}`;
+}
+
+export function drawnMermaidDiagram(source: string, scheme: DocumentColorScheme): MermaidDiagram | undefined {
+  const cached = diagramCache.get(diagramKey(source, scheme));
+  return cached && drawnDiagrams.get(cached);
+}
+
 export function mermaidDiagram(source: string, scheme: DocumentColorScheme): Promise<MermaidDiagram> {
-  const key = `${scheme}\n${source}`;
+  const key = diagramKey(source, scheme);
   const cached = diagramCache.get(key);
   if (cached) return cached;
   diagramCount += 1;
@@ -54,6 +64,7 @@ export function mermaidDiagram(source: string, scheme: DocumentColorScheme): Pro
     if (!oldest.done) diagramCache.delete(oldest.value);
   }
   diagramCache.set(key, diagram);
+  void diagram.then((result) => drawnDiagrams.set(diagram, result));
   return diagram;
 }
 
@@ -73,10 +84,22 @@ async function drawDiagram(
   try {
     initializeMermaid(api, scheme);
     const { svg } = await api.render(id, source);
-    return { status: "ready", url: mermaidImageUrl(svg) };
+    const url = mermaidImageUrl(svg);
+    return { status: "ready", url, ...(await imageSize(url)) };
   } catch (error) {
     return { status: "invalid", message: mermaidErrorMessage(error) };
   }
+}
+
+async function imageSize(url: string): Promise<{ width: number | undefined; height: number | undefined }> {
+  const image = new Image();
+  image.src = url;
+  try {
+    await image.decode();
+  } catch {
+    return { width: undefined, height: undefined };
+  }
+  return { width: image.naturalWidth || undefined, height: image.naturalHeight || undefined };
 }
 
 function mermaidErrorMessage(error: unknown): string {

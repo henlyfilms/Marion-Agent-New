@@ -126,7 +126,15 @@ const Layout = createSimpleContext({
     );
     const leftPanelNarrow = createMemo(() => leftPanelCollapsed() || leftPanelAutoCompact());
     const leftPanelCompact = createMemo(() => sidebarClosed() || leftPanelNarrow());
-    const [dockedSidePanelWidth, setDockedSidePanelWidth] = createSignal(0);
+    const [dockedSidePanel, setDockedSidePanel] = createSignal<{ width: () => number } | null>(null);
+    const dockedSidePanelWidth = createMemo(() => dockedSidePanel()?.width() ?? 0);
+    const bindDockedSidePanel = (width: () => number) => {
+      const panel = { width };
+      setDockedSidePanel(panel);
+      return () => {
+        setDockedSidePanel((current) => (current === panel ? null : current));
+      };
+    };
     let simpleSidebarToggle: (() => void) | null = null;
     const bindSimpleSidebarToggle = (toggle: () => void) => {
       simpleSidebarToggle = toggle;
@@ -252,7 +260,7 @@ const Layout = createSimpleContext({
       bindSimpleSidebarToggle,
       toggleSimpleSidebar,
       dockedSidePanelWidth,
-      setDockedSidePanelWidth,
+      bindDockedSidePanel,
       sidebarClosed,
       setSidebarClosed,
       expandSidebar,

@@ -873,7 +873,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
             pageTabs={pageTabsChoice}
             onToggleMaximized={() => setSidePanelMaximized(!sidePanel().maximized)}
             onCollapse={toggleSidePanel}
-            outerToggle={simpleMode() || sidePanelToggle() !== undefined}
+            outerToggle={(!simpleMode() || channel !== undefined) && sidePanelToggle() !== undefined}
             moves={groupMoves(-1, mainTabCount())}
             onMove={moveFromGroup(-1)}
             windows={paneWindows()}

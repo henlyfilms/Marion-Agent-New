@@ -1,3 +1,7 @@
+:root {
+  --side-panel-duration: var(--marion-duration-panel);
+}
+
 .side-panel-header {
   position: absolute;
   z-index: 16;
@@ -440,12 +444,75 @@
   width: 100%;
 }
 
+.side-panel-docked > .side-panel-header {
+  background: var(--marion-bg-canvas);
+}
+
 .side-panel-maximized > .side-panel-header::before,
 .side-panel-maximized .right-panel-resizer {
   display: none;
 }
 
-.side-panel-maximized > :is(.conversation-header, .conversation-scroll, .composer-wrap) {
+.conversation-panel > :is(.browser-panel, .settings-panel, .side-panel-header, .side-splits) {
+  transition: width var(--panel-resize-duration, var(--marion-duration-panel)) var(--marion-ease-ios);
+}
+
+.conversation-panel > .browser-panel {
+  transition:
+    width var(--panel-resize-duration, var(--marion-duration-panel)) var(--marion-ease-ios),
+    border-color var(--marion-duration-slow) ease,
+    box-shadow var(--marion-duration-slow) ease;
+}
+
+@property --side-panel-cover {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+.side-panel-maximized {
+  --side-panel-cover: 1;
+  animation: side-panel-cover-chat var(--panel-resize-duration, var(--marion-duration-label-fade)) both;
+}
+
+@keyframes side-panel-cover-chat {
+  99.9% {
+    --side-panel-chat-visibility: initial;
+  }
+
+  to {
+    --side-panel-chat-visibility: hidden;
+  }
+}
+
+.side-panel-docked
+  > :not(
+    .browser-panel,
+    .settings-panel,
+    .side-panel-header,
+    .side-panel-toggle-slot,
+    .side-splits,
+    .side-panel-drop,
+    .conversation-covered
+  ) {
+  --side-panel-cover: inherit;
+  opacity: calc(1 - var(--side-panel-cover));
+  visibility: var(--side-panel-chat-visibility, inherit);
+}
+
+.side-panel-own-toggle {
+  overflow: hidden;
+  transition:
+    width var(--panel-resize-duration, var(--marion-duration-panel)) var(--marion-ease-ios),
+    margin-inline-start var(--panel-resize-duration, var(--marion-duration-panel)) var(--marion-ease-ios),
+    opacity var(--panel-resize-duration, var(--marion-duration-label-fade)) var(--marion-ease-out),
+    visibility var(--panel-resize-duration, var(--marion-duration-label-fade));
+}
+
+.side-panel-actions > .side-panel-own-toggle[data-shown="false"] {
+  width: 0;
+  margin-inline-start: calc(-1 * var(--marion-space-1));
+  opacity: 0;
   visibility: hidden;
 }
 
@@ -589,8 +656,8 @@
 }
 
 .conversation-panel > .conversation-header {
-  transition: padding-inline-end var(--panel-resize-duration, var(--marion-duration-overlay))
-    cubic-bezier(0.22, 1, 0.36, 1);
+  transition: padding-inline-end var(--panel-resize-duration, var(--side-panel-duration)) var(--marion-ease-ios)
+    var(--side-panel-delay, 0ms);
 }
 
 @property --side-panel-reveal {
@@ -669,7 +736,7 @@ html:active-view-transition-type(side-panel-close)::view-transition-group(.side-
 }
 
 html:active-view-transition-type(side-panel-close)::view-transition-old(.side-panel) {
-  animation: side-panel-close var(--marion-duration-overlay) cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: side-panel-close var(--side-panel-duration) var(--marion-ease-ios) both;
 }
 
 html:active-view-transition-type(side-panel-close):dir(rtl)::view-transition-old(.side-panel) {
@@ -709,6 +776,11 @@ html:active-view-transition-type(side-panel-close):dir(rtl)::view-transition-old
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .conversation-panel {
+    --panel-resize-duration: 0ms;
+    --side-panel-delay: 0ms;
+  }
+
   .conversation-panel.browser-panel-active > :is(.side-panel-header, .browser-panel, .settings-panel, .side-splits) {
     --side-panel-slide: 0px;
   }

@@ -36,6 +36,7 @@ import {
 import { ProviderModelPicker } from "../../components/ProviderModelPicker";
 import { currentText, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
+import { scrollRowByWheel } from "../../wheel-glide";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentRoleControl } from "./AgentRoleControl";
 import { avatarColorChoiceLabel } from "./avatar-hue-label";
@@ -295,9 +296,8 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
       const position = rightToLeft ? -list.scrollLeft : list.scrollLeft;
       const maximumScroll = list.scrollWidth - list.clientWidth;
       if (event.deltaY > 0 ? position >= maximumScroll - 1 : position <= 1) return;
-      event.preventDefault();
       stopSuggestionMomentum();
-      list.scrollLeft += rightToLeft ? -event.deltaY : event.deltaY;
+      scrollRowByWheel(list, event);
     };
     if (list) {
       observer.observe(list);

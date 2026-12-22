@@ -29,6 +29,7 @@ import { createScopeGuard } from "../../scope-lifetime";
 import { createSimpleContext } from "../../simple-context";
 import { useTurns } from "../../turns";
 import { isConnectionDrop, useUiErrors } from "../../ui-errors";
+import { holdViewSwap } from "../../view-swap";
 import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentReadTracking } from "../agents/agent-read-tracking";
@@ -251,11 +252,12 @@ const Conversation = createSimpleContext({
         const pageRequest = (conversationPageRequests.get(agentId) ?? 0) + 1;
         conversationPageRequests.set(agentId, pageRequest);
 
+        const firstVisit = untrack(() => conversations[agentId]?.loaded !== true);
         updateConversation(agentId, (conversation) => {
           conversation.loading = true;
           conversation.loadError = null;
         });
-        void conversationPort()
+        const opened = conversationPort()
           .agent.readConversationPage(
             {
               agentId,
@@ -305,6 +307,7 @@ const Conversation = createSimpleContext({
             });
             if (agentChatsToMarkRead.delete(trackingKey)) markLatestVisibleAgentMessageRead(agentId, serverId);
           });
+        if (firstVisit) holdViewSwap(opened);
       },
     );
 

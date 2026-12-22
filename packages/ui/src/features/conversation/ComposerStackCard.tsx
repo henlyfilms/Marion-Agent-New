@@ -10,9 +10,14 @@ export function ComposerStackCard<T>(props: {
   const open = () => Boolean(props.when);
   const last = createMemo<T | false | null | undefined>((previous) => props.when || previous);
   const [closed, setClosed] = createSignal(true);
+  let card: HTMLDivElement | undefined;
   createEffect(open, (isOpen) => {
     if (isOpen) {
       setClosed(false);
+      return;
+    }
+    if (!card?.getAnimations?.().length) {
+      setClosed(true);
       return;
     }
     const timer = window.setTimeout(() => setClosed(true), CLOSE_FALLBACK_MS);
@@ -22,6 +27,7 @@ export function ComposerStackCard<T>(props: {
     <Show when={open() || !closed() ? last() : undefined}>
       {(value) => (
         <div
+          ref={(element) => (card = element)}
           class="composer-stack-card"
           data-open={open() ? "true" : "false"}
           aria-hidden={open() ? undefined : "true"}

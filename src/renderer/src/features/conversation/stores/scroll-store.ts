@@ -54,7 +54,8 @@ interface ScrollStickyState {
   setStickToLatest: (value: boolean) => void;
   getCurrentUnreadCount: () => number;
   followLatest: (element: HTMLDivElement) => void;
-  followReaderScroll: (element: HTMLDivElement) => void;
+  settleHeldRow: (element: HTMLDivElement) => void;
+  noteScrollPosition: (element: HTMLDivElement) => void;
 }
 
 export interface ScrollStoreDeps {
@@ -364,8 +365,10 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     keptIndexes: usedPageIndexes,
     stickToLatest: deps.sticky.getStickToLatest,
     followLatest: deps.sticky.followLatest,
+    hostHoldsStaticRows: true,
     drawLatestFirst: deps.drawLatestFirst,
-    onRowsDrawn: deps.sticky.followReaderScroll,
+    onBeforeRowsDrawn: deps.sticky.settleHeldRow,
+    onRowsDrawn: deps.sticky.noteScrollPosition,
     onChange: (instance) => {
       const first = instance.getVirtualItems()[0];
       if (!first) return;

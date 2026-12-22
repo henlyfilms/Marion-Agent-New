@@ -54,7 +54,12 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
   }
 
   const settingsOpen = () => props.settingsOpen;
-  onCleanup(bindViewSwapHost((area) => (area === "page" && settingsElement?.isConnected ? undefined : mainElement)));
+  const chatIsPushed = () => mobileLayout() && mainElement?.parentElement?.getAnimations().length !== 0;
+  onCleanup(
+    bindViewSwapHost((area) =>
+      (area === "page" && settingsElement?.isConnected) || chatIsPushed() ? undefined : mainElement,
+    ),
+  );
   const fullPageOpen = () => windowPageKind(props.windowPage) !== "agents";
   const pageOpen = () => fullPageOpen() || settingsOpen();
   const marionCode = useOptionalMarionCode();
@@ -76,6 +81,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
     if (!compact) setExpandedOverCompact(false);
   });
   const collapsed = () => !mobileLayout() && (layout.leftPanelCollapsed() || (autoCompact() && !expandedOverCompact()));
+  const foldedForPanel = () => collapsed() && !layout.leftPanelCollapsed() && !simpleSidebarCrowdsChat(windowWidth());
   const isDarwin = () => platform.appInfo()?.platform === "darwin";
 
   const toggleCollapse = () => {
@@ -106,6 +112,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
         {
           "simple-shell-platform-darwin": isDarwin(),
           "simple-shell-mobile-chat": mobileDetailShown(),
+          "is-folded-for-panel": foldedForPanel(),
         },
       ]}
     >

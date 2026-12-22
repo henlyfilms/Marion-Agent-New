@@ -139,7 +139,7 @@ export function createChatScrollRail<Row extends ChatScrollRow>(options: {
   reply?: (row: Row) => string | undefined;
   storedCount?: () => number;
   unloaded: () => UnloadedHistory | undefined;
-  virtualizer: Pick<ChatVirtualizer<Element>, "itemStart" | "scrollToIndex" | "getTotalSize">;
+  virtualizer: Pick<ChatVirtualizer<Element>, "itemStart" | "undrawnSize" | "scrollToIndex" | "getTotalSize">;
   onLoadOlder: () => void;
   onJump: () => void;
 }): { ref: (element: HTMLElement) => void; props: ChatScrollRailProps } {
@@ -153,11 +153,16 @@ export function createChatScrollRail<Row extends ChatScrollRow>(options: {
   });
   const sections = createMemo(() => {
     const rowCount = options.rows().length;
+    const undrawn = options.virtualizer.undrawnSize();
+    const itemStart = (index: number) => {
+      const start = options.virtualizer.itemStart(index);
+      return start === undefined ? undefined : start - undrawn;
+    };
     return chatScrollSections({
       questions: questions(),
       rowCount,
       storedCount: options.storedCount?.() ?? rowCount,
-      itemStart: options.virtualizer.itemStart,
+      itemStart,
       totalSize: options.virtualizer.getTotalSize(),
       unloaded: options.unloaded(),
       text: { t, format },
