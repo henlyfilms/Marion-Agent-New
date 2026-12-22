@@ -1,5 +1,6 @@
 import { prefersReducedMotion } from "@marion/ui/utils";
 import { createEffect, createStore } from "solid-js";
+import { scrollRowByWheel } from "../wheel-glide";
 
 const EDGE_ZONE_PX = 40;
 const EDGE_SPEED_PX = 14;
@@ -107,8 +108,7 @@ export function createTabRow(options: {
     const onWheel = (event: WheelEvent) => {
       if (event.ctrlKey) return;
       if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || list.scrollWidth <= list.clientWidth) return;
-      event.preventDefault();
-      list.scrollLeft += event.deltaY;
+      scrollRowByWheel(list, event);
     };
     const sizes = new ResizeObserver(measure);
     sizes.observe(list);

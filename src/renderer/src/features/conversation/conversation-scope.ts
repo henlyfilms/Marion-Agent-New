@@ -26,6 +26,7 @@ import { createChatRowHold } from "@marion/ui/features/conversation/chat-row-hol
 import { createChatWidthTravel } from "@marion/ui/features/conversation/chat-width-travel";
 import { CHAT_SCROLL_END_THRESHOLD } from "@marion/ui/features/conversation/createChatVirtualizer";
 import { dictationRemainder } from "@marion/ui/features/conversation/dictation-editing";
+import { preferredMessageScrollBehavior } from "@marion/ui/features/conversation/MessageNavigation";
 import type { AgentThreadVoice } from "@marion/ui/features/conversation/threads/AgentThreadView";
 import { MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
 import { currentText } from "@marion/ui/text";
@@ -2151,8 +2152,9 @@ export function createConversationViewScope(props: ConversationProps) {
       messageIds: props.messageFocusRequest ? props.messages.map((message) => message.id).join("\u0000") : "",
       index: props.messageFocusRequest ? timelineIndexById().get(props.messageFocusRequest.messageId) : undefined,
     }),
-    ({ request, agentId, loaded, index }) => {
+    ({ request, agentId, loaded, index }, previous) => {
       if (!request || request.agentId !== agentId || !loaded || handledMessageFocusRequests.has(request)) return;
+      const chatWasOpen = previous?.agentId === agentId && previous.loaded;
       const focus = (frame: number) =>
         requestAnimationFrame(() => {
           if (handledMessageFocusRequests.has(request)) return;
@@ -2175,11 +2177,12 @@ export function createConversationViewScope(props: ConversationProps) {
           latestScrollSettleFrame = undefined;
           stopChatGlides();
           updateVirtualScrollMargin();
-          target.scrollIntoView({ behavior: "auto", block: "center", inline: "nearest" });
+          const behavior = chatWasOpen && frame === 0 ? preferredMessageScrollBehavior() : "auto";
+          target.scrollIntoView({ behavior, block: "center", inline: "nearest" });
           updateScrollFade();
           updateUnreadDividerVisibility();
           requestAnimationFrame(() => {
-            if (stickToLatest || !target.isConnected) return;
+            if (behavior === "smooth" || stickToLatest || !target.isConnected) return;
             target.scrollIntoView({ behavior: "auto", block: "center", inline: "nearest" });
             updateScrollFade();
           });
@@ -2323,7 +2326,7 @@ export function createConversationViewScope(props: ConversationProps) {
     unreadOpening.holding = false;
     const range = highlightQuotedText(blocks, text);
     (range?.startContainer.parentElement ?? firstBlock).scrollIntoView({
-      behavior: "auto",
+      behavior: preferredMessageScrollBehavior(),
       block: "center",
       inline: "nearest",
     });
