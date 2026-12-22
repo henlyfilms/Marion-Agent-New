@@ -246,7 +246,7 @@ export const messages = defineMessages("routine", {
   "routine.settings.routine": "Routine",
   "routine.settings.routines": "Routines",
   "routine.settings.closeDetails": "Close details",
-  "routine.settings.create": "Create Routine",
+  "routine.settings.create": "Create routine",
   "routine.settings.loading": "Loading routines…",
   "routine.settings.empty": "No routines yet.",
   "routine.settings.paused": "Paused",

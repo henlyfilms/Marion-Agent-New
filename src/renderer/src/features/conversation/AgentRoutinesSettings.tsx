@@ -62,6 +62,7 @@ import {
   routineScheduleToDraft,
 } from "@marion/ui/features/conversation/routine-schedule-saved";
 import { useText } from "@marion/ui/text";
+import { usesTouchLayout } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, For, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -375,6 +376,8 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     void loadRuns(routine.id);
   }
 
+  let nameInput: HTMLInputElement | undefined;
+
   function createDraft(): void {
     draftBase = null;
     setConfirmDelete(false);
@@ -398,6 +401,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       eventFilters: [],
     });
     resetWebhookState();
+    if (!usesTouchLayout()) requestAnimationFrame(() => nameInput?.focus({ preventScroll: true }));
     setShowErrors(false);
   }
 
@@ -954,6 +958,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
               <label class="settings-field">
                 <span>{t("routine.settings.name")}</span>
                 <Input
+                  ref={(element: HTMLInputElement) => {
+                    nameInput = element;
+                  }}
                   value={current().name}
                   placeholder={t("routine.settings.namePlaceholder")}
                   maxlength={INPUT_LIMITS.routineName}

@@ -60,7 +60,7 @@ describe("Simple mode channel menu", () => {
   ] as const)("runs %s", async (name, action) => {
     const actions = renderMenu();
     await choose(name);
-    expect(actions[action]).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(actions[action]).toHaveBeenCalledTimes(1));
   });
 
   it("offers to unpin a pinned channel and does not delete a channel that works", async () => {

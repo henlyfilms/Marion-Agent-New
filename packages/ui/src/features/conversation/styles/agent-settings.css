@@ -197,7 +197,7 @@
 }
 
 .agent-routine-run-in {
-  padding-inline-start: var(--marion-space-2);
+  padding-inline-start: var(--marion-space-1);
 }
 
 .agent-routine-active-toggle > span {
@@ -394,7 +394,7 @@
 
 .agent-routine-field-error {
   margin-block: var(--marion-space-1-5) 0;
-  margin-inline: var(--marion-space-2) 0;
+  margin-inline: var(--marion-space-1) 0;
 }
 
 .agent-routine-trigger-kind {
@@ -416,7 +416,7 @@
 .agent-routine-when h3,
 .agent-routine-history h3 {
   margin-block: 0 var(--marion-space-1-5);
-  margin-inline: var(--marion-space-2) 0;
+  margin-inline: var(--marion-space-1) 0;
   color: var(--marion-text-secondary);
   font-size: var(--marion-text-md);
   font-weight: inherit;
@@ -433,6 +433,10 @@
 .agent-routine-history {
   border: 0;
   padding-top: 0;
+}
+
+.agent-routine-history .agent-routines-empty {
+  margin-inline-start: var(--marion-space-1);
 }
 
 .agent-routine-run-list {
@@ -779,6 +783,15 @@
   width: min(100%, 680px);
   gap: var(--marion-space-6);
   margin-inline: auto;
+}
+
+.agent-memories-page > .settings-modal-card > .ui-switch-field {
+  padding-inline: var(--marion-space-3);
+}
+
+.agent-memories-page > .settings-modal-card > :not(:first-child)::before {
+  right: var(--marion-space-3);
+  left: var(--marion-space-3);
 }
 
 .agent-memories-page .settings-link-group,

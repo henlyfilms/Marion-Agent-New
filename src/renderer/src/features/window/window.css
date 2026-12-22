@@ -713,7 +713,7 @@
     ~ .app-frame-edge
     > .app-frame-panes
     :is(.tasks-page-header, .conversation-panel > .conversation-header) {
-    transition: margin-inline-start var(--panel-resize-duration, var(--marion-duration-overlay))
+    transition: margin-inline-start var(--panel-resize-duration, var(--side-panel-duration))
       cubic-bezier(0.32, 0.72, 0, 1);
   }
 

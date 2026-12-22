@@ -240,7 +240,7 @@
   flex-wrap: wrap;
   gap: var(--marion-space-2);
   flex-shrink: 0;
-  margin: var(--marion-space-3);
+  margin: var(--marion-space-3) var(--marion-space-1);
 }
 
 .agent-skills-tab-content {
