@@ -304,6 +304,9 @@ async function measureScrolling(mode: Mode): Promise<ScrollVerdict[]> {
 async function measureView(mode: Mode, theme: Theme): Promise<ViewReport> {
   await switchMode(mode);
   await switchTheme(theme);
+  const expand = named(en["app.simple.expandSidebar"]);
+  if ((await expand.count()) > 0) await pressLikeAPerson(page, expand);
+  await stillness();
   const view = `${mode}-${theme}`;
   logger.info(`Measuring ${view}.`);
   const motions: MotionVerdict[] = [];
