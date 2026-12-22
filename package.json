@@ -1,7 +1,7 @@
 {
   "name": "marion-agent",
   "productName": "Marion Agent",
-  "version": "0.84.2",
+  "version": "0.85.0",
   "description": "Marion Agent: a personal, local-first multi-agent workspace for macOS.",
   "author": {
     "name": "Henly Bui"
