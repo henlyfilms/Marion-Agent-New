@@ -60,12 +60,23 @@ function contentOf(row: HTMLElement): Element {
   return row;
 }
 
-function alignmentOf(row: HTMLElement): number {
+interface RowPlace {
+  top: number;
+  height: number;
+  width: number;
+  left: number;
+  inset: number;
+}
+
+function placeOf(row: HTMLElement): RowPlace {
   const outer = row.getBoundingClientRect();
-  const box = contentOf(row).getBoundingClientRect();
-  const before = box.left - outer.left;
-  const free = before + outer.right - box.right;
-  return free > 1 ? Math.min(1, Math.max(0, before / free)) : 0;
+  const { left } = contentOf(row).getBoundingClientRect();
+  return { top: outer.top, height: outer.height, width: outer.width, left, inset: left - outer.left };
+}
+
+function alignmentBetween(before: RowPlace, after: RowPlace): number {
+  const widened = before.width - after.width;
+  return Math.abs(widened) > 1 ? Math.min(1, Math.max(0, (before.inset - after.inset) / widened)) : 0;
 }
 
 export function createChatWidthTravel(options: ChatWidthTravelOptions): ChatWidthTravel {
@@ -84,12 +95,7 @@ export function createChatWidthTravel(options: ChatWidthTravelOptions): ChatWidt
   const start = (scroll: HTMLElement, list: HTMLElement, transitions: CSSTransition[]): void => {
     const from = list.getBoundingClientRect().width;
     const rows = rowsInView(scroll, list);
-    const before = new Map(
-      rows.map((row) => {
-        const { top, height } = row.getBoundingClientRect();
-        return [row, { top, height, left: contentOf(row).getBoundingClientRect().left }];
-      }),
-    );
+    const before = new Map(rows.map((row) => [row, placeOf(row)]));
     const viewTop = scroll.getBoundingClientRect().top;
     for (const glide of current?.glides ?? []) glide.cancel();
     release(list);
@@ -102,11 +108,11 @@ export function createChatWidthTravel(options: ChatWidthTravelOptions): ChatWidt
       });
       return;
     }
-    for (const row of rows) {
+    for (const [row, start] of before) {
       const own = row.querySelector(":scope > .message-entry") !== null;
-      if (!own && row.getBoundingClientRect().height === before.get(row)?.height)
-        row.setAttribute(LIVE_ROW_ATTRIBUTE, "");
-      else row.style.setProperty(ROW_ALIGN_PROPERTY, `${alignmentOf(row)}`);
+      const end = placeOf(row);
+      if (!own && end.height === start.height) row.setAttribute(LIVE_ROW_ATTRIBUTE, "");
+      else row.style.setProperty(ROW_ALIGN_PROPERTY, `${alignmentBetween(start, end)}`);
     }
     list.style.setProperty(ROW_WIDTH_PROPERTY, `${width}px`);
     list.setAttribute(TRAVELLING_ATTRIBUTE, "");

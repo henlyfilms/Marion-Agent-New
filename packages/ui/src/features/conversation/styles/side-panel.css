@@ -776,6 +776,11 @@ html:active-view-transition-type(side-panel-close):dir(rtl)::view-transition-old
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .conversation-panel {
+    --panel-resize-duration: 0ms;
+    --side-panel-delay: 0ms;
+  }
+
   .conversation-panel.browser-panel-active > :is(.side-panel-header, .browser-panel, .settings-panel, .side-splits) {
     --side-panel-slide: 0px;
   }

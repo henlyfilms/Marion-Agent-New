@@ -3,7 +3,7 @@ import { createChatRowHold } from "./chat-row-hold";
 
 const VIEW_HEIGHT = 500;
 
-function setUp(heights: number[]) {
+function setUp(heights: number[], snap = (next: number) => next) {
   const scroll = document.createElement("div");
   const list = document.createElement("div");
   list.className = "virtual-chat-list-static";
@@ -20,7 +20,7 @@ function setUp(heights: number[]) {
     scrollTop: {
       get: clamp,
       set: (next: number) => {
-        position = next;
+        position = snap(next);
         clamp();
       },
     },
@@ -28,10 +28,13 @@ function setUp(heights: number[]) {
     clientHeight: { get: () => VIEW_HEIGHT },
   });
   scroll.getBoundingClientRect = () => new DOMRect(0, 0, 600, VIEW_HEIGHT);
+  const padding = () => Number.parseFloat(list.style.paddingTop) || 0;
   heights.forEach((_, index) => {
     const row = document.createElement("div");
-    row.getBoundingClientRect = () =>
-      new DOMRect(0, heights.slice(0, index).reduce((sum, height) => sum + height, 0) - clamp(), 600, heights[index]);
+    row.getBoundingClientRect = () => {
+      const above = heights.slice(0, index).reduce((sum, height) => sum + height, padding());
+      return new DOMRect(0, above - clamp(), 600, heights[index]);
+    };
     list.append(row);
   });
   const lastTop = () => list.lastElementChild?.getBoundingClientRect().top;
@@ -85,5 +88,32 @@ describe("held chat row", () => {
     hold.restore(scroll);
     expect(scroll.scrollTop).toBe(400);
     expect(lastTop()).toBe(before);
+  });
+
+  it("rests after one correction when the browser snaps the scroll position to whole pixels", () => {
+    const { scroll, list, heights } = setUp([400, 400, 300], Math.round);
+    const hold = createChatRowHold();
+    scroll.scrollTop = 500;
+    hold.remember(scroll, list, true);
+    heights[0] = 440.4;
+    hold.restore(scroll);
+    const rest = { scrollTop: scroll.scrollTop, padding: list.style.paddingTop };
+    expect(rest.padding).not.toBe("");
+    for (let event = 0; event < 3; event += 1) {
+      hold.restore(scroll);
+      expect({ scrollTop: scroll.scrollTop, padding: list.style.paddingTop }).toEqual(rest);
+    }
+  });
+
+  it("leaves the scroll position to the virtual list once the chat outgrows the static list", () => {
+    const { scroll, list, heights } = setUp([400, 400, 200]);
+    const hold = createChatRowHold();
+    scroll.scrollTop = 100;
+    hold.remember(scroll, list, false);
+    list.className = "virtual-chat-list";
+    heights[0] = 900;
+    scroll.scrollTop = 600;
+    hold.restore(scroll);
+    expect(scroll.scrollTop).toBe(600);
   });
 });

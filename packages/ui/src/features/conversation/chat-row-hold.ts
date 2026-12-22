@@ -25,6 +25,10 @@ export function moveRowBack(scroll: Element, row: Element, shift: number): void 
   scroll.scrollTop += left();
 }
 
+function isStatic(list: Element | null): boolean {
+  return list?.classList.contains(STATIC_LIST_CLASS) === true;
+}
+
 function firstRowInView(list: HTMLElement, viewTop: number): Element | undefined {
   const rows = list.children;
   let low = 0;
@@ -39,21 +43,29 @@ function firstRowInView(list: HTMLElement, viewTop: number): Element | undefined
 
 export function createChatRowHold(): ChatRowHold {
   let held: HeldRow | undefined;
+  const hold = (scroll: HTMLElement, row: Element) => {
+    const top = row.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+    held = { row, top, scrollTop: scroll.scrollTop };
+  };
   return {
     remember: (scroll, list, followsLatest) => {
       held = undefined;
-      if (!list?.classList.contains(STATIC_LIST_CLASS)) return;
+      if (!list || !isStatic(list)) return;
       const viewTop = scroll.getBoundingClientRect().top;
       const row = followsLatest ? (list.lastElementChild ?? undefined) : firstRowInView(list, viewTop);
-      if (row) held = { row, top: row.getBoundingClientRect().top - viewTop, scrollTop: scroll.scrollTop };
+      if (row) hold(scroll, row);
     },
     restore: (scroll) => {
-      if (!held?.row.isConnected) return;
+      if (!held?.row.isConnected || !isStatic(held.row.parentElement)) {
+        held = undefined;
+        return;
+      }
       const top = held.row.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
       const furthest = scroll.scrollHeight - scroll.clientHeight;
       const clamped = held.scrollTop > furthest && scroll.scrollTop >= furthest - 1;
       const moved = top - held.top + (clamped ? 0 : scroll.scrollTop - held.scrollTop);
       moveRowBack(scroll, held.row, moved);
+      hold(scroll, held.row);
     },
   };
 }

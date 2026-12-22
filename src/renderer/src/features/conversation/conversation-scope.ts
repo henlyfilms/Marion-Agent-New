@@ -1741,9 +1741,10 @@ export function createConversationViewScope(props: ConversationProps) {
   function followConversationBottom(element: HTMLDivElement): void {
     element.scrollTop = latestScrollTop(element);
   }
+  const restsAtBottom = (element: HTMLDivElement) => Math.abs(latestScrollTop(element) - element.scrollTop) <= 1;
   const keepAtBottom = (element: HTMLDivElement) => {
     stopChatGlides();
-    if (Math.abs(latestScrollTop(element) - element.scrollTop) > 1) followConversationBottom(element);
+    if (!restsAtBottom(element)) followConversationBottom(element);
   };
   const widthTravel = createChatWidthTravel({
     scrollElement: () => scrollElement,
@@ -1769,8 +1770,7 @@ export function createConversationViewScope(props: ConversationProps) {
     if (chatGlideFrame !== undefined && !followAtOnce()) return;
     const distance = latestScrollTop(element) - element.scrollTop;
     if (distance <= 1 || distance > element.clientHeight || followAtOnce() || prefersReducedMotion()) {
-      stopChatGlides();
-      followConversationBottom(element);
+      keepAtBottom(element);
       return;
     }
     let last = performance.now();
@@ -1781,7 +1781,6 @@ export function createConversationViewScope(props: ConversationProps) {
       const current = element.scrollTop;
       const left = latestScrollTop(element) - current;
       if (left <= 1) {
-        if (left > 0) followConversationBottom(element);
         chatGlideFrame = undefined;
         return;
       }
@@ -2036,7 +2035,8 @@ export function createConversationViewScope(props: ConversationProps) {
       }
       setOpenReactionMessageId(null);
       setExpandedEmojiMessageId(null);
-      hideBrowserPanel();
+      if (sidePanelOpen()) closeSidePanel();
+      else hideBrowserPanel();
     };
     const closeMessageMenus = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest(".message-actions, .reaction-picker")) return;
