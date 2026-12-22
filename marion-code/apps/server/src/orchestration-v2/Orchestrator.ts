@@ -108,7 +108,9 @@ import { isPlaceholderThreadTitle } from "./placeholderThreadTitle.ts";
 import { combinePullRequestWatchWakes, type PullRequestWatchWake } from "./pullRequestWatch.ts";
 import { outputRequestProblem } from "./runOutput.ts";
 import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
-import { DesktopSessionGate, isDesktopSessionThread } from "./desktopSessionGate.ts";
+import { DesktopSessionGate } from "./desktopSessionGate.ts";
+import { isDesktopSessionThread, sharesNativeSession } from "./desktopSessionThreads.ts";
+import { TURN_ITEM_RUN_SPAN } from "./TurnItemPositionStore.ts";
 import { isObservedSessionThread, ObservedSessionActivity } from "./observedSessionThreads.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import { withoutParentSpan } from "../serverActivation.ts";
@@ -2822,7 +2824,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (storedQueuedRun === undefined) {
         return;
       }
-      if (isDesktopSessionThread(threadId)) {
+      if (sharesNativeSession(threadId)) {
         const providerThread = projection.providerThreads.find(
           (candidate) => candidate.id === storedQueuedRun.providerThreadId,
         );
@@ -4032,7 +4034,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ),
   );
   const resumeQueuedRuns = resumeQueuedRunsOf(() => true);
-  const resumeDesktopReplies = resumeQueuedRunsOf(isDesktopSessionThread);
+  const resumeDesktopReplies = resumeQueuedRunsOf(sharesNativeSession);
 
   const dispatchDelegatedTaskCompletionDeliveryResolution = Effect.fn(
     "Orchestrator.dispatchDelegatedTaskCompletionDeliveryResolution",
@@ -8762,7 +8764,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const heldByDesktopApp =
       queueBehindRun === undefined &&
       startsOrQueuesRun &&
-      isDesktopSessionThread(command.threadId) &&
+      sharesNativeSession(command.threadId) &&
       (yield* desktopSessionGate.claim({
         threadId: command.threadId,
         providerThread: activeProviderThread,
@@ -9957,10 +9959,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const sideChatParentRunIds = [
       // Queued messages have not reached the main thread yet.
       ...sourceRunsAfterFork.filter((run) => run.status !== "queued").map((run) => run.id),
-      ...(sourceRun === null && sourceProjection?.thread.historyOrigin === "v1_import"
+      ...(sourceProjection?.thread.historyOrigin === "v1_import" &&
+      (sourceRun === null || isDesktopSessionThread(sourceProjection.thread.id))
         ? [null]
         : []),
     ];
+    // The other app can write to a desktop session after the turn that the fork copies.
+    const isAfterFork = (item: Pick<OrchestrationV2TurnItem, "runId" | "ordinal">) =>
+      item.runId !== null ||
+      sourceRun === null ||
+      item.ordinal >= sourceRun.ordinal * TURN_ITEM_RUN_SPAN;
     const sideChatParentItems =
       !sideChatFork || sourceProjection === null
         ? []
@@ -9971,7 +9979,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               : visibleConversationItems(
                   sourceProjection,
                   yield* readHandoffItems(sourceProjection.thread.id, sideChatParentRunIds),
-                )),
+                ).filter(isAfterFork)),
           ];
     // The framing note goes in even when the parent has no activity after the fork point.
     const sideChatContextHandoff =

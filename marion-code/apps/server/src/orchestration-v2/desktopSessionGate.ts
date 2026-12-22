@@ -7,12 +7,8 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
 import * as ProcessRunner from "../processRunner.ts";
+import { sharesNativeSession } from "./desktopSessionThreads.ts";
 import * as NativeSessionHold from "./nativeSessionHold.ts";
-
-export const DESKTOP_THREAD_PREFIX = "desktop-session:";
-
-export const isDesktopSessionThread = (threadId: string): boolean =>
-  threadId.startsWith(DESKTOP_THREAD_PREFIX);
 
 export type DesktopGateState = "free" | "open" | "working" | "unknown";
 
@@ -24,12 +20,22 @@ export interface DesktopGateInput {
 }
 
 export interface DesktopSessionGateShape {
+  /** Says if a reply can start now. It closes an idle session that the Claude app keeps loaded. */
   readonly claim: (input: DesktopGateInput) => Effect.Effect<DesktopGateState>;
+  /** The same answer, without closing anything. */
+  readonly peek: (input: DesktopGateInput) => Effect.Effect<DesktopGateState>;
+  /** Closes the session in the other app, also when it works. The owner asks for this. */
+  readonly takeOver: (input: DesktopGateInput) => Effect.Effect<DesktopGateState>;
 }
 
 export class DesktopSessionGate extends Context.Reference<DesktopSessionGateShape>(
   "marion-code/orchestration-v2/DesktopSessionGate",
-  { defaultValue: () => ({ claim: () => Effect.succeed("free" as const) }) },
+  {
+    defaultValue: () => {
+      const free = () => Effect.succeed("free" as const);
+      return { claim: free, peek: free, takeOver: free };
+    },
+  },
 ) {}
 
 export function isDescendant(
@@ -88,32 +94,39 @@ export const make = Effect.gen(function* () {
       : ("open" as const);
   });
 
-  const claudeState = (nativeId: string) =>
-    holds
-      .release({
-        configDirectory: folder(environment.CLAUDE_CONFIG_DIR, ".claude"),
-        sessionId: nativeId,
-      })
-      .pipe(Effect.map(({ status }) => (status === "releasable" ? ("open" as const) : status)));
-
-  const claim: DesktopSessionGateShape["claim"] = Effect.fn("DesktopSessionGate.claim")(function* ({
-    threadId,
-    providerThread,
-  }) {
-    const nativeId = providerThread?.nativeThreadRef?.nativeId;
-    if (!isDesktopSessionThread(threadId) || nativeId == null) return "free";
-    if (providerThread?.driver === "claudeAgent") return yield* claudeState(nativeId);
-    if (providerThread?.driver !== "codex") return "unknown";
-    return yield* codexState(nativeId).pipe(
-      Effect.catch((cause) =>
-        Effect.logWarning("Could not tell if ChatGPT has this thread open.", { cause }).pipe(
-          Effect.as("unknown" as const),
-        ),
+  const claudeState = (nativeId: string, action: "inspect" | "release" | "takeOver") =>
+    holds[action]({
+      configDirectory: folder(environment.CLAUDE_CONFIG_DIR, ".claude"),
+      sessionId: nativeId,
+    }).pipe(
+      Effect.map(({ status }) =>
+        status === "releasable" ? (action === "inspect" ? "free" : "open") : status,
       ),
     );
-  });
 
-  return { claim } satisfies DesktopSessionGateShape;
+  const stateFor =
+    (action: "inspect" | "release" | "takeOver"): DesktopSessionGateShape["claim"] =>
+    ({ threadId, providerThread }) => {
+      const nativeId = providerThread?.nativeThreadRef?.nativeId;
+      if (!sharesNativeSession(threadId) || nativeId == null || !threadId.includes(nativeId)) {
+        return Effect.succeed("free");
+      }
+      if (providerThread?.driver === "claudeAgent") return claudeState(nativeId, action);
+      if (providerThread?.driver !== "codex") return Effect.succeed("unknown");
+      return codexState(nativeId).pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not tell if ChatGPT has this thread open.", { cause }).pipe(
+            Effect.as("unknown" as const),
+          ),
+        ),
+      );
+    };
+
+  return {
+    claim: stateFor("release"),
+    peek: stateFor("inspect"),
+    takeOver: stateFor("takeOver"),
+  } satisfies DesktopSessionGateShape;
 });
 
 export const layer = Layer.effect(DesktopSessionGate, make).pipe(

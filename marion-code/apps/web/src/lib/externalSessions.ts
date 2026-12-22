@@ -54,6 +54,16 @@ export interface ContinuedThread {
   readonly threadId: string;
 }
 
+const HOLDS = ["free", "open", "working", "unknown"] as const;
+
+/** Says if another app uses the session now. A reply starts when it is free. */
+export type ExternalSessionHold = (typeof HOLDS)[number];
+
+export interface ExternalSessionThread {
+  readonly thread: ContinuedThread | null;
+  readonly hold: ExternalSessionHold;
+}
+
 export interface ExternalSession {
   readonly id: string;
   readonly app: ExternalSessionApp;
@@ -290,6 +300,14 @@ export function isContinuedThread(value: unknown): value is ContinuedThread {
   );
 }
 
+export function isExternalSessionThread(value: unknown): value is ExternalSessionThread {
+  return (
+    isFields(value) &&
+    (value.thread === null || isContinuedThread(value.thread)) &&
+    isOneOf(HOLDS, value.hold)
+  );
+}
+
 async function ask(op: ExternalSessionsOperation, input?: unknown): Promise<unknown> {
   const answer = await requestMarionAgentExternalSessions(op, input);
   if (answer.ok) return answer.value;
@@ -328,7 +346,25 @@ export function readExternalSession(input: {
   return askFor(isExternalSessionTranscript, "read", input);
 }
 
-/** Sends the text to a Marion Code chat that continues the session. The session stays as it is. */
+/** Opens the session as a chat. `thread` is null when only a copy can continue it. */
+export function openExternalSessionThread(id: string): Promise<ExternalSessionThread> {
+  return askFor(isExternalSessionThread, "thread", { id, follow: false });
+}
+
+/** Brings new messages into the chat of the session, only when Marion Code still has that chat. */
+export function followExternalSession(id: string): Promise<ExternalSessionThread> {
+  return askFor(isExternalSessionThread, "thread", { id, follow: true });
+}
+
+export function takeOverExternalSession(id: string): Promise<ExternalSessionThread> {
+  return askFor(isExternalSessionThread, "takeOver", id);
+}
+
+export function copyExternalSession(id: string): Promise<ContinuedThread> {
+  return askFor(isContinuedThread, "copy", id);
+}
+
+/** Sends the text to the chat that is the session, or to a copy when the session cannot continue. */
 export function continueExternalSession(input: {
   readonly id: string;
   readonly messageId: string;

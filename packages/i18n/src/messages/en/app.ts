@@ -250,7 +250,8 @@ export const messages = defineMessages("app", {
   "app.externalSessions.reply.send": "Send",
   "app.externalSessions.reply.sending": "Marion Code is opening this session…",
   "app.externalSessions.reply.failed": "Could not send the reply.",
-  "app.externalSessions.hint": "Your reply continues this session in Marion Code. The original stays as it is.",
+  "app.externalSessions.hint":
+    "Your reply goes to this same chat in Marion Code. Antigravity chats continue in a copy.",
   "app.externalSessions.continued": "You continued this session in Marion Code.",
   "app.externalSessions.continued.open": "Open",
   "app.settingsPage.title": "Your settings",

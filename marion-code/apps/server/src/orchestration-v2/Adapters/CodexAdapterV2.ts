@@ -1,4 +1,5 @@
 import { pipe } from "effect/Function";
+import { isDesktopSessionThread } from "../desktopSessionThreads.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import { brokenRuntimeError } from "../../provider/providerCompatibility.ts";
 import {
@@ -8643,7 +8644,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           };
           goalActivations.set(threadId, activation);
           yield* Effect.gen(function* () {
-            yield* applyThreadName(threadId, turnInput.appThread.title);
+            if (!isDesktopSessionThread(turnInput.appThread.id)) {
+              yield* applyThreadName(threadId, turnInput.appThread.title);
+            }
             yield* startNativeTurn(turnInput, yield* codexInput);
             if (activation.stopped) return;
             // A blocked update can land while the first turn starts; do not force active.
@@ -9209,7 +9212,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 return yield* activateGoal(turnInput, nativeThreadId, toCodexInput(turnInput));
               }
               // Not in startNativeTurn: a capacity retry would replay its captured, possibly stale title.
-              if (nativeThreadId != null) {
+              if (nativeThreadId != null && !isDesktopSessionThread(turnInput.appThread.id)) {
                 yield* applyThreadName(nativeThreadId, turnInput.appThread.title);
               }
               yield* startNativeTurn(

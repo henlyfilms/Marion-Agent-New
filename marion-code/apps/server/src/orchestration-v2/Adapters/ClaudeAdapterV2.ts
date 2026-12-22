@@ -1,3 +1,4 @@
+import { isDesktopSessionThread } from "../desktopSessionThreads.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import {
   compactDynamicToolOutput,
@@ -15150,7 +15151,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             modelSelection: turnInput.modelSelection,
             modelCatalog: catalog,
             nativeThreadId,
-            title: turnInput.appThread.title,
+            ...(isDesktopSessionThread(turnInput.appThread.id)
+              ? {}
+              : { title: turnInput.appThread.title }),
             resume: shouldResume,
             ...(resumeSessionAt === undefined ? {} : { resumeSessionAt }),
             cwd: turnInput.runtimePolicy.cwd,
@@ -15626,11 +15629,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               ],
               { concurrency: "unbounded" },
             );
-            yield* applySessionTitle(
-              querySession.query,
-              querySession.nativeThreadId,
-              turnInput.appThread.title,
-            );
+            if (!isDesktopSessionThread(turnInput.appThread.id)) {
+              yield* applySessionTitle(
+                querySession.query,
+                querySession.nativeThreadId,
+                turnInput.appThread.title,
+              );
+            }
             const autoCompactWindow = yield* resolveAutoCompactWindow(
               querySession.settingsCwd,
               turnInput.modelSelection,

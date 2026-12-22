@@ -4,11 +4,14 @@ import {
   type ExternalSessionList,
   type ExternalSessionListInput,
   type ExternalSessionReadInput,
+  type ExternalSessionThread,
+  type ExternalSessionThreadInput,
   type ExternalSessionTranscript,
   type ExternalSessionUpdateInput,
   isExternalSessionContinueInput,
   isExternalSessionListInput,
   isExternalSessionReadInput,
+  isExternalSessionThreadInput,
   isExternalSessionUpdateInput,
   parseExternalSessionId,
 } from "@marion/contracts/ipc";
@@ -57,13 +60,15 @@ export type ExternalSessionsRequest =
   | { readonly op: "list"; readonly input: ExternalSessionListInput }
   | { readonly op: "read"; readonly input: ExternalSessionReadInput }
   | { readonly op: "continue"; readonly input: ExternalSessionContinueInput }
-  | { readonly op: "open"; readonly input: string }
+  | { readonly op: "thread"; readonly input: ExternalSessionThreadInput }
+  | { readonly op: "open" | "copy" | "takeOver"; readonly input: string }
   | { readonly op: "update"; readonly input: ExternalSessionUpdateInput };
 
 export type ExternalSessionsValue =
   | ExternalSessionList
   | ExternalSessionTranscript
   | ExternalSessionContinueResult
+  | ExternalSessionThread
   | undefined;
 
 type ExternalSessionsResult =
@@ -204,7 +209,9 @@ function decodeExternalSessionsRequest(op: unknown, input: unknown): ExternalSes
   if (op === "list") return isExternalSessionListInput(input) ? { op, input } : null;
   if (op === "read") return isExternalSessionReadInput(input) ? { op, input } : null;
   if (op === "continue") return isExternalSessionContinueInput(input) ? { op, input } : null;
-  if (op === "open") return typeof input === "string" && parseExternalSessionId(input) !== null ? { op, input } : null;
+  if (op === "thread") return isExternalSessionThreadInput(input) ? { op, input } : null;
+  if (op === "open" || op === "copy" || op === "takeOver")
+    return typeof input === "string" && parseExternalSessionId(input) !== null ? { op, input } : null;
   if (op === "update") return isExternalSessionUpdateInput(input) ? { op, input } : null;
   return null;
 }

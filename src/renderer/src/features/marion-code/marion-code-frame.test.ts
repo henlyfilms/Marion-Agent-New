@@ -190,6 +190,13 @@ describe("messages from the Marion Code frame", () => {
     expect(request("update", { id })).toBeNull();
     expect(request("update", { id, title: " " })).toBeNull();
     expect(request("update", { id: "../../etc", hidden: true })).toBeNull();
+    expect(request("thread", { id, follow: true })).toMatchObject({
+      request: { op: "thread", input: { id, follow: true } },
+    });
+    expect(request("thread", { id })).toBeNull();
+    expect(request("copy", id)).toMatchObject({ request: { op: "copy", input: id } });
+    expect(request("takeOver", id)).toMatchObject({ request: { op: "takeOver", input: id } });
+    expect(request("takeOver", "claude:../../etc")).toBeNull();
     expect(request("read", { id: "../../etc", limit: 50, version: null })).toBeNull();
     expect(request("continue", { id, messageId, text: " " })).toBeNull();
     expect(request("open", "https://example.com")).toBeNull();

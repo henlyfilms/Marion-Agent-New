@@ -97,6 +97,10 @@ const layerCommandReceiptStoreProvided = CommandReceiptStore.layerFromApplicatio
   Layer.provide(layerEventInfrastructure),
 );
 
+const layerDesktopSessionGateProvided = DesktopSessionGate.layer.pipe(
+  Layer.provide(ProcessRunner.layer),
+);
+
 const layerStores = Layer.mergeAll(
   layerEventInfrastructure,
   layerEventStoreProvided,
@@ -271,7 +275,7 @@ const layerOrchestratorProvided = Orchestrator.layer.pipe(
       layerProviderSwitchServiceProvided,
       layerRunExecutionServiceProvided,
       ThreadForkService.layer,
-      DesktopSessionGate.layer.pipe(Layer.provide(ProcessRunner.layer)),
+      layerDesktopSessionGateProvided,
     ),
   ),
 );
@@ -311,6 +315,8 @@ const layerObservedAgentSessionsProvided = ObservedAgentSessions.layer.pipe(
       IdAllocator.layer,
       ProviderAdapterRegistry.layerFromProviderInstanceRegistry,
       ThreadCommandExecutor.layer,
+      TurnItemPositionStore.layer,
+      layerDesktopSessionGateProvided,
       GitVcsDriver.layer,
     ),
   ),

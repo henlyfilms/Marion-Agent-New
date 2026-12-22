@@ -362,6 +362,8 @@ import type {
   ExternalSessionList,
   ExternalSessionListInput,
   ExternalSessionReadInput,
+  ExternalSessionThread,
+  ExternalSessionThreadInput,
   ExternalSessionTranscript,
   ExternalSessionUpdateInput,
 } from "./ipc-external-sessions";
@@ -1293,6 +1295,9 @@ export const IPC_ENDPOINTS = {
     continue: request<ExternalSessionContinueInput, ExternalSessionContinueResult>()("external-sessions:continue"),
     open: request<string, void>()("external-sessions:open"),
     update: request<ExternalSessionUpdateInput, void>()("external-sessions:update"),
+    thread: request<ExternalSessionThreadInput, ExternalSessionThread>()("external-sessions:thread"),
+    copy: request<string, ExternalSessionContinueResult>()("external-sessions:copy"),
+    takeOver: request<string, ExternalSessionThread>()("external-sessions:take-over"),
   },
   routineFeed: {
     get: request<undefined, RoutineFeed>()("routine-feed:get"),

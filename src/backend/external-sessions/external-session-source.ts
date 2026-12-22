@@ -10,6 +10,7 @@ export interface SourceTranscript {
   messages: ExternalSessionMessage[];
   earlier: boolean;
   turnStartedAt: number | null;
+  origins: Readonly<Record<string, string>>;
 }
 
 export interface ExternalSessionSource {
@@ -34,7 +35,7 @@ export function withListedParents(sessions: readonly SourceSession[]): SourceSes
   return sessions.filter(({ id }) => isListed(id));
 }
 
-export const NO_TRANSCRIPT: SourceTranscript = { messages: [], earlier: false, turnStartedAt: null };
+export const NO_TRANSCRIPT: SourceTranscript = { messages: [], earlier: false, turnStartedAt: null, origins: {} };
 
 export function timeOf(value: unknown): number | null {
   const time = typeof value === "number" ? value : typeof value === "string" ? Date.parse(value) : Number.NaN;

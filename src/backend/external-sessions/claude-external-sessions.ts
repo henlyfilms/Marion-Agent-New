@@ -2,7 +2,7 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { externalSessionId, isClaudeHelperId, parseExternalSessionId } from "@marion/contracts/ipc";
 import { type DynamicRecord, isString } from "@marion/contracts/runtime-values";
-import { ClaudeTranscript } from "./claude-transcript";
+import { ClaudeTranscript, OWN_ENTRYPOINTS } from "./claude-transcript";
 import {
   type ExternalSessionSource,
   NO_TRANSCRIPT,
@@ -29,7 +29,6 @@ const HELPERS = "subagents";
 const HELPER_ACTIVE_MS = 60_000;
 const TAIL_BYTES = [2 * 1024 * 1024, 24 * 1024 * 1024] as const;
 const TITLE_LENGTH = 160;
-const OWN_ENTRYPOINTS = /^marion/u;
 
 export interface ClaudeLiveSession {
   status: "busy" | "waiting" | "idle";
