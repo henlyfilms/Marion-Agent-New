@@ -55,6 +55,11 @@
   font-size: var(--marion-text-sm);
   line-height: var(--marion-leading-sm);
 }
+.channel-editor .ui-switch-copy,
+.channel-members-title,
+.channel-members-note {
+  padding-inline-start: var(--marion-space-1);
+}
 .channel-members-title {
   font-weight: var(--marion-weight-regular);
 }
