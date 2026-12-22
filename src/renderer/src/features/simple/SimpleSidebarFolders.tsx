@@ -23,6 +23,7 @@ import { For, onCleanup, Show } from "solid-js";
 import {
   type SimpleSidebarFolderTree,
   simpleFolderAgentsDeep,
+  simpleFolderChannelsDeep,
   simpleFolderChatCount,
   simpleFolderDestinations,
   simpleFolderLabel,
@@ -36,7 +37,7 @@ export interface SimpleFolderController {
   railCollapsed: () => boolean;
   folderCollapsed: (sectionId: string) => boolean;
   toggle: (sectionId: string) => void;
-  unreadCount: (agentIds: readonly string[]) => number;
+  unreadCount: (agents: readonly AgentProfile[], channels: readonly ChannelSummary[]) => number;
   canHoldFolder: (sectionId: string) => boolean;
   editor: SidebarPendingStore;
   startCreate: (agentId?: string, parentId?: string) => void;
@@ -115,9 +116,14 @@ export function SimpleFolderSection(props: { controller: SimpleFolderController;
   const headed = () => controller.tree().headed;
   const collapsed = () => headed() && controller.folderCollapsed(props.sectionId);
   const bodyCollapsed = () => collapsed() && !controller.railCollapsed();
-  const deep = () => simpleFolderAgentsDeep(controller.tree(), props.sectionId);
   const hiddenCount = () => (collapsed() ? simpleFolderChatCount(controller.tree(), props.sectionId) : 0);
-  const unread = () => (collapsed() ? controller.unreadCount(deep().map((agent) => agent.id)) : 0);
+  const unread = () =>
+    collapsed()
+      ? controller.unreadCount(
+          simpleFolderAgentsDeep(controller.tree(), props.sectionId),
+          simpleFolderChannelsDeep(controller.tree(), props.sectionId),
+        )
+      : 0;
   const sibling = () => simpleFolderSiblingIndex(controller.tree(), props.sectionId);
   const parentId = () => node()?.parentId ?? null;
   const destinations = () => simpleFolderDestinations(controller.tree(), props.sectionId);

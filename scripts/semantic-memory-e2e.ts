@@ -596,6 +596,15 @@ function learningRows(sql: string, ...params: (string | number | null)[]) {
   }
 }
 
+function learningWrite(sql: string, ...params: (string | number | null)[]) {
+  const db = new DatabaseSync(join(userData, "learning.db"), { timeout: 5_000 });
+  try {
+    db.prepare(sql).run(...params);
+  } finally {
+    db.close();
+  }
+}
+
 const count = (sql: string, ...params: (string | number | null)[]) => Number(learningRows(sql, ...params)[0]?.n ?? 0);
 const settle = () => new Promise((done) => setTimeout(done, 300));
 const NONE = "No earlier message matches";
@@ -814,6 +823,40 @@ try {
     return { privateOwnSearch: ownPrivate.includes("PRIVATEWORD stays") ? "own" : "none" };
   });
 
+  await check(
+    "a long channel is indexed in full, also after an index of an older version and a streaming answer",
+    async () => {
+      const lines = Array.from({ length: 950 }, (_, index) => `Longroom line ${index + 1} MARK${index + 1}X.`);
+      const long = createChannel("long-room", [other, keeper], lines);
+      learningWrite("INSERT INTO learning_channel_cursors (channel_id, through_sequence) VALUES (?, 950)", long);
+      const channels = service.channels.store;
+      const post = (sequence: number, text: string, status: "streaming" | "completed", id?: string) => {
+        const entry = channelMessage(long, sequence, other, text);
+        const message = {
+          ...entry,
+          ...(id ? { id } : {}),
+          message: { ...entry.message, ...(id ? { id } : {}), status },
+        };
+        channels.update(channels.get(long), { messages: [message] });
+        return message.id;
+      };
+      const open = post(951, "Half an ans", "streaming");
+      post(952, "LATERWORD after the open answer.", "completed");
+      const find = (query: string) => call(keeper.id, "session_search", { query });
+      for (const word of ["MARK1X", "MARK401X", "MARK950X", "LATERWORD"])
+        assert.ok((await find(word)).includes("channel: long-room"), `${word} is in the index.`);
+      assert.ok(!(await find("ANSWERWORD")).includes("long-room"));
+      post(951, "The full answer is ANSWERWORD.", "completed", open);
+      assert.ok((await find("ANSWERWORD")).includes("The full"), "A finished answer reaches the index.");
+      const rows = learningRows("SELECT * FROM learning_channel_cursors WHERE instr(channel_id, 'long-room') > 0");
+      assert.equal(rows.length, 1, "The cursor of the older version is gone.");
+      assert.equal(rows[0]?.through_sequence, 952);
+      const indexed = count("SELECT COUNT(*) AS n FROM learning_chat_messages WHERE agent_id = ?", `channel:${long}`);
+      assert.equal(indexed, 952);
+      return { indexed };
+    },
+  );
+
   await check("a deleted channel message and a deleted channel leave the search and the index", async () => {
     const channels = service.channels.store;
     const entry = channels.messages(launch).find((message) => message.message.text.startsWith("LAUNCHWORD"));
@@ -831,7 +874,7 @@ try {
     );
     await runCauseEffect(service.channels.deleteChannel(quiet));
     await call(keeper.id, "session_search", { query: "anything" });
-    assert.equal(count("SELECT COUNT(*) AS n FROM learning_channel_cursors WHERE channel_id = ?", quiet), 0);
+    assert.equal(count("SELECT COUNT(*) AS n FROM learning_channel_cursors WHERE instr(channel_id, ?) > 0", quiet), 0);
     assert.equal(count("SELECT COUNT(*) AS n FROM learning_chat_messages WHERE agent_id = ?", `channel:${quiet}`), 0);
     learningSettings.channelSearch = false;
     learningSettings.otherChatsSearch = false;

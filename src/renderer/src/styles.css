@@ -51,6 +51,7 @@
 @import "@marion/ui/features/workflows/workflow-nodes.css";
 @import "@marion/ui/features/workflows/workflows.css";
 @import "@marion/ui/features/usage/agent-usage-report.css";
+@import "@marion/ui/features/usage/billing-view.css";
 @import "@marion/ui/features/usage/usage-machine-meter.css";
 @import "@marion/ui/features/usage/usage-wheel.css";
 @import "@marion/ui/features/sessions/sessions.css";

@@ -1,14 +1,18 @@
-import { ThreadId } from "@marion-code/contracts";
+import { type ScopedThreadRef, ThreadId } from "@marion-code/contracts";
 import { useNavigate } from "@tanstack/react-router";
+import { msg } from "gt-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { useOpenLocalWorkspace } from "../hooks/useOpenLocalWorkspace";
+import { reportProjectFailure } from "../hooks/useProjectGroupUpdate";
 import {
   updateClientSettings,
   useClientSettings,
   useClientSettingsHydrated,
 } from "../hooks/useSettings";
 import { useTheme } from "../hooks/useTheme";
+import { useThreadActions } from "../hooks/useThreadActions";
+import { m } from "../i18n/messages";
 import { applyMarionAgentAppearance } from "../lib/marionAgentAppearance";
 import { hasCommandForKeyDown } from "../shortcuts/dispatcher";
 import {
@@ -35,6 +39,7 @@ function detectHostPlatform(): "darwin" | "linux" | "win32" {
 
 export function MarionAgentBridgeCoordinator() {
   const openLocalWorkspace = useOpenLocalWorkspace();
+  const { unarchiveThread } = useThreadActions();
   const { refreshTheme } = useTheme();
   const queueRef = useRef(Promise.resolve());
   const readySignaledRef = useRef(false);
@@ -45,6 +50,11 @@ export function MarionAgentBridgeCoordinator() {
   );
 
   const navigate = useNavigate();
+  const unarchive = async (threadRef: ScopedThreadRef) => {
+    const result = await unarchiveThread(threadRef);
+    reportProjectFailure(m(msg("Failed to unarchive thread")), result);
+    return result._tag === "Success";
+  };
   const openRequest = useEffectEvent(async (request: MarionAgentOpenRequest) => {
     if (request.kind === "usage-prices") {
       requestUsagePrices({ model: request.model });
@@ -61,7 +71,11 @@ export function MarionAgentBridgeCoordinator() {
     } as const;
     const response =
       request.kind === "thread"
-        ? await openLocalWorkspace.openExistingThread(activation, ThreadId.make(request.threadId))
+        ? await openLocalWorkspace.openExistingThread(
+            activation,
+            ThreadId.make(request.threadId),
+            request.unarchive === true ? unarchive : undefined,
+          )
         : await openLocalWorkspace.open(activation);
     if (!response.ok) {
       console.warn("[marion-agent-bridge] The host open request failed.", {

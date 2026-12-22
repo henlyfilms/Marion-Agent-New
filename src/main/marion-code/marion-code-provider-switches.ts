@@ -19,6 +19,17 @@ export function switchedOffForMarionCode(
   return notShown.filter((provider) => !runningBuilders.includes(provider));
 }
 
+const SWITCHED_OFF_PROVIDERS_ENV = "MARION_CODE_SWITCHED_OFF_PROVIDERS";
+
+export function marionCodeProviderSwitchEnvironment(
+  switchedOff: readonly AgentProviderId[],
+): Readonly<Record<string, string>> {
+  const drivers = Object.entries(MARION_CODE_DRIVERS)
+    .filter(([provider]) => switchedOff.some((off) => off === provider))
+    .map(([, driver]) => driver);
+  return { [SWITCHED_OFF_PROVIDERS_ENV]: drivers.join(",") };
+}
+
 export function sendMarionCodeProviderSwitches(
   client: Pick<MarionCodeClient, "setProviderEnabled">,
   switchedOff: readonly AgentProviderId[],

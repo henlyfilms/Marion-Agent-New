@@ -67,6 +67,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, For, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { writeClipboardText } from "../../clipboard";
+import type { RegisterLeaveGuard } from "./detail-leave-guard";
 import { isEventRoutine, routineListSummary, routinePausedByRunLabel, routineScheduleOf } from "./routine-summary";
 import type { RoutineEditorRecord, RoutinesPort } from "./routines-port";
 
@@ -84,8 +85,6 @@ type PendingRoutineExit =
   | { kind: "conversation-message"; messageId: string; routineId: string | null }
   | { kind: "routine-thread"; routineId: string }
   | { kind: "leave"; leave: () => void };
-
-export type DetailLeaveGuard = (leave: () => void) => void;
 
 interface RoutineDraft {
   id: string | null;
@@ -126,7 +125,7 @@ interface AgentRoutinesSettingsProps {
   onCountChange: (count: number) => void;
   onBack?: (() => void) | undefined;
   onClose?: (() => void) | undefined;
-  registerLeaveGuard?: ((guard: DetailLeaveGuard | null) => void) | undefined;
+  registerLeaveGuard?: RegisterLeaveGuard | undefined;
   selectionRequest?: RoutineSelectionRequest | null | undefined;
   onSelectionRequestHandled?: ((nonce: number) => void) | undefined;
   onOpenRun?: ((messageId: string, routineId?: string) => void) | undefined;
@@ -314,8 +313,8 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       untrack(() => requestLeave(leave));
     },
   );
-  untrack(() => props.registerLeaveGuard?.(requestLeave));
-  onCleanup(() => props.registerLeaveGuard?.(null));
+  const releaseLeaveGuard = untrack(() => props.registerLeaveGuard?.(requestLeave));
+  onCleanup(() => releaseLeaveGuard?.());
 
   createEffect(
     () => [draft(), routines().length, runs().length, loading(), confirmDelete(), error()] as const,

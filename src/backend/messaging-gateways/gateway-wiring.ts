@@ -19,6 +19,8 @@ export interface GatewayDriverOptions {
     slack?: string;
     discord?: string;
     imapConnect?: ImapConnect;
+    imapCommandTimeoutMs?: number;
+    slackPingMs?: number;
     imessagePollMs?: number;
     telegramPollSeconds?: number;
   };
@@ -47,6 +49,7 @@ export function gatewayDrivers(options: GatewayDriverOptions): GatewayDriverFact
           botToken: secrets.botToken ?? "",
           clock,
           ...(bases.slack ? { apiBase: bases.slack } : {}),
+          ...(bases.slackPingMs === undefined ? {} : { pingMs: bases.slackPingMs }),
         });
       case "discord":
         return new DiscordGateway({
@@ -73,6 +76,7 @@ export function gatewayDrivers(options: GatewayDriverOptions): GatewayDriverFact
           },
           clock,
           ...(bases.imapConnect ? { connect: bases.imapConnect } : {}),
+          ...(bases.imapCommandTimeoutMs === undefined ? {} : { commandTimeoutMs: bases.imapCommandTimeoutMs }),
         });
     }
   };

@@ -18,6 +18,7 @@ import {
 } from "@marion-code/contracts";
 import { createModelSelection } from "@marion-code/shared/model";
 import { assert, it } from "@effect/vitest";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -1929,6 +1930,47 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           ),
         ),
       ),
+    );
+  },
+);
+
+it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
+  "server settings with provider switches from the host",
+  (it) => {
+    const codex = ProviderDriverKind.make("codex");
+    const layerSwitchedOff = (value: string) =>
+      layerServerSettings().pipe(
+        Layer.provide(
+          ConfigProvider.layerAdd(
+            ConfigProvider.fromUnknown({ MARION_CODE_SWITCHED_OFF_PROVIDERS: value }),
+          ),
+        ),
+      );
+
+    it.effect("knows the switched off providers before the host connects", () =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const { hostDisabledDrivers, setHostProviderDriverEnabled } = service;
+        assert.isDefined(hostDisabledDrivers);
+        assert.isDefined(setHostProviderDriverEnabled);
+        if (hostDisabledDrivers === undefined || setHostProviderDriverEnabled === undefined) return;
+        assert.deepEqual((yield* hostDisabledDrivers).map(String), ["codex", "ollama"]);
+        const instance = ProviderInstanceId.make("codex");
+        assert.isFalse((yield* service.getSettings).providerInstances[instance]?.enabled);
+
+        const stillOff = yield* setHostProviderDriverEnabled(codex, true);
+        assert.deepEqual(stillOff.map(String), ["ollama"]);
+        assert.isNotFalse((yield* service.getSettings).providerInstances[instance]?.enabled);
+      }).pipe(Effect.provide(layerSwitchedOff("codex, ollama,,not a driver!"))),
+    );
+
+    it.effect("switches nothing off when the host names no provider", () =>
+      Effect.gen(function* () {
+        const { hostDisabledDrivers } = yield* ServerSettingsModule.ServerSettingsService;
+        assert.isDefined(hostDisabledDrivers);
+        if (hostDisabledDrivers === undefined) return;
+        assert.deepEqual(yield* hostDisabledDrivers, []);
+      }).pipe(Effect.provide(layerSwitchedOff(""))),
     );
   },
 );

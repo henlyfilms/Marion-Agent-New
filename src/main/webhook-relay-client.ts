@@ -23,6 +23,7 @@ const MAX_RETRY_MS = 60_000;
 const PING_INTERVAL_MS = 30_000;
 const PONG_TIMEOUT_MS = 10_000;
 const HANDSHAKE_TIMEOUT_MS = 10_000;
+const READY_TIMEOUT_MS = 10_000;
 const TEST_TIMEOUT_MS = 15_000;
 const MAX_MESSAGE_BYTES = 512 * 1024;
 
@@ -40,6 +41,7 @@ export interface WebhookRelayTiming {
   maxRetryMs: number;
   pingIntervalMs: number;
   pongTimeoutMs: number;
+  readyTimeoutMs: number;
 }
 
 export interface WebhookRelayClientOptions {
@@ -70,6 +72,7 @@ export class WebhookRelayClient implements HostWebhookRelay {
   #retryTimer: ReturnType<typeof setTimeout> | null = null;
   #pingTimer: ReturnType<typeof setInterval> | null = null;
   #pongTimer: ReturnType<typeof setTimeout> | null = null;
+  #readyTimer: ReturnType<typeof setTimeout> | null = null;
   #routesQueued = false;
   #disposed = false;
   #waiters: Array<(status: WebhookRelayStatus) => void> = [];
@@ -81,6 +84,7 @@ export class WebhookRelayClient implements HostWebhookRelay {
       maxRetryMs: options.timing?.maxRetryMs ?? MAX_RETRY_MS,
       pingIntervalMs: options.timing?.pingIntervalMs ?? PING_INTERVAL_MS,
       pongTimeoutMs: options.timing?.pongTimeoutMs ?? PONG_TIMEOUT_MS,
+      readyTimeoutMs: options.timing?.readyTimeoutMs ?? READY_TIMEOUT_MS,
     };
     this.#retryDelayMs = this.#timing.firstRetryMs;
   }
@@ -193,6 +197,7 @@ export class WebhookRelayClient implements HostWebhookRelay {
     socket.on("open", () => {
       if (socket !== this.#socket) return;
       socket.send(JSON.stringify({ type: "hello", version: WEBHOOK_RELAY_PROTOCOL_VERSION, token: config.token }));
+      this.#waitForReady(socket);
     });
     socket.on("message", (data, isBinary) => {
       if (socket !== this.#socket || isBinary) return;
@@ -219,6 +224,7 @@ export class WebhookRelayClient implements HostWebhookRelay {
     if (message.type === "ready") {
       if (this.#ready) return;
       this.#ready = true;
+      this.#clearReadyTimer();
       this.#retryDelayMs = this.#timing.firstRetryMs;
       this.#startPings();
       this.#sendRoutes();
@@ -295,6 +301,23 @@ export class WebhookRelayClient implements HostWebhookRelay {
     this.#pongTimer.unref?.();
   }
 
+  #waitForReady(socket: WebSocket): void {
+    this.#clearReadyTimer();
+    this.#readyTimer = setTimeout(() => {
+      this.#readyTimer = null;
+      if (socket !== this.#socket) return;
+      logger.warn("The webhook relay did not answer the sign-in. Reconnecting.");
+      socket.terminate();
+      this.#closed("offline", false);
+    }, this.#timing.readyTimeoutMs);
+    this.#readyTimer.unref?.();
+  }
+
+  #clearReadyTimer(): void {
+    if (this.#readyTimer) clearTimeout(this.#readyTimer);
+    this.#readyTimer = null;
+  }
+
   #clearPongTimer(): void {
     if (this.#pongTimer) clearTimeout(this.#pongTimer);
     this.#pongTimer = null;
@@ -330,6 +353,7 @@ export class WebhookRelayClient implements HostWebhookRelay {
   #drop(): void {
     if (this.#retryTimer) clearTimeout(this.#retryTimer);
     this.#retryTimer = null;
+    this.#clearReadyTimer();
     this.#stopPings();
     this.#ready = false;
     const socket = this.#socket;

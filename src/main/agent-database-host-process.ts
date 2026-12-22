@@ -7,6 +7,7 @@ import {
   type AgentDatabaseHostMessage,
   type AgentDatabaseHostProcess,
 } from "../backend/agent-data/agent-database-protocol";
+import { logHelperProcessErrors } from "./helper-process-errors";
 
 const logger = createMarionLogger("database-check");
 const DAMAGED_FILE_CODES = new Set([11, 26]);
@@ -18,6 +19,7 @@ export function spawnAgentDatabaseHost(): AgentDatabaseHostProcess {
     serviceName: "Marion Agent databases",
     stdio: ["ignore", "ignore", "pipe"],
   });
+  logHelperProcessErrors(child, "Marion Agent databases");
   let output = "";
   child.stderr?.on("data", (chunk: Buffer) => {
     output = (output + chunk.toString()).slice(-OUTPUT_TAIL_CHARS);

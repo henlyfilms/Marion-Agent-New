@@ -6,7 +6,7 @@ import type {
   TaskTeachStep,
 } from "@marion/contracts/ipc";
 import { TASK_TEACH_NAME_CHARACTERS } from "@marion/contracts/ipc";
-import { Badge, Button, Dialog, Field, Input, NativeSelect, SwitchField, X } from "@marion/ui";
+import { Badge, Button, ConfirmDialog, Dialog, Field, Input, NativeSelect, SwitchField, X } from "@marion/ui";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import {
@@ -96,6 +96,12 @@ export function TaskTeachSheet(props: TaskTeachSheetProps) {
       }),
     );
 
+  const [discarding, setDiscarding] = createSignal(false);
+  const requestClose = () => {
+    if (props.saved) props.onClose();
+    else setDiscarding(true);
+  };
+
   async function save() {
     if (pending()) return;
     setPending(true);
@@ -126,10 +132,21 @@ export function TaskTeachSheet(props: TaskTeachSheetProps) {
   };
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && props.onClose()}>
+    <Dialog.Root open onOpenChange={(open) => !open && requestClose()}>
       <Dialog.Portal>
         <Dialog.Overlay class="task-teach-backdrop">
-          <Dialog.Content class="task-teach-sheet" as="section">
+          <Dialog.Content
+            class="task-teach-sheet"
+            as="section"
+            onEscapeKeyDown={(event) => {
+              if (props.saved) return;
+              event.preventDefault();
+              setDiscarding(true);
+            }}
+            onInteractOutside={(event) => {
+              if (!props.saved) event.preventDefault();
+            }}
+          >
             <header class="task-teach-header">
               <div class="task-teach-heading">
                 <Dialog.Title class="task-teach-title">
@@ -139,7 +156,7 @@ export function TaskTeachSheet(props: TaskTeachSheetProps) {
                   {props.saved ? t("browser.teach.run.description") : t("browser.teach.review.description")}
                 </Dialog.Description>
               </div>
-              <Button variant="ghost" size="icon-sm" aria-label={t("common.close")} onClick={() => props.onClose()}>
+              <Button variant="ghost" size="icon-sm" aria-label={t("common.close")} onClick={requestClose}>
                 <X aria-hidden="true" />
               </Button>
             </header>
@@ -356,6 +373,16 @@ export function TaskTeachSheet(props: TaskTeachSheetProps) {
           </Dialog.Content>
         </Dialog.Overlay>
       </Dialog.Portal>
+      <ConfirmDialog
+        open={discarding() && !props.saved}
+        onCancel={() => setDiscarding(false)}
+        onConfirm={props.onClose}
+        title={t("browser.teach.review.discardTitle")}
+        description={t("browser.teach.review.discardDescription")}
+        confirmLabel={t("browser.teach.discard")}
+        cancelLabel={t("browser.teach.review.keep")}
+        initialFocus="cancel"
+      />
     </Dialog.Root>
   );
 }

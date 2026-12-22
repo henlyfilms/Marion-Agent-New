@@ -21,7 +21,13 @@ export interface OpenExistingThreadDependencies {
   readonly openProjectDraft: (
     projectRef: ScopedProjectRef,
   ) => Promise<{ readonly threadId: ThreadId } | null>;
+  readonly unarchiveThread?: UnarchiveThread | undefined;
 }
+
+export type UnarchiveThread = (threadRef: ScopedThreadRef) => Promise<boolean>;
+
+const threadIsArchived = (thread: ThreadAvailability | null): boolean =>
+  thread !== null && thread.deletedAt == null && thread.archivedAt != null;
 
 function firstOpenable(
   candidates: ReadonlyArray<Promise<ThreadAvailability | null>>,
@@ -47,6 +53,16 @@ export async function openExistingThreadInProject(
   dependencies: OpenExistingThreadDependencies,
 ): Promise<{ readonly threadId: ThreadId } | null> {
   const known = dependencies.readShell(threadRef);
+  const { unarchiveThread } = dependencies;
+  if (
+    unarchiveThread !== undefined &&
+    threadIsArchived(known ?? (await dependencies.lookupThread(threadRef)))
+  ) {
+    if (!(await unarchiveThread(threadRef))) return null;
+    await dependencies.waitForShell(threadRef, LATE_THREAD_WAIT_MS);
+    await dependencies.navigateToThread(threadRef);
+    return { threadId: threadRef.threadId };
+  }
   if (known !== null) {
     if (!threadIsOpenable(known)) return dependencies.openProjectDraft(projectRef);
     await dependencies.navigateToThread(threadRef);

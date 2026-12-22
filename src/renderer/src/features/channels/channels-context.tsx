@@ -57,6 +57,7 @@ export function ChannelsProvider(props: ParentProps) {
     beforeOpen: () => {
       setAgentSetupOpen(false);
       windowPage.showAgents();
+      windowPage.requestChat();
     },
     canMarkRead: () => document.hasFocus() && !windowPage.conversationCovered(),
   });

@@ -27,6 +27,7 @@ export interface MissionRuntime {
   progressMarks: number;
   progressAtTurnStart: number;
   planBaseline: number | null;
+  planSource: string | null;
   usageSince: string | null;
   sequence: number;
   sendAttempts: number;
@@ -54,6 +55,7 @@ export function emptyMissionRuntime(): MissionRuntime {
     progressMarks: 0,
     progressAtTurnStart: 0,
     planBaseline: null,
+    planSource: null,
     usageSince: null,
     sequence: 0,
     sendAttempts: 0,
@@ -87,6 +89,7 @@ function decodeRuntime(value: unknown): MissionRuntime {
     progressMarks: count(value.progressMarks),
     progressAtTurnStart: count(value.progressAtTurnStart),
     planBaseline: isNumber(value.planBaseline) && Number.isFinite(value.planBaseline) ? value.planBaseline : null,
+    planSource: nullableString(value.planSource),
     usageSince: nullableString(value.usageSince),
     sequence: count(value.sequence),
     sendAttempts: count(value.sendAttempts),

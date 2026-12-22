@@ -2601,6 +2601,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         databasePath: this.#store.database.path,
         workerPath,
         priceDirectory: marionCodeUsageDirectory(this.#store.database.userDataPath),
+        assumedBilling: this.#store.database.usage.assumedBilling(),
       },
       input,
     ).pipe(
@@ -2781,31 +2782,35 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       learning.forgetChannel(channelId);
       return;
     }
-    const after = learning.channelCursor(channelId);
-    const fresh = channels
-      .messages(channelId, Number.MAX_SAFE_INTEGER, CHANNEL_INDEX_BATCH)
-      .filter((entry) => entry.sequence > after);
-    const through = fresh.reduce((highest, entry) => Math.max(highest, entry.sequence), after);
-    if (through === after) return;
-    learning.indexChannel(
-      channelId,
-      fresh
-        .filter(
-          (entry) =>
-            !entry.superseded &&
-            entry.message.status === "completed" &&
-            INDEXED_CHANNEL_AUTHORS.has(entry.message.author),
-        )
-        .map((entry) => ({
-          agentId: channelIndexOwner(channelId),
-          threadId: channelId,
-          messageId: entry.id,
-          author: entry.message.author,
-          createdAt: entry.message.createdAt,
-          text: entry.message.text,
-        })),
-      through,
-    );
+    let position = learning.channelCursor(channelId);
+    let settledThrough: number | null = null;
+    for (;;) {
+      const page = channels.messagesAfter(channelId, position, CHANNEL_INDEX_BATCH);
+      const last = page.at(-1);
+      if (!last) return;
+      const streaming = page.find((entry) => !entry.superseded && entry.message.status === "streaming");
+      if (streaming) settledThrough ??= streaming.sequence - 1;
+      learning.indexChannel(
+        channelId,
+        page
+          .filter(
+            (entry) =>
+              !entry.superseded &&
+              entry.message.status === "completed" &&
+              INDEXED_CHANNEL_AUTHORS.has(entry.message.author),
+          )
+          .map((entry) => ({
+            agentId: channelIndexOwner(channelId),
+            threadId: channelId,
+            messageId: entry.id,
+            author: entry.message.author,
+            createdAt: entry.message.createdAt,
+            text: entry.message.text,
+          })),
+        settledThrough ?? last.sequence,
+      );
+      position = last.sequence;
+    }
   }
 
   #createLearnedFiles(options: AgentServiceOptions): LearnedFiles {

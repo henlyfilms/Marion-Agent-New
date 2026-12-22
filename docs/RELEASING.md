@@ -14,10 +14,12 @@ For now, build on the Mac. GitHub does not build a release when a change reaches
 bun run ship:local
 ```
 
-The command builds the Apple silicon app (`electron-builder --dir`), quits Marion Agent, moves the
-old `/Applications/Marion Agent.app` to the Trash, copies the new app in, and opens it. The version
-is one patch more than the installed app, or the `package.json` version if that is higher. Use
-`bun run ship:local --install-only` to install the last build again without a new build.
+The command builds the Apple silicon app (`electron-builder --dir`) and quits Marion Agent. It copies
+the new app to a temporary name in `/Applications`, moves the old `/Applications/Marion Agent.app` to
+the Trash, gives the new app its name, and opens it. If the copy fails, the old app stays in place. If
+the rename fails, the old app moves back. The version is one patch more than the installed app, or the
+`package.json` version if that is higher. Use `bun run ship:local --install-only` to install the last
+build again without a new build.
 
 A local build does not publish an update feed, so the in-app Check for updates finds nothing new.
 When other people use the app, build on GitHub again: open the Release workflow in the Actions tab
@@ -260,6 +262,7 @@ and `fixed`. The app bundles this text; it reads no network for it.
 
 `bun run ship:local` keeps both files current. Before it builds, it moves the `changelog.d` notes
 into a `CHANGELOG.md` section for the new version and adds that section to What's New with
-`scripts/sync-whats-new.ts`. It stops when there are no notes for the version. A What's New entry
+`scripts/sync-whats-new.ts`. It stops when there are no notes for the version, and when
+`CHANGELOG.md` already has the version but `changelog.d` still has notes. A What's New entry
 that is already there for the version stays; edit it by hand to keep only the notes that matter.
 After the install, commit `package.json`, `CHANGELOG.md`, `changelog.d` and the What's New file.

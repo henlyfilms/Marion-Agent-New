@@ -13,6 +13,7 @@ export function isUsageBillingKind(value: unknown): value is UsageBillingKind {
 
 const FREE_MODEL_IDS = new Set(["opencode/big-pickle"]);
 const KEY_ONLY_ROUTERS = ["openrouter", "deepseek", "inception"];
+const OLLAMA_CLOUD_MODEL = /[:-]cloud$/u;
 
 export function usageBillingKindOfModel(provider: string, model: string): UsageBillingKind {
   const name = model.trim().toLowerCase();
@@ -21,7 +22,23 @@ export function usageBillingKindOfModel(provider: string, model: string): UsageB
   if (provider === "opencode" && name.startsWith("opencode/")) return "api";
   if (provider === "opencode" && KEY_ONLY_ROUTERS.some((router) => name.startsWith(`${router}/`)))
     return "api";
+  if (provider === "ollama" && !name.includes("/"))
+    return OLLAMA_CLOUD_MODEL.test(name) ? "unknown" : "free";
+  if (provider === "opencode" && name.startsWith("ollama/"))
+    return OLLAMA_CLOUD_MODEL.test(name) ? "unknown" : "free";
   return "unknown";
+}
+
+export type AssumedUsageBilling = Readonly<Partial<Record<string, UsageBillingKind>>>;
+
+export function assumedUsageBillingKind(
+  provider: string,
+  model: string,
+  assumed: AssumedUsageBilling,
+): UsageBillingKind {
+  const known = usageBillingKindOfModel(provider, model);
+  if (known !== "unknown" || model.includes("/")) return known;
+  return assumed[provider] ?? "unknown";
 }
 
 export interface BilledUsagePrice {

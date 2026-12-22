@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import type { GatewayErrorReason } from "@marion/contracts/ipc";
 import { isNumber, isString } from "@marion/contracts/runtime-values";
 import {
   GatewayHttpError,
@@ -11,6 +12,10 @@ import { LoopingDriver } from "./looping-driver";
 
 const POLL_MS = 3_000;
 const BATCH = 100;
+const LOCK_WAIT_MS = 250;
+const SQLITE_BUSY = 5;
+const SQLITE_LOCKED = 6;
+const FIRST_REACTION_TYPE = 1_000;
 const STREAM_MARKER = Buffer.from("NSString");
 
 export interface IMessageSendPort {
@@ -52,6 +57,24 @@ function accessDenied(error: unknown): boolean {
   );
 }
 
+function locked(error: unknown): boolean {
+  if (!(error instanceof Error) || !("errcode" in error) || !isNumber(error.errcode)) return false;
+  const code = error.errcode & 0xff;
+  return code === SQLITE_BUSY || code === SQLITE_LOCKED;
+}
+
+function readFailure(error: unknown): GatewayErrorReason {
+  if (locked(error)) return "server";
+  return accessDenied(error) ? "access" : "mailbox";
+}
+
+function hasReactionColumn(db: DatabaseSync): boolean {
+  return db
+    .prepare("PRAGMA table_info(message)")
+    .all()
+    .some((column) => column.name === "associated_message_type");
+}
+
 export class IMessageGateway extends LoopingDriver {
   readonly platform = "imessage" as const;
   readonly #databasePath: string;
@@ -67,9 +90,9 @@ export class IMessageGateway extends LoopingDriver {
 
   #open(): DatabaseSync {
     try {
-      return new DatabaseSync(this.#databasePath, { readOnly: true });
+      return new DatabaseSync(this.#databasePath, { readOnly: true, timeout: LOCK_WAIT_MS });
     } catch (error) {
-      throw new GatewayHttpError(accessDenied(error) ? "access" : "mailbox");
+      throw new GatewayHttpError(readFailure(error));
     }
   }
 
@@ -78,7 +101,7 @@ export class IMessageGateway extends LoopingDriver {
     try {
       return read(db);
     } catch (error) {
-      throw new GatewayHttpError(accessDenied(error) ? "access" : "mailbox");
+      throw new GatewayHttpError(readFailure(error));
     } finally {
       db.close();
     }
@@ -91,6 +114,7 @@ export class IMessageGateway extends LoopingDriver {
       cursor = isNumber(newest?.id) ? newest.id : 0;
       await this.deliver([], String(cursor));
     }
+    const reactionType = this.#read(hasReactionColumn) ? "COALESCE(m.associated_message_type, 0)" : "0";
     this.connected();
     while (!signal.aborted) {
       const from: number = cursor;
@@ -98,7 +122,8 @@ export class IMessageGateway extends LoopingDriver {
         db
           .prepare(
             `SELECT m.ROWID AS id, m.guid AS guid, m.text AS text, m.attributedBody AS body, m.is_from_me AS mine,
-               h.id AS handle, c.chat_identifier AS chat, c.display_name AS chatName, c.style AS style
+               h.id AS handle, c.chat_identifier AS chat, c.display_name AS chatName, c.style AS style,
+               ${reactionType} AS reaction
              FROM message m
              LEFT JOIN handle h ON h.ROWID = m.handle_id
              LEFT JOIN chat_message_join j ON j.message_id = m.ROWID
@@ -114,6 +139,7 @@ export class IMessageGateway extends LoopingDriver {
           if (!isNumber(row.id)) continue;
           last = Math.max(last, row.id);
           if (row.mine === 1 || !isString(row.handle)) continue;
+          if (isNumber(row.reaction) && row.reaction >= FIRST_REACTION_TYPE) continue;
           const text = isString(row.text)
             ? row.text
             : row.body instanceof Uint8Array

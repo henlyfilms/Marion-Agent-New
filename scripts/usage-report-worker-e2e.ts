@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import type { HostAnalyticsInput } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import { build } from "esbuild";
-import { readUsageReportInWorker } from "../src/backend/database/usage-report-reader";
+import { readUsageReportInWorker, type UsageReportWorkerSource } from "../src/backend/database/usage-report-reader";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MarionDatabase } from "../src/backend/marion-database";
 
@@ -113,7 +113,7 @@ async function buildWorker(): Promise<string> {
 }
 
 async function timeWorker(
-  source: { databasePath: string; workerPath: string },
+  source: UsageReportWorkerSource,
   input: HostAnalyticsInput,
 ): Promise<{ result: unknown; ms: number; longestGapMs: number }> {
   let last = performance.now();
@@ -139,7 +139,11 @@ async function main(): Promise<void> {
   try {
     await runCauseEffect(database.initialize());
     seed(database);
-    const source = { databasePath: database.path, workerPath: await buildWorker() };
+    const source = {
+      databasePath: database.path,
+      workerPath: await buildWorker(),
+      assumedBilling: database.usage.assumedBilling(),
+    };
     const month: HostAnalyticsInput = { startDate: day(-29), endDate: day(0), timeZone: "Europe/Warsaw" };
     const inputs: Array<[string, HostAnalyticsInput]> = [
       ...TIME_ZONES.map((timeZone): [string, HostAnalyticsInput] => [

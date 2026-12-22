@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { utilityProcess } from "electron";
+import { logHelperProcessErrors } from "./helper-process-errors";
 import type { VoiceSpeechHostProcess, VoiceSpeechResponse } from "./voice-speech-protocol";
 
 export function spawnVoiceSpeechHost(): VoiceSpeechHostProcess {
@@ -7,6 +8,7 @@ export function spawnVoiceSpeechHost(): VoiceSpeechHostProcess {
     serviceName: "Marion Agent speech",
     stdio: "ignore",
   });
+  logHelperProcessErrors(child, "Marion Agent speech");
   return {
     send: (request) => child.postMessage(request),
     onResponse: (listener) => {

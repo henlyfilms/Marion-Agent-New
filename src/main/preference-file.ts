@@ -1,4 +1,6 @@
-import { readFile } from "node:fs/promises";
+import { copyFile, readFile } from "node:fs/promises";
+import { basename } from "node:path";
+import { createMarionLogger } from "@marion/logging";
 import { Effect, Result, Schema, Semaphore } from "effect";
 import {
   type VersionedJsonFile,
@@ -7,9 +9,26 @@ import {
 } from "../backend/atomic-json-file";
 import { isMissingFileError } from "../backend/file-errors";
 
+const logger = createMarionLogger("preference-file");
+
 export class PreferenceFileFailure extends Schema.TaggedError<PreferenceFileFailure>()("PreferenceFileFailure", {
   cause: Schema.Defect(),
 }) {}
+
+function errorCode(error: unknown): string {
+  return error instanceof Error && "code" in error ? String(error.code) : "unknown";
+}
+
+const keepUnreadableFile = Effect.fn("PreferenceFile.keepUnreadable")(function* (path: string) {
+  const file = basename(path);
+  yield* Effect.promise(() =>
+    copyFile(path, `${path}.unreadable`).then(
+      () => logger.warn("A settings file cannot be read. A copy was kept beside it.", { file }),
+      (error: unknown) =>
+        logger.warn("A settings file cannot be read, and no copy could be kept.", { file, code: errorCode(error) }),
+    ),
+  );
+});
 
 export const readPreferenceFile = Effect.fn("PreferenceFile.read")(function* <A>(
   path: string,
@@ -19,8 +38,12 @@ export const readPreferenceFile = Effect.fn("PreferenceFile.read")(function* <A>
     try: () => readFile(path, "utf8"),
     catch: (cause) => new PreferenceFileFailure({ cause }),
   });
+  const parsed = yield* Effect.try({
+    try: (): unknown => JSON.parse(text),
+    catch: (cause) => new PreferenceFileFailure({ cause }),
+  }).pipe(Effect.tapError(() => keepUnreadableFile(path)));
   return yield* Effect.try({
-    try: () => decode(JSON.parse(text)),
+    try: () => decode(parsed),
     catch: (cause) => new PreferenceFileFailure({ cause }),
   });
 });
@@ -52,6 +75,7 @@ export class PreferenceStore<A extends object> {
       const loaded = yield* Effect.result(readPreferenceFile(this.#path, this.#decode));
       if (Result.isSuccess(loaded)) {
         if (loaded.success) this.#value = loaded.success;
+        else yield* keepUnreadableFile(this.#path);
       } else if (!isMissingFileError(loaded.failure.cause) && !(loaded.failure.cause instanceof SyntaxError))
         return yield* loaded.failure;
     });

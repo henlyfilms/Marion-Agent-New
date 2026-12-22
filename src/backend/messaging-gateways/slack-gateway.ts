@@ -4,9 +4,10 @@ import { GatewayHttpError, type GatewayReplyPlace, type InboundMessage } from ".
 import { failureOf, requestJson, sendWithRateRetry } from "./gateway-http";
 import type { GatewayClock } from "./gateway-timing";
 import { LoopingDriver } from "./looping-driver";
-import { socketClosed } from "./socket-session";
+import { socketClosed, terminateWhenSilent } from "./socket-session";
 
 const SLACK_API_BASE = "https://slack.com/api";
+const PING_MS = 15_000;
 const MAX_FRAME_BYTES = 1024 * 1024;
 const NORMAL_CLOSE: ReadonlySet<number> = new Set([1000]);
 const PLAIN_SUBTYPES: ReadonlySet<string> = new Set(["file_share", "thread_broadcast"]);
@@ -16,6 +17,7 @@ export interface SlackGatewayOptions {
   botToken: string;
   clock: GatewayClock;
   apiBase?: string;
+  pingMs?: number;
 }
 
 function slackInbound(payload: DynamicRecord, botUserId: string | null): InboundMessage | null {
@@ -44,6 +46,7 @@ export class SlackGateway extends LoopingDriver {
   readonly #appToken: string;
   readonly #botToken: string;
   readonly #apiBase: string;
+  readonly #pingMs: number;
   #botUserId: string | null = null;
   #socket: WebSocket | null = null;
   readonly #names = new Map<string, string>();
@@ -53,6 +56,7 @@ export class SlackGateway extends LoopingDriver {
     this.#appToken = options.appToken;
     this.#botToken = options.botToken;
     this.#apiBase = options.apiBase ?? SLACK_API_BASE;
+    this.#pingMs = options.pingMs ?? PING_MS;
   }
 
   async #call(method: string, token: string, body: DynamicRecord, signal?: AbortSignal) {
@@ -91,10 +95,13 @@ export class SlackGateway extends LoopingDriver {
     socket.on("message", (data) => {
       queue = queue.then(() => this.#frame(socket, data.toString())).catch(() => socket.terminate());
     });
+    const stopPings = terminateWhenSilent(socket, this.#pingMs);
     try {
       await socketClosed(socket, signal, NORMAL_CLOSE, (code) => (code === 4001 ? "token" : null));
     } finally {
+      stopPings();
       this.#socket = null;
+      await queue;
     }
   }
 

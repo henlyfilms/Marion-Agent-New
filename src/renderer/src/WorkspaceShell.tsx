@@ -197,6 +197,7 @@ export function WorkspaceShell(props: {
   if (!chatWindow && marionCode.available) {
     createEffect(settings.appSettingsOpenRequest, () => marionCode.closeMarionCode(), { defer: true });
     createEffect(layout.uiMode, () => marionCode.closeMarionCode(), { defer: true });
+    createEffect(windowPage.chatOpenRequest, () => marionCode.closeMarionCode(), { defer: true });
     createEffect(agentSetupOpen, (open) => {
       if (open) marionCode.closeMarionCode();
     });

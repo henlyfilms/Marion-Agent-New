@@ -11,6 +11,7 @@ import { searchFiles, type SearchProcess } from "./searchProcess.ts";
 import { ToolFailure, type PreparedTool } from "./toolTypes.ts";
 import { resolveWorkspacePath, type WorkspaceAccess } from "./workspace.ts";
 
+const BYTE_ORDER_MARK = "\uFEFF";
 const LARGEST_READ_BYTES = 20_000_000;
 const LARGEST_SEARCH_BYTES = 2_000_000;
 const DEFAULT_READ_LINES = 2_000;
@@ -49,7 +50,7 @@ const fileKind = Effect.fn("OllamaFiles.fileKind")(function* (path: string) {
   });
 });
 
-const readTextFile = Effect.fn("OllamaFiles.readTextFile")(function* (
+const readTextBytes = Effect.fn("OllamaFiles.readTextBytes")(function* (
   path: string,
   requested: string,
 ) {
@@ -65,13 +66,30 @@ const readTextFile = Effect.fn("OllamaFiles.readTextFile")(function* (
       `The file ${requested} has ${kind.size} bytes. That is too large. Use run_command to read a part of it.`,
     );
   }
-  const text = yield* fileSystem
-    .readFileString(path)
+  const bytes = yield* fileSystem
+    .readFile(path)
     .pipe(Effect.mapError((cause) => failWith(`Cannot read ${requested}: ${cause.message}`)));
-  if (text.slice(0, 8_000).includes("\0")) {
+  if (bytes.subarray(0, 8_000).includes(0)) {
     return yield* failWith(`The file ${requested} is not a text file.`);
   }
-  return text;
+  return bytes;
+});
+
+const readTextFile = (path: string, requested: string) =>
+  Effect.map(readTextBytes(path, requested), (bytes) => new TextDecoder().decode(bytes));
+
+const readEditableFile = Effect.fn("OllamaFiles.readEditableFile")(function* (
+  path: string,
+  requested: string,
+) {
+  const bytes = yield* readTextBytes(path, requested);
+  return yield* Effect.try({
+    try: () => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
+    catch: () =>
+      failWith(
+        `The file ${requested} is not UTF-8 text. An edit here would damage its characters, so it was not changed. Use run_command with a program that keeps the encoding of the file.`,
+      ),
+  });
 });
 
 export interface ReadFileInput {
@@ -164,7 +182,7 @@ const prepareChange = (
     }
     const kind = yield* fileKind(path);
     const current =
-      kind.type === "missing" ? undefined : yield* readTextFile(path, input.requested);
+      kind.type === "missing" ? undefined : yield* readEditableFile(path, input.requested);
     if (current !== input.before) {
       return yield* failWith(
         `The file ${input.requested} changed before the edit. Read it again, then make the edit.`,
@@ -193,15 +211,19 @@ export const prepareWriteFile = Effect.fn("OllamaFiles.prepareWriteFile")(functi
 ): Effect.fn.Return<PreparedTool<FileToolEnv>, ToolFailure, FileToolEnv> {
   const path = yield* checkedPath(access, input.path, "write");
   const kind = yield* fileKind(path);
-  const before = kind.type === "missing" ? undefined : yield* readTextFile(path, input.path);
-  if (before === input.content) {
+  const before = kind.type === "missing" ? undefined : yield* readEditableFile(path, input.path);
+  const after =
+    before?.startsWith(BYTE_ORDER_MARK) && !input.content.startsWith(BYTE_ORDER_MARK)
+      ? `${BYTE_ORDER_MARK}${input.content}`
+      : input.content;
+  if (before === after) {
     return yield* failWith(`The file ${input.path} already has this content.`);
   }
   return prepareChange(access, {
     requested: input.path,
     path,
     before,
-    after: input.content,
+    after,
     title: `${before === undefined ? "Create" : "Write"} ${input.path}`,
     done: `The file ${input.path} is written.`,
   });
@@ -225,7 +247,7 @@ export const prepareEditFile = Effect.fn("OllamaFiles.prepareEditFile")(function
     return yield* failWith("old_text and new_text are the same. There is nothing to change.");
   }
   const path = yield* checkedPath(access, input.path, "write");
-  const before = yield* readTextFile(path, input.path);
+  const before = yield* readEditableFile(path, input.path);
   const windowsLines =
     !before.includes(input.oldText) && before.includes("\r\n") && !input.oldText.includes("\r\n");
   const oldText = windowsLines ? input.oldText.replaceAll("\n", "\r\n") : input.oldText;

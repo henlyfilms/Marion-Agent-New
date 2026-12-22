@@ -3,9 +3,11 @@ import {
   CommandId,
   EventId,
   MessageId,
+  NodeId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  ProviderThreadId,
   ThreadId,
   TurnItemId,
 } from "@marion-code/contracts";
@@ -48,6 +50,7 @@ const sessionId = "4b1f3a52-7c1e-4d0f-9a43-2f5f8e7d6c10";
 const copyId = "9d0c5a11-1111-4222-8333-2f5f8e7d6c10";
 const copiedFrom: Array<string | null | undefined> = [];
 let copyFails = false;
+let nextCopyId = copyId;
 const adapter = {
   instanceId,
   driver: ProviderDriverKind.make("claudeAgent"),
@@ -64,7 +67,7 @@ const adapter = {
                 ...input.sourceProviderThread,
                 nativeThreadRef: {
                   driver: input.sourceProviderThread.driver,
-                  nativeId: copyId,
+                  nativeId: nextCopyId,
                   strength: "strong",
                 },
               };
@@ -430,6 +433,63 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
     }),
   );
 
+  it.effect("keeps the copied session of a desktop thread when a subagent has its own thread", () =>
+    Effect.gen(function* () {
+      const observed = yield* ObservedAgentSessions.ObservedAgentSessions;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const threadId = ThreadId.make("desktop-app:claudeAgent:subagent-test:1");
+      const input = {
+        threadId,
+        source: "claudeAgent" as const,
+        providerSessionId: sessionId,
+        appName: "Claude",
+        cwd: workspaceRoot,
+        messages: [
+          { role: "user" as const, text: "Fix it", createdAt: "2026-12-13T10:00:00.000Z" },
+        ],
+        earlier: false,
+        native: true,
+      };
+      nextCopyId = "9d0c5a11-2222-4222-8333-2f5f8e7d6c10";
+      const created = yield* observed.continueDesktop(input);
+      assert.equal(created.status === "ready" ? created.nativeSessionId : null, nextCopyId);
+      const stored = yield* orchestrator.getThreadRecords(threadId, ["providerThreads"]);
+      const copied = stored.providerThreads[0];
+      if (copied === undefined) return assert.fail("The copied provider thread is missing");
+      const at = DateTime.makeUnsafe("2026-12-13T09:00:00.000Z");
+      yield* eventSink.write({
+        events: [
+          {
+            id: EventId.make("event:subagent-provider-thread"),
+            type: "provider-thread.updated",
+            threadId,
+            driver: copied.driver,
+            providerInstanceId: instanceId,
+            occurredAt: at,
+            payload: {
+              ...copied,
+              id: ProviderThreadId.make("a-subagent-provider-thread"),
+              ownerNodeId: NodeId.make("node:subagent"),
+              nativeThreadRef: {
+                driver: copied.driver,
+                nativeId: "subagent-session",
+                strength: "strong",
+              },
+              firstRunOrdinal: null,
+              createdAt: at,
+              updatedAt: at,
+            },
+          },
+        ],
+      });
+      const records = yield* orchestrator.getThreadRecords(threadId, ["providerThreads"]);
+      assert.equal(records.providerThreads[0]?.nativeThreadRef?.nativeId, "subagent-session");
+      const again = yield* observed.continueDesktop(input);
+      assert.equal(again.status === "ready" ? again.nativeSessionId : null, nextCopyId);
+    }),
+  );
+
   it.effect("starts from the messages when the provider cannot copy a desktop session", () =>
     Effect.gen(function* () {
       const observed = yield* ObservedAgentSessions.ObservedAgentSessions;
@@ -697,6 +757,66 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
         settled.messages.map((message) => message.text),
         ["Fix the header", "Edited src/header.ts", "Done"],
       );
+    }),
+  );
+
+  it.effect("waits when the transcript of a session exists but cannot be read", () =>
+    Effect.gen(function* () {
+      const observed = yield* ObservedAgentSessions.ObservedAgentSessions;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const providerSessionId = "019b2c4d-7777-7a8b-9c0d-1e2f3a4b5c6d";
+      const threadId = observedSessionThreadId("codex", providerSessionId);
+      const input = {
+        source: "codex" as const,
+        providerSessionId,
+        cwd: workspaceRoot,
+        state: "running" as const,
+        messages: [
+          { role: "user" as const, text: "Fix the menu", createdAt: "2026-12-13T10:00:00.000Z" },
+          {
+            role: "assistant" as const,
+            text: "command: rg menu",
+            createdAt: "2026-12-13T10:01:00.000Z",
+          },
+        ],
+      };
+      const texts = Effect.map(orchestrator.getThreadRecords(threadId, ["messages"]), (records) =>
+        records.messages.map((message) => message.text),
+      );
+      const native = [
+        { role: "user" as const, text: "Fix the menu" },
+        { role: "assistant" as const, text: "The menu opens again" },
+      ];
+
+      for (const state of ["running", "finished"] as const) {
+        reads.push({ _tag: "Unreadable" });
+        assert.deepStrictEqual(yield* observed.observe({ ...input, state }), { status: "pending" });
+      }
+
+      reads.push(readAs("codex", providerSessionId, "c1", native));
+      assert.deepInclude(yield* observed.observe(input), { status: "observed", created: true });
+      const { providerThreads } = yield* orchestrator.getThreadRecords(threadId, [
+        "providerThreads",
+      ]);
+      assert.equal(providerThreads[0]?.nativeThreadRef?.nativeId, providerSessionId);
+
+      reads.push({ _tag: "Unreadable" });
+      assert.deepStrictEqual(yield* observed.observe({ ...input, state: "finished" }), {
+        status: "pending",
+      });
+      assert.equal(seenVersions.at(-1), "c1");
+      assert.deepStrictEqual(yield* texts, ["Fix the menu", "The menu opens again"]);
+
+      reads.push(
+        readAs("codex", providerSessionId, "c2", [...native, { role: "assistant", text: "Done" }]),
+      );
+      assert.deepInclude(yield* observed.observe({ ...input, state: "finished" }), {
+        status: "observed",
+        created: false,
+        messageCount: 3,
+      });
+      assert.equal(seenVersions.at(-1), "c1");
+      assert.deepStrictEqual(yield* texts, ["Fix the menu", "The menu opens again", "Done"]);
     }),
   );
 

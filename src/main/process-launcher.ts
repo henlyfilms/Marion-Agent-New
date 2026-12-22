@@ -7,6 +7,7 @@ import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { utilityProcess } from "electron";
 import type { LaunchedProcess, ProcessLaunchOptions } from "../backend/process-launch";
+import { logHelperProcessErrors } from "./helper-process-errors";
 import {
   PROCESS_LAUNCHER_START_DEADLINE_MS,
   PROCESS_LAUNCHER_STOP_GRACE_MS,
@@ -31,6 +32,7 @@ export function forkProcessLauncherHost(hostPath = join(__dirname, "process-laun
     serviceName: "Marion Agent process launcher",
     stdio: "ignore",
   });
+  logHelperProcessErrors(child, "Marion Agent process launcher");
   return {
     send: (request) => child.postMessage(request),
     onEvent: (listener) => {

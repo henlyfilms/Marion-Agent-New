@@ -19,6 +19,7 @@ export interface FakeOllamaModel {
 const FakeChatMessage = Schema.Struct({
   role: Schema.String,
   content: Schema.String,
+  images: Schema.optionalKey(Schema.Array(Schema.String)),
   tool_name: Schema.optionalKey(Schema.String),
   tool_calls: Schema.optionalKey(
     Schema.Array(

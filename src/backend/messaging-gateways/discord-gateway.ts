@@ -130,6 +130,7 @@ export class DiscordGateway extends LoopingDriver {
     let heartbeat: ReturnType<typeof setInterval> | null = null;
     let acked = true;
     let queue = Promise.resolve();
+    let failed = false;
     const sendFrame = (op: number, d: unknown) => {
       if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ op, d }));
     };
@@ -204,7 +205,12 @@ export class DiscordGateway extends LoopingDriver {
         return;
       }
       if (!isDynamicRecord(frame)) return;
-      queue = queue.then(() => handle(frame)).catch(() => socket.terminate());
+      queue = queue
+        .then(() => (failed ? undefined : handle(frame)))
+        .catch(() => {
+          failed = true;
+          socket.terminate();
+        });
     });
     let newSession = false;
     try {

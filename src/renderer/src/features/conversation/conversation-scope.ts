@@ -70,6 +70,7 @@ import type {
   RightPanelMode,
   SidePanelPane,
 } from "./conversation-types";
+import { createLeaveGuards } from "./detail-leave-guard";
 import {
   type DictationEndKind,
   type DictationNotice,
@@ -656,7 +657,11 @@ export function createConversationViewScope(props: ConversationProps) {
     if (sidePanelOpen()) closeSidePanel();
     else showSidePanel();
   }
+  const { register: registerSettingsLeaveGuard, leave: leaveSettings } = createLeaveGuards();
   function closeSidePanel() {
+    leaveSettings(hideSidePanel);
+  }
+  function hideSidePanel() {
     if (
       typeof document.startViewTransition !== "function" ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -748,6 +753,13 @@ export function createConversationViewScope(props: ConversationProps) {
     const shown = sidePanelOpen() && sidePanel().selected === pane;
     const next = removeSidePanelPane(pane);
     if (shown) showSidePanelInPlaceOf(next);
+  }
+  function leaveSidePanelPanes(panes: readonly SidePanelPane[]) {
+    const close = () => {
+      for (const pane of panes) closeSidePanelPane(pane);
+    };
+    if (panes.includes("settings")) leaveSettings(close);
+    else close();
   }
   function closeBrowserPane() {
     if (paneSplit("browser")) removeSplitPane("browser");
@@ -2035,8 +2047,10 @@ export function createConversationViewScope(props: ConversationProps) {
       }
       setOpenReactionMessageId(null);
       setExpandedEmojiMessageId(null);
-      if (sidePanelOpen()) closeSidePanel();
-      else hideBrowserPanel();
+      if (sidePanelOpen()) {
+        event.preventDefault();
+        closeSidePanel();
+      } else hideBrowserPanel();
     };
     const closeMessageMenus = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest(".message-actions, .reaction-picker")) return;
@@ -3197,6 +3211,8 @@ export function createConversationViewScope(props: ConversationProps) {
     openSidePanelPane,
     toggleSidePanel,
     closeSidePanelPane,
+    leaveSidePanelPanes,
+    registerSettingsLeaveGuard,
     openSidePanelFile,
     moveSidePanelFile,
     closeSidePanelFile,

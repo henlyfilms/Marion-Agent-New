@@ -26,11 +26,12 @@ export const usagePeriodLabels = {
   "90d": "usage.period.days90",
   "1y": "usage.period.year",
 } as const satisfies Record<UsagePeriod, AppTextKey>;
-export const usageViews = USAGE_PANEL_VIEWS;
-export type UsageView = UsagePanelView;
+export const usageViews = [...USAGE_PANEL_VIEWS, "billing"] as const satisfies readonly (UsagePanelView | "billing")[];
+export type UsageView = (typeof usageViews)[number];
 export const usageViewLabels = {
   overview: "usage.view.overview",
   limits: "usage.view.limits",
+  billing: "usage.view.billing",
 } as const satisfies Record<UsageView, AppTextKey>;
 export function usageRequestDays(period: UsagePeriod): number {
   return period === "24h" ? 2 : usagePanelPeriodDays(period);

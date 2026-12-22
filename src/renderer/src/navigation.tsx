@@ -56,7 +56,9 @@ const Navigation = createSimpleContext({
 
     function selectAgent(agentId: string, tabId?: string): boolean {
       if (agentSetupOpen() && creatingAgent()) return false;
-      return openAgent(agentId, tabId);
+      const opened = openAgent(agentId, tabId);
+      if (opened) windowPage.requestChat();
+      return opened;
     }
 
     function openCreatedAgent(agentId: string): boolean {

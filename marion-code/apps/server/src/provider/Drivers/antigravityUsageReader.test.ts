@@ -11,6 +11,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { parseRateTable, priceUsage } from "../../usage/usagePricing.ts";
 
 import {
+  antigravityRateModel,
   decodeAntigravityUsageCache,
   encodeAntigravityUsageCache,
   makeAntigravityUsageCache,
@@ -75,6 +76,12 @@ const records = (result: Pick<Effect.Success<ReturnType<typeof readAntigravityUs
   result.files.flatMap((file) => file.records);
 
 describe("readAntigravityUsage", () => {
+  it("prices a model with more than one variant suffix at its base price", () => {
+    assert.strictEqual(antigravityRateModel("gemini-4-hydrogen-tiered-high"), "gemini-4-hydrogen");
+    assert.strictEqual(antigravityRateModel("gemini-3.8-flash-low"), "gemini-3.8-flash");
+    assert.strictEqual(antigravityRateModel("gemini-pro-orchestrator"), "gemini-4-carbon");
+  });
+
   it.effect(
     "deduplicates Antigravity generation and step usage while preserving retry model and token buckets",
     () =>

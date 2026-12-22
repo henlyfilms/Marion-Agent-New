@@ -10,6 +10,10 @@ import {
 import { mergeUsage, usagePanelTotalsOfMerged } from "@marion-code/shared/usageMerge";
 import { usagePanelFigures } from "@marion-code/shared/usagePanel";
 import * as Schema from "effect/Schema";
+import {
+  assumedBillingOfProviders,
+  billedUsageSummary,
+} from "../apps/server/src/usage/usageBilling.ts";
 
 const Row = Schema.Struct({
   day: Schema.String,
@@ -44,10 +48,12 @@ const Input = Schema.Struct({
 function summary(rows: readonly Row[], query: Query, readAt: string): UsageSummary {
   const buckets = new Map<string, UsageBucket>();
   for (const row of rows) {
-    if (row.day < query.since || row.day > query.until || query.hidden.includes(row.provider)) continue;
+    if (row.day < query.since || row.day > query.until || query.hidden.includes(row.provider))
+      continue;
     if (query.sinceTime !== undefined && row.at < query.sinceTime) continue;
-    const hourStart = query.sinceTime === undefined ? undefined : `${row.at.slice(0, 13)}:00:00.000Z`;
-    const key = `${row.day}\n${hourStart ?? ""}\n${row.provider}\n${row.model}`;
+    const hourStart =
+      query.sinceTime === undefined ? undefined : `${row.at.slice(0, 13)}:00:00.000Z`;
+    const key = `${row.day}\n${hourStart ?? ""}\n${row.provider}\n${row.model}\n${row.billing}`;
     const before = buckets.get(key);
     const tokens = row.tokens;
     const total = tokens.uncachedInput + tokens.cachedInput + tokens.cacheCreation + tokens.output;
@@ -112,7 +118,10 @@ const figures = input.queries.map((query) =>
           {
             environmentId: EnvironmentId.make("e2e"),
             label: "e2e",
-            summary: summary(input.rows, query, input.readAt),
+            summary: billedUsageSummary(
+              summary(input.rows, query, input.readAt),
+              assumedBillingOfProviders([]),
+            ),
           },
         ],
         USAGE_CONTRACT_VERSION,

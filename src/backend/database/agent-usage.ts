@@ -11,13 +11,13 @@ import {
   parseAgentAnalyticsInput,
   type UsageTokens,
 } from "@marion/contracts/ipc";
-import { billedUsagePrice } from "@marion/contracts/usage-pricing";
-import { UNKNOWN_USAGE_BILLING, type UsageBilling } from "../agent/usage-billing";
+import { type AssumedUsageBilling, billedUsagePrice } from "@marion/contracts/usage-pricing";
+import { assumedUsageBilling, UNKNOWN_USAGE_BILLING, type UsageBilling } from "../agent/usage-billing";
 import type { UsagePriceCatalog, UsagePriceSources } from "../agent/usage-price-catalog";
 import { estimateUsageCost } from "../agent/usage-pricing";
 import type { DatabaseCore } from "./database-core";
 import { databaseRow, databaseRows, requiredStringColumn } from "./database-rows";
-import { readUsageReport, recordCost, TOKEN_KEYS, usageCollectionStartedAt } from "./usage-report";
+import { readUsageReport, recordPrice, TOKEN_KEYS, usageCollectionStartedAt } from "./usage-report";
 
 export interface UsageSample {
   agentId: string;
@@ -304,6 +304,7 @@ export class AgentUsage {
     );
     if (rows.length === 0) return null;
     const sources = this.#prices.sources();
+    const assumed = this.assumedBilling();
     let tokens = 0;
     let cachedInput = 0;
     let costUsd: number | null = 0;
@@ -311,7 +312,7 @@ export class AgentUsage {
       const counts = decodeUsageTokens(JSON.parse(requiredStringColumn(row, "tokens_json")));
       for (const key of TOKEN_KEYS) tokens += counts[key] ?? 0;
       cachedInput += counts.cachedInput ?? 0;
-      const cost = recordCost(row, counts, sources);
+      const cost = recordPrice(row, counts, sources, assumed).costUsd;
       costUsd = costUsd === null || cost === null ? null : costUsd + cost;
     }
     return { tokens, cachedInput, costUsd };
@@ -328,8 +329,19 @@ export class AgentUsage {
   }
 
   readHost(raw: HostAnalyticsInput): HostAnalytics {
-    return readUsageReport(this.#core.connection, raw, this.#prices.sources());
+    return readUsageReport(this.#core.connection, raw, this.#prices.sources(), this.assumedBilling());
   }
+
+  assumedBilling(): AssumedUsageBilling {
+    return assumedUsageBilling((provider) => {
+      try {
+        return this.#billing?.(provider, "").mode ?? "unknown";
+      } catch {
+        return "unknown";
+      }
+    });
+  }
+
   priceSources(): UsagePriceSources {
     return this.#prices.sources();
   }

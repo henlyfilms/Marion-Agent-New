@@ -1,6 +1,7 @@
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { redactSecrets } from "@marion/logging";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GatewayCredentialStore } from "./gateway-credential-store";
 
@@ -38,6 +39,21 @@ describe("GatewayCredentialStore", () => {
     expect(reopened.get("gateway:telegram")).toEqual({ token: "first-app-token" });
     expect(reopened.get("gateway:slack")).toEqual({ token: "second-app-token" });
     expect(await readdir(folder)).toEqual(["credentials.json"]);
+  });
+
+  it("treats the password of a mailbox as a secret, but not its server names", async () => {
+    const store = new GatewayCredentialStore(join(folder, "credentials.json"), cipher);
+    await store.set("gateway:email", {
+      host: "imap.mailhost-example.test",
+      user: "owner@mailhost-example.test",
+      authServer: "mx.authhost-example.test",
+      password: "mailbox-password-7731",
+    });
+    const line = "mx.authhost-example.test refused mailbox-password-7731 at imap.mailhost-example.test";
+    const redacted = redactSecrets(line);
+    expect(redacted).toContain("mx.authhost-example.test");
+    expect(redacted).toContain("imap.mailhost-example.test");
+    expect(redacted).not.toContain("mailbox-password-7731");
   });
 
   it("keeps a copy of a file that it cannot read before it writes a new one", async () => {

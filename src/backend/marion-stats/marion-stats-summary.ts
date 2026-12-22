@@ -79,6 +79,7 @@ export interface StatsRun {
   durationMs: number;
   endedAt: number | null;
   countTokens: boolean;
+  spend?: MarionStatsSpend | undefined;
 }
 
 export interface StatsRecords {
@@ -356,6 +357,7 @@ export function computeMarionStats(records: StatsRecords, options: StatsSummaryO
       addTokens(totals.tokens, run.input, run.output);
       if (day) day.tokens += run.input + run.output;
     }
+    if (run.spend) addMarionStatsSpend(spend, run.spend);
     const provider = providerFor(run.provider);
     provider.runs++;
     provider.builderRuns++;

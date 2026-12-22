@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PHONE_BUILD_HEADER, PHONE_UNPAIR_PATH } from "@marion/contracts/ipc";
@@ -28,6 +29,7 @@ let base = "";
 const calls: string[] = [];
 const tailscaleHost = "mac.example.ts.net:10443";
 let downloadCancelled = false;
+let sessionValid = true;
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "marion-phone-"));
@@ -37,6 +39,7 @@ beforeEach(async () => {
   );
   calls.length = 0;
   downloadCancelled = false;
+  sessionValid = true;
   server = new PhoneServer({
     rendererDirectory: directory,
     trustedOrigin: (host) => (host === tailscaleHost ? `https://${host}` : null),
@@ -46,7 +49,7 @@ beforeEach(async () => {
             throw new Error("apiKey=sk-secret-value");
           }
         : null,
-    sessionMatches: (value) => value === SESSION,
+    sessionMatches: (value) => sessionValid && value === SESSION,
     pair: (code) => (code === TOKEN ? SESSION : null),
     invoke: (channel: string, payload: unknown, reply: PhoneReply) => {
       calls.push(channel);
@@ -95,7 +98,33 @@ function openSocket(headers: Record<string, string>): Promise<WebSocket | "refus
   });
 }
 
+function rawRequest(lines: readonly string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const { hostname, port } = new URL(base);
+    const socket = connect(Number(port), hostname, () => socket.write(`${lines.join("\r\n")}\r\n\r\n`));
+    let text = "";
+    socket.on("data", (chunk: Buffer) => {
+      text += chunk.toString("utf8");
+    });
+    socket.once("error", reject);
+    socket.once("close", () => resolve(text));
+  });
+}
+
 describe("phone server access", () => {
+  it("refuses an address it cannot read before sign-in and keeps running", async () => {
+    const host = `Host: ${new URL(base).host}`;
+    const upgrade = ["Connection: Upgrade", "Upgrade: websocket", "Sec-WebSocket-Version: 13"];
+    for (const target of ["//", "http://["]) {
+      expect(await rawRequest([`GET ${target} HTTP/1.1`, host, "Connection: close"])).toMatch(/^HTTP\/1\.1 400 /u);
+      expect(
+        await rawRequest([`GET ${target} HTTP/1.1`, host, ...upgrade, "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=="]),
+      ).toMatch(/^HTTP\/1\.1 403 /u);
+    }
+    expect(calls).toEqual([]);
+    expect((await fetch(`${base}/pair`)).status).toBe(200);
+  });
+
   it("shows only the pairing page before pairing", async () => {
     expect((await fetch(`${base}/`)).status).toBe(401);
     expect((await fetch(`${base}/app.js`)).status).toBe(401);
@@ -237,6 +266,37 @@ describe("phone server access", () => {
     expect(calls).toEqual(["test:echo"]);
     expect(message).toMatchObject({ t: "result", id: 7, ok: true, value: { channel: "test:echo" } });
     expect(message?.t === "result" && message.value).toMatchObject({ payload: new Uint8Array([1, 2, 3]) });
+  });
+
+  it("closes sockets at once when the pairing is reset and runs no later call", async () => {
+    const socket = await openSocket({ ...paired.headers, origin: base });
+    if (socket === "refused") throw new Error("The paired socket was refused.");
+    const closed = new Promise<number>((resolve) => socket.once("close", resolve));
+    sessionValid = false;
+    server.disconnectAll();
+    socket.send(encodePhoneMessage({ t: "call", id: 1, channel: "test:echo", payload: null }));
+    expect(await closed).toBe(4001);
+    await expect.poll(() => server.clientCount).toBe(0);
+    expect(calls).toEqual([]);
+  });
+
+  it("drops a reset phone that never answers the close", async () => {
+    const socket = await openSocket({ ...paired.headers, origin: base });
+    if (socket === "refused") throw new Error("The paired socket was refused.");
+    socket.pause();
+    server.disconnectAll();
+    await expect.poll(() => server.clientCount).toBe(0);
+    socket.terminate();
+  });
+
+  it("runs no call from an open socket after its session ends", async () => {
+    const socket = await openSocket({ ...paired.headers, origin: base });
+    if (socket === "refused") throw new Error("The paired socket was refused.");
+    const closed = new Promise<number>((resolve) => socket.once("close", resolve));
+    sessionValid = false;
+    socket.send(encodePhoneMessage({ t: "call", id: 1, channel: "test:echo", payload: null }));
+    expect(await closed).toBe(4001);
+    expect(calls).toEqual([]);
   });
 
   it("cancels backpressured streams when the phone disconnects and cancels HEAD bodies", async () => {

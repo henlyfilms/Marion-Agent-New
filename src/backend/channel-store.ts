@@ -416,6 +416,19 @@ export class ChannelStore {
     });
   }
 
+  messagesAfter(channelId: string, after: number, limit: number): ChannelMessage[] {
+    return databaseRows(
+      cachedStatement(
+        this.database.connection,
+        `SELECT message_json FROM projection_channel_messages WHERE channel_id = ? AND sequence > ? AND ${SHOWN_MESSAGE_SQL} ORDER BY sequence, message_id LIMIT ?`,
+      ).all(channelId, after, limit),
+    ).map((row) => {
+      const value = JSON.parse(requiredStringColumn(row, "message_json"));
+      if (!isChannelMessage(value)) throw new Error("Invalid stored channel message.");
+      return value;
+    });
+  }
+
   message(channelId: string, messageId: string): ChannelMessage | null {
     const row = databaseRow(
       this.database.connection

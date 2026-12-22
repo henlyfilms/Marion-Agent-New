@@ -55,22 +55,22 @@ export function sessionRecord(messages: ReadonlyArray<OllamaMessage>, limit: num
 }
 
 export function compactedMessages(
-  messages: ReadonlyArray<OllamaMessage>,
   summary: string,
-  duringTurn: boolean,
+  request: OllamaMessage | undefined,
   requestLimit: number,
 ): ReadonlyArray<OllamaMessage> {
-  const request = messages.findLast((message) => message.role === "user");
   const parts = [`This is a record of the session until now:\n\n${summary.trim()}`];
-  if (duringTurn && request !== undefined) {
+  if (request !== undefined) {
     parts.push(
-      `The last message of the user was:\n\n${shorten(request.content, requestLimit)}`,
+      `The current request of the user is:\n\n${shorten(request.content, requestLimit)}`,
       "Continue the work from this state.",
     );
   }
-  const images = duringTurn ? request?.images : undefined;
+  const images = request?.images;
   return [
     { role: "user", content: parts.join("\n\n"), ...(images === undefined ? {} : { images }) },
-    ...(duringTurn ? [] : [{ role: "assistant" as const, content: "I have the record." }]),
+    ...(request !== undefined
+      ? []
+      : [{ role: "assistant" as const, content: "I have the record." }]),
   ];
 }

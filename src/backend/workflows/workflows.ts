@@ -1412,7 +1412,13 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("marion/bac
           }
           const unreadable = runs.unreadableOpenRunIds();
           for (const step of runs.openSteps()) {
-            if (step.status !== "running" || (step.runId && unreadable.has(step.runId))) continue;
+            if (step.runId && unreadable.has(step.runId)) continue;
+            if (step.status === "approval" && step.kind === "agent" && !macroResumes.has(step.id)) {
+              const lost = settle(step, { status: "failed", error: sourceText("error.workflow.approvalLost") });
+              if (lost && step.runId) runIds.add(step.runId);
+              continue;
+            }
+            if (step.status !== "running") continue;
             let ended = false;
             if (step.kind === "agent") {
               const macro = step.deliveryId ? null : macroNodeOf(step);
@@ -2127,7 +2133,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("marion/bac
                 settle(
                   step,
                   input.approved
-                    ? { status: "failed", error: sourceText("error.workflow.interrupted") }
+                    ? { status: "failed", error: sourceText("error.workflow.approvalLost") }
                     : { status: "stopped" },
                 );
                 if (!run) return;

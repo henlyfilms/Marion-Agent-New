@@ -38,7 +38,11 @@ import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { reportProjectFailure } from "./useProjectGroupUpdate";
 import { useNewThreadHandler } from "./useHandleNewThread";
-import { openExistingThreadInProject, type ThreadAvailability } from "./openExistingThread";
+import {
+  openExistingThreadInProject,
+  type ThreadAvailability,
+  type UnarchiveThread,
+} from "./openExistingThread";
 
 const THREAD_LOOKUP_TIMEOUT_MS = 8_000;
 
@@ -155,7 +159,11 @@ export function useOpenLocalWorkspace() {
 
   const open = (request: DesktopAppActivationRequest) => openWith(request, openProjectDraft);
 
-  const openExistingThread = async (request: DesktopAppActivationRequest, threadId: ThreadId) => {
+  const openExistingThread = async (
+    request: DesktopAppActivationRequest,
+    threadId: ThreadId,
+    unarchiveThread?: UnarchiveThread,
+  ) => {
     // The server can add the project together with the thread. Wait for the thread, so this
     // client does not try to add the same project again.
     const environmentId = localEnvironment?.environmentId;
@@ -178,6 +186,7 @@ export function useOpenLocalWorkspace() {
           });
         },
         openProjectDraft,
+        unarchiveThread,
       }),
     );
   };

@@ -55,6 +55,7 @@ const STOPPED_BY_USER = "The user stopped the work before this tool was complete
 export interface ActiveTurn {
   readonly cancel: Deferred.Deferred<void>;
   readonly steers: Array<string>;
+  readonly requests: Array<OllamaMessage>;
   acceptsSteers: boolean;
   openToolCallId: string | undefined;
   partialReply: string;
@@ -132,6 +133,21 @@ const addMessage = (session: AgentSession, message: OllamaMessage): void => {
   session.messages = [...session.messages, message];
 };
 
+const addRequest = (session: AgentSession, turn: ActiveTurn, message: OllamaMessage): void => {
+  addMessage(session, message);
+  turn.requests.push(message);
+};
+
+const combinedRequest = (turn: ActiveTurn): OllamaMessage | undefined => {
+  if (turn.requests.length === 0) return undefined;
+  const images = turn.requests.flatMap((message) => message.images ?? []);
+  return {
+    role: "user",
+    content: turn.requests.map((message) => message.content).join("\n\n"),
+    ...(images.length === 0 ? {} : { images }),
+  };
+};
+
 export function closeOpenWork(session: AgentSession, turn: ActiveTurn): void {
   if (turn.partialReply.trim().length > 0) {
     addMessage(session, { role: "assistant", content: turn.partialReply });
@@ -192,7 +208,16 @@ const withoutOldThinking = (
   });
 };
 
+const canDo = (details: OllamaModelDetails, capability: string): boolean =>
+  details.capabilities === undefined || details.capabilities.includes(capability);
+
+const withoutImages = (message: OllamaMessage): OllamaMessage => {
+  const { images: _images, ...rest } = message;
+  return rest;
+};
+
 interface TurnSetup {
+  readonly readsImages: boolean;
   readonly numCtx: number;
   readonly limit: number;
   readonly system: OllamaMessage;
@@ -252,6 +277,7 @@ const setUpTurn = Effect.fn("OllamaTurn.setUpTurn")(function* (
     });
   }
   return {
+    readsImages: canDo(details, "vision"),
     numCtx,
     limit,
     system,
@@ -333,7 +359,8 @@ const compact = Effect.fn("OllamaTurn.compact")(function* (
   host: AgentHost,
   session: AgentSession,
   setup: TurnSetup,
-  options: { readonly duringTurn: boolean; readonly withSummary: boolean },
+  turn: ActiveTurn,
+  options: { readonly withSummary: boolean },
 ): Effect.fn.Return<void, TurnError, TurnEnv> {
   if (session.messages.length === 0) return;
   const compactionId = yield* newId("compaction");
@@ -347,9 +374,8 @@ const compact = Effect.fn("OllamaTurn.compact")(function* (
     } else {
       const summary = yield* summarize(host, session, setup);
       const messages = compactedMessages(
-        session.messages,
         summary,
-        options.duringTurn,
+        combinedRequest(turn),
         Math.floor(setup.limit * CHARACTERS_PER_TOKEN * 0.3),
       );
       if (usedTokens(session, setup, messages) > setup.limit) {
@@ -532,9 +558,9 @@ const runToolCall = Effect.fn("OllamaTurn.runToolCall")(function* (
   return { text: result.text, malformed: false };
 });
 
-const takeSteers = (session: AgentSession, turn: ActiveTurn): boolean => {
+export const takeSteers = (session: AgentSession, turn: ActiveTurn): boolean => {
   const steers = turn.steers.splice(0);
-  for (const text of steers) addMessage(session, { role: "user", content: text });
+  for (const text of steers) addRequest(session, turn, { role: "user", content: text });
   return steers.length > 0;
 };
 
@@ -547,7 +573,11 @@ const askModel = Effect.fn("OllamaTurn.askModel")(function* (
   const answerId = yield* newId("answer");
   const thoughtId = yield* newId("thought");
   turn.partialReply = "";
-  const messages = [setup.system, ...withoutOldThinking(session.messages)];
+  const history = withoutOldThinking(session.messages);
+  const messages = [
+    setup.system,
+    ...(setup.readsImages ? history : history.map((message) => withoutImages(message))),
+  ];
   const estimated = estimateTokens(messages, setup.tools);
   const reply = yield* streamOllamaChat(
     {
@@ -607,7 +637,7 @@ const runSteps = Effect.fn("OllamaTurn.runSteps")(function* (
   while (true) {
     takeSteers(session, turn);
     if (usedTokens(session, setup) > setup.limit) {
-      yield* compact(host, session, setup, { duringTurn: true, withSummary: false });
+      yield* compact(host, session, setup, turn, { withSummary: false });
     }
     const asked = yield* askModel(host, session, turn, setup).pipe(Effect.result);
     if (Result.isFailure(asked)) {
@@ -616,7 +646,7 @@ const runSteps = Effect.fn("OllamaTurn.runSteps")(function* (
       if (isContextFullError(error)) {
         if (compactedAfterRefusal) return yield* contextFull(setup.numCtx);
         compactedAfterRefusal = true;
-        yield* compact(host, session, setup, { duringTurn: true, withSummary: true });
+        yield* compact(host, session, setup, turn, { withSummary: true });
         continue;
       }
       if (isToolParseError(error)) {
@@ -638,7 +668,7 @@ const runSteps = Effect.fn("OllamaTurn.runSteps")(function* (
       if (reply.doneReason === "length") {
         lengthStops += 1;
         if (lengthStops > MOST_LENGTH_STOPS) return yield* contextFull(setup.numCtx);
-        yield* compact(host, session, setup, { duringTurn: true, withSummary: true });
+        yield* compact(host, session, setup, turn, { withSummary: true });
         continue;
       }
       if (looksLikeToolCall(reply.content, knownTool)) {
@@ -702,28 +732,33 @@ export const runTurn = Effect.fn("OllamaTurn.runTurn")(function* (
   turn: ActiveTurn,
   request: TurnRequest,
 ): Effect.fn.Return<void, TurnError, TurnEnv> {
+  const compactOnly = isCompactRequest(request.text);
+  if (!compactOnly) {
+    addRequest(session, turn, {
+      role: "user",
+      content: request.text,
+      ...(request.images.length === 0 ? {} : { images: request.images }),
+    });
+    yield* save(host, session);
+  }
   const details = yield* showOllamaModel(host.config.baseUrl, session.model).pipe(
     Effect.mapError((error) => describeChatError(session.model, error)),
   );
-  const can = (capability: string) =>
-    details.capabilities === undefined || details.capabilities.includes(capability);
-  if (!can("tools")) return yield* new TurnError({ detail: noToolsMessage(session.model) });
-  if (request.images.length > 0 && !can("vision")) {
+  if (!canDo(details, "tools"))
+    return yield* new TurnError({ detail: noToolsMessage(session.model) });
+  if (request.images.length > 0 && !canDo(details, "vision")) {
+    session.messages = session.messages.map((message) =>
+      turn.requests.includes(message) ? withoutImages(message) : message,
+    );
     return yield* new TurnError({
       detail: `The model ${session.model} cannot read images. Remove the image, or choose a model that can read images.`,
     });
   }
   const setup = yield* setUpTurn(host, session, details);
-  if (isCompactRequest(request.text)) {
+  if (compactOnly) {
     turn.acceptsSteers = false;
-    yield* compact(host, session, setup, { duringTurn: false, withSummary: true });
+    yield* compact(host, session, setup, turn, { withSummary: true });
     return;
   }
-  addMessage(session, {
-    role: "user",
-    content: request.text,
-    ...(request.images.length === 0 ? {} : { images: request.images }),
-  });
-  yield* save(host, session);
   yield* runSteps(host, session, turn, setup);
 });

@@ -1,10 +1,29 @@
 import {
   defaultInstanceIdForDriver,
+  isProviderDriverKind,
   ProviderDriverKind,
   type ProviderInstanceConfig,
   type ProviderInstanceId,
   type ServerSettings,
 } from "@marion-code/contracts";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+
+export const HOST_SWITCHED_OFF_DRIVERS_ENV = "MARION_CODE_SWITCHED_OFF_PROVIDERS";
+
+export function parseHostSwitchedOffDrivers(raw: string): ReadonlySet<string> {
+  return new Set(
+    raw
+      .split(",")
+      .map((driver) => driver.trim())
+      .filter(isProviderDriverKind),
+  );
+}
+
+export const readHostSwitchedOffDrivers = Config.String(HOST_SWITCHED_OFF_DRIVERS_ENV).pipe(
+  Effect.orElseSucceed(() => ""),
+  Effect.map(parseHostSwitchedOffDrivers),
+);
 
 export function effectiveHostDisabledDrivers(
   switchedOff: ReadonlySet<string>,

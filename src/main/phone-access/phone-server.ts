@@ -42,6 +42,7 @@ const PAIRING_FAILURE_LIMIT = 20;
 const PAIRING_FAILURE_WINDOW_MS = 10 * 60_000;
 const EVENT_HISTORY_LIMIT = 4_000;
 const EVENT_HISTORY_BYTES = 24 * 1024 * 1024;
+const PAIRING_RESET_CODE = 4001;
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",
@@ -128,6 +129,7 @@ interface SentEvent {
 
 interface ClientState {
   host: string | null;
+  session: string;
   acceptedAt: number;
   held: string[] | null;
   reports: number[];
@@ -160,8 +162,8 @@ function cookieValue(request: IncomingMessage, name: string): string | null {
   return null;
 }
 
-function requestUrl(request: IncomingMessage): URL {
-  return new URL(request.url ?? "/", "http://phone.invalid");
+function requestUrl(request: IncomingMessage): URL | null {
+  return URL.parse(request.url ?? "/", "http://phone.invalid");
 }
 
 async function readUpload(request: IncomingMessage): Promise<PhoneCallMessage> {
@@ -257,7 +259,7 @@ const MANIFEST = JSON.stringify({
 });
 
 function safePath(request: IncomingMessage): string {
-  return requestUrl(request).pathname.slice(0, 120);
+  return requestUrl(request)?.pathname.slice(0, 120) ?? "unreadable";
 }
 
 export class PhoneServer {
@@ -310,22 +312,18 @@ export class PhoneServer {
       if (socket.writable) socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
     });
     server.on("upgrade", (request, socket, head) => {
-      const reason =
-        requestUrl(request).pathname !== PHONE_SOCKET_PATH
-          ? "path"
-          : !this.#authorized(request)
-            ? "session"
-            : !this.#sameOrigin(request)
-              ? "origin"
-              : null;
-      if (reason !== null) {
+      const session = this.#session(request);
+      const refuse = (reason: string) => {
         logger.warn("A phone connection was refused.", { reason, path: safePath(request) });
+        socket.on("error", (error) => logger.debug("A refused phone connection failed.", toLogValue(error)));
         socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
         socket.destroy();
-        return;
-      }
+      };
+      if (requestUrl(request)?.pathname !== PHONE_SOCKET_PATH) return refuse("path");
+      if (session === null) return refuse("session");
+      if (!this.#sameOrigin(request)) return refuse("origin");
       socketServer.handleUpgrade(request, socket, head, (client) =>
-        this.#accept(client, forwardedHost(request.headers)),
+        this.#accept(client, forwardedHost(request.headers), session),
       );
     });
     server.on("error", (error) => logger.error("The phone server reported an error.", toLogValue(error)));
@@ -362,7 +360,12 @@ export class PhoneServer {
   }
 
   disconnectAll(): void {
-    for (const socket of this.#sockets.keys()) socket.close(4001, "pairing-reset");
+    for (const socket of this.#sockets.keys()) this.#resetSocket(socket);
+  }
+
+  #resetSocket(socket: WebSocket): void {
+    socket.close(PAIRING_RESET_CODE, "pairing-reset");
+    socket.terminate();
   }
 
   broadcast(channel: string, args: readonly unknown[]): void {
@@ -484,13 +487,17 @@ export class PhoneServer {
     return origin !== null && request.headers.origin === origin;
   }
 
-  #authorized(request: IncomingMessage): boolean {
-    const value = cookieValue(request, PHONE_SESSION_COOKIE);
-    return value !== null && this.#options.sessionMatches(value);
+  #session(request: IncomingMessage): string | null {
+    const value = phoneSessionCookie(request);
+    return value !== null && this.#options.sessionMatches(value) ? value : null;
   }
 
-  #accept(socket: WebSocket, host: string | null): void {
-    this.#sockets.set(socket, { host, acceptedAt: this.#seq, held: null, reports: [] });
+  #authorized(request: IncomingMessage): boolean {
+    return this.#session(request) !== null;
+  }
+
+  #accept(socket: WebSocket, host: string | null, session: string): void {
+    this.#sockets.set(socket, { host, session, acceptedAt: this.#seq, held: null, reports: [] });
     this.#alive.add(socket);
     this.#options.clientsChanged(this.#sockets.size);
     socket.on("error", (error) => {
@@ -517,6 +524,12 @@ export class PhoneServer {
   }
 
   #receive(socket: WebSocket, text: string): void {
+    const state = this.#sockets.get(socket);
+    if (!state || socket.readyState !== socket.OPEN) return;
+    if (!this.#options.sessionMatches(state.session)) {
+      this.#resetSocket(socket);
+      return;
+    }
     const message = decodePhoneClientMessage(text);
     if (message === null) {
       logger.warn("A phone sent a message that could not be read. The connection was closed.");
@@ -531,7 +544,7 @@ export class PhoneServer {
       this.#pageReport(socket, message.text);
       return;
     }
-    this.#dispatch(message, this.#sockets.get(socket)?.host ?? null, (result) => this.#send(socket, result));
+    this.#dispatch(message, state.host, (result) => this.#send(socket, result));
   }
 
   #dispatch({ id, channel, payload }: PhoneCallMessage, host: string | null, send: (result: string) => void): void {
@@ -587,6 +600,7 @@ export class PhoneServer {
       return;
     }
     const url = requestUrl(request);
+    if (url === null) throw new PhoneRequestRejected(400, "The phone request address could not be read.");
     if (url.pathname === "/pair") return this.#pairRoute(request, response, url);
     if (url.pathname === PHONE_UNPAIR_PATH) return this.#unpairRoute(request, response);
     if (url.pathname === "/__marion/manifest.webmanifest") {

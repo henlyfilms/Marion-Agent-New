@@ -1759,6 +1759,90 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
   },
 );
 
+it.layer(NodeServices.layer, { excludeTestServices: true })("readSession", (it) => {
+  const sessionId = "4b1f3a52-7c1e-4d0f-9a43-2f5f8e7d6c10";
+  const record = (role: "user" | "assistant", text: string) =>
+    `${encodeTranscriptRecord({
+      type: role,
+      sessionId,
+      cwd: "/w/p",
+      timestamp: "2026-12-13T10:00:00.000Z",
+      message: { role, content: [{ type: "text", text }] },
+    })}\n`;
+
+  const readWhile = Effect.fn("AgentSessionScanner.test.readWhile")(function* (
+    contents: string,
+    change: (filePath: string) => void,
+  ) {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const claudeHomePath = yield* makeTempDir("marion-code-read-session-claude-");
+    const codexHomePath = yield* makeTempDir("marion-code-read-session-codex-");
+    const filePath = `${claudeHomePath}/projects/-w-p/${sessionId}.jsonl`;
+    yield* writeTranscript({ filePath, contents, mtimeMs: Date.parse("2026-12-13T10:00:00.000Z") });
+    const changingFileSystem = Layer.succeed(FileSystem.FileSystem, {
+      ...fileSystem,
+      open: (path, options) =>
+        Effect.suspend(() => {
+          if (path === filePath) change(filePath);
+          return fileSystem.open(path, options);
+        }),
+    });
+    return yield* Effect.gen(function* () {
+      const scanner = yield* AgentSessionScanner.AgentSessionScanner;
+      return yield* scanner.readSession({
+        source: "claudeAgent",
+        providerSessionId: sessionId,
+        cwd: "/w/p",
+      });
+    }).pipe(
+      Effect.provide(
+        layerScannerTest({ claudeHomePath, codexHomePath }).pipe(Layer.provide(changingFileSystem)),
+      ),
+    );
+  });
+
+  it.effect("reads a transcript that grows during the read, without its cut last line", () =>
+    Effect.gen(function* () {
+      const last = record("assistant", "The last answer");
+      const read = yield* readWhile(
+        record("user", "Fix the login") + record("assistant", "Reading") + last.slice(0, 40),
+        (filePath) => NodeFS.appendFileSync(filePath, last.slice(40)),
+      );
+      expect(read._tag).toBe("Read");
+      if (read._tag !== "Read") return;
+      expect(read.thread.messages.map((message) => message.text)).toEqual([
+        "Fix the login",
+        "Reading",
+      ]);
+    }),
+  );
+
+  it.effect("tells a transcript that it cannot read from one that is missing", () =>
+    Effect.gen(function* () {
+      const contents = record("user", "Fix the login") + record("assistant", "Reading");
+      const replaced = yield* readWhile(contents, (filePath) => {
+        NodeFS.writeFileSync(`${filePath}.new`, contents);
+        NodeFS.renameSync(`${filePath}.new`, filePath);
+      });
+      expect(replaced._tag).toBe("Unreadable");
+      const cutShort = yield* readWhile(contents, (filePath) => NodeFS.truncateSync(filePath, 10));
+      expect(cutShort._tag).toBe("Unreadable");
+      const noMessages = yield* readWhile("", () => undefined);
+      expect(noMessages._tag).toBe("Unreadable");
+      const home = yield* makeTempDir("marion-code-read-session-empty-");
+      const missing = yield* Effect.gen(function* () {
+        const scanner = yield* AgentSessionScanner.AgentSessionScanner;
+        return yield* scanner.readSession({
+          source: "claudeAgent",
+          providerSessionId: sessionId,
+          cwd: "/w/p",
+        });
+      }).pipe(Effect.provide(layerScannerTest({ claudeHomePath: home, codexHomePath: home })));
+      expect(missing._tag).toBe("Missing");
+    }),
+  );
+});
+
 describe("parseAgentSessionTranscript", () => {
   it.each([200, 201])(
     "counts only omitted conversation messages for a %s-message Claude transcript",

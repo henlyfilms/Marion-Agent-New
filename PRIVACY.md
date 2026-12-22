@@ -51,6 +51,12 @@ not kept. For a secure field it keeps only that the field is secret. Marion Agen
 password managers are not recorded. The recording needs Computer Use on for the agent. When the task
 runs, Marion Agent reads the value of a field only to check that it is empty, and does not keep it.
 
+Usage > Billing keeps plan names, billing dates, payments and the costs of Modal and Google Colab in
+`marion-billing-v1.json` on the Mac. To fill it, Marion Agent reads the plan data in `~/.claude.json`,
+the ChatGPT sign-in in `~/.codex/auth.json` and the unit balances in the log of the Colab command.
+It never saves a sign-in token or an account number in that file. Billing history that the owner
+pastes stays on the Mac.
+
 Stats that the owner imports from the old Marion Agent app (message times, token counts, run
 records, agent names and avatars, no message text) stay in the local database. The copy of those
 stats goes only to the Downloads folder.
@@ -80,6 +86,12 @@ You can also configure your own servers. Those addresses depend on your settings
   `accounts.google.com`, `api.githubcopilot.com`, `api.x.ai`, `cli-chat-proxy.grok.com`,
   `auth.kimi.ai`, `api.kimi.ai`, `api.kimi.com`, `opencode.ai`, `api.cline.bot`,
   `api.inceptionlabs.ai`, `app.devin.ai` and the endpoint of the selected model or CLI.
+- **Billing** checks run when the owner opens Usage > Billing, and every six hours while the app is
+  open. Marion Agent asks `chatgpt.com` for the plan and billing dates of the ChatGPT account that
+  Codex uses, with that account's sign-in. When Modal or Colab is set up on the Mac, it runs their
+  own commands to read costs, and those commands contact Modal and Google with their own sign-ins.
+  When only `uvx` is installed, it can download the Modal command from `pypi.org` and
+  `files.pythonhosted.org`. No prompt, file or chat goes with these checks.
 - **Voice** sends recorded or streaming audio to the transcription service you select and text to
   the speech service you select. Marion Agent uses `api.groq.com`, `api.elevenlabs.io` or
   `api.x.ai`. Marion Code can use `api.openai.com`, `api.x.ai`, `api.elevenlabs.io` or

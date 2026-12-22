@@ -266,6 +266,7 @@ export interface ObservedSessionLookup {
 
 export type ObservedSessionRead =
   | { readonly _tag: "Missing" }
+  | { readonly _tag: "Unreadable" }
   | { readonly _tag: "Unchanged" }
   | {
       readonly _tag: "Read";
@@ -275,6 +276,7 @@ export type ObservedSessionRead =
     };
 
 const observedSessionMissing: ObservedSessionRead = { _tag: "Missing" };
+const observedSessionUnreadable: ObservedSessionRead = { _tag: "Unreadable" };
 
 const MAX_OBSERVED_CODEX_DAY_DIRECTORIES = 400;
 const MAX_OBSERVED_SESSION_PATHS = 256;
@@ -1010,6 +1012,10 @@ function sameTranscriptIdentity(left: TranscriptIdentity, right: TranscriptIdent
   );
 }
 
+const isGrownTranscript = (before: TranscriptIdentity, after: TranscriptIdentity): boolean =>
+  after.size >= before.size &&
+  sameTranscriptIdentity(before, { ...after, size: before.size, mtimeMs: before.mtimeMs });
+
 /** @public */
 export const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -1453,9 +1459,15 @@ export const make = Effect.gen(function* () {
     expected: ReturnType<typeof transcriptIdentity>,
     source: AgentSessionSource,
     decompressionBudget: { bytesRemaining: number },
-    prefix?: { readonly endByteOffset: number; readonly historyBytes: number },
+    options: {
+      readonly prefix?: { readonly endByteOffset: number; readonly historyBytes: number };
+      readonly mayGrow?: boolean;
+    } = {},
   ) {
+    const { prefix } = options;
     const compressed = isCompressedTranscript(filePath);
+    const mayGrow = options.mayGrow === true && !compressed;
+    const isSameTranscript = mayGrow ? isGrownTranscript : sameTranscriptIdentity;
     const readToEnd = compressed && prefix === undefined;
     const readBytes =
       prefix?.endByteOffset ??
@@ -1470,7 +1482,7 @@ export const make = Effect.gen(function* () {
       fileSystem.open(filePath, { flag: "r" }).pipe(
         Effect.flatMap((file) =>
           Effect.gen(function* () {
-            if (!sameTranscriptIdentity(expected, transcriptIdentity(filePath, yield* file.stat))) {
+            if (!isSameTranscript(expected, transcriptIdentity(filePath, yield* file.stat))) {
               return null;
             }
             const readChunk = yield* transcriptChunkReader(file, filePath);
@@ -1575,10 +1587,12 @@ export const make = Effect.gen(function* () {
               !(yield* Effect.try({
                 try: finishRecord,
                 catch: (cause) => new TranscriptParseError({ filePath, cause }),
-              }))
+              }).pipe(
+                Effect.catch((error) => (mayGrow ? Effect.succeed(true) : Effect.fail(error))),
+              ))
             )
               return null;
-            return sameTranscriptIdentity(expected, transcriptIdentity(filePath, yield* file.stat))
+            return isSameTranscript(expected, transcriptIdentity(filePath, yield* file.stat))
               ? {
                   records: source === "claudeAgent" ? claudeHistory.records() : records,
                   droppedMessageCount: claudeHistory.droppedMessageCount(),
@@ -2416,7 +2430,7 @@ export const make = Effect.gen(function* () {
           transcriptIdentity(filePath, stats.value),
           "codex",
           decompressionBudget,
-          { endByteOffset: base.end_byte_offset, historyBytes },
+          { prefix: { endByteOffset: base.end_byte_offset, historyBytes } },
         );
         if (inherited === null) return null;
         historyBytes = inherited.historyBytes;
@@ -2572,7 +2586,9 @@ export const make = Effect.gen(function* () {
       ? settings.value.providerInstances[ProviderInstanceId.make(source)]
       : undefined;
     const environmentHome = (name: "CLAUDE_CONFIG_DIR" | "CODEX_HOME") => {
-      const configured = instance?.environment?.findLast((variable) => variable.name === name)?.value;
+      const configured = instance?.environment?.findLast(
+        (variable) => variable.name === name,
+      )?.value;
       return typeof configured === "string" ? configured : hostEnvironment[name];
     };
     if (source === "claudeAgent") {
@@ -2674,11 +2690,15 @@ export const make = Effect.gen(function* () {
       const identity = transcriptIdentity(filePath.value, stats.value);
       const version = `${identity.filePath}\0${identity.size}\0${identity.mtimeMs ?? ""}`;
       if (version === input.knownVersion) return { _tag: "Unchanged" } as const;
-      if (identity.size > MAX_IMPORTED_TRANSCRIPT_BYTES) return observedSessionMissing;
-      const snapshot = yield* readTranscript(filePath.value, identity, input.source, {
-        bytesRemaining: MAX_IMPORT_BYTES,
-      });
-      if (snapshot === null) return observedSessionMissing;
+      if (identity.size > MAX_IMPORTED_TRANSCRIPT_BYTES) return observedSessionUnreadable;
+      const snapshot = yield* readTranscript(
+        filePath.value,
+        identity,
+        input.source,
+        { bytesRemaining: MAX_IMPORT_BYTES },
+        { mayGrow: true },
+      );
+      if (snapshot === null) return observedSessionUnreadable;
       const providerInstanceId = ProviderInstanceId.make(input.source);
       const parsed = parseAgentSessionRecords(
         {
@@ -2694,7 +2714,7 @@ export const make = Effect.gen(function* () {
         snapshot.claudeFields,
         snapshot.droppedMessageCount,
       );
-      if (parsed === null || parsed === "empty") return observedSessionMissing;
+      if (parsed === null || parsed === "empty") return observedSessionUnreadable;
       return {
         _tag: "Read",
         version,
@@ -2712,7 +2732,7 @@ export const make = Effect.gen(function* () {
         Effect.logWarning("Could not read an observed agent session", {
           provider: input.source,
           cause,
-        }).pipe(Effect.as(observedSessionMissing)),
+        }).pipe(Effect.as(observedSessionUnreadable)),
       ),
       Effect.withSpan("AgentSessionScanner.readSession"),
     );

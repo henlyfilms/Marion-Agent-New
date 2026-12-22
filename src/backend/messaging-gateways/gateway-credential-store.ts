@@ -1,4 +1,5 @@
 import { copyFile, readFile, rm } from "node:fs/promises";
+import { GATEWAY_PLAIN_FIELDS } from "@marion/contracts/ipc";
 import { registerSecretValue } from "@marion/logging";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -16,7 +17,7 @@ const envelopeSchema = z.object({
 });
 const valuesSchema = z.record(z.string(), z.string());
 const MAX_ENVELOPE_BYTES = 256 * 1024;
-const PLAIN_KEYS: ReadonlySet<string> = new Set(["host", "port", "user", "mailbox"]);
+const PLAIN_KEYS: ReadonlySet<string> = new Set(Object.values(GATEWAY_PLAIN_FIELDS).flat());
 
 function registerSecrets(values: Readonly<Record<string, string>>): void {
   for (const [key, value] of Object.entries(values)) if (!PLAIN_KEYS.has(key) && value) registerSecretValue(value);

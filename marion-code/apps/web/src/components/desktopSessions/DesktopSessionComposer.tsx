@@ -2,7 +2,7 @@ import { T, useGT } from "gt-react";
 import { ArrowUpIcon } from "lucide-react";
 import { useId } from "react";
 
-import { openLocalThread } from "~/lib/marionAgentHostBridge";
+import { openLocalThread, openLocalThreadFromArchive } from "~/lib/marionAgentHostBridge";
 import type { ExternalSession } from "~/lib/externalSessions";
 
 import { ComposerSurface } from "../chat/ComposerSurface";
@@ -44,7 +44,9 @@ export function DesktopSessionComposer({
             <Button
               size="xs"
               variant="outline"
-              onClick={() => openLocalThread(continued.workspaceRoot, continued.threadId)}
+              onClick={() =>
+                openLocalThreadFromArchive(continued.workspaceRoot, continued.threadId)
+              }
             >
               <T context="verb, opens the chat">Open the chat</T>
             </Button>

@@ -78,6 +78,7 @@ import { agentInstructionsIpcHandlers } from "./ipc/agent-instructions-handlers"
 import { appIpcHandlers } from "./ipc/app-handlers";
 import { attachmentIpcHandlers } from "./ipc/attachment-handlers";
 import { backgroundProcessIpcHandlers } from "./ipc/background-process-handlers";
+import { billingIpcHandlers } from "./ipc/billing-handlers";
 import { bitwardenConnectorIpcHandlers } from "./ipc/bitwarden-connector-handlers";
 import { browserDockIpcHandlers } from "./ipc/browser-dock-handlers";
 import { browserIpcHandlers } from "./ipc/browser-handlers";
@@ -817,6 +818,7 @@ function registerIpcHandlers({
   agentImport,
   hermesImport,
   marionImport,
+  billing,
   marionStats,
   localMemory,
   workloadSettings,
@@ -1049,6 +1051,7 @@ function registerIpcHandlers({
     ...linuxComputerIpcHandlers(linuxComputers),
     ...taskTeachIpcHandlers(taskTeach),
     ...marionImportIpcHandlers({ marionImport, getMainWindow: getDialogParent, translate: language.translate }),
+    ...billingIpcHandlers(billing),
     ...marionStatsIpcHandlers({
       marionStats,
       localMemory,

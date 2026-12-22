@@ -403,6 +403,8 @@
     "./features/stats/StatsMemoryCard": "./src/features/stats/StatsMemoryCard.tsx",
     "./features/stats/LocalMemoryStrip": "./src/features/stats/LocalMemoryStrip.tsx",
     "./features/stats/stats-view": "./src/features/stats/stats-view.ts",
+    "./features/usage/BillingView": "./src/features/usage/BillingView.tsx",
+    "./features/usage/billing-view.css": "./src/features/usage/billing-view.css",
     "./features/usage/AgentUsageReport": "./src/features/usage/AgentUsageReport.tsx",
     "./features/usage/UsageLimitsPooled": "./src/features/usage/UsageLimitsPooled.tsx",
     "./features/usage/UsageProviderFilter": "./src/features/usage/UsageProviderFilter.tsx",

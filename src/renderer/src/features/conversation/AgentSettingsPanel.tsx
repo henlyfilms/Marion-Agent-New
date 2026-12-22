@@ -43,7 +43,7 @@ import SharedAgentSettingsPanel, {
 import type { AgentSettingLinkId, AgentSettingReveal } from "@marion/ui/features/conversation/agent-setting-links";
 import { agentFilesLinkValue } from "@marion/ui/features/files/AgentFilesView";
 import { useText } from "@marion/ui/text";
-import { createEffect, createMemo, createSignal, createStore, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { createSidePanelWidth, readSidePanelWidth, saveSidePanelWidth } from "../../components/side-panel-width";
 import { agentSkillCalls, skillsPort } from "../../skills-port";
@@ -57,10 +57,11 @@ import { AgentMissionsView } from "../missions/AgentMissionsView";
 import { finishMissionsOpenRequest, missionsOpenRequest } from "../missions/mission-open-request";
 import { createMissionsStore } from "../missions/missions-store";
 import { AgentMemoriesSettings } from "./AgentMemoriesSettings";
-import { AgentRoutinesSettings, type DetailLeaveGuard, type RoutineSelectionRequest } from "./AgentRoutinesSettings";
+import { AgentRoutinesSettings, type RoutineSelectionRequest } from "./AgentRoutinesSettings";
 import { AgentSkillsModal, type AgentSkillsMode, type SkillDetail } from "./AgentSkillsModal";
 import { conversationPort, type SharedTableCalls } from "./conversation-port";
 import type { AgentNotificationLevelCalls } from "./conversation-runtime";
+import { createLeaveGuards, type RegisterLeaveGuard } from "./detail-leave-guard";
 import { agentMemoriesPort, type MemoriesPort } from "./memories-port";
 import type { EventRoutinesApi } from "./routine-webhooks-api";
 import { agentRoutinesPort, eventRoutinesPort, type RoutinesPort } from "./routines-port";
@@ -84,6 +85,7 @@ interface AgentSettingsPanelProps
   memoryLimit?: number | undefined;
   onOpenUsage?: ((trigger: HTMLButtonElement) => void) | undefined;
   onOpenApps?: (() => void) | undefined;
+  registerLeaveGuard?: RegisterLeaveGuard | undefined;
   onWidthChange: (width: number) => void;
   skillSelectionRequest?: { skillId: string } | null | undefined;
   onSkillsClosed?: (() => void) | undefined;
@@ -445,15 +447,17 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
 
   const settingReveal = createMemo(() => props.settingReveal);
   const [panelReveal, setPanelReveal] = createSignal<AgentSettingReveal | null>(null);
-  let detailLeaveGuard: DetailLeaveGuard | null = null;
+  const { register: registerDetailGuard, leave: leaveDetails } = createLeaveGuards();
+  const releaseLeaveGuard = untrack(() => props.registerLeaveGuard?.(leaveDetails));
+  onCleanup(() => releaseLeaveGuard?.());
   createEffect(settingReveal, (request) => {
     if (!request) return;
     props.onSettingRevealHandled?.(request.nonce);
-    const guard = detailLeaveGuard;
-    untrack(() => (guard ? guard(() => revealSetting(request)) : revealSetting(request)));
+    untrack(() => leaveDetails(() => revealSetting(request)));
   });
   function revealSetting(request: AgentSettingReveal): void {
     const detail = revealDetail(request.settingId);
+    setMissionsOpenFor(null);
     setDraft((state) => {
       state.instructions.open = detail === "instructions";
       state.memories.open = detail === "memories";
@@ -658,7 +662,12 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         )}
       </Show>
       <Show when={missionsOpen()}>
-        <AgentMissionsView store={missions} onBack={() => setMissionsOpenFor(null)} onClose={props.onClose} />
+        <AgentMissionsView
+          store={missions}
+          onBack={() => setMissionsOpenFor(null)}
+          onClose={props.onClose}
+          registerLeaveGuard={registerDetailGuard}
+        />
       </Show>
       <Show when={draft.routines.open}>
         <div class="agent-routines-overlay">
@@ -675,9 +684,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
               })
             }
             onClose={props.onClose}
-            registerLeaveGuard={(guard) => {
-              detailLeaveGuard = guard;
-            }}
+            registerLeaveGuard={registerDetailGuard}
             selectionRequest={props.routineSelectionRequest}
             onSelectionRequestHandled={props.onRoutineSelectionRequestHandled}
             onOpenRun={props.onOpenRoutineRun}

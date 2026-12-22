@@ -2,7 +2,16 @@ import type { OwnerProfile } from "@marion/contracts/ipc";
 import { Button, ChevronLeft, InlineDialog } from "@marion/ui";
 import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, type ParentProps, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  onCleanup,
+  type ParentProps,
+  Show,
+  untrack,
+} from "solid-js";
 import { useLayout } from "../../layout";
 import { CONVERSATION_MIN_WIDTH } from "../../layout-constants";
 import { usePlatform } from "../../platform";
@@ -44,7 +53,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
   let mainElement: HTMLDivElement | undefined;
   let settingsElement: HTMLDivElement | undefined;
   const settingsTitleId = createUniqueId();
-  const [mobileChatOpen, setMobileChatOpen] = createSignal(false);
+  const [mobileChatOpen, setMobileChatOpen] = createSignal(untrack(windowPage.chatOpenRequest) > 0);
   const mobileMedia = typeof window !== "undefined" ? window.matchMedia("(max-width: 700px)") : null;
   const [mobileLayout, setMobileLayout] = createSignal(mobileMedia?.matches ?? false);
   if (mobileMedia) {
@@ -66,6 +75,13 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
   createEffect(pageOpen, (open) => {
     if (open) marionCode?.closeMarionCode();
   });
+  createEffect(
+    windowPage.chatOpenRequest,
+    () => {
+      setMobileChatOpen(true);
+    },
+    { defer: true },
+  );
   const mobileDetailShown = () => mobileChatOpen() || pageOpen();
   const [windowWidth, setWindowWidth] = createSignal(typeof window !== "undefined" ? window.innerWidth : 0);
   const autoCompact = createMemo(

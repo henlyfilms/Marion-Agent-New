@@ -1,4 +1,5 @@
 import { utilityProcess } from "electron";
+import { logHelperProcessErrors } from "../helper-process-errors";
 import type { MarionCodeProcessHandle, MarionCodeSpawner } from "./marion-code-service";
 
 export const spawnElectronMarionCodeServer: MarionCodeSpawner = (
@@ -14,6 +15,7 @@ export const spawnElectronMarionCodeServer: MarionCodeSpawner = (
     serviceName: "Marion Code",
     stdio: ["ignore", "pipe", "pipe"],
   });
+  logHelperProcessErrors(child, "Marion Code");
   return {
     onOutput: (listener) => {
       child.stdout?.on("data", (chunk: Buffer) => listener(chunk.toString("utf8")));

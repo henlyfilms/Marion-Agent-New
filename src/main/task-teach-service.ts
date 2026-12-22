@@ -74,6 +74,7 @@ export class TaskTeachService {
   readonly #linux = new LinuxTeachObserver();
   #stopObserver: (() => void) | null = null;
   #timer: NodeJS.Timeout | null = null;
+  #endedRecordings = 0;
 
   constructor(options: TaskTeachServiceOptions) {
     this.#options = options;
@@ -121,10 +122,14 @@ export class TaskTeachService {
     if (this.#options.macAllowed && !this.#options.macAllowed(input.agentId))
       return yield* refused(sourceText("error.backend.taskTeachMacComputerUseOff"));
     const started = !recorder.isRecording() && recorder.start("mac", input.agentId);
+    const endedBefore = this.#endedRecordings;
+    const sameRecording = () => this.#endedRecordings === endedBefore;
     const stop = yield* mac
-      .start(input.agentId, (observed) => recorder.record(observed))
+      .start(input.agentId, (observed) => {
+        if (sameRecording()) recorder.record(observed);
+      })
       .pipe(
-        Effect.tapError(() => Effect.sync(() => (started ? recorder.stop(false) : null))),
+        Effect.tapError(() => Effect.sync(() => (started && sameRecording() ? recorder.stop(false) : null))),
         Effect.mapError((error) =>
           refused(
             error instanceof MacTeachAccessMissing
@@ -133,6 +138,10 @@ export class TaskTeachService {
           ),
         ),
       );
+    if (!sameRecording()) {
+      stop();
+      return recorder.state();
+    }
     this.#stopObserver?.();
     this.#stopObserver = stop;
     return recorder.state();
@@ -244,6 +253,7 @@ export class TaskTeachService {
   }
 
   #ended(): void {
+    this.#endedRecordings += 1;
     if (this.#timer) clearInterval(this.#timer);
     this.#timer = null;
     const stop = this.#stopObserver;

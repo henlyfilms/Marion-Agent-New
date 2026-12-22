@@ -13,6 +13,7 @@ export const messages = defineMessages("error.workflow", {
   "error.workflow.newerSteps": "This workflow has steps from a newer Marion Agent. Update Marion Agent to change it.",
   "error.workflow.nodeUnsupported": "This version of Marion Agent cannot run image, file and message steps yet.",
   "error.workflow.interrupted": "Marion Agent stopped while this step ran. Run it again.",
+  "error.workflow.approvalLost": "Marion Agent restarted while this step waited for your approval. Run it again.",
   "error.workflow.agentMissing": "Choose an agent for this step.",
   "error.workflow.handoffFailed": "Marion Agent could not send this step to its agent.",
   "error.workflow.agentStepEnded": "The agent's message for this step was removed before it answered.",

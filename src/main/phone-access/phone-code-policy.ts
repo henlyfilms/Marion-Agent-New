@@ -49,14 +49,33 @@ export function phoneCodeTarget(raw: string | undefined): PhoneCodeTarget | null
   return { path, target: raw };
 }
 
+function comparablePath(path: string): string | null {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return null;
+  }
+  const segments: string[] = [];
+  for (const segment of decoded.replaceAll("\\", "/").toLowerCase().split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") segments.pop();
+    else segments.push(segment);
+  }
+  return `/${segments.join("/")}`;
+}
+
 function isServerOnlyPath(path: string): boolean {
   return SERVER_ONLY_ROOTS.some((root) => path === root || path.startsWith(`${root}/`));
 }
 
 export function phoneCodePathAllowed(method: string, path: string): boolean {
   if (!READ_METHODS.has(method) && !WRITE_METHODS.has(method)) return false;
-  if (API_PATHS.has(path) || API_PREFIXES.some((prefix) => path.startsWith(prefix))) return true;
-  return !isServerOnlyPath(path) && READ_METHODS.has(method);
+  const comparable = comparablePath(path);
+  if (comparable === null) return false;
+  if (API_PATHS.has(path)) return true;
+  if (API_PREFIXES.some((prefix) => path.startsWith(prefix) && comparable.startsWith(prefix))) return true;
+  return !isServerOnlyPath(comparable) && READ_METHODS.has(method);
 }
 
 const CLIENT_MESSAGE_TAGS = new Set(["Request", "Ack", "Interrupt", "Ping", "Eof"]);

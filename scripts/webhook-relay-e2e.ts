@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,10 +10,11 @@ import {
   type WebhookDeliveryStatus,
 } from "@marion/contracts/webhook-relay-protocol";
 import { Effect } from "effect";
+import { WebSocketServer } from "ws";
 import { type BunWebhookRelay, startBunWebhookRelay } from "../relay/src/bun-server";
 import type { RelayHostState } from "../relay/src/relay-core";
 import type { WebhookIngressDelivery } from "../src/main/host-events-service";
-import { WebhookRelayClient } from "../src/main/webhook-relay-client";
+import { WebhookRelayClient, type WebhookRelayTiming } from "../src/main/webhook-relay-client";
 import {
   signGitHubWebhookBody,
   signWebhookBody,
@@ -105,12 +107,39 @@ function startRelay(port: number): BunWebhookRelay {
   });
 }
 
-function hostClient(changed: (status: WebhookRelayStatus) => void): WebhookRelayClient {
+function hostClient(
+  changed: (status: WebhookRelayStatus) => void,
+  timing: Partial<WebhookRelayTiming> = {},
+): WebhookRelayClient {
   return new WebhookRelayClient({
     receive: fakeReceive,
     changed,
-    timing: { firstRetryMs: 50, maxRetryMs: 400, pingIntervalMs: 1_000, pongTimeoutMs: 1_000 },
+    timing: { firstRetryMs: 50, maxRetryMs: 400, pingIntervalMs: 1_000, pongTimeoutMs: 1_000, ...timing },
   });
+}
+
+function nextHello(server: WebSocketServer): Promise<void> {
+  return new Promise((resolve) => server.once("connection", (socket) => socket.once("message", () => resolve())));
+}
+
+async function checkSilentRelay(): Promise<void> {
+  const silentRelay = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  const silent = new Signal<WebhookRelayStatus>();
+  const client = hostClient((status) => silent.emit(status), { readyTimeoutMs: 100, firstRetryMs: 60_000 });
+  try {
+    await within("silent relay starts", once(silentRelay, "listening"));
+    const address = silentRelay.address();
+    assert.ok(typeof address === "object" && address !== null);
+    const hello = within("silent relay gets the sign-in", nextHello(silentRelay));
+    const gaveUp = silent.next("client gives up on a silent relay", settledAs("offline"));
+    client.configure({ url: `http://127.0.0.1:${address.port}`, token: TOKEN });
+    await hello;
+    check("a relay that never says ready is offline", "offline", (await gaveUp).connection);
+  } finally {
+    await Effect.runPromise(client.dispose());
+    for (const socket of silentRelay.clients) socket.terminate();
+    silentRelay.close();
+  }
 }
 
 function post(url: string, headers: Record<string, string>, body: string): Promise<number> {
@@ -203,6 +232,8 @@ try {
   await refused;
   await Effect.runPromise(intruder.dispose());
   check("wrong token does not replace the host", 202, await post(routeUrl, marionHeaders(marionBody), marionBody));
+
+  await checkSilentRelay();
 
   const lost = clientStatus.next("client sees the relay stop", (status) => status.connection !== "connected");
   await relay.stop();

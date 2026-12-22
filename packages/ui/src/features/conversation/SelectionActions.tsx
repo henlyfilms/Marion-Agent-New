@@ -6,7 +6,7 @@ import {
   serializeSelectionInstruction,
 } from "@marion/contracts/selection-instruction";
 import { Button, Input, TextQuote } from "@marion/ui";
-import { alignToDevicePixel, clamp } from "@marion/ui/utils";
+import { alignToDevicePixel, clamp, composingText, popupAround } from "@marion/ui/utils";
 import { Portal } from "@solidjs/web";
 import type { Element as SolidElement } from "solid-js";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
@@ -177,13 +177,18 @@ export function MessageSelectionActions(props: {
       captureSelection();
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        if (event.target instanceof HTMLElement && event.target.isContentEditable) clearSelection();
-        else dismiss();
-        return;
-      }
+      if (event.key === "Escape") return;
       if (event.target instanceof Element && event.target.closest(".selection-actions-layer")) return;
       captureSelection();
+    };
+    const onEscape = (event: KeyboardEvent) => {
+      const active = selection();
+      if (event.key !== "Escape" || !active || event.defaultPrevented || composingText(event)) return;
+      const popup = popupAround(event.target);
+      if (popup && !popup.contains(active.range.startContainer)) return;
+      event.preventDefault();
+      if (event.target instanceof HTMLElement && event.target.isContentEditable) clearSelection();
+      else dismiss();
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (!selection() || !props.onQuote || !isQuoteShortcut(event, props.quoteShortcut ?? "ctrl")) return;
@@ -198,12 +203,14 @@ export function MessageSelectionActions(props: {
     window.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("keydown", onEscape, true);
     window.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("selectionchange", onSelectionChange);
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("keydown", onEscape, true);
       window.removeEventListener("keydown", onKeyDown);
       releaseSelectionAction(clearSelection);
       if (selection()) clearPersistentHighlight();

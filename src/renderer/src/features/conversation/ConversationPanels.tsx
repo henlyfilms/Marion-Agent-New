@@ -241,6 +241,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     openSidePanelPane,
     toggleSidePanel,
     closeSidePanelPane,
+    leaveSidePanelPanes,
+    registerSettingsLeaveGuard,
     openSidePanelFile,
     closeSidePanelFile,
     moveSidePanelFile,
@@ -562,7 +564,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     );
   const mainTabCount = () => sidePanel().panes.length + sidePanel().files.length + sideThreadTabs().length;
   const closeSplitGroup = (group: number) => {
-    for (const pane of [...(sideSplits()[group]?.panes ?? [])]) closeSidePanelPane(pane);
+    leaveSidePanelPanes([...(sideSplits()[group]?.panes ?? [])]);
   };
   const paneWindows = (): Partial<Record<SidePanelPane, () => void>> =>
     browserCanDetach()
@@ -687,6 +689,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
           maxWidth={sidePanelMaxWidth}
           onWidthChange={paneWidthChange(split)}
           onClose={() => closeSidePanelPane("settings")}
+          registerLeaveGuard={registerSettingsLeaveGuard}
         />
       ) : null}
       <Show when={props.agent}>
@@ -786,6 +789,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               working={agentActivity() === "Working"}
               maxWidth={sidePanelMaxWidth}
               onClose={() => closeSidePanelPane("settings")}
+              registerLeaveGuard={registerSettingsLeaveGuard}
               onWidthChange={paneWidthChange(split)}
               onUpdateAgent={props.onUpdateAgent}
               onUpdateRuntimeSettings={updateRuntimeSettings}
@@ -851,7 +855,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
             maximized={sidePanel().maximized}
             settingsLabel={channel ? t("channel.settings.title") : undefined}
             onSelect={openSidePanelPane}
-            onClose={closeSidePanelPane}
+            onClose={(pane) => leaveSidePanelPanes([pane])}
             threads={{
               items: sideThreadTabs(),
               selectedId: shownThread(),
@@ -1052,7 +1056,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                     onSelect={(pane) =>
                       group().panes.includes(pane) ? openSidePanelPane(pane) : moveSidePanelPane(pane, { group: index })
                     }
-                    onClose={closeSidePanelPane}
+                    onClose={(pane) => leaveSidePanelPanes([pane])}
                     onToggleMaximized={keepPaneWidth}
                     onCollapse={() => closeSplitGroup(index)}
                     moves={groupMoves(index, group().panes.length)}

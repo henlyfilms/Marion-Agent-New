@@ -144,22 +144,33 @@ export function missionStepAfterFailure(input: MissionFailedTurn): MissionFailur
   return { step: { kind: "turn", turn, delayMs }, failedTurns: failedTurns + 1, failedReports };
 }
 
+export interface PlanReading {
+  percent: number;
+  source: string;
+}
+
+export interface PlanBaseline {
+  percent: number;
+  source: string | null;
+}
+
 export function nextPlanSpent(
   spent: MissionSpent,
-  baseline: number | null,
-  current: number | null,
-): { spent: MissionSpent; baseline: number | null } {
+  baseline: PlanBaseline | null,
+  current: PlanReading | null,
+): { spent: MissionSpent; baseline: PlanBaseline | null } {
   if (current === null) return { spent, baseline };
-  if (baseline === null) return { spent, baseline: current };
-  const delta = current >= baseline ? current - baseline : current;
+  if (baseline === null || (baseline.source !== null && baseline.source !== current.source))
+    return { spent, baseline: current };
+  const delta = current.percent >= baseline.percent ? current.percent - baseline.percent : current.percent;
   return { spent: { ...spent, planPercent: spent.planPercent + delta }, baseline: current };
 }
 
-export function planWindowPercent(
+export function readPlanWindow(
   usage: AccountUsage | null,
   provider: AgentProviderId,
   accountId: string | undefined,
-): number | null {
+): PlanReading | null {
   if (!usage) return null;
   const readable = usage.limits.filter((limit) => limit.id === provider && !limit.readFailed);
   const limit =
@@ -174,5 +185,5 @@ export function planWindowPercent(
       best === null || (window.windowDurationMins ?? 0) > (best.windowDurationMins ?? 0) ? window : best,
     null,
   );
-  return longest?.usedPercent ?? null;
+  return longest ? { percent: longest.usedPercent, source: JSON.stringify([provider, limit.accountId ?? null]) } : null;
 }

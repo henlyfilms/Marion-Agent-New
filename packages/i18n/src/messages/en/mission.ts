@@ -69,6 +69,7 @@ export const messages = defineMessages("mission", {
   "mission.editor.startNow": "Start now",
   "mission.editor.save": "Save",
   "mission.editor.cancel": "Cancel",
+  "mission.editor.discardDescription": "Your unsaved changes to this mission will be lost.",
   "mission.criteria.show": "Show criteria",
   "mission.criteria.hide": "Hide criteria",
   "mission.marker.start": "Mission started",

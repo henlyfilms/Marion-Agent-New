@@ -218,6 +218,7 @@ import {
   decodeWorkflowNotificationOpenedEvent,
 } from "./app-decoding";
 import { decodeBackgroundProcesses } from "./background-process-decoding";
+import { decodeBillingOverview } from "./billing-decoding";
 import {
   decodeBrowserBounds,
   decodeBrowserControlState,
@@ -909,6 +910,13 @@ const marionApi: MarionDesktopApi = {
     choose: decodeMarionImportPreview,
     apply: decodeMarionImportResult,
     discard: decodeVoid,
+  }),
+  billing: bridgeGroup(IPC_ENDPOINTS.billing, {
+    overview: decodeBillingOverview,
+    savePlan: decodeBillingOverview,
+    addPayments: decodeBillingOverview,
+    editPayment: decodeBillingOverview,
+    removePayment: decodeBillingOverview,
   }),
   marionStats: bridgeGroup(IPC_ENDPOINTS.marionStats, {
     importStats: decodeMarionStatsImportResult,

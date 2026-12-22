@@ -556,6 +556,13 @@ export class MarionCodeClient implements MarionCodeThreads {
     );
   }
 
+  usageSummary(
+    input: { sinceDay: string; untilDay: string; timeZone: string },
+    mode: MarionCodeConnectMode,
+  ): Effect.Effect<unknown, MarionCodeRequestFailed> {
+    return this.#call("read the usage", "server.getUsageSummary", { ...input, maxStaleMs: 60_000 }, mode);
+  }
+
   threadRunStatuses(threadId: string): Effect.Effect<readonly string[], MarionCodeRequestFailed> {
     const operation = "read run states";
     return this.#call(operation, "orchestration.getThreadProjection", { threadId, fields: ["runs"] }, "running").pipe(

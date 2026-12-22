@@ -27,6 +27,7 @@ interface Use {
   provider: string;
   model: string;
   billing: Billing;
+  shownAs: Billing;
   cost: number | null;
   tokens: { uncachedInput: number; cachedInput: number; cacheCreation: number; output: number };
 }
@@ -37,6 +38,7 @@ const USES: Use[] = [
     provider: "claude",
     model: "claude-opus-5-5",
     billing: "subscription",
+    shownAs: "subscription",
     cost: 0.8,
     tokens: { uncachedInput: 1_200, cachedInput: 40_000, cacheCreation: 300, output: 800 },
   },
@@ -45,6 +47,7 @@ const USES: Use[] = [
     provider: "codex",
     model: "gpt-5.5",
     billing: "api",
+    shownAs: "api",
     cost: 0.5,
     tokens: { uncachedInput: 2_000, cachedInput: 12_000, cacheCreation: 0, output: 1_500 },
   },
@@ -53,22 +56,43 @@ const USES: Use[] = [
     provider: "opencode",
     model: "opencode/beam-free",
     billing: "free",
+    shownAs: "free",
     cost: 0,
     tokens: { uncachedInput: 900, cachedInput: 3_000, cacheCreation: 0, output: 400 },
   },
   {
-    name: "unknown",
+    name: "unlabelled pay per use",
     provider: "opencode",
     model: "opencode/zen-coder",
     billing: "unknown",
+    shownAs: "api",
     cost: 0.3,
     tokens: { uncachedInput: 700, cachedInput: 2_000, cacheCreation: 100, output: 300 },
+  },
+  {
+    name: "unknown router",
+    provider: "opencode",
+    model: "acme/coder",
+    billing: "unknown",
+    shownAs: "unknown",
+    cost: 0.2,
+    tokens: { uncachedInput: 600, cachedInput: 1_000, cacheCreation: 0, output: 200 },
+  },
+  {
+    name: "unlabelled plan use",
+    provider: "codex",
+    model: "gpt-6-sol",
+    billing: "unknown",
+    shownAs: "subscription",
+    cost: 0.7,
+    tokens: { uncachedInput: 800, cachedInput: 4_000, cacheCreation: 0, output: 500 },
   },
   {
     name: "unpriced and hidden",
     provider: "grok",
     model: "grok-lab-unpriced",
     billing: "api",
+    shownAs: "api",
     cost: null,
     tokens: { uncachedInput: 1_100, cachedInput: 5_000, cacheCreation: 0, output: 600 },
   },
@@ -303,7 +327,7 @@ async function main(): Promise<void> {
     const recentRows = rows.filter((row) => row.at >= recent);
     assert.equal(
       round(dayAll.apiSpendUsd),
-      round(recentRows.filter((row) => row.use.billing === "api").reduce((sum, row) => sum + (row.use.cost ?? 0), 0)),
+      round(recentRows.filter((row) => row.use.shownAs === "api").reduce((sum, row) => sum + (row.use.cost ?? 0), 0)),
       "24h API spend covers only the rolling 24 hours",
     );
     const hourly = usagePanelReport({ result: day, providers: dayWithoutCodex, period: "24h", metric: "cost", now });
@@ -322,11 +346,11 @@ async function main(): Promise<void> {
     assert.ok(full.unknownTokens > 0, "use with no known billing must show");
     assert.ok(full.unpricedTokens > 0 && full.unpricedShare > 0, "unpriced use must show its share");
     const subscriptionOnly = rows
-      .filter((row) => row.day >= thirty && row.use.billing === "subscription")
+      .filter((row) => row.day >= thirty && row.use.shownAs === "subscription")
       .reduce((sum, row) => sum + (row.use.cost ?? 0), 0);
     assert.equal(round(full.subscriptionValueUsd), round(subscriptionOnly), "subscription value counts only plan use");
     const apiOnly = rows
-      .filter((row) => row.day >= thirty && row.use.billing === "api")
+      .filter((row) => row.day >= thirty && row.use.shownAs === "api")
       .reduce((sum, row) => sum + (row.use.cost ?? 0), 0);
     assert.equal(
       round(full.apiSpendUsd),

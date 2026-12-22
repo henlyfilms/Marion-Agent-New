@@ -961,8 +961,8 @@ const make = Effect.gen(function* () {
   const policyService = yield* ManagedPolicy.ManagedPolicy;
   const { providers: managedProviders, summary: managedPolicy } = policyService;
   let managed = policyService.settings;
-  let hostSwitchedOffDrivers: ReadonlySet<string> = new Set();
-  let hostDisabledDrivers: ReadonlySet<ProviderDriverKind> = new Set();
+  let hostSwitchedOffDrivers = yield* HostDriverSwitches.readHostSwitchedOffDrivers;
+  let hostDisabledDrivers = HostDriverSwitches.effectiveHostDisabledDrivers(hostSwitchedOffDrivers);
   // Locks are laid over every settings value that leaves this service, never persisted.
   const toEffective = (settings: ServerSettings) =>
     resolveTextGenerationProvider(

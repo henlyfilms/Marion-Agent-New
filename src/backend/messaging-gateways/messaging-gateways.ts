@@ -18,7 +18,13 @@ import {
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, registerSecretValue } from "@marion/logging";
 import { OUTSIDE_CHAT_ROUTINE_PREFIX } from "../agent/outside-chat";
-import type { GatewayDriver, GatewayDriverContext, GatewayReplyPlace, InboundMessage } from "./gateway-driver";
+import {
+  type GatewayDriver,
+  type GatewayDriverContext,
+  GatewayHttpError,
+  type GatewayReplyPlace,
+  type InboundMessage,
+} from "./gateway-driver";
 import type { GatewayStore, InboxRecord } from "./gateway-store";
 import { backoffDelay, GATEWAY_BACKOFF, type GatewayClock, SYSTEM_GATEWAY_CLOCK } from "./gateway-timing";
 import { GATEWAY_TEXT_LIMITS, splitGatewayText } from "./message-split";
@@ -26,6 +32,7 @@ import { GATEWAY_TEXT_LIMITS, splitGatewayText } from "./message-split";
 const logger = createMarionLogger("messaging-gateways");
 
 const SWEEP_MS = 1_500;
+const HANDOFF_TRIES = 5;
 const OPEN_DELIVERY: ReadonlySet<string> = new Set(["queued", "starting", "running"]);
 const OUTBOUND: ReadonlySet<GatewayPlatform> = new Set(["telegram", "slack", "discord", "imessage"]);
 const PLATFORM_NAMES: Readonly<Record<GatewayPlatform, string>> = {
@@ -85,6 +92,7 @@ interface Live {
   driver: GatewayDriver;
   state: GatewayState;
   reason: GatewayErrorReason | null;
+  ended: AbortController;
 }
 
 interface StoredPlace {
@@ -123,6 +131,7 @@ export class MessagingGateways {
   readonly #clock: GatewayClock;
   readonly #sweepMs: number;
   readonly #live = new Map<GatewayPlatform, Live>();
+  readonly #restarts = new Map<GatewayPlatform, Promise<void>>();
   readonly #retryAt = new Map<string, number>();
   readonly #retries = new Map<string, number>();
   #sweepTimer: ReturnType<typeof setInterval> | null = null;
@@ -165,8 +174,8 @@ export class MessagingGateways {
     this.#stopped = true;
     if (this.#sweepTimer) clearInterval(this.#sweepTimer);
     this.#sweepTimer = null;
-    await Promise.all([...this.#live.values()].map((live) => live.driver.stop()));
-    this.#live.clear();
+    await Promise.all([...this.#live.keys()].map((platform) => this.#stopLive(platform)));
+    await Promise.all(this.#restarts.values());
     await this.#sweeping;
   }
 
@@ -196,37 +205,60 @@ export class MessagingGateways {
     return { secrets, fields, clock: this.#clock };
   }
 
-  #restart(platform: GatewayPlatform): void {
-    const previous = this.#live.get(platform);
+  async #stopLive(platform: GatewayPlatform): Promise<void> {
+    const live = this.#live.get(platform);
+    if (!live) return;
     this.#live.delete(platform);
-    const stopped = previous ? previous.driver.stop() : Promise.resolve();
-    void stopped.then(() => {
-      if (this.#stopped || this.#live.has(platform)) return;
-      const record = this.#store.connection(platform);
-      const values = this.#secrets(platform);
-      if (!record.enabled || !this.#configured(platform, values)) {
-        this.#changed();
-        return;
-      }
-      const driver = this.#drivers(platform, this.#context(platform, values));
-      if (!driver) return;
-      const live: Live = { driver, state: "connecting", reason: null };
-      this.#live.set(platform, live);
-      driver.start(
-        {
-          receive: (messages, cursor) => this.#receive(platform, messages, cursor),
-          state: (state, reason) => {
-            if (this.#live.get(platform) !== live) return;
-            live.state = state;
-            live.reason = reason;
-            if (state === "connected") this.sweep();
-            this.#changed();
-          },
-        },
-        record.cursor,
-      );
+    live.ended.abort();
+    await live.driver.stop();
+  }
+
+  #restart(platform: GatewayPlatform, options: { forgetCursor: boolean } = { forgetCursor: false }): void {
+    const stopping = this.#stopLive(platform);
+    const earlier = this.#restarts.get(platform) ?? Promise.resolve();
+    const restart = Promise.allSettled([earlier, stopping])
+      .then(() => this.#stopLive(platform))
+      .then(() => {
+        if (options.forgetCursor) this.#store.setCursor(platform, null, this.#now());
+        if (!this.#stopped) this.#startLive(platform);
+      })
+      .catch((error: unknown) =>
+        logger.warn("A messaging gateway did not restart.", {
+          platform,
+          cause: error instanceof Error ? error.message : String(error),
+        }),
+      )
+      .finally(() => {
+        if (this.#restarts.get(platform) === restart) this.#restarts.delete(platform);
+      });
+    this.#restarts.set(platform, restart);
+  }
+
+  #startLive(platform: GatewayPlatform): void {
+    const record = this.#store.connection(platform);
+    const values = this.#secrets(platform);
+    if (!record.enabled || !this.#configured(platform, values)) {
       this.#changed();
-    });
+      return;
+    }
+    const driver = this.#drivers(platform, this.#context(platform, values));
+    if (!driver) return;
+    const live: Live = { driver, state: "connecting", reason: null, ended: new AbortController() };
+    this.#live.set(platform, live);
+    driver.start(
+      {
+        receive: (messages, cursor) => this.#receive(platform, messages, cursor, live.ended.signal),
+        state: (state, reason) => {
+          if (this.#live.get(platform) !== live) return;
+          live.state = state;
+          live.reason = reason;
+          if (state === "connected") this.sweep();
+          this.#changed();
+        },
+      },
+      record.cursor,
+    );
+    this.#changed();
   }
 
   #view(platform: GatewayPlatform): GatewayView {
@@ -275,6 +307,7 @@ export class MessagingGateways {
     const { platform } = input;
     const now = this.#now();
     let restart = false;
+    let forgetCursor = false;
     if (input.secrets || input.fields) {
       const current = this.#secrets(platform);
       const next = { ...current };
@@ -288,9 +321,9 @@ export class MessagingGateways {
       }
       if (JSON.stringify(next) !== JSON.stringify(current)) {
         await this.#credentials.set(gatewayConnectionId(platform), next);
-        this.#store.setCursor(platform, null, now);
         this.#store.setAccountName(platform, null, now);
         restart = true;
+        forgetCursor = true;
       }
     }
     if (input.agentId !== undefined) this.#store.setTarget(platform, input.agentId, null, now);
@@ -298,7 +331,7 @@ export class MessagingGateways {
       this.#store.setEnabled(platform, input.enabled, now);
       restart = true;
     }
-    if (restart) this.#restart(platform);
+    if (restart) this.#restart(platform, { forgetCursor });
     this.#changed();
     return this.list();
   }
@@ -306,10 +339,9 @@ export class MessagingGateways {
   async forget(platform: GatewayPlatform): Promise<GatewayView[]> {
     const now = this.#now();
     this.#store.setEnabled(platform, false, now);
-    this.#store.setCursor(platform, null, now);
     this.#store.setAccountName(platform, null, now);
     await this.#credentials.clear(gatewayConnectionId(platform));
-    this.#restart(platform);
+    this.#restart(platform, { forgetCursor: true });
     this.#changed();
     return this.list();
   }
@@ -400,7 +432,12 @@ export class MessagingGateways {
     );
   }
 
-  async #receive(platform: GatewayPlatform, messages: readonly InboundMessage[], cursor: string | null): Promise<void> {
+  async #receive(
+    platform: GatewayPlatform,
+    messages: readonly InboundMessage[],
+    cursor: string | null,
+    ended: AbortSignal,
+  ): Promise<void> {
     const connectionId = gatewayConnectionId(platform);
     let changed = false;
     for (const message of messages) {
@@ -428,25 +465,60 @@ export class MessagingGateways {
         { key: message.key, chatId: message.chatId, threadKey: encodePlace(message), senderId: message.senderId },
         now,
       );
-      await this.#enqueue(platform, message, sender);
+      await this.#handOff(platform, message, sender, ended);
       changed = true;
     }
     if (cursor !== null) this.#store.setCursor(platform, cursor, this.#now());
     if (changed) this.#changed();
   }
 
-  async #enqueue(platform: GatewayPlatform, message: InboundMessage, sender: GatewayAllowedSender): Promise<void> {
+  async #handOff(
+    platform: GatewayPlatform,
+    message: InboundMessage,
+    sender: GatewayAllowedSender,
+    ended: AbortSignal,
+  ): Promise<void> {
+    for (let tries = 1; !(await this.#enqueue(platform, message, sender)); tries += 1) {
+      if (tries >= HANDOFF_TRIES) {
+        const connectionId = gatewayConnectionId(platform);
+        this.#store.update(connectionId, message.key, { status: "failed", error: "enqueue" }, this.#now());
+        void this.#tellNotDelivered(platform, message, sender);
+        return;
+      }
+      await this.#clock.sleep(backoffDelay(tries - 1, GATEWAY_BACKOFF, this.#clock.random()), ended);
+      if (ended.aborted) throw new GatewayHttpError("network");
+    }
+  }
+
+  async #tellNotDelivered(
+    platform: GatewayPlatform,
+    message: InboundMessage,
+    sender: GatewayAllowedSender,
+  ): Promise<void> {
+    const live = this.#live.get(platform);
+    if (!live || !OUTBOUND.has(platform) || sender.mode !== "reply") return;
+    const place: GatewayReplyPlace = {
+      chatId: message.chatId,
+      threadKey: message.threadKey,
+      replyTo: message.replyTo,
+    };
+    const result = await live.driver.send(place, sourceText("error.messaging.gateway.notDelivered"));
+    if (!result.sent)
+      logger.warn("The sender of a lost gateway message was not told.", { platform, reason: result.reason });
+  }
+
+  async #enqueue(platform: GatewayPlatform, message: InboundMessage, sender: GatewayAllowedSender): Promise<boolean> {
     const connectionId = gatewayConnectionId(platform);
     const record = this.#store.connection(platform);
     const agentId = record.agentId;
     if (!agentId || !this.#agents.agentExists(agentId)) {
       this.#store.update(connectionId, message.key, { status: "failed", error: "target" }, this.#now());
-      return;
+      return true;
     }
     if (!this.#agents.agentLimitable(agentId)) {
       this.#store.update(connectionId, message.key, { status: "failed", error: "provider" }, this.#now());
       this.#changed();
-      return;
+      return true;
     }
     const name = message.senderName || sender.name;
     const chatTitle = message.isDirect ? name : message.chatName || name;
@@ -463,12 +535,13 @@ export class MessagingGateways {
         idempotencyKey: `gateway:${connectionId}:${message.key}`,
       });
       this.#store.update(connectionId, message.key, { status: "queued", deliveryId, error: null }, this.#now());
+      return true;
     } catch (error) {
       logger.warn("A gateway message did not reach the agent.", {
         platform,
         cause: error instanceof Error ? error.message : String(error),
       });
-      this.#store.update(connectionId, message.key, { status: "failed", error: "enqueue" }, this.#now());
+      return false;
     }
   }
 

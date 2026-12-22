@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { marionCodeProviderSwitchEnvironment } from "./marion-code-provider-switches";
 import {
   allocateMarionCodePorts,
   describeStartupFailure,
@@ -389,6 +390,22 @@ describe("MarionCodeService", () => {
     expect(env.MARION_CODE_DEV_AUTH_TOKEN).toMatch(/^[0-9a-f]{64}$/);
     expect(Object.keys(env).filter((name) => /^T3(?:CODE)?_/.test(name))).toEqual([]);
     expect(env.MARION_CODE_ANTIGRAVITY_SIGN_IN_HOME).toBeUndefined();
+    await Effect.runPromise(service.dispose());
+  });
+
+  it("names the switched off providers at each start of the server", async () => {
+    const fake = fakeSpawner({ ready: true, exitDelayMs: 0 });
+    let switchedOff: readonly ("claude" | "codex" | "ollama")[] = ["claude", "ollama"];
+    const service = new MarionCodeService({
+      dataDir: dir,
+      serverEntryPath: entry,
+      spawner: fake.spawner,
+      environment: () => marionCodeProviderSwitchEnvironment(switchedOff),
+    });
+    await Effect.runPromise(service.ensureStarted());
+    switchedOff = [];
+    await Effect.runPromise(service.restart());
+    expect(fake.environments.map((env) => env.MARION_CODE_SWITCHED_OFF_PROVIDERS)).toEqual(["claudeAgent,ollama", ""]);
     await Effect.runPromise(service.dispose());
   });
 

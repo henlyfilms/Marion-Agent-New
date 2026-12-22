@@ -2,6 +2,24 @@ import type { GatewayErrorReason } from "@marion/contracts/ipc";
 import type WebSocket from "ws";
 import { GatewayHttpError } from "./gateway-driver";
 
+export function terminateWhenSilent(socket: WebSocket, pingMs: number): () => void {
+  let heard = true;
+  const hear = () => {
+    heard = true;
+  };
+  for (const event of ["open", "message", "ping", "pong"] as const) socket.on(event, hear);
+  const timer = setInterval(() => {
+    if (socket.readyState !== socket.OPEN) return;
+    if (!heard) {
+      socket.terminate();
+      return;
+    }
+    heard = false;
+    socket.ping();
+  }, pingMs);
+  return () => clearInterval(timer);
+}
+
 export function socketClosed(
   socket: WebSocket,
   signal: AbortSignal,

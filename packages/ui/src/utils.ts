@@ -28,6 +28,16 @@ export function usesTouchLayout(): boolean {
   return window.matchMedia?.("(hover: none), (pointer: coarse)").matches ?? false;
 }
 
+const POPUP_SELECTOR = "[role=dialog], [role=alertdialog], [role=menu], [role=listbox]";
+
+export function popupAround(target: EventTarget | null): Element | null {
+  return target instanceof Element ? target.closest(POPUP_SELECTOR) : null;
+}
+
+export function composingText(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
 export function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
 }

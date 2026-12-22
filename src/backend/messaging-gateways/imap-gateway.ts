@@ -16,6 +16,7 @@ import { mailAddress, mailText } from "./mail-text";
 const IDLE_MS = 25 * 60_000;
 const POLL_MS = 60_000;
 const CONNECT_TIMEOUT_MS = 20_000;
+const COMMAND_TIMEOUT_MS = 60_000;
 const FETCH_BATCH = 20;
 const BODY_BYTES = 20_000;
 const HEADER_FIELDS = "(FROM SUBJECT MESSAGE-ID CONTENT-TYPE CONTENT-TRANSFER-ENCODING AUTHENTICATION-RESULTS)";
@@ -37,11 +38,18 @@ export interface ImapGatewayOptions {
   connect?: ImapConnect;
   idleMs?: number;
   pollMs?: number;
+  commandTimeoutMs?: number;
 }
 
 interface ImapCursor {
   uidValidity: number;
   lastUid: number;
+}
+
+interface ImapMailbox {
+  idle: boolean;
+  uidValidity: number;
+  uidNext: number;
 }
 
 const tlsConnect: ImapConnect = (settings) =>
@@ -90,6 +98,7 @@ export class ImapGateway extends LoopingDriver {
   readonly #connect: ImapConnect;
   readonly #idleMs: number;
   readonly #pollMs: number;
+  readonly #commandTimeoutMs: number;
   #connection: ImapConnection | null = null;
 
   constructor(options: ImapGatewayOptions) {
@@ -98,6 +107,7 @@ export class ImapGateway extends LoopingDriver {
     this.#connect = options.connect ?? tlsConnect;
     this.#idleMs = options.idleMs ?? IDLE_MS;
     this.#pollMs = options.pollMs ?? POLL_MS;
+    this.#commandTimeoutMs = options.commandTimeoutMs ?? COMMAND_TIMEOUT_MS;
   }
 
   protected override onWake(): void {
@@ -108,10 +118,21 @@ export class ImapGateway extends LoopingDriver {
     this.#connection?.close();
   }
 
-  async #open(
-    signal: AbortSignal,
-  ): Promise<{ connection: ImapConnection; idle: boolean; uidValidity: number; uidNext: number }> {
+  #commandSignal(signal: AbortSignal): AbortSignal {
+    return AbortSignal.any([signal, AbortSignal.timeout(this.#commandTimeoutMs)]);
+  }
+
+  async #open(signal: AbortSignal): Promise<ImapMailbox & { connection: ImapConnection }> {
     const connection = new ImapConnection(this.#connect(this.#settings));
+    try {
+      return { connection, ...(await this.#select(connection, signal)) };
+    } catch (error) {
+      connection.close();
+      throw error;
+    }
+  }
+
+  async #select(connection: ImapConnection, signal: AbortSignal): Promise<ImapMailbox> {
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(CONNECT_TIMEOUT_MS)]);
     const greeting = await connection.next(timeout);
     if (!greeting.text.startsWith("* OK")) throw new GatewayHttpError("server");
@@ -126,7 +147,7 @@ export class ImapGateway extends LoopingDriver {
     if (selected.status !== "OK") throw new GatewayHttpError("mailbox");
     const uidValidity = code(selected.untagged, "UIDVALIDITY") ?? 0;
     const uidNext = code(selected.untagged, "UIDNEXT") ?? 1;
-    return { connection, idle, uidValidity, uidNext };
+    return { idle, uidValidity, uidNext };
   }
 
   protected async session(signal: AbortSignal): Promise<void> {
@@ -141,10 +162,11 @@ export class ImapGateway extends LoopingDriver {
       this.connected();
       while (!signal.aborted) {
         cursor = await this.#fetchNew(connection, cursor, signal);
-        if (idle) await this.#idle(connection, signal);
-        else {
+        if (idle) {
+          if (!connection.newMail) await this.#idle(connection, signal);
+        } else {
           await this.clock.sleep(this.#pollMs, signal);
-          if (!signal.aborted) await connection.command("NOOP", signal);
+          if (!signal.aborted) await connection.command("NOOP", this.#commandSignal(signal));
         }
       }
     } finally {
@@ -155,7 +177,8 @@ export class ImapGateway extends LoopingDriver {
   }
 
   async #fetchNew(connection: ImapConnection, cursor: ImapCursor, signal: AbortSignal): Promise<ImapCursor> {
-    const search = await connection.command(`UID SEARCH UID ${cursor.lastUid + 1}:*`, signal);
+    connection.clearNewMail();
+    const search = await connection.command(`UID SEARCH UID ${cursor.lastUid + 1}:*`, this.#commandSignal(signal));
     if (search.status !== "OK") throw new GatewayHttpError("server");
     const uids = search.untagged
       .flatMap((response) => (response.text.startsWith("* SEARCH") ? response.text.slice(8).trim().split(/\s+/u) : []))
@@ -167,7 +190,7 @@ export class ImapGateway extends LoopingDriver {
       const batch = uids.slice(start, start + FETCH_BATCH);
       const fetched = await connection.command(
         `UID FETCH ${batch.join(",")} (UID BODY.PEEK[HEADER.FIELDS ${HEADER_FIELDS}] BODY.PEEK[TEXT]<0.${BODY_BYTES}>)`,
-        signal,
+        this.#commandSignal(signal),
       );
       if (fetched.status !== "OK") throw new GatewayHttpError("server");
       const mails = fetched.untagged
@@ -200,24 +223,24 @@ export class ImapGateway extends LoopingDriver {
   }
 
   async #idle(connection: ImapConnection, signal: AbortSignal): Promise<void> {
-    const tag = await connection.start("IDLE", signal);
+    const tag = await connection.start("IDLE", this.#commandSignal(signal));
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), this.#idleMs);
     const waiting = AbortSignal.any([signal, stop.signal]);
     try {
-      for (;;) {
+      while (!connection.newMail) {
         const response = await connection.next(waiting).catch((error: unknown) => {
           if (waiting.aborted && !signal.aborted) return null;
           throw error;
         });
-        if (response === null || /^\* \d+ EXISTS/u.test(response.text)) break;
+        if (response === null) break;
       }
     } finally {
       clearTimeout(timer);
     }
     if (signal.aborted) return;
     connection.write("DONE");
-    const done = await connection.finish(tag, signal);
+    const done = await connection.finish(tag, this.#commandSignal(signal));
     if (done.status !== "OK") throw new GatewayHttpError("server");
   }
 

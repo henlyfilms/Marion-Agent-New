@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { AccountUsage, AgentProviderId } from "@marion/contracts/ipc";
 import { Deferred, Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MarionDatabase } from "../marion-database";
@@ -241,6 +242,7 @@ function sendingHost() {
   const kinds: string[] = [];
   const expiries: number[] = [];
   let agentExists = true;
+  let plan: { provider: AgentProviderId; accountId?: string } | null = null;
   const newRunner = () =>
     new MissionRunner({
       store: new MissionStore({ database }),
@@ -265,7 +267,7 @@ function sendingHost() {
           expiries.push(time.clock.now() - START);
         },
         turnTokens: () => TURN_TOKENS,
-        agentPlan: () => null,
+        agentPlan: () => plan,
         agentExists: () => agentExists,
         agentThreadId: () => null,
         emit: (event) => events.push(event.type === "mission-alert" ? `alert:${event.alert.kind}` : event.type),
@@ -289,6 +291,9 @@ function sendingHost() {
     newRunner,
     settle: async () => {
       while (running.length > 0) await Promise.all(running.splice(0));
+    },
+    usePlan: (next: { provider: AgentProviderId; accountId?: string }) => {
+      plan = next;
     },
     removeAgent: () => {
       agentExists = false;
@@ -636,4 +641,65 @@ it("asks for a reason and blocks when three turns end without progress", async (
   expect(host.kinds).toEqual(["start", "continue", "continue", "reason"]);
   await endTurn(host, runner, { status: "completed" });
   expect(only(runner)).toMatchObject({ state: "blocked", turnsWithoutProgress: 4 });
+});
+
+describe("a plan-percent budget over a change of account", () => {
+  const WORK = { provider: "codex", accountId: "work" } as const;
+  const HOME = { provider: "codex", accountId: "home" } as const;
+
+  function plans(work: number, home: number): AccountUsage {
+    const limit = (accountId: string, usedPercent: number) => ({
+      id: "codex" as const,
+      accountId,
+      primary: { usedPercent, windowDurationMins: 10_080, resetsAt: null },
+      secondary: null,
+    });
+    return { limits: [limit("work", work), limit("home", home)] };
+  }
+
+  async function startedOnWork() {
+    const host = sendingHost();
+    const runner = host.newRunner();
+    const store = new MissionStore({ database });
+    host.usePlan(WORK);
+    runner.observe({ type: "usage-changed", usage: plans(90, 60) });
+    const missionId = await startMission(runner);
+    const endTurn = async (usage: AccountUsage) => {
+      runner.observe({ type: "usage-changed", usage });
+      const deliveryId = host.attempts.at(-1) ?? "";
+      host.delivered.set(deliveryId, { status: "completed", turnIds: [`turn-${deliveryId}`], currentTurnId: null });
+      runner.observe({
+        type: "turn-completed",
+        agentId: AGENT_ID,
+        threadId: "thread",
+        turnId: `turn-${deliveryId}`,
+        status: "completed",
+      });
+      await host.settle();
+      host.advance(10 * MINUTE);
+      await host.settle();
+      return store.get(missionId)?.mission.spent.planPercent;
+    };
+    return { host, store, missionId, endTurn };
+  }
+
+  it("counts the use of each account, not the percentage the new account already had", async () => {
+    const { host, endTurn } = await startedOnWork();
+    expect(await endTurn(plans(93, 60))).toBe(3);
+    host.usePlan(HOME);
+    expect(await endTurn(plans(93, 62))).toBe(3);
+    expect(await endTurn(plans(93, 66))).toBe(7);
+  });
+
+  it("goes on with a mission that an older version saved without the account", async () => {
+    const { store, missionId, endTurn } = await startedOnWork();
+    database.connection
+      .prepare(
+        "UPDATE agent_missions SET runtime_json = json_remove(runtime_json, '$.planSource') WHERE mission_id = ?",
+      )
+      .run(missionId);
+    expect(store.get(missionId)?.runtime).toMatchObject({ planBaseline: 90, planSource: null });
+    expect(await endTurn(plans(94, 60))).toBe(4);
+    expect(store.get(missionId)?.runtime.planSource).not.toBeNull();
+  });
 });

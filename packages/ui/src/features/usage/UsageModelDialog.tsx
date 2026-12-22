@@ -22,7 +22,7 @@ export function UsageModelDialog(props: {
     >
       <Dialog.Portal>
         <Dialog.Overlay class="ui-confirm-dialog-overlay">
-          <Dialog.Content as="section" class="ui-dialog-content usage-model-dialog">
+          <Dialog.Content as="section" class="ui-confirm-dialog usage-model-dialog">
             <Show when={props.model}>
               {(model) => {
                 const priced = () => model().processedTokens - model().unpricedTokens;

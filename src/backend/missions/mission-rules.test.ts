@@ -6,7 +6,8 @@ import {
   missionStepAfterTurn,
   missionTimeUsed,
   nextPlanSpent,
-  planWindowPercent,
+  type PlanBaseline,
+  readPlanWindow,
 } from "./mission-rules";
 
 const NOW = Date.parse("2026-06-01T12:00:00.000Z");
@@ -162,30 +163,71 @@ it("reports the time as used from the deadline on", () => {
 
 it("adds the plan use of a new turn to the spent value", () => {
   const spent = { tokens: 50, planPercent: 10 };
-  expect(nextPlanSpent(spent, 30, 34)).toEqual({ spent: { tokens: 50, planPercent: 14 }, baseline: 34 });
-  expect(nextPlanSpent(spent, 30, 30)).toEqual({ spent, baseline: 30 });
+  expect(nextPlanSpent(spent, reading(30), reading(34))).toEqual({
+    spent: { tokens: 50, planPercent: 14 },
+    baseline: reading(34),
+  });
+  expect(nextPlanSpent(spent, reading(30), reading(30))).toEqual({ spent, baseline: reading(30) });
 });
 
 it("takes the first reading as the baseline and adds nothing", () => {
   const spent = { tokens: 0, planPercent: 0 };
-  expect(nextPlanSpent(spent, null, 12)).toEqual({ spent, baseline: 12 });
+  expect(nextPlanSpent(spent, null, reading(12))).toEqual({ spent, baseline: reading(12) });
 });
 
 it("keeps the old baseline when the plan cannot be read", () => {
   const spent = { tokens: 1, planPercent: 2 };
-  expect(nextPlanSpent(spent, 40, null)).toEqual({ spent, baseline: 40 });
+  expect(nextPlanSpent(spent, reading(40), null)).toEqual({ spent, baseline: reading(40) });
   expect(nextPlanSpent(spent, null, null)).toEqual({ spent, baseline: null });
 });
 
 it("counts the new reading as use when the plan window was reset", () => {
-  expect(nextPlanSpent({ tokens: 0, planPercent: 5 }, 90, 3)).toEqual({
+  expect(nextPlanSpent({ tokens: 0, planPercent: 5 }, reading(90), reading(3))).toEqual({
     spent: { tokens: 0, planPercent: 8 },
-    baseline: 3,
+    baseline: reading(3),
   });
-  expect(nextPlanSpent({ tokens: 0, planPercent: 5 }, 90, 0)).toEqual({
+  expect(nextPlanSpent({ tokens: 0, planPercent: 5 }, reading(90), reading(0))).toEqual({
     spent: { tokens: 0, planPercent: 5 },
-    baseline: 0,
+    baseline: reading(0),
   });
+});
+
+it("starts from the new reading, without a charge, when the provider or the account changes", () => {
+  const spent = { tokens: 0, planPercent: 5 };
+  const gemini = { percent: 80, source: "gemini" };
+  expect(nextPlanSpent(spent, reading(95), gemini)).toEqual({ spent, baseline: gemini });
+  expect(nextPlanSpent(spent, gemini, { ...gemini, percent: 83 }).spent.planPercent).toBe(8);
+});
+
+it("goes on from the baseline of a mission that has no saved account", () => {
+  const spent = { tokens: 0, planPercent: 5 };
+  expect(nextPlanSpent(spent, { percent: 30, source: null }, reading(34))).toEqual({
+    spent: { tokens: 0, planPercent: 9 },
+    baseline: reading(34),
+  });
+});
+
+function reading(percent: number) {
+  return { percent, source: "codex" } satisfies PlanBaseline;
+}
+
+function planPercent(...input: Parameters<typeof readPlanWindow>): number | null {
+  return readPlanWindow(...input)?.percent ?? null;
+}
+
+it("names the provider and the account of the limit it read", () => {
+  const read = usage(
+    limit({ accountId: "work", primary: window(70, 300) }),
+    limit({ accountId: "home", primary: window(20, 300) }),
+    limit({ id: "codex", accountId: "work", primary: window(20, 300) }),
+  );
+  const sources = [
+    readPlanWindow(read, "claude", "work")?.source,
+    readPlanWindow(read, "claude", "home")?.source,
+    readPlanWindow(read, "codex", "work")?.source,
+  ];
+  expect(new Set(sources).size).toBe(3);
+  expect(sources).not.toContain(undefined);
 });
 
 function window(usedPercent: number, windowDurationMins: number | null): AccountUsageWindow {
@@ -201,45 +243,41 @@ function usage(...limits: AccountUsageLimit[]): AccountUsage {
 }
 
 it("returns null without usage data or a matching provider", () => {
-  expect(planWindowPercent(null, "claude", undefined)).toBeNull();
-  expect(planWindowPercent(usage(), "claude", undefined)).toBeNull();
-  expect(planWindowPercent(usage(limit({ id: "codex", primary: window(5, 300) })), "claude", undefined)).toBeNull();
-  expect(planWindowPercent(usage(limit({})), "claude", undefined)).toBeNull();
+  expect(planPercent(null, "claude", undefined)).toBeNull();
+  expect(planPercent(usage(), "claude", undefined)).toBeNull();
+  expect(planPercent(usage(limit({ id: "codex", primary: window(5, 300) })), "claude", undefined)).toBeNull();
+  expect(planPercent(usage(limit({})), "claude", undefined)).toBeNull();
 });
 
 it("reads the window with the longest duration", () => {
   const read = usage(limit({ primary: window(80, 300), secondary: window(30, 10_080) }));
-  expect(planWindowPercent(read, "claude", undefined)).toBe(30);
+  expect(planPercent(read, "claude", undefined)).toBe(30);
   const third = usage(limit({ primary: window(80, 300), secondary: window(30, 10_080), tertiary: window(55, 20_000) }));
-  expect(planWindowPercent(third, "claude", undefined)).toBe(55);
+  expect(planPercent(third, "claude", undefined)).toBe(55);
 });
 
 it("keeps the first window when two windows have the same duration and treats no duration as zero", () => {
+  expect(planPercent(usage(limit({ primary: window(10, 60), secondary: window(90, 60) })), "claude", undefined)).toBe(
+    10,
+  );
+  expect(planPercent(usage(limit({ primary: window(10, null), secondary: window(90, 1) })), "claude", undefined)).toBe(
+    90,
+  );
   expect(
-    planWindowPercent(usage(limit({ primary: window(10, 60), secondary: window(90, 60) })), "claude", undefined),
-  ).toBe(10);
-  expect(
-    planWindowPercent(usage(limit({ primary: window(10, null), secondary: window(90, 1) })), "claude", undefined),
-  ).toBe(90);
-  expect(
-    planWindowPercent(usage(limit({ primary: window(10, null), secondary: window(90, null) })), "claude", undefined),
+    planPercent(usage(limit({ primary: window(10, null), secondary: window(90, null) })), "claude", undefined),
   ).toBe(10);
 });
 
 it("skips a window with a percent that is not a number", () => {
   const read = usage(limit({ primary: window(Number.NaN, 10_000), secondary: window(40, 300) }));
-  expect(planWindowPercent(read, "claude", undefined)).toBe(40);
-  expect(
-    planWindowPercent(usage(limit({ primary: window(Number.POSITIVE_INFINITY, 300) })), "claude", undefined),
-  ).toBeNull();
+  expect(planPercent(read, "claude", undefined)).toBe(40);
+  expect(planPercent(usage(limit({ primary: window(Number.POSITIVE_INFINITY, 300) })), "claude", undefined)).toBeNull();
 });
 
 it("ignores a limit that could not be read", () => {
   const read = usage(limit({ readFailed: true, primary: window(99, 300) }), limit({ primary: window(12, 300) }));
-  expect(planWindowPercent(read, "claude", undefined)).toBe(12);
-  expect(
-    planWindowPercent(usage(limit({ readFailed: true, primary: window(99, 300) })), "claude", undefined),
-  ).toBeNull();
+  expect(planPercent(read, "claude", undefined)).toBe(12);
+  expect(planPercent(usage(limit({ readFailed: true, primary: window(99, 300) })), "claude", undefined)).toBeNull();
 });
 
 it("picks the limit of the named account and falls back to the limit without an account", () => {
@@ -248,20 +286,20 @@ it("picks the limit of the named account and falls back to the limit without an 
     limit({ accountId: "home", primary: window(20, 300) }),
     limit({ primary: window(5, 300) }),
   );
-  expect(planWindowPercent(read, "claude", "home")).toBe(20);
-  expect(planWindowPercent(read, "claude", "work")).toBe(70);
-  expect(planWindowPercent(read, "claude", "unknown")).toBe(5);
-  expect(planWindowPercent(read, "claude", undefined)).toBe(5);
+  expect(planPercent(read, "claude", "home")).toBe(20);
+  expect(planPercent(read, "claude", "work")).toBe(70);
+  expect(planPercent(read, "claude", "unknown")).toBe(5);
+  expect(planPercent(read, "claude", undefined)).toBe(5);
 });
 
 it("returns null when only other accounts have a limit", () => {
   const read = usage(limit({ accountId: "work", primary: window(70, 300) }));
-  expect(planWindowPercent(read, "claude", undefined)).toBeNull();
-  expect(planWindowPercent(read, "claude", "home")).toBeNull();
+  expect(planPercent(read, "claude", undefined)).toBeNull();
+  expect(planPercent(read, "claude", "home")).toBeNull();
 });
 
 it("returns a used percent of zero as a value, not as missing", () => {
-  expect(planWindowPercent(usage(limit({ primary: window(0, 300) })), "claude", undefined)).toBe(0);
+  expect(planPercent(usage(limit({ primary: window(0, 300) })), "claude", undefined)).toBe(0);
 });
 
 it("sorts a failed turn into temporary, lasting and quota", () => {

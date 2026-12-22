@@ -25,6 +25,7 @@ import {
   closeOpenWork,
   runTurn,
   saveSession,
+  takeSteers,
   type ActiveTurn,
   type AgentHost,
   type AgentSession,
@@ -137,13 +138,12 @@ const serveAgent = Effect.fn("OllamaAgent.serve")(function* (config: OllamaAgent
   ) {
     const previous = sessions.get(id);
     if (previous !== undefined) yield* closeMcp(previous);
-    const storedModel = config.models.find(({ name }) => name === stored?.model)?.name;
     const session: AgentSession = {
       id,
       cwd: folders.cwd,
       additionalDirectories: folders.additionalDirectories ?? [],
       mcpServers: folders.mcpServers ?? [],
-      model: storedModel ?? config.defaultModel,
+      model: stored?.model ?? config.defaultModel,
       planMode: false,
       fullAccess: false,
       messages: stored?.messages ?? [],
@@ -297,6 +297,7 @@ const serveAgent = Effect.fn("OllamaAgent.serve")(function* (config: OllamaAgent
       const turn: ActiveTurn = {
         cancel: yield* Deferred.make<void>(),
         steers: [],
+        requests: [],
         acceptsSteers: true,
         openToolCallId: undefined,
         partialReply: "",
@@ -305,6 +306,7 @@ const serveAgent = Effect.fn("OllamaAgent.serve")(function* (config: OllamaAgent
       const finish = Effect.gen(function* () {
         turn.acceptsSteers = false;
         closeOpenWork(session, turn);
+        takeSteers(session, turn);
         if (turn.openToolCallId !== undefined) {
           yield* agent.client
             .sessionUpdate({

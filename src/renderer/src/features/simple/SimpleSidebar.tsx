@@ -571,9 +571,12 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
 
   const collapseLabel = () => (props.collapsed() ? t("app.simple.expandSidebar") : t("app.simple.collapseSidebar"));
 
+  const agentUnread = (agent: AgentProfile) =>
+    userPausedAgentIds().has(agent.id) ? 0 : (unreadReplies()[agent.id] ?? 0);
+
   const agentStatus = (agent: AgentProfile) => {
     const state = () => agentStates()[agent.id];
-    const unread = () => (!userPausedAgentIds().has(agent.id) ? (unreadReplies()[agent.id] ?? 0) : 0);
+    const unread = () => agentUnread(agent);
     return {
       state,
       unread,
@@ -585,7 +588,21 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
 
   const agentRoleHint = (agent: AgentProfile) =>
     [agent.title.trim(), t(AGENT_ROLE_LABEL[resolveAgentRoleMode(agent)])].filter(Boolean).join(" · ");
-  const agentRowLabel = (agent: AgentProfile) => `${agent.name}. ${t(AGENT_ROLE_LABEL[resolveAgentRoleMode(agent)])}`;
+  const agentRowLabel = (agent: AgentProfile) => {
+    const unread = agentUnread(agent);
+    return [
+      agent.name,
+      t(AGENT_ROLE_LABEL[resolveAgentRoleMode(agent)]),
+      agent.privateChat ? t("agent.privateChat.badge") : "",
+      unread > 0 ? t("sidebar.state.unread", { count: unread }) : "",
+    ]
+      .filter(Boolean)
+      .join(". ");
+  };
+  const channelRowLabel = (channel: ChannelSummary) =>
+    channel.unreadCount > 0
+      ? `${channel.name}. ${t("sidebar.channel.unread", { count: channel.unreadCount })}`
+      : channel.name;
 
   const agentAvatar = (agent: AgentProfile, status: ReturnType<typeof agentStatus>, extraClass?: string) => (
     <span class={["simple-bot-avatar", extraClass, { "is-working": status.working() }]}>
@@ -705,7 +722,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             "simple-bot-row",
             { "is-selected": status.selected(), "is-working": status.working() },
           ]}
-          aria-label={`${agentRowLabel(agent)}${agent.privateChat ? `. ${t("agent.privateChat.badge")}` : ""}${status.unread() > 0 ? `. ${t("sidebar.state.unread", { count: status.unread() })}` : ""}`}
+          aria-label={agentRowLabel(agent)}
           aria-current={status.selected() ? "page" : undefined}
           onClick={() => openAgent(agent.id)}
         >
@@ -759,6 +776,9 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
         icon={channel.icon}
         imageUrl={channel.imageUrl}
       />
+      <Show when={!channel.archived && channel.unreadCount > 0}>
+        <span class="simple-status-dot is-unread" aria-hidden="true" />
+      </Show>
     </span>
   );
 
@@ -789,16 +809,23 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
         as="button"
         type="button"
         class={[buttonVariants({ variant: "ghost" }), "simple-bot-row", { "is-selected": channelSelected(channel) }]}
-        aria-label={channel.name}
+        aria-label={channelRowLabel(channel)}
         aria-current={channelSelected(channel) ? "page" : undefined}
         onClick={() => openChannel(channel.id)}
       >
         {channelPicture(channel)}
-        <span class="simple-bot-body simple-bot-text simple-collapse-fade">
-          <span class="simple-bot-name">{channel.name}</span>
-          <span class="simple-bot-preview">
-            {channel.lastMessage ? stripMarkdownPreview(channel.lastMessage.text) : t("app.simple.noMessages")}
+        <span class="simple-bot-body simple-collapse-fade">
+          <span class="simple-bot-text">
+            <span class="simple-bot-name">{channel.name}</span>
+            <span class="simple-bot-preview">
+              {channel.lastMessage ? stripMarkdownPreview(channel.lastMessage.text) : t("app.simple.noMessages")}
+            </span>
           </span>
+          <Show when={channel.unreadCount > 0}>
+            <span class="simple-bot-meta">
+              <span class="simple-bot-unread cap-centered">{formatWaitingBadgeCount(channel.unreadCount)}</span>
+            </span>
+          </Show>
         </span>
       </ContextMenu.Trigger>
     </SimpleChannelItem>
@@ -819,7 +846,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
           "simple-pinned-tile",
           { "is-selected": channelSelected(channel) },
         ]}
-        aria-label={channel.name}
+        aria-label={channelRowLabel(channel)}
         aria-current={channelSelected(channel) ? "page" : undefined}
         onClick={() => openChannel(channel.id)}
       >
@@ -907,11 +934,9 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     railCollapsed: props.collapsed,
     folderCollapsed: (sectionId) => collapsedFolderIds().has(sectionId),
     toggle: toggleSidebarSection,
-    unreadCount: (agentIds) =>
-      agentIds.reduce(
-        (total, agentId) => total + (userPausedAgentIds().has(agentId) ? 0 : (unreadReplies()[agentId] ?? 0)),
-        0,
-      ),
+    unreadCount: (agents, folderChannels) =>
+      agents.reduce((total, agent) => total + agentUnread(agent), 0) +
+      folderChannels.reduce((total, channel) => total + channel.unreadCount, 0),
     canHoldFolder: (sectionId) => (folderTree().nodes.get(sectionId)?.depth ?? 0) + 1 < SIDEBAR_FOLDER_LEVELS,
     editor: folderEditor,
     startCreate: (agentId, parentId) => folderEditor.startCreateSection(agentId, parentId),

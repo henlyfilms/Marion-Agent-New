@@ -24,6 +24,7 @@ beforeEach(async () => {
   agents = await mock.api.agent.listAgents("local");
   asked.length = 0;
   port = {
+    billing: mock.api.billing,
     agent: {
       getHostAnalytics: async (input) => {
         asked.push(input);

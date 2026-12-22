@@ -32,7 +32,9 @@ import {
   missionStepAfterTurn,
   missionTimeUsed,
   nextPlanSpent,
-  planWindowPercent,
+  type PlanBaseline,
+  type PlanReading,
+  readPlanWindow,
 } from "./mission-rules";
 import { emptyMissionRuntime, type MissionStore, type MissionTurnKind, type StoredMission } from "./mission-store";
 
@@ -387,7 +389,7 @@ export class MissionRunner {
           },
           runtime: {
             ...stored.runtime,
-            planBaseline: this.#planPercent(mission.agentId),
+            ...planRuntime(this.#planReading(mission.agentId)),
             usageSince: new Date(Date.now() - USAGE_CLOCK_SLACK_MS).toISOString(),
           },
         };
@@ -661,8 +663,8 @@ export class MissionRunner {
     );
     const plan = nextPlanSpent(
       { ...stored.mission.spent, tokens },
-      stored.runtime.planBaseline,
-      this.#planPercent(stored.mission.agentId),
+      planBaselineOf(stored),
+      this.#planReading(stored.mission.agentId),
     );
     const progressed = stored.runtime.progressMarks > stored.runtime.progressAtTurnStart;
     const ran = delivery === null || delivery.turnIds.length > 0 || delivery.currentTurnId !== null;
@@ -686,7 +688,7 @@ export class MissionRunner {
         runtime: {
           ...stored.runtime,
           turnIds,
-          planBaseline: plan.baseline,
+          ...planRuntime(plan.baseline),
           evaluatedDeliveryId: stored.runtime.deliveryId,
           turnKind: null,
           answer: null,
@@ -705,7 +707,7 @@ export class MissionRunner {
     const runtime = {
       ...stored.runtime,
       turnIds,
-      planBaseline: plan.baseline,
+      ...planRuntime(plan.baseline),
       evaluatedDeliveryId: stored.runtime.deliveryId,
     };
     if (failed || withdrawn || stopped) {
@@ -1145,9 +1147,9 @@ export class MissionRunner {
       .some((other) => other.mission.id !== mission.id && ACTIVE_STATES.has(other.mission.state));
   }
 
-  #planPercent(agentId: string): number | null {
+  #planReading(agentId: string): PlanReading | null {
     const plan = this.#hooks.agentPlan(agentId);
-    return plan ? planWindowPercent(this.#usage, plan.provider, plan.accountId) : null;
+    return plan ? readPlanWindow(this.#usage, plan.provider, plan.accountId) : null;
   }
 
   #cancelTimer(missionId: string): void {
@@ -1166,6 +1168,14 @@ class MissionToolRefused extends Schema.TaggedError<MissionToolRefused>()("Missi
 
 function toolRefused(message: string): MissionToolRefused {
   return new MissionToolRefused({ message });
+}
+
+function planBaselineOf({ runtime }: StoredMission): PlanBaseline | null {
+  return runtime.planBaseline === null ? null : { percent: runtime.planBaseline, source: runtime.planSource };
+}
+
+function planRuntime(baseline: PlanBaseline | null) {
+  return { planBaseline: baseline?.percent ?? null, planSource: baseline?.source ?? null };
 }
 
 function sendPending({ runtime }: StoredMission): boolean {

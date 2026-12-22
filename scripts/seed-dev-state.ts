@@ -1721,11 +1721,17 @@ async function main(): Promise<void> {
   });
   if (parsed === null) return;
   const dryRun = parsed.values["dry-run"] ?? false;
+  const requestedInstance = process.env.MARION_DEV_INSTANCE_ID?.trim();
+  const instanceId = readDevelopmentInstanceId(requestedInstance);
+  if (requestedInstance && instanceId === null)
+    throw new Error(
+      `MARION_DEV_INSTANCE_ID "${requestedInstance}" is not valid. Use 4 or 5 digits, for example 47001. Nothing was changed.`,
+    );
   const summary = await seedDevelopmentState({
     dryRun,
     ifMissing: parsed.values["if-missing"] ?? false,
     scale: parsed.values.scale === undefined ? undefined : parseSeedScale(parsed.values.scale),
-    instanceId: readDevelopmentInstanceId(process.env.MARION_DEV_INSTANCE_ID),
+    instanceId,
   });
   logger.info(dryRun ? "Marion Agent development seed dry run:" : "Marion Agent development state seeded:");
   logger.info(`- profile: ${summary.targetProfile}`);

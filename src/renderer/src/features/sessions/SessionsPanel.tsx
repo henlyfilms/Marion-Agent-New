@@ -1,9 +1,15 @@
-import type { AgentProviderId, ConversationWorkRunProvider, SessionList, SessionRow } from "@marion/contracts/ipc";
+import {
+  type AgentProviderId,
+  type ConversationWorkRunProvider,
+  LOCAL_SERVER_ID,
+  type SessionList,
+  type SessionRow,
+} from "@marion/contracts/ipc";
 import { ConfirmDialog } from "@marion/ui";
 import { SessionsPage } from "@marion/ui/features/sessions/SessionsPage";
 import type { SessionFilters } from "@marion/ui/features/sessions/session-list-view";
 import { currentText, useText } from "@marion/ui/text";
-import { createStore, onSettled } from "solid-js";
+import { createStore, onSettled, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { appPort } from "../../app-port";
 import { useNavigation } from "../../navigation";
@@ -13,6 +19,7 @@ import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { useAgents } from "../agents/agents-context";
 import { workRunSessionUsage } from "../conversation/work-run-session";
 import { useOptionalMarionCode } from "../marion-code/marion-code-context";
+import { useServers } from "../servers/servers-context";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import { useWindowPage } from "../window/window-page-context";
 import { createExternalSessions } from "./external-sessions-controller";
@@ -49,9 +56,10 @@ export function SessionsPanel(props: SessionsPanelProps) {
     archivedRow: SessionRow | null;
   }>({ phase: "loading", list: null, filters: readSessionFilters(), archivedRow: null });
   const marionCode = useOptionalMarionCode();
-  const external = createExternalSessions(({ workspaceRoot, threadId }) =>
-    marionCode?.openMarionCode(workspaceRoot, threadId),
-  );
+  const { activeServerId } = useServers();
+  const external = createExternalSessions(untrack(activeServerId) ?? LOCAL_SERVER_ID, ({ workspaceRoot, threadId }) => {
+    if (marionCode && !marionCode.open()) marionCode.openMarionCode(workspaceRoot, threadId);
+  });
   let generation = 0;
 
   async function load(): Promise<void> {

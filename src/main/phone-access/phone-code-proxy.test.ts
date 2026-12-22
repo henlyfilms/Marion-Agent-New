@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
 import { marionCodeTokenCookieName } from "../marion-code/marion-code-cookies";
 import type { PhoneCodePorts } from "./phone-code-origins";
+import { phoneCodePathAllowed } from "./phone-code-policy";
 import { PhoneCodeProxy, type PhoneCodeSettings } from "./phone-code-proxy";
 import { PHONE_SESSION_COOKIE } from "./phone-server";
 
@@ -234,10 +235,43 @@ describe("the Marion Code proxy for a paired phone", () => {
   });
 
   it("keeps server-only and credential routes on the Mac", async () => {
-    for (const path of ["/api/auth/pairing-token", "/api/auth/browser-session", "/oauth/token", "/mcp", "/ws/voice"]) {
+    for (const path of [
+      "/api/auth/pairing-token",
+      "/api/auth/browser-session",
+      "/oauth/token",
+      "/mcp",
+      "/ws/voice",
+      "/%61pi/auth/pairing-token",
+      "/API/auth/pairing-token",
+      "/%41PI/auth/pairing-token",
+      "/api//auth/pairing-token",
+      "/OAuth/token",
+      "/%6dcp",
+      "/MCP/",
+      "/.Well-Known/oauth-authorization-server",
+      "/WS",
+    ]) {
       expect((await get(path)).status, path).toBe(404);
     }
+    expect((await get("/api/%zz")).status).toBe(400);
     expect(seen).toEqual([]);
+    expect((await get("/assets/Api%20Notes.js")).status).toBe(200);
+    expect((await get("/api/assets/ticket/My%20File.PNG")).status).toBe(200);
+    expect(seen.map((entry) => entry.url)).toEqual(["/assets/Api%20Notes.js", "/api/assets/ticket/My%20File.PNG"]);
+  });
+
+  it("reads the path as a server could read it before it decides", () => {
+    for (const path of [
+      "//api/auth/x",
+      "/./api/auth/x",
+      "/a/../api/auth/x",
+      "/a/%2e%2e/api/x",
+      "/api/assets/../auth/x",
+    ])
+      expect(phoneCodePathAllowed("GET", path), path).toBe(false);
+    for (const path of ["/%", "/%zz", "/api/assets/%ff"]) expect(phoneCodePathAllowed("GET", path), path).toBe(false);
+    for (const path of ["/", "/index.html", "/apiary", "/api/assets/a.png"])
+      expect(phoneCodePathAllowed("GET", path), path).toBe(true);
   });
 
   it("answers 404 and starts nothing when Marion Code on the phone is off", async () => {

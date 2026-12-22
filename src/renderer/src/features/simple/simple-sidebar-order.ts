@@ -273,6 +273,12 @@ export function simpleFolderAgentsDeep<T, C>(tree: SimpleSidebarFolderTree<T, C>
   return [...node.agents, ...node.childIds.flatMap((childId) => simpleFolderAgentsDeep(tree, childId))];
 }
 
+export function simpleFolderChannelsDeep<T, C>(tree: SimpleSidebarFolderTree<T, C>, sectionId: string): C[] {
+  const node = tree.nodes.get(sectionId);
+  if (!node) return [];
+  return [...node.channels, ...node.childIds.flatMap((childId) => simpleFolderChannelsDeep(tree, childId))];
+}
+
 export function simpleFolderChatCount<T, C>(tree: SimpleSidebarFolderTree<T, C>, sectionId: string): number {
   const node = tree.nodes.get(sectionId);
   if (!node) return 0;

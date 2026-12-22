@@ -11,6 +11,7 @@ export const messages = defineMessages("usage", {
   "usage.view.label": "Usage view",
   "usage.view.overview": "Overview",
   "usage.view.limits": "Limits",
+  "usage.view.billing": "Billing",
   "usage.topbar.label": "Usage filters",
   "usage.environment.choose": "Choose the environment",
   "usage.providers.label": "Providers",

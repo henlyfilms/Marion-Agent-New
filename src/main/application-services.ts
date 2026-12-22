@@ -87,7 +87,7 @@ import { withAutomaticOllama } from "../backend/automatic-ollama";
 import { type BrowserAgentChat, BrowserHost } from "../backend/browser-host";
 import { BrowserProfileStore } from "../backend/browser-profiles/browser-profile-store";
 import { BrowserProxyStore } from "../backend/browser-profiles/browser-proxy-store";
-import { agentLaunchPath } from "../backend/cli";
+import { agentLaunchPath, loginSearchPath } from "../backend/cli";
 import { type CrmHandle, createCrm } from "../backend/crm/crm";
 import { CrmError } from "../backend/crm/crm-handle";
 import { stripeSource } from "../backend/crm/crm-stripe";
@@ -166,6 +166,8 @@ import { AttachmentPreviews } from "./attachment-previews";
 import { AutomationServer } from "./automation-server";
 import { backgroundServiceRegistrarFor } from "./background-service";
 import { windowsStayInBackground } from "./background-windows";
+import { BillingService } from "./billing/billing-service";
+import { BILLING_FILE, BillingStore } from "./billing/billing-store";
 import { managedBitwardenCli } from "./bitwarden-cli-installer";
 import { BitwardenConnectorService } from "./bitwarden-connector-service";
 import { BitwardenConnectorStore } from "./bitwarden-connector-store";
@@ -322,7 +324,11 @@ import { removeStaleMarionCodeCookies } from "./marion-code/marion-code-cookies"
 import { marionCodeDevHome } from "./marion-code/marion-code-dev-home";
 import { spawnElectronMarionCodeServer } from "./marion-code/marion-code-electron-spawner";
 import { rememberMarionCodeOrigin } from "./marion-code/marion-code-origin";
-import { sendMarionCodeProviderSwitches, switchedOffForMarionCode } from "./marion-code/marion-code-provider-switches";
+import {
+  marionCodeProviderSwitchEnvironment,
+  sendMarionCodeProviderSwitches,
+  switchedOffForMarionCode,
+} from "./marion-code/marion-code-provider-switches";
 import {
   type MarionCodeConnection,
   MarionCodeService,
@@ -750,6 +756,7 @@ export interface ApplicationServices {
   agentImport: AgentImportService;
   hermesImport: HermesImportService;
   marionImport: MarionImportService;
+  billing: BillingService;
   marionStats: MarionStatsService;
   learningIpc: LearningIpcDependencies;
   instanceTransfer: InstanceTransferService;
@@ -2808,7 +2815,11 @@ export async function createApplicationServices({
       marionCodeHome === null ? providerRuntimes.executablePath(runtime) : marionCodeHome.executable(runtime),
     providerCommandLinked: (runtime) => !marionCodeSwitchedOff().some((provider) => provider === runtime),
     geminiHome: marionCodeHome === null ? antigravityGeminiHome(process.env) : undefined,
-    environment: () => ({ ...githubConnector.agentEnvironment(), ...marionCodeHome?.environment }),
+    environment: () => ({
+      ...githubConnector.agentEnvironment(),
+      ...marionCodeHome?.environment,
+      ...marionCodeProviderSwitchEnvironment(marionCodeSwitchedOff()),
+    }),
     defaultRuntimeMode: () => (fullAccess.enabled() ? "full-access" : "auto"),
     changed: (status) => {
       rememberMarionCodeOrigin(status);
@@ -2993,8 +3004,29 @@ export async function createApplicationServices({
     timezone: () => serverTimezone.effective(),
     reportDirectory: join(app.getPath("userData"), MARION_IMPORT_REPORT_DIRECTORY),
   });
+  const billingStore = new BillingStore(join(app.getPath("userData"), BILLING_FILE));
+  await runCauseEffect(billingStore.load());
+  const billing = new BillingService({
+    store: billingStore,
+    home: homedir(),
+    searchPath: () => Effect.runPromise(loginSearchPath()),
+    fetch: (url, init) => net.fetch(url, init),
+    googlePlan: () => service.getProviderAccountKind("antigravity"),
+    machineUse: (sinceDay, untilDay, mode) =>
+      Effect.runPromise(
+        marionCodeClient.usageSummary(
+          { sinceDay, untilDay, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+          mode,
+        ),
+      ),
+  });
+  if (app.isPackaged) teardown.push(TEARDOWN_ORDER.agentLog, "the billing reads", billing.startBackgroundReads());
   const marionStats = new MarionStatsService({
-    store: new MarionStatsStore({ database: store.database, prices: () => store.database.usage.priceSources() }),
+    store: new MarionStatsStore({
+      database: store.database,
+      prices: () => store.database.usage.priceSources(),
+      assumedBilling: () => store.database.usage.assumedBilling(),
+    }),
     agents: () =>
       Effect.sync(() =>
         service.listAgents().map((agent) => ({
@@ -3585,6 +3617,7 @@ export async function createApplicationServices({
     agentImport,
     hermesImport,
     marionImport,
+    billing,
     marionStats,
     learningIpc: {
       overview: () => service.learningOverview(),

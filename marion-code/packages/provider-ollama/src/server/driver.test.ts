@@ -2,6 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
+  type ChatAttachment,
   MessageId,
   NodeId,
   ProjectId,
@@ -16,6 +17,7 @@ import {
 import * as IdAllocator from "@marion-code/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@marion-code/provider-core/server/McpProviderSessions";
 import * as ProviderAdapter from "@marion-code/provider-core/server/ProviderAdapter";
+import * as ProviderHost from "@marion-code/provider-core/server/ProviderHost";
 import * as ProviderEventLoggers from "@marion-code/provider-core/server/ProviderEventLoggers";
 import * as TestProviderHost from "@marion-code/provider-testing/TestProviderHost";
 import * as HostProcess from "@marion-code/shared/HostProcess";
@@ -47,6 +49,7 @@ import { resolveOllamaBaseUrl } from "./ollamaApi.ts";
 
 const INSTANCE_ID = ProviderInstanceId.make("ollama");
 const THREAD_ID = ThreadId.make("thread-ollama-test");
+const PNG_BYTES = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
 const decodeSettings = Schema.decodeSync(OllamaSettings);
 const TOOL_MODELS: ReadonlyArray<FakeOllamaModel> = [
   TOOL_MODEL,
@@ -156,14 +159,23 @@ const openSession = Effect.fn("OllamaDriverTest.openSession")(function* (
           modelSelection,
           runtimePolicy: policy,
         });
-  const turnMessage = (id: string, text: string) => ({
+  const turnMessage = (
+    id: string,
+    text: string,
+    attachments: ReadonlyArray<ChatAttachment> = [],
+  ) => ({
     createdBy: "user" as const,
     creationSource: "web" as const,
     messageId: MessageId.make(`message:${id}`),
     text,
-    attachments: [],
+    attachments,
   });
-  const startTurn = (ordinal: number, text: string, send = runtime.startTurn) =>
+  const startTurn = (
+    ordinal: number,
+    text: string,
+    send = runtime.startTurn,
+    attachments: ReadonlyArray<ChatAttachment> = [],
+  ) =>
     Effect.gen(function* () {
       const now = yield* DateTime.now;
       const suffix = `${threadId}:${ordinal}`;
@@ -198,7 +210,7 @@ const openSession = Effect.fn("OllamaDriverTest.openSession")(function* (
         attemptId: RunAttemptId.make(`attempt:${suffix}`),
         rootNodeId: NodeId.make(`node:${suffix}`),
         providerThread,
-        message: turnMessage(suffix, text),
+        message: turnMessage(suffix, text, attachments),
         modelSelection,
         runtimePolicy: policy,
       });
@@ -250,6 +262,22 @@ const openSession = Effect.fn("OllamaDriverTest.openSession")(function* (
     requests,
     seen,
   };
+});
+
+const storeImage = Effect.fn("OllamaDriverTest.storeImage")(function* () {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const host = yield* ProviderHost.ProviderHost;
+  const attachment: ChatAttachment = {
+    type: "image",
+    id: "ollama-test-image",
+    name: "button.png",
+    mimeType: "image/png",
+    sizeBytes: PNG_BYTES.byteLength,
+  };
+  const path = host.resolveAttachmentPath(attachment);
+  assert.isNotNull(path);
+  if (path !== null) yield* fileSystem.writeFile(path, PNG_BYTES);
+  return attachment;
 });
 
 const calls = (...list: ReadonlyArray<readonly [name: string, input: unknown]>): FakeChatReply => ({
@@ -633,6 +661,145 @@ it.layer(driverLayer, { excludeTestServices: true })("OllamaDriver", (it) => {
         "Also change the tests",
       );
     }),
+  );
+
+  it.effect("keeps a message that arrived during a tool when the owner stops the work", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture({
+        reply: () => calls(["run_command", { command: "sleep 300" }]),
+      });
+      const session = yield* openSession(fixture, "qwen3:8b");
+      yield* session.startTurn(1, "Work");
+      const providerTurnId = yield* session.takeTurnId;
+      yield* session.takeEvent(
+        (event) =>
+          event.type === "turn_item.updated" && event.turnItem.type === "command_execution",
+      );
+      yield* session.steer(providerTurnId, "Never touch the database file");
+      yield* session.runtime.interruptTurn({
+        providerThread: session.providerThread,
+        providerTurnId,
+      });
+      assert.equal((yield* session.takeTerminal)?.status, "interrupted");
+      fixture.ollama.state.reply = () => ({ content: "Continued." });
+      yield* session.startTurn(2, "Go on");
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
+      assert.deepEqual(historyOf(fixture.ollama.chats.at(-1))?.slice(-2), [
+        "Never touch the database file",
+        "Go on",
+      ]);
+    }),
+  );
+
+  it.effect("keeps the request of a turn that fails before the model starts", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture();
+      const session = yield* openSession(fixture, "qwen3:8b");
+      const { compactThread } = session.runtime;
+      assert.isDefined(compactThread);
+      const { models } = fixture.ollama.state;
+      fixture.ollama.state.models = [];
+      yield* session.startTurn(1, "Rename the login button");
+      assert.equal((yield* session.takeTerminal)?.status, "failed");
+      yield* session.startTurn(2, "/compact", compactThread);
+      assert.equal((yield* session.takeTerminal)?.status, "failed");
+      fixture.ollama.state.models = models;
+      yield* session.startTurn(3, "Try again");
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
+      assert.deepEqual(historyOf(fixture.ollama.chats.at(-1)), [
+        "Rename the login button",
+        "Try again",
+      ]);
+    }),
+  );
+
+  it.effect("keeps only the text of a request with an image that the model cannot read", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture();
+      const session = yield* openSession(fixture, "qwen3:8b");
+      const image = yield* storeImage();
+      yield* session.startTurn(1, "Make the button like this", undefined, [image]);
+      const terminal = yield* session.takeTerminal;
+      assert.equal(terminal?.status, "failed");
+      assert.include(JSON.stringify(terminal), "The model qwen3:8b cannot read images");
+      yield* session.startTurn(2, "Continue without it");
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
+      const chat = fixture.ollama.chats.at(-1);
+      const history = historyOf(chat);
+      assert.equal(history?.length, 2);
+      assert.isTrue(history?.[0]?.startsWith("Make the button like this"));
+      assert.isTrue(chat?.messages.every((message) => message.images === undefined));
+    }),
+  );
+
+  it.effect("sends no old image to a model that cannot read images", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture();
+      const session = yield* openSession(fixture, "qwen3:8b");
+      const { models } = fixture.ollama.state;
+      fixture.ollama.state.models = [];
+      yield* session.startTurn(1, "Make the button like this", undefined, [yield* storeImage()]);
+      assert.equal((yield* session.takeTerminal)?.status, "failed");
+      fixture.ollama.state.models = models;
+      yield* session.startTurn(2, "Try again");
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
+      const messages = fixture.ollama.chats.at(-1)?.messages ?? [];
+      assert.equal(messages.length, 3);
+      assert.isTrue(messages.every((message) => message.images === undefined));
+    }),
+  );
+
+  it.effect("names a removed model of a saved session and does not use another one", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture();
+      const first = yield* openSession(fixture, "qwen3:8b");
+      yield* first.startTurn(1, "One");
+      yield* first.takeTerminal;
+      fixture.ollama.state.models = fixture.ollama.state.models.filter(
+        ({ name }) => name !== "qwen3:8b",
+      );
+      const resumed = yield* openSession(fixture, "default", {
+        threadId: ThreadId.make("thread-ollama-removed-model"),
+        resume: first.providerThread,
+      });
+      yield* resumed.startTurn(2, "Two");
+      const terminal = yield* resumed.takeTerminal;
+      assert.equal(terminal?.status, "failed");
+      assert.include(JSON.stringify(terminal), "The model qwen3:8b is not installed in Ollama.");
+      assert.equal(fixture.ollama.chats.length, 1);
+      const changed = yield* openSession(fixture, "llama3.3:70b", {
+        threadId: ThreadId.make("thread-ollama-other-model"),
+        resume: first.providerThread,
+      });
+      yield* changed.startTurn(3, "Three");
+      assert.equal((yield* changed.takeTerminal)?.status, "completed");
+      assert.equal(fixture.ollama.chats.at(-1)?.model, "llama3.3:70b");
+    }),
+  );
+
+  it.effect(
+    "keeps the request and its image when the history gets shorter after a correction",
+    () =>
+      Effect.gen(function* () {
+        const answers = [{ content: "" }, { content: "Half", doneReason: "length" }];
+        const fixture = yield* makeFixture({
+          models: [{ ...TOOL_MODEL, capabilities: ["completion", "tools", "vision"] }],
+          reply: (request) =>
+            (request.tools ?? []).length === 0
+              ? { content: "The work started." }
+              : (answers.shift() ?? { content: "All done." }),
+        });
+        const session = yield* openSession(fixture, "qwen3:8b");
+        const image = yield* storeImage();
+        yield* session.startTurn(1, "Rename the login button", undefined, [image]);
+        assert.equal((yield* session.takeTerminal)?.status, "completed");
+        const history = fixture.ollama.chats.at(-1)?.messages.slice(1);
+        assert.equal(history?.length, 1);
+        assert.include(history?.[0]?.content, "The work started.");
+        assert.include(history?.[0]?.content, "Rename the login button");
+        assert.notInclude(history?.[0]?.content, "Your last message was empty");
+        assert.equal(history?.[0]?.images?.length, 1);
+      }),
   );
 
   it.effect("continues the history after a restart", () =>

@@ -6,10 +6,14 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent, type GatewayPlatform, type LearningSettings } from "@marion/contracts/ipc";
 import type { DynamicRecord } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger } from "@marion/logging";
 import { Effect } from "effect";
 import type { ApprovalAutomationPolicy } from "../src/backend/agent/approval-automation";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import type { GatewayDriver, GatewaySink } from "../src/backend/messaging-gateways/gateway-driver";
+import { SYSTEM_GATEWAY_CLOCK } from "../src/backend/messaging-gateways/gateway-timing";
+import type { GatewayAgentPort } from "../src/backend/messaging-gateways/messaging-gateways";
 import {
   type ClaudeQueryRecord,
   claudeLayerDecisions,
@@ -380,16 +384,38 @@ const drivers = gatewayDrivers({
     slack: slack.base,
     discord: discord.base,
     imapConnect: () => connectTcp({ host: "127.0.0.1", port: imap.port }),
+    imapCommandTimeoutMs: 1_500,
+    slackPingMs: 300,
     imessagePollMs: 100,
     telegramPollSeconds: 1,
   },
 });
 let changes = 0;
+const handOffs = { tries: 0, fail: 0, failAfterDelivery: 0 };
+function handOffPort(): GatewayAgentPort {
+  const port = gatewayAgentPort(service, database);
+  return {
+    ...port,
+    enqueue: async (input) => {
+      handOffs.tries += 1;
+      if (handOffs.fail > 0) {
+        handOffs.fail -= 1;
+        throw new Error("The mailbox is busy.");
+      }
+      const deliveryId = await port.enqueue(input);
+      if (handOffs.failAfterDelivery > 0) {
+        handOffs.failAfterDelivery -= 1;
+        throw new Error("The answer of the mailbox was lost.");
+      }
+      return deliveryId;
+    },
+  };
+}
 function openGateways() {
   return new MessagingGateways({
     store: new GatewayStore(database),
     credentials,
-    agents: gatewayAgentPort(service, database),
+    agents: handOffPort(),
     drivers,
     changed: () => {
       changes += 1;
@@ -942,6 +968,120 @@ try {
     return { turns: outsideTurns().length - before };
   });
 
+  await check("a hand-off that fails is tried again, and the agent gets the message one time", async () => {
+    const before = outsideTurns().length;
+    handOffs.fail = 2;
+    const busy = telegram.push({ fromId: 501, fromName: "Ada", chatId: 501, text: "Sent to a busy mailbox." });
+    await waitFor(
+      "the message after two failed tries",
+      () => inboxOf("gateway:telegram", `update:${busy}`)?.status === "sent",
+    );
+    handOffs.failAfterDelivery = 1;
+    const twice = telegram.push({ fromId: 501, fromName: "Ada", chatId: 501, text: "Delivered, answer lost." });
+    await waitFor("the repeated hand-off", () => inboxOf("gateway:telegram", `update:${twice}`)?.status === "sent");
+    await new Promise((done) => setTimeout(done, 500));
+    assert.equal(outsideTurns().length, before + 2);
+    assert.equal(telegram.sent.filter((entry) => entry.text === "Echo: Delivered, answer lost.").length, 1);
+    return { turns: outsideTurns().length - before };
+  });
+
+  await check("a hand-off that fails to the end tells the sender one time and moves on", async () => {
+    const before = outsideTurns().length;
+    const triesBefore = handOffs.tries;
+    const text = sourceText("error.messaging.gateway.notDelivered");
+    handOffs.fail = Number.POSITIVE_INFINITY;
+    const lost = telegram.push({ fromId: 501, fromName: "Ada", chatId: 501, text: "This one cannot be delivered." });
+    await waitFor("the failed row", () => inboxOf("gateway:telegram", `update:${lost}`)?.error === "enqueue", 40_000);
+    handOffs.fail = 0;
+    const told = await waitFor("the note to the sender", () => telegram.sent.find((entry) => entry.text === text));
+    assert.equal(told.chat_id, "501");
+    assert.equal(handOffs.tries - triesBefore, 5);
+    const next = telegram.push({ fromId: 501, fromName: "Ada", chatId: 501, text: "The next one works." });
+    await waitFor("the next message", () => inboxOf("gateway:telegram", `update:${next}`)?.status === "sent");
+    assert.equal(telegram.sent.filter((entry) => entry.text === text).length, 1);
+    assert.equal(outsideTurns().length, before + 1);
+    return { tries: handOffs.tries - triesBefore };
+  });
+
+  await check("a message whose hand-off still fails when Marion stops arrives after the restart", async () => {
+    const before = outsideTurns().length;
+    const triesBefore = handOffs.tries;
+    handOffs.fail = Number.POSITIVE_INFINITY;
+    const held = telegram.push({ fromId: 501, fromName: "Ada", chatId: 501, text: "Held over the restart." });
+    await waitFor("the first failed try", () => handOffs.tries > triesBefore);
+    await gateways.stop();
+    assert.equal(inboxOf("gateway:telegram", `update:${held}`)?.status, "received");
+    handOffs.fail = 0;
+    gateways = openGateways();
+    gateways.start();
+    await waitFor("the held message", () => inboxOf("gateway:telegram", `update:${held}`)?.status === "sent");
+    await new Promise((done) => setTimeout(done, 500));
+    assert.equal(outsideTurns().length, before + 1);
+    return { status: inboxOf("gateway:telegram", `update:${held}`)?.status };
+  });
+
+  await check(
+    "quick restarts run one driver at a time, and new sign-in data starts without the old cursor",
+    async () => {
+      const separate = new MarionDatabase(join(root, "restart-data"));
+      await runCauseEffect(separate.initialize());
+      const separateStore = new GatewayStore(separate);
+      const starts: (string | null)[] = [];
+      const saved: Record<string, string> = { botToken: "first" };
+      let running = 0;
+      let most = 0;
+      const slowDriver = (): GatewayDriver => {
+        let sink: GatewaySink | null = null;
+        return {
+          platform: "telegram",
+          start: (nextSink, cursor) => {
+            sink = nextSink;
+            starts.push(cursor);
+            running += 1;
+            most = Math.max(most, running);
+          },
+          wake: () => {},
+          stop: async () => {
+            await new Promise((done) => setTimeout(done, 80));
+            await sink?.receive([], "cursor-of-the-old-account");
+            running -= 1;
+          },
+          send: async () => ({ sent: true }),
+          test: async () => ({ ok: true, accountName: null }),
+        };
+      };
+      const restarting = new MessagingGateways({
+        store: separateStore,
+        credentials: {
+          get: () => ({ ...saved }),
+          set: async (_connectionId, values) => {
+            Object.assign(saved, values);
+          },
+          clear: async () => {},
+        },
+        agents: gatewayAgentPort(service, database),
+        drivers: (platform) => (platform === "telegram" ? slowDriver() : null),
+      });
+      restarting.start();
+      await restarting.save({ platform: "telegram", enabled: true });
+      await waitFor("the first driver", () => starts.length > 0);
+      await new Promise((done) => setTimeout(done, 300));
+      const earlier = starts.length;
+      await restarting.save({ platform: "telegram", secrets: { botToken: "second" } });
+      await restarting.save({ platform: "telegram", enabled: false });
+      await restarting.save({ platform: "telegram", enabled: true });
+      await new Promise((done) => setTimeout(done, 800));
+      assert.equal(most, 1, `Drivers at the same time: ${most}`);
+      assert.equal(running, 1);
+      assert.ok(starts.length > earlier);
+      assert.equal(starts[earlier], null, `The new account starts from: ${starts[earlier]}`);
+      await restarting.stop();
+      assert.equal(running, 0);
+      separate.close();
+      return { starts };
+    },
+  );
+
   await gateways.save({
     platform: "slack",
     secrets: { appToken: SLACK_APP_TOKEN, botToken: SLACK_BOT_TOKEN },
@@ -975,6 +1115,19 @@ try {
     },
   );
 
+  await check("Slack: a socket that goes silent without a close is replaced", async () => {
+    const connections = slack.connections;
+    slack.freeze();
+    await waitFor("the new Slack socket", () => slack.connections > connections, 8_000);
+    await waitFor("Slack connected again", () => view("slack").state === "connected");
+    slack.push({ user: "UADA", channel: "D1", text: "After the silence.", ts: "1700000000.000300" });
+    await waitFor("the answer", () => slack.sent.some((entry) => entry.text === "Echo: After the silence."));
+    const settled = slack.connections;
+    await new Promise((done) => setTimeout(done, 1_500));
+    assert.equal(slack.connections, settled, "A quiet socket that answers pings stays open.");
+    return { connections: slack.connections };
+  });
+
   await gateways.save({ platform: "discord", secrets: { botToken: DISCORD_TOKEN }, agentId: keeper.id, enabled: true });
   gateways.allow({ platform: "discord", id: "U77", kind: "contact", name: "Ada", mode: "reply" });
 
@@ -1005,6 +1158,36 @@ try {
       return { resumes: discord.resumes, sent: discord.sent.length };
     },
   );
+
+  await check("Discord: messages whose hand-off fails when Marion stops arrive after the restart", async () => {
+    const triesBefore = handOffs.tries;
+    const ada = { authorId: "U77", authorName: "Ada", channelId: "C5" };
+    handOffs.fail = Number.POSITIVE_INFINITY;
+    discord.push({ ...ada, content: "Held one." });
+    discord.push({ ...ada, content: "Held two." });
+    await waitFor("the first failed try", () => handOffs.tries > triesBefore);
+    await gateways.stop();
+    handOffs.fail = 0;
+    gateways = openGateways();
+    gateways.start();
+    for (const content of ["Echo: Held one.", "Echo: Held two."])
+      await waitFor(content, () => discord.sent.find((entry) => entry.body.content === content));
+    await new Promise((done) => setTimeout(done, 400));
+    assert.equal(discord.sent.filter((entry) => String(entry.body.content).startsWith("Echo: Held")).length, 2);
+    return { sent: discord.sent.length };
+  });
+
+  await check("Mail: a refused sign-in leaves no open connection", async () => {
+    const driver = drivers("email", {
+      secrets: { password: "wrong" },
+      fields: { host: "imap.fake.test", port: "993", user: "bot@fake.test", mailbox: "INBOX", authServer: "" },
+      clock: SYSTEM_GATEWAY_CLOCK,
+    });
+    const result = await driver?.test();
+    assert.deepEqual(result, { ok: false, reason: "token" });
+    await waitFor("the socket to close", () => imap.openSockets() === 0, 3_000);
+    return result;
+  });
 
   await gateways.save({
     platform: "email",
@@ -1060,6 +1243,38 @@ try {
     },
   );
 
+  const checkedMail = (body: string) => ({
+    from: "Ada <ada@example.test>",
+    subject: "Next",
+    body,
+    headers: "Authentication-Results: mx.fake.test; dmarc=pass (p=NONE) header.from=example.test\r\n",
+  });
+  await check("Mail: a mail that arrives while another one is fetched does not wait for the next IDLE", async () => {
+    imap.arrivesDuringFetch = checkedMail("Second mail.");
+    const uid = imap.deliver(checkedMail("First mail."));
+    await waitFor(
+      "the second mail",
+      () => inboxOf("gateway:email", `mail:${imap.uidValidity}:${uid + 1}`)?.status === "skipped",
+      8_000,
+    );
+    assert.equal(outsideTurns().filter((turn) => turn.text?.includes("Second mail.")).length, 1);
+    return { uid };
+  });
+
+  await check("Mail: a server that does not answer DONE is left, and the mail still arrives", async () => {
+    await waitFor("IMAP IDLE", () => imap.idling());
+    imap.ignoreDone = true;
+    const uid = imap.deliver(checkedMail("Mail on a dead connection."));
+    await new Promise((done) => setTimeout(done, 200));
+    imap.ignoreDone = false;
+    await waitFor(
+      "the mail after the reconnect",
+      () => inboxOf("gateway:email", `mail:${imap.uidValidity}:${uid}`)?.status === "skipped",
+      8_000,
+    );
+    return { uid };
+  });
+
   messagesDb.add({ from: "+15550001", text: "Old history before the watcher." });
   await gateways.save({ platform: "imessage", agentId: keeper.id, enabled: true });
   gateways.allow({ platform: "imessage", id: "+15550001", kind: "contact", name: "Ada", mode: "reply" });
@@ -1083,6 +1298,48 @@ try {
       return { sent: imessageSent };
     },
   );
+
+  await check("iMessage: a reaction starts no turn, and an app message still does", async () => {
+    await gateways.save({ platform: "imessage", enabled: false });
+    messagesDb.addReactionColumn();
+    await gateways.save({ platform: "imessage", enabled: true });
+    await waitFor("iMessage connected again", () => view("imessage").state === "connected");
+    const turnsBefore = outsideTurns().length;
+    messagesDb.lock();
+    messagesDb.react(messagesDb.add({ from: "+15550001", text: "Loved a message." }), 2000);
+    messagesDb.react(messagesDb.add({ from: "+15550001", text: "Removed a heart." }), 3000);
+    messagesDb.react(messagesDb.add({ from: "+15550001", text: "App message." }), 2);
+    messagesDb.add({ from: "+15550001", text: "After the reactions." });
+    messagesDb.unlock();
+    await waitFor("the iMessage answer", () =>
+      imessageSent.find((entry) => entry.text.includes("After the reactions.")),
+    );
+    await new Promise((done) => setTimeout(done, 400));
+    const texts = outsideTurns()
+      .slice(turnsBefore)
+      .map((turn) => turn.text ?? "");
+    assert.equal(texts.length, 2, JSON.stringify(texts));
+    assert.ok(texts.every((text) => !text.includes("Loved") && !text.includes("Removed")));
+    return { turns: texts.length };
+  });
+
+  await check("iMessage: a short lock on the Messages database is tried again", async () => {
+    await waitFor("iMessage connected", () => view("imessage").state === "connected");
+    messagesDb.lock();
+    const seen = await waitFor("the lock to be seen", () => {
+      const { state, reason } = view("imessage");
+      return state === "connected" ? null : { state, reason };
+    });
+    messagesDb.add({ from: "+15550001", text: "Written during the lock." });
+    messagesDb.unlock();
+    await waitFor(
+      "the message after the lock",
+      () => imessageSent.find((entry) => entry.text === "Echo: Written during the lock."),
+      8_000,
+    );
+    assert.deepEqual(seen, { state: "reconnecting", reason: "server" });
+    return seen;
+  });
 
   await check("workflow posts go to each running gateway, and an off gateway says so", async () => {
     const results = {

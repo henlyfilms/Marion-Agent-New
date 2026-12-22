@@ -146,6 +146,7 @@ interface ObservedTranscript {
 
 type ObservedTranscriptRead =
   | { readonly _tag: "Missing" }
+  | { readonly _tag: "Unreadable" }
   | { readonly _tag: "Unchanged" }
   | { readonly _tag: "Read"; readonly transcript: ObservedTranscript };
 
@@ -173,6 +174,21 @@ const startedAfterOwnerRuns = (
   const firstOwnerRun = Math.min(...runs.map((run) => DateTime.toEpochMillis(run.requestedAt)));
   return turnStartedAt >= firstOwnerRun;
 };
+
+const firstOwnProviderThread = (
+  threadId: ThreadId,
+  providerThreads: ReadonlyArray<OrchestrationV2ProviderThread>,
+): OrchestrationV2ProviderThread | undefined =>
+  providerThreads
+    .filter((thread) => thread.ownerNodeId === null && thread.appThreadId === threadId)
+    .toSorted((left, right) => {
+      const leftOrdinal = left.firstRunOrdinal ?? Number.MAX_SAFE_INTEGER;
+      const rightOrdinal = right.firstRunOrdinal ?? Number.MAX_SAFE_INTEGER;
+      return (
+        leftOrdinal - rightOrdinal ||
+        DateTime.toEpochMillis(left.createdAt) - DateTime.toEpochMillis(right.createdAt)
+      );
+    })[0];
 
 const hostTranscript = (
   input: ObservedSessionInput,
@@ -475,7 +491,7 @@ const make = Effect.gen(function* () {
         cwd: input.cwd,
         knownVersion,
       });
-      if (read._tag === "Unchanged") return read;
+      if (read._tag === "Unchanged" || read._tag === "Unreadable") return read;
       if (read._tag === "Read") {
         const { thread } = read;
         return {
@@ -741,6 +757,7 @@ const make = Effect.gen(function* () {
           state: input.state,
           omitted,
         });
+        if (read._tag === "Unreadable") return { status: "pending" } as const;
         const messageCount =
           read._tag === "Read" && !continuedHere ? read.transcript.messages.length : stored.size;
         return {
@@ -895,7 +912,8 @@ const make = Effect.gen(function* () {
           onNone: () => input.cwd,
           onSome: ({ workspaceRoot }) => workspaceRoot,
         }),
-        nativeSessionId: providerThreads[0]?.nativeThreadRef?.nativeId ?? null,
+        nativeSessionId:
+          firstOwnProviderThread(threadId, providerThreads)?.nativeThreadRef?.nativeId ?? null,
         created: false,
         messageReceived: sent.some((message) => message.id === input.messageId),
       } as const;

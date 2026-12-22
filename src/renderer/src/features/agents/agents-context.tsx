@@ -178,6 +178,7 @@ const Agents = createSimpleContext({
 
     function openAgentSetup(): void {
       windowPage.showAgents();
+      windowPage.requestChat();
       if (agentSetupOpen()) return;
       resetAgentSetupDraft();
       setAgentSetupError(null);

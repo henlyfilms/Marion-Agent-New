@@ -7,6 +7,7 @@ import { onSettled } from "solid-js";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import { useAgents } from "../agents/agents-context";
+import { useOptionalMarionCode } from "../marion-code/marion-code-context";
 import { useWindowPage } from "../window/window-page-context";
 import { watchAgentWorkflows } from "../workflows/agent-workflow-toast";
 import { useServerSwitch } from "./server-switch";
@@ -21,6 +22,7 @@ const ServerSelection = createSimpleContext({
     const { agentList, agentSetupOpen, creatingAgent } = useAgents();
     const { chatWindow } = usePlatform();
     const windowPage = useWindowPage();
+    const marionCode = useOptionalMarionCode();
 
     async function selectServer(serverId: string, _trackSelection = true): Promise<boolean> {
       if (agentSetupOpen() && creatingAgent()) return false;
@@ -48,6 +50,7 @@ const ServerSelection = createSimpleContext({
     async function openNotifiedWorkflow(event: WorkflowNotificationOpenedEvent): Promise<void> {
       const onServer = servers().find((server) => server.active)?.id === event.serverId;
       if (!onServer && !(await selectServer(event.serverId, false))) return;
+      marionCode?.closeMarionCode();
       windowPage.openWorkflows(null, event);
     }
 

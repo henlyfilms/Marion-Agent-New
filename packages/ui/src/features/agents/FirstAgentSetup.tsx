@@ -35,7 +35,7 @@ import {
 } from "../../bloub-avatar";
 import { ProviderModelPicker } from "../../components/ProviderModelPicker";
 import { currentText, useText } from "../../text";
-import { prefersReducedMotion } from "../../utils";
+import { composingText, popupAround, prefersReducedMotion } from "../../utils";
 import { scrollRowByWheel } from "../../wheel-glide";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentRoleControl } from "./AgentRoleControl";
@@ -117,6 +117,7 @@ function berryPreview(shape: AgentAvatarShape, glow: boolean) {
   return { shape, glow, stemColor: DEFAULT_AGENT_AVATAR_STEM_COLOR };
 }
 
+const COVERED_SELECTOR = "[inert], [aria-hidden=true]";
 const SUGGESTION_MOMENTUM_FRICTION = 0.88;
 const SUGGESTION_MOMENTUM_MINIMUM = 0.01;
 const SUGGESTION_MOMENTUM_MAXIMUM = 1.75;
@@ -213,6 +214,7 @@ function matchesSuggestion(draft: FirstAgentDraft, suggestion: FirstAgentSuggest
 
 export function FirstAgentSetup(props: FirstAgentSetupProps) {
   const { t, sourceText } = useText();
+  let panel: HTMLElement | undefined;
   let suggestionList: HTMLUListElement | undefined;
   let nameField: HTMLInputElement | undefined;
   let activeSuggestionPointer: number | null = null;
@@ -283,7 +285,8 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
     updateSuggestionFades();
     const observer = new ResizeObserver(updateSuggestionFades);
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || composingText(event)) return;
+      if (popupAround(event.target) || panel?.closest(COVERED_SELECTOR)) return;
       if (props.mode !== "additional" || props.submitting || !props.onCancel) return;
       event.preventDefault();
       props.onCancel();
@@ -415,7 +418,11 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
   }
 
   return (
-    <main class="conversation-panel first-agent-setup-panel" aria-labelledby="first-agent-setup-title">
+    <main
+      ref={(element) => (panel = element)}
+      class="conversation-panel first-agent-setup-panel"
+      aria-labelledby="first-agent-setup-title"
+    >
       <header class="window-drag first-agent-setup-header">
         <div
           class="first-agent-header-identity"

@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { createServer as createTcpServer, type Socket, type Server as TcpServer } from "node:net";
+import {
+  connect as connectTcp,
+  createServer as createTcpServer,
+  type Socket,
+  type Server as TcpServer,
+} from "node:net";
 import { DatabaseSync } from "node:sqlite";
 import type { CanUseTool, HookCallback, Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
@@ -135,6 +140,9 @@ export class FakeSlack {
   readonly sent: DynamicRecord[] = [];
   readonly acks: string[] = [];
   connections = 0;
+  readonly #lines = new Set<{ open: boolean }>();
+  readonly #line = createTcpServer((client) => this.#carry(client));
+  #linePort = 0;
   #server: Server;
   #sockets: WebSocketServer;
   #socket: WebSocket | null = null;
@@ -154,11 +162,13 @@ export class FakeSlack {
 
   async start(): Promise<void> {
     this.#port = await listen(this.#server);
+    this.#linePort = await listen(this.#line);
     this.base = `http://127.0.0.1:${this.#port}/api`;
   }
 
   async stop(): Promise<void> {
     for (const client of this.#sockets.clients) client.terminate();
+    this.#line.close();
     this.#server.closeAllConnections();
     await close(this.#server);
   }
@@ -170,6 +180,30 @@ export class FakeSlack {
   drop(): void {
     this.#socket?.terminate();
     this.#socket = null;
+  }
+
+  freeze(): void {
+    for (const line of this.#lines) line.open = false;
+    this.#socket = null;
+  }
+
+  #carry(client: Socket): void {
+    const line = { open: true };
+    this.#lines.add(line);
+    const server = connectTcp({ host: "127.0.0.1", port: this.#port });
+    for (const [from, to] of [
+      [client, server],
+      [server, client],
+    ] as const) {
+      from.on("data", (chunk) => {
+        if (line.open) to.write(chunk);
+      });
+      from.on("error", () => from.destroy());
+      from.on("close", () => {
+        this.#lines.delete(line);
+        to.destroy();
+      });
+    }
   }
 
   push(event: { user: string; channel: string; text: string; im?: boolean; botId?: string; ts?: string }): string {
@@ -233,7 +267,7 @@ export class FakeSlack {
       return json(
         response,
         200,
-        app ? { ok: true, url: `ws://127.0.0.1:${this.#port}/socket` } : { ok: false, error: "invalid_auth" },
+        app ? { ok: true, url: `ws://127.0.0.1:${this.#linePort}/socket` } : { ok: false, error: "invalid_auth" },
       );
     if (method === "users.info")
       return json(response, 200, { ok: true, user: { name: "ada", profile: { display_name: "Ada" } } });
@@ -378,6 +412,8 @@ export class FakeImap {
   readonly password: string;
   readonly commands: string[] = [];
   readonly uidValidity = 77;
+  arrivesDuringFetch: Omit<FakeMail, "uid"> | null = null;
+  ignoreDone = false;
   #mails: FakeMail[] = [];
   #nextUid = 40;
   #idlers = new Set<Socket>();
@@ -403,6 +439,14 @@ export class FakeImap {
   }
 
   readonly #all = new Set<Socket>();
+
+  idling(): boolean {
+    return this.#idlers.size > 0;
+  }
+
+  openSockets(): number {
+    return this.#all.size;
+  }
 
   deliver(mail: { from: string; subject: string; body: string; headers?: string }): number {
     const uid = this.#nextUid;
@@ -430,7 +474,7 @@ export class FakeImap {
         const line = buffer.slice(0, end);
         buffer = buffer.slice(end + 2);
         if (idleTag !== null) {
-          if (line === "DONE") {
+          if (line === "DONE" && !this.ignoreDone) {
             this.#idlers.delete(socket);
             socket.write(`${idleTag} OK IDLE done\r\n`);
             idleTag = null;
@@ -479,6 +523,12 @@ export class FakeImap {
         socket.write(body);
         socket.write(")\r\n");
       }
+      if (this.arrivesDuringFetch) {
+        this.#mails.push({ uid: this.#nextUid, ...this.arrivesDuringFetch });
+        this.#nextUid += 1;
+        this.arrivesDuringFetch = null;
+        socket.write(`* ${this.#mails.length} EXISTS\r\n`);
+      }
       socket.write(`${tag} OK done\r\n`);
     } else if (command === "IDLE") {
       this.#idlers.add(socket);
@@ -518,6 +568,23 @@ export class FakeMessagesDb {
     const rowId = Number(row.lastInsertRowid);
     this.#handles.set(id, rowId);
     return rowId;
+  }
+
+  addReactionColumn(): void {
+    this.#db.exec("ALTER TABLE message ADD COLUMN associated_message_type INTEGER");
+  }
+
+  react(rowId: number, type: number): void {
+    this.#db.prepare("UPDATE message SET associated_message_type = ? WHERE ROWID = ?").run(type, rowId);
+  }
+
+  lock(): void {
+    this.#db.exec("PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE");
+  }
+
+  unlock(): void {
+    this.#db.exec("COMMIT; PRAGMA locking_mode = NORMAL");
+    this.#db.prepare("SELECT COUNT(*) FROM message").get();
   }
 
   add(message: { from: string; text: string; fromMe?: boolean }): number {

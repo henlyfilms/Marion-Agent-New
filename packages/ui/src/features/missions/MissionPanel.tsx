@@ -20,6 +20,7 @@ export interface MissionPanelProps {
   error: string | null;
   editing: MissionEditTarget | null;
   onEdit: (target: MissionEditTarget | null) => void;
+  onDirtyChange?: ((dirty: boolean) => void) | undefined;
   onSave: (mission: Mission | null, draft: MissionDraft, start: boolean) => void;
   onAction: (mission: Mission, action: MissionAction) => void;
   onAnswer: (mission: Mission, answer: string) => Promise<boolean>;
@@ -118,6 +119,7 @@ export function MissionPanel(props: MissionPanelProps) {
             busy={props.busyId !== null}
             error={props.error}
             onSave={(draft, start) => props.onSave(target().mission, draft, start)}
+            onDirtyChange={props.onDirtyChange}
             onCancel={() => props.onEdit(null)}
           />
         )}

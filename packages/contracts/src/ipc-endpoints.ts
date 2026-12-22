@@ -195,6 +195,14 @@ import type {
   PreviewWorkspaceFileInput,
   WorkspaceDirectory,
 } from "./ipc-attachments";
+import type {
+  BillingAddPaymentsInput,
+  BillingEditPaymentInput,
+  BillingOverview,
+  BillingOverviewInput,
+  BillingPaymentReference,
+  BillingPlanInput,
+} from "./ipc-billing";
 import type { BitwardenConnectorStatus, BitwardenHostConnectInput } from "./ipc-bitwarden-connector";
 import type {
   BrowserBounds,
@@ -995,6 +1003,13 @@ export const IPC_ENDPOINTS = {
     apply: request<ApplyMarionImportInput, MarionImportResult>()("marion-import:apply"),
     discard: request<string, void>()("marion-import:discard"),
   },
+  billing: {
+    overview: request<BillingOverviewInput, BillingOverview>()("billing:overview"),
+    savePlan: request<BillingPlanInput, BillingOverview>()("billing:save-plan"),
+    addPayments: request<BillingAddPaymentsInput, BillingOverview>()("billing:add-payments"),
+    editPayment: request<BillingEditPaymentInput, BillingOverview>()("billing:edit-payment"),
+    removePayment: request<BillingPaymentReference, BillingOverview>()("billing:remove-payment"),
+  },
   marionStats: {
     importStats: request<undefined, MarionStatsImportResult | null>()("marion-stats:import"),
     summary: request<MarionStatsInput, MarionStatsSummary>()("marion-stats:summary"),
@@ -1780,6 +1795,7 @@ export const IPC_GROUP_PATHS = {
   taskTeach: "taskTeach",
   learning: "learning",
   marionImport: "marionImport",
+  billing: "billing",
   marionStats: "marionStats",
   backgroundProcesses: "backgroundProcesses",
   skills: "skills",

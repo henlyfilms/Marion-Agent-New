@@ -188,7 +188,11 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("the folder limit", 
           const result = yield* runTool(access, name, input);
           assert.isTrue(result.failed, `${name} ${target}`);
           assert.include(result.text, "outside the folders of this thread", `${name} ${target}`);
-          assert.include(result.text, `The working directory is ${access.cwd}`, `${name} ${target}`);
+          assert.include(
+            result.text,
+            `The working directory is ${access.cwd}`,
+            `${name} ${target}`,
+          );
           assert.notInclude(result.text, "top secret");
         }
       }
@@ -286,6 +290,43 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("the file tools", (i
       assert.isTrue(missing.failed);
       const bad = yield* runTool(access, "search_text", { pattern: "(" });
       assert.isTrue(bad.failed);
+    }),
+  );
+
+  it.effect("change no file that is not UTF-8, and keep a byte order mark", () =>
+    Effect.gen(function* () {
+      const { fileSystem, at, access } = yield* makeFolders;
+      const latin1 = Uint8Array.from([..."name=Jos"].map((letter) => letter.charCodeAt(0)));
+      const bytes = Uint8Array.of(...latin1, 0xe9, 0x0a, 0x6f, 0x6e, 0x65, 0x0a);
+      yield* fileSystem.writeFile(at("work/src/latin1.txt"), bytes);
+      const read = yield* runTool(access, "read_file", { path: "src/latin1.txt" });
+      assert.isFalse(read.failed);
+      const edit = yield* runTool(access, "edit_file", {
+        path: "src/latin1.txt",
+        old_text: "one",
+        new_text: "two",
+      });
+      const write = yield* runTool(access, "write_file", {
+        path: "src/latin1.txt",
+        content: "name=Jos\nVALUE=two\n",
+      });
+      for (const refused of [edit, write]) {
+        assert.isTrue(refused.failed);
+        assert.include(refused.text, "src/latin1.txt is not UTF-8 text");
+      }
+      assert.deepEqual(yield* fileSystem.readFile(at("work/src/latin1.txt")), bytes);
+
+      const marked = at("work/src/marked.txt");
+      yield* fileSystem.writeFileString(marked, "\uFEFFone\n");
+      yield* runTool(access, "edit_file", {
+        path: "src/marked.txt",
+        old_text: "one",
+        new_text: "two",
+      });
+      const mark = [0xef, 0xbb, 0xbf];
+      assert.deepEqual([...(yield* fileSystem.readFile(marked))], [...mark, 0x74, 0x77, 0x6f, 10]);
+      yield* runTool(access, "write_file", { path: "src/marked.txt", content: "six\n" });
+      assert.deepEqual([...(yield* fileSystem.readFile(marked))], [...mark, 0x73, 0x69, 0x78, 10]);
     }),
   );
 

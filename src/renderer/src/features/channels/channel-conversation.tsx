@@ -289,6 +289,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
         maxWidth={props.maxWidth}
         onWidthChange={props.onWidthChange}
         onClose={props.onClose}
+        registerLeaveGuard={props.registerLeaveGuard}
       />
     ),
     AboveComposer: () => <ChannelAboveComposer channelId={channelId} />,

@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
-import type { WorkflowGraph, WorkflowRunDetail } from "@marion/contracts/ipc";
+import { encodeTaskTeachMacro, type WorkflowGraph, type WorkflowRunDetail } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -45,6 +45,28 @@ const graphOf = (agentId: string): WorkflowGraph => ({
     },
   ],
   edges: [{ id: "edge", from: "prompt", to: "agent", type: "text" }],
+  strokes: [],
+});
+
+const recordedTaskGraph = (agentId: string): WorkflowGraph => ({
+  nodes: [
+    {
+      id: "agent",
+      kind: "agent",
+      at: { x: 0, y: 0 },
+      fields: {
+        agentId,
+        task: "Open https://example.com/",
+        macro: encodeTaskTeachMacro({
+          steps: [{ id: "s1", kind: "open", surface: "browser", tab: 0, url: "https://example.com/" }],
+          parameters: [],
+        }),
+        macroFrom: 0,
+        macroTo: 1,
+      },
+    },
+  ],
+  edges: [],
   strokes: [],
 });
 
@@ -140,6 +162,15 @@ async function open() {
           report.modelRequests.push({ prompt: request.prompt, images: request.images });
           return "Seen";
         }),
+      runMacro: (request) => {
+        const approved = request.approved.has("s1");
+        return Effect.succeed({
+          ok: approved,
+          failedStep: null,
+          report: { steps: [], repairs: [] },
+          ask: approved ? null : { stepId: "s1", index: 0, approvals: [] },
+        });
+      },
       generateMedia: () => Effect.succeed(GENERATED_FILE),
       filePath: (attachmentId) => Effect.succeed(attachmentId === DELETED_FILE ? null : storedPath(attachmentId)),
       notify: () => {},
@@ -254,6 +285,29 @@ try {
     "the agent gets no second message",
     report.handoffs.filter((handoff) => handoff.agentId === "agent-writer").length === 1,
     report.handoffs,
+  );
+
+  const asking = (detail: WorkflowRunDetail) => agentStep(detail)?.status === "approval";
+  const approved = await startRun(workflows, "Approved task", "agent-replay", recordedTaskGraph("agent-replay"));
+  const approvedAsk = agentStep(await runUntil(workflows, approved.runId, asking));
+  await Effect.runPromise(workflows.sweep());
+  await runCauseEffect(workflows.decide({ stepId: approvedAsk?.id ?? "", approved: true }));
+  const approvedEnd = await runUntil(workflows, approved.runId, (detail) => detail.run.status === "done");
+  check("a recorded task goes on after its approval, also when a sweep ran before", approvedEnd.run.status === "done");
+
+  const replay = await startRun(workflows, "Recorded task", "agent-replay", recordedTaskGraph("agent-replay"));
+  await runUntil(workflows, replay.runId, asking);
+  await close();
+  database = new MarionDatabase(directory);
+  ({ workflows } = await open());
+  await Effect.runPromise(workflows.sweep());
+  const replayed = await runCauseEffect(workflows.run(replay.runId));
+  check(
+    "a recorded task that waited for an approval over a restart fails with a clear reason and asks no more",
+    replayed.run.status === "failed" &&
+      agentStep(replayed)?.status === "failed" &&
+      agentStep(replayed)?.error === sourceText("error.workflow.approvalLost"),
+    replayed,
   );
 
   const viewer = await startRun(workflows, "Picture review", "agent-viewer", picturesGraph("agent-viewer"));

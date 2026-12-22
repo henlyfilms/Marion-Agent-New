@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
@@ -10,14 +10,15 @@ import {
   LOCAL_SIGNER_NAME,
   runCommand,
 } from "../src/main/local-signing";
+import { QUIT_WAIT_MS, releaseNotesStep, swapInstalledApp } from "./local-build-install";
 
 const logger = createMarionLogger("install-local-build");
 
 const APP_ID = "app.marion.agent.next";
 const APP_NAME = "Marion Agent.app";
 const INSTALLED_APP = join("/Applications", APP_NAME);
+const STAGED_APP = join("/Applications", `.${APP_NAME}.installing`);
 const BUILT_APP = join("dist", "mac-arm64", APP_NAME);
-const QUIT_WAIT_MS = 20_000;
 const QUIT_POLL_MS = 250;
 
 function run(command: string, args: readonly string[]): void {
@@ -80,13 +81,10 @@ if (process.platform !== "darwin" || process.arch !== "arm64") {
 }
 
 function prepareReleaseNotes(version: string): void {
-  const waiting = readdirSync("changelog.d").some((name) => name.endsWith(".md") && name !== "README.md");
-  const hasSection = () => readFileSync("CHANGELOG.md", "utf8").includes(`## [${version}]`);
-  if (waiting && !hasSection()) run("bun", ["scripts/prepare-release.ts", `--version=${version}`]);
-  if (!hasSection()) {
-    throw new Error(
-      `Write the release notes for ${version} in changelog.d/ first. See docs/RELEASING.md#release-notes.`,
-    );
+  const changelog = () => readFileSync("CHANGELOG.md", "utf8");
+  if (releaseNotesStep(version, readdirSync("changelog.d"), changelog()) === "prepare") {
+    run("bun", ["scripts/prepare-release.ts", `--version=${version}`]);
+    releaseNotesStep(version, readdirSync("changelog.d"), changelog());
   }
   run("bun", ["scripts/sync-whats-new.ts", `--version=${version}`]);
 }
@@ -144,12 +142,15 @@ if (!existsSync(BUILT_APP)) throw new Error(`${BUILT_APP} is missing. Run the co
 
 await verifyBuiltSignature();
 await quitInstalledApp();
-if (existsSync(INSTALLED_APP)) {
-  const trashed = join(homedir(), ".Trash", `Marion Agent ${Date.now()}.app`);
-  renameSync(INSTALLED_APP, trashed);
-  logger.info(`Moved the old app to the Trash: ${trashed}`);
-}
-run("ditto", [BUILT_APP, INSTALLED_APP]);
+const trashedApp = join(homedir(), ".Trash", `Marion Agent ${Date.now()}.app`);
+const { trashed } = swapInstalledApp({
+  builtApp: BUILT_APP,
+  installedApp: INSTALLED_APP,
+  stagedApp: STAGED_APP,
+  trashedApp,
+  copy: (from, to) => run("ditto", [from, to]),
+});
+if (trashed) logger.info(`Moved the old app to the Trash: ${trashedApp}`);
 run("open", ["-g", INSTALLED_APP]);
 logger.info(`Installed Marion Agent ${version} in /Applications and opened it.`);
 if (!skipBuild) logger.info("Commit package.json, CHANGELOG.md, changelog.d and the What's New file.");

@@ -1,5 +1,5 @@
 import { isFreeOpencodeModel, KEY_ONLY_PROVIDERS } from "@marion/contracts/agent-providers";
-import type { UsageBillingKind } from "@marion/contracts/usage-pricing";
+import type { AssumedUsageBilling, UsageBillingKind } from "@marion/contracts/usage-pricing";
 import {
   CLAUDE_API_KEY_ACCOUNT_TYPE,
   CLAUDE_CLI_API_KEY_ACCOUNT_TYPE,
@@ -39,6 +39,18 @@ const API_KEY_ACCOUNT_TYPES: ReadonlySet<string> = new Set([
   CLAUDE_API_KEY_ACCOUNT_TYPE,
   CLAUDE_CLI_API_KEY_ACCOUNT_TYPE,
 ]);
+
+const PLAN_FIRST_PROVIDERS: ReadonlySet<string> = new Set(["codex", "claude", "antigravity"]);
+
+export function assumedUsageBilling(currentMode: (provider: string) => UsageBillingKind): AssumedUsageBilling {
+  const assumed: Record<string, UsageBillingKind> = {};
+  for (const provider of PLAN_SIGN_IN_PROVIDERS) {
+    const mode = currentMode(provider);
+    if (mode !== "unknown") assumed[provider] = mode;
+    else if (PLAN_FIRST_PROVIDERS.has(provider)) assumed[provider] = "subscription";
+  }
+  return assumed;
+}
 
 const FREE_ROUTER_MODEL = /:free$/iu;
 

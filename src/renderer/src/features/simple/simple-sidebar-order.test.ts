@@ -13,6 +13,7 @@ import {
   simpleFolderAgents,
   simpleFolderAgentsDeep,
   simpleFolderCanNest,
+  simpleFolderChannelsDeep,
   simpleFolderChatCount,
   simpleFolderDestinations,
   simpleFolderLabel,
@@ -208,6 +209,7 @@ describe("Simple sidebar folders", () => {
     expect(tree.nodes.get("deep")?.channels.map((channel) => channel.id)).toEqual(["c-room"]);
     expect(tree.nodes.get("unassigned")?.channels.map((channel) => channel.id)).toEqual(["c-hall"]);
     expect(simpleFolderChatCount(tree, "work")).toBe(3);
+    expect(simpleFolderChannelsDeep(tree, "work").map((channel) => channel.id)).toEqual(["c-room"]);
     expect(buildSimpleSidebarFolders([], layout(), undefined, [{ id: "c-hall" }]).rootIds).toEqual(["unassigned"]);
   });
 

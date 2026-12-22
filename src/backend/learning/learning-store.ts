@@ -352,6 +352,16 @@ function provenanceFromRow(row: DynamicRecord): StoredProvenance {
   };
 }
 
+const FULL_INDEX_CURSOR_PREFIX = "full:";
+
+function fullIndexCursorKey(channelId: string): string {
+  return `${FULL_INDEX_CURSOR_PREFIX}${channelId}`;
+}
+
+function cursorChannelId(key: string): string {
+  return key.startsWith(FULL_INDEX_CURSOR_PREFIX) ? key.slice(FULL_INDEX_CURSOR_PREFIX.length) : key;
+}
+
 export class LearningStore {
   readonly #connection: () => DatabaseSync;
 
@@ -944,7 +954,7 @@ export class LearningStore {
     const row = databaseRow(
       this.#connection()
         .prepare("SELECT through_sequence FROM learning_channel_cursors WHERE channel_id = ?")
-        .get(channelId),
+        .get(fullIndexCursorKey(channelId)),
     );
     return row ? requiredNumberColumn(row, "through_sequence") : 0;
   }
@@ -958,7 +968,8 @@ export class LearningStore {
           `INSERT INTO learning_channel_cursors (channel_id, through_sequence) VALUES (?, ?)
            ON CONFLICT(channel_id) DO UPDATE SET through_sequence = MAX(through_sequence, excluded.through_sequence)`,
         )
-        .run(channelId, Math.max(0, Math.floor(throughSequence)));
+        .run(fullIndexCursorKey(channelId), Math.max(0, Math.floor(throughSequence)));
+      connection.prepare("DELETE FROM learning_channel_cursors WHERE channel_id = ?").run(channelId);
       return changed;
     });
   }
@@ -977,14 +988,17 @@ export class LearningStore {
     withTransaction(connection, () => {
       connection.prepare("DELETE FROM learning_chat_messages WHERE agent_id = ?").run(owner);
       connection.prepare("DELETE FROM learning_vectors WHERE owner_id = ?").run(owner);
-      connection.prepare("DELETE FROM learning_channel_cursors WHERE channel_id = ?").run(channelId);
+      connection
+        .prepare("DELETE FROM learning_channel_cursors WHERE channel_id IN (?, ?)")
+        .run(channelId, fullIndexCursorKey(channelId));
     });
   }
 
   indexedChannels(): string[] {
-    return databaseRows(
+    const keys = databaseRows(
       this.#connection().prepare("SELECT channel_id FROM learning_channel_cursors ORDER BY channel_id").all(),
     ).map((row) => requiredStringColumn(row, "channel_id"));
+    return [...new Set(keys.map(cursorChannelId))];
   }
 
   forgetAgent(agentId: string): void {

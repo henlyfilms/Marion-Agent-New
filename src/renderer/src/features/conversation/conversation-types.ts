@@ -49,6 +49,7 @@ import type { JSX } from "@solidjs/web";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
 import type { AppSettingLinkId } from "../settings/setting-link-targets";
 import type { ChannelReplyView } from "../speech/speech-replies";
+import type { RegisterLeaveGuard } from "./detail-leave-guard";
 import type { TurnStepLines } from "./turn-step-lines";
 
 export interface AgentSettingsRequest {
@@ -102,6 +103,7 @@ export interface ConversationChannelSettingsPaneProps {
   maxWidth: () => number;
   onWidthChange: (width: number) => void;
   onClose: () => void;
+  registerLeaveGuard: RegisterLeaveGuard;
 }
 
 export interface ConversationProps {

@@ -24,6 +24,7 @@ import { ContentFlow, ContentSwap } from "@marion/ui/content-stage";
 import { formatUsageRefreshedAt } from "@marion/ui/features/account/AccountUsageDetails";
 import type { AccountUsageProviderRow } from "@marion/ui/features/account/account-usage-view";
 import { AgentUsageReport } from "@marion/ui/features/usage/AgentUsageReport";
+import { BillingView } from "@marion/ui/features/usage/BillingView";
 import { type UsageLimitsActions, UsageLimitsPooled } from "@marion/ui/features/usage/UsageLimitsPooled";
 import { UsageProviderFilter } from "@marion/ui/features/usage/UsageProviderFilter";
 import { UsageQuotaStrip } from "@marion/ui/features/usage/UsageQuotaStrip";
@@ -50,6 +51,7 @@ import { createEffect, createMemo, createSignal, createStore, onCleanup, onSettl
 import { useAgents } from "../agents/agents-context";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import { createBackgroundRefresh } from "./background-refresh";
+import { type BillingController, createBillingController } from "./billing-controller";
 import { createLatestLoad } from "./latest-load";
 import { type UsagePort, usagePort } from "./usage-port";
 
@@ -155,6 +157,38 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
   );
 }
 
+function BillingPanel(props: { billing: BillingController }) {
+  const { t } = useText();
+  return (
+    <>
+      <Show when={props.billing.state.failed}>
+        <p class="agent-usage-notice" role="alert">
+          {t("billing.loadFailed")}
+          <ErrorReference reference={props.billing.state.errorReference} />
+        </p>
+      </Show>
+      <Show
+        when={props.billing.state.overview}
+        fallback={
+          <Show when={!props.billing.state.failed}>
+            <p class="agent-usage-notice" role="status">
+              {t("billing.reading")}
+            </p>
+          </Show>
+        }
+      >
+        {(overview) => (
+          <BillingView
+            overview={overview()}
+            refreshing={props.billing.state.refreshing}
+            actions={props.billing.actions}
+          />
+        )}
+      </Show>
+    </>
+  );
+}
+
 function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePanelProps, "serverId" | "agentId">) {
   const text = useText();
   const { t } = text;
@@ -185,6 +219,7 @@ function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePane
     remember: rememberReport,
     initial: { serverId: target.serverId, range: initialRange },
   });
+  const billing = createBillingController(port);
   const agents = () => reports.state.value?.agents ?? [];
   const loading = () => reports.state.phase === "loading";
   function load(range: HostAnalyticsInput): Promise<void> {
@@ -298,6 +333,7 @@ function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePane
       draft.view = view;
     });
     setNow(Date.now());
+    if (view === "billing") void billing.open();
   };
   const showPeriod = (period: UsagePeriod) => {
     keep({ period });
@@ -307,6 +343,10 @@ function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePane
     });
   };
   const refreshAll = () => {
+    if (state.view === "billing") {
+      void billing.refresh();
+      return;
+    }
     if (state.view === "overview") void load(usageRange(state.period, state.range.agentId));
     props.limits?.onRefresh();
   };
@@ -347,19 +387,21 @@ function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePane
               </Select>
             )}
           </Show>
-          <span class="usage-crumb-separator" aria-hidden="true">
-            /
-          </span>
-          <UsageProviderFilter
-            providers={filterOptions()}
-            hidden={hidden()}
-            onChange={(next) => {
-              keep({ hiddenProviders: next });
-              setState((draft) => {
-                draft.hiddenProviders = next;
-              });
-            }}
-          />
+          <Show when={state.view !== "billing"}>
+            <span class="usage-crumb-separator" aria-hidden="true">
+              /
+            </span>
+            <UsageProviderFilter
+              providers={filterOptions()}
+              hidden={hidden()}
+              onChange={(next) => {
+                keep({ hiddenProviders: next });
+                setState((draft) => {
+                  draft.hiddenProviders = next;
+                });
+              }}
+            />
+          </Show>
           <Show when={state.view === "overview"}>
             <span class="usage-crumb-separator" aria-hidden="true">
               /
@@ -447,7 +489,7 @@ function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePane
           {props.machine}
           <UsageRefreshButton
             label={t("usage.panel.refresh")}
-            busy={loading() || props.limits?.loading === true}
+            busy={state.view === "billing" ? billing.state.refreshing : loading() || props.limits?.loading === true}
             onClick={refreshAll}
           />
           <Show when={props.onSetPrices}>
@@ -474,11 +516,13 @@ function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePane
           when={state.view === "overview"}
           fallback={
             <Show
-              when={props.limits}
+              when={state.view === "limits" ? props.limits : null}
               fallback={
-                <p class="agent-usage-notice" role="status">
-                  {t("usage.limits.empty")}
-                </p>
+                <Show when={state.view === "limits"} fallback={<BillingPanel billing={billing} />}>
+                  <p class="agent-usage-notice" role="status">
+                    {t("usage.limits.empty")}
+                  </p>
+                </Show>
               }
             >
               {(limits) => (

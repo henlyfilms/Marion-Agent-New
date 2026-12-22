@@ -88,7 +88,12 @@ export type MarionAgentHostOutgoingMessage =
 
 export type MarionAgentOpenRequest =
   | { readonly kind: "workspace"; readonly workspaceRoot: string }
-  | { readonly kind: "thread"; readonly workspaceRoot: string; readonly threadId: string }
+  | {
+      readonly kind: "thread";
+      readonly workspaceRoot: string;
+      readonly threadId: string;
+      readonly unarchive?: true;
+    }
   | { readonly kind: "usage-prices"; readonly model: string | null };
 
 export const MARION_AGENT_HOST_ORIGIN_PARAM = "hostOrigin";
@@ -663,6 +668,10 @@ export function requestMarionAgentOpenExternal(url: string): boolean {
 /** Opens a thread of this computer the same way as a request from Marion Agent. */
 export function openLocalThread(workspaceRoot: string, threadId: string): void {
   deliverOpenRequest({ kind: "thread", workspaceRoot, threadId });
+}
+
+export function openLocalThreadFromArchive(workspaceRoot: string, threadId: string): void {
+  deliverOpenRequest({ kind: "thread", workspaceRoot, threadId, unarchive: true });
 }
 
 export type ExternalSessionsAnswer =

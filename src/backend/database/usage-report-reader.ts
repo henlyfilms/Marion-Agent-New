@@ -1,11 +1,13 @@
 import { Worker } from "node:worker_threads";
 import { decodeHostAnalytics, type HostAnalytics, type HostAnalyticsInput } from "@marion/contracts/ipc";
+import type { AssumedUsageBilling } from "@marion/contracts/usage-pricing";
 import { Effect, Schema, Semaphore } from "effect";
 
 export interface UsageReportWorkerSource {
   readonly databasePath: string;
   readonly workerPath: string;
   readonly priceDirectory?: string | null;
+  readonly assumedBilling?: AssumedUsageBilling;
 }
 
 class UsageReportWorkerFailed extends Schema.TaggedError<UsageReportWorkerFailed>()("UsageReportWorkerFailed", {
@@ -20,7 +22,12 @@ export const readUsageReportInWorker = (source: UsageReportWorkerSource, input: 
       let worker: Worker;
       try {
         worker = new Worker(source.workerPath, {
-          workerData: { databasePath: source.databasePath, priceDirectory: source.priceDirectory ?? null, input },
+          workerData: {
+            databasePath: source.databasePath,
+            priceDirectory: source.priceDirectory ?? null,
+            assumedBilling: source.assumedBilling ?? {},
+            input,
+          },
         });
       } catch (cause) {
         resume(Effect.fail(new UsageReportWorkerFailed({ cause })));

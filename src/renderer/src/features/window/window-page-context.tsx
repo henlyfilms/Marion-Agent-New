@@ -45,6 +45,7 @@ const context = createSimpleContext({
       return usage.state.serverId ? usage.state.view : "agents";
     });
     const page = basePage;
+    const [chatOpenRequest, setChatOpenRequest] = createSignal(0);
 
     createEffect(settings.appSettingsOpenRequest, (request, previous) => {
       if (previous === undefined || request === previous) return;
@@ -107,6 +108,10 @@ const context = createSimpleContext({
       setSettingsMounts,
       settingsPlacement,
       pageBack,
+      chatOpenRequest,
+      requestChat() {
+        setChatOpenRequest((request) => request + 1);
+      },
       showAgents() {
         settings.setAppSettingsOpen(false);
         serverSettings.setServerSettingsOpen(false);

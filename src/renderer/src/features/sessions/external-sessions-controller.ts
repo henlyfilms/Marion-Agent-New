@@ -14,6 +14,13 @@ import { useText } from "@marion/ui/text";
 import { createEffect, createStore, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { appPort } from "../../app-port";
+import { createScopeGuard } from "../../scope-lifetime";
+import {
+  changeExternalSessionReply,
+  externalReplyMessageId,
+  externalSessionReply,
+  forgetExternalReplyMessageId,
+} from "./external-session-replies";
 import {
   readExternalSessionsPreference,
   readSeenSessions,
@@ -59,7 +66,10 @@ function newestPage({ limit, conversation }: KeptConversation): KeptConversation
   return { limit: 0, conversation: { ...conversation, messages, earlier } };
 }
 
-export function createExternalSessions(openContinued: (thread: ExternalSessionContinueResult) => void): {
+export function createExternalSessions(
+  serverId: string,
+  openContinued: (thread: ExternalSessionContinueResult) => void,
+): {
   view: () => SessionsView;
   setView: (view: SessionsView) => void;
   props: ExternalSessionsProps;
@@ -69,7 +79,7 @@ export function createExternalSessions(openContinued: (thread: ExternalSessionCo
   const preference = readExternalSessionsPreference();
   const seen = readSeenSessions();
   const kept = new Map<string, KeptConversation>();
-  const messageIds = new Map<string, { text: string; messageId: string }>();
+  const mounted = createScopeGuard();
   let seenBefore: number | null = null;
   const [state, setState] = createStore<{
     view: SessionsView;
@@ -80,9 +90,6 @@ export function createExternalSessions(openContinued: (thread: ExternalSessionCo
     limit: number;
     transcript: ExternalSessionConversation | null;
     transcriptFailed: boolean;
-    drafts: Record<string, string>;
-    sendingId: string | null;
-    sendErrors: Record<string, string | null>;
   }>({
     ...preference,
     phase: "loading",
@@ -91,11 +98,10 @@ export function createExternalSessions(openContinued: (thread: ExternalSessionCo
     limit: PAGE,
     transcript: null,
     transcriptFailed: false,
-    drafts: {},
-    sendingId: null,
-    sendErrors: {},
   });
   const selected = () => state.selectedId ?? "";
+  const reply = () => externalSessionReply(serverId, selected());
+  const shown = (id: string) => mounted() && untrack(() => state.view === "desktop" && state.selectedId === id);
 
   async function loadList(): Promise<void> {
     try {
@@ -184,30 +190,28 @@ export function createExternalSessions(openContinued: (thread: ExternalSessionCo
 
   async function send(): Promise<void> {
     const id = state.selectedId;
-    const text = id ? (state.drafts[id] ?? "") : "";
-    if (!id || !text.trim() || state.sendingId) return;
-    const last = messageIds.get(id);
-    const messageId = last?.text === text ? last.messageId : crypto.randomUUID();
-    messageIds.set(id, { text, messageId });
-    setState((draft) => {
-      draft.sendingId = id;
-      draft.sendErrors[id] = null;
+    if (!id) return;
+    const { text, sending } = externalSessionReply(serverId, id);
+    if (!text.trim() || sending) return;
+    const messageId = externalReplyMessageId(serverId, id, text);
+    const failed = t("app.externalSessions.reply.failed");
+    changeExternalSessionReply(serverId, id, (draft) => {
+      draft.sending = true;
+      draft.error = null;
     });
     try {
       const thread = await port.continue({ id, messageId, text });
-      messageIds.delete(id);
-      setState((draft) => {
-        if (draft.drafts[id] === text) draft.drafts[id] = "";
+      forgetExternalReplyMessageId(serverId, id);
+      changeExternalSessionReply(serverId, id, (draft) => {
+        if (draft.text === text) draft.text = "";
+        draft.sending = false;
       });
-      openContinued(thread);
-      await loadList();
+      if (shown(id)) openContinued(thread);
+      if (mounted()) await loadList();
     } catch (error) {
-      setState((draft) => {
-        draft.sendErrors[id] = errorMessage(error, t("app.externalSessions.reply.failed"));
-      });
-    } finally {
-      setState((draft) => {
-        draft.sendingId = null;
+      changeExternalSessionReply(serverId, id, (draft) => {
+        draft.error = errorMessage(error, failed);
+        draft.sending = false;
       });
     }
   }
@@ -252,13 +256,13 @@ export function createExternalSessions(openContinued: (thread: ExternalSessionCo
         return state.transcriptFailed;
       },
       get draft() {
-        return state.drafts[selected()] ?? "";
+        return reply().text;
       },
       get sending() {
-        return state.sendingId !== null;
+        return reply().sending;
       },
       get sendError() {
-        return state.sendErrors[selected()] ?? null;
+        return reply().error;
       },
       onFiltersChange: (filters) => {
         saveExternalSessionsPreference({ view: state.view, filters });
@@ -267,10 +271,13 @@ export function createExternalSessions(openContinued: (thread: ExternalSessionCo
         });
       },
       onSelect: select,
-      onDraftChange: (text) =>
-        setState((draft) => {
-          if (draft.selectedId) draft.drafts[draft.selectedId] = text;
-        }),
+      onDraftChange: (text) => {
+        const id = state.selectedId;
+        if (id)
+          changeExternalSessionReply(serverId, id, (draft) => {
+            draft.text = text;
+          });
+      },
       onSend: () => void send(),
       onOpenContinued: () => {
         const thread = continued();

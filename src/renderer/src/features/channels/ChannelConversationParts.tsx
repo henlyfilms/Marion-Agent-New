@@ -373,6 +373,7 @@ export function ChannelSettingsPane(
             })
           }
           onClose={props.onClose}
+          registerLeaveGuard={props.registerLeaveGuard}
         />
       </Show>
     </SettingsPanel>

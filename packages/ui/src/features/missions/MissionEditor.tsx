@@ -5,7 +5,7 @@ import {
   type MissionBudgetKind,
   type MissionCriterionInput,
 } from "@marion/contracts/ipc";
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { Button } from "../../button";
 import { Field, Input, Textarea } from "../../form";
 import { Play, Plus, X } from "../../icons";
@@ -27,6 +27,7 @@ export interface MissionEditorProps {
   busy?: boolean | undefined;
   error?: string | null | undefined;
   onSave: (draft: MissionDraft, start: boolean) => void;
+  onDirtyChange?: ((dirty: boolean) => void) | undefined;
   onCancel: () => void;
 }
 
@@ -78,6 +79,22 @@ export function MissionEditor(props: MissionEditorProps) {
   const [budgetLimit, setBudgetLimit] = createSignal(
     shownLimit(props.mission?.budget.limit ?? (budgetKind() === "tokens" ? DEFAULT_TOKENS : DEFAULT_PERCENT)),
   );
+  const written = () =>
+    JSON.stringify([
+      objective(),
+      rows().flatMap((item) => (item.text.trim() ? [item.text] : [])),
+      deadline(),
+      budgetKind(),
+      parseBudgetLimit(budgetLimit(), budgetKind()),
+    ]);
+  const opened = untrack(written);
+  createEffect(
+    () => written() !== opened,
+    (dirty) => {
+      props.onDirtyChange?.(dirty);
+    },
+  );
+  onCleanup(() => props.onDirtyChange?.(false));
   const [pendingStart, setPendingStart] = createSignal(false);
   const canStart = () => props.mission === null || props.mission.state === "draft";
   const [invalid, setInvalid] = createSignal(false);

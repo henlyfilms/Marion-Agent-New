@@ -167,6 +167,7 @@ export function marionStatsRecords(input: StatsRecordsInput): StatsRecords {
         durationMs: run.endedAt === null ? 0 : Math.max(0, run.endedAt - run.startedAt),
         endedAt: run.endedAt,
         countTokens: true,
+        spend: run.spend,
       });
 
   const skillLoads = input.local.skillLoads

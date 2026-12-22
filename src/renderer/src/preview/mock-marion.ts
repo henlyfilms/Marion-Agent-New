@@ -244,6 +244,7 @@ import {
 import { mockAgentAnalytics, mockHostAnalytics } from "./mock-agent-analytics";
 import { withPreviewRoleMode } from "./mock-agent-roles";
 import { createMockAuth, type MockAuthOptions } from "./mock-auth";
+import { mockBilling } from "./mock-billing";
 import { createMockBitwardenConnector } from "./mock-bitwarden-connector";
 import { createMockBrowser, type MockBrowserOptions } from "./mock-browser";
 import { createMockChannels, type MockChannelSeed } from "./mock-channels";
@@ -1726,6 +1727,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
       }),
       discard: async () => undefined,
     },
+    billing: mockBilling(),
     marionStats: mockMarionStats(() => agents),
     marionLife: (() => {
       let state: MarionLifeState = {

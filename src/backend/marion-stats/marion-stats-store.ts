@@ -8,7 +8,7 @@ import {
   type UsageTokens,
 } from "@marion/contracts/ipc";
 import type { DynamicRecord } from "@marion/contracts/runtime-values";
-import { isUsageBillingKind, usageTokenBreakdown } from "@marion/contracts/usage-pricing";
+import { type AssumedUsageBilling, usageTokenBreakdown } from "@marion/contracts/usage-pricing";
 import { NO_USAGE_PRICE_SOURCES, type UsagePriceSources } from "../agent/usage-price-catalog";
 import {
   databaseRow,
@@ -19,7 +19,7 @@ import {
   requiredStringColumn,
 } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
-import { recordPrice } from "../database/usage-report";
+import { recordedBilling, recordPrice, workRunUsageRow } from "../database/usage-report";
 import {
   MARION_STATS_AGENT_KINDS,
   MARION_STATS_MESSAGE_KINDS,
@@ -33,6 +33,7 @@ import {
 export interface MarionStatsStoreOptions {
   database: { readonly connection: DatabaseSync };
   prices?: () => UsagePriceSources;
+  assumedBilling?: () => AssumedUsageBilling;
 }
 
 export interface ImportedStatsRows {
@@ -93,6 +94,7 @@ interface LocalStatsWorkRun {
   endedAt: number | null;
   input: number;
   output: number;
+  spend: MarionStatsSpend;
 }
 
 export interface LocalStatsRows {
@@ -203,15 +205,23 @@ function turnFacts(row: DynamicRecord): LocalTurnFacts {
 
 const WORK_RUN_PROVIDERS: Readonly<Record<string, string>> = { gemini: "antigravity" };
 
-function workRun(row: DynamicRecord): LocalStatsWorkRun | null {
+function workRun(
+  row: DynamicRecord,
+  sources: UsagePriceSources,
+  assumed: AssumedUsageBilling,
+): LocalStatsWorkRun | null {
   const run = JSON.parse(requiredStringColumn(row, "message_json"))?.workRun;
   if (!isConversationWorkRun(run)) return null;
   const startedAt = Date.parse(run.startedAt);
   if (!Number.isFinite(startedAt)) return null;
   const endedAt = run.endedAt === null ? null : Date.parse(run.endedAt);
-  const tokens = run.usage?.tokens;
+  const agentId = requiredStringColumn(row, "agent_id");
+  const usage = workRunUsageRow(agentId, run);
+  const tokens = usage ? turnTokens(requiredStringColumn(usage, "tokens_json")) : null;
+  const spend = emptyMarionStatsSpend();
+  if (usage && tokens) addRecordSpend(spend, usage, tokens, sources, assumed);
   return {
-    agentId: requiredStringColumn(row, "agent_id"),
+    agentId,
     provider: WORK_RUN_PROVIDERS[run.provider] ?? run.provider,
     kind: run.kind,
     status: run.status,
@@ -219,8 +229,9 @@ function workRun(row: DynamicRecord): LocalStatsWorkRun | null {
     model: run.model,
     startedAt,
     endedAt: endedAt !== null && Number.isFinite(endedAt) ? endedAt : null,
-    input: tokens ? tokens.input + tokens.cached + tokens.cacheWrite : 0,
-    output: tokens ? tokens.output + tokens.reasoning : 0,
+    input: tokens?.input ?? 0,
+    output: tokens?.output ?? 0,
+    spend,
   };
 }
 
@@ -271,9 +282,15 @@ function turnTokens(raw: string): RecordTokens {
   return { input: breakdown.processed - output, output, cached: breakdown.cached, usage: tokens };
 }
 
-function addRecordSpend(spend: MarionStatsSpend, row: DynamicRecord, tokens: RecordTokens, sources: UsagePriceSources) {
-  const billing = isUsageBillingKind(row.billing_mode) ? row.billing_mode : "unknown";
-  const price = recordPrice(row, tokens.usage, sources);
+function addRecordSpend(
+  spend: MarionStatsSpend,
+  row: DynamicRecord,
+  tokens: RecordTokens,
+  sources: UsagePriceSources,
+  assumed: AssumedUsageBilling,
+) {
+  const billing = recordedBilling(row, assumed);
+  const price = recordPrice(row, tokens.usage, sources, assumed);
   spend.cachedTokens += tokens.cached;
   if (billing === "free") spend.freeTokens += tokens.input + tokens.output;
   if (price.costUsd === null) {
@@ -472,6 +489,7 @@ export class MarionStatsStore {
         });
     }
     const sources = this.#options.prices?.() ?? NO_USAGE_PRICE_SOURCES;
+    const assumed = this.#options.assumedBilling?.() ?? {};
     for (const row of all({
       sql: `SELECT agent_id, session_id, turn_id, provider, model, occurred_at, tokens_json, estimated_cost_usd, rate_basis, billing_mode FROM agent_usage_records ${where.sql}`,
       params: where.params,
@@ -482,10 +500,10 @@ export class MarionStatsStore {
       const turn = turnFor(row, at);
       turn.input += tokens.input;
       turn.output += tokens.output;
-      addRecordSpend(turn.spend, row, tokens, sources);
+      addRecordSpend(turn.spend, row, tokens, sources, assumed);
     }
     const workRuns = all(workRunsQuery(scope))
-      .map(workRun)
+      .map((row) => workRun(row, sources, assumed))
       .filter((run): run is LocalStatsWorkRun => run !== null);
     const skillLoads = all({
       sql: `SELECT agent_id, session_id, turn_id, provider, model, occurred_at FROM agent_usage_skill_loads ${where.sql}`,

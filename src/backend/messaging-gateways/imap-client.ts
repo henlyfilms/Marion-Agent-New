@@ -2,6 +2,7 @@ import type { Duplex } from "node:stream";
 import { GatewayHttpError } from "./gateway-driver";
 
 const MAX_BUFFER_BYTES = 8 * 1024 * 1024;
+const EXISTS = /^\* \d+ EXISTS/u;
 const LITERAL = /\{(\d+)\}$/u;
 
 export interface ImapResponse {
@@ -29,6 +30,7 @@ export class ImapConnection {
   #waiter: (() => void) | null = null;
   #closed: GatewayHttpError | null = null;
   #tag = 0;
+  #newMail = false;
 
   constructor(stream: Duplex) {
     this.#stream = stream;
@@ -87,6 +89,7 @@ export class ImapConnection {
       }
       response.text += line;
       this.#partial = null;
+      if (EXISTS.test(response.text)) this.#newMail = true;
       this.#ready.push(response);
       this.#wake();
     }
@@ -107,6 +110,14 @@ export class ImapConnection {
         };
       });
     }
+  }
+
+  get newMail(): boolean {
+    return this.#newMail;
+  }
+
+  clearNewMail(): void {
+    this.#newMail = false;
   }
 
   write(line: string): void {

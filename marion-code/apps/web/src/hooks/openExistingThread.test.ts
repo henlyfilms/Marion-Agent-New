@@ -102,6 +102,45 @@ describe("openExistingThreadInProject", () => {
     expect(test.waitForShell).not.toHaveBeenCalled();
   });
 
+  it("takes an archived thread out of the archive when the request asks for it", async () => {
+    const archived = { deletedAt: null, archivedAt: "2026-12-01T00:00:00.000Z" };
+    const test = dependencies({
+      lookedUp: Promise.resolve(archived),
+      appears: Promise.resolve(live),
+    });
+    const unarchiveThread = vi.fn(async () => {
+      test.order.push("unarchive");
+      return true;
+    });
+    await expect(
+      openExistingThreadInProject(projectRef, threadRef, { ...test.deps, unarchiveThread }),
+    ).resolves.toEqual({ threadId: threadRef.threadId });
+    expect(unarchiveThread).toHaveBeenCalledWith(threadRef);
+    expect(test.order).toEqual(["unarchive", "thread"]);
+
+    const refused = dependencies({ lookedUp: Promise.resolve(archived) });
+    await expect(
+      openExistingThreadInProject(projectRef, threadRef, {
+        ...refused.deps,
+        unarchiveThread: async () => false,
+      }),
+    ).resolves.toBeNull();
+    expect(refused.order).toEqual([]);
+  });
+
+  it("does not unarchive a live or a deleted thread", async () => {
+    const unarchiveThread = vi.fn(async () => true);
+    const open = dependencies({ shell: live });
+    await openExistingThreadInProject(projectRef, threadRef, { ...open.deps, unarchiveThread });
+    expect(open.order).toEqual(["thread"]);
+    const deleted = dependencies({
+      lookedUp: Promise.resolve({ deletedAt: "2026-12-01T00:00:00.000Z", archivedAt: null }),
+    });
+    await openExistingThreadInProject(projectRef, threadRef, { ...deleted.deps, unarchiveThread });
+    expect(deleted.order).toEqual(["draft"]);
+    expect(unarchiveThread).not.toHaveBeenCalled();
+  });
+
   it("opens the project's draft when the thread is deleted", async () => {
     const test = dependencies({
       lookedUp: Promise.resolve({ deletedAt: "2026-12-01T00:00:00.000Z", archivedAt: null }),
