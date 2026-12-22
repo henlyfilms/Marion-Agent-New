@@ -130,6 +130,50 @@ export interface SimpleSidebarProps {
   onOpenPage: () => void;
 }
 
+function SimpleRestoreGroup(props: {
+  id: string;
+  title: string;
+  label: string;
+  count: number;
+  open: boolean;
+  onToggle: () => void;
+  children: JSX.Element;
+}) {
+  const { t } = useText();
+  return (
+    <section class="simple-folder simple-hidden-folder" aria-label={props.label}>
+      <div class="simple-folder-head-slot">
+        <div class="simple-folder-head simple-collapse-fade">
+          <Button
+            type="button"
+            variant="ghost"
+            class="simple-folder-header"
+            aria-expanded={props.open ? "true" : "false"}
+            aria-controls={props.id}
+            onClick={() => props.onToggle()}
+          >
+            <ChevronRight class="simple-folder-chevron" aria-hidden="true" />
+            <span class="simple-folder-name">{props.title}</span>
+            <span class="simple-folder-count" aria-hidden="true">
+              {t("sidebar.hidden.count", { count: props.count })}
+            </span>
+          </Button>
+        </div>
+      </div>
+      <div
+        class="simple-folder-collapse"
+        data-collapsed={props.open ? undefined : ""}
+        aria-hidden={props.open ? undefined : "true"}
+        inert={!props.open}
+      >
+        <div id={props.id} class="simple-folder-body">
+          {props.children}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function SimpleSidebar(props: SimpleSidebarProps) {
   const { t, format } = useText();
   const layout = useLayout();
@@ -248,6 +292,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
   const hasAgents = () => pinnedAgents().length > 0 || listedAgents().length > 0;
 
   const visibleChannels = createMemo(() => channels.state.channels.filter((channel) => !channel.archived));
+  const deletedChannels = createMemo(() => channels.state.channels.filter((channel) => channel.archived));
   const pinnedChannels = createMemo(() =>
     pinnedSidebarItems().flatMap((item) =>
       item.kind === "channel" ? visibleChannels().filter((channel) => channel.id === item.id) : [],
@@ -824,6 +869,39 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     );
   };
 
+  const renderDeletedChannel = (channel: ChannelSummary) => (
+    <div class="simple-bot-item simple-hidden-item">
+      <Button
+        type="button"
+        variant="ghost"
+        class={["simple-bot-row", { "is-selected": channelSelected(channel) }]}
+        aria-label={channel.name}
+        aria-current={channelSelected(channel) ? "page" : undefined}
+        onClick={() => openChannel(channel.id)}
+      >
+        {channelPicture(channel)}
+        <span class="simple-bot-text">
+          <span class="simple-bot-title">
+            <span class="simple-bot-name">{channel.name}</span>
+          </span>
+          <span class="simple-bot-preview">
+            {channel.lastMessage ? stripMarkdownPreview(channel.lastMessage.text) : t("app.simple.noMessages")}
+          </span>
+        </span>
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        class="simple-hidden-restore"
+        aria-label={t("app.simple.restoreBot", { name: channel.name })}
+        onClick={() => void channels.restore(channel.id)}
+      >
+        {t("sidebar.agentMenu.restore")}
+      </Button>
+    </div>
+  );
+
   const folders: SimpleFolderController = {
     tree: folderTree,
     railCollapsed: props.collapsed,
@@ -1032,39 +1110,28 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
           </div>
 
           <Show when={!props.collapsed() && hiddenAgentList().length > 0}>
-            <section
-              class="simple-folder simple-hidden-folder"
-              aria-label={t("sidebar.hidden.label", { count: hiddenAgentList().length })}
+            <SimpleRestoreGroup
+              id="simple-hidden-agents-body"
+              title={t("sidebar.hidden.title")}
+              label={t("sidebar.hidden.label", { count: hiddenAgentList().length })}
+              count={hiddenAgentList().length}
+              open={hiddenFolderOpen()}
+              onToggle={() => toggleSidebarSection(SIDEBAR_HIDDEN_GROUP_OPEN_ID)}
             >
-              <div class="simple-folder-head-slot">
-                <div class="simple-folder-head simple-collapse-fade">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    class="simple-folder-header"
-                    aria-expanded={hiddenFolderOpen() ? "true" : "false"}
-                    aria-controls="simple-hidden-agents-body"
-                    onClick={() => toggleSidebarSection(SIDEBAR_HIDDEN_GROUP_OPEN_ID)}
-                  >
-                    <ChevronRight class="simple-folder-chevron" aria-hidden="true" />
-                    <span class="simple-folder-name">{t("sidebar.hidden.title")}</span>
-                    <span class="simple-folder-count" aria-hidden="true">
-                      {t("sidebar.hidden.count", { count: hiddenAgentList().length })}
-                    </span>
-                  </Button>
-                </div>
-              </div>
-              <div
-                class="simple-folder-collapse"
-                data-collapsed={hiddenFolderOpen() ? undefined : ""}
-                aria-hidden={hiddenFolderOpen() ? undefined : "true"}
-                inert={!hiddenFolderOpen()}
-              >
-                <div id="simple-hidden-agents-body" class="simple-folder-body">
-                  <For each={hiddenAgentList()}>{(agent) => renderHiddenAgent(agent)}</For>
-                </div>
-              </div>
-            </section>
+              <For each={hiddenAgentList()}>{(agent) => renderHiddenAgent(agent)}</For>
+            </SimpleRestoreGroup>
+          </Show>
+          <Show when={!props.collapsed() && deletedChannels().length > 0}>
+            <SimpleRestoreGroup
+              id="simple-deleted-channels-body"
+              title={t("sidebar.deletedChannels.title")}
+              label={t("sidebar.deletedChannels.label", { count: deletedChannels().length })}
+              count={deletedChannels().length}
+              open={channels.state.archived}
+              onToggle={channels.toggleArchived}
+            >
+              <For each={deletedChannels()}>{(channel) => renderDeletedChannel(channel)}</For>
+            </SimpleRestoreGroup>
           </Show>
         </div>
 

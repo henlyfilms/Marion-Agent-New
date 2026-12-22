@@ -1,5 +1,38 @@
 [
   {
+    "version": "0.85.0",
+    "date": "2026-12-22",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Read the sessions of your other apps in full: plans, steps, files and answers. Before, you saw one block of plain text.",
+          "Continue a session of another app in Marion Code. Your reply opens a chat there with the full history, and the original session does not change.",
+          "Find a model in every provider when you search the model list, and press Enter to pick it.",
+          "Restore a deleted channel from its chat or from the list of deleted channels in the sidebar."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Move the chat, the sidebar and the side panel together in one smooth move. A mouse wheel glides on every page.",
+          "Show the real logos of Qwen and Muse, and readable names for local models, such as Qwen3.5 9B.",
+          "Line up icons, titles, labels and buttons on every page, and use one text size in all fields."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Keep the messages still when you switch from one bot to another. Before, rows moved up and down for about a second.",
+          "Hide the whole chat behind a maximized side panel. Before, the name of the bot and a button stayed on top.",
+          "Name a local model in the memory bar only when Marion Agent or Marion Code uses it. Before, the bar blamed Marion Agent for the model of another app.",
+          "Keep Settings, Refresh and the prices on the screen in the smallest window. Before, the edge cut them off."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.84.2",
     "date": "2026-12-21",
     "notices": [],

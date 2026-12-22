@@ -6,6 +6,10 @@ export const messages = defineMessages("sidebar", {
   "sidebar.nav.freeArea": "Sidebar free area",
   "sidebar.nav.actions": "Sidebar actions",
   "sidebar.deletedChannels.title": "Deleted channels",
+  "sidebar.deletedChannels.label": {
+    one: "Deleted channels, {count} channel",
+    other: "Deleted channels, {count} channels",
+  },
   "sidebar.deletedChannels.empty": "No deleted channels.",
   "sidebar.deletedChannels.hide": "Hide deleted channels",
   "sidebar.new.agent": "New agent",

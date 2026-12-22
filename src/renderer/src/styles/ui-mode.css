@@ -459,6 +459,10 @@
   padding-bottom: var(--simple-float-room);
 }
 
+.simple-hidden-folder:has(+ .simple-hidden-folder) {
+  padding-bottom: var(--marion-space-1);
+}
+
 .simple-folder {
   display: flex;
   flex-direction: column;
