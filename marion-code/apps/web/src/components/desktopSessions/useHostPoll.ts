@@ -7,7 +7,6 @@ import { isShownByMarionAgent, subscribeShownByMarionAgent } from "~/lib/marionA
 interface HostPollState<Value> {
   readonly data: Value | null;
   readonly error: string | null;
-  readonly failures: number;
 }
 
 function isPageShown(): boolean {
@@ -26,26 +25,23 @@ function subscribePageShown(listener: () => void): () => void {
 export function useHostPoll<Value>({
   load,
   everyMs,
-  onValue,
+  initial = null,
 }: {
   readonly load: () => Promise<Value>;
   readonly everyMs: number;
-  readonly onValue?: (value: Value, startedAt: number) => void;
+  /** A value from an earlier visit. The page shows it at once and reads again. */
+  readonly initial?: Value | null;
 }): HostPollState<Value> & { readonly refresh: () => void } {
   const [state, setState] = useState<HostPollState<Value>>({
-    data: null,
+    data: initial,
     error: null,
-    failures: 0,
   });
   const poll = useRef<HostPoll | null>(null);
   const loadLatest = useEffectEvent(load);
-  const receive = useEffectEvent((value: Value, startedAt: number) => {
-    onValue?.(value, startedAt);
+  const receive = useEffectEvent((value: Value) => {
     setState((current) => {
       const data = replaceEqualDeep(current.data, value);
-      return data === current.data && current.error === null
-        ? current
-        : { data, error: null, failures: 0 };
+      return data === current.data && current.error === null ? current : { data, error: null };
     });
   });
 
@@ -55,12 +51,11 @@ export function useHostPoll<Value>({
       everyMs,
       isActive: isPageShown,
       subscribeActive: subscribePageShown,
-      onValue: (value, startedAt) => receive(value, startedAt),
+      onValue: receive,
       onError: (error) =>
         setState((current) => ({
           data: current.data,
           error: error instanceof Error ? error.message : String(error),
-          failures: current.failures + 1,
         })),
     });
     poll.current = started;

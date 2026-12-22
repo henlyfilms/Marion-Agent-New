@@ -148,7 +148,7 @@ const layerTest = ObservedAgentSessions.layer.pipe(
           }),
       }),
       Layer.mock(ProjectService.ProjectService)({
-        getById: (id) => Effect.succeed(Option.some({ id, workspaceRoot } as never)),
+        getById: (id) => Effect.succeedSome({ id, workspaceRoot } as never),
         getByWorkspaceRoot: (root) =>
           Effect.succeed(
             root === workspaceRoot || extraProjects.has(root)

@@ -139,9 +139,11 @@ export class TranscriptBuilder {
   }
 
   finish(limit: number, whole: boolean, working: boolean): SourceTranscript {
+    const current = working ? (this.#plan ?? this.#lastPlan()) : null;
     if (!working) for (const step of this.#steps.values()) if (step.state === "running") step.state = "done";
     this.#endTurn();
     const messages = [...this.#messages.values()];
+    for (const message of messages) if (message.type === "plan" && message !== current) stopPlan(message);
     const shown = messages.slice(-limit);
     trimOutput(shown);
     return { messages: shown, earlier: !whole || messages.length > limit, turnStartedAt: this.#turnStartedAt };
@@ -164,6 +166,10 @@ export class TranscriptBuilder {
     this.#plan = null;
     this.#recap = null;
   }
+}
+
+function stopPlan({ items }: PlanMessage): void {
+  for (const item of items) if (item.state === "active") item.state = "pending";
 }
 
 function mark(item: ExternalPlanItem | undefined, state: ExternalPlanState): void {

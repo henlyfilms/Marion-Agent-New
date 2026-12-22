@@ -4,33 +4,29 @@ import { useSyncExternalStore } from "react";
 import { m } from "~/i18n/messages";
 import {
   EXTERNAL_REPLY_LIMIT,
-  replyToExternalSession,
-  type ExternalSessionMessage,
-  type ExternalSessionReplyResult,
-  type ExternalSessionTranscript,
+  continueExternalSession,
+  type ContinuedThread,
 } from "~/lib/externalSessions";
+import { randomUUID } from "~/lib/utils";
 
-import { settlePendingReplies, type PendingReply } from "./desktopSessions.logic";
-
-export interface DesktopSessionReplies {
+export interface DesktopSessionReply {
   readonly draft: string;
   readonly sending: boolean;
   readonly error: string | null;
-  readonly pending: readonly PendingReply[];
 }
 
-const EMPTY: DesktopSessionReplies = { draft: "", sending: false, error: null, pending: [] };
+const EMPTY: DesktopSessionReply = { draft: "", sending: false, error: null };
 
-const entries = new Map<string, DesktopSessionReplies>();
+const entries = new Map<string, DesktopSessionReply>();
+const messageIds = new Map<string, { readonly text: string; readonly messageId: string }>();
 const listeners = new Set<() => void>();
-let replySequence = 0;
 
-export function readDesktopSessionReplies(sessionId: string): DesktopSessionReplies {
+export function readDesktopSessionReply(sessionId: string): DesktopSessionReply {
   return entries.get(sessionId) ?? EMPTY;
 }
 
-function update(sessionId: string, patch: Partial<DesktopSessionReplies>): void {
-  entries.set(sessionId, { ...readDesktopSessionReplies(sessionId), ...patch });
+function update(sessionId: string, patch: Partial<DesktopSessionReply>): void {
+  entries.set(sessionId, { ...readDesktopSessionReply(sessionId), ...patch });
   for (const listener of listeners) listener();
 }
 
@@ -41,8 +37,8 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-export function useDesktopSessionReplies(sessionId: string): DesktopSessionReplies {
-  const read = () => readDesktopSessionReplies(sessionId);
+export function useDesktopSessionReply(sessionId: string): DesktopSessionReply {
+  const read = () => readDesktopSessionReply(sessionId);
   return useSyncExternalStore(subscribe, read, read);
 }
 
@@ -50,38 +46,33 @@ export function setDesktopSessionDraft(sessionId: string, draft: string): void {
   update(sessionId, { draft, error: null });
 }
 
-export async function sendDesktopSessionReply(input: {
-  readonly sessionId: string;
-  readonly copy: boolean;
-  readonly messages: readonly ExternalSessionMessage[];
-}): Promise<ExternalSessionReplyResult | null> {
-  const { sessionId, copy, messages } = input;
-  const { draft, sending } = readDesktopSessionReplies(sessionId);
+/** The same text keeps its message id, so a second try after a lost answer sends it only once. */
+function messageIdFor(sessionId: string, text: string): string {
+  const last = messageIds.get(sessionId);
+  if (last?.text === text) return last.messageId;
+  const messageId = randomUUID();
+  messageIds.set(sessionId, { text, messageId });
+  return messageId;
+}
+
+export async function sendDesktopSessionReply(sessionId: string): Promise<ContinuedThread | null> {
+  const { draft, sending } = readDesktopSessionReply(sessionId);
   const text = draft.trim();
   if (sending || text === "") return null;
   if (text.length > EXTERNAL_REPLY_LIMIT) {
     update(sessionId, { error: m(msg("This message is too long. Make it shorter.")) });
     return null;
   }
-  const sentAt = Date.now();
   update(sessionId, { sending: true, error: null });
   try {
-    const result = await replyToExternalSession({ id: sessionId, text, copy });
-    update(sessionId, { sending: false, draft: "" });
-    update(result.id, {
-      pending: [
-        ...readDesktopSessionReplies(result.id).pending,
-        {
-          key: `pending-${++replySequence}`,
-          text,
-          state: result.state === "queued" ? "queued" : "sent",
-          sentAt,
-          acceptedAt: Date.now(),
-          knownIds: new Set(messages.map((message) => message.id)),
-        },
-      ],
+    const thread = await continueExternalSession({
+      id: sessionId,
+      messageId: messageIdFor(sessionId, text),
+      text,
     });
-    return result;
+    messageIds.delete(sessionId);
+    update(sessionId, { sending: false, draft: "" });
+    return thread;
   } catch (error) {
     update(sessionId, {
       sending: false,
@@ -89,22 +80,4 @@ export async function sendDesktopSessionReply(input: {
     });
     return null;
   }
-}
-
-export function settleDesktopSessionReplies(
-  transcript: ExternalSessionTranscript,
-  readStartedAt: number,
-): void {
-  const sessionId = transcript.session.id;
-  const { draft, pending } = readDesktopSessionReplies(sessionId);
-  if (pending.length === 0) return;
-  const settled = settlePendingReplies(pending, transcript, readStartedAt);
-  if (settled.pending.length === pending.length) return;
-  update(sessionId, {
-    pending: settled.pending,
-    draft:
-      settled.failedText === null
-        ? draft
-        : [settled.failedText, draft].filter((text) => text.trim() !== "").join("\n\n"),
-  });
 }

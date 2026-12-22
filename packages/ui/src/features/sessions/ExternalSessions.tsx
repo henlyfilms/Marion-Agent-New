@@ -426,51 +426,53 @@ function SessionReply(props: ExternalSessionsProps & { session: ExternalSession;
   };
   return (
     <footer class="external-reply">
-      <Show when={props.sendError}>
-        {(error) => (
-          <p class="external-reply-error" role="alert">
-            {error()}
-          </p>
-        )}
-      </Show>
-      <Show when={props.session.continued}>
-        <div class="external-reply-continued">
-          <p>{t("app.externalSessions.continued")}</p>
-          <Button type="button" variant="outline" size="xs" onClick={() => props.onOpenContinued()}>
-            {t("app.externalSessions.continued.open")}
-          </Button>
+      <div class="external-reply-column">
+        <Show when={props.sendError}>
+          {(error) => (
+            <p class="external-reply-error" role="alert">
+              {error()}
+            </p>
+          )}
+        </Show>
+        <Show when={props.session.continued}>
+          <div class="external-reply-continued">
+            <p>{t("app.externalSessions.continued")}</p>
+            <Button type="button" variant="outline" size="xs" onClick={() => props.onOpenContinued()}>
+              {t("app.externalSessions.continued.open")}
+            </Button>
+          </div>
+        </Show>
+        <div class="external-reply-box">
+          <Textarea
+            rows={1}
+            value={props.draft}
+            readonly={props.sending}
+            placeholder={t("app.externalSessions.reply.write")}
+            aria-label={t("app.externalSessions.reply.label")}
+            aria-describedby={hintId}
+            onInput={(event) => props.onDraftChange(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+              event.preventDefault();
+              send();
+            }}
+          />
+          <IconButton
+            variant="default"
+            label={t("app.externalSessions.reply.send")}
+            disabled={!ready()}
+            aria-busy={props.sending ? "true" : undefined}
+            onClick={send}
+          >
+            <Show when={props.sending} fallback={<ArrowUp />}>
+              <LoaderCircle class="external-reply-spinner" />
+            </Show>
+          </IconButton>
         </div>
-      </Show>
-      <div class="external-reply-box">
-        <Textarea
-          rows={1}
-          value={props.draft}
-          readonly={props.sending}
-          placeholder={t("app.externalSessions.reply.write")}
-          aria-label={t("app.externalSessions.reply.label")}
-          aria-describedby={hintId}
-          onInput={(event) => props.onDraftChange(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
-            event.preventDefault();
-            send();
-          }}
-        />
-        <IconButton
-          variant="default"
-          label={t("app.externalSessions.reply.send")}
-          disabled={!ready()}
-          aria-busy={props.sending ? "true" : undefined}
-          onClick={send}
-        >
-          <Show when={props.sending} fallback={<ArrowUp />}>
-            <LoaderCircle class="external-reply-spinner" />
-          </Show>
-        </IconButton>
+        <p class="external-reply-hint" id={hintId} role="status">
+          {t(props.sending ? "app.externalSessions.reply.sending" : "app.externalSessions.hint")}
+        </p>
       </div>
-      <p class="external-reply-hint" id={hintId} role="status">
-        {t(props.sending ? "app.externalSessions.reply.sending" : "app.externalSessions.hint")}
-      </p>
     </footer>
   );
 }

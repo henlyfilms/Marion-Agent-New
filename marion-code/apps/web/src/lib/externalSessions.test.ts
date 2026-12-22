@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  isContinuedThread,
   isExternalSessionList,
-  isExternalSessionReplyResult,
   isExternalSessionTranscript,
 } from "./externalSessions";
 
@@ -15,24 +15,56 @@ const session = {
   model: null,
   status: "idle",
   open: false,
-  reply: "send",
-  replying: false,
+  continued: null,
   createdAt: 1,
   updatedAt: 2,
 };
-const list = { sessions: [session], apps: ["claude"], claudeReplies: false, truncated: false };
+const list = { sessions: [session], apps: ["claude"], truncated: false };
+const step = {
+  id: "s",
+  kind: "read",
+  title: "form.ts",
+  detail: null,
+  output: null,
+  state: "done",
+  added: null,
+  removed: null,
+};
+const messages = [
+  { id: "1", at: 1, type: "user", text: "Go", images: 0 },
+  { id: "2", at: null, type: "assistant", text: "Done" },
+  { id: "3", at: 1, type: "steps", steps: [step] },
+  { id: "4", at: 1, type: "plan", intro: null, items: [{ text: "Test", state: "active" }] },
+  { id: "5", at: 1, type: "report", title: null, text: "Ready" },
+  {
+    id: "6",
+    at: 1,
+    type: "question",
+    questions: [{ question: "Which?", options: ["A", "B"], answer: "A" }],
+  },
+  { id: "7", at: 1, type: "recap", text: "Ready", ask: null },
+  { id: "8", at: 1, type: "notice", notice: "compacted", text: null },
+];
 const transcript = {
   session,
-  messages: [{ id: "1", role: "tool", text: "Read a file", at: null }],
-  earlier: false,
-  error: null,
+  version: "v1",
+  workingSince: null,
+  content: { messages, earlier: false },
 };
+const withMessage = (message: unknown) => ({
+  ...transcript,
+  content: { messages: [message], earlier: false },
+});
 
 describe("answers of the host", () => {
   it("accepts the shapes that Marion Agent sends", () => {
     expect(isExternalSessionList(list)).toBe(true);
     expect(isExternalSessionTranscript(transcript)).toBe(true);
-    expect(isExternalSessionReplyResult({ state: "copied", id: session.id })).toBe(true);
+    expect(isExternalSessionTranscript({ ...transcript, content: null })).toBe(true);
+    const thread = { workspaceRoot: "/Users/me/project", threadId: "desktop-app:one" };
+    expect(isContinuedThread(thread)).toBe(true);
+    const continued = { ...session, continued: thread };
+    expect(isExternalSessionList({ ...list, sessions: [continued] })).toBe(true);
   });
 
   it.each([
@@ -48,16 +80,14 @@ describe("answers of the host", () => {
 
   it.each([
     ["no session", { ...transcript, session: null }],
-    [
-      "an unknown role",
-      { ...transcript, messages: [{ id: "1", role: "system", text: "", at: 1 }] },
-    ],
-    ["an error that is not text", { ...transcript, error: { message: "x" } }],
+    ["an unknown message", withMessage({ id: "1", at: 1, type: "system", text: "" })],
+    ["an unknown step", withMessage({ ...messages[2], steps: [{ ...step, kind: "dance" }] })],
+    ["no version", { ...transcript, version: undefined }],
   ])("refuses a transcript with %s", (_name, value) => {
     expect(isExternalSessionTranscript(value)).toBe(false);
   });
 
-  it("refuses a reply result without an id", () => {
-    expect(isExternalSessionReplyResult({ state: "sent", id: "" })).toBe(false);
+  it("refuses a chat without a thread", () => {
+    expect(isContinuedThread({ workspaceRoot: "/Users/me/project", threadId: "" })).toBe(false);
   });
 });

@@ -1,12 +1,6 @@
 import { applyWindowControlsSpace, reportWindowDragGaps } from "./windowTitleStrip";
 
-export type ExternalSessionsOperation =
-  | "list"
-  | "read"
-  | "reply"
-  | "stop"
-  | "open"
-  | "setClaudeReplies";
+export type ExternalSessionsOperation = "list" | "read" | "continue" | "open";
 
 type ExternalSessionsResultMessage =
   | {
@@ -112,6 +106,7 @@ const MAX_THREAD_ID_LENGTH = 512;
 const MAX_MODEL_LENGTH = 512;
 const MAX_HOST_ERROR_LENGTH = 2000;
 const EXTERNAL_SESSIONS_TIMEOUT_MS = 60_000;
+const CONTINUE_SESSION_TIMEOUT_MS = 180_000;
 const MARION_AGENT_APP_ORIGIN = "marion-app://app";
 const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -665,6 +660,11 @@ export function requestMarionAgentOpenExternal(url: string): boolean {
   return postToMarionAgentHost({ type: "marion-code:open-external", url });
 }
 
+/** Opens a thread of this computer the same way as a request from Marion Agent. */
+export function openLocalThread(workspaceRoot: string, threadId: string): void {
+  deliverOpenRequest({ kind: "thread", workspaceRoot, threadId });
+}
+
 export type ExternalSessionsAnswer =
   | { readonly ok: true; readonly value: unknown }
   | {
@@ -689,7 +689,7 @@ export function requestMarionAgentExternalSessions(
     };
     const timer = window.setTimeout(
       () => settle({ ok: false, reason: "timeout", error: null }),
-      EXTERNAL_SESSIONS_TIMEOUT_MS,
+      op === "continue" ? CONTINUE_SESSION_TIMEOUT_MS : EXTERNAL_SESSIONS_TIMEOUT_MS,
     );
     pendingExternalSessionRequests.set(requestId, (message) =>
       settle(

@@ -129,7 +129,7 @@ function TranscriptMessage(props: { message: ExternalSessionMessage; onOpenLink:
 
 function TranscriptText(props: { body: string; onOpenLink: (url: string) => void }) {
   return (
-    <div class="message-copy external-text">
+    <div class="message-copy message-markdown external-text">
       <MarkdownMessageText
         body={props.body}
         agents={[]}

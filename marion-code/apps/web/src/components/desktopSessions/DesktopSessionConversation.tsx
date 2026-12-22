@@ -1,64 +1,58 @@
 import { T, useGT } from "gt-react";
-import { ArrowLeftIcon, ExternalLinkIcon } from "lucide-react";
+import { ArrowLeftIcon, ExternalLinkIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import {
   EXTERNAL_MESSAGE_LIMIT,
   openExternalSession,
-  readExternalSession,
   type ExternalSession,
-  type ExternalSessionReplyResult,
 } from "~/lib/externalSessions";
 
 import { Button } from "../ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Skeleton } from "../ui/skeleton";
-import { Spinner } from "../ui/spinner";
 import { DESKTOP_APP_LABEL, desktopSessionActivity, folderName } from "./desktopSessions.logic";
-import { settleDesktopSessionReplies, useDesktopSessionReplies } from "./desktopSessionReplies";
+import {
+  desktopSessionSeenAt,
+  keptDesktopConversation,
+  loadDesktopConversation,
+} from "./desktopSessionTranscripts";
 import { DesktopSessionComposer } from "./DesktopSessionComposer";
 import { DesktopActivityDot, DesktopAppIcon, useDesktopActivityLabel } from "./DesktopSessionMarks";
 import { DesktopSessionMessages } from "./DesktopSessionMessages";
+import { Working } from "./DesktopSessionTranscript";
 import { reportDesktopSessionFailure } from "./reportDesktopSessionFailure";
 import { useHostPoll } from "./useHostPoll";
 
 const READ_EVERY_MS = 1_500;
 const MESSAGE_STEP = 100;
-const COPY_START_FAILURES = 12;
 
 export function DesktopSessionConversation({
   sessionId,
   listed,
-  changingClaudeReplies,
-  onBack,
-  onSent,
-  onTurnOnClaudeReplies,
+  onClose,
 }: {
   readonly sessionId: string;
   readonly listed: ExternalSession | null;
-  readonly changingClaudeReplies: boolean;
-  readonly onBack: () => void;
-  readonly onSent: (result: ExternalSessionReplyResult) => void;
-  readonly onTurnOnClaudeReplies: () => void;
+  readonly onClose: () => void;
 }) {
   const gt = useGT();
-  const [limit, setLimit] = useState(MESSAGE_STEP);
+  const [kept] = useState(() => keptDesktopConversation(sessionId));
+  const [seenAt] = useState(() => desktopSessionSeenAt(sessionId));
+  const [limit, setLimit] = useState(kept?.limit ?? MESSAGE_STEP);
   const [opening, setOpening] = useState(false);
-  const { pending } = useDesktopSessionReplies(sessionId);
-  const { data, error, failures, refresh } = useHostPoll({
-    load: async () => ({ limit, transcript: await readExternalSession({ id: sessionId, limit }) }),
+  const { data, error, refresh } = useHostPoll({
+    load: () => loadDesktopConversation({ sessionId, limit, seenAt }),
     everyMs: READ_EVERY_MS,
-    onValue: ({ transcript }, startedAt) => settleDesktopSessionReplies(transcript, startedAt),
+    initial: kept,
   });
   const refreshNow = useEffectEvent(refresh);
   useEffect(() => {
     if (limit > MESSAGE_STEP) refreshNow();
   }, [limit]);
 
-  const transcript = data?.transcript ?? null;
-  const session = transcript?.session ?? listed;
-  const copyStarts = transcript === null && pending.length > 0 && failures < COPY_START_FAILURES;
+  const session = listed ?? data?.session ?? null;
 
   const openApp = async () => {
     setOpening(true);
@@ -75,11 +69,11 @@ export function DesktopSessionConversation({
       <ConversationHeader
         session={session}
         opening={opening}
-        onBack={onBack}
+        onClose={onClose}
         onOpenApp={() => void openApp()}
       />
-      {transcript === null ? (
-        error === null || copyStarts ? (
+      {data === null || session === null ? (
+        error === null ? (
           <MessagesSkeleton />
         ) : (
           <Empty>
@@ -99,39 +93,25 @@ export function DesktopSessionConversation({
       ) : (
         <>
           <DesktopSessionMessages
-            messages={transcript.messages}
-            pending={pending}
-            earlier={transcript.earlier}
-            loadingEarlier={data !== null && data.limit < limit}
+            messages={data.messages}
+            newFrom={data.newFrom}
+            earlier={data.earlier}
+            loadingEarlier={data.limit < limit}
             onShowEarlier={() => setLimit(Math.min(limit + MESSAGE_STEP, EXTERNAL_MESSAGE_LIMIT))}
           >
-            {transcript.messages.length === 0 && pending.length === 0 ? (
+            {data.messages.length === 0 ? (
               <p className="py-10 text-center text-sm text-muted-foreground">
                 <T>There are no messages to show. Open the session in its app to read it.</T>
               </p>
             ) : null}
-            {transcript.session.status === "working" ? (
-              <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Spinner size="sm" aria-hidden />
-                {gt`${{ app: DESKTOP_APP_LABEL[transcript.session.app] }} is working`}
+            {session.status === "working" ? (
+              <Working since={data.workingSince} messages={data.messages} />
+            ) : null}
+            {session.status === "waiting" ? (
+              <p role="status" className="text-sm text-warning-foreground">
+                {gt`This session waits for you in ${{ app: DESKTOP_APP_LABEL[session.app] }}.`}
               </p>
             ) : null}
-            {transcript.session.status === "waiting" ? (
-              <p role="status" className="text-xs text-warning-foreground">
-                {gt`This session waits for you in ${{ app: DESKTOP_APP_LABEL[transcript.session.app] }}.`}
-              </p>
-            ) : null}
-            {transcript.error === null ? null : (
-              <div
-                role="alert"
-                className="rounded-[10px] border border-error/32 bg-error-surface px-3 py-2.5 text-sm wrap-anywhere text-error-foreground"
-              >
-                <p className="font-medium">
-                  <T>The last reply failed</T>
-                </p>
-                <p className="mt-0.5 text-error-foreground/80">{transcript.error}</p>
-              </div>
-            )}
           </DesktopSessionMessages>
           {error === null ? null : (
             <p
@@ -141,18 +121,7 @@ export function DesktopSessionConversation({
               <T>Could not update this session. Marion Code tries again.</T>
             </p>
           )}
-          <DesktopSessionComposer
-            session={transcript.session}
-            messages={transcript.messages}
-            opening={opening}
-            changingClaudeReplies={changingClaudeReplies}
-            onSent={(result) => {
-              refresh();
-              onSent(result);
-            }}
-            onOpenApp={() => void openApp()}
-            onTurnOnClaudeReplies={onTurnOnClaudeReplies}
-          />
+          <DesktopSessionComposer session={session} canContinue={data.messages.length > 0} />
         </>
       )}
     </>
@@ -162,25 +131,25 @@ export function DesktopSessionConversation({
 function ConversationHeader({
   session,
   opening,
-  onBack,
+  onClose,
   onOpenApp,
 }: {
   readonly session: ExternalSession | null;
   readonly opening: boolean;
-  readonly onBack: () => void;
+  readonly onClose: () => void;
   readonly onOpenApp: () => void;
 }) {
   const gt = useGT();
   const activityLabel = useDesktopActivityLabel();
   const folder = session === null ? null : folderName(session.folder);
   return (
-    <header className="flex shrink-0 items-center gap-2.5 border-b px-4 py-2">
+    <header className="flex shrink-0 items-center gap-2.5 border-b py-2 ps-4 pe-3">
       <Button
         size="icon-sm"
         variant="ghost"
         className="-ms-1.5 @3xl/desktop-sessions:hidden"
         aria-label={gt`Back to the list`}
-        onClick={onBack}
+        onClick={onClose}
       >
         <ArrowLeftIcon aria-hidden />
       </Button>
@@ -236,6 +205,21 @@ function ConversationHeader({
           </SharedTooltipTrigger>
         </>
       )}
+      <SharedTooltipTrigger
+        render={
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="hidden @3xl/desktop-sessions:inline-flex"
+            aria-label={gt`Close this session`}
+            onClick={onClose}
+          />
+        }
+        label={gt`Close this session`}
+        side="bottom"
+      >
+        <XIcon aria-hidden />
+      </SharedTooltipTrigger>
     </header>
   );
 }

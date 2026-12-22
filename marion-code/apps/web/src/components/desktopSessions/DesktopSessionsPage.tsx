@@ -1,25 +1,24 @@
 import { T, useGT } from "gt-react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { isElectron } from "~/env";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
-import { listExternalSessions, setExternalClaudeReplies } from "~/lib/externalSessions";
+import { listExternalSessions, type ExternalSessionList } from "~/lib/externalSessions";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { cn } from "~/lib/utils";
 
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import { SidebarInset } from "../ui/sidebar";
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { DESKTOP_APP_FILTERS } from "./desktopSessions.logic";
 import { DesktopSessionConversation } from "./DesktopSessionConversation";
 import { DesktopSessionListPane } from "./DesktopSessionList";
-import { reportDesktopSessionFailure } from "./reportDesktopSessionFailure";
 import { useHostPoll } from "./useHostPoll";
 
 const LIST_EVERY_MS = 3_000;
+const CLOSE_FALLBACK_MS = 600;
 const PREFERENCES_KEY = "marion-code:desktop-sessions:v1";
 const Preferences = Schema.Struct({
   app: Schema.Literals(DESKTOP_APP_FILTERS),
@@ -27,39 +26,51 @@ const Preferences = Schema.Struct({
 });
 const DEFAULT_PREFERENCES: typeof Preferences.Type = { app: "all", terminal: false };
 
+let lastList: ExternalSessionList | null = null;
+
+async function loadList(): Promise<ExternalSessionList> {
+  lastList = await listExternalSessions();
+  return lastList;
+}
+
+/** Keeps the last session in the pane until the pane has moved out of view. */
+function useClosingSession(sessionId: string | undefined) {
+  const [shownId, setShownId] = useState(sessionId);
+  if (sessionId !== undefined && shownId !== sessionId) setShownId(sessionId);
+  useEffect(() => {
+    if (sessionId !== undefined) return;
+    const timer = window.setTimeout(() => setShownId(undefined), CLOSE_FALLBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [sessionId]);
+  return sessionId ?? shownId;
+}
+
 export function DesktopSessionsPage() {
   const gt = useGT();
   const navigate = useNavigate();
+  const root = useRef<HTMLDivElement | null>(null);
   const { session: sessionId } = useSearch({ from: "/_chat/desktop-sessions" });
+  const shownId = useClosingSession(sessionId);
+  const open = sessionId !== undefined;
   const [preferences, setPreferences] = useLocalStorage(
     PREFERENCES_KEY,
     DEFAULT_PREFERENCES,
     Preferences,
   );
-  const [changingClaudeReplies, setChangingClaudeReplies] = useState(false);
   const {
     data: list,
     error,
     refresh,
-  } = useHostPoll({
-    load: listExternalSessions,
-    everyMs: LIST_EVERY_MS,
-  });
+  } = useHostPoll({ load: loadList, everyMs: LIST_EVERY_MS, initial: lastList });
 
   const select = (session: string | undefined) =>
     void navigate({ to: "/desktop-sessions", search: { session }, replace: true });
-  const setClaudeReplies = async (on: boolean) => {
-    setChangingClaudeReplies(true);
-    try {
-      await setExternalClaudeReplies(on);
-      refresh();
-    } catch (failure) {
-      reportDesktopSessionFailure(
-        on ? gt`Replies did not turn on` : gt`Replies did not turn off`,
-        failure,
-      );
-    }
-    setChangingClaudeReplies(false);
+  const close = () => {
+    if (sessionId === undefined) return;
+    select(undefined);
+    root.current
+      ?.querySelector<HTMLElement>(`[data-desktop-session="${CSS.escape(sessionId)}"]`)
+      ?.focus({ preventScroll: true });
   };
 
   return (
@@ -77,55 +88,48 @@ export function DesktopSessionsPage() {
             </WorkspaceBreadcrumbItem>
           </WorkspaceBreadcrumb>
         </WorkspacePageHeader>
-        <div className="flex min-h-0 flex-1">
+        <div
+          ref={root}
+          role="presentation"
+          className="relative min-h-0 flex-1 overflow-clip"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing)
+              return;
+            if (!open) return;
+            event.preventDefault();
+            close();
+          }}
+        >
           <DesktopSessionListPane
             className={cn(
-              "w-full shrink-0 @3xl/desktop-sessions:flex @3xl/desktop-sessions:w-80 @3xl/desktop-sessions:border-e",
-              sessionId === undefined ? "flex" : "hidden",
+              "absolute inset-0 flex",
+              // The list becomes narrow only after the conversation covers its right side.
+              open &&
+                "@3xl/desktop-sessions:end-[calc(100%-20rem)] @3xl/desktop-sessions:transition-[inset-inline-end] @3xl/desktop-sessions:delay-(--desktop-pane-ms) @3xl/desktop-sessions:duration-0 motion-reduce:delay-0",
             )}
             list={list}
             error={error}
             selectedId={sessionId ?? null}
             preferences={preferences}
-            changingClaudeReplies={changingClaudeReplies}
             onPreferences={setPreferences}
-            onSelect={select}
+            onSelect={(id) => (id === sessionId ? close() : select(id))}
             onRetry={refresh}
-            onTurnOffClaudeReplies={() => void setClaudeReplies(false)}
           />
           <section
-            key={sessionId ?? ""}
             aria-label={gt`Selected session`}
             data-desktop-session-pane=""
+            inert={!open}
             className={cn(
-              "min-h-0 min-w-0 flex-1 flex-col @3xl/desktop-sessions:flex",
-              sessionId === undefined ? "hidden" : "flex",
+              "absolute inset-y-0 start-0 end-0 flex min-h-0 min-w-0 flex-col border-s bg-background transition-[translate,visibility] duration-(--desktop-pane-ms) ease-drawer motion-reduce:transition-none @3xl/desktop-sessions:start-80",
+              open ? "visible translate-x-0" : "invisible translate-x-full rtl:-translate-x-full",
             )}
           >
-            {sessionId === undefined ? (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyTitle>
-                    <T>Select a session</T>
-                  </EmptyTitle>
-                  <EmptyDescription>
-                    <T>Read the conversation and reply to it here.</T>
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : (
+            {shownId === undefined ? null : (
               <DesktopSessionConversation
-                sessionId={sessionId}
-                listed={list?.sessions.find((session) => session.id === sessionId) ?? null}
-                changingClaudeReplies={changingClaudeReplies}
-                onBack={() => select(undefined)}
-                onSent={(result) => {
-                  refresh();
-                  if (result.state !== "copied") return;
-                  setPreferences({ ...preferences, terminal: true });
-                  select(result.id);
-                }}
-                onTurnOnClaudeReplies={() => void setClaudeReplies(true)}
+                key={shownId}
+                sessionId={shownId}
+                listed={list?.sessions.find((session) => session.id === shownId) ?? null}
+                onClose={close}
               />
             )}
           </section>

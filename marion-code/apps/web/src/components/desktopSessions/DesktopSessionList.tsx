@@ -35,23 +35,19 @@ export function DesktopSessionListPane({
   error,
   selectedId,
   preferences,
-  changingClaudeReplies,
   className,
   onPreferences,
   onSelect,
   onRetry,
-  onTurnOffClaudeReplies,
 }: {
   readonly list: ExternalSessionList | null;
   readonly error: string | null;
   readonly selectedId: string | null;
   readonly preferences: DesktopSessionPreferences;
-  readonly changingClaudeReplies: boolean;
   readonly className?: string;
   readonly onPreferences: (preferences: DesktopSessionPreferences) => void;
   readonly onSelect: (sessionId: string) => void;
   readonly onRetry: () => void;
-  readonly onTurnOffClaudeReplies: () => void;
 }) {
   const gt = useGT();
   const [text, setText] = useState("");
@@ -63,10 +59,10 @@ export function DesktopSessionListPane({
     <section
       aria-label={gt`Sessions`}
       data-desktop-session-pane=""
-      className={cn("min-h-0 min-w-0 flex-col", className)}
+      className={cn("@container/desktop-list min-h-0 min-w-0 flex-col", className)}
     >
-      <div className="flex shrink-0 flex-col gap-2 border-b px-3 py-2.5">
-        <div className="flex items-center gap-2">
+      <div className="flex shrink-0 flex-col gap-2 border-b px-3 py-2.5 @2xl/desktop-list:flex-row-reverse @2xl/desktop-list:items-center @2xl/desktop-list:gap-3">
+        <div className="flex min-w-0 items-center gap-2 @2xl/desktop-list:flex-1">
           <InputGroup className="min-w-0 flex-1 **:[input]:h-8 sm:**:[input]:h-7">
             <InputGroupAddon>
               <SearchIcon aria-hidden />
@@ -104,7 +100,7 @@ export function DesktopSessionListPane({
         </div>
         <ToggleGroup
           aria-label={gt`App`}
-          className="max-w-full"
+          className="max-w-full shrink-0"
           value={[preferences.app]}
           onValueChange={(next) => {
             const app = DESKTOP_APP_FILTERS.find((candidate) => candidate === next[0]);
@@ -200,14 +196,6 @@ export function DesktopSessionListPane({
               <p>
                 <T>Chats on claude.ai and chatgpt.com stay in the cloud, so they are not here.</T>
               </p>
-              {list.claudeReplies ? (
-                <p>
-                  <T>Replies to open Claude sessions are on.</T>{" "}
-                  <InlineButton disabled={changingClaudeReplies} onClick={onTurnOffClaudeReplies}>
-                    <T>Turn off</T>
-                  </InlineButton>
-                </p>
-              ) : null}
             </div>
           </>
         )}
@@ -275,6 +263,7 @@ const SessionRow = memo(function SessionRow({
       <button
         type="button"
         aria-current={current ? "true" : undefined}
+        data-desktop-session={session.id}
         onClick={() => onSelect(session.id)}
         className={cn(
           "flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none",
@@ -289,8 +278,14 @@ const SessionRow = memo(function SessionRow({
           </span>
           <span className="flex items-center gap-1.5 text-xs leading-4 text-muted-foreground">
             <span className="min-w-0 flex-1 truncate">{details.join(" · ")}</span>
-            <span className="shrink-0 tabular-nums">{age}</span>
+            <span className="shrink-0 tabular-nums @2xl/desktop-list:hidden">{age}</span>
           </span>
+        </span>
+        <span className="hidden w-40 shrink-0 self-center truncate text-xs text-muted-foreground @2xl/desktop-list:block">
+          {session.model}
+        </span>
+        <span className="hidden w-16 shrink-0 self-center text-end text-xs text-muted-foreground tabular-nums @2xl/desktop-list:block">
+          {age}
         </span>
         {activity === "idle" ? null : (
           <span className="mt-1 flex shrink-0">
