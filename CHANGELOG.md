@@ -6,6 +6,12 @@ All notable changes to Marion Agent are recorded here. The project follows
 
 ## [Unreleased]
 
+## [0.84.1] - 2026-12-22
+
+### Fixed
+
+- Remove the empty space at the bottom of Settings after a connection error clears. Before, the space for the message stayed.
+
 ## [0.84.0] - 2026-12-22
 
 ### Added
