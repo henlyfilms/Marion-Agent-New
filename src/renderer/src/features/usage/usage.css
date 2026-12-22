@@ -175,6 +175,15 @@
     display: none;
   }
 }
+@container (max-width: 880px) {
+  .app-window > .app-frame-edge .agent-usage-header .usage-machine-trigger {
+    display: none;
+  }
+  .app-window > .app-frame-edge .agent-usage-header .usage-prices-button {
+    width: var(--marion-control-sm);
+    padding-inline: 0;
+  }
+}
 .usage-crumbs {
   display: flex;
   min-width: 0;
