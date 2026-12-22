@@ -2,6 +2,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { SearchIcon, SquareTerminalIcon } from "lucide-react";
 import { memo, useState, type ReactNode } from "react";
 
+import { formatModelSlugName } from "@marion-code/shared/model";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import type { ExternalSession, ExternalSessionList } from "~/lib/externalSessions";
 import { cn } from "~/lib/utils";
@@ -266,11 +267,11 @@ const SessionRow = memo(function SessionRow({
         data-desktop-session={session.id}
         onClick={() => onSelect(session.id)}
         className={cn(
-          "flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none",
+          "flex w-full cursor-pointer items-start @2xl/desktop-list:items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none",
           current ? "bg-accent" : "hover:bg-accent/50",
         )}
       >
-        <DesktopAppIcon app={session.app} className="mt-0.5" />
+        <DesktopAppIcon app={session.app} className="mt-0.5 @2xl/desktop-list:mt-0" />
         <span className="sr-only">{DESKTOP_APP_LABEL[session.app]}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm leading-5">
@@ -282,17 +283,19 @@ const SessionRow = memo(function SessionRow({
           </span>
         </span>
         <span className="hidden w-40 shrink-0 self-center truncate text-xs text-muted-foreground @2xl/desktop-list:block">
-          {session.model}
+          {session.model === null ? null : formatModelSlugName(session.model)}
         </span>
         <span className="hidden w-16 shrink-0 self-center text-end text-xs text-muted-foreground tabular-nums @2xl/desktop-list:block">
           {age}
         </span>
-        {activity === "idle" ? null : (
-          <span className="mt-1 flex shrink-0">
-            <DesktopActivityDot session={session} />
-            <span className="sr-only">{activityLabel(activity)}</span>
-          </span>
-        )}
+        <span className="mt-1.5 flex w-2 shrink-0 @2xl/desktop-list:mt-0">
+          {activity === "idle" ? null : (
+            <>
+              <DesktopActivityDot session={session} />
+              <span className="sr-only">{activityLabel(activity)}</span>
+            </>
+          )}
+        </span>
       </button>
     </li>
   );

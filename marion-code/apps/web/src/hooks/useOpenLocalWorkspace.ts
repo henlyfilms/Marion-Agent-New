@@ -7,6 +7,7 @@ import { scopeThreadRef } from "@marion-code/client-runtime/environment";
 import { useAtomValue } from "@effect/atom-react";
 import type {
   DesktopAppActivationRequest,
+  EnvironmentId,
   ScopedProjectRef,
   ScopedThreadRef,
   ThreadId,
@@ -58,6 +59,15 @@ async function lookupThread(threadRef: ScopedThreadRef): Promise<ThreadAvailabil
     timeoutMs: THREAD_LOOKUP_TIMEOUT_MS,
   });
   return found;
+}
+
+function findLocalProject(environmentId: EnvironmentId, workspaceRoot: string) {
+  return (
+    findProjectByPath(
+      readProjects().filter((project) => project.environmentId === environmentId),
+      workspaceRoot,
+    ) ?? null
+  );
 }
 
 /**
@@ -116,11 +126,7 @@ export function useOpenLocalWorkspace() {
           platform: localEnvironment.serverConfig.environment.platform.os,
         };
       },
-      findProject: (environmentId, workspaceRoot) =>
-        findProjectByPath(
-          readProjects().filter((project) => project.environmentId === environmentId),
-          workspaceRoot,
-        ) ?? null,
+      findProject: findLocalProject,
       createProject: async (environmentId, workspaceRoot) => {
         const projectId = newProjectId();
         const result = await createProject({
@@ -149,8 +155,17 @@ export function useOpenLocalWorkspace() {
 
   const open = (request: DesktopAppActivationRequest) => openWith(request, openProjectDraft);
 
-  const openExistingThread = (request: DesktopAppActivationRequest, threadId: ThreadId) =>
-    openWith(request, (projectRef) =>
+  const openExistingThread = async (request: DesktopAppActivationRequest, threadId: ThreadId) => {
+    // The server can add the project together with the thread. Wait for the thread, so this
+    // client does not try to add the same project again.
+    const environmentId = localEnvironment?.environmentId;
+    if (
+      environmentId !== undefined &&
+      findLocalProject(environmentId, request.workspaceRoot) === null
+    ) {
+      await waitForThreadShell(scopeThreadRef(environmentId, threadId), THREAD_LOOKUP_TIMEOUT_MS);
+    }
+    return openWith(request, (projectRef) =>
       openExistingThreadInProject(projectRef, scopeThreadRef(projectRef.environmentId, threadId), {
         readShell: readThreadShell,
         lookupThread,
@@ -165,6 +180,7 @@ export function useOpenLocalWorkspace() {
         openProjectDraft,
       }),
     );
+  };
 
   return { ready, open, openExistingThread };
 }

@@ -125,6 +125,7 @@ interface ThreadPresentation {
   readonly createdBy: "agent" | "user";
   readonly tags: ReadonlyArray<string>;
   readonly notice: string;
+  readonly noticeLevel?: "info";
 }
 
 interface ObservedTranscript {
@@ -397,6 +398,7 @@ const make = Effect.gen(function* () {
     readonly threadId: ThreadId;
     readonly at: DateTime.Utc;
     readonly message: string;
+    readonly level?: "info" | undefined;
   }): OrchestrationV2DomainEvent => {
     const id = noticeItemId(input.threadId);
     return {
@@ -421,6 +423,7 @@ const make = Effect.gen(function* () {
         updatedAt: input.at,
         type: "system_notice",
         message: input.message,
+        ...(input.level === undefined ? {} : { level: input.level }),
       },
     };
   };
@@ -605,6 +608,7 @@ const make = Effect.gen(function* () {
           threadId,
           at: createdAt,
           message: presentation.notice,
+          level: presentation.noticeLevel,
         }),
         ...thread.messages.flatMap((message, index) =>
           ImportedHistory.importedMessageEvents({
@@ -903,6 +907,7 @@ const make = Effect.gen(function* () {
           createdBy: "user",
           tags: [],
           notice: desktopNoticeText(input.appName, input.earlier),
+          noticeLevel: "info",
         },
       ),
     );
