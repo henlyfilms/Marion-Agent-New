@@ -92,6 +92,14 @@
 }
 
 @media (min-width: 701px) and (not (display-mode: fullscreen)) {
+  :root {
+    --side-panel-duration: calc(var(--marion-duration-panel) * 0.75);
+  }
+
+  .simple-shell-platform-darwin.is-folded-for-panel {
+    --side-panel-delay: var(--simple-toggle-step);
+  }
+
   .simple-shell-platform-darwin {
     --simple-header-height: max(46px, calc(var(--window-buttons-center) * 2));
     --simple-toggle-step: calc(var(--marion-duration-panel) / 4);

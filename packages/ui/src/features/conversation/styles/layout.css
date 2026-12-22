@@ -7,8 +7,10 @@
   flex-direction: column;
   background: var(--marion-bg-canvas);
   transition:
-    padding-inline-end var(--panel-resize-duration, var(--marion-duration-overlay)) cubic-bezier(0.22, 1, 0.36, 1),
-    --side-panel-reveal var(--panel-resize-duration, var(--marion-duration-overlay)) cubic-bezier(0.22, 1, 0.36, 1),
+    padding-inline-end var(--panel-resize-duration, var(--side-panel-duration)) var(--marion-ease-ios)
+    var(--side-panel-delay, 0ms),
+    --side-panel-reveal var(--panel-resize-duration, var(--side-panel-duration)) var(--marion-ease-ios)
+    var(--side-panel-delay, 0ms),
     --side-panel-cover var(--panel-resize-duration, var(--marion-duration-label-fade)) var(--marion-ease-out)
     var(--side-panel-uncover-delay, 0ms);
   --conversation-column-width: clamp(1440px, 65vw, 1920px);

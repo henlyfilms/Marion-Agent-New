@@ -1,3 +1,7 @@
+:root {
+  --side-panel-duration: var(--marion-duration-panel);
+}
+
 .side-panel-header {
   position: absolute;
   z-index: 16;
@@ -652,8 +656,8 @@
 }
 
 .conversation-panel > .conversation-header {
-  transition: padding-inline-end var(--panel-resize-duration, var(--marion-duration-overlay))
-    cubic-bezier(0.22, 1, 0.36, 1);
+  transition: padding-inline-end var(--panel-resize-duration, var(--side-panel-duration)) var(--marion-ease-ios)
+    var(--side-panel-delay, 0ms);
 }
 
 @property --side-panel-reveal {
@@ -732,7 +736,7 @@ html:active-view-transition-type(side-panel-close)::view-transition-group(.side-
 }
 
 html:active-view-transition-type(side-panel-close)::view-transition-old(.side-panel) {
-  animation: side-panel-close var(--marion-duration-overlay) cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: side-panel-close var(--side-panel-duration) var(--marion-ease-ios) both;
 }
 
 html:active-view-transition-type(side-panel-close):dir(rtl)::view-transition-old(.side-panel) {

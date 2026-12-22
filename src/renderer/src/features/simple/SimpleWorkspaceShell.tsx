@@ -81,6 +81,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
     if (!compact) setExpandedOverCompact(false);
   });
   const collapsed = () => !mobileLayout() && (layout.leftPanelCollapsed() || (autoCompact() && !expandedOverCompact()));
+  const foldedForPanel = () => collapsed() && !layout.leftPanelCollapsed() && !simpleSidebarCrowdsChat(windowWidth());
   const isDarwin = () => platform.appInfo()?.platform === "darwin";
 
   const toggleCollapse = () => {
@@ -111,6 +112,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
         {
           "simple-shell-platform-darwin": isDarwin(),
           "simple-shell-mobile-chat": mobileDetailShown(),
+          "is-folded-for-panel": foldedForPanel(),
         },
       ]}
     >
