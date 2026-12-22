@@ -1,4 +1,5 @@
 import { ThreadId } from "@marion-code/contracts";
+import { recentOllamaModels } from "@marion-code/provider-ollama/server";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -12,6 +13,7 @@ import * as ObservedAgentSessions from "./ObservedAgentSessions.ts";
 
 export const OBSERVED_SESSIONS_ROUTE = "/api/marion-agent/observed-sessions";
 export const DESKTOP_SESSIONS_ROUTE = "/api/marion-agent/desktop-sessions";
+export const LOCAL_MODELS_ROUTE = "/api/marion-agent/local-models";
 
 const NO_STORE = { "cache-control": "no-store" };
 
@@ -62,6 +64,9 @@ const DesktopSessionRequest = Schema.Struct({
   messages: SessionMessages,
   earlier: Schema.Boolean,
   native: Schema.Boolean,
+  messageId: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  ),
 });
 
 const decodeRequest = Schema.decodeUnknownOption(ObservedSessionRequest);
@@ -170,4 +175,14 @@ const desktopLayer = HttpRouter.add(
   }),
 );
 
-export const layer = Layer.merge(observedLayer, desktopLayer);
+const localModelsLayer = HttpRouter.add(
+  "GET",
+  LOCAL_MODELS_ROUTE,
+  Effect.gen(function* () {
+    const refused = yield* refuseCaller();
+    if (refused !== null) return refused;
+    return HttpServerResponse.jsonUnsafe({ models: recentOllamaModels() }, { headers: NO_STORE });
+  }),
+);
+
+export const layer = Layer.mergeAll(observedLayer, desktopLayer, localModelsLayer);

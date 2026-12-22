@@ -23,7 +23,10 @@ export function externalSessionsIpcHandlers(
 ): Pick<IpcGroupHandlers, "externalSessions"> {
   return {
     externalSessions: {
-      list: handler(() => externalSessions.list()),
+      list: handler(async () => {
+        await continuer.checkThreads();
+        return externalSessions.list();
+      }),
       read: payloadHandler(decodeWith(isExternalSessionReadInput), (input) => externalSessions.read(input)),
       continue: payloadHandler(decodeWith(isExternalSessionContinueInput), (input) =>
         continuer.continue(externalSessions, input),

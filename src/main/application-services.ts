@@ -271,6 +271,7 @@ import {
 } from "./linux-computer-service";
 import { aboveAppsWindowKind, setAboveAppsXWayland, x11OverlaysShow } from "./linux-wayland-output";
 import { LocalRamGuard } from "./local-memory/local-ram-guard";
+import { marionCodeOllamaModels } from "./local-memory/marion-code-models";
 import { memoryPressureReader } from "./local-memory/memory-pressure";
 import { ollamaModelsReader } from "./local-memory/ollama-models";
 import { ollamaModelUnloader, otherOllamaClients } from "./local-memory/ollama-unload";
@@ -1752,6 +1753,7 @@ export async function createApplicationServices({
         marionCodeForBuilders?.startedConnection() ?? Effect.succeed<MarionCodeConnection | null>(null),
       ),
     dispatch: (input) => Effect.runPromise(marionCodeClient.dispatchMessage(input)),
+    existingThreads: (threadIds) => Effect.runPromise(marionCodeClient.existingThreads(threadIds, "running")),
     path: join(app.getPath("userData"), DESKTOP_CONTINUATIONS_FILE),
     spareFolder: () => join(filesHome, "Marion", "Desktop sessions"),
     home: filesHome,
@@ -1897,7 +1899,11 @@ export async function createApplicationServices({
     readings: {
       memory: () => readMachineMemory(process.platform),
       pressure: memoryPressureReader(process.platform),
-      models: ollamaModelsReader(ollamaAddress),
+      models: ollamaModelsReader(
+        ollamaAddress,
+        undefined,
+        marionCodeOllamaModels(() => marionCodeForBuilders?.connection() ?? Effect.succeed(null)),
+      ),
     },
     unloading: {
       inUse: () =>

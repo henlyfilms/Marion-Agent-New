@@ -385,6 +385,7 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
         workspaceRoot,
         nativeSessionId: copyId,
         created: true,
+        messageReceived: false,
       });
       assert.deepStrictEqual(copiedFrom, [sessionId]);
 
@@ -405,9 +406,27 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
         [copyId],
       );
 
-      const again = yield* observed.continueDesktop(input);
-      assert.equal(again.status === "ready" && again.created, false);
+      const sent = records.messages.find((message) => message.text === "Now the tests");
+      assert.deepStrictEqual(yield* observed.continueDesktop({ ...input, messageId: sent?.id }), {
+        status: "ready",
+        threadId,
+        workspaceRoot,
+        nativeSessionId: copyId,
+        created: false,
+        messageReceived: true,
+      });
+      const next = yield* observed.continueDesktop({ ...input, messageId: "a-new-message" });
+      assert.equal(next.status === "ready" && next.messageReceived, false);
       assert.equal(copiedFrom.length, 1);
+
+      yield* orchestrator.dispatch({
+        type: "thread.archive",
+        commandId: CommandId.make("desktop-reply:archive"),
+        threadId,
+      });
+      assert.isNotNull((yield* orchestrator.getThreadRecords(threadId, [])).thread.archivedAt);
+      assert.equal((yield* observed.continueDesktop(input)).status, "ready");
+      assert.isNull((yield* orchestrator.getThreadRecords(threadId, [])).thread.archivedAt);
     }),
   );
 

@@ -108,6 +108,8 @@ export interface DesktopSessionInput extends SessionThreadInput {
   readonly messages: ReadonlyArray<ObservedHostMessage>;
   readonly earlier: boolean;
   readonly native: boolean;
+  /** The message that the host sends after this call. */
+  readonly messageId?: string | undefined;
 }
 
 export type DesktopSessionResult =
@@ -119,6 +121,8 @@ export type DesktopSessionResult =
       readonly workspaceRoot: string;
       readonly nativeSessionId: string | null;
       readonly created: boolean;
+      /** The thread already has the message, so the host must not send it again. */
+      readonly messageReceived: boolean;
     };
 
 interface ThreadPresentation {
@@ -867,6 +871,18 @@ const make = Effect.gen(function* () {
     const existing = yield* existingThread(threadId);
     if (Option.isSome(existing)) {
       if (existing.value.deletedAt !== null) return { status: "deleted" } as const;
+      if (existing.value.archivedAt !== null) {
+        yield* orchestrator
+          .dispatch({
+            type: "thread.unarchive",
+            commandId: CommandId.make(`desktop-session:unarchive:${SecureRandom.uuidV4Unsafe()}`),
+            threadId,
+          })
+          .pipe(Effect.mapError((cause) => new ObservedSessionWriteError({ cause })));
+      }
+      const { messages: sent, providerThreads } = yield* orchestrator
+        .getThreadRecords(threadId, ["messages", "providerThreads"])
+        .pipe(Effect.mapError((cause) => new ObservedSessionWriteError({ cause })));
       const project = yield* projects
         .getById(existing.value.projectId)
         .pipe(
@@ -879,8 +895,9 @@ const make = Effect.gen(function* () {
           onNone: () => input.cwd,
           onSome: ({ workspaceRoot }) => workspaceRoot,
         }),
-        nativeSessionId: null,
+        nativeSessionId: providerThreads[0]?.nativeThreadRef?.nativeId ?? null,
         created: false,
+        messageReceived: sent.some((message) => message.id === input.messageId),
       } as const;
     }
     const nativeSessionId = yield* nativeCopy(input);
@@ -919,6 +936,7 @@ const make = Effect.gen(function* () {
           workspaceRoot: project.workspaceRoot,
           nativeSessionId,
           created: true,
+          messageReceived: false,
         } as const);
   }, desktopSerial.withPermits(1));
 

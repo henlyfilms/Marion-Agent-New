@@ -29,6 +29,8 @@ const DELETED_THREAD_ATTEMPTS = 20;
 const MESSAGE_LIMIT = 400;
 const MESSAGE_LENGTH = 20_000;
 const TITLE_LENGTH = 200;
+const THREAD_CHECK_MS = 15_000;
+const CHECKED_THREADS = 100;
 const EFFORT = /^[a-z]{1,20}$/u;
 const APP_NAMES: Readonly<Record<ExternalSessionApp, string>> = {
   claude: "Claude",
@@ -39,11 +41,13 @@ const APP_NAMES: Readonly<Record<ExternalSessionApp, string>> = {
 export interface DesktopContinuation extends ExternalSessionContinueResult {
   sessionId: string;
   copyId: string | null;
+  messageId: string | null;
 }
 
 export interface DesktopSessionContinuerOptions {
   readonly connection: () => Promise<MarionCodeConnection | null>;
   readonly dispatch: (input: MarionCodeDispatchInput) => Promise<void>;
+  readonly existingThreads: (threadIds: readonly string[]) => Promise<ReadonlySet<string>>;
   readonly path: string;
   readonly spareFolder: () => string;
   readonly home?: string | undefined;
@@ -59,14 +63,21 @@ export interface SessionPlace {
 interface ThreadReply {
   workspaceRoot: string;
   copyId: string | null;
+  received: boolean;
 }
 
 function decodeContinuation(value: unknown): DesktopContinuation | null {
   if (!isDynamicRecord(value)) return null;
-  const { sessionId, threadId, workspaceRoot, copyId } = value;
+  const { sessionId, threadId, workspaceRoot, copyId, messageId } = value;
   if (!isString(sessionId) || !isString(threadId) || !isString(workspaceRoot)) return null;
   return parseExternalSessionId(sessionId)
-    ? { sessionId, threadId, workspaceRoot, copyId: isString(copyId) ? copyId : null }
+    ? {
+        sessionId,
+        threadId,
+        workspaceRoot,
+        copyId: isString(copyId) ? copyId : null,
+        messageId: isString(messageId) ? messageId : null,
+      }
     : null;
 }
 
@@ -121,13 +132,17 @@ export async function sessionPlace(
   return { cwd: spare, projectRoot: null, native: false };
 }
 
+function validTime(time: number | null): number | null {
+  return time === null || Number.isNaN(new Date(time).getTime()) ? null : time;
+}
+
 export function transcriptMessages({ session, transcript }: ExternalSessionSnapshot): {
   messages: { role: "user" | "assistant"; text: string; createdAt: string }[];
   earlier: boolean;
 } {
-  let at = session.createdAt;
+  let at = validTime(session.createdAt) ?? 0;
   const messages = transcript.messages.flatMap((message) => {
-    at = message.at ?? at;
+    at = validTime(message.at) ?? at;
     if ((message.type !== "user" && message.type !== "assistant") || !message.text.trim()) return [];
     const text = redactText(message.text).slice(0, MESSAGE_LENGTH);
     return [{ role: message.type, text, createdAt: new Date(at).toISOString() }];
@@ -141,6 +156,8 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
   readonly #entries = new Map<string, DesktopContinuation>();
   readonly #running = new Map<string, Promise<ExternalSessionContinueResult>>();
   #copies = new Set<string>();
+  #deleted: ReadonlySet<string> = new Set();
+  #checkedAt = 0;
   #writes: Promise<void> = Promise.resolve();
 
   constructor(options: DesktopSessionContinuerOptions) {
@@ -159,9 +176,23 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
   readonly copies = (): ReadonlySet<string> => this.#copies;
 
   readonly of = (sessionId: string): ExternalSessionContinueResult | null => {
-    const entry = [...this.#entries.values()].reverse().find((candidate) => candidate.sessionId === sessionId);
+    const entry = [...this.#entries.values()]
+      .reverse()
+      .find((candidate) => candidate.sessionId === sessionId && !this.#deleted.has(candidate.threadId));
     return entry ? { workspaceRoot: entry.workspaceRoot, threadId: entry.threadId } : null;
   };
+
+  checkThreads(now = Date.now()): Promise<void> {
+    const threadIds = [...this.#entries.keys()].slice(-CHECKED_THREADS);
+    if (threadIds.length === 0 || now - this.#checkedAt < THREAD_CHECK_MS) return Promise.resolve();
+    this.#checkedAt = now;
+    return this.#options.existingThreads(threadIds).then(
+      (existing) => {
+        this.#deleted = new Set(threadIds.filter((threadId) => !existing.has(threadId)));
+      },
+      () => undefined,
+    );
+  }
 
   continue(
     sessions: Pick<ExternalSessions, "snapshot">,
@@ -198,12 +229,18 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
       ...(effortOption !== null && effort !== null && EFFORT.test(effort)
         ? { modelOptions: [{ id: effortOption, value: effort }] }
         : {}),
-      ...(session.title ? { title: session.title.slice(0, TITLE_LENGTH) } : {}),
+      ...(session.title ? { title: redactText(session.title).slice(0, TITLE_LENGTH) } : {}),
       ...history,
+      messageId,
     };
     const base = `desktop-app:${instanceId}:${session.nativeId}:${snapshot.version.slice(0, 16)}`;
-    for (let attempt = 1; attempt <= DELETED_THREAD_ATTEMPTS; attempt += 1) {
-      const threadId = attempt === 1 ? base : `${base}:${attempt}`;
+    const tried = [...this.#entries.values()].find(
+      (entry) => entry.sessionId === session.id && entry.messageId === messageId,
+    );
+    const threadIds = new Set(tried ? [tried.threadId] : []);
+    for (let attempt = 1; attempt <= DELETED_THREAD_ATTEMPTS; attempt += 1)
+      threadIds.add(attempt === 1 ? base : `${base}:${attempt}`);
+    for (const threadId of threadIds) {
       const thread = await this.#thread(connection, { ...body, threadId });
       if (thread === null) continue;
       const known = this.#entries.get(threadId);
@@ -212,8 +249,10 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
         threadId,
         workspaceRoot: thread.workspaceRoot,
         copyId: thread.copyId ?? known?.copyId ?? null,
+        messageId,
       });
       await this.#save();
+      if (thread.received) return { workspaceRoot: thread.workspaceRoot, threadId };
       await this.#options.dispatch({
         threadId,
         messageId,
@@ -239,6 +278,7 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
       return {
         workspaceRoot: reply.workspaceRoot,
         copyId: isString(reply.nativeSessionId) ? reply.nativeSessionId : null,
+        received: reply.messageReceived === true,
       };
     logger.warn("Marion Code did not continue a session of another app.", {
       status: response.status,

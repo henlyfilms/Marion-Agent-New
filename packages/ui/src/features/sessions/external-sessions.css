@@ -34,6 +34,17 @@
   gap: var(--marion-space-1);
 }
 
+.external-sessions-field {
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.external-sessions-field > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
 .external-sessions-terminal[aria-pressed="true"] {
   background: var(--marion-accent-soft);
   color: var(--marion-accent-text);

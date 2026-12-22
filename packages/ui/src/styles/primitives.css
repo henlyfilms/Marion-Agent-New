@@ -609,6 +609,12 @@ svg[class~="lucide-flame"] {
     box-shadow var(--marion-duration-hover) ease;
 }
 
+html input:where(.ui-input),
+html textarea:where(.ui-textarea) {
+  font-size: var(--marion-text-md);
+  line-height: var(--marion-leading-md);
+}
+
 :where(.ui-input, .ui-native-select)[data-size="sm"] {
   height: var(--marion-control-sm);
   padding-inline: var(--marion-space-2);

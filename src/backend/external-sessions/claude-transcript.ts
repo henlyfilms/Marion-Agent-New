@@ -90,7 +90,7 @@ export class ClaudeTranscript {
     }
     if (name === "TaskCreate") {
       const text = textOf(input.subject);
-      if (text) this.#tasks.set(String(this.#tasks.size + 1), { text, state: "pending" });
+      if (text) this.#tasks.set(id, { text, state: "pending" });
       this.builder.plan("tasks", null, [...this.#tasks.values()], at);
       return;
     }
@@ -157,10 +157,21 @@ export class ClaudeTranscript {
     this.builder.user(id, command ? `${command} ${tagged(text, "command-args") ?? ""}`.trim() : text, images, at);
   }
 
+  #nameTask(toolUseId: string, taskId: string | null): void {
+    if (taskId === null) return;
+    const tasks = [...this.#tasks].map(([id, task]) => [id === toolUseId ? taskId : id, task] as const);
+    this.#tasks.clear();
+    for (const [id, task] of tasks) this.#tasks.set(id, task);
+  }
+
   #result(record: DynamicRecord, block: DynamicRecord): void {
     if (!isString(block.tool_use_id)) return;
     const result = isDynamicRecord(record.toolUseResult) ? record.toolUseResult : {};
     const name = this.#tools.get(block.tool_use_id);
+    if (name === "TaskCreate") {
+      this.#nameTask(block.tool_use_id, createdTaskId(result, block));
+      return;
+    }
     if (name === "AskUserQuestion" && isDynamicRecord(result.answers)) {
       this.builder.answer(
         block.tool_use_id,
@@ -176,6 +187,11 @@ export class ClaudeTranscript {
       ...(counts ?? {}),
     });
   }
+}
+
+function createdTaskId(result: DynamicRecord, block: DynamicRecord): string | null {
+  if (isDynamicRecord(result.task) && isString(result.task.id)) return result.task.id;
+  return /^Task #(\d+) created/u.exec(resultText(block.content) ?? "")?.[1] ?? null;
 }
 
 function claudeStep(name: string, input: DynamicRecord): StepShape {

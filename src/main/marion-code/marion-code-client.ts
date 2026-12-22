@@ -537,10 +537,17 @@ export class MarionCodeClient implements MarionCodeThreads {
   }
 
   threadExists(threadId: string): Effect.Effect<boolean, MarionCodeRequestFailed> {
+    return this.existingThreads([threadId]).pipe(Effect.map((existing) => existing.has(threadId)));
+  }
+
+  existingThreads(
+    threadIds: readonly string[],
+    mode: MarionCodeConnectMode = "start",
+  ): Effect.Effect<ReadonlySet<string>, MarionCodeRequestFailed> {
     const operation = "read the thread";
-    return retryLost(this.#call(operation, "orchestration.getThreadLinkMetadata", { threadIds: [threadId] })).pipe(
+    return retryLost(this.#call(operation, "orchestration.getThreadLinkMetadata", { threadIds }, mode)).pipe(
       Effect.flatMap(decodeLinks),
-      Effect.map((links) => Object.hasOwn(links, threadId)),
+      Effect.map((links) => new Set(Object.keys(links))),
       Effect.mapError((error) =>
         error instanceof MarionCodeRequestFailed
           ? error

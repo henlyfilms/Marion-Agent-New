@@ -7,6 +7,8 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 
+import { noteOllamaModelUse } from "../recentModels.ts";
+
 export const OLLAMA_KEEP_ALIVE = "90s";
 
 export const OllamaToolCall = Schema.Struct({
@@ -206,6 +208,7 @@ export const streamOllamaChat = Effect.fn("OllamaChat.streamOllamaChat")(functio
 ): Effect.fn.Return<OllamaChatReply, OllamaChatError, HttpClient.HttpClient | R> {
   return yield* Effect.scoped(
     Effect.gen(function* () {
+      noteOllamaModelUse(input.model);
       const response = yield* post(input.baseUrl, "/api/chat", {
         model: input.model,
         messages: input.messages,

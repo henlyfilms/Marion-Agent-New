@@ -33,6 +33,7 @@ const paths = fixturePaths(home);
 const links: string[] = [];
 const requests: DynamicRecord[] = [];
 const dispatched: MarionCodeDispatchInput[] = [];
+let loseAnswer = false;
 const deletedThreads = new Set<string>();
 const spareFolder = join(home, "Marion", "Desktop sessions");
 const copyId = "00000000-0000-4000-8000-000000000099";
@@ -48,7 +49,16 @@ const marionCode: typeof fetch = Object.assign(
     assert(isDynamicRecord(body));
     requests.push(body);
     if (deletedThreads.has(String(body.threadId))) return Response.json({ status: "deleted" });
-    return Response.json({ status: "ready", workspaceRoot: body.cwd, nativeSessionId: copyId, created: true });
+    const messageReceived = dispatched.some(
+      ({ threadId, messageId }) => threadId === body.threadId && messageId === body.messageId,
+    );
+    return Response.json({
+      status: "ready",
+      workspaceRoot: body.cwd,
+      nativeSessionId: copyId,
+      created: true,
+      messageReceived,
+    });
   },
   { preconnect: () => undefined },
 );
@@ -57,7 +67,9 @@ const newContinuer = () =>
     connection: async () => (connected ? { baseUrl: "http://127.0.0.1:1", token: "test" } : null),
     dispatch: async (input) => {
       dispatched.push(input);
+      if (loseAnswer) throw new Error("The answer is lost.");
     },
+    existingThreads: async (threadIds) => new Set(threadIds.filter((threadId) => !deletedThreads.has(threadId))),
     path: join(home, DESKTOP_CONTINUATIONS_FILE),
     spareFolder: () => spareFolder,
     home,
@@ -217,6 +229,24 @@ try {
   assert(!third.threadId.startsWith(thread.threadId));
   assert.deepEqual((await find(target))?.continued, third);
   check("uses the same chat again, and a new one after a deletion or new messages");
+
+  const retried = { ...input, messageId: crypto.randomUUID() };
+  loseAnswer = true;
+  await assert.rejects(continuer.continue(service, retried), /lost/u);
+  loseAnswer = false;
+  const sentOnce = dispatched.length;
+  addClaudeReply(home, FIXTURE.claudeOpen, "The original went on again.");
+  assert.deepEqual(await continuer.continue(service, retried), third);
+  assert.equal(dispatched.length, sentOnce);
+  check("sends a message only once when the first answer is lost");
+
+  deletedThreads.add(third.threadId);
+  await continuer.checkThreads(Date.now() + 60_000);
+  assert.notDeepEqual((await find(target))?.continued, third);
+  deletedThreads.delete(third.threadId);
+  await continuer.checkThreads(Date.now() + 120_000);
+  assert.deepEqual((await find(target))?.continued, third);
+  check("does not offer a deleted chat");
 
   const restarted = newContinuer();
   await restarted.load();

@@ -18,6 +18,7 @@ import {
   Input,
   LoaderCircle,
   RefreshCw,
+  Search,
   SlidingTabs,
   SquareTerminal,
   Textarea,
@@ -170,13 +171,16 @@ export function ExternalSessions(props: ExternalSessionsProps) {
           </SlidingTabs.Root>
         </Show>
         <div class="external-sessions-search">
-          <Input
-            type="search"
-            value={props.filters.query}
-            placeholder={t("app.externalSessions.search")}
-            aria-label={t("app.externalSessions.search")}
-            onInput={(event) => change({ query: event.currentTarget.value })}
-          />
+          <label class="search-field external-sessions-field">
+            <Search aria-hidden="true" />
+            <Input
+              type="search"
+              value={props.filters.query}
+              placeholder={t("app.externalSessions.search")}
+              aria-label={t("app.externalSessions.search")}
+              onInput={(event) => change({ query: event.currentTarget.value })}
+            />
+          </label>
           <IconButton
             variant="ghost"
             label={t(

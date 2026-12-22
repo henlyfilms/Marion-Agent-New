@@ -74,8 +74,9 @@ export class TranscriptBuilder {
   answer(id: string, answers: ReadonlyMap<string, string>): void {
     const asked = this.#messages.get(id);
     if (asked?.type !== "question") return;
+    const shown = new Map([...answers].map(([question, answer]) => [shorten(question), answer]));
     for (const entry of asked.questions) {
-      const answer = answers.get(entry.question);
+      const answer = shown.get(entry.question);
       if (answer !== undefined) entry.answer = shorten(answer);
     }
   }
