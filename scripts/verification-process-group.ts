@@ -9,6 +9,7 @@ export async function stopVerificationGroup(child: ChildProcess): Promise<void> 
       return process.kill(-pid, value);
     } catch (error) {
       if (error instanceof Error && "code" in error && error.code === "ESRCH") return false;
+      if (error instanceof Error && "code" in error && error.code === "EPERM") return true;
       throw error;
     }
   };
