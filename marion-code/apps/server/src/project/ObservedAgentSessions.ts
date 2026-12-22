@@ -40,6 +40,7 @@ import {
   observedSessionThreadId,
 } from "../orchestration-v2/observedSessionThreads.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadHostLaunchOptions from "../orchestration-v2/ThreadHostLaunchOptions.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
@@ -55,6 +56,7 @@ const isProjectionStoreThreadNotFoundError = Schema.is(
 const OBSERVED_EVENT_PREFIX = "observed-session:v1";
 const OBSERVED_THREAD_TAG = "Marion Agent";
 const MAX_TRACKED_SESSIONS = 256;
+const DESKTOP_COPY_TIMEOUT = "45 seconds";
 const PENDING_EVENT_ID = EventId.make(`${OBSERVED_EVENT_PREFIX}:pending`);
 
 export const ObservedSessionState = Schema.Literals(["running", "finished"]);
@@ -91,6 +93,37 @@ export interface ObservedSessionInput {
   readonly title?: string | undefined;
   readonly state: ObservedSessionState;
   readonly turnStartedAt?: string | undefined;
+}
+
+type SessionThreadInput = Pick<
+  ObservedSessionInput,
+  "source" | "cwd" | "projectRoot" | "modelOptions" | "title"
+>;
+
+export interface DesktopSessionInput extends SessionThreadInput {
+  readonly threadId: ThreadId;
+  readonly providerSessionId: string;
+  readonly appName: string;
+  readonly model?: string | undefined;
+  readonly messages: ReadonlyArray<ObservedHostMessage>;
+  readonly omittedMessageCount: number;
+}
+
+export type DesktopSessionResult =
+  | { readonly status: "deleted" }
+  | { readonly status: "owned-elsewhere" }
+  | {
+      readonly status: "ready";
+      readonly threadId: ThreadId;
+      readonly workspaceRoot: string;
+      readonly nativeSessionId: string | null;
+      readonly created: boolean;
+    };
+
+interface ThreadPresentation {
+  readonly createdBy: "agent" | "user";
+  readonly tags: ReadonlyArray<string>;
+  readonly notice: string;
 }
 
 interface ObservedTranscript {
@@ -210,6 +243,12 @@ export class ObservedAgentSessions extends Context.Service<
       ObservedSessionResult,
       ObservedSessionWriteError | ObservedSessionProjectError
     >;
+    readonly continueDesktop: (
+      input: DesktopSessionInput,
+    ) => Effect.Effect<
+      DesktopSessionResult,
+      ObservedSessionWriteError | ObservedSessionProjectError
+    >;
   }
 >()("marion-code/project/ObservedAgentSessions") {}
 
@@ -222,12 +261,14 @@ export const noticeText = (state: ObservedSessionState, omittedMessageCount: num
     state === "running"
       ? "Marion Agent is running this session. New messages show here while it works. You can send a message here when the run is done."
       : `Marion Agent ran this session. ${CONTINUE_HERE_SENTENCE}`;
-  const omitted =
-    omittedMessageCount > 0
-      ? ` ${omittedMessageCount} earlier ${omittedMessageCount === 1 ? "message is" : "messages are"} not shown.`
-      : "";
-  return `${status}${omitted}`;
+  return `${status}${omittedText(omittedMessageCount)}`;
 };
+
+const omittedText = (count: number): string =>
+  count > 0 ? ` ${count} earlier ${count === 1 ? "message is" : "messages are"} not shown.` : "";
+
+export const desktopNoticeText = (appName: string, omittedMessageCount: number): string =>
+  `This chat continues a session from ${appName}. The original session stays as it is.${omittedText(omittedMessageCount)}`;
 
 export const withoutReadOnlyNotice = (message: string): string | null =>
   message.includes(LEGACY_READ_ONLY_SENTENCE)
@@ -251,6 +292,7 @@ const make = Effect.gen(function* () {
   const hostLaunchOptions = yield* Effect.serviceOption(
     ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore,
   );
+  const registry = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
   const activity = yield* ObservedSessionActivity;
   const path = yield* Path.Path;
   const worktreeContext = yield* Effect.context<
@@ -259,6 +301,7 @@ const make = Effect.gen(function* () {
   const homeDir = yield* HostProcess.HomeDirectory;
   const ceiling = settingsService.managedPolicy?.limits?.maxRuntimeMode;
   const serial = yield* Semaphore.make(1);
+  const desktopSerial = yield* Semaphore.make(1);
   const tracked = new Map<
     ThreadId,
     { readonly version: string; readonly state: ObservedSessionState; readonly omitted: number }
@@ -447,9 +490,10 @@ const make = Effect.gen(function* () {
   });
 
   const create = Effect.fn("ObservedAgentSessions.create")(function* (
-    input: ObservedSessionInput,
+    input: SessionThreadInput,
     threadId: ThreadId,
     thread: ObservedTranscript,
+    presentation: ThreadPresentation,
   ) {
     const project = yield* projectFor(input.projectRoot ?? input.cwd);
     const runtimeMode = yield* defaultRuntimeMode(project);
@@ -487,7 +531,7 @@ const make = Effect.gen(function* () {
       200,
     );
     const appThread: OrchestrationV2AppThread = {
-      createdBy: "agent",
+      createdBy: presentation.createdBy,
       creationSource: "server",
       id: threadId,
       projectId: project.id,
@@ -508,7 +552,7 @@ const make = Effect.gen(function* () {
       branchPullRequest: null,
       activeProviderThreadId: providerThreadId,
       historyOrigin: "v1_import",
-      tags: [OBSERVED_THREAD_TAG],
+      tags: presentation.tags,
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
       forkedFrom: null,
       createdAt,
@@ -559,7 +603,7 @@ const make = Effect.gen(function* () {
         noticeEvent({
           threadId,
           at: createdAt,
-          message: noticeText(input.state, thread.omittedMessageCount),
+          message: presentation.notice,
         }),
         ...thread.messages.flatMap((message, index) =>
           ImportedHistory.importedMessageEvents({
@@ -592,8 +636,22 @@ const make = Effect.gen(function* () {
       if (sessionOptions !== undefined) {
         yield* removeSessionOptions(threadId);
       }
-      return { status: "owned-elsewhere" } as const;
+      return null;
     }
+    return project;
+  });
+
+  const createObserved = Effect.fn("ObservedAgentSessions.createObserved")(function* (
+    input: ObservedSessionInput,
+    threadId: ThreadId,
+    thread: ObservedTranscript,
+  ) {
+    const project = yield* create(input, threadId, thread, {
+      createdBy: "agent",
+      tags: [OBSERVED_THREAD_TAG],
+      notice: noticeText(input.state, thread.omittedMessageCount),
+    });
+    if (project === null) return { status: "owned-elsewhere" } as const;
     yield* recordActivity(threadId, input.state);
     remember(threadId, {
       version: thread.version,
@@ -717,25 +775,162 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const existingThread = (threadId: ThreadId) =>
+    orchestrator.getThreadRecords(threadId, []).pipe(
+      Effect.map((records) => Option.some(records.thread)),
+      Effect.catch((error) =>
+        isProjectionStoreThreadNotFoundError(error.cause)
+          ? Effect.succeed(Option.none<OrchestrationV2AppThread>())
+          : Effect.fail(new ObservedSessionWriteError({ cause: error })),
+      ),
+    );
+
+  const copyNativeSession = Effect.fn("ObservedAgentSessions.copyNativeSession")(function* (
+    input: DesktopSessionInput,
+  ) {
+    const driver = ProviderDriverKind.make(input.source);
+    const providerInstanceId = ProviderInstanceId.make(input.source);
+    const modelSelection = {
+      instanceId: providerInstanceId,
+      model: input.model?.trim() || (DEFAULT_MODEL_BY_PROVIDER[driver] ?? DEFAULT_MODEL),
+    };
+    const runtimePolicy = {
+      runtimeMode: "approval-required" as const,
+      interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+      cwd: path.resolve(input.cwd),
+    };
+    const now = yield* DateTime.now;
+    const adapter = yield* registry.get(providerInstanceId);
+    const providerSessionId = yield* idAllocator.allocate.providerSession({
+      providerInstanceId,
+      threadId: input.threadId,
+    });
+    const session = yield* adapter.openSession({
+      threadId: input.threadId,
+      providerSessionId,
+      modelSelection,
+      runtimePolicy,
+    });
+    const copy = yield* session.forkThread({
+      sourceProviderThread: {
+        id: idAllocator.derive.providerThread({
+          driver,
+          providerInstanceId,
+          nativeThreadId: input.providerSessionId,
+        }),
+        driver,
+        providerInstanceId,
+        providerSessionId: null,
+        appThreadId: input.threadId,
+        ownerNodeId: null,
+        nativeThreadRef: { driver, nativeId: input.providerSessionId, strength: "strong" },
+        nativeConversationHeadRef: null,
+        status: "idle",
+        firstRunOrdinal: null,
+        lastRunOrdinal: null,
+        handoffIds: [],
+        forkedFrom: null,
+        pendingBackgroundTasks: [],
+        createdAt: now,
+        updatedAt: now,
+      },
+      targetThreadId: input.threadId,
+      modelSelection,
+      runtimePolicy,
+    });
+    return copy.nativeThreadRef?.nativeId ?? null;
+  });
+
+  const nativeCopy = (input: DesktopSessionInput) =>
+    isScannedSource(input.source)
+      ? copyNativeSession(input).pipe(
+          Effect.scoped,
+          Effect.timeout(DESKTOP_COPY_TIMEOUT),
+          Effect.catchCause((cause) =>
+            Effect.logWarning(
+              "Could not copy a desktop session. The new thread starts from its messages.",
+              { provider: input.source, cause },
+            ).pipe(Effect.as(null)),
+          ),
+        )
+      : Effect.succeed(null);
+
+  const continueDesktop: ObservedAgentSessions["Service"]["continueDesktop"] = Effect.fn(
+    "ObservedAgentSessions.continueDesktop",
+  )(function* (input) {
+    const { threadId } = input;
+    const existing = yield* existingThread(threadId);
+    if (Option.isSome(existing)) {
+      if (existing.value.deletedAt !== null) return { status: "deleted" } as const;
+      const project = yield* projects
+        .getById(existing.value.projectId)
+        .pipe(
+          Effect.mapError((cause) => new ObservedSessionProjectError({ cwd: input.cwd, cause })),
+        );
+      return {
+        status: "ready",
+        threadId,
+        workspaceRoot: Option.match(project, {
+          onNone: () => input.cwd,
+          onSome: ({ workspaceRoot }) => workspaceRoot,
+        }),
+        nativeSessionId: null,
+        created: false,
+      } as const;
+    }
+    const nativeSessionId = yield* nativeCopy(input);
+    const messages = input.messages
+      .filter((message) => message.text.trim().length > 0)
+      .slice(-OBSERVED_HOST_MESSAGE_LIMIT);
+    const project = yield* threadCommands.withLock(
+      threadId,
+      create(
+        input,
+        threadId,
+        {
+          version: threadId,
+          native: nativeSessionId !== null,
+          providerInstanceId: ProviderInstanceId.make(input.source),
+          providerSessionId: nativeSessionId ?? threadId,
+          title: "",
+          model: input.model?.trim() || null,
+          createdAt: messages[0]?.createdAt ?? DateTime.formatIso(yield* DateTime.now),
+          messages,
+          omittedMessageCount: input.omittedMessageCount,
+        },
+        {
+          createdBy: "user",
+          tags: [],
+          notice: desktopNoticeText(input.appName, input.omittedMessageCount),
+        },
+      ),
+    );
+    return project === null
+      ? ({ status: "owned-elsewhere" } as const)
+      : ({
+          status: "ready",
+          threadId,
+          workspaceRoot: project.workspaceRoot,
+          nativeSessionId,
+          created: true,
+        } as const);
+  }, desktopSerial.withPermits(1));
+
   const observe: ObservedAgentSessions["Service"]["observe"] = Effect.fn(
     "ObservedAgentSessions.observe",
   )(function* (input) {
     const threadId = observedSessionThreadId(input.source, input.providerSessionId);
-    const existing = yield* orchestrator.getThreadRecords(threadId, []).pipe(
-      Effect.map((records) => Option.some(records.thread.deletedAt === null)),
-      Effect.catch((error) =>
-        isProjectionStoreThreadNotFoundError(error.cause)
-          ? Effect.succeed(Option.none<boolean>())
-          : Effect.fail(new ObservedSessionWriteError({ cause: error })),
-      ),
-    );
+    const existing = yield* existingThread(threadId);
     if (Option.isSome(existing)) {
-      if (!existing.value) return { status: "dismissed" } as const;
+      if (existing.value.deletedAt !== null) return { status: "dismissed" } as const;
       return yield* refresh(input, threadId);
     }
     const read = yield* readTranscript(input, undefined);
     if (read._tag !== "Read") return { status: "pending" } as const;
-    return yield* threadCommands.withLock(threadId, create(input, threadId, read.transcript));
+    return yield* threadCommands.withLock(
+      threadId,
+      createObserved(input, threadId, read.transcript),
+    );
   }, serial.withPermits(1));
 
   yield* replaceReadOnlyNotices().pipe(
@@ -753,7 +948,7 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
 
-  return ObservedAgentSessions.of({ observe });
+  return ObservedAgentSessions.of({ observe, continueDesktop });
 });
 
 export const layer = Layer.effect(ObservedAgentSessions, make);

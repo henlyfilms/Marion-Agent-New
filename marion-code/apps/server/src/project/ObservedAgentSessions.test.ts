@@ -45,12 +45,31 @@ const instanceId = ProviderInstanceId.make("claudeAgent");
 const projectId = ProjectId.make("project:observed-sessions");
 const workspaceRoot = "/workspace/observed";
 const sessionId = "4b1f3a52-7c1e-4d0f-9a43-2f5f8e7d6c10";
+const copyId = "9d0c5a11-1111-4222-8333-2f5f8e7d6c10";
+const copiedFrom: Array<string | null | undefined> = [];
+let copyFails = false;
 const adapter = {
   instanceId,
   driver: ProviderDriverKind.make("claudeAgent"),
   getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
-  openSession: () => Effect.die("These tests never run the effect worker"),
+  openSession: () =>
+    copyFails
+      ? Effect.die("The test provider does not start")
+      : Effect.succeed({
+          forkThread: (input: ProviderAdapter.ProviderAdapterV2ForkThreadInput) =>
+            Effect.sync(() => {
+              copiedFrom.push(input.sourceProviderThread.nativeThreadRef?.nativeId);
+              return {
+                ...input.sourceProviderThread,
+                nativeThreadRef: {
+                  driver: input.sourceProviderThread.driver,
+                  nativeId: copyId,
+                  strength: "strong",
+                },
+              };
+            }),
+        } as never),
 } as ProviderAdapter.ProviderAdapterV2["Service"];
 
 const noticeItemId = (threadId: ThreadId) =>
@@ -129,6 +148,7 @@ const layerTest = ObservedAgentSessions.layer.pipe(
           }),
       }),
       Layer.mock(ProjectService.ProjectService)({
+        getById: (id) => Effect.succeed(Option.some({ id, workspaceRoot } as never)),
         getByWorkspaceRoot: (root) =>
           Effect.succeed(
             root === workspaceRoot || extraProjects.has(root)
@@ -146,6 +166,7 @@ const layerTest = ObservedAgentSessions.layer.pipe(
           ),
       }),
       IdAllocator.layer,
+      ProviderAdapterRegistry.layerFromAdapters([adapter]),
       ServerSettings.layerTest(),
       NodePath.layer,
       NodeServices.layer,
@@ -335,6 +356,88 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
           5,
         );
       }),
+  );
+
+  it.effect("continues a desktop session in a copy and leaves the original alone", () =>
+    Effect.gen(function* () {
+      const observed = yield* ObservedAgentSessions.ObservedAgentSessions;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("desktop-app:claudeAgent:copy-test:1");
+      const input = {
+        threadId,
+        source: "claudeAgent" as const,
+        providerSessionId: sessionId,
+        appName: "Claude",
+        cwd: workspaceRoot,
+        title: "Fix the checkout",
+        model: "claude-opus-5-5",
+        messages: [
+          { role: "user" as const, text: "Fix it", createdAt: "2026-12-13T10:00:00.000Z" },
+          { role: "assistant" as const, text: "Done", createdAt: "2026-12-13T10:01:00.000Z" },
+        ],
+        omittedMessageCount: 3,
+      };
+      copiedFrom.length = 0;
+      assert.deepStrictEqual(yield* observed.continueDesktop(input), {
+        status: "ready",
+        threadId,
+        workspaceRoot,
+        nativeSessionId: copyId,
+        created: true,
+      });
+      assert.deepStrictEqual(copiedFrom, [sessionId]);
+
+      yield* orchestrator.dispatch(send(threadId, "desktop-reply", "Now the tests"));
+      const records = yield* orchestrator.getThreadRecords(threadId, [
+        "messages",
+        "runs",
+        "providerThreads",
+      ]);
+      assert.equal(records.thread.title, "Fix the checkout");
+      assert.equal(records.runs.length, 1);
+      assert.deepStrictEqual(
+        records.messages.map((message) => message.text),
+        ["Fix it", "Done", "Now the tests"],
+      );
+      assert.deepStrictEqual(
+        records.providerThreads.map((thread) => thread.nativeThreadRef?.nativeId),
+        [copyId],
+      );
+
+      const again = yield* observed.continueDesktop(input);
+      assert.equal(again.status === "ready" && again.created, false);
+      assert.equal(copiedFrom.length, 1);
+    }),
+  );
+
+  it.effect("starts from the messages when the provider cannot copy a desktop session", () =>
+    Effect.gen(function* () {
+      const observed = yield* ObservedAgentSessions.ObservedAgentSessions;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("desktop-app:claudeAgent:copy-test:2");
+      copyFails = true;
+      const result = yield* observed
+        .continueDesktop({
+          threadId,
+          source: "claudeAgent",
+          providerSessionId: sessionId,
+          appName: "Claude",
+          cwd: workspaceRoot,
+          messages: [{ role: "user", text: "Fix it", createdAt: "2026-12-13T10:00:00.000Z" }],
+          omittedMessageCount: 0,
+        })
+        .pipe(Effect.ensuring(Effect.sync(() => (copyFails = false))));
+      assert.equal(result.status === "ready" && result.nativeSessionId, null);
+      const records = yield* orchestrator.getThreadRecords(threadId, [
+        "messages",
+        "providerThreads",
+      ]);
+      assert.deepStrictEqual(
+        records.messages.map((message) => message.text),
+        ["Fix it"],
+      );
+      assert.equal(records.providerThreads[0]?.nativeThreadRef, null);
+    }),
   );
 
   it.effect("takes a message again when the host stops reporting a run", () =>
