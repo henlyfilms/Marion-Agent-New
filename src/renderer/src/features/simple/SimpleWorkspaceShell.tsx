@@ -54,7 +54,12 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
   }
 
   const settingsOpen = () => props.settingsOpen;
-  onCleanup(bindViewSwapHost((area) => (area === "page" && settingsElement?.isConnected ? undefined : mainElement)));
+  const chatIsPushed = () => mobileLayout() && mainElement?.parentElement?.getAnimations().length !== 0;
+  onCleanup(
+    bindViewSwapHost((area) =>
+      (area === "page" && settingsElement?.isConnected) || chatIsPushed() ? undefined : mainElement,
+    ),
+  );
   const fullPageOpen = () => windowPageKind(props.windowPage) !== "agents";
   const pageOpen = () => fullPageOpen() || settingsOpen();
   const marionCode = useOptionalMarionCode();

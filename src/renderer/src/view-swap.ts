@@ -4,6 +4,7 @@ import { createEffect, createSignal, flush, onCleanup, untrack } from "solid-js"
 
 const VIEW_SWAP_TYPE = "view-swap";
 const READY_LIMIT_MS = 260;
+const FRAME_COLUMNS_PROPERTY = "grid-template-columns";
 
 export type ViewSwapArea = "chat" | "page";
 type ViewSwapHost = (area: ViewSwapArea) => HTMLElement | undefined;
@@ -47,6 +48,15 @@ function runApply(tasks: readonly Apply[]): void {
     flush();
   } finally {
     applying -= 1;
+  }
+}
+
+function finishFrameMoves(element: HTMLElement): void {
+  if (typeof CSSTransition === "undefined") return;
+  for (const animation of element.ownerDocument.getAnimations()) {
+    if (!(animation instanceof CSSTransition) || animation.transitionProperty !== FRAME_COLUMNS_PROPERTY) continue;
+    const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
+    if (target?.contains(element) || (target && element.contains(target))) animation.finish();
   }
 }
 
@@ -94,6 +104,7 @@ export function swapView(apply: Apply, area: ViewSwapArea | HTMLElement = "chat"
       updating += 1;
       try {
         runApply(tasks);
+        if (area === "page") finishFrameMoves(element);
         await settleHolds();
       } finally {
         updating -= 1;
