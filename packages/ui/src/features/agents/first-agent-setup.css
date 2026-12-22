@@ -134,11 +134,18 @@
 }
 
 .first-agent-color-swatch {
-  display: block;
+  display: grid;
   width: 18px;
   height: 18px;
+  place-items: center;
   border: 1px solid var(--marion-border-strong);
   border-radius: var(--marion-radius-pill);
+}
+
+.first-agent-color-swatch svg {
+  width: 10px;
+  height: 10px;
+  color: var(--marion-berry-eye);
 }
 
 .first-agent-color-choice[aria-pressed="true"] .first-agent-color-swatch {

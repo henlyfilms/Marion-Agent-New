@@ -22,7 +22,8 @@ import type {
 } from "@marion/contracts/ipc";
 import { BUILT_IN_REASONING_EFFORT, DEFAULT_AGENT_ROLE_MODE, effortWithin } from "@marion/contracts/ipc";
 import type { AppTextKey, AppTranslate } from "@marion/i18n";
-import { Button, Field, Input, Textarea } from "@marion/ui";
+import { Button, Field, Input, Sparkles, Textarea } from "@marion/ui";
+import { usesTouchLayout } from "@marion/ui/utils";
 import type { ExpressionId } from "@norbert_bodziony/bloub";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import {
@@ -212,6 +213,7 @@ function matchesSuggestion(draft: FirstAgentDraft, suggestion: FirstAgentSuggest
 export function FirstAgentSetup(props: FirstAgentSetupProps) {
   const { t, sourceText } = useText();
   let suggestionList: HTMLUListElement | undefined;
+  let nameField: HTMLInputElement | undefined;
   let activeSuggestionPointer: number | null = null;
   let suggestionDragStartX = 0;
   let suggestionDragStartScrollLeft = 0;
@@ -266,6 +268,15 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
 
     suggestionMomentumFrame = requestAnimationFrame(move);
   }
+
+  onSettled(() => {
+    if (usesTouchLayout()) return;
+    const frame = requestAnimationFrame(() => {
+      nameField?.focus({ preventScroll: true });
+      nameField?.select();
+    });
+    return () => cancelAnimationFrame(frame);
+  });
 
   onSettled(() => {
     updateSuggestionFades();
@@ -476,7 +487,9 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
                 <span
                   class="first-agent-color-swatch"
                   style={{ background: avatarHeadColor(props.value.avatarSeed, null) }}
-                />
+                >
+                  <Sparkles aria-hidden="true" />
+                </span>
               </Button>
               <For each={AVATAR_COLOR_CHOICES}>
                 {(option) => (
@@ -530,6 +543,9 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
           <div class="first-agent-fields">
             <Field label={t("agent.setup.name")} required>
               <Input
+                ref={(element: HTMLInputElement) => {
+                  nameField = element;
+                }}
                 value={props.value.name}
                 maxlength={INPUT_LIMITS.agentName}
                 autocomplete="off"

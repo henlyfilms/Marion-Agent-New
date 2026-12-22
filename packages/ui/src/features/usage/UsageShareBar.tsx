@@ -48,7 +48,7 @@ export function UsageShareBar(props: {
                 <LabelTooltipTrigger
                   as="span"
                   class="usage-share-part"
-                  style={{ flex: `${segment.value} 1 0`, background: segment.color }}
+                  style={{ flex: `${(segment.value / total()) * 100} 1 0`, background: segment.color }}
                 />
               </LabelTooltip>
             )}

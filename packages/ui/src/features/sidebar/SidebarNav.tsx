@@ -132,7 +132,7 @@ export function SidebarNav() {
           <ContextMenu.Portal>
             <ContextMenu.Content class="agent-context-menu" aria-label={t("sidebar.nav.actions")}>
               <Show when={props.createSupported !== false}>
-                <ContextMenu.Item onSelect={() => props.onCreateAgent()}>
+                <ContextMenu.Item onSelectAfterClose={() => props.onCreateAgent()}>
                   <Bot class="agent-context-icon size-4" aria-hidden="true" />
                   <span>{t("sidebar.new.agent")}</span>
                 </ContextMenu.Item>

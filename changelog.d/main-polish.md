@@ -26,5 +26,6 @@
   some pixels to the side.
 - Keep Settings, Refresh and the prices on the screen in the smallest window. Before, the edge cut
   them off.
+- Fill the Cost by type bar when the total is less than $1. Before, the bar was a few dots.
 - Click a button next to an open label. Before, the label could block the click.
-- Keep the default provider that you choose. Before, a click on a model could change it.
+- Keep the default provider that you choose. Before, a new custom endpoint replaced it.
