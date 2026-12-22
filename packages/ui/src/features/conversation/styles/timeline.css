@@ -23,6 +23,11 @@
   padding-top: var(--marion-chat-entry-gap);
 }
 
+[data-width-travel] > .virtual-chat-row:not([data-travel-live]) {
+  width: var(--chat-travel-width);
+  margin-inline-start: calc((100% - var(--chat-travel-width)) * var(--chat-travel-align, 0));
+}
+
 .virtual-chat-row[data-grouped] {
   padding-top: var(--marion-chat-marker-gap);
 }

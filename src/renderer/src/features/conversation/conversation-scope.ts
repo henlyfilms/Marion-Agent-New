@@ -22,6 +22,8 @@ import type { QuestionPromptComposerAnswer } from "@marion/ui/components/Questio
 import type { AgentMessage } from "@marion/ui/data";
 import { awaitingReplyEnded } from "@marion/ui/features/conversation/AwaitingReplies";
 import { createQuoteRequest } from "@marion/ui/features/conversation/ComposerEditor";
+import { createChatRowHold } from "@marion/ui/features/conversation/chat-row-hold";
+import { createChatWidthTravel } from "@marion/ui/features/conversation/chat-width-travel";
 import { CHAT_SCROLL_END_THRESHOLD } from "@marion/ui/features/conversation/createChatVirtualizer";
 import { dictationRemainder } from "@marion/ui/features/conversation/dictation-editing";
 import type { AgentThreadVoice } from "@marion/ui/features/conversation/threads/AgentThreadView";
@@ -895,7 +897,8 @@ export function createConversationViewScope(props: ConversationProps) {
       setStickToLatest,
       getCurrentUnreadCount: () => currentUnreadCount,
       followLatest: (element) => glideConversationBottom(element),
-      followReaderScroll: (element) => followReaderScroll(element),
+      settleHeldRow: (element) => settleHeldRow(element),
+      noteScrollPosition: (element) => noteScrollPosition(element),
     },
   });
   const {
@@ -1732,9 +1735,28 @@ export function createConversationViewScope(props: ConversationProps) {
     if (cardTop === undefined || element.scrollTop > cardTop + 1) return bottom;
     return Math.min(bottom, cardTop);
   }
+  const rowHold = createChatRowHold();
+  const rememberHeldRow = (element: HTMLElement) => rowHold.remember(element, virtualRoot, stickToLatest);
   function followConversationBottom(element: HTMLDivElement): void {
     element.scrollTop = latestScrollTop(element);
   }
+  const keepAtBottom = (element: HTMLDivElement) => {
+    stopChatGlides();
+    if (Math.abs(latestScrollTop(element) - element.scrollTop) > 1) followConversationBottom(element);
+  };
+  const widthTravel = createChatWidthTravel({
+    scrollElement: () => scrollElement,
+    listElement: () => virtualRoot,
+    onSettledLayout: () => {
+      const element = scrollElement;
+      if (!element) return;
+      messageVirtualizer.measureRowsNow();
+      if (stickToLatest) keepAtBottom(element);
+      else rowHold.restore(element);
+      rememberHeldRow(element);
+    },
+  });
+  onCleanup(widthTravel.dispose);
   function glideConversationBottom(element: HTMLDivElement): void {
     if (answerStartFrame !== undefined) return;
     if (performance.now() < sentMessagePinUntil) {
@@ -1754,6 +1776,7 @@ export function createConversationViewScope(props: ConversationProps) {
     const step = (now: number) => {
       const elapsed = Math.min(CHAT_GLIDE_MAX_STEP_MS, Math.max(0, now - last));
       last = now;
+      rowHold.restore(element);
       const current = element.scrollTop;
       const left = latestScrollTop(element) - current;
       if (left <= 1) {
@@ -1763,6 +1786,7 @@ export function createConversationViewScope(props: ConversationProps) {
       }
       const advance = left * (1 - Math.exp(-elapsed / CHAT_GLIDE_TIME_CONSTANT_MS));
       element.scrollTop = current + Math.max(1, advance, left - CHAT_SCROLL_END_THRESHOLD);
+      rememberHeldRow(element);
       chatGlideFrame = requestAnimationFrame(step);
     };
     chatGlideFrame = requestAnimationFrame(step);
@@ -2053,8 +2077,13 @@ export function createConversationViewScope(props: ConversationProps) {
     keyboardWindow.addEventListener("pointercancel", endReaderDrag);
     let scrollIndicatorsFrame: number | undefined;
     let viewportHeight = scrollElement?.clientHeight ?? 0;
+    let viewportWidth = scrollElement?.clientWidth ?? 0;
     scrollResizeObserver = new ResizeObserver(() => {
       updateVirtualScrollMargin();
+      const travelling = widthTravel.travelling();
+      const rewrapped = travelling || (scrollElement !== undefined && scrollElement.clientWidth !== viewportWidth);
+      viewportWidth = scrollElement?.clientWidth ?? 0;
+      if (scrollElement && !travelling && !unreadOpening.holding) rowHold.restore(scrollElement);
       const viewportGrowth = scrollElement ? scrollElement.clientHeight - viewportHeight : 0;
       viewportHeight = scrollElement?.clientHeight ?? 0;
       if (scrollElement && stickToLatest && viewportGrowth < 0) scrollElement.scrollTop -= viewportGrowth;
@@ -2062,13 +2091,15 @@ export function createConversationViewScope(props: ConversationProps) {
         scrollElement !== undefined && scrollElement.scrollHeight - scrollElement.clientHeight > lastMaxScrollTop;
       const readerAbove = scrollElement !== undefined && readerAboveShrinkingContent(scrollElement);
       if (scrollElement && stickToLatest) {
-        if (!readerAbove) glideConversationBottom(scrollElement);
+        if (rewrapped) keepAtBottom(scrollElement);
+        else if (!readerAbove) glideConversationBottom(scrollElement);
       } else if (scrollElement && unreadOpening.holding) {
         if (unreadOpening.settled && contentGrew && props.activeTurnId) {
           setStickToLatest(true);
           glideConversationBottom(scrollElement);
         } else scrollToUnreadDivider(scrollElement);
       }
+      if (scrollElement && !travelling) rememberHeldRow(scrollElement);
       if (scrollIndicatorsFrame === undefined) {
         scrollIndicatorsFrame = requestAnimationFrame(() => {
           scrollIndicatorsFrame = undefined;
@@ -2845,6 +2876,13 @@ export function createConversationViewScope(props: ConversationProps) {
     );
   }
   const followReaderScroll = (element: HTMLElement) => {
+    settleHeldRow(element);
+    noteScrollPosition(element);
+  };
+  const settleHeldRow = (element: HTMLElement) => {
+    if (!widthTravel.travelling() && !unreadOpening.holding) rowHold.restore(element);
+  };
+  const noteScrollPosition = (element: HTMLElement) => {
     const moved = element.scrollTop - lastScrollTop;
     lastScrollTop = element.scrollTop;
     lastMaxScrollTop = element.scrollHeight - element.clientHeight;
@@ -2860,6 +2898,7 @@ export function createConversationViewScope(props: ConversationProps) {
     ) {
       stickToLatest = true;
     }
+    if (!widthTravel.travelling()) rememberHeldRow(element);
   };
   function noteReaderIntent(up: boolean) {
     readerIntent = { up, at: performance.now() };
