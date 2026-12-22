@@ -409,6 +409,7 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   const {
     sideQuestionAvailable,
+    sideQuestionAnswers,
     sideQuestion,
     setSideQuestionDraft,
     openSideQuestion,
@@ -1246,6 +1247,16 @@ export function createConversationViewScope(props: ConversationProps) {
     if (sideThreadOpen()) requestThreadFocus();
     else setComposerFocusRequest((value) => value + 1);
     return true;
+  };
+  const panelCoversChat = () => window.matchMedia?.("(max-width: 700px)").matches ?? false;
+  const useSideAnswer = (answer: string) => {
+    const withAnswer = (draft: string) => (draft.trim() ? `${draft.trimEnd()}\n\n${answer}` : answer);
+    const threadKey = threadComposer.openDraftKey();
+    if (threadKey === undefined) updateCurrentDraft({ text: withAnswer(currentDraft().text) });
+    else threadComposer.setText(threadKey, withAnswer(threadComposer.draft(threadKey).text));
+    if (sidePanel().maximized) setSidePanelMaximized(false);
+    if (panelCoversChat()) toggleSidePanel();
+    if (!usesTouchLayout()) focusComposer();
   };
   const [screenshotPicker, setScreenshotPicker] = createSignal<ConversationTarget | null>(null);
   const screenshotsAvailable = () =>
@@ -3077,6 +3088,8 @@ export function createConversationViewScope(props: ConversationProps) {
     handsOffShown,
     exitHandsOff,
     sideQuestionAvailable,
+    sideQuestionAnswers,
+    useSideAnswer,
     sideQuestion,
     setSideQuestionDraft,
     openSideQuestion,

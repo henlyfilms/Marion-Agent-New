@@ -23,6 +23,7 @@ const meta = {
     focusRequest: 0,
     onDraftChange: fn(),
     onAsk: fn(),
+    onUseAnswer: fn(),
     onClosePanel: fn(),
     onOpenLink: fn(),
   },
@@ -76,6 +77,8 @@ export const Asking: Story = {
     ],
   },
 };
+
+export const Unavailable: Story = { args: { unavailableProvider: "Muse" } };
 
 export const Failed: Story = {
   args: {

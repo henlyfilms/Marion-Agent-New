@@ -43,3 +43,13 @@
 .side-question-composer.composer[data-compact] .composer-primary-actions {
   grid-column: 2;
 }
+
+.side-question-use.ui-button {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  height: 24px;
+  margin: -24px 0 0 auto;
+  padding-inline: var(--marion-space-1-5);
+  color: var(--marion-text-secondary);
+}

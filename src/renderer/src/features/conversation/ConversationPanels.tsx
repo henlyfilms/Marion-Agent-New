@@ -1,3 +1,4 @@
+import { providerDisplayName } from "@marion/contracts/agent-providers";
 import { LOCAL_SERVER_ID, type ServerSummary } from "@marion/contracts/ipc";
 import { PanelResizer } from "@marion/ui/components/PanelResizer";
 import { settingsPanelMaxWidth } from "@marion/ui/components/SettingsPanel";
@@ -249,6 +250,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     sideQuestion,
     setSideQuestionDraft,
     askSideQuestion,
+    sideQuestionAnswers,
+    useSideAnswer,
     installedSkills,
     installedSkillsLoadFailed,
     mcpServers,
@@ -615,6 +618,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
           focusRequest={sideQuestion().focusRequest}
           onDraftChange={setSideQuestionDraft}
           onAsk={askSideQuestion}
+          onUseAnswer={useSideAnswer}
+          unavailableProvider={sideQuestionAnswers() ? undefined : providerDisplayName(agent().provider)}
           onClosePanel={() => closeSidePanelPane("question")}
           resizer={paneResizer(split, "side-question-panel")}
           onOpenLink={(url) => void openExternalMessageUrl(url)}

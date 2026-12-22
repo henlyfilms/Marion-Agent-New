@@ -16,6 +16,7 @@ export interface ComposerCommand {
   icon: typeof Puzzle;
   group: ComposerCommandGroup;
   argumentHint?: string | undefined;
+  multiline?: true | undefined;
   choices?: readonly ComposerCommandChoice[] | undefined;
   sendsText?: boolean | undefined;
   run: (argument: string) => void | Promise<void>;
@@ -86,12 +87,25 @@ export function matchingChoices(command: ComposerCommand, argument: string): Com
   );
 }
 
+const MULTILINE_COMMAND = /^\s*\/([^\s/]+)\s+(\S[\s\S]*)$/u;
+
+function multilineCommand(
+  commands: readonly ComposerCommand[],
+  text: string,
+): { command: ComposerCommand; argument: string } | null {
+  const [, name, argument] = MULTILINE_COMMAND.exec(text) ?? [];
+  if (!name || !argument) return null;
+  const command = exactCommand(commands, name);
+  return command?.multiline ? { command, argument: argument.trim() } : null;
+}
+
 export function commandForSubmit(
   commands: readonly ComposerCommand[],
   text: string,
 ): { command: ComposerCommand; argument: string } | null {
   const query = slashQueryAt(text);
-  if (!query?.name) return null;
+  if (!query) return multilineCommand(commands, text);
+  if (!query.name) return null;
   const command = exactCommand(commands, query.name);
   if (!command || command.sendsText) return null;
   if (query.argument && !commandTakesArgument(command)) return null;

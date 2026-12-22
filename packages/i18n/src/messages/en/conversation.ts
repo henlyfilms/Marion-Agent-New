@@ -131,6 +131,8 @@ export const messages = defineMessages("conversation", {
   "conversation.sideQuestion.placeholder": "Ask a side question",
   "conversation.sideQuestion.send": "Ask side question",
   "conversation.sideQuestion.failed": "Could not get an answer",
+  "conversation.sideQuestion.unsupported": "{provider} cannot answer here because its tools cannot be turned off.",
+  "conversation.sideQuestion.useAnswer": "Use in message",
   "conversation.sideQuestion.error": "The agent did not reply. Your question is back in the box below.",
   "conversation.voice.label": "Voice conversation with {name}",
   "conversation.voice.phase.starting": "Starting",
