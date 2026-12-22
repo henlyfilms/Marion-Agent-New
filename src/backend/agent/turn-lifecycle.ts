@@ -52,6 +52,7 @@ import {
   MESSAGING_LANE,
   type UsageLimitContinuation,
 } from "../mailbox-store";
+import { noteOllamaModel } from "../ollama-activity";
 import { perfCount } from "../perf-probe-hooks";
 import {
   type AppServerNotification,
@@ -3390,6 +3391,7 @@ export class TurnLifecycle {
   #probeModelLoad(agentId: string, threadId: string, turnId: string): Effect.Effect<void> {
     const target = this.#hooks.localModelTarget?.(agentId, turnId);
     if (!target) return Effect.void;
+    noteOllamaModel(target.model);
     this.#modelLoads.begin(turnId, agentId, threadId);
     return probeLocalModelResidency(target).pipe(
       Effect.tap((residency) =>

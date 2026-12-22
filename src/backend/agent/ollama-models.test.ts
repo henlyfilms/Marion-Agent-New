@@ -21,6 +21,8 @@ describe("resolveModelFamilyLogo", () => {
     [`ollama/${NAMESPACED}`, "qwen"],
     ["qwen3.8:27b-mlx", "qwen"],
     ["ollama/qwq:32b", "qwen"],
+    ["orcarouter/Qwen4-35B-A3B-abliterated:latest", "qwen"],
+    ["hf.co/AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF:Q4_K_M", "muse"],
     ["hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M", "llama"],
     ["llama3.2:1b", "llama"],
     ["codellama:7b-instruct", "llama"],

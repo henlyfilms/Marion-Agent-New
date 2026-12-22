@@ -1064,7 +1064,7 @@
 }
 .stats-memory-model {
   display: grid;
-  grid-template-columns: 1rem minmax(0, 1fr) auto auto;
+  grid-template-columns: 1rem minmax(0, 1fr) repeat(3, auto);
   align-items: center;
   gap: var(--marion-space-1) var(--marion-space-3);
   font-size: var(--marion-text-sm);
@@ -1080,6 +1080,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.stats-memory-model-outside,
 .stats-memory-model-gpu {
   color: var(--marion-text-muted);
 }

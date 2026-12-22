@@ -48,11 +48,13 @@ function nullableDate(value: unknown): string | null {
 
 function decodeModel(value: unknown): LocalModelMemory {
   if (!isDynamicRecord(value) || !isString(value.name) || value.name.length > LOCAL_MEMORY_LIMITS.modelName) invalid();
+  if (!isBoolean(value.usedHere)) invalid();
   return {
     name: value.name,
     sizeBytes: bytes(value.sizeBytes),
     gpuBytes: bytes(value.gpuBytes),
     expiresAt: nullableDate(value.expiresAt),
+    usedHere: value.usedHere,
   };
 }
 

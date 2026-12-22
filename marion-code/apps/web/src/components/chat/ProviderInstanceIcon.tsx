@@ -13,9 +13,11 @@ import {
   AntigravityIcon,
   ClaudeAI,
   Icon,
+  MuseModelIcon,
   OllamaIcon,
   OpenAI,
   OpenRouterIcon,
+  QwenIcon,
 } from "../Icons";
 
 import { cn } from "~/lib/utils";
@@ -37,6 +39,16 @@ const PROVIDER_ICON_BY_PROVIDER: Partial<Record<ProviderDriverKind, Icon>> = {
   [ProviderDriverKind.make("openrouter")]: OpenRouterIcon,
   [ProviderDriverKind.make("ollama")]: OllamaIcon,
 };
+
+const LOCAL_MODEL_ICONS: readonly (readonly [RegExp, Icon])[] = [
+  [/(?:^|\/)(?:qwen|qwq|qvq)[^/]*$/iu, QwenIcon],
+  [/(?:^|\/)muse[^/]*$/iu, MuseModelIcon],
+];
+
+function localModelIcon(driverKind: ProviderDriverKind, model: string | undefined): Icon | null {
+  if (driverKind !== "ollama" || !model) return null;
+  return LOCAL_MODEL_ICONS.find(([pattern]) => pattern.test(model))?.[1] ?? null;
+}
 
 const PROVIDER_TEXT_COLOR_BY_PROVIDER: Partial<Record<ProviderDriverKind, string>> = {
   [ProviderDriverKind.make("codex")]: "text-black dark:text-white",
@@ -89,6 +101,8 @@ function resolveProviderInstanceAcpRegistryIconUrl(input: {
 
 export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   driverKind: ProviderDriverKind;
+  /** An Ollama model wears the logo of its maker. */
+  model?: string | undefined;
   displayName: string;
   accentColor?: string | undefined;
   acpRegistryAgentId?: string | undefined;
@@ -101,8 +115,9 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   badgeClassName?: string;
   indicatorBackground?: string;
 }) {
-  const Icon = PROVIDER_ICON_BY_PROVIDER[props.driverKind] ?? null;
-  const packageIcon = providerClients.get(props.driverKind)?.icon;
+  const modelIcon = localModelIcon(props.driverKind, props.model);
+  const Icon = modelIcon ?? PROVIDER_ICON_BY_PROVIDER[props.driverKind] ?? null;
+  const packageIcon = modelIcon ? undefined : providerClients.get(props.driverKind)?.icon;
   const indicatorBackground = props.indicatorBackground ?? "var(--card)";
   const accentColor = normalizeProviderAccentColor(props.accentColor);
   const accentStyle = accentColor

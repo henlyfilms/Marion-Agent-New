@@ -869,11 +869,7 @@
   width: 14px;
   height: 14px;
   flex: 0 0 14px;
-  fill: var(--marion-text-muted);
-}
-
-.provider-model-option-selected .provider-model-option-mark {
-  fill: var(--marion-text-primary);
+  fill: var(--marion-provider-current);
 }
 
 .provider-model-option-name > span {

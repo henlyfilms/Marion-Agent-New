@@ -116,6 +116,8 @@
   --marion-provider-claude: #d97757;
   --marion-provider-grok: var(--marion-text-primary);
   --marion-provider-antigravity: #8e75b2;
+  --marion-provider-qwen: #4862ff;
+  --marion-provider-meta: #0081fb;
 
   --marion-chart-series-codex: #d6adf2;
   --marion-chart-series-claude: var(--marion-provider-claude);
@@ -417,9 +419,15 @@
   --marion-provider-current: var(--marion-text-primary);
 }
 
+[data-provider="qwen"] {
+  --marion-provider-current: var(--marion-provider-qwen);
+}
+
+[data-provider="llama"] {
+  --marion-provider-current: var(--marion-provider-meta);
+}
+
 [data-provider="ollama"],
-[data-provider="qwen"],
-[data-provider="llama"],
 [data-provider="gemma"],
 [data-provider="phi"] {
   --marion-provider-current: var(--marion-text-primary);

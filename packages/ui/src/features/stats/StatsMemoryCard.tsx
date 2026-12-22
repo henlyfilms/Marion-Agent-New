@@ -147,6 +147,9 @@ export function StatsMemoryCard(props: StatsMemoryCardProps) {
                   <span class="stats-memory-model-size">
                     {t("stats.memory.modelSize", { size: format.fileSize(model().sizeBytes) })}
                   </span>
+                  <Show when={!model().usedHere}>
+                    <span class="stats-memory-model-outside">{t("stats.memory.modelOutside")}</span>
+                  </Show>
                   <Show when={model().gpuBytes > 0}>
                     <span class="stats-memory-model-gpu">
                       {t("stats.memory.modelGpu", { size: format.fileSize(model().gpuBytes) })}

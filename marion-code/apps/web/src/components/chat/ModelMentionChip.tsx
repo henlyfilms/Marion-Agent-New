@@ -106,6 +106,7 @@ export function ModelMentionChip(props: {
       icon={
         <ProviderInstanceIcon
           driverKind={presentation.driverKind}
+          model={props.model}
           displayName={presentation.providerDisplayName}
           acpRegistryAgentId={presentation.acpRegistryAgentId}
           acpRegistryIconUrl={presentation.acpRegistryIconUrl}

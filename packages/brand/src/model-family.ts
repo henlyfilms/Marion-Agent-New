@@ -2,11 +2,12 @@ import type { ProviderLogoVariant } from "./provider-logo-shape";
 
 export type ModelFamilyLogo = Extract<
   ProviderLogoVariant,
-  "qwen" | "llama" | "gemma" | "phi" | "mistral" | "deepseek" | "kimi" | "ollama"
+  "qwen" | "muse" | "llama" | "gemma" | "phi" | "mistral" | "deepseek" | "kimi" | "ollama"
 >;
 
 const FAMILY_PATTERNS: readonly (readonly [RegExp, ModelFamilyLogo])[] = [
   [/^(?:qwen|qwq|qvq)/u, "qwen"],
+  [/^muse/u, "muse"],
   [/^(?:llama|codellama|tinyllama|meta-llama|llava)/u, "llama"],
   [/^(?:gemma|codegemma|shieldgemma|medgemma)/u, "gemma"],
   [/^phi/u, "phi"],
