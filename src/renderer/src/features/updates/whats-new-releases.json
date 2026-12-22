@@ -20,7 +20,8 @@
         "type": "fixed",
         "items": [
           "Show the Back and Forward buttons on every page. Before, pages such as Sessions, Usage and Settings covered them.",
-          "Count only the sessions that work now as running."
+          "Count only the sessions that work now as running.",
+          "Clear the number on a bot in Simple mode when you read its chat. A dot on Tasks shows new answers in tasks."
         ]
       }
     ]
