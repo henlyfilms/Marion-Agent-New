@@ -531,7 +531,7 @@ function RailMoreMenu(props: {
     setOpen(next);
   };
   const pinned = (page: PageRailPinnablePage) => props.pinned.includes(page);
-  const currentInMenu = () => props.pages.some((page) => page.id === props.current && !pinned(page.id));
+  const currentInMenu = () => props.pages.some((page) => page.id === props.current);
   return (
     <DropdownMenu.Root
       placement="right-start"
@@ -662,6 +662,7 @@ export function PageRail(props: PageRailProps) {
     const kept = new Set([...all].sort((a, b) => ringLeft(a) - ringLeft(b)).slice(0, ringSlots() - 1));
     return { shown: all.filter((ring) => kept.has(ring)), more: all.filter((ring) => !kept.has(ring)) };
   });
+  const [pageSlots, setPageSlots] = createSignal(Number.POSITIVE_INFINITY);
   let rail: HTMLElement | undefined;
   let pageGroup: HTMLElement | undefined;
   let railEnd: HTMLElement | undefined;
@@ -675,6 +676,14 @@ export function PageRail(props: PageRailProps) {
       const slot = button.offsetHeight + Number.parseFloat(getComputedStyle(end).rowGap);
       const rendered = ringLayout().shown.length + (ringLayout().more.length > 0 ? 1 : 0);
       const endWithoutRings = endBox.offsetHeight - rendered * slot;
+      const roomForPages =
+        nav.getBoundingClientRect().bottom -
+        Number.parseFloat(getComputedStyle(nav).paddingBlockEnd) -
+        pagesBox.getBoundingClientRect().top -
+        (pagesBox.offsetHeight - shownPages().length * slot) -
+        endWithoutRings -
+        Math.min(1, rings().length) * slot;
+      setPageSlots(Math.max(0, Math.floor(roomForPages / slot)));
       const free =
         nav.getBoundingClientRect().bottom -
         Number.parseFloat(getComputedStyle(nav).paddingBlockEnd) -
@@ -754,6 +763,11 @@ export function PageRail(props: PageRailProps) {
     }
     return list;
   });
+  const shownPages = createMemo(() =>
+    pages()
+      .filter((page) => props.pinned.includes(page.id))
+      .slice(0, pageSlots()),
+  );
   const shown = (item: PageRailHideableItem) => !props.hiddenItems?.includes(item);
   const hideableItems = () => [
     ...(props.onMarketplace ? [{ id: "marketplace" as const, label: t("app.rail.marketplace") }] : []),
@@ -792,7 +806,7 @@ export function PageRail(props: PageRailProps) {
               </RailButton>
             )}
           </Show>
-          <For each={pages().filter((page) => props.pinned.includes(page.id))} keyed={(page) => page.id}>
+          <For each={shownPages()} keyed={(page) => page.id}>
             {(page) => (
               <RailButton
                 label={page().label}
@@ -815,7 +829,12 @@ export function PageRail(props: PageRailProps) {
               </RailButton>
             )}
           </For>
-          <RailMoreMenu pages={pages()} current={props.current} pinned={props.pinned} onPinChange={props.onPinChange} />
+          <RailMoreMenu
+            pages={pages()}
+            current={shownPages().some((page) => page.id === props.current) ? null : props.current}
+            pinned={props.pinned}
+            onPinChange={props.onPinChange}
+          />
         </div>
         <div
           class="window-rail-end"

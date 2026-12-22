@@ -159,6 +159,22 @@
 .page-header.agent-usage-header {
   justify-content: flex-start;
 }
+.agent-usage-header .page-header-title {
+  flex: none;
+}
+@container (max-width: 1040px) {
+  .app-window
+    > .app-frame-edge
+    .agent-usage-header
+    :is(.usage-crumb-separator, .usage-crumb-text, .usage-machine-ring) {
+    display: none;
+  }
+}
+@container (max-width: 960px) {
+  .app-window > .app-frame-edge .agent-usage-header .usage-machine-value {
+    display: none;
+  }
+}
 .usage-crumbs {
   display: flex;
   min-width: 0;
