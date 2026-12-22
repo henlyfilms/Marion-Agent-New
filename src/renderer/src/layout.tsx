@@ -35,6 +35,7 @@ function shouldAutoCompactSidebar(
   platform: AppInfo["platform"] | undefined,
   panelWidth: number,
   serverView: ServerView,
+  sidePanelWidth: number,
 ): boolean {
   const serverRailWidth =
     platform === undefined || serverView === "menu"
@@ -44,7 +45,7 @@ function shouldAutoCompactSidebar(
         : window.innerWidth <= 800
           ? NARROW_SERVER_RAIL_WIDTH
           : SERVER_RAIL_WIDTH;
-  return window.innerWidth - serverRailWidth - panelWidth < CONVERSATION_MIN_WIDTH;
+  return window.innerWidth - serverRailWidth - panelWidth - sidePanelWidth < CONVERSATION_MIN_WIDTH;
 }
 
 const RAIL_PINNED_BY_DEFAULT: ReadonlySet<PageRailPinnablePage> = new Set([
@@ -152,13 +153,20 @@ const Layout = createSimpleContext({
     );
 
     function updateResponsiveSidebar(): void {
-      setLeftPanelAutoCompact(shouldAutoCompactSidebar(platform.appInfo()?.platform, leftPanelWidth(), serverView()));
+      setLeftPanelAutoCompact(
+        shouldAutoCompactSidebar(platform.appInfo()?.platform, leftPanelWidth(), serverView(), dockedSidePanelWidth()),
+      );
     }
 
     createEffect(
-      () => ({ osPlatform: platform.appInfo()?.platform, panelWidth: leftPanelWidth(), view: serverView() }),
-      ({ osPlatform, panelWidth, view }) => {
-        setLeftPanelAutoCompact(shouldAutoCompactSidebar(osPlatform, panelWidth, view));
+      () => ({
+        osPlatform: platform.appInfo()?.platform,
+        panelWidth: leftPanelWidth(),
+        view: serverView(),
+        sidePanelWidth: dockedSidePanelWidth(),
+      }),
+      ({ osPlatform, panelWidth, view, sidePanelWidth }) => {
+        setLeftPanelAutoCompact(shouldAutoCompactSidebar(osPlatform, panelWidth, view, sidePanelWidth));
       },
     );
 

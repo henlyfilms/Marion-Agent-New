@@ -138,7 +138,7 @@ export function SidebarNav() {
                 </ContextMenu.Item>
               </Show>
               <Show when={props.onCreateChannel}>
-                <ContextMenu.Item onSelect={() => props.onCreateChannel?.()}>
+                <ContextMenu.Item onSelectAfterClose={() => props.onCreateChannel?.()}>
                   <Hash class="agent-context-icon size-4" aria-hidden="true" />
                   <span>{t("sidebar.new.channel")}</span>
                 </ContextMenu.Item>

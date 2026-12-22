@@ -136,7 +136,7 @@ function validTime(time: number | null): number | null {
   return time === null || Number.isNaN(new Date(time).getTime()) ? null : time;
 }
 
-export function transcriptMessages({ session, transcript }: ExternalSessionSnapshot): {
+function transcriptMessages({ session, transcript }: ExternalSessionSnapshot): {
   messages: { role: "user" | "assistant"; text: string; createdAt: string }[];
   earlier: boolean;
 } {

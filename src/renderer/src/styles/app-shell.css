@@ -21,7 +21,7 @@
   border-radius: 0;
   background: var(--marion-bg-canvas);
   box-shadow: none;
-  transition: grid-template-columns var(--panel-resize-duration, var(--marion-duration-overlay))
+  transition: grid-template-columns var(--panel-resize-duration, var(--side-panel-duration))
     cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -1118,7 +1118,7 @@ textarea {
 
 .sidebar-chat-group + .sidebar-chat-group {
   margin-top: 6px;
-  transition: margin-top var(--panel-resize-duration, var(--marion-duration-overlay)) cubic-bezier(0.32, 0.72, 0, 1);
+  transition: margin-top var(--panel-resize-duration, var(--side-panel-duration)) cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .sidebar-section,
@@ -1205,7 +1205,7 @@ textarea {
   opacity: 1;
   transform: translateY(0);
   transition:
-    height var(--panel-resize-duration, var(--marion-duration-overlay)) cubic-bezier(0.32, 0.72, 0, 1),
+    height var(--panel-resize-duration, var(--side-panel-duration)) cubic-bezier(0.32, 0.72, 0, 1),
     opacity var(--marion-duration-fast) ease,
     transform var(--marion-duration-slow) cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -1983,7 +1983,7 @@ textarea {
   flex: 0 0 var(--agent-row-avatar-size);
   place-items: center;
   transform: translateX(0);
-  transition: transform var(--panel-resize-duration, var(--marion-duration-overlay)) cubic-bezier(0.32, 0.72, 0, 1);
+  transition: transform var(--panel-resize-duration, var(--side-panel-duration)) cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .sidebar-agent-item-user-hidden .agent-row-avatar {

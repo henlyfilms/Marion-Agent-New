@@ -15,7 +15,7 @@ export function SidebarChannelContextMenu(menuProps: { channel: ChannelSummary; 
     <ContextMenu.Portal>
       <ContextMenu.Content class="agent-context-menu" aria-label={t("sidebar.channelMenu.label")}>
         <Show when={props.onCreateChannel}>
-          <ContextMenu.Item onSelect={() => props.onCreateChannel?.()}>
+          <ContextMenu.Item onSelectAfterClose={() => props.onCreateChannel?.()}>
             <Hash class="agent-context-icon size-4" aria-hidden="true" />
             <span>{t("sidebar.new.channel")}</span>
           </ContextMenu.Item>
@@ -30,7 +30,7 @@ export function SidebarChannelContextMenu(menuProps: { channel: ChannelSummary; 
           <span>{menuProps.pinned ? t("sidebar.unpin") : t("sidebar.pin")}</span>
         </ContextMenu.Item>
         <SidebarMoveToSubmenu chatId={menuProps.channel.id} />
-        <ContextMenu.Item onSelect={() => props.onEditChannel?.(menuProps.channel.id)}>
+        <ContextMenu.Item onSelectAfterClose={() => props.onEditChannel?.(menuProps.channel.id)}>
           <EditIcon />
           <span>{t("sidebar.channelMenu.edit")}</span>
         </ContextMenu.Item>

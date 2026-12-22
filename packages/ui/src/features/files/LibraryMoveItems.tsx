@@ -69,7 +69,7 @@ function LibraryMoveGroups(props: LibraryMoveGroupsProps) {
                     <Show when={group().folders.length > 0}>
                       <DropdownMenu.Separator />
                     </Show>
-                    <DropdownMenu.Item onSelect={() => onNewFolderIn(group().id)}>
+                    <DropdownMenu.Item onSelectAfterClose={() => onNewFolderIn(group().id)}>
                       <FolderPlus aria-hidden="true" />
                       {t("files.folder.new")}
                     </DropdownMenu.Item>
@@ -115,7 +115,7 @@ export function LibraryMoveItems(props: LibraryMoveItemsProps) {
             <Show when={listed() || props.canRemove}>
               <DropdownMenu.Separator />
             </Show>
-            <DropdownMenu.Item onSelect={() => onNewFolder()}>
+            <DropdownMenu.Item onSelectAfterClose={() => onNewFolder()}>
               <FolderPlus aria-hidden="true" />
               {t("files.folder.new")}
             </DropdownMenu.Item>

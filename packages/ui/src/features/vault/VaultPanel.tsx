@@ -920,7 +920,7 @@ function ItemMenu(props: {
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal mount={props.mount ?? document.body}>
         <DropdownMenu.Content>
-          <DropdownMenu.Item onSelect={() => props.onEdit()}>
+          <DropdownMenu.Item onSelectAfterClose={() => props.onEdit()}>
             <Pencil aria-hidden="true" />
             {t("common.edit")}
           </DropdownMenu.Item>
@@ -984,7 +984,7 @@ function NewItemMenu(props: {
         <DropdownMenu.Content>
           <For each={props.kinds}>
             {(kind) => (
-              <DropdownMenu.Item onSelect={() => props.onNew(kind)}>
+              <DropdownMenu.Item onSelectAfterClose={() => props.onNew(kind)}>
                 <KindIcon kind={kind} />
                 {t(KIND_LABEL[kind])}
               </DropdownMenu.Item>

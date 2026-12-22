@@ -84,7 +84,7 @@ function SimpleChannelMenu(props: SimpleChannelMenuProps) {
   return (
     <ContextMenu.Portal>
       <ContextMenu.Content class="agent-context-menu" aria-label={t("sidebar.channelMenu.label")}>
-        <ContextMenu.Item onSelect={() => props.onNewChannel()}>
+        <ContextMenu.Item onSelectAfterClose={() => props.onNewChannel()}>
           <Hash class="agent-context-icon size-4" aria-hidden="true" />
           <span>{t("sidebar.new.channel")}</span>
         </ContextMenu.Item>
@@ -100,7 +100,7 @@ function SimpleChannelMenu(props: SimpleChannelMenuProps) {
           onMove={props.onMove}
           onNewFolder={props.onNewFolder}
         />
-        <ContextMenu.Item onSelect={() => props.onEdit()}>
+        <ContextMenu.Item onSelectAfterClose={() => props.onEdit()}>
           <Pencil class="agent-context-icon size-4" aria-hidden="true" />
           <span>{t("sidebar.channelMenu.edit")}</span>
         </ContextMenu.Item>

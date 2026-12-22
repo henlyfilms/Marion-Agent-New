@@ -16,3 +16,5 @@
 - Show the maximize, restore and add buttons again when a wide side panel has room for them.
   Before, they stayed in the menu.
 - Slide the side panel away when you press Escape. Before, it disappeared at once.
+- Fold the sidebar in Advanced mode when the side panel leaves too little room for the chat. Before,
+  the chat was a thin strip in a window of half the screen.

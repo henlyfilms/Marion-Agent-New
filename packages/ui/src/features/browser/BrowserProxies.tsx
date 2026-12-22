@@ -173,7 +173,7 @@ export function BrowserProxySubmenu(props: {
             </For>
           </DropdownMenu.RadioGroup>
           <DropdownMenu.Separator />
-          <DropdownMenu.Item onSelect={() => props.onNew()}>
+          <DropdownMenu.Item onSelectAfterClose={() => props.onNew()}>
             <Plus aria-hidden="true" />
             {t("browser.proxies.new")}
           </DropdownMenu.Item>

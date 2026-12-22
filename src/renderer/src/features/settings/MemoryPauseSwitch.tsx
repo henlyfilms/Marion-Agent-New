@@ -21,7 +21,7 @@ export function MemoryPauseSwitch() {
 
   const description = () => {
     const current = settings();
-    if (!current && !failed()) return t("settings.memoryPause.description");
+    if (!current && !failed()) return t("settings.memoryPause.movedToStats");
     const state = current
       ? t(current.pauseOnPressure ? "settings.memoryPause.on" : "settings.memoryPause.off")
       : t("settings.memoryPause.loadFailed");
