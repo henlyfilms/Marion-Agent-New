@@ -300,7 +300,7 @@
 .whats-new-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: var(--marion-space-2);
   padding: var(--marion-space-3) var(--marion-space-4);
   border-block-start: 1px solid var(--marion-border);

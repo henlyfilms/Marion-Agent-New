@@ -6,19 +6,19 @@ All notable changes to Marion Agent are recorded here. The project follows
 
 ## [Unreleased]
 
-## [0.84.2] - 2026-12-22
+## [0.84.2] - 2026-12-21
 
 ### Fixed
 
 - Count each vote in a Marion Code council, and say that the members agree when all recommend the same option. Before, the result could leave out a vote or call the council split.
 
-## [0.84.1] - 2026-12-22
+## [0.84.1] - 2026-12-21
 
 ### Fixed
 
 - Remove the empty space at the bottom of Settings after a connection error clears. Before, the space for the message stayed.
 
-## [0.84.0] - 2026-12-22
+## [0.84.0] - 2026-12-21
 
 ### Added
 

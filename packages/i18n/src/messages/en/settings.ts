@@ -265,7 +265,7 @@ export const messages = defineMessages("settings", {
     "Routines run on time while the computer is connected to power. The display can still turn off.",
   "settings.keepAwakeOnBattery.title": "Also on battery",
   "settings.keepAwakeOnBattery.description":
-    "Keep the computer awake on battery power too, also while bots work. The battery runs down faster. If this is off, the computer can sleep on battery and the work continues when it wakes.",
+    "Keep the computer awake on battery power too, also while agents work. The battery runs down faster. If this is off, the computer can sleep on battery and the work continues when it wakes.",
   "settings.wakeForRoutines.title": "Wake this Mac for night routines",
   "settings.wakeForRoutines.description":
     "Marion Agent checks if this Mac wakes before the next routine at night. Only an administrator of this Mac can set the wake time.",

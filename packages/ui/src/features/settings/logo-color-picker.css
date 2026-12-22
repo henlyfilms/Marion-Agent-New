@@ -1,6 +1,6 @@
 .logo-color-grid {
   display: grid;
-  grid-template-columns: repeat(5, 32px);
+  grid-template-columns: repeat(6, 32px);
   min-width: 0;
   margin: 0;
   padding: 0;
