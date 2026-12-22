@@ -533,6 +533,30 @@ describe("billing periods", () => {
     expect((await add("pasted", "2026-12-02", 53.13, "modal")).totals.all.confirmedUsd).toBe(98.13);
   });
 
+  it("forgets the charge of a wrong plan that the owner corrects on the same day", async () => {
+    const { service, refresh } = await open();
+    await refresh();
+    const save = (change: Partial<BillingPlanInput>) => Effect.runPromise(service.savePlan(plan(change)));
+    await save({ name: "AI Pro", nextDate: "2027-01-10" });
+    now += 40 * 86_400_000;
+    await refresh();
+    const before = rows(await refresh(), "google");
+    expect(before).toHaveLength(2);
+    await save({ name: "AI Pro", interval: "year", priceUsd: 199, nextDate: "2027-06-01" });
+    const corrected = await save({ name: "AI Pro", nextDate: "2027-02-10" });
+    expect(rows(corrected, "google")).toEqual(before);
+  });
+
+  it("replaces a confirmed amount with the real invoice of that day", async () => {
+    const { service, refresh } = await open();
+    await refresh();
+    const add = (source: "confirmed" | "pasted", amountUsd: number) =>
+      Effect.runPromise(service.addPayments({ service: "claude", source, payments: [paid("2026-12-09", amountUsd)] }));
+    await add("confirmed", 100);
+    expect(rows(await add("pasted", 212.5), "claude")[0]).toEqual(["2026-12-09", 212.5, "confirmed"]);
+    expect(rows(await add("pasted", 212.5), "claude")[1]?.[0]).toBe("2026-11-09");
+  });
+
   it("keeps the charge of a year when the owner changes to another plan by month", async () => {
     const { service, refresh } = await open();
     await refresh();

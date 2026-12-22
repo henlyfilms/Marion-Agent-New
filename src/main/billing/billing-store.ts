@@ -46,6 +46,8 @@ export interface SavedPlanChoice extends BillingPlanChoice {
   interval: BillingInterval;
   forPlan: string | null;
   since: string | null;
+  savedOn: string | null;
+  before: SavedPeriod[];
 }
 
 export interface PlanReading {
@@ -142,6 +144,24 @@ function perProvider<Value>(
   return result;
 }
 
+function savedPeriods(value: unknown): SavedPeriod[] {
+  return records(value).flatMap((entry): SavedPeriod[] => {
+    const start = day(entry.start);
+    const next = day(entry.next);
+    if (!start || !next || next <= start || !isOneOf(BILLING_PLAN_PROVIDERS, entry.provider)) return [];
+    return [
+      {
+        provider: entry.provider,
+        start,
+        next,
+        name: text(entry.name, BILLING_LIMITS.name),
+        priceUsd: money(entry.priceUsd),
+        renews: entry.renews !== false,
+      },
+    ];
+  });
+}
+
 export function decodeBillingFile(value: unknown): BillingFile | null {
   if (!isDynamicRecord(value) || value.version !== 1) return null;
   const modal = isDynamicRecord(value.modal) ? value.modal : {};
@@ -156,21 +176,7 @@ export function decodeBillingFile(value: unknown): BillingFile | null {
       const source = isOneOf(BILLING_PAYMENT_SOURCES, entry.source) ? entry.source : "typed";
       return [{ id, service: entry.service, date, amountUsd, note, source }];
     }),
-    periods: records(value.periods).flatMap((entry): SavedPeriod[] => {
-      const start = day(entry.start);
-      const next = day(entry.next);
-      if (!start || !next || next <= start || !isOneOf(BILLING_PLAN_PROVIDERS, entry.provider)) return [];
-      return [
-        {
-          provider: entry.provider,
-          start,
-          next,
-          name: text(entry.name, BILLING_LIMITS.name),
-          priceUsd: money(entry.priceUsd),
-          renews: entry.renews !== false,
-        },
-      ];
-    }),
+    periods: savedPeriods(value.periods),
     choices: perProvider(value.choices, (entry) => ({
       name: text(entry.name, BILLING_LIMITS.name),
       priceUsd: money(entry.priceUsd),
@@ -178,6 +184,8 @@ export function decodeBillingFile(value: unknown): BillingFile | null {
       nextDate: day(entry.nextDate),
       forPlan: text(entry.forPlan, BILLING_LIMITS.name),
       since: day(entry.since),
+      savedOn: day(entry.savedOn),
+      before: savedPeriods(entry.before),
     })),
     readings: perProvider(value.readings, (entry) => {
       const readAt = instant(entry.readAt);

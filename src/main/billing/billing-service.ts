@@ -423,16 +423,31 @@ export class BillingService {
     if (nextDate !== null && isFarBillingDate(nextDate, interval, this.#today()))
       return yield* Effect.fail(new BillingFailure({ cause: new Error(sourceText("error.billing.farDate")) }));
     yield* this.#options.store.update((file) => {
-      const { [provider]: _previous, ...others } = file.choices;
+      const { [provider]: previous, ...others } = file.choices;
+      const today = this.#today();
       const reading = file.readings[provider];
       const empty =
         choice.name === null &&
         choice.priceUsd === null &&
         choice.nextDate === null &&
         choice.interval === (reading?.interval ?? "month");
-      const saved = { ...choice, forPlan: reading?.name ?? null, since: reading?.firstDate ?? null };
-      const changed: BillingFile = { ...file, choices: empty ? others : { ...others, [provider]: saved } };
-      const today = this.#today();
+      const own = file.periods.filter((period) => period.provider === provider);
+      const isCorrection = !reading?.name && previous?.savedOn === today;
+      const before = isCorrection ? previous.before : own;
+      const saved = {
+        ...choice,
+        forPlan: reading?.name ?? null,
+        since: reading?.firstDate ?? null,
+        savedOn: today,
+        before,
+      };
+      const changed: BillingFile = {
+        ...file,
+        periods: isCorrection
+          ? [...file.periods.filter((period) => period.provider !== provider), ...before]
+          : file.periods,
+        choices: empty ? others : { ...others, [provider]: saved },
+      };
       const period = currentPeriod(billingPlan(changed, provider, "ready", today, null), today);
       return period ? withMovedDate(changed, period) : changed;
     });
@@ -505,12 +520,23 @@ function typedPaymentOf(saved: readonly SavedPayment[], payment: BillingPaymentI
       (entry) =>
         entry.source !== "pasted" &&
         entry.service !== "other" &&
-        entry.amountUsd > 0 &&
-        payment.amountUsd >= entry.amountUsd * TYPED_LEAST_SHARE &&
-        payment.amountUsd <= entry.amountUsd * TYPED_MOST_SHARE &&
-        billingDayDistance(entry.date, payment.date) <= (entry.source === "confirmed" ? CONFIRMED_DAYS : TYPED_DAYS),
+        (isConfirmedDay(entry, payment) ||
+          (entry.amountUsd > 0 &&
+            payment.amountUsd >= entry.amountUsd * TYPED_LEAST_SHARE &&
+            payment.amountUsd <= entry.amountUsd * TYPED_MOST_SHARE &&
+            billingDayDistance(entry.date, payment.date) <=
+              (entry.source === "confirmed" ? CONFIRMED_DAYS : TYPED_DAYS))),
     )
     .toSorted((a, b) => billingDayDistance(a.date, payment.date) - billingDayDistance(b.date, payment.date))[0];
+}
+
+function isConfirmedDay(entry: SavedPayment, payment: BillingPaymentInput): boolean {
+  return (
+    entry.source === "confirmed" &&
+    entry.date === payment.date &&
+    payment.amountUsd > 0 &&
+    payment.amountUsd >= entry.amountUsd / 2
+  );
 }
 
 function readJson<Value>(text: string, read: (value: unknown) => Value | null): Value | null {

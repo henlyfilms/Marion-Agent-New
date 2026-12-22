@@ -104,6 +104,8 @@ it("counts each billing period one time for any date, gap in the reads and paste
       interval: "month" as const,
       forPlan: plan.name,
       since: firstDate,
+      savedOn: null,
+      before: [],
     };
     const chosen: BillingFile = { ...file, choices: { claude: choice } };
     const period = currentPeriod(billingPlan(chosen, "claude", "ready", today, null), today);

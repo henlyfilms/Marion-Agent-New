@@ -181,7 +181,7 @@ const answer = (message) => {
       const body = outside ? current.split("Message:\\n").at(-1) : current;
       log({ method: "turn", outside, text: current, full: text, threadId: params.threadId });
       log({ method: "turnStart", threadId: params.threadId, params: { approvalPolicy: params.approvalPolicy, sandboxPolicy: params.sandboxPolicy, cwd: params.cwd, runtimeWorkspaceRoots: params.runtimeWorkspaceRoots } });
-      if (text.includes("<<EXIT>>")) turn.exitAfter = true;
+      if (current.includes("<<EXIT>>")) turn.exitAfter = true;
       const named = /<<CALLS([\\s\\S]*?)CALLS>>/.exec(current);
       turn.calls = named ? JSON.parse(named[1]) : [];
       turn.reply = body.includes("LONG-ANSWER")
