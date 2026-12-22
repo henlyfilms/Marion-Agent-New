@@ -12,6 +12,10 @@ body,
   overflow: hidden;
 }
 
+#root {
+  overflow: clip;
+}
+
 body {
   background: var(--marion-bg-canvas);
   color: var(--marion-text-primary);

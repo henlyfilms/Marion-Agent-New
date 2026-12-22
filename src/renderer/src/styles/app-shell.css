@@ -16,7 +16,7 @@
   height: 100%;
   margin: 0;
   grid-template-columns: var(--left-panel-width, 280px) 0 minmax(0, 1fr);
-  overflow: hidden;
+  overflow: clip;
   border: 0;
   border-radius: 0;
   background: var(--marion-bg-canvas);
