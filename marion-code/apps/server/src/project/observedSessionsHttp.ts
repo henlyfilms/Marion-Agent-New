@@ -80,6 +80,7 @@ const OpenDesktopSessionRequest = Schema.Struct({
   entries: Schema.Array(DesktopHistoryEntry).check(Schema.isMaxLength(DESKTOP_ENTRY_LIMIT)),
   earlier: Schema.Boolean,
   messageId: DesktopSessionRequest.fields.messageId,
+  follow: Schema.optionalKey(Schema.Boolean),
 });
 
 const TakeOverRequest = Schema.Struct({

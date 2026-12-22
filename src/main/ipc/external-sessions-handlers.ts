@@ -1,6 +1,7 @@
 import {
   isExternalSessionContinueInput,
   isExternalSessionReadInput,
+  isExternalSessionThreadInput,
   parseExternalSessionId,
 } from "@marion/contracts/ipc";
 import { isString } from "@marion/contracts/runtime-values";
@@ -32,7 +33,10 @@ export function externalSessionsIpcHandlers(
         continuer.continue(externalSessions, input),
       ),
       open: payloadHandler(decodeId, (id) => externalSessions.open(id)),
-      thread: payloadHandler(decodeId, (id) => continuer.thread(externalSessions, id)),
+      thread: payloadHandler(decodeWith(isExternalSessionThreadInput), (input) =>
+        continuer.thread(externalSessions, input),
+      ),
+      copy: payloadHandler(decodeId, (id) => continuer.copy(externalSessions, id)),
       takeOver: payloadHandler(decodeId, (id) => continuer.takeOver(externalSessions, id)),
     },
   };

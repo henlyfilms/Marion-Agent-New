@@ -27,6 +27,10 @@ export function DesktopSessionComposer({
   const { draft, sending, error } = useDesktopSessionReply(session.id);
   const { continued } = session;
   const canSend = canContinue && draft.trim() !== "" && !sending;
+  const replyHint =
+    session.app === "antigravity"
+      ? gt`Your reply goes to a copy of this chat. Antigravity can lose messages when another app writes to the same chat.`
+      : gt`Your reply goes to this same chat.`;
   const send = async () => {
     if (!canSend) return;
     const thread = await sendDesktopSessionReply(session.id);
@@ -83,13 +87,7 @@ export function DesktopSessionComposer({
                   role="status"
                   className="min-w-0 flex-1 ps-1 text-xs text-muted-foreground"
                 >
-                  {sending ? (
-                    <T>Marion Code is opening this session…</T>
-                  ) : (
-                    <T>
-                      Your reply continues this session in a new chat. The original stays as it is.
-                    </T>
-                  )}
+                  {sending ? <T>Marion Code is opening this session…</T> : replyHint}
                 </p>
                 <SharedTooltipTrigger
                   render={

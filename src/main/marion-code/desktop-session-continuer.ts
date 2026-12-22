@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
@@ -8,6 +9,7 @@ import {
   type ExternalSessionHold,
   type ExternalSessionMessage,
   type ExternalSessionThread,
+  type ExternalSessionThreadInput,
   isExternalSessionHold,
   parseExternalSessionId,
 } from "@marion/contracts/ipc";
@@ -295,16 +297,17 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
     );
   }
 
-  async thread(sessions: SnapshotSource, id: string): Promise<ExternalSessionThread> {
+  async thread(sessions: SnapshotSource, { id, follow }: ExternalSessionThreadInput): Promise<ExternalSessionThread> {
     const snapshot = await sessions.snapshot(id);
     const place = await this.#place(snapshot);
     if (!sameChat(snapshot, place)) return { thread: null, hold: "free" };
-    const opened = await this.#open(await this.#connected(), snapshot, place, null);
+    const opened = await this.#open(await this.#connected(), snapshot, place, { follow });
+    if (opened === null) return { thread: null, hold: "free" };
     return { thread: { workspaceRoot: opened.workspaceRoot, threadId: opened.threadId }, hold: opened.hold };
   }
 
   async takeOver(sessions: SnapshotSource, id: string): Promise<ExternalSessionThread> {
-    const { thread } = await this.thread(sessions, id);
+    const { thread } = await this.thread(sessions, { id, follow: true });
     if (thread === null) return { thread, hold: "free" };
     const reply = await this.#post(await this.#connected(), TAKE_OVER_PATH, { threadId: thread.threadId });
     if (!isDynamicRecord(reply) || !isExternalSessionHold(reply.hold)) throw this.#failure("take-over");
@@ -333,8 +336,8 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
     connection: MarionCodeConnection,
     snapshot: ExternalSessionSnapshot,
     place: SessionPlace,
-    messageId: string | null,
-  ): Promise<OpenedThread> {
+    extra: { messageId: string } | { follow: boolean },
+  ): Promise<OpenedThread | null> {
     const { session, version } = snapshot;
     const history = historyEntries(snapshot);
     if (history.entries.length === 0) throw new Error(sourceText("error.externalSession.empty"));
@@ -342,11 +345,12 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
       ...sessionBody(session, place),
       threadId: `desktop-session:${MARION_CODE_PROVIDERS[session.app].instanceId}:${session.nativeId}`,
       origin: session.origin,
-      ...(messageId === null ? {} : { messageId }),
+      ...extra,
     };
     const posted = this.#posted.get(session.id);
     const send = async (entries: DynamicRecord[]) => {
       const reply = await this.#post(connection, OPEN_SESSION_PATH, { ...body, ...history, entries });
+      if (isDynamicRecord(reply) && reply.status === "gone") return null;
       if (
         !isDynamicRecord(reply) ||
         !isString(reply.threadId) ||
@@ -364,8 +368,9 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
     };
     const known = posted?.version === version ? posted.threadId : null;
     let opened = await send(known === null ? history.entries : []);
-    if (known !== null && opened.threadId !== known) opened = await send(history.entries);
+    if (known !== null && opened !== null && opened.threadId !== known) opened = await send(history.entries);
     this.#posted.delete(session.id);
+    if (opened === null) return null;
     if (opened.synced) this.#posted.set(session.id, { version, threadId: opened.threadId });
     for (const old of this.#posted.keys()) {
       if (this.#posted.size <= POSTED_SESSIONS) break;
@@ -374,33 +379,56 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
     return opened;
   }
 
+  async copy(sessions: SnapshotSource, id: string): Promise<ExternalSessionContinueResult> {
+    const snapshot = await sessions.snapshot(id);
+    const place = await this.#place(snapshot);
+    const messageId = randomUUID();
+    const { threadId, workspaceRoot, copyId } = await this.#copy(await this.#connected(), snapshot, place, messageId);
+    this.#keep({ sessionId: snapshot.session.id, threadId, workspaceRoot, copyId, messageId });
+    await this.#save();
+    return { workspaceRoot, threadId };
+  }
+
   async #continue(
     sessions: SnapshotSource,
-    { id, messageId, text, copy }: ExternalSessionContinueInput,
+    { id, messageId, text }: ExternalSessionContinueInput,
   ): Promise<ExternalSessionContinueResult> {
     const snapshot = await sessions.snapshot(id);
     const { session } = snapshot;
-    const history = transcriptMessages(snapshot);
-    if (history.messages.length === 0) throw new Error(sourceText("error.externalSession.empty"));
     const place = await this.#place(snapshot);
     const connection = await this.#connected();
     const tried = [...this.#entries.values()].find(
       (entry) => entry.sessionId === session.id && entry.messageId === messageId,
     );
-    if (copy !== true && !isCopy(tried) && sameChat(snapshot, place)) {
-      const opened = await this.#open(connection, snapshot, place, messageId);
+    if (!isCopy(tried) && sameChat(snapshot, place)) {
+      const opened = await this.#open(connection, snapshot, place, { messageId });
+      if (opened === null) throw this.#failure(session.app);
       return this.#send(session.id, { messageId, text }, { ...opened, copyId: null });
     }
+    const copied = await this.#copy(connection, snapshot, place, messageId, tried?.threadId);
+    return this.#send(session.id, { messageId, text }, copied);
+  }
+
+  async #copy(
+    connection: MarionCodeConnection,
+    snapshot: ExternalSessionSnapshot,
+    place: SessionPlace,
+    messageId: string,
+    triedThread?: string,
+  ): Promise<ThreadReply & { threadId: string }> {
+    const { session } = snapshot;
+    const history = transcriptMessages(snapshot);
+    if (history.messages.length === 0) throw new Error(sourceText("error.externalSession.empty"));
     const body = { ...sessionBody(session, place), native: place.native, ...history, messageId };
     const base = `desktop-app:${body.provider}:${session.nativeId}:${snapshot.version.slice(0, 16)}`;
-    const threadIds = new Set(tried ? [tried.threadId] : []);
+    const threadIds = new Set(triedThread === undefined ? [] : [triedThread]);
     for (let attempt = 1; attempt <= DELETED_THREAD_ATTEMPTS; attempt += 1)
       threadIds.add(attempt === 1 ? base : `${base}:${attempt}`);
     for (const threadId of threadIds) {
       const thread = await this.#thread(connection, { ...body, threadId });
       if (thread === null) continue;
       const copyId = thread.copyId ?? this.#entries.get(threadId)?.copyId ?? null;
-      return this.#send(session.id, { messageId, text }, { ...thread, threadId, copyId });
+      return { ...thread, threadId, copyId };
     }
     throw new Error(sourceText("error.externalSession.marionCode"));
   }

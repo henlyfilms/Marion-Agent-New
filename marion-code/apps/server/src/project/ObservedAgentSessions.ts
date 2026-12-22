@@ -158,9 +158,13 @@ export interface OpenDesktopSessionInput extends SessionThreadInput {
   readonly earlier: boolean;
   /** The message that the host sends after this call. */
   readonly messageId?: string | undefined;
+  /** Only updates a thread that exists, so a check of a page cannot bring back a deleted one. */
+  readonly follow?: boolean | undefined;
 }
 
-export interface OpenDesktopSessionResult {
+export type OpenDesktopSessionResult = { readonly status: "gone" } | OpenedDesktopSession;
+
+export interface OpenedDesktopSession {
   readonly status: "ready";
   readonly threadId: ThreadId;
   readonly workspaceRoot: string;
@@ -1191,6 +1195,7 @@ const make = Effect.gen(function* () {
     "ObservedAgentSessions.openDesktop",
   )(function* (input) {
     const { threadId, exists } = yield* desktopThreadFor(input);
+    if (!exists && input.follow === true) return { status: "gone" } as const;
     if (!exists) yield* createDesktop(input, threadId);
     const synced =
       !exists ||

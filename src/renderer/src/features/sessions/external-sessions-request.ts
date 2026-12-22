@@ -14,6 +14,8 @@ export async function runExternalSessionsRequest(
       return await port.continue(request.input);
     case "thread":
       return await port.thread(request.input);
+    case "copy":
+      return await port.copy(request.input);
     case "takeOver":
       return await port.takeOver(request.input);
     case "open":

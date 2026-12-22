@@ -127,11 +127,16 @@ export interface ExternalSessionContinueInput {
   id: string;
   messageId: string;
   text: string;
-  copy?: boolean;
 }
 
 const EXTERNAL_SESSION_HOLDS = ["free", "open", "working", "unknown"] as const;
 export type ExternalSessionHold = (typeof EXTERNAL_SESSION_HOLDS)[number];
+
+/** With `follow`, only a chat that Marion Code already has is updated. */
+export interface ExternalSessionThreadInput {
+  id: string;
+  follow: boolean;
+}
 
 export interface ExternalSessionThread {
   thread: ExternalSessionContinueResult | null;
@@ -284,6 +289,15 @@ export function isExternalSessionHold(value: unknown): value is ExternalSessionH
   return isOneOf(EXTERNAL_SESSION_HOLDS, value);
 }
 
+export function isExternalSessionThreadInput(value: unknown): value is ExternalSessionThreadInput {
+  return (
+    isDynamicRecord(value) &&
+    isBoundedString(value.id, ID_LIMIT) &&
+    parseExternalSessionId(value.id) !== null &&
+    isBoolean(value.follow)
+  );
+}
+
 export function isExternalSessionThread(value: unknown): value is ExternalSessionThread {
   return (
     isDynamicRecord(value) &&
@@ -313,7 +327,6 @@ export function isExternalSessionContinueInput(value: unknown): value is Externa
     /^[A-Za-z0-9-]+$/u.test(value.messageId) &&
     typeof value.text === "string" &&
     value.text.trim().length > 0 &&
-    value.text.length <= EXTERNAL_REPLY_LIMIT &&
-    (value.copy === undefined || isBoolean(value.copy))
+    value.text.length <= EXTERNAL_REPLY_LIMIT
   );
 }

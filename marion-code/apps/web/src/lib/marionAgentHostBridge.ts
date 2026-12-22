@@ -1,6 +1,13 @@
 import { applyWindowControlsSpace, reportWindowDragGaps } from "./windowTitleStrip";
 
-export type ExternalSessionsOperation = "list" | "read" | "continue" | "open";
+export type ExternalSessionsOperation =
+  | "list"
+  | "read"
+  | "continue"
+  | "open"
+  | "thread"
+  | "copy"
+  | "takeOver";
 
 type ExternalSessionsResultMessage =
   | {
@@ -698,7 +705,9 @@ export function requestMarionAgentExternalSessions(
     };
     const timer = window.setTimeout(
       () => settle({ ok: false, reason: "timeout", error: null }),
-      op === "continue" ? CONTINUE_SESSION_TIMEOUT_MS : EXTERNAL_SESSIONS_TIMEOUT_MS,
+      op === "continue" || op === "copy"
+        ? CONTINUE_SESSION_TIMEOUT_MS
+        : EXTERNAL_SESSIONS_TIMEOUT_MS,
     );
     pendingExternalSessionRequests.set(requestId, (message) =>
       settle(

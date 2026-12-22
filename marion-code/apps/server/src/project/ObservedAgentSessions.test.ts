@@ -451,6 +451,14 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
     earlier: false,
     ...extra,
   });
+  const ready = <E, R>(
+    answer: Effect.Effect<ObservedAgentSessions.OpenDesktopSessionResult, E, R>,
+  ) =>
+    answer.pipe(
+      Effect.map((result) =>
+        result.status === "ready" ? result : assert.fail("The session did not open"),
+      ),
+    );
   const said = (
     type: "user" | "assistant",
     id: string,
@@ -492,7 +500,7 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
         },
         said("assistant", "a1", "Done", "2026-12-13T10:01:00.000Z"),
       ];
-      const first = yield* observed.openDesktop(opened(native, { entries: before }));
+      const first = yield* ready(observed.openDesktop(opened(native, { entries: before })));
       const threadId = ThreadId.make(`desktop-session:claudeAgent:${native}`);
       assert.deepStrictEqual(first, {
         status: "ready",
@@ -553,7 +561,7 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
         said("user", "u2", "Also the docs", "2026-12-13T12:00:00.000Z"),
         said("assistant", "a2", "Docs done", "2026-12-13T12:01:00.000Z"),
       ];
-      const next = yield* observed.openDesktop(opened(native, { entries: after }));
+      const next = yield* ready(observed.openDesktop(opened(native, { entries: after })));
       assert.equal(next.created, false);
       assert.deepStrictEqual(
         (yield* orchestrator.getThreadRecords(threadId, ["messages"])).messages.map(
@@ -570,7 +578,7 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
       const observed = yield* ObservedAgentSessions.ObservedAgentSessions;
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const entries = [said("user", "u1", "Hello", "2026-12-13T10:00:00.000Z")];
-      const first = yield* observed.openDesktop(opened(native, { entries }));
+      const first = yield* ready(observed.openDesktop(opened(native, { entries })));
       yield* orchestrator.dispatch({
         type: "thread.archive",
         commandId: CommandId.make("desktop-open:archive"),
@@ -588,7 +596,11 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
         commandId: CommandId.make("desktop-open:delete"),
         threadId: first.threadId,
       });
-      const again = yield* observed.openDesktop(opened(native, { entries }));
+      assert.deepStrictEqual(
+        yield* observed.openDesktop(opened(native, { entries, follow: true })),
+        { status: "gone" },
+      );
+      const again = yield* ready(observed.openDesktop(opened(native, { entries })));
       assert.equal(again.threadId, `${first.threadId}:2`);
       assert.equal(again.created, true);
       const records = yield* orchestrator.getThreadRecords(again.threadId, [
@@ -601,7 +613,7 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
       );
       assert.equal(records.providerThreads[0]?.nativeThreadRef?.nativeId, native);
       assert.equal(
-        (yield* observed.openDesktop(opened(native, { entries }))).threadId,
+        (yield* ready(observed.openDesktop(opened(native, { entries })))).threadId,
         again.threadId,
       );
     }),

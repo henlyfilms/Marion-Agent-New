@@ -362,6 +362,7 @@ import type {
   ExternalSessionList,
   ExternalSessionReadInput,
   ExternalSessionThread,
+  ExternalSessionThreadInput,
   ExternalSessionTranscript,
 } from "./ipc-external-sessions";
 import type { GitHubConnectorRepositories, GitHubConnectorStatus } from "./ipc-github-connector";
@@ -1291,7 +1292,8 @@ export const IPC_ENDPOINTS = {
     read: request<ExternalSessionReadInput, ExternalSessionTranscript>()("external-sessions:read"),
     continue: request<ExternalSessionContinueInput, ExternalSessionContinueResult>()("external-sessions:continue"),
     open: request<string, void>()("external-sessions:open"),
-    thread: request<string, ExternalSessionThread>()("external-sessions:thread"),
+    thread: request<ExternalSessionThreadInput, ExternalSessionThread>()("external-sessions:thread"),
+    copy: request<string, ExternalSessionContinueResult>()("external-sessions:copy"),
     takeOver: request<string, ExternalSessionThread>()("external-sessions:take-over"),
   },
   routineFeed: {

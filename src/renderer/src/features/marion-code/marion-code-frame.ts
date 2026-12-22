@@ -4,9 +4,11 @@ import {
   type ExternalSessionList,
   type ExternalSessionReadInput,
   type ExternalSessionThread,
+  type ExternalSessionThreadInput,
   type ExternalSessionTranscript,
   isExternalSessionContinueInput,
   isExternalSessionReadInput,
+  isExternalSessionThreadInput,
   parseExternalSessionId,
 } from "@marion/contracts/ipc";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
@@ -54,7 +56,8 @@ export type ExternalSessionsRequest =
   | { readonly op: "list" }
   | { readonly op: "read"; readonly input: ExternalSessionReadInput }
   | { readonly op: "continue"; readonly input: ExternalSessionContinueInput }
-  | { readonly op: "open" | "thread" | "takeOver"; readonly input: string };
+  | { readonly op: "thread"; readonly input: ExternalSessionThreadInput }
+  | { readonly op: "open" | "copy" | "takeOver"; readonly input: string };
 
 export type ExternalSessionsValue =
   | ExternalSessionList
@@ -201,7 +204,8 @@ function decodeExternalSessionsRequest(op: unknown, input: unknown): ExternalSes
   if (op === "list") return { op };
   if (op === "read") return isExternalSessionReadInput(input) ? { op, input } : null;
   if (op === "continue") return isExternalSessionContinueInput(input) ? { op, input } : null;
-  if (op === "open" || op === "thread" || op === "takeOver")
+  if (op === "thread") return isExternalSessionThreadInput(input) ? { op, input } : null;
+  if (op === "open" || op === "copy" || op === "takeOver")
     return typeof input === "string" && parseExternalSessionId(input) !== null ? { op, input } : null;
   return null;
 }
