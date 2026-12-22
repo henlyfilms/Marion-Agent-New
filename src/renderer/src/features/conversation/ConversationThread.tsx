@@ -23,6 +23,7 @@ import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
 import { chatSearchOpensMessage } from "./chat-search";
+import { composerCommands } from "./composer-command-list";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { useConversationViewScope } from "./conversation-scope";
 import type { ConversationThreads } from "./conversation-types";
@@ -61,6 +62,7 @@ export function ConversationThread() {
     threadVoice,
     sideQuestionAvailable,
     openSideQuestion,
+    askSideQuestion: sendSideQuestion,
     threadSearch,
     threadSearchOpen,
     threadSearchQuery,
@@ -162,6 +164,23 @@ export function ConversationThread() {
       openSideQuestion(text);
     };
   };
+  const commands = createMemo(() =>
+    composerCommands({
+      text: { t, errorMessage },
+      compactionRunning: false,
+      working: false,
+      ownerCommands: false,
+      efforts: [],
+      effort: undefined,
+      effortLabel: (effort) => effort,
+      sideQuestion: sideQuestionAvailable()
+        ? (question) => {
+            openSideQuestion();
+            if (question.trim()) sendSideQuestion(question.trim());
+          }
+        : undefined,
+    }),
+  );
   const shownAt = untrack(threadFocusRequest);
   const focusRequest = () => {
     const request = threadFocusRequest();
@@ -282,6 +301,7 @@ export function ConversationThread() {
             }
             onAttachFiles={current().threads.acceptsFiles ? openPicker : undefined}
             onSideQuestion={askSideQuestion()}
+            commands={commands()}
             voice={threadVoice(threadComposer.openDraftKey())}
             focusRequest={focusRequest()}
             onSend={(text) => {

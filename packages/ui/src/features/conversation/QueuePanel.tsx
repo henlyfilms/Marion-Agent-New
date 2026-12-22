@@ -3,7 +3,7 @@ import { expandAttachmentReferences } from "@marion/contracts/attachment-referen
 import { expandChatTagReferences } from "@marion/contracts/chat-tag-references";
 import type { QueueDelivery, QueueHold, QueueSteerFallback } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
-import { Button, ConfirmDialog, LabelTooltip, LabelTooltipTrigger, Moon, Plus } from "@marion/ui";
+import { Button, ConfirmDialog, LabelTooltip, LabelTooltipTrigger, Moon, Pause, Play, Plus } from "@marion/ui";
 import { prefersReducedMotion } from "@marion/ui/utils";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { createVerticalDragPreview } from "../../components/createVerticalDragPreview";
@@ -28,6 +28,7 @@ interface QueuePanelProps {
   onCancel: (deliveryId: string) => void;
   onEdit: (delivery: QueueDelivery) => void;
   onReorder: (deliveryIds: string[]) => void;
+  onSetPaused?: ((paused: boolean, deliveryId?: string) => void) | undefined;
   variant?: "docked" | "floating";
 }
 
@@ -80,6 +81,13 @@ export function QueuePanel(props: QueuePanelProps) {
     () =>
       Boolean(props.sendsNow) && Boolean(props.deliveries.find((delivery) => delivery.status === "queued")?.editing),
   );
+  const ownMessages = createMemo(() =>
+    props.deliveries.filter(
+      (delivery) => delivery.status === "queued" && delivery.sender.kind === "user" && delivery.mission === undefined,
+    ),
+  );
+  const paused = createMemo(() => ownMessages().some((delivery) => delivery.held));
+  const setPaused = () => (paused() || ownMessages().length > 0 ? props.onSetPaused : undefined);
   const queueIds = createMemo(() =>
     visibleDeliveries()
       .filter(
@@ -382,6 +390,11 @@ export function QueuePanel(props: QueuePanelProps) {
       : t("queue.hold.unnamed", { channel: hold.channelName });
   }
 
+  function statusText(): string {
+    if (paused()) return t("queue.paused");
+    return props.hold ? holdText(props.hold) : t("queue.waiting");
+  }
+
   return (
     <>
       <section
@@ -411,12 +424,28 @@ export function QueuePanel(props: QueuePanelProps) {
           dragPreview.stop();
         }}
       >
-        <Show when={props.hold}>
-          {(hold) => (
+        <Show when={props.hold || setPaused()}>
+          <div class="agent-queue-head">
             <p class="agent-queue-hold" role="status">
-              {holdText(hold())}
+              {statusText()}
             </p>
-          )}
+            <Show when={setPaused()}>
+              {(change) => (
+                <Button
+                  variant="ghost"
+                  type="button"
+                  class="agent-queue-pause"
+                  aria-label={t(paused() ? "queue.resumeLabel" : "queue.pauseLabel")}
+                  onClick={() => change()(!paused())}
+                >
+                  <Show when={paused()} fallback={<Pause aria-hidden="true" />}>
+                    <Play aria-hidden="true" />
+                  </Show>
+                  <span>{t(paused() ? "queue.resume" : "queue.pause")}</span>
+                </Button>
+              )}
+            </Show>
+          </div>
         </Show>
         <div class="agent-queue-panel-resize" ref={(element) => (queueResizeContainer = element)}>
           <div class="agent-queue-panel-list" ref={(element) => (queueList = element)}>
@@ -427,6 +456,8 @@ export function QueuePanel(props: QueuePanelProps) {
                 const editing = editedElsewhere(delivery);
                 const actionable = delivery.status === "queued" && !editing;
                 const mission = delivery.mission !== undefined;
+                const release = () =>
+                  delivery.held && !(props.canSteer && props.onSteer) ? props.onSetPaused : undefined;
                 return (
                   <fieldset
                     class={[
@@ -522,9 +553,28 @@ export function QueuePanel(props: QueuePanelProps) {
                           );
                         }}
                       </Show>
-                      <Show when={!mission && props.onSteer}>
+                      <Show when={!mission && release()}>
+                        {(send) => (
+                          <LabelTooltip passThrough content={t("queue.item.sendHeldTooltip")}>
+                            <LabelTooltipTrigger
+                              as={Button}
+                              variant="ghost"
+                              type="button"
+                              class="agent-queue-steer"
+                              disabled={!actionable}
+                              aria-label={t("queue.item.sendHeldLabel", { position: delivery.position ?? "" })}
+                              onClick={() => send()(false, delivery.id)}
+                            >
+                              <SteerIcon />
+                              <span>{t("queue.item.sendNow")}</span>
+                            </LabelTooltipTrigger>
+                          </LabelTooltip>
+                        )}
+                      </Show>
+                      <Show when={!mission && !release() && props.onSteer}>
                         {(steer) => (
                           <LabelTooltip
+                            passThrough
                             content={t(
                               props.sendsNow
                                 ? "queue.item.sendNowTooltip"
@@ -558,7 +608,7 @@ export function QueuePanel(props: QueuePanelProps) {
                       </Show>
                       <Show when={!mission && props.onRunAsTask}>
                         {(runAsTask) => (
-                          <LabelTooltip content={t("queue.item.runAsTask")}>
+                          <LabelTooltip passThrough content={t("queue.item.runAsTask")}>
                             <LabelTooltipTrigger
                               as={Button}
                               variant="ghost"
@@ -573,7 +623,7 @@ export function QueuePanel(props: QueuePanelProps) {
                           </LabelTooltip>
                         )}
                       </Show>
-                      <LabelTooltip content={t("queue.item.deleteTooltip")}>
+                      <LabelTooltip passThrough content={t("queue.item.deleteTooltip")}>
                         <LabelTooltipTrigger
                           as={Button}
                           variant="destructive-ghost"
@@ -591,7 +641,7 @@ export function QueuePanel(props: QueuePanelProps) {
                         </LabelTooltipTrigger>
                       </LabelTooltip>
                       <Show when={!mission}>
-                        <LabelTooltip content={t("queue.item.editTooltip")}>
+                        <LabelTooltip passThrough content={t("queue.item.editTooltip")}>
                           <LabelTooltipTrigger
                             as={Button}
                             variant="ghost"

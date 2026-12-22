@@ -24,6 +24,10 @@
   --ui-submenu-duration: var(--marion-duration-slow);
 }
 
+[data-popper-positioner]:has(> .ui-tooltip-pass-through) {
+  pointer-events: none;
+}
+
 [data-popper-positioner] > * {
   --ui-pop-x: 0px;
   --ui-pop-y: calc(-1 * var(--marion-pop-distance));

@@ -248,6 +248,7 @@ export interface ConversationProps {
     target?: ConversationTarget,
   ) => Promise<boolean>;
   onReorderQueue: (deliveryIds: string[]) => void;
+  onSetQueuePaused?: ((paused: boolean, deliveryId?: string) => void) | undefined;
   onActivateBrowserTab: (tabId: string) => void;
   onCloseBrowserTab: (tabId: string) => void | Promise<void>;
   onStop: () => void;
@@ -337,6 +338,7 @@ interface ThreadQueueActions {
   cancel: (deliveryId: string) => void;
   steer: (task: AgentTask, deliveryId: string) => void;
   reorder: (taskId: string, deliveryIds: string[]) => void;
+  setPaused: (taskId: string, paused: boolean, deliveryId?: string) => void;
 }
 
 export interface ConversationBranchSource {

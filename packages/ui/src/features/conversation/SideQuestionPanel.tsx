@@ -1,5 +1,5 @@
 import type { InstalledSkill } from "@marion/contracts/ipc";
-import { ArrowUp, Button, MessageCircleQuestionMark, X } from "@marion/ui";
+import { ArrowUp, Button, CornerDownLeft, MessageCircleQuestionMark, X } from "@marion/ui";
 import type { AgentMessage, AgentProfile, ComposerMcpServer } from "@marion/ui/data";
 import { AgentActivityIndicator, nextAgentActivityLabel } from "@marion/ui/features/conversation/AgentActivity";
 import { ChatMessageRow } from "@marion/ui/features/conversation/ChatMessageRow";
@@ -35,6 +35,8 @@ export interface SideQuestionPanelProps {
   focusRequest: number;
   onDraftChange: (value: string) => void;
   onAsk: (question: string) => void;
+  onUseAnswer?: ((answer: string) => void) | undefined;
+  unavailableProvider?: string | undefined;
   onClosePanel: () => void;
   onOpenLink: (url: string) => void;
   resizer?: JSX.Element;
@@ -75,7 +77,7 @@ export function SideQuestionPanel(props: SideQuestionPanelProps) {
   const messages = () => props.exchanges.flatMap(exchangeMessages);
   const ask = () => {
     const question = props.draft.trim();
-    if (!question || asking()) return;
+    if (!question || asking() || props.unavailableProvider !== undefined) return;
     props.onAsk(question);
   };
   const author = (message: AgentMessage) =>
@@ -138,6 +140,20 @@ export function SideQuestionPanel(props: SideQuestionPanelProps) {
                     macWindowControls={props.macWindowControls}
                     remoteContent={props.remoteContent}
                   />
+                  <Show when={message().author === "agent" && props.onUseAnswer}>
+                    {(use) => (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        class="side-question-use"
+                        onClick={() => use()(message().body)}
+                      >
+                        <CornerDownLeft aria-hidden="true" />
+                        {t("conversation.sideQuestion.useAnswer")}
+                      </Button>
+                    )}
+                  </Show>
                 </div>
               )}
             </For>
@@ -151,6 +167,11 @@ export function SideQuestionPanel(props: SideQuestionPanelProps) {
       </Show>
       <div class="composer-wrap">
         <div class="composer-stack">
+          <ComposerStackCard when={props.unavailableProvider}>
+            {(provider) => (
+              <ComposerNotice body={t("conversation.sideQuestion.unsupported", { provider: provider() })} />
+            )}
+          </ComposerStackCard>
           <ComposerStackCard when={props.error}>
             {(error) => (
               <ComposerNotice
@@ -201,7 +222,7 @@ export function SideQuestionPanel(props: SideQuestionPanelProps) {
                 size="icon-sm"
                 class="voice-button"
                 aria-label={t("conversation.sideQuestion.send")}
-                disabled={asking() || props.draft.trim().length === 0}
+                disabled={asking() || props.unavailableProvider !== undefined || props.draft.trim().length === 0}
               >
                 <ArrowUp aria-hidden="true" />
               </Button>

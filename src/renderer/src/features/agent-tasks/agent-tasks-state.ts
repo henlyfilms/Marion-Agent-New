@@ -716,6 +716,15 @@ export function createAgentTasks(options: AgentTasksOptions) {
     if (queue) void runAction(() => queue.reorderQueue({ agentId, taskId, deliveryIds }), "app.errorStatus.reorder");
   }
 
+  function setQueuePaused(agentId: string, taskId: string, paused: boolean, deliveryId?: string): void {
+    const queue = port().queue;
+    if (!queue) return;
+    void runAction(
+      () => queue.setQueuePaused({ agentId, taskId, paused, ...(deliveryId === undefined ? {} : { deliveryId }) }),
+      paused ? "app.errorStatus.pauseQueue" : "app.errorStatus.resumeQueue",
+    );
+  }
+
   function stopTask(agentId: string, taskId: string): void {
     void runAction(() => port().stopTask({ agentId, taskId }), "conversation.threads.error.stop");
   }
@@ -931,6 +940,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     cancelQueuedMessage,
     steerQueuedMessage,
     reorderQueue,
+    setQueuePaused,
     closeTask,
     reopenTask,
     renameTask,

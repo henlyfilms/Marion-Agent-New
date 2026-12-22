@@ -99,6 +99,16 @@ describe("commandForSubmit", () => {
     expect(commandForSubmit(commands, "/new idea for the launch")).toBeNull();
   });
 
+  it("keeps the lines of a command that takes a longer text", () => {
+    const btw = command("btw", { aliases: ["side"], argumentHint: "question", multiline: true });
+    expect(commandForSubmit([...commands, btw], "/side First line\nsecond line ")).toEqual({
+      command: btw,
+      argument: "First line\nsecond line",
+    });
+    expect(commandForSubmit([...commands, btw], "/search first\nsecond")).toBeNull();
+    expect(commandForSubmit([...commands, btw], "Hello\n/btw second")).toBeNull();
+  });
+
   it("does not run unknown commands or plain text", () => {
     expect(commandForSubmit(commands, "/zzzz")).toBeNull();
     expect(commandForSubmit(commands, "hello")).toBeNull();

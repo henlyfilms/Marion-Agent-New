@@ -63,7 +63,15 @@ tabs. When the closed pane showed, the panel shows, in this order:
 The question pane keeps one side question for the agent's chat and one for each side thread
 (`side-question-store.ts`). It shows the side question of the thread that is open in the chat, and
 the host answers from that thread. A draft thread has no messages yet, so it shows the chat's side
-question. Close tab deletes all side questions of the agent.
+question. Close tab deletes all side questions of the agent. Side questions stay in renderer memory
+only, so a reload deletes them.
+
+`AgentService.askSideQuestion` answers with a separate client that has no tools and saves no session.
+It does not change the running turn, the conversation, the queue or the memories. Its tokens count as
+the usage kind `side-question`. `answersSideQuestions` in `@marion/contracts/agent-providers` is false
+for Muse, Hermes and custom ACP agents, because Marion Agent cannot prove that they run without tools.
+The pane then shows one sentence and does not send. "Use in message" adds an answer to the draft of
+the open chat or thread. In a window of 700px or less the pane covers the chat, so it then closes.
 
 The panel keeps its tabs while it is collapsed. Each agent and each channel has its own tabs.
 The panel stays open or closed when the user opens another agent or channel on the same server

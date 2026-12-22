@@ -26,6 +26,7 @@ export interface LabelTooltipProps {
   placement?: TooltipRootOptions["placement"];
   class?: string;
   disabled?: boolean;
+  passThrough?: boolean;
   children: JSX.Element;
 }
 
@@ -57,10 +58,15 @@ export function LabelTooltip(props: LabelTooltipProps): JSX.Element {
         openDelay={250}
         closeDelay={75}
         disabled={props.disabled ?? false}
+        ignoreSafeArea={props.passThrough ?? false}
       >
         {props.children}
         <Tooltip.Portal>
-          <LabelTooltipContent class={props.class} side={side()} trigger={() => trigger}>
+          <LabelTooltipContent
+            class={cx(props.passThrough && "ui-tooltip-pass-through", props.class)}
+            side={side()}
+            trigger={() => trigger}
+          >
             {props.content}
           </LabelTooltipContent>
         </Tooltip.Portal>

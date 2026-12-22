@@ -90,6 +90,7 @@ import {
   type SetChannelImageInput,
   type SetMessagePinnedInput,
   type SetMessageReactionInput,
+  type SetQueuePausedInput,
   type SidebarLayoutAction,
   type StartAgentTaskInput,
   type SteerQueuedMessageInput,
@@ -1143,6 +1144,19 @@ export function parseReorderQueue(value: unknown): ReorderQueueInput {
     agentId: requireString(value.agentId, "agentId"),
     deliveryIds: parseIdentifierList(value.deliveryIds, "delivery ids", INPUT_LIMITS.queueReorder),
     ...(value.taskId === undefined ? {} : { taskId: requireString(value.taskId, "taskId", INPUT_LIMITS.identifier) }),
+  };
+}
+
+export function parseSetQueuePaused(value: unknown): SetQueuePausedInput {
+  if (!isObject(value) || !isBoolean(value.paused) || (value.paused && value.deliveryId !== undefined))
+    throw new Error("Invalid queue pause request.");
+  return {
+    agentId: requireString(value.agentId, "agentId"),
+    paused: value.paused,
+    ...(value.taskId === undefined ? {} : { taskId: requireString(value.taskId, "taskId", INPUT_LIMITS.identifier) }),
+    ...(value.deliveryId === undefined
+      ? {}
+      : { deliveryId: requireString(value.deliveryId, "deliveryId", INPUT_LIMITS.identifier) }),
   };
 }
 

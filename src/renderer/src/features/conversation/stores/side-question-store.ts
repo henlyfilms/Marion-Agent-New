@@ -1,3 +1,4 @@
+import { answersSideQuestions } from "@marion/contracts/agent-providers";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type { SideQuestionExchange } from "@marion/ui/features/conversation/SideQuestionPanel";
 import { currentText } from "@marion/ui/text";
@@ -34,6 +35,10 @@ export function createSideQuestionStore(deps: SideQuestionStoreDeps) {
   };
   const openTaskId = () => deps.props.threads?.open?.id;
   const sideQuestionAvailable = () => true;
+  const answers = () => {
+    const agent = deps.props.agent;
+    return agent !== undefined && answersSideQuestions(agent.provider);
+  };
   const sideQuestion = (): SideQuestionState => {
     const key = currentKey();
     return (key && questions[key]) || SIDE_QUESTION_EMPTY;
@@ -71,7 +76,10 @@ export function createSideQuestionStore(deps: SideQuestionStoreDeps) {
     const taskId = openTaskId();
     const key = stateKey(agentId, taskId);
     const state = questions[key] ?? SIDE_QUESTION_EMPTY;
-    if (state.exchanges.at(-1)?.answer === null) return;
+    if (!answers() || state.exchanges.at(-1)?.answer === null) {
+      if (state.draft.trim() !== question) openSideQuestion(question);
+      return;
+    }
     const earlier = state.exchanges.slice(-INPUT_LIMITS.sideQuestionTurns).flatMap((exchange) =>
       exchange.answer === null
         ? []
@@ -124,6 +132,7 @@ export function createSideQuestionStore(deps: SideQuestionStoreDeps) {
 
   return {
     sideQuestionAvailable,
+    sideQuestionAnswers: answers,
     sideQuestion,
     setSideQuestionDraft,
     openSideQuestion,

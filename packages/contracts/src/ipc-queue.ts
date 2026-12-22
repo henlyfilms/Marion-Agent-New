@@ -57,6 +57,7 @@ export interface QueueDelivery {
   error: string | null;
   createdAt: string;
   editing?: boolean;
+  held?: boolean;
   expectsReply?: boolean;
   steerFallback?: QueueSteerFallback;
   mission?: MissionMessageMark;
@@ -102,6 +103,7 @@ export function isQueueDelivery(value: unknown): value is QueueDelivery {
     (value.error === null || isBoundedString(value.error, INPUT_LIMITS.messageText)) &&
     isBoundedString(value.createdAt, 160) &&
     (value.editing === undefined || isBoolean(value.editing)) &&
+    (value.held === undefined || isBoolean(value.held)) &&
     (value.expectsReply === undefined || isBoolean(value.expectsReply)) &&
     (value.steerFallback === undefined || isOneOf(QUEUE_STEER_FALLBACKS, value.steerFallback)) &&
     (value.mission === undefined || isMissionMessageMark(value.mission))
@@ -221,6 +223,13 @@ export interface ReorderQueueInput {
   agentId: string;
   deliveryIds: string[];
   taskId?: string;
+}
+
+export interface SetQueuePausedInput {
+  agentId: string;
+  paused: boolean;
+  taskId?: string;
+  deliveryId?: string;
 }
 
 export interface InterruptTurnInput {

@@ -888,7 +888,7 @@ export class TurnLifecycle {
         deliveries.map(({ delivery }) => delivery.id),
       ) &&
       !this.#attention.hasAttentionFor(agentId) &&
-      this.#mailbox.laneQueuedIds(agentId, taskId).length === 0
+      this.#mailbox.laneWaitingIds(agentId, taskId).length === 0
     );
   }
 

@@ -381,6 +381,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
             onEdit={(delivery) => void editQueuedMessage(delivery)}
             onCancelEdit={() => void cancelQueuedMessageEdit()}
             onReorder={reorderPresentedQueue}
+            onSetPaused={props.onSetQueuePaused}
             onHandoff={onHandoff()}
             vault={browserSecretVault(props.server)}
             onRespondSecret={(input) => conversationRuntime().agent.respondToBrowserSecret(input)}

@@ -645,6 +645,7 @@ const agentGroup = bridgeGroup(IPC_ENDPOINTS.agent, {
   editQueuedMessage: decodeQueue,
   updateQueuedMessage: decodeVoid,
   reorderQueue: decodeVoid,
+  setQueuePaused: decodeVoid,
   interrupt: decodeVoid,
   stopBuilderRuns: decodeStoppedBuilderCount,
   clearContext: decodeVoid,
