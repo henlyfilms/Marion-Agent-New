@@ -52,7 +52,6 @@
   container: external-list / inline-size;
   overflow-y: auto;
   padding: 0 var(--marion-space-2) var(--marion-space-6);
-  scrollbar-width: thin;
 }
 
 .external-sessions[data-open] .external-sessions-list {
@@ -228,8 +227,6 @@
   flex: 1 1 0;
   overflow-y: auto;
   padding: var(--marion-space-6) var(--marion-space-4) var(--marion-space-4);
-  scrollbar-gutter: stable both-edges;
-  scrollbar-width: thin;
 }
 
 .external-session-column {
@@ -413,7 +410,6 @@
   font-size: var(--marion-text-sm);
   line-height: 18px;
   overflow-wrap: anywhere;
-  scrollbar-width: thin;
   white-space: pre-wrap;
 }
 
@@ -611,8 +607,6 @@
   flex: none;
   overflow: hidden;
   padding: var(--marion-space-2) var(--marion-space-4) var(--marion-space-3);
-  scrollbar-gutter: stable both-edges;
-  scrollbar-width: thin;
 }
 
 .external-reply-column {

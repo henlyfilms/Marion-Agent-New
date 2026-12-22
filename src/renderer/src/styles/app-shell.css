@@ -1051,9 +1051,9 @@ textarea {
   height: 32px;
   align-items: center;
   gap: 8px;
-  border: 0.5px solid var(--marion-border);
+  border: 1px solid var(--marion-border);
   border-radius: var(--marion-radius-sm);
-  background: var(--marion-hover);
+  background: var(--marion-bg-surface);
   padding: 0 9px;
   color: var(--marion-text-dim);
   opacity: 1;
@@ -1067,8 +1067,8 @@ textarea {
 }
 
 .search-field:focus-within {
-  border-color: var(--marion-text-dim);
-  background: var(--marion-bg-surface);
+  border-color: var(--marion-border-focus);
+  background: var(--marion-bg-surface-raised);
 }
 
 .search-field:has(input:focus-visible) {
@@ -1078,6 +1078,7 @@ textarea {
 .search-field input {
   min-width: 0;
   flex: 1;
+  padding-inline: 0;
   border: 0;
   outline: 0;
   background: transparent;

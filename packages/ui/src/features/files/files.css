@@ -548,7 +548,7 @@
   font-family: var(--marion-font-mono);
   font-size: var(--marion-text-sm);
   font-weight: var(--marion-weight-semibold);
-  letter-spacing: 0.02em;
+  letter-spacing: -0.04em;
 }
 
 .files-file-visual[data-file-tone="document"] {
@@ -1406,7 +1406,7 @@ html:not(.library-dragging) .library-row[data-actions]:is(:hover, :focus-within)
 }
 
 .library-side .ui-button.library-row-main[aria-current="page"] {
-  background: var(--marion-bg-surface);
+  background: var(--marion-bg-control-hover);
   color: var(--marion-text-primary);
   font-weight: var(--marion-weight-medium);
 }

@@ -118,7 +118,6 @@
 .agent-steps-viewport[data-scrolls] {
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 
 .agent-steps-list {
