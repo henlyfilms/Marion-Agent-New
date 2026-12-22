@@ -15,6 +15,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import type { OllamaSettings } from "../settings.ts";
+import { localModelNames } from "./localModelName.ts";
 import {
   ollamaInvalidAnswerMessage,
   ollamaNoModelsMessage,
@@ -40,9 +41,10 @@ const DISABLED_MESSAGE = "Ollama is disabled in Marion Code settings.";
 export function ollamaServerModels(
   models: ReadonlyArray<OllamaModel>,
 ): ReadonlyArray<ServerProviderModel> {
+  const names = localModelNames(models.map((model) => model.name));
   return models.map((model, index) => ({
     slug: model.name,
-    name: model.name,
+    name: names[index] ?? model.name,
     isCustom: false,
     ...(index === 0 ? { isDefault: true } : {}),
     capabilities: EMPTY_CAPABILITIES,

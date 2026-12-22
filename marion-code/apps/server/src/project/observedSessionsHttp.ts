@@ -181,7 +181,8 @@ const localModelsLayer = HttpRouter.add(
   Effect.gen(function* () {
     const refused = yield* refuseCaller();
     if (refused !== null) return refused;
-    return HttpServerResponse.jsonUnsafe({ models: recentOllamaModels() }, { headers: NO_STORE });
+    const models = yield* recentOllamaModels;
+    return HttpServerResponse.jsonUnsafe({ models }, { headers: NO_STORE });
   }),
 );
 

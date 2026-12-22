@@ -208,7 +208,7 @@ export const streamOllamaChat = Effect.fn("OllamaChat.streamOllamaChat")(functio
 ): Effect.fn.Return<OllamaChatReply, OllamaChatError, HttpClient.HttpClient | R> {
   return yield* Effect.scoped(
     Effect.gen(function* () {
-      noteOllamaModelUse(input.model);
+      yield* noteOllamaModelUse(input.model);
       const response = yield* post(input.baseUrl, "/api/chat", {
         model: input.model,
         messages: input.messages,
