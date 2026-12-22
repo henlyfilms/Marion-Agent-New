@@ -301,6 +301,7 @@ const layerObservedAgentSessionsProvided = ObservedAgentSessions.layer.pipe(
       layerEventSink,
       ProjectionStore.layer,
       IdAllocator.layer,
+      ProviderAdapterRegistry.layerFromProviderInstanceRegistry,
       ThreadCommandExecutor.layer,
       GitVcsDriver.layer,
     ),

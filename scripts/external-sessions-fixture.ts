@@ -10,9 +10,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
-import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
+import type { DynamicRecord } from "@marion/contracts/runtime-values";
 
 const SELF = resolve(import.meta.dirname, "external-sessions-fixture.ts");
 const MINUTE = 60_000;
@@ -81,6 +80,57 @@ function claudeLine(session: string, role: "user" | "assistant", content: unknow
   };
 }
 
+function claudeResult(session: string, tool: string, content: string, toolUseResult: DynamicRecord = {}) {
+  return { ...claudeLine(session, "user", [{ type: "tool_result", tool_use_id: tool, content }]), toolUseResult };
+}
+
+function claudeWork(session: string, title: string): DynamicRecord[] {
+  const tool = (id: string, name: string, input: DynamicRecord) => ({ type: "tool_use", id, name, input });
+  const say = (...content: DynamicRecord[]) => claudeLine(session, "assistant", content);
+  const question = "Which color must the button have?";
+  return [
+    claudeLine(session, "user", [
+      { type: "text", text: `${title}, please.<system-reminder>Hidden host text</system-reminder>` },
+      { type: "image", source: {} },
+    ]),
+    say({ type: "thinking", thinking: "I look at the form first." }),
+    say(
+      tool("plan", "mcp__ccd_turn__update_plan", {
+        intro: "I repair the form.",
+        items: [
+          { content: "Find the fault", status: "in_progress" },
+          { content: "Repair the total", status: "pending" },
+          { content: "Check it on a phone", status: "pending" },
+        ],
+      }),
+      tool("read", "Read", { file_path: "/work/site/form.ts" }),
+      tool("test", "Bash", { command: "bun test", description: "Run the tests" }),
+    ),
+    claudeResult(session, "read", "const total = 0;"),
+    claudeResult(session, "test", "88 tests passed"),
+    say({
+      type: "text",
+      text: "I found **two** faults:\n\n1. The total was always 0.\n2. The button moved.\n\nThe next steps:\n\n- Repair the total in `form.ts`.\n- Keep the button in its place.\n\n| Part | State |\n| --- | --- |\n| Total | Wrong |\n| Button | Moves |",
+    }),
+    say(
+      tool("advance", "mcp__ccd_turn__update_plan", { advance: true }),
+      tool("edit", "Edit", { file_path: "/work/site/form.ts", old_string: "0", new_string: "sum(items)" }),
+    ),
+    claudeResult(session, "edit", "Done", {
+      structuredPatch: [{ lines: ["-const total = 0;", "+const total = sum(items);", " return total;"] }],
+    }),
+    say(
+      tool("ask", "AskUserQuestion", { questions: [{ question, options: [{ label: "Blue" }, { label: "Black" }] }] }),
+    ),
+    claudeResult(session, "ask", "Black", { answers: { [question]: "Black" } }),
+    {
+      ...claudeLine(session, "user", "The form works at 390 px."),
+      origin: { kind: "peer", name: "Check the form", handbackReportText: "The form works at **390** px." },
+    },
+    say({ type: "text", text: "The first part is **done**. See `form.ts`." }),
+  ];
+}
+
 function codexItem(home: string, thread: string, type: string, item: DynamicRecord): void {
   withDatabase(join(fixturePaths(home).codex, "thread_history_1.sqlite"), (database) =>
     database
@@ -120,15 +170,7 @@ export function writeFixture(home: string): void {
         lastActivityAt: now - minutes * MINUTE,
       }),
     );
-    addLine(paths.claudeTranscript(session), claudeLine(session, "user", `${title}, please.`));
-    addLine(
-      paths.claudeTranscript(session),
-      claudeLine(session, "assistant", [
-        { type: "tool_use", name: "Read", input: { file_path: "/work/site/form.ts" } },
-        { type: "tool_use", name: "Bash", input: { command: "bun test", description: "Run the tests" } },
-        { type: "text", text: "The first part is **done**. See `form.ts`." },
-      ]),
-    );
+    for (const line of claudeWork(session, title)) addLine(paths.claudeTranscript(session), line);
   }
   addLine(
     paths.claudeTranscript(FIXTURE.claudeTerminal),
@@ -154,12 +196,21 @@ export function writeFixture(home: string): void {
       "PRAGMA journal_mode = WAL; CREATE TABLE thread_items (thread_id TEXT, item_id TEXT, item_type TEXT, item_json TEXT, created_at_ms INTEGER, rollout_ordinal INTEGER); CREATE TABLE thread_turns (thread_id TEXT, status TEXT)",
     );
   });
-  withDatabase(join(paths.codex, "queue_1.sqlite"), (database) => {
-    database.exec("PRAGMA journal_mode = WAL; CREATE TABLE queued_items (id TEXT, thread_id TEXT, message TEXT)");
-  });
   for (const thread of [FIXTURE.codexOpen, FIXTURE.codexClosed]) {
     codexItem(home, thread, "userMessage", { content: [{ type: "text", text: "Start with a short list." }] });
-    codexItem(home, thread, "commandExecution", { command: "ls -la" });
+    codexItem(home, thread, "reasoning", { summary: ["**Reading the notes**"], content: [] });
+    codexItem(home, thread, "commandExecution", {
+      command: "/bin/zsh -lc 'ls -la'",
+      aggregatedOutput: "notes.md",
+      status: "completed",
+    });
+    codexItem(home, thread, "fileChange", {
+      status: "completed",
+      changes: [
+        { path: "/work/notes/launch.md", kind: { type: "add" }, diff: "First\nSecond" },
+        { path: "/work/notes/notes.md", kind: { type: "update" }, diff: "@@ -1 +1 @@\n-old\n+new" },
+      ],
+    });
     codexItem(home, thread, "agentMessage", { text: "1. First point\n2. Second point" });
     put(paths.codexLock(thread), "");
   }
@@ -190,10 +241,8 @@ export function writeFixture(home: string): void {
     paths.live,
     JSON.stringify([{ sessionId: FIXTURE.claudeOpen, pid: 1, cwd: "/work/site", kind: "interactive", status: "busy" }]),
   );
-  for (const name of ["claude", "codex", "agy"]) {
-    put(paths.bin(name), `#!/bin/sh\nexec "${process.execPath}" "${SELF}" ${name} "${home}" "$@"\n`);
-    chmodSync(paths.bin(name), 0o755);
-  }
+  put(paths.bin("claude"), `#!/bin/sh\nexec "${process.execPath}" "${SELF}" claude "${home}" "$@"\n`);
+  chmodSync(paths.bin("claude"), 0o755);
 }
 
 export function holdOpenCommand(home: string): { command: string; args: string[] } {
@@ -215,97 +264,8 @@ export function holdOpenCommand(home: string): { command: string; args: string[]
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-async function standardInput(): Promise<string> {
-  let text = "";
-  for await (const chunk of process.stdin) text += String(chunk);
-  return text;
-}
-
-async function answer(text: string): Promise<string> {
-  if (text.includes("SLOW")) await wait(20_000);
-  if (text.includes("FAIL")) {
-    process.stderr.write("The model is not available now.\n");
-    process.exit(1);
-  }
-  await wait(400);
-  return `Answer to: ${text}`;
-}
-
-async function fakeClaude(home: string, argv: string[]): Promise<void> {
-  const paths = fixturePaths(home);
-  if (argv[0] === "agents") {
-    process.stdout.write(readFileSync(paths.live, "utf8"));
-    return;
-  }
-  const session = argv[argv.indexOf("--resume") + 1] ?? "";
-  if (argv.includes("--desktop")) return;
-  const text = await standardInput();
-  const target = argv.includes("--fork-session") ? (argv[argv.indexOf("--session-id") + 1] ?? "") : session;
-  if (target !== session)
-    writeFileSync(
-      paths.claudeTranscript(target),
-      readFileSync(paths.claudeTranscript(session), "utf8").replaceAll(session, target),
-    );
-  addLine(paths.claudeTranscript(target), claudeLine(target, "user", text, "sdk-cli"));
-  addLine(
-    paths.claudeTranscript(target),
-    claudeLine(target, "assistant", [{ type: "text", text: await answer(text) }]),
-  );
-}
-
-type Rpc = (method: string, params: DynamicRecord, notify: (method: string, params: DynamicRecord) => void) => unknown;
-
-async function serve(handle: Rpc): Promise<void> {
-  const write = (value: DynamicRecord) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...value })}\n`);
-  for await (const line of createInterface({ input: process.stdin })) {
-    const message = JSON.parse(line);
-    if (message.id === undefined || typeof message.method !== "string") continue;
-    const result = await handle(message.method, message.params, (method, params) => write({ method, params }));
-    write({ id: message.id, result: isDynamicRecord(result) ? result : {} });
-  }
-}
-
-async function fakeCodex(home: string, argv: string[]): Promise<void> {
-  const queue = join(fixturePaths(home).codex, "queue_1.sqlite");
-  if (argv[0] === "queue") {
-    const thread = argv[argv.indexOf("--thread") + 1] ?? "";
-    const text = argv.find((value) => value.startsWith("--message="))?.slice("--message=".length) ?? "";
-    withDatabase(queue, (database) =>
-      database.prepare("INSERT INTO queued_items VALUES (?, ?, ?)").run(randomUUID(), thread, text),
-    );
-    return;
-  }
-  const drain = async (threadId: string, notify: (method: string, params: DynamicRecord) => void) => {
-    for (;;) {
-      const next = withDatabase(queue, (database) => {
-        const row = database.prepare("SELECT id, message FROM queued_items WHERE thread_id = ? LIMIT 1").get(threadId);
-        if (row) database.prepare("DELETE FROM queued_items WHERE id = ?").run(String(row.id));
-        return row;
-      });
-      if (!next) return;
-      const text = String(next.message);
-      notify("turn/started", { threadId });
-      codexItem(home, threadId, "userMessage", { content: [{ type: "text", text }] });
-      codexItem(home, threadId, "agentMessage", { text: await answer(text) });
-      notify("turn/completed", { threadId, turn: { status: "completed" } });
-    }
-  };
-  await serve((method, params, notify) => {
-    if (method === "thread/resume") void wait(50).then(() => drain(String(params.threadId), notify));
-    return {};
-  });
-}
-
-async function fakeAntigravity(home: string): Promise<void> {
-  await serve(async (method, params) => {
-    if (method !== "session/prompt" || !Array.isArray(params.prompt)) return {};
-    const session = String(params.sessionId);
-    const [first] = params.prompt.filter(isDynamicRecord);
-    const text = String(first?.text);
-    antigravityStep(home, session, { type: "USER_INPUT", content: `<USER_REQUEST>${text}</USER_REQUEST>` });
-    antigravityStep(home, session, { type: "PLANNER_RESPONSE", content: await answer(text), tool_calls: [] });
-    return { stopReason: "end_turn" };
-  });
+export function addClaudeReply(home: string, session: string, text: string): void {
+  addLine(fixturePaths(home).claudeTranscript(session), claudeLine(session, "assistant", [{ type: "text", text }]));
 }
 
 async function hold(path: string): Promise<void> {
@@ -319,13 +279,8 @@ async function hold(path: string): Promise<void> {
 if (import.meta.main) {
   const [name, home, ...argv] = process.argv.slice(2);
   if (!name || !home) throw new Error("Give a program name and a home folder.");
-  if (argv[0] === "--version" || argv[0] === "-v") process.stdout.write("2.1.354\n");
-  else {
-    if (name !== "hold" && argv[0] !== "agents") addLine(fixturePaths(home).log, { name, argv });
-    if (name === "write") writeFixture(home);
-    if (name === "hold") await hold(argv[0] ?? "");
-    if (name === "claude") await fakeClaude(home, argv);
-    if (name === "codex") await fakeCodex(home, argv);
-    if (name === "agy") await fakeAntigravity(home);
-  }
+  if (name === "write") writeFixture(home);
+  if (name === "hold") await hold(argv[0] ?? "");
+  if (name === "claude" && argv[0] === "agents") process.stdout.write(readFileSync(fixturePaths(home).live, "utf8"));
+  else if (name === "claude") addLine(fixturePaths(home).log, { name, argv });
 }

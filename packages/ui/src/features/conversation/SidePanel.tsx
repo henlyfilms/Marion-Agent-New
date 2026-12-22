@@ -36,7 +36,6 @@ import {
   AttachmentReferenceVisual,
   attachmentReferenceTone,
 } from "@marion/ui/features/conversation/AttachmentReference";
-import { ComputerIcon } from "@marion/ui/features/conversation/ConversationIcons";
 import { TabShape } from "@marion/ui/features/conversation/TabShape";
 import { type ThreadItem, threadBusy } from "@marion/ui/features/conversation/threads/thread-types";
 import { type TextValue, useText } from "@marion/ui/text";
@@ -76,7 +75,7 @@ function fileValue(key: string): string {
 }
 
 const SIDE_PANEL_PANES = {
-  browser: { label: "conversation.sidePanel.pane.browser", icon: () => <ComputerIcon /> },
+  browser: { label: "conversation.sidePanel.pane.browser", icon: () => <Globe2 aria-hidden="true" /> },
   computer: { label: "conversation.sidePanel.pane.computer", icon: () => <Monitor aria-hidden="true" /> },
   files: { label: "conversation.sidePanel.pane.files", icon: () => <Folder aria-hidden="true" /> },
   threads: { label: "conversation.sidePanel.pane.threads", icon: () => <MessagesSquare aria-hidden="true" /> },

@@ -26,8 +26,9 @@ export function ProviderLogo(props: ProviderLogoProps) {
             x2={color.to[0]}
             y2={color.to[1]}
           >
-            <stop stop-color={color.color} />
-            <stop offset={color.end} stop-color={color.color} stop-opacity="0" />
+            {color.stops.map((stop) => (
+              <stop offset={stop.offset} stop-color={stop.color} stop-opacity={stop.opacity ?? 1} />
+            ))}
           </linearGradient>
         ) : null,
       )}

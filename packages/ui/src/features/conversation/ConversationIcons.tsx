@@ -142,15 +142,6 @@ export function CheckIcon() {
   );
 }
 
-export function ComputerIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" class="ui-glyph-20 size-[14px] fill-none stroke-current">
-      <rect x="2.5" y="3" width="15" height="10" rx="1.5" />
-      <path d="M7 17h6M10 13v4" stroke-linecap="round" />
-    </svg>
-  );
-}
-
 export function RemoteDesktopIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 20 20" class="ui-glyph-20 size-[14px] fill-none stroke-current">

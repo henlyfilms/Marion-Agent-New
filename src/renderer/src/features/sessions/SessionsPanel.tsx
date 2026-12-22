@@ -12,6 +12,7 @@ import { useAuth } from "../account/account-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { useAgents } from "../agents/agents-context";
 import { workRunSessionUsage } from "../conversation/work-run-session";
+import { useOptionalMarionCode } from "../marion-code/marion-code-context";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import { useWindowPage } from "../window/window-page-context";
 import { createExternalSessions } from "./external-sessions-controller";
@@ -47,7 +48,10 @@ export function SessionsPanel(props: SessionsPanelProps) {
     filters: SessionFilters;
     archivedRow: SessionRow | null;
   }>({ phase: "loading", list: null, filters: readSessionFilters(), archivedRow: null });
-  const external = createExternalSessions();
+  const marionCode = useOptionalMarionCode();
+  const external = createExternalSessions(({ workspaceRoot, threadId }) =>
+    marionCode?.openMarionCode(workspaceRoot, threadId),
+  );
   let generation = 0;
 
   async function load(): Promise<void> {

@@ -25,8 +25,8 @@ import {
   isAgentStatus,
   isClientAgentModelOption,
   isClientAgentSummary,
+  isExternalSessionContinueResult,
   isExternalSessionList,
-  isExternalSessionReplyResult,
   isExternalSessionTranscript,
   isHiddenAgentsSnapshot,
   isRoutine,
@@ -61,9 +61,9 @@ export const decodeRoutineCalendar = guardedDecoder(isRoutineCalendar, "routine 
 export const decodeRoutineFeed = guardedDecoder(isRoutineFeed, "routine feed response");
 export const decodeExternalSessionList = guardedDecoder(isExternalSessionList, "external session list response");
 export const decodeExternalSessionTranscript = guardedDecoder(isExternalSessionTranscript, "external session response");
-export const decodeExternalSessionReplyResult = guardedDecoder(
-  isExternalSessionReplyResult,
-  "external session reply response",
+export const decodeExternalSessionContinueResult = guardedDecoder(
+  isExternalSessionContinueResult,
+  "external session continue response",
 );
 export const decodeSessionList = guardedDecoder(isSessionList, "session list response");
 

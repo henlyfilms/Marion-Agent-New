@@ -198,7 +198,7 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
   }
   async function selectSavedEndpoint(value: SaveCustomProviderInput): Promise<void> {
     const firstModel = value.models[0];
-    if (props.defaultProvider && firstModel) {
+    if (props.defaultProvider && !props.defaultProvider.preferredProvider && firstModel) {
       await selectProvider(
         customProviderHarnessOf(value),
         true,

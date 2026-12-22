@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
+import { localModelNames } from "@marion/brand/local-model-name";
 import { composedCustomModelId, customProviderOfModel } from "@marion/contracts/ipc";
 import { type DynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
@@ -299,15 +300,20 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
       concurrency: "unbounded",
       discard: true,
     });
-    return this.#options.endpoints().flatMap((endpoint) =>
-      endpoint.models.map((model) => ({
-        model: composedCustomModelId(endpoint.id, model.id),
-        displayName: `${endpoint.name}/${model.name}`,
-        defaultReasoningEffort: "none",
-        supportedReasoningEfforts: [],
-        reasoningEffortConfigurable: false,
-      })),
-    );
+    const endpoints = this.#options.endpoints().filter((endpoint) => endpoint.models.length > 0);
+    return endpoints.flatMap((endpoint) => {
+      const names = localModelNames(endpoint.models.map((model) => model.name));
+      return endpoint.models.map((model, index) => {
+        const name = names[index] ?? model.name;
+        return {
+          model: composedCustomModelId(endpoint.id, model.id),
+          displayName: endpoints.length > 1 ? `${name} · ${endpoint.name}` : name,
+          defaultReasoningEffort: "none",
+          supportedReasoningEfforts: [],
+          reasoningEffortConfigurable: false,
+        };
+      });
+    });
   });
 
   readonly #openThread = Effect.fn("OllamaAgentClient.openThread")(function* (

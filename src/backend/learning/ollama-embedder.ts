@@ -2,6 +2,7 @@ import { isDynamicRecord, isNumber, isString } from "@marion/contracts/runtime-v
 import { Effect, Option, Schema } from "effect";
 import { isLoopback, ollamaCloudModel } from "../agent/local-model-load";
 import { readLimitedBody } from "../limited-body";
+import { noteOllamaModel } from "../ollama-activity";
 import type { Embedder, EmbeddingPurpose, Embeddings } from "./embedder";
 
 const DISCOVERY_TIMEOUT_MS = 1_500;
@@ -138,6 +139,7 @@ export class OllamaEmbedder implements Embedder {
     if (texts.length === 0 || !isLoopback(this.#options.origin)) return null;
     const model = yield* this.#model();
     if (!model || !(yield* this.#options.mayEmbed(model.name, purpose))) return null;
+    noteOllamaModel(model.name);
     const answer = yield* postJson(
       `${this.#options.origin}/api/embed`,
       { model: model.name, input: texts, keep_alive: KEEP_ALIVE, truncate: true },

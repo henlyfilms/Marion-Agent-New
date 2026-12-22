@@ -315,13 +315,18 @@ import {
 } from "./managed-skill-service";
 import { BuilderProviderInstances, builderSavedKeyEnvironment } from "./marion-code/builder-provider-instances";
 import { BuilderThreadRuns } from "./marion-code/builder-thread-runs";
+import { DESKTOP_CONTINUATIONS_FILE, DesktopSessionContinuer } from "./marion-code/desktop-session-continuer";
 import { MarionCodeClient } from "./marion-code/marion-code-client";
 import { removeStaleMarionCodeCookies } from "./marion-code/marion-code-cookies";
 import { marionCodeDevHome } from "./marion-code/marion-code-dev-home";
 import { spawnElectronMarionCodeServer } from "./marion-code/marion-code-electron-spawner";
 import { rememberMarionCodeOrigin } from "./marion-code/marion-code-origin";
 import { sendMarionCodeProviderSwitches, switchedOffForMarionCode } from "./marion-code/marion-code-provider-switches";
-import { MarionCodeService, resolveMarionCodeServerEntry } from "./marion-code/marion-code-service";
+import {
+  type MarionCodeConnection,
+  MarionCodeService,
+  resolveMarionCodeServerEntry,
+} from "./marion-code/marion-code-service";
 import { SELF_BUILD_SESSIONS_FILE, SelfBuildSessions } from "./marion-code/self-build-sessions";
 import { MARION_IMPORT_LEDGER_FILE, MarionImportLedger } from "./marion-import/import-ledger";
 import { mappedColor, marionLedgerKey } from "./marion-import/import-plan";
@@ -572,7 +577,6 @@ const TEARDOWN_ORDER = {
   browserDock: 42,
   browserView: 45,
   providerDetection: 48,
-  externalSessions: 49,
   providerRuntimes: 50,
   localServers: 57,
   remoteServers: 60,
@@ -650,6 +654,7 @@ export interface ApplicationServices {
   workflowGitHub: WorkflowGitHubDirectory;
   crm: CrmHandle;
   externalSessions: ExternalSessions;
+  desktopSessionContinuer: DesktopSessionContinuer;
   providerRuntimes: ProviderRuntimeManager;
   providerCredentials: ProviderCredentialStore;
   mcpOAuth: McpOAuth;
@@ -1311,8 +1316,6 @@ export async function createApplicationServices({
   });
   let updateCheckWait: Fiber.Fiber<void> | null = null;
   let modelReasoningWait: Fiber.Fiber<void> | null = null;
-  const externalSessions = createExternalSessions((provider) => providerRuntimes.executablePath(provider) ?? null);
-  teardown.push(TEARDOWN_ORDER.externalSessions, "the replies to other apps", () => externalSessions.stopAll());
   teardown.push(TEARDOWN_ORDER.providerRuntimes, "the provider runtimes", () =>
     runCauseEffect(
       Effect.gen(function* () {
@@ -1743,6 +1746,21 @@ export async function createApplicationServices({
       (mode === "start" ? marionCodeForBuilders?.startedConnection() : marionCodeForBuilders?.connection()) ??
       Effect.succeed(null),
   });
+  const desktopSessionContinuer = new DesktopSessionContinuer({
+    connection: () =>
+      Effect.runPromise(
+        marionCodeForBuilders?.startedConnection() ?? Effect.succeed<MarionCodeConnection | null>(null),
+      ),
+    dispatch: (input) => Effect.runPromise(marionCodeClient.dispatchMessage(input)),
+    path: join(app.getPath("userData"), DESKTOP_CONTINUATIONS_FILE),
+    spareFolder: () => join(filesHome, "Marion", "Desktop sessions"),
+    home: filesHome,
+  });
+  await desktopSessionContinuer.load();
+  const externalSessions = createExternalSessions(
+    (provider) => providerRuntimes.executablePath(provider) ?? null,
+    desktopSessionContinuer,
+  );
   const selfBuildSessions = new SelfBuildSessions({
     connection: () => marionCodeForBuilders?.connection() ?? Effect.succeed(null),
     path: join(app.getPath("userData"), SELF_BUILD_SESSIONS_FILE),
@@ -3542,6 +3560,7 @@ export async function createApplicationServices({
     ownerProfile,
     skills,
     externalSessions,
+    desktopSessionContinuer,
     routineFeed,
     events,
     eventsRuntime,

@@ -33,7 +33,7 @@ table, IPC channel or product string, or when a term in the code disagrees with 
   **turn**: one exchange in a thread.
 - **external session**: a session that another app on this computer owns: Claude, ChatGPT (Codex) or
   Antigravity (`ExternalSession`, `external-sessions:*`). The UI calls the view **Desktop apps**.
-  Marion Agent reads it and replies to it, and does not store it.
+  Marion Agent reads it and does not change it. A reply continues it as a thread in Marion Code.
 - **side thread**: a second conversation of one agent next to its own chat, the **main thread**
   (`projection_agent_threads`, `AgentThreadRecord`). The UI calls both a thread. Code and the
   `agent-tasks-v1` wire still call a side thread a **task** (`AgentTask`, `taskId`), and its task id

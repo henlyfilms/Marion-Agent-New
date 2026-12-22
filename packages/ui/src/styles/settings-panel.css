@@ -113,7 +113,7 @@
 .settings-field > span {
   display: block;
   margin-block: 0 6px;
-  margin-inline: 8px 0;
+  margin-inline: var(--marion-space-1) 0;
   color: var(--marion-text-secondary);
   font-size: var(--marion-text-md);
   line-height: 18px;
@@ -122,7 +122,7 @@
 .settings-field > .ui-field-limit {
   display: grid;
   margin-block: var(--marion-space-1-5) 0;
-  margin-inline: var(--marion-space-2) 0;
+  margin-inline: var(--marion-space-1) 0;
 }
 
 .settings-field input,

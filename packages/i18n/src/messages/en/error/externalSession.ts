@@ -1,8 +1,7 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.externalSession", {
-  "error.externalSession.copyClaudeOnly": "Only a Claude session can continue in a copy.",
+  "error.externalSession.empty": "This session has no messages to continue.",
   "error.externalSession.missing": "This session is not on this computer any more.",
-  "error.externalSession.open": "This session is open in its app. Reply to it there.",
-  "error.externalSession.unread": "Marion Agent could not check if this session is open in its app. Try again.",
+  "error.externalSession.marionCode": "Marion Code could not continue this session. Try again.",
 });

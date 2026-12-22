@@ -1380,7 +1380,7 @@
 
   display: inline-flex;
   min-width: 0;
-  max-width: min(240px, calc(100% - 8px));
+  max-width: min(320px, calc(100% - 8px));
   align-items: center;
   gap: 4px;
   margin: 0 1px;
@@ -1403,9 +1403,14 @@
 .reference-chip.message-reference-chip,
 .message-file-reference {
   display: inline-block;
-  overflow: hidden;
+  overflow: clip;
   text-overflow: ellipsis;
+  vertical-align: baseline;
   user-select: text;
+}
+
+.message-file-reference {
+  margin-inline-end: calc(var(--marion-space-1) * -1);
 }
 
 :is(.message-data-table, .message-markdown-table) .message-file-reference {

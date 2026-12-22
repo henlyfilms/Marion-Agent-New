@@ -36,6 +36,7 @@ import type {
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { endWorkRun, startWorkRun } from "../backend/agent/work-run-cards";
 import type { HostMemory } from "../backend/host-memory";
+import { noteOllamaModel } from "../backend/ollama-activity";
 import type { OllamaServerCheck } from "../backend/ollama-server";
 import { CoderFolderTurns } from "./coder-folder-turns";
 import { type CoderRecoveryEntry, type CoderRecoveryState, decodeCoderRecovery } from "./coder-recovery";
@@ -654,6 +655,7 @@ export class CoderRelay implements CoderHost {
       if (localModel !== null && !controller.signal.aborted) {
         if (!this.#memoryFree(localModel)) return Effect.succeed(null);
         active.usesLocalModel = true;
+        noteOllamaModel(localModel);
       }
       return guarded;
     });

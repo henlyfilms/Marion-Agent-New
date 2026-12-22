@@ -305,7 +305,7 @@ const guard = new LocalRamGuard({
     models: () =>
       Effect.sync(() =>
         localModelLoaded
-          ? [{ name: "qwen3:8b", sizeBytes: 5_400_000_000, gpuBytes: 5_100_000_000, expiresAt: null }]
+          ? [{ name: "qwen3:8b", sizeBytes: 5_400_000_000, gpuBytes: 5_100_000_000, expiresAt: null, usedHere: true }]
           : null,
       ),
   },

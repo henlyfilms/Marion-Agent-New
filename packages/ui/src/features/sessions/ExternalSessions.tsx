@@ -1,5 +1,6 @@
 import { ProviderLogo } from "@marion/brand";
 import {
+  EXTERNAL_MESSAGE_LIMIT,
   EXTERNAL_SESSION_APPS,
   type ExternalSession,
   type ExternalSessionApp,
@@ -12,21 +13,33 @@ import {
   ArrowLeft,
   ArrowUp,
   Button,
-  ChevronDown,
   ExternalLink,
   IconButton,
   Input,
+  LoaderCircle,
   RefreshCw,
   SlidingTabs,
-  Square,
   SquareTerminal,
   Textarea,
+  X,
 } from "@marion/ui";
-import { createEffect, createMemo, createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  flush,
+  Match,
+  onSettled,
+  Show,
+  Switch,
+  untrack,
+} from "solid-js";
 import { useText } from "../../text";
-import { MarkdownMessageText } from "../conversation/MarkdownMessageText";
 import { createClock } from "../conversation/Subagents";
 import { shortModelLabel } from "../conversation/short-model-label";
+import { ExternalTranscript } from "./ExternalTranscript";
 import {
   type ExternalSessionFilters,
   externalSessionFolder,
@@ -35,12 +48,18 @@ import {
 } from "./external-session-view";
 import { ALL } from "./session-list-view";
 
+export interface ExternalSessionConversation extends Omit<ExternalSessionTranscript, "content"> {
+  messages: readonly ExternalSessionMessage[];
+  earlier: boolean;
+  newFrom: string | null;
+}
+
 export interface ExternalSessionsProps {
   phase: "loading" | "ready" | "error";
   list: ExternalSessionList | null;
   filters: ExternalSessionFilters;
   selectedId: string | null;
-  transcript: ExternalSessionTranscript | null;
+  transcript: ExternalSessionConversation | null;
   transcriptFailed: boolean;
   draft: string;
   sending: boolean;
@@ -48,12 +67,11 @@ export interface ExternalSessionsProps {
   onFiltersChange: (filters: ExternalSessionFilters) => void;
   onSelect: (id: string | null) => void;
   onDraftChange: (text: string) => void;
-  onSend: (copy: boolean) => void;
-  onStop: () => void;
+  onSend: () => void;
+  onOpenContinued: () => void;
   onEarlier: () => void;
   onOpenApp: () => void;
   onOpenLink: (url: string) => void;
-  onClaudeReplies: (on: boolean) => void;
   onRetry: () => void;
 }
 
@@ -70,17 +88,12 @@ const STATUS_TEXT = {
 } as const satisfies Record<ExternalSession["status"], AppTextKey>;
 
 const NEAR_END = 80;
+const FIRST_MESSAGES = 40;
+const REST_AFTER_MS = 520;
+const CLOSE_FALLBACK_MS = 600;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-
-function canReply(session: ExternalSession): boolean {
-  return session.reply === "send" || session.reply === "queue";
-}
-
-function canCopy(session: ExternalSession): boolean {
-  return session.reply === "connect" || session.reply === "restart";
-}
 
 export function ExternalSessions(props: ExternalSessionsProps) {
   const { t } = useText();
@@ -88,9 +101,38 @@ export function ExternalSessions(props: ExternalSessionsProps) {
   const shown = createMemo(() => shownExternalSessions(props.list?.sessions ?? [], props.filters));
   const apps = () => EXTERNAL_SESSION_APPS.filter((app) => props.list?.apps.includes(app));
   const change = (patch: Partial<ExternalSessionFilters>) => props.onFiltersChange({ ...props.filters, ...patch });
-  const selected = () =>
-    props.list?.sessions.find(({ id }) => id === props.selectedId) ??
-    (props.transcript?.session.id === props.selectedId ? props.transcript?.session : undefined);
+  const selected = createMemo(
+    () =>
+      props.list?.sessions.find(({ id }) => id === props.selectedId) ??
+      (props.transcript?.session.id === props.selectedId ? props.transcript?.session : undefined),
+  );
+  const open = () => selected() !== undefined;
+  const [closed, setClosed] = createSignal(true);
+  const pane = createMemo<ExternalSession | undefined>((last) => selected() ?? (closed() ? undefined : last));
+  createEffect(open, (isOpen) => {
+    if (isOpen) {
+      setClosed(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setClosed(true), CLOSE_FALLBACK_MS);
+    return () => window.clearTimeout(timer);
+  });
+  let root: HTMLDivElement | undefined;
+  const close = () => {
+    const id = props.selectedId;
+    props.onSelect(null);
+    flush();
+    if (id) root?.querySelector<HTMLElement>(`[data-session="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+  };
+  onSettled(() => {
+    const closeWithEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || !untrack(open)) return;
+      event.preventDefault();
+      close();
+    };
+    root?.addEventListener("keydown", closeWithEscape);
+    return () => root?.removeEventListener("keydown", closeWithEscape);
+  });
   const group = (label: AppTextKey, sessions: () => ExternalSession[]) => (
     <Show when={sessions().length > 0}>
       <h3 class="external-sessions-group">{t(label)}</h3>
@@ -101,7 +143,7 @@ export function ExternalSessions(props: ExternalSessionsProps) {
               session={session()}
               now={now()}
               selected={session().id === props.selectedId}
-              onSelect={() => props.onSelect(session().id)}
+              onSelect={() => (session().id === props.selectedId ? close() : props.onSelect(session().id))}
             />
           )}
         </For>
@@ -109,51 +151,51 @@ export function ExternalSessions(props: ExternalSessionsProps) {
     </Show>
   );
   return (
-    <div class="external-sessions" data-selected={selected() ? "" : undefined}>
-      <div class="external-sessions-side">
-        <div class="external-sessions-tools">
-          <Show when={apps().length > 1}>
-            <SlidingTabs.Root
-              value={props.filters.app}
-              onChange={(value: string) => {
-                const app = value === ALL ? ALL : EXTERNAL_SESSION_APPS.find((candidate) => candidate === value);
-                if (app) change({ app });
-              }}
-            >
-              <SlidingTabs.List class="external-sessions-apps" aria-label={t("app.externalSessions.apps")}>
-                <SlidingTabs.Trigger value={ALL}>{t("app.externalSessions.app.all")}</SlidingTabs.Trigger>
-                <For each={apps()}>
-                  {(app) => <SlidingTabs.Trigger value={app}>{t(APP_NAME[app])}</SlidingTabs.Trigger>}
-                </For>
-              </SlidingTabs.List>
-            </SlidingTabs.Root>
-          </Show>
-          <div class="external-sessions-search">
-            <Input
-              type="search"
-              value={props.filters.query}
-              placeholder={t("app.externalSessions.search")}
-              aria-label={t("app.externalSessions.search")}
-              onInput={(event) => change({ query: event.currentTarget.value })}
-            />
-            <IconButton
-              variant="ghost"
-              label={t(
-                props.filters.terminal ? "app.externalSessions.terminal.hide" : "app.externalSessions.terminal.show",
-              )}
-              aria-pressed={props.filters.terminal ? "true" : "false"}
-              class="external-sessions-terminal"
-              onClick={() => change({ terminal: !props.filters.terminal })}
-            >
-              <SquareTerminal />
-            </IconButton>
-          </div>
+    <div ref={root} class="external-sessions" data-open={open() ? "" : undefined}>
+      <div class="external-sessions-tools">
+        <Show when={apps().length > 1}>
+          <SlidingTabs.Root
+            value={props.filters.app}
+            onChange={(value: string) => {
+              const app = value === ALL ? ALL : EXTERNAL_SESSION_APPS.find((candidate) => candidate === value);
+              if (app) change({ app });
+            }}
+          >
+            <SlidingTabs.List class="external-sessions-apps" aria-label={t("app.externalSessions.apps")}>
+              <SlidingTabs.Trigger value={ALL}>{t("app.externalSessions.app.all")}</SlidingTabs.Trigger>
+              <For each={apps()}>
+                {(app) => <SlidingTabs.Trigger value={app}>{t(APP_NAME[app])}</SlidingTabs.Trigger>}
+              </For>
+            </SlidingTabs.List>
+          </SlidingTabs.Root>
+        </Show>
+        <div class="external-sessions-search">
+          <Input
+            type="search"
+            value={props.filters.query}
+            placeholder={t("app.externalSessions.search")}
+            aria-label={t("app.externalSessions.search")}
+            onInput={(event) => change({ query: event.currentTarget.value })}
+          />
+          <IconButton
+            variant="ghost"
+            label={t(
+              props.filters.terminal ? "app.externalSessions.terminal.hide" : "app.externalSessions.terminal.show",
+            )}
+            aria-pressed={props.filters.terminal ? "true" : "false"}
+            class="external-sessions-terminal"
+            onClick={() => change({ terminal: !props.filters.terminal })}
+          >
+            <SquareTerminal />
+          </IconButton>
         </div>
+      </div>
+      <div class="external-sessions-body">
         <div class="external-sessions-list">
           <Switch>
             <Match when={props.phase === "loading" && !props.list}>
               <div class="sessions-skeleton" aria-hidden="true">
-                <For each={[0, 1, 2, 3, 4]}>{() => <span />}</For>
+                <For each={[0, 1, 2, 3, 4, 5, 6, 7]}>{() => <span />}</For>
               </div>
             </Match>
             <Match when={props.phase === "error" && !props.list}>
@@ -174,26 +216,26 @@ export function ExternalSessions(props: ExternalSessionsProps) {
               </div>
             </Match>
             <Match when={true}>
-              {group("app.externalSessions.group.live", () => shown().live)}
-              {group("app.externalSessions.group.recent", () => shown().recent)}
+              <div class="external-sessions-groups">
+                {group("app.externalSessions.group.live", () => shown().live)}
+                {group("app.externalSessions.group.recent", () => shown().recent)}
+              </div>
             </Match>
           </Switch>
           <Show when={props.list}>
             <p class="external-sessions-note">{t("app.externalSessions.cloudNote")}</p>
           </Show>
         </div>
+        <div
+          class="external-session-pane"
+          inert={open() ? undefined : true}
+          onTransitionEnd={(event) => {
+            if (event.target === event.currentTarget && !open()) setClosed(true);
+          }}
+        >
+          <Show when={pane()}>{(session) => <SessionView {...props} session={session()} onClose={close} />}</Show>
+        </div>
       </div>
-      <Show
-        when={selected()}
-        fallback={
-          <div class="external-session external-session-none">
-            <p class="sessions-empty-title">{t("app.externalSessions.none.title")}</p>
-            <p class="sessions-empty-detail">{t("app.externalSessions.none.detail")}</p>
-          </div>
-        }
-      >
-        {(session) => <SessionView {...props} session={session()} />}
-      </Show>
     </div>
   );
 }
@@ -218,14 +260,14 @@ function SessionItem(props: { session: ExternalSession; now: number; selected: b
     if (elapsed < DAY) return t("app.sessions.ago.hours", { count: Math.floor(elapsed / HOUR) });
     return t("app.sessions.ago.days", { count: Math.floor(elapsed / DAY) });
   };
-  const state = () => (externalSessionIsLive(props.session) ? t(STATUS_TEXT[props.session.status]) : ago());
-  const place = () => [state(), externalSessionFolder(props.session)].filter(Boolean).join(" · ");
+  const model = () => props.session.model && shortModelLabel(props.session.app, props.session.model);
   return (
     <li>
       <Button
         type="button"
         variant="ghost"
         class="external-session-item"
+        data-session={props.session.id}
         aria-current={props.selected ? "true" : undefined}
         onClick={() => props.onSelect()}
       >
@@ -234,32 +276,67 @@ function SessionItem(props: { session: ExternalSession; now: number; selected: b
           <span class="session-row-title-text external-session-title">
             {props.session.title ?? t("app.externalSessions.untitled")}
           </span>
-          <span class="session-row-meta" data-status={props.session.status}>
-            {place()}
+          <span class="session-row-meta external-session-place">
+            <Show when={externalSessionIsLive(props.session)}>
+              <span data-status={props.session.status}>{t(STATUS_TEXT[props.session.status])}</span>
+            </Show>
+            <Show when={externalSessionFolder(props.session)}>{(folder) => <span>{folder()}</span>}</Show>
           </span>
         </span>
+        <span class="session-row-meta external-session-model">{model()}</span>
+        <span class="session-row-meta external-session-ago">{ago()}</span>
       </Button>
     </li>
   );
 }
 
-function SessionView(props: ExternalSessionsProps & { session: ExternalSession }) {
+function SessionView(props: ExternalSessionsProps & { session: ExternalSession; onClose: () => void }) {
   const { t } = useText();
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
   let atEnd = true;
   let shownId: string | null = null;
+  let earlierFrom: number | null = null;
   const transcript = () => (props.transcript?.session.id === props.session.id ? props.transcript : null);
+  const [wholeId, setWholeId] = createSignal<string | null>(null);
+  const messages = () => {
+    const all = transcript()?.messages ?? [];
+    return wholeId() === props.session.id ? all : all.slice(-FIRST_MESSAGES);
+  };
+  const hasMessages = () => transcript() !== null;
   createEffect(
-    () => [scroller(), transcript(), props.session.id] as const,
-    ([element, current, id]) => {
-      if (!element || !current) return;
-      if (shownId !== id) atEnd = true;
-      shownId = id;
-      if (atEnd) element.scrollTop = element.scrollHeight;
+    () => (hasMessages() ? props.session.id : null),
+    (id) => {
+      if (id === null) return;
+      const timer = window.setTimeout(() => setWholeId(id), REST_AFTER_MS);
+      return () => window.clearTimeout(timer);
     },
   );
+  createEffect(
+    () => [scroller(), transcript() && messages(), transcript()?.session.id, props.session.status] as const,
+    ([element, shown, id]) => {
+      if (!element || !shown || !id) return;
+      if (shownId !== id) {
+        atEnd = true;
+        earlierFrom = null;
+      }
+      shownId = id;
+      if (earlierFrom !== null) {
+        element.scrollTop += element.scrollHeight - earlierFrom;
+        earlierFrom = null;
+      } else if (atEnd) element.scrollTop = element.scrollHeight;
+    },
+  );
+  createEffect(scroller, (element) => {
+    if (!element) return;
+    const observer = new ResizeObserver(() => {
+      if (atEnd) element.scrollTop = element.scrollHeight;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  });
   const model = () => props.session.model && shortModelLabel(props.session.app, props.session.model);
   const facts = () => [t(APP_NAME[props.session.app]), model(), props.session.folder].filter(Boolean).join(" · ");
+  const app = () => t(APP_NAME[props.session.app]);
   return (
     <section class="external-session" aria-label={props.session.title ?? t("app.externalSessions.untitled")}>
       <header class="external-session-header">
@@ -267,7 +344,7 @@ function SessionView(props: ExternalSessionsProps & { session: ExternalSession }
           class="external-session-back"
           variant="ghost"
           label={t("app.externalSessions.back")}
-          onClick={() => props.onSelect(null)}
+          onClick={() => props.onClose()}
         >
           <ArrowLeft />
         </IconButton>
@@ -280,10 +357,24 @@ function SessionView(props: ExternalSessionsProps & { session: ExternalSession }
             {facts()}
           </span>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => props.onOpenApp()}>
-          {t("app.externalSessions.openApp", { app: t(APP_NAME[props.session.app]) })}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          class="external-session-open"
+          onClick={() => props.onOpenApp()}
+        >
+          {t("app.externalSessions.openApp", { app: app() })}
           <ExternalLink data-icon="inline-end" aria-hidden="true" />
         </Button>
+        <IconButton
+          class="external-session-close"
+          variant="ghost"
+          label={t("app.externalSessions.close")}
+          onClick={() => props.onClose()}
+        >
+          <X />
+        </IconButton>
       </header>
       <div
         class="external-session-messages"
@@ -293,127 +384,92 @@ function SessionView(props: ExternalSessionsProps & { session: ExternalSession }
           atEnd = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_END;
         }}
       >
-        <Show when={props.transcriptFailed && !transcript()}>
-          <p class="external-session-notice" role="alert">
-            {t("app.externalSessions.readFailed")}
-          </p>
-        </Show>
-        <Show when={transcript()?.earlier}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            class="external-session-earlier"
-            onClick={() => props.onEarlier()}
-          >
-            {t("app.externalSessions.earlier")}
-          </Button>
-        </Show>
-        <For each={transcript()?.messages ?? []} keyed={(message) => message.id}>
-          {(message) => <SessionMessage message={message()} onOpenLink={props.onOpenLink} />}
-        </For>
-        <Show when={transcript() && transcript()?.messages.length === 0}>
-          <p class="external-session-notice">{t("app.externalSessions.noMessages")}</p>
-        </Show>
-        <Show when={props.session.status === "working"}>
-          <p class="external-session-working" role="status">
-            <span class="sessions-live-dot" aria-hidden="true" />
-            {t("app.externalSessions.status.working")}
-          </p>
-        </Show>
+        <Switch>
+          <Match when={transcript()}>
+            {(current) => (
+              <For each={[current().session.id]}>
+                {() => (
+                  <div class="external-session-column">
+                    <Show when={current().earlier && current().messages.length >= EXTERNAL_MESSAGE_LIMIT}>
+                      <p class="external-session-notice">{t("app.externalSessions.earliest", { app: app() })}</p>
+                    </Show>
+                    <Show when={current().earlier && current().messages.length < EXTERNAL_MESSAGE_LIMIT}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        class="external-session-earlier"
+                        onClick={() => {
+                          earlierFrom = scroller()?.scrollHeight ?? null;
+                          props.onEarlier();
+                        }}
+                      >
+                        {t("app.externalSessions.earlier")}
+                      </Button>
+                    </Show>
+                    <ExternalTranscript
+                      messages={messages()}
+                      newFrom={current().newFrom}
+                      working={props.session.status === "working"}
+                      workingSince={current().workingSince}
+                      onOpenLink={props.onOpenLink}
+                    />
+                    <Show when={current().messages.length === 0}>
+                      <p class="external-session-notice">{t("app.externalSessions.noMessages")}</p>
+                    </Show>
+                  </div>
+                )}
+              </For>
+            )}
+          </Match>
+          <Match when={props.transcriptFailed}>
+            <p class="external-session-notice" role="alert">
+              {t("app.externalSessions.readFailed")}
+            </p>
+          </Match>
+          <Match when={true}>
+            <div class="external-session-column external-session-loading" aria-hidden="true">
+              <For each={["user", "long", "long", "short", "long", "short"]}>{(size) => <span data-size={size} />}</For>
+            </div>
+          </Match>
+        </Switch>
       </div>
-      <SessionReply {...props} error={props.sendError ?? transcript()?.error ?? null} />
+      <SessionReply {...props} canReply={(transcript()?.messages.length ?? 0) > 0} />
     </section>
   );
 }
 
-function SessionMessage(props: { message: ExternalSessionMessage; onOpenLink: (url: string) => void }) {
-  return (
-    <Show when={props.message.role !== "tool"} fallback={<ToolSteps text={props.message.text} />}>
-      <div class="external-message" data-role={props.message.role}>
-        <MarkdownMessageText
-          body={props.message.text}
-          agents={[]}
-          onSelectAgent={() => undefined}
-          imagesAsLinks
-          onOpenLink={props.onOpenLink}
-        />
-      </div>
-    </Show>
-  );
-}
-
-function ToolSteps(props: { text: string }) {
-  const { t } = useText();
-  const stepsId = createUniqueId();
-  const [open, setOpen] = createSignal(false);
-  const steps = () => props.text.split("\n");
-  return (
-    <div class="external-steps" data-open={open() ? "" : undefined}>
-      <Button
-        type="button"
-        variant="ghost"
-        size="xs"
-        class="external-steps-toggle"
-        aria-expanded={open() ? "true" : "false"}
-        aria-controls={stepsId}
-        onClick={() => setOpen(!open())}
-      >
-        <ChevronDown class="session-row-chevron" aria-hidden="true" />
-        {t("app.externalSessions.steps", { count: steps().length })}
-        <span class="external-steps-last">{steps().at(-1)}</span>
-      </Button>
-      <div class="external-steps-all" id={stepsId} inert={open() ? undefined : true}>
-        <ul>
-          <Show when={open()}>
-            <For each={steps()}>{(step) => <li>{step}</li>}</For>
-          </Show>
-        </ul>
-      </div>
-    </div>
-  );
-}
-
-function SessionReply(props: ExternalSessionsProps & { session: ExternalSession; error: string | null }) {
+function SessionReply(props: ExternalSessionsProps & { session: ExternalSession; canReply: boolean }) {
   const { t } = useText();
   const hintId = createUniqueId();
-  const hint = () => {
-    const app = t(APP_NAME[props.session.app]);
-    switch (props.session.reply) {
-      case "send":
-        return t("app.externalSessions.hint.send", { app });
-      case "queue":
-        return t("app.externalSessions.hint.queue", { app });
-      case "connect":
-        return t("app.externalSessions.hint.connect", { app });
-      case "restart":
-        return t("app.externalSessions.hint.restart", { app });
-      case "app":
-        return t("app.externalSessions.hint.app", { app });
-    }
-  };
-  const ready = () => props.draft.trim().length > 0 && !props.sending;
-  const writable = () => canReply(props.session) || canCopy(props.session);
+  const ready = () => props.draft.trim().length > 0 && !props.sending && props.canReply;
   const send = () => {
-    if (ready() && writable()) props.onSend(canCopy(props.session));
+    if (ready()) props.onSend();
   };
   return (
     <footer class="external-reply">
-      <Show when={props.error}>
-        {(error) => (
-          <p class="external-reply-error" role="alert">
-            {error()}
-          </p>
-        )}
-      </Show>
-      <Show when={writable()}>
+      <div class="external-reply-column">
+        <Show when={props.sendError}>
+          {(error) => (
+            <p class="external-reply-error" role="alert">
+              {error()}
+            </p>
+          )}
+        </Show>
+        <Show when={props.session.continued}>
+          <div class="external-reply-continued">
+            <p>{t("app.externalSessions.continued")}</p>
+            <Button type="button" variant="outline" size="xs" onClick={() => props.onOpenContinued()}>
+              {t("app.externalSessions.continued.open")}
+            </Button>
+          </div>
+        </Show>
         <div class="external-reply-box">
           <Textarea
             rows={1}
             value={props.draft}
-            placeholder={t(
-              canCopy(props.session) ? "app.externalSessions.reply.copy" : "app.externalSessions.reply.write",
-            )}
+            readonly={props.sending}
+            placeholder={t("app.externalSessions.reply.write")}
             aria-label={t("app.externalSessions.reply.label")}
             aria-describedby={hintId}
             onInput={(event) => props.onDraftChange(event.currentTarget.value)}
@@ -423,35 +479,21 @@ function SessionReply(props: ExternalSessionsProps & { session: ExternalSession;
               send();
             }}
           />
-          <Show when={props.session.replying}>
-            <IconButton variant="ghost" label={t("app.externalSessions.reply.stop")} onClick={() => props.onStop()}>
-              <Square />
-            </IconButton>
-          </Show>
           <IconButton
             variant="default"
-            label={t(
-              canCopy(props.session) ? "app.externalSessions.reply.sendCopy" : "app.externalSessions.reply.send",
-            )}
+            label={t("app.externalSessions.reply.send")}
             disabled={!ready()}
+            aria-busy={props.sending ? "true" : undefined}
             onClick={send}
           >
-            <ArrowUp />
+            <Show when={props.sending} fallback={<ArrowUp />}>
+              <LoaderCircle class="external-reply-spinner" />
+            </Show>
           </IconButton>
         </div>
-      </Show>
-      <div class="external-reply-hint" id={hintId}>
-        <p>{hint()}</p>
-        <Show when={props.session.reply === "connect"}>
-          <Button type="button" variant="outline" size="xs" onClick={() => props.onClaudeReplies(true)}>
-            {t("app.externalSessions.claude.turnOn")}
-          </Button>
-        </Show>
-        <Show when={props.session.app === "claude" && props.list?.claudeReplies}>
-          <Button type="button" variant="ghost" size="xs" onClick={() => props.onClaudeReplies(false)}>
-            {t("app.externalSessions.claude.turnOff")}
-          </Button>
-        </Show>
+        <p class="external-reply-hint" id={hintId} role="status">
+          {t(props.sending ? "app.externalSessions.reply.sending" : "app.externalSessions.hint")}
+        </p>
       </div>
     </footer>
   );

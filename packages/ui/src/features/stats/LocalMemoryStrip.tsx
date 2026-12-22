@@ -1,3 +1,4 @@
+import { localModelName } from "@marion/brand/local-model-name";
 import type { LocalMemorySnapshot, PausedWork } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import { Button, CirclePause, MemoryStick, Send } from "@marion/ui";
@@ -9,13 +10,17 @@ const PAUSED_KEYS = {
   all: "stats.memory.strip.paused",
 } as const satisfies Record<PausedWork, AppTextKey>;
 
+function ownModels(memory: LocalMemorySnapshot) {
+  return memory.models.filter((model) => model.usedHere);
+}
+
 function shownPause(memory: LocalMemorySnapshot): PausedWork | null {
   const { pausedWork } = memory;
-  return pausedWork === "all" || memory.workWaiting || memory.models.length > 0 ? pausedWork : null;
+  return pausedWork === "all" || memory.workWaiting || ownModels(memory).length > 0 ? pausedWork : null;
 }
 
 export function localMemoryStripShown(memory: LocalMemorySnapshot | null): boolean {
-  return memory !== null && (shownPause(memory) !== null || memory.models.length > 0);
+  return memory !== null && (shownPause(memory) !== null || ownModels(memory).length > 0);
 }
 
 export function LocalMemoryStrip(props: {
@@ -29,12 +34,15 @@ export function LocalMemoryStrip(props: {
     const work = paused();
     return work === null ? modelText() : t(PAUSED_KEYS[work]);
   };
-  const modelBytes = () => props.memory.models.reduce((total, model) => total + model.sizeBytes, 0);
+  const modelBytes = () => ownModels(props.memory).reduce((total, model) => total + model.sizeBytes, 0);
   const modelText = () => {
-    const models = props.memory.models;
+    const models = ownModels(props.memory);
     const first = models[0];
     if (models.length === 1 && first)
-      return t("stats.memory.strip.model", { model: first.name, size: format.fileSize(first.sizeBytes) });
+      return t("stats.memory.strip.model", {
+        model: localModelName(first.name),
+        size: format.fileSize(first.sizeBytes),
+      });
     return t("stats.memory.strip.models", {
       count: models.length,
       amount: format.number(models.length),

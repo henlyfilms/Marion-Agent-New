@@ -151,6 +151,7 @@ export const messages = defineMessages("stats", {
   "stats.memory.modelsAbsent": "Ollama is not running.",
   "stats.memory.modelsNone": "No local model is loaded.",
   "stats.memory.modelSize": "{size}",
+  "stats.memory.modelOutside": "Used by another app",
   "stats.memory.modelGpu": "{size} on GPU",
   "stats.memory.ceiling": "Pause new work on local models at",
   "stats.memory.ceilingOption": "{percent}% used",

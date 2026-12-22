@@ -1,18 +1,18 @@
-import { part, plural, T, useGT } from "gt-react";
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
-import { memo, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { T, useGT } from "gt-react";
+import { ChevronDownIcon } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { EXTERNAL_MESSAGE_LIMIT, type ExternalSessionMessage } from "~/lib/externalSessions";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 
-import ChatMarkdown from "../ChatMarkdown";
 import { Button } from "../ui/button";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Spinner } from "../ui/spinner";
-import { desktopTranscriptRows, type PendingReply } from "./desktopSessions.logic";
+import { NewDivider, TranscriptMessage } from "./DesktopSessionTranscript";
 
 const END_SLACK_PX = 48;
+const FIRST_MESSAGES = 40;
+const REST_AFTER_MS = 520;
 
 function layoutKey(box: HTMLElement): string {
   return `${box.scrollHeight}:${box.clientHeight}`;
@@ -24,14 +24,14 @@ function messageElement(content: HTMLElement, messageId: string): HTMLElement | 
 
 export function DesktopSessionMessages({
   messages,
-  pending,
+  newFrom,
   earlier,
   loadingEarlier,
   children,
   onShowEarlier,
 }: {
   readonly messages: readonly ExternalSessionMessage[];
-  readonly pending: readonly PendingReply[];
+  readonly newFrom: string | null;
   readonly earlier: boolean;
   readonly loadingEarlier: boolean;
   readonly children?: ReactNode;
@@ -44,8 +44,14 @@ export function DesktopSessionMessages({
   const pinnedLayout = useRef("");
   const readingPlace = useRef<{ readonly messageId: string; readonly top: number } | null>(null);
   const [atEnd, setAtEnd] = useState(true);
-  const rows = desktopTranscriptRows(messages);
-  const firstMessageId = messages.find((message) => message.role !== "tool")?.id ?? null;
+  // The newest messages show at once. The rest follows when the pane has stopped moving.
+  const [whole, setWhole] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setWhole(true), REST_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const shown = whole ? messages : messages.slice(-FIRST_MESSAGES);
+  const firstMessageId = messages[0]?.id ?? null;
 
   const scrollToEnd = () => {
     const box = scroller.current;
@@ -79,12 +85,6 @@ export function DesktopSessionMessages({
     readingPlace.current = null;
     box.scrollTop += element.offsetTop - place.top;
   }, [firstMessageId]);
-
-  const showNewReply = useEffectEvent(scrollToEnd);
-  const newestReplyKey = pending.at(-1)?.key ?? null;
-  useLayoutEffect(() => {
-    if (newestReplyKey !== null) showNewReply();
-  }, [newestReplyKey]);
 
   const showEarlier = () => {
     const element =
@@ -136,29 +136,13 @@ export function DesktopSessionMessages({
               <T>Open the session in its app to see earlier messages.</T>
             </p>
           )}
-          {rows.map((row) =>
-            row.kind === "steps" ? (
-              <StepsRow key={`steps:${row.id}`} steps={row.steps} />
-            ) : (
-              <MessageRow
-                key={row.message.id}
-                id={row.message.id}
-                fromPerson={row.message.role === "user"}
-                text={row.message.text}
-              />
-            ),
-          )}
-          {pending.map((reply) => (
-            <div key={reply.key} className="flex flex-col items-end gap-1">
-              <PersonBubble text={reply.text} className="opacity-70" />
-              <span className="pe-1 text-xs text-muted-foreground">
-                {reply.state === "queued" ? (
-                  <T context="a message that the app did not take yet">Waiting</T>
-                ) : (
-                  <T context="a message that was sent">Sent</T>
-                )}
-              </span>
-            </div>
+          {shown.map((message) => (
+            <Fragment key={message.id}>
+              {newFrom === message.id ? <NewDivider /> : null}
+              <div data-desktop-message-id={message.id} className="min-w-0">
+                <TranscriptMessage message={message} />
+              </div>
+            </Fragment>
           ))}
           {children}
         </div>
@@ -182,70 +166,5 @@ export function DesktopSessionMessages({
         </Button>
       </div>
     </div>
-  );
-}
-
-function PersonBubble({ text, className }: { readonly text: string; readonly className?: string }) {
-  return (
-    <div
-      className={cn(
-        "min-w-0 max-w-[80%] rounded-2xl bg-message p-3 text-message-foreground",
-        className,
-      )}
-    >
-      <ChatMarkdown
-        text={text}
-        cwd={undefined}
-        lineBreaks
-        parseRawHtml={false}
-        className="user-message-markdown text-message-foreground"
-      />
-    </div>
-  );
-}
-
-const MessageRow = memo(function MessageRow({
-  id,
-  fromPerson,
-  text,
-}: {
-  readonly id: string;
-  readonly fromPerson: boolean;
-  readonly text: string;
-}) {
-  return (
-    <div data-desktop-message-id={id} className={cn("flex min-w-0", fromPerson && "justify-end")}>
-      {fromPerson ? <PersonBubble text={text} /> : <ChatMarkdown text={text} cwd={undefined} />}
-    </div>
-  );
-});
-
-function StepsRow({ steps }: { readonly steps: readonly string[] }) {
-  const gt = useGT();
-  return (
-    <Collapsible>
-      <CollapsibleTrigger className="group -mx-1 inline-flex items-center gap-1 rounded-md px-1 text-xs text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none">
-        <ChevronRightIcon
-          aria-hidden
-          className="size-3.5 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-90 motion-reduce:transition-none"
-        />
-        {gt`${plural(
-          { count: steps.length },
-          {
-            one: part`${{ count: steps.length }} step`,
-            other: part`${{ count: steps.length }} steps`,
-          },
-        )}`}
-      </CollapsibleTrigger>
-      <CollapsiblePanel>
-        <ul className="ms-1.5 mt-1.5 flex flex-col gap-1 border-s ps-3 text-xs text-muted-foreground">
-          {steps.map((step, index) => (
-            <li key={`${index}:${step}`} className="wrap-anywhere">
-              {step}
-            </li>
-          ))}
-        </ul>
-      </CollapsiblePanel>
-    </Collapsible>
   );
 }

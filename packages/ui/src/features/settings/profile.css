@@ -397,7 +397,7 @@
 
 .profile-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: var(--marion-space-2);
   margin: 0;
 }

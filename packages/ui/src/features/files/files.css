@@ -375,6 +375,11 @@
   padding-inline-start: calc(var(--marion-space-2) + 14px + var(--marion-space-1-5));
 }
 
+.file-list-toolbar .file-list-search-input {
+  height: var(--marion-control-md);
+  font-size: var(--marion-text-md);
+}
+
 .file-list-toolbar > .ui-select {
   width: auto;
   flex: 0 0 auto;

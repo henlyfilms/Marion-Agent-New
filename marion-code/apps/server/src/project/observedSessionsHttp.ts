@@ -1,4 +1,6 @@
+import { ThreadId } from "@marion-code/contracts";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
@@ -9,6 +11,7 @@ import { REUSABLE_DEV_SESSION_PREFIX } from "../auth/ReusableDevAuth.ts";
 import * as ObservedAgentSessions from "./ObservedAgentSessions.ts";
 
 export const OBSERVED_SESSIONS_ROUTE = "/api/marion-agent/observed-sessions";
+export const DESKTOP_SESSIONS_ROUTE = "/api/marion-agent/desktop-sessions";
 
 const NO_STORE = { "cache-control": "no-store" };
 
@@ -24,7 +27,7 @@ const ObservedSessionMessage = Schema.Struct({
   createdAt: IsoInstant,
 });
 
-const ObservedSessionRequest = Schema.Struct({
+const sessionFields = {
   provider: ObservedAgentSessions.ObservedSessionProvider,
   providerSessionId: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9_-]{0,255}$/)),
   cwd: FolderPath,
@@ -38,71 +41,133 @@ const ObservedSessionRequest = Schema.Struct({
       }),
     ).check(Schema.isMaxLength(8)),
   ),
-  messages: Schema.optionalKey(
-    Schema.Array(ObservedSessionMessage).check(
-      Schema.isMaxLength(ObservedAgentSessions.OBSERVED_HOST_MESSAGE_LIMIT),
-    ),
-  ),
   title: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+};
+
+const SessionMessages = Schema.Array(ObservedSessionMessage).check(
+  Schema.isMaxLength(ObservedAgentSessions.OBSERVED_HOST_MESSAGE_LIMIT),
+);
+
+const ObservedSessionRequest = Schema.Struct({
+  ...sessionFields,
+  messages: Schema.optionalKey(SessionMessages),
   state: ObservedAgentSessions.ObservedSessionState,
   turnStartedAt: Schema.optionalKey(IsoInstant),
 });
 
+const DesktopSessionRequest = Schema.Struct({
+  ...sessionFields,
+  threadId: Schema.String.check(Schema.isPattern(/^desktop-app:[A-Za-z0-9:_-]{1,240}$/)),
+  appName: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(60)),
+  messages: SessionMessages,
+  earlier: Schema.Boolean,
+  native: Schema.Boolean,
+});
+
 const decodeRequest = Schema.decodeUnknownOption(ObservedSessionRequest);
+const decodeDesktopRequest = Schema.decodeUnknownOption(DesktopSessionRequest);
 
 const refusal = (status: number, error: string) =>
   HttpServerResponse.jsonUnsafe({ error }, { status, headers: NO_STORE });
 
-export const layer = HttpRouter.add(
+const refuseCaller = Effect.fn("ObservedSessionsHttp.refuseCaller")(function* () {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  if (request.headers.origin !== undefined) return refusal(403, "origin_not_allowed");
+  const auth = yield* EnvironmentAuth.EnvironmentAuth;
+  const session = yield* auth.authenticateHttpRequest(request).pipe(Effect.option);
+  if (Option.isNone(session)) return refusal(401, "unauthorized");
+  return session.value.sessionId.startsWith(REUSABLE_DEV_SESSION_PREFIX)
+    ? null
+    : refusal(403, "host_only");
+});
+
+const isInstant = (value: string) => !Number.isNaN(Date.parse(value));
+
+const validPlaces = (
+  path: Path.Path,
+  body: {
+    readonly cwd: string;
+    readonly projectRoot?: string;
+    readonly messages?: ReadonlyArray<{ readonly createdAt: string }>;
+  },
+) =>
+  path.isAbsolute(body.cwd) &&
+  (body.projectRoot === undefined || path.isAbsolute(body.projectRoot)) &&
+  (body.messages ?? []).every((message) => isInstant(message.createdAt));
+
+const failedAnswer = (
+  provider: string,
+  error:
+    | ObservedAgentSessions.ObservedSessionWriteError
+    | ObservedAgentSessions.ObservedSessionProjectError,
+) =>
+  Effect.logWarning("Could not save a Marion Agent session", { provider, error: error._tag }).pipe(
+    Effect.as(
+      error._tag === "ObservedSessionProjectError"
+        ? refusal(422, "project_invalid")
+        : refusal(500, "write_failed"),
+    ),
+  );
+
+const observedLayer = HttpRouter.add(
   "POST",
   OBSERVED_SESSIONS_ROUTE,
   Effect.gen(function* () {
+    const refused = yield* refuseCaller();
+    if (refused !== null) return refused;
     const request = yield* HttpServerRequest.HttpServerRequest;
-    if (request.headers.origin !== undefined) return refusal(403, "origin_not_allowed");
-    const auth = yield* EnvironmentAuth.EnvironmentAuth;
-    const session = yield* auth.authenticateHttpRequest(request).pipe(Effect.option);
-    if (Option.isNone(session)) return refusal(401, "unauthorized");
-    if (!session.value.sessionId.startsWith(REUSABLE_DEV_SESSION_PREFIX)) {
-      return refusal(403, "host_only");
-    }
     const body = decodeRequest(yield* Effect.orElseSucceed(request.json, () => undefined));
     const path = yield* Path.Path;
     if (
       Option.isNone(body) ||
-      !path.isAbsolute(body.value.cwd) ||
-      (body.value.projectRoot !== undefined && !path.isAbsolute(body.value.projectRoot)) ||
-      body.value.messages?.some((message) => Number.isNaN(Date.parse(message.createdAt))) ===
-        true ||
-      (body.value.turnStartedAt !== undefined && Number.isNaN(Date.parse(body.value.turnStartedAt)))
+      !validPlaces(path, body.value) ||
+      (body.value.turnStartedAt !== undefined && !isInstant(body.value.turnStartedAt))
     ) {
       return refusal(400, "invalid_request");
     }
     const observed = yield* ObservedAgentSessions.ObservedAgentSessions;
-    const result = yield* observed
+    const { provider, projectRoot, ...session } = body.value;
+    return yield* observed
       .observe({
-        source: body.value.provider,
-        providerSessionId: body.value.providerSessionId,
-        cwd: path.resolve(body.value.cwd),
-        projectRoot:
-          body.value.projectRoot === undefined ? undefined : path.resolve(body.value.projectRoot),
-        model: body.value.model,
-        modelOptions: body.value.modelOptions,
-        messages: body.value.messages,
-        title: body.value.title,
-        state: body.value.state,
-        turnStartedAt: body.value.turnStartedAt,
+        ...session,
+        source: provider,
+        cwd: path.resolve(session.cwd),
+        projectRoot: projectRoot === undefined ? undefined : path.resolve(projectRoot),
       })
-      .pipe(Effect.result);
-    if (result._tag === "Failure") {
-      yield* Effect.logWarning("Could not observe a Marion Agent session", {
-        provider: body.value.provider,
-        error: result.failure._tag,
-      });
-      return refusal(
-        result.failure._tag === "ObservedSessionProjectError" ? 422 : 500,
-        result.failure._tag === "ObservedSessionProjectError" ? "project_invalid" : "write_failed",
+      .pipe(
+        Effect.map((result) => HttpServerResponse.jsonUnsafe(result, { headers: NO_STORE })),
+        Effect.catch((error) => failedAnswer(provider, error)),
       );
-    }
-    return HttpServerResponse.jsonUnsafe(result.success, { headers: NO_STORE });
   }),
 );
+
+const desktopLayer = HttpRouter.add(
+  "POST",
+  DESKTOP_SESSIONS_ROUTE,
+  Effect.gen(function* () {
+    const refused = yield* refuseCaller();
+    if (refused !== null) return refused;
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const body = decodeDesktopRequest(yield* Effect.orElseSucceed(request.json, () => undefined));
+    const path = yield* Path.Path;
+    if (Option.isNone(body) || !validPlaces(path, body.value)) {
+      return refusal(400, "invalid_request");
+    }
+    const observed = yield* ObservedAgentSessions.ObservedAgentSessions;
+    const { provider, projectRoot, threadId, ...session } = body.value;
+    return yield* observed
+      .continueDesktop({
+        ...session,
+        threadId: ThreadId.make(threadId),
+        source: provider,
+        cwd: path.resolve(session.cwd),
+        projectRoot: projectRoot === undefined ? undefined : path.resolve(projectRoot),
+      })
+      .pipe(
+        Effect.map((result) => HttpServerResponse.jsonUnsafe(result, { headers: NO_STORE })),
+        Effect.catch((error) => failedAnswer(provider, error)),
+      );
+  }),
+);
+
+export const layer = Layer.merge(observedLayer, desktopLayer);

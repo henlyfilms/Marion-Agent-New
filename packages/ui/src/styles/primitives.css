@@ -1544,6 +1544,10 @@ html.ui-textarea-resizing {
   padding-inline: var(--marion-space-1);
 }
 
+.ui-settings-section-header:not(:has(.ui-settings-section-description)) {
+  align-items: center;
+}
+
 .ui-settings-section-copy {
   min-width: 0;
   display: grid;

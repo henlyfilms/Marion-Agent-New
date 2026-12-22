@@ -22,6 +22,7 @@ export interface LocalModelMemory {
   sizeBytes: number;
   gpuBytes: number;
   expiresAt: string | null;
+  usedHere: boolean;
 }
 
 export interface LocalMemorySnapshot {

@@ -3,18 +3,19 @@ import { describe, expect, it } from "vite-plus/test";
 import type {
   ExternalSession,
   ExternalSessionMessage,
-  ExternalSessionTranscript,
+  ExternalSessionStep,
 } from "~/lib/externalSessions";
 
 import {
-  desktopReplyHint,
-  desktopReplyMode,
-  desktopTranscriptRows,
+  changedLines,
+  firstNewMessageId,
   folderName,
   groupDesktopSessions,
-  settlePendingReplies,
+  latestMessageAt,
+  runningStep,
+  stepCounts,
+  stepSubject,
   type DesktopSessionFilter,
-  type PendingReply,
 } from "./desktopSessions.logic";
 
 const EVERYTHING: DesktopSessionFilter = { app: "all", terminal: true, text: "" };
@@ -29,22 +30,33 @@ function session(id: string, patch: Partial<ExternalSession> = {}): ExternalSess
     model: null,
     status: "idle",
     open: false,
-    reply: "send",
-    replying: false,
+    continued: null,
     createdAt: 1,
     updatedAt: 1,
     ...patch,
   };
 }
 
-function message(
-  id: string,
-  role: ExternalSessionMessage["role"],
-  text = id,
-  at: number | null = null,
-): ExternalSessionMessage {
-  return { id, role, text, at };
+function step(patch: Partial<ExternalSessionStep> = {}): ExternalSessionStep {
+  return {
+    id: "step",
+    kind: "command",
+    title: "Run the tests",
+    detail: null,
+    output: null,
+    state: "done",
+    added: null,
+    removed: null,
+    ...patch,
+  };
 }
+
+const said = (id: string, at: number | null): ExternalSessionMessage => ({
+  id,
+  at,
+  type: "assistant",
+  text: id,
+});
 
 const ids = (sessions: readonly ExternalSession[]) => sessions.map(({ id }) => id);
 
@@ -102,98 +114,55 @@ describe("folderName", () => {
   });
 });
 
-describe("reply mode", () => {
-  it.each([
-    [{ reply: "send" }, "reply", "Claude answers in this session. The app can stay closed."],
-    [{ reply: "send", replying: true }, "reply", "Claude gets your message after this reply."],
-    [{ reply: "queue", app: "codex" }, "reply", "ChatGPT takes your message when it is ready."],
-    [{ reply: "connect" }, "copy", "Claude answers in a copy of this session."],
-    [{ reply: "restart" }, "copy", "Claude answers in a copy of this session."],
-    [
-      { reply: "app", app: "antigravity" },
-      "app",
-      "This session is open in Antigravity. Reply to it there.",
-    ],
-  ] as const)("describes %j", (patch, mode, hint) => {
-    const target = session("one", patch);
-    expect(desktopReplyMode(target)).toBe(mode);
-    expect(desktopReplyHint(target)).toBe(hint);
+describe("steps", () => {
+  it("counts the work by kind and leaves out thoughts", () => {
+    const steps = [step({ kind: "thought" }), step(), step({ kind: "read" }), step()];
+    expect(stepCounts(steps)).toEqual([
+      { kind: "command", count: 2 },
+      { kind: "read", count: 1 },
+    ]);
+    expect(stepCounts([step({ kind: "thought" })])).toEqual([{ kind: "thought", count: 1 }]);
+  });
+
+  it("adds the changed lines", () => {
+    expect(changedLines([step({ added: 2, removed: 0 }), step({ added: 1, removed: 4 })])).toEqual({
+      added: 3,
+      removed: 4,
+    });
+    expect(changedLines([step(), step({ added: 0, removed: 0 })])).toBeNull();
+  });
+
+  it("names a file without its folder and keeps other titles", () => {
+    expect(stepSubject({ kind: "read", title: "/work/site/form.ts" })).toBe("form.ts");
+    expect(stepSubject({ kind: "command", title: "ls /work/site" })).toBe("ls /work/site");
+  });
+
+  it("finds the step that runs now, also above the task list", () => {
+    const running = step({ state: "running" });
+    const messages: ExternalSessionMessage[] = [
+      { id: "steps", at: 1, type: "steps", steps: [step(), running] },
+      { id: "plan", at: 1, type: "plan", intro: null, items: [] },
+    ];
+    expect(runningStep(messages)).toBe(running);
+    expect(runningStep([...messages, said("after", 2)])).toBeNull();
   });
 });
 
-describe("desktopTranscriptRows", () => {
-  it("joins the tool steps between two messages", () => {
-    const rows = desktopTranscriptRows([
-      message("t0", "tool", "first"),
-      message("u1", "user"),
-      message("t1", "tool", "read\nedit"),
-      message("t2", "tool", "test"),
-      message("a1", "assistant"),
-    ]);
-    expect(rows.map((row) => (row.kind === "steps" ? row.steps : row.message.id))).toEqual([
-      ["first"],
-      "u1",
-      ["read", "edit", "test"],
-      "a1",
-    ]);
-  });
-});
+describe("new messages", () => {
+  const messages = [said("a", 10), said("b", null), said("c", 30)];
 
-describe("settlePendingReplies", () => {
-  const reply = (patch: Partial<PendingReply> = {}): PendingReply => ({
-    key: "one",
-    text: "go on",
-    state: "sent",
-    sentAt: 100_000,
-    acceptedAt: 100_500,
-    knownIds: new Set(["before"]),
-    ...patch,
-  });
-  const transcript = (
-    patch: Partial<ExternalSession>,
-    messages: readonly ExternalSessionMessage[] = [],
-    error: string | null = null,
-  ): ExternalSessionTranscript => ({
-    session: session("one", patch),
-    messages,
-    earlier: false,
-    error,
+  it("starts at the first message after the last visit", () => {
+    expect(firstNewMessageId(messages, 20)).toBe("c");
+    expect(firstNewMessageId(messages, 30)).toBeNull();
   });
 
-  it("keeps a reply until its own message is in the conversation", () => {
-    const before = message("before", "user", "go on", 100_000);
-    const running = transcript({ replying: true }, [before]);
-    expect(settlePendingReplies([reply()], running, 101_000).pending).toHaveLength(1);
-    const taken = transcript({ replying: true }, [before, message("new", "user", "go  on\n")]);
-    expect(settlePendingReplies([reply()], taken, 101_000)).toEqual({
-      pending: [],
-      failedText: null,
-    });
+  it("marks nothing on a first visit or when everything is new", () => {
+    expect(firstNewMessageId(messages, null)).toBeNull();
+    expect(firstNewMessageId(messages, 5)).toBeNull();
   });
 
-  it("uses one message for one reply", () => {
-    const pending = [reply(), reply({ key: "two" })];
-    const taken = transcript({ replying: true }, [message("new", "user", "go on", 100_100)]);
-    expect(settlePendingReplies(pending, taken, 101_000).pending).toEqual([pending[1]]);
-  });
-
-  it("gives the text back when the reply fails", () => {
-    const failed = transcript({}, [], "No network");
-    expect(settlePendingReplies([reply()], failed, 101_000)).toEqual({
-      pending: [],
-      failedText: "go on",
-    });
-  });
-
-  it("ignores a read that started before the reply was accepted", () => {
-    const stale = transcript({}, [], "An older error");
-    expect(settlePendingReplies([reply()], stale, 100_200).pending).toHaveLength(1);
-  });
-
-  it("keeps a message that waits for an open app", () => {
-    const waiting = transcript({ open: true, reply: "queue" });
-    expect(
-      settlePendingReplies([reply({ state: "queued" })], waiting, 200_000).pending,
-    ).toHaveLength(1);
+  it("reads the latest time", () => {
+    expect(latestMessageAt(messages)).toBe(30);
+    expect(latestMessageAt([said("b", null)])).toBeNull();
   });
 });

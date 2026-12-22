@@ -262,6 +262,7 @@
   position: relative;
   display: inline-block;
   overflow: hidden;
+  vertical-align: top;
   white-space: nowrap;
 }
 
@@ -500,16 +501,15 @@
 }
 
 .provider-model-rail-button .provider-model-mark {
-  opacity: 0.48;
+  opacity: 0.72;
 }
 
 .provider-model-rail-button:not(.provider-model-rail-button-selected, .provider-model-rail-button-unavailable):hover
   .provider-model-mark {
-  opacity: 0.8;
+  opacity: 1;
 }
 
 .provider-model-rail-button-selected .provider-model-mark {
-  fill: var(--marion-text-primary);
   opacity: 1;
 }
 
@@ -869,11 +869,7 @@
   width: 14px;
   height: 14px;
   flex: 0 0 14px;
-  fill: var(--marion-text-muted);
-}
-
-.provider-model-option-selected .provider-model-option-mark {
-  fill: var(--marion-text-primary);
+  fill: var(--marion-provider-current);
 }
 
 .provider-model-option-name > span {

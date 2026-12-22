@@ -305,8 +305,14 @@ export function mockLocalMemory(
     modelServer: "running",
     models: models
       ? [
-          { name: "qwen3:8b", sizeBytes: Math.round(6.2 * GIB), gpuBytes: Math.round(5.8 * GIB), expiresAt: null },
-          { name: "nomic-embed-text", sizeBytes: Math.round(0.6 * GIB), gpuBytes: 0, expiresAt: null },
+          {
+            name: "qwen3:8b",
+            sizeBytes: Math.round(6.2 * GIB),
+            gpuBytes: Math.round(5.8 * GIB),
+            expiresAt: null,
+            usedHere: true,
+          },
+          { name: "nomic-embed-text", sizeBytes: Math.round(0.6 * GIB), gpuBytes: 0, expiresAt: null, usedHere: false },
         ]
       : [],
     pausedWork,

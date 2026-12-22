@@ -1,6 +1,7 @@
 import { DEFAULT_MODEL_SERVERS, LOCAL_MEMORY_LIMITS, type LocalModelMemory } from "@marion/contracts/ipc";
 import { isDynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
 import { Effect, Option } from "effect";
+import { ollamaModelsUsedHere } from "../../backend/ollama-activity";
 
 const OLLAMA_PS_TIMEOUT_MS = 1_500;
 const OLLAMA_PS_BODY_LIMIT = 512 * 1024;
@@ -17,21 +18,25 @@ function parseOllamaModels(body: unknown): LocalModelMemory[] | null {
   if (!isDynamicRecord(body)) return null;
   if (body.models === null || body.models === undefined) return [];
   if (!Array.isArray(body.models)) return null;
-  return body.models.slice(0, LOCAL_MEMORY_LIMITS.models).flatMap((entry): LocalModelMemory[] => {
-    if (!isDynamicRecord(entry)) return [];
-    const name = isString(entry.name) && entry.name ? entry.name : isString(entry.model) ? entry.model : "";
-    if (!name) return [];
-    const expiresAt =
-      isString(entry.expires_at) && !Number.isNaN(Date.parse(entry.expires_at)) ? entry.expires_at : null;
-    return [
-      {
-        name: name.slice(0, LOCAL_MEMORY_LIMITS.modelName),
-        sizeBytes: bytes(entry.size),
-        gpuBytes: bytes(entry.size_vram),
-        expiresAt: expiresAt === null ? null : new Date(expiresAt).toISOString(),
-      },
-    ];
-  });
+  const models = body.models
+    .slice(0, LOCAL_MEMORY_LIMITS.models)
+    .flatMap((entry): Omit<LocalModelMemory, "usedHere">[] => {
+      if (!isDynamicRecord(entry)) return [];
+      const name = isString(entry.name) && entry.name ? entry.name : isString(entry.model) ? entry.model : "";
+      if (!name) return [];
+      const expiresAt =
+        isString(entry.expires_at) && !Number.isNaN(Date.parse(entry.expires_at)) ? entry.expires_at : null;
+      return [
+        {
+          name: name.slice(0, LOCAL_MEMORY_LIMITS.modelName),
+          sizeBytes: bytes(entry.size),
+          gpuBytes: bytes(entry.size_vram),
+          expiresAt: expiresAt === null ? null : new Date(expiresAt).toISOString(),
+        },
+      ];
+    });
+  const usedHere = ollamaModelsUsedHere(models.map(({ name }) => name));
+  return models.map((model) => ({ ...model, usedHere: usedHere(model.name) }));
 }
 
 export function ollamaModelsReader(
