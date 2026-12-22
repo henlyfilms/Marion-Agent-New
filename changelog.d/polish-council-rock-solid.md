@@ -14,3 +14,4 @@
 
 - Show the Back and Forward buttons on Workflows, Sessions, Usage, Stats, Library, Marketplace and Settings. Before, the page covered them, but a click still worked.
 - Count only the sessions that work now as running. Before, each open chat counted.
+- Clear the number on a bot in Simple mode when you read its chat. Before, new answers in its tasks kept the number there. A dot on Tasks now shows those answers.

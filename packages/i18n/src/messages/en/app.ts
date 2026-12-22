@@ -89,6 +89,7 @@ export const messages = defineMessages("app", {
   "app.simple.waiting": "Needs input",
   "app.simple.emptyCreate": "Create a Bot",
   "app.simple.tasks": "Tasks",
+  "app.simple.tasksNewAnswers": "Tasks, new answers",
   "app.simple.code": "Code",
   "app.simple.viewSwitch": "Views",
   "app.simple.restoreBot": "Restore {name}",

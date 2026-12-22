@@ -1160,6 +1160,17 @@
   font-weight: var(--marion-weight-semibold);
 }
 
+.simple-nav-new-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-unread-surface);
+  animation: ui-enter-fade var(--marion-duration-overlay) var(--marion-ease-out) both;
+}
+
 .simple-main {
   position: relative;
   display: flex;
