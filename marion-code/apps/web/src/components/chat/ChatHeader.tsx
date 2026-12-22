@@ -31,6 +31,7 @@ import { Badge } from "../ui/badge";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
+import { keepDesktopSessionChange } from "../desktopSessions/keepDesktopSessionChange";
 import { readLocalApi } from "~/localApi";
 import { useProjects } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
@@ -207,6 +208,11 @@ export const ChatHeader = memo(function ChatHeader({
       environmentId: activeThreadEnvironmentId,
       input: { threadId: activeThreadId, title: resolution.title },
     }).then((result) => {
+      if (result._tag === "Success") {
+        keepDesktopSessionChange(scopeThreadRef(activeThreadEnvironmentId, activeThreadId), {
+          title: resolution.title,
+        });
+      }
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         toastManager.add({

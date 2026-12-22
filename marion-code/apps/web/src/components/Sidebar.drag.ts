@@ -206,7 +206,7 @@ export function createSidebarSortingStrategy(input: {
       }
       if (item.kind === "thread" && item.hidden) continue;
       // Rows under a group heading have their own height.
-      if (item.kind === "thread" && item.group === undefined) {
+      if (item.kind === "thread" && item.group === undefined && !item.external) {
         if (item.section === "pinned" || item.section === "active" || item.section === "working")
           cardHeight ??= rects[index]?.height;
         else slimHeight ??= rects[index]?.height;
@@ -274,6 +274,8 @@ export function createSidebarSortingStrategy(input: {
     projected.push(...groups.pinned);
     marker("pinned-divider");
     section("active");
+    if (items.some((item) => item.kind === "marker" && item.marker === "active-more"))
+      marker("active-more");
     if (items.some((item) => item.kind === "marker" && item.marker === "working-header")) {
       marker("working-header");
       projected.push(...groups.working);

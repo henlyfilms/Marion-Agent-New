@@ -217,6 +217,7 @@ const SIDEBAR_MARKER_PREFIX = "sidebar-marker-";
 export type SidebarListMarker =
   | "pinned-header"
   | "active-placeholder"
+  | "active-more"
   | "settled-placeholder"
   | "pinned-divider"
   | "working-header"
@@ -236,6 +237,7 @@ export type SidebarListItem =
       readonly group?: string;
       /** A member of a collapsed group. It keeps its place in the order and draws no row. */
       readonly hidden?: true;
+      readonly external?: true;
     }
   | {
       /** A thread group's heading. Its members follow it. */
@@ -376,7 +378,9 @@ export function resolveSidebarDropTarget(
     if (item.kind === "marker") {
       // The Pinned label and the placeholders sit inside a section, before its rows. A drop on
       // one still has the section's first row as its bound; without it the keys sort last.
-      return item.marker === "pinned-header" || item.marker.endsWith("-placeholder")
+      return item.marker === "pinned-header" ||
+        item.marker === "active-more" ||
+        item.marker.endsWith("-placeholder")
         ? lead(index + step, step)
         : null;
     }
