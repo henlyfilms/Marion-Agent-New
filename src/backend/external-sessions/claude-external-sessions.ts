@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { externalSessionId } from "@marion/contracts/ipc";
+import { externalSessionId, isClaudeHelperId, parseExternalSessionId } from "@marion/contracts/ipc";
 import { type DynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { ClaudeTranscript } from "./claude-transcript";
 import {
@@ -10,10 +10,23 @@ import {
   type SourceTranscript,
   timeOf,
 } from "./external-session-source";
-import { fileStamp, jsonRecord, oneLine, readHead, readTailLines, textOf } from "./session-files";
+import {
+  type FileStamp,
+  fileStamp,
+  jsonRecord,
+  mapLimited,
+  oneLine,
+  readHead,
+  readTailLines,
+  stampText,
+  textOf,
+} from "./session-files";
 
-const TERMINAL_LIMIT = 60;
-const HEAD_BYTES = 256 * 1024;
+const HEAD_BYTES = [32 * 1024, 256 * 1024] as const;
+const FILES_AT_ONCE = 48;
+const TRANSCRIPT = ".jsonl";
+const HELPERS = "subagents";
+const HELPER_ACTIVE_MS = 60_000;
 const TAIL_BYTES = [2 * 1024 * 1024, 24 * 1024 * 1024] as const;
 const TITLE_LENGTH = 160;
 const OWN_ENTRYPOINTS = /^marion/u;
@@ -29,22 +42,32 @@ export interface ClaudeExternalSessionsOptions {
   liveSessions: () => Promise<ReadonlyMap<string, ClaudeLiveSession>>;
 }
 
-interface Transcript {
+interface Transcript extends FileStamp {
   path: string;
-  mtimeMs: number;
 }
 
 interface TranscriptHead {
   own: boolean;
+  empty: boolean;
   title: string | null;
   folder: string | null;
   createdAt: number | null;
 }
 
+interface KeptHead extends FileStamp {
+  head: TranscriptHead;
+}
+
+interface KeptMeta extends FileStamp {
+  title: string | null;
+  model: string | null;
+}
+
 export class ClaudeExternalSessions implements ExternalSessionSource {
   readonly #options: ClaudeExternalSessionsOptions;
   readonly #desktop = new Map<string, { mtimeMs: number; record: DynamicRecord | null }>();
-  readonly #heads = new Map<string, TranscriptHead>();
+  readonly #heads = new Map<string, KeptHead>();
+  readonly #metas = new Map<string, KeptMeta>();
   readonly #paths = new Map<string, string>();
 
   constructor(options: ClaudeExternalSessionsOptions) {
@@ -63,12 +86,15 @@ export class ClaudeExternalSessions implements ExternalSessionSource {
     ]);
     const known = new Set<string>();
     const sessions: SourceSession[] = [];
-    for (const record of records) {
+    const newestFirst = records.sort(
+      (left, right) => (timeOf(right.lastActivityAt) ?? 0) - (timeOf(left.lastActivityAt) ?? 0),
+    );
+    for (const record of newestFirst) {
       const nativeId = textOf(record.cliSessionId);
-      if (!nativeId) continue;
+      if (!nativeId || known.has(nativeId)) continue;
       known.add(nativeId);
       const transcript = transcripts.get(nativeId);
-      if (record.isArchived === true || !transcript) continue;
+      if (!transcript) continue;
       const active = live.get(nativeId);
       sessions.push({
         id: externalSessionId("claude", nativeId),
@@ -80,17 +106,18 @@ export class ClaudeExternalSessions implements ExternalSessionSource {
         model: textOf(record.model),
         status: claudeStatus(active),
         open: active !== undefined,
+        archived: record.isArchived === true,
+        parentId: null,
         createdAt: timeOf(record.createdAt) ?? 0,
         updatedAt: Math.max(timeOf(record.lastActivityAt) ?? 0, Math.round(transcript.mtimeMs)),
         settings: { effort: textOf(record.effort), home: null },
       });
     }
-    const others = [...transcripts].filter(([id]) => !known.has(id)).sort((a, b) => b[1].mtimeMs - a[1].mtimeMs);
-    const desktopCount = sessions.length;
-    for (const [nativeId, transcript] of others.slice(0, TERMINAL_LIMIT * 4)) {
-      if (sessions.length >= desktopCount + TERMINAL_LIMIT) break;
-      const head = await this.#head(transcript.path);
-      if (head.own || !head.title) continue;
+    const others = [...transcripts].filter(([id]) => !known.has(id));
+    const heads = await mapLimited(others, FILES_AT_ONCE, ([, transcript]) => this.#head(transcript, false));
+    others.forEach(([nativeId, transcript], index) => {
+      const head = heads[index];
+      if (!head || head.own || head.empty) return;
       const active = live.get(nativeId);
       sessions.push({
         id: externalSessionId("claude", nativeId),
@@ -102,18 +129,20 @@ export class ClaudeExternalSessions implements ExternalSessionSource {
         model: null,
         status: claudeStatus(active),
         open: active !== undefined,
+        archived: false,
+        parentId: null,
         createdAt: head.createdAt ?? Math.round(transcript.mtimeMs),
         updatedAt: Math.round(transcript.mtimeMs),
         settings: { effort: null, home: null },
       });
-    }
-    return sessions;
+    });
+    return [...sessions, ...(await this.#helpers(sessions, transcripts))];
   };
 
   readonly stamp = async (session: SourceSession): Promise<string | null> => {
     const path = await this.#path(session);
     const stamp = path === null ? null : await fileStamp(path);
-    return stamp && `${stamp.mtimeMs}:${stamp.size}`;
+    return stamp && stampText(stamp);
   };
 
   readonly read = async (session: SourceSession, limit: number): Promise<SourceTranscript> => {
@@ -122,7 +151,7 @@ export class ClaudeExternalSessions implements ExternalSessionSource {
     if (path === null) return result;
     for (const bytes of TAIL_BYTES) {
       const { lines, whole } = await readTailLines(path, bytes);
-      const transcript = new ClaudeTranscript();
+      const transcript = new ClaudeTranscript({ helper: session.parentId !== null });
       for (const line of lines) transcript.add(line);
       result = transcript.builder.finish(limit, whole, session.status !== "idle");
       if (whole || result.messages.length >= limit) break;
@@ -165,14 +194,15 @@ export class ClaudeExternalSessions implements ExternalSessionSource {
         const names = await readdir(join(root, folder)).catch(() => []);
         await Promise.all(
           names
-            .filter((name) => name.endsWith(".jsonl"))
+            .filter((name) => name.endsWith(TRANSCRIPT))
             .map(async (name) => {
               const path = join(root, folder, name);
               const stamp = await fileStamp(path);
-              const id = name.slice(0, -".jsonl".length);
+              const id = name.slice(0, -TRANSCRIPT.length);
+              if (isClaudeHelperId(id) || !parseExternalSessionId(externalSessionId("claude", id))) return;
               const current = transcripts.get(id);
               if (!stamp || (current && current.mtimeMs >= stamp.mtimeMs)) return;
-              transcripts.set(id, { path, mtimeMs: stamp.mtimeMs });
+              transcripts.set(id, { path, ...stamp });
               this.#paths.set(id, path);
             }),
         );
@@ -181,23 +211,120 @@ export class ClaudeExternalSessions implements ExternalSessionSource {
     return transcripts;
   }
 
-  async #head(path: string): Promise<TranscriptHead> {
+  async #helpers(
+    parents: readonly SourceSession[],
+    transcripts: ReadonlyMap<string, Transcript>,
+  ): Promise<SourceSession[]> {
+    const found = await mapLimited(parents, FILES_AT_ONCE, async (parent) => {
+      const transcript = transcripts.get(parent.nativeId);
+      if (!transcript) return [];
+      const folder = join(transcript.path.slice(0, -TRANSCRIPT.length), HELPERS);
+      const names = await readdir(folder).catch(() => []);
+      const files = names.filter(
+        (name) => name.endsWith(TRANSCRIPT) && isClaudeHelperId(name.slice(0, -TRANSCRIPT.length)),
+      );
+      return files.map((name) => ({ parent, path: join(folder, name), nativeId: name.slice(0, -TRANSCRIPT.length) }));
+    });
+    const helpers = await mapLimited(found.flat(), FILES_AT_ONCE, async ({ parent, path, nativeId }) => {
+      const stamp = await fileStamp(path);
+      if (!stamp) return null;
+      const [head, meta] = await Promise.all([this.#head({ path, ...stamp }, true), this.#helperMeta(path)]);
+      const updatedAt = Math.round(stamp.mtimeMs);
+      const working = parent.status === "working" && Date.now() - updatedAt < HELPER_ACTIVE_MS;
+      const session: SourceSession = {
+        id: externalSessionId("claude", nativeId),
+        nativeId,
+        app: "claude",
+        origin: parent.origin,
+        title: meta?.title ?? head.title,
+        folder: head.folder ?? parent.folder,
+        model: meta?.model ?? null,
+        status: working ? "working" : "idle",
+        open: working,
+        archived: parent.archived,
+        parentId: parent.id,
+        createdAt: head.createdAt ?? updatedAt,
+        updatedAt,
+        settings: { effort: null, home: null },
+      };
+      return { path, session };
+    });
+    const newest = new Map<string, SourceSession>();
+    for (const helper of helpers) {
+      if (!helper) continue;
+      const { path, session } = helper;
+      if ((newest.get(session.nativeId)?.updatedAt ?? -1) >= session.updatedAt) continue;
+      newest.set(session.nativeId, session);
+      this.#paths.set(session.nativeId, path);
+    }
+    return [...newest.values()];
+  }
+
+  async #helperMeta(transcript: string): Promise<KeptMeta | null> {
+    const path = `${transcript.slice(0, -TRANSCRIPT.length)}.meta.json`;
+    const stamp = await fileStamp(path);
+    if (!stamp) return null;
+    const cached = this.#metas.get(path);
+    if (cached && sameFile(cached, stamp)) return cached;
+    const record = jsonRecord(await readHead(path, stamp.size).catch(() => ""));
+    const title = textOf(record?.description);
+    const meta = { ...stamp, title: title && oneLine(title, TITLE_LENGTH), model: textOf(record?.model) };
+    if (record) this.#metas.set(path, meta);
+    return meta;
+  }
+
+  async #head({ path, mtimeMs, size }: Transcript, helper: boolean): Promise<TranscriptHead> {
     const cached = this.#heads.get(path);
-    if (cached) return cached;
-    const records = (await readHead(path, HEAD_BYTES).catch(() => "")).split("\n").map(jsonRecord);
-    const entry = records.find((record) => isString(record?.entrypoint));
-    const transcript = new ClaudeTranscript();
-    for (const record of records) transcript.add(record);
-    const first = transcript.builder.finish(records.length, true, false).messages.find(({ type }) => type === "user");
-    const head = {
-      own: isString(entry?.entrypoint) && OWN_ENTRYPOINTS.test(entry.entrypoint),
-      title: first?.type === "user" ? oneLine(first.text, TITLE_LENGTH) || null : null,
-      folder: textOf(entry?.cwd),
-      createdAt: timeOf(entry?.timestamp),
-    };
-    if (head.own || head.title) this.#heads.set(path, head);
+    if (cached && (sameFile(cached, { mtimeMs, size }) || (isSettled(cached.head) && size >= cached.size)))
+      return cached.head;
+    let head: TranscriptHead = { own: false, empty: true, title: null, folder: null, createdAt: null };
+    for (const bytes of HEAD_BYTES) {
+      const text = await readHead(path, bytes).catch(() => null);
+      if (text === null) return head;
+      head = transcriptHead(text.split("\n"), size <= bytes, helper);
+      if (isSettled(head) || size <= bytes) break;
+    }
+    if (!head.own && !head.empty && head.folder === null) {
+      const tail = await readTailLines(path, HEAD_BYTES[1]).catch(() => null);
+      if (tail) {
+        const { own, folder } = transcriptHead(tail.lines, false, helper);
+        head = { ...head, own, folder };
+      }
+    }
+    this.#heads.set(path, { mtimeMs, size, head });
     return head;
   }
+}
+
+function sameFile(left: FileStamp, right: FileStamp): boolean {
+  return left.mtimeMs === right.mtimeMs && left.size === right.size;
+}
+
+function isSettled(head: TranscriptHead): boolean {
+  return head.own || head.title !== null;
+}
+
+function transcriptHead(lines: readonly string[], whole: boolean, helper: boolean): TranscriptHead {
+  const transcript = new ClaudeTranscript({ helper });
+  let entry: DynamicRecord | null = null;
+  let first: string | null = null;
+  for (const line of lines) {
+    const record = jsonRecord(line);
+    if (!record) continue;
+    if (!entry && isString(record.entrypoint)) entry = record;
+    if (first === null) {
+      transcript.add(record);
+      first = transcript.builder.firstUserText();
+    }
+    if (entry && first !== null) break;
+  }
+  return {
+    own: isString(entry?.entrypoint) && OWN_ENTRYPOINTS.test(entry.entrypoint),
+    empty: first === null && whole,
+    title: first === null ? null : oneLine(first, TITLE_LENGTH) || null,
+    folder: textOf(entry?.cwd),
+    createdAt: timeOf(entry?.timestamp),
+  };
 }
 
 function desktopFields(record: DynamicRecord): DynamicRecord {

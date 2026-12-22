@@ -1,7 +1,7 @@
 import {
   EXTERNAL_MESSAGE_LIMIT,
   type ExternalSessionContinueResult,
-  type ExternalSessionList,
+  type ExternalSessionListContent,
 } from "@marion/contracts/ipc";
 import type { ExternalSessionConversation, ExternalSessionsProps } from "@marion/ui/features/sessions/ExternalSessions";
 import {
@@ -81,11 +81,12 @@ export function createExternalSessions(
   const kept = new Map<string, KeptConversation>();
   const mounted = createScopeGuard();
   let seenBefore: number | null = null;
+  let listVersion: string | null = null;
   const [state, setState] = createStore<{
     view: SessionsView;
     filters: ExternalSessionFilters;
     phase: "loading" | "ready" | "error";
-    list: ExternalSessionList | null;
+    list: ExternalSessionListContent | null;
     selectedId: string | null;
     limit: number;
     transcript: ExternalSessionConversation | null;
@@ -105,9 +106,10 @@ export function createExternalSessions(
 
   async function loadList(): Promise<void> {
     try {
-      const list = await port.list();
+      const { version, content } = await port.list({ version: listVersion });
+      listVersion = version;
       setState((draft) => {
-        draft.list = list;
+        if (content) draft.list = content;
         draft.phase = "ready";
       });
     } catch {

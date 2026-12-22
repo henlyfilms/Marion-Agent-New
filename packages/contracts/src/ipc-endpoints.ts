@@ -360,8 +360,10 @@ import type {
   ExternalSessionContinueInput,
   ExternalSessionContinueResult,
   ExternalSessionList,
+  ExternalSessionListInput,
   ExternalSessionReadInput,
   ExternalSessionTranscript,
+  ExternalSessionUpdateInput,
 } from "./ipc-external-sessions";
 import type { GitHubConnectorRepositories, GitHubConnectorStatus } from "./ipc-github-connector";
 import type { GithubSkillSource } from "./ipc-github-skills";
@@ -1286,10 +1288,11 @@ export const IPC_ENDPOINTS = {
     list: request<undefined, SessionList>()("sessions:list"),
   },
   externalSessions: {
-    list: request<undefined, ExternalSessionList>()("external-sessions:list"),
+    list: request<ExternalSessionListInput, ExternalSessionList>()("external-sessions:list"),
     read: request<ExternalSessionReadInput, ExternalSessionTranscript>()("external-sessions:read"),
     continue: request<ExternalSessionContinueInput, ExternalSessionContinueResult>()("external-sessions:continue"),
     open: request<string, void>()("external-sessions:open"),
+    update: request<ExternalSessionUpdateInput, void>()("external-sessions:update"),
   },
   routineFeed: {
     get: request<undefined, RoutineFeed>()("routine-feed:get"),

@@ -35,7 +35,6 @@ export type ExternalPlanState = (typeof EXTERNAL_PLAN_STATES)[number];
 const EXTERNAL_NOTICES = ["compacted", "interrupted", "error"] as const;
 export type ExternalNotice = (typeof EXTERNAL_NOTICES)[number];
 
-export const EXTERNAL_SESSION_LIMIT = 600;
 export const EXTERNAL_MESSAGE_LIMIT = 2_000;
 export const EXTERNAL_MESSAGE_TEXT_LIMIT = 40_000;
 export const EXTERNAL_STEP_LIMIT = 300;
@@ -47,7 +46,7 @@ const EXTERNAL_REPLY_LIMIT = 40_000;
 const IMAGE_LIMIT = 1_000;
 const ID_LIMIT = 200;
 const THREAD_ID_LIMIT = 300;
-const TITLE_LIMIT = 300;
+export const EXTERNAL_TITLE_LIMIT = 300;
 const PATH_LIMIT = 4096;
 const TOOL_LIMIT = 200;
 
@@ -60,15 +59,32 @@ export interface ExternalSession {
   model: string | null;
   status: ExternalSessionStatus;
   open: boolean;
+  archived: boolean;
+  parentId: string | null;
   continued: ExternalSessionContinueResult | null;
   createdAt: number;
   updatedAt: number;
 }
 
-export interface ExternalSessionList {
+export interface ExternalSessionListInput {
+  version: string | null;
+}
+
+export interface ExternalSessionListContent {
   sessions: ExternalSession[];
   apps: ExternalSessionApp[];
-  truncated: boolean;
+}
+
+export interface ExternalSessionList {
+  version: string;
+  content: ExternalSessionListContent | null;
+}
+
+export interface ExternalSessionUpdateInput {
+  id: string;
+  title?: string | null;
+  archived?: boolean;
+  hidden?: boolean;
 }
 
 export interface ExternalSessionStep {
@@ -138,10 +154,17 @@ export function externalSessionId(app: ExternalSessionApp, nativeId: string): st
   return `${app}:${nativeId}`;
 }
 
+const SESSION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
+const CLAUDE_HELPER_ID = /^agent-[0-9a-z_-]{1,120}$/iu;
+
+export function isClaudeHelperId(nativeId: string): boolean {
+  return CLAUDE_HELPER_ID.test(nativeId);
+}
+
 export function parseExternalSessionId(id: string): { app: ExternalSessionApp; nativeId: string } | null {
   const [app, nativeId, ...rest] = id.split(":");
-  if (rest.length > 0 || !isOneOf(EXTERNAL_SESSION_APPS, app)) return null;
-  return nativeId && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(nativeId) ? { app, nativeId } : null;
+  if (rest.length > 0 || !nativeId || !isOneOf(EXTERNAL_SESSION_APPS, app)) return null;
+  return SESSION_ID.test(nativeId) || (app === "claude" && isClaudeHelperId(nativeId)) ? { app, nativeId } : null;
 }
 
 function isTime(value: unknown): value is number {
@@ -170,11 +193,13 @@ function isExternalSession(value: unknown): value is ExternalSession {
     isBoundedString(value.id, ID_LIMIT) &&
     isOneOf(EXTERNAL_SESSION_APPS, value.app) &&
     isOneOf(EXTERNAL_SESSION_ORIGINS, value.origin) &&
-    isNullableBoundedString(value.title, TITLE_LIMIT) &&
+    isNullableBoundedString(value.title, EXTERNAL_TITLE_LIMIT) &&
     isNullableBoundedString(value.folder, PATH_LIMIT) &&
     isNullableBoundedString(value.model, TOOL_LIMIT) &&
     isOneOf(EXTERNAL_SESSION_STATUSES, value.status) &&
     isBoolean(value.open) &&
+    isBoolean(value.archived) &&
+    isNullableBoundedString(value.parentId, ID_LIMIT) &&
     (value.continued === null || isExternalSessionContinueResult(value.continued)) &&
     isTime(value.createdAt) &&
     isTime(value.updatedAt)
@@ -184,9 +209,11 @@ function isExternalSession(value: unknown): value is ExternalSession {
 export function isExternalSessionList(value: unknown): value is ExternalSessionList {
   return (
     isDynamicRecord(value) &&
-    isListOf(value.sessions, EXTERNAL_SESSION_LIMIT, isExternalSession) &&
-    isListOf(value.apps, EXTERNAL_SESSION_APPS.length, (app) => isOneOf(EXTERNAL_SESSION_APPS, app)) &&
-    isBoolean(value.truncated)
+    isBoundedString(value.version, ID_LIMIT) &&
+    (value.content === null ||
+      (isDynamicRecord(value.content) &&
+        isListOf(value.content.sessions, Number.POSITIVE_INFINITY, isExternalSession) &&
+        isListOf(value.content.apps, EXTERNAL_SESSION_APPS.length, (app) => isOneOf(EXTERNAL_SESSION_APPS, app))))
   );
 }
 
@@ -268,6 +295,25 @@ export function isExternalSessionContinueResult(value: unknown): value is Extern
     isDynamicRecord(value) &&
     isBoundedString(value.workspaceRoot, PATH_LIMIT) &&
     isBoundedString(value.threadId, THREAD_ID_LIMIT)
+  );
+}
+
+export function isExternalSessionListInput(value: unknown): value is ExternalSessionListInput {
+  return isDynamicRecord(value) && isNullableBoundedString(value.version, ID_LIMIT);
+}
+
+export function isExternalSessionUpdateInput(value: unknown): value is ExternalSessionUpdateInput {
+  if (!isDynamicRecord(value)) return false;
+  const { id, title, archived, hidden } = value;
+  return (
+    isBoundedString(id, ID_LIMIT) &&
+    parseExternalSessionId(id) !== null &&
+    (title === undefined ||
+      title === null ||
+      (isBoundedString(title, EXTERNAL_TITLE_LIMIT) && title.trim().length > 0)) &&
+    (archived === undefined || isBoolean(archived)) &&
+    (hidden === undefined || isBoolean(hidden)) &&
+    (title !== undefined || archived !== undefined || hidden !== undefined)
   );
 }
 

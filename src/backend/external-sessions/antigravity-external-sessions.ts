@@ -1,8 +1,8 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { externalSessionId } from "@marion/contracts/ipc";
-import { isString } from "@marion/contracts/runtime-values";
+import { externalSessionId, parseExternalSessionId } from "@marion/contracts/ipc";
+import { type DynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { AntigravityTranscript } from "./antigravity-transcript";
 import {
   type ExternalSessionSource,
@@ -12,7 +12,18 @@ import {
   timeOf,
 } from "./external-session-source";
 import type { OpenFiles } from "./open-session-files";
-import { fileStamp, oneLine, readRows, readTailLines, realFolder, textOf } from "./session-files";
+import {
+  databaseStamp,
+  fileStamp,
+  mapLimited,
+  oneLine,
+  readHead,
+  readRows,
+  readTailLines,
+  realFolder,
+  stampText,
+  textOf,
+} from "./session-files";
 
 const HOMES = [
   { name: "antigravity", origin: "desktop" },
@@ -20,19 +31,23 @@ const HOMES = [
   { name: "antigravity-cli", origin: "terminal" },
 ] as const;
 const SUMMARIES = "conversation_summaries.db";
+const NOTES = ".pbtxt";
 const TITLE_LENGTH = 160;
-const LIST_LIMIT = 200;
+const FILES_AT_ONCE = 48;
+const QUOTED = /"(?:[^"\\]|\\.)*"/gu;
+const ARCHIVED = /(?:^|\s)archived:\s*true\b/u;
 const TAIL_BYTES = [2 * 1024 * 1024, 24 * 1024 * 1024] as const;
 
 const SUMMARIES_SQL = `
-  SELECT conversation_id, title, preview, workspace_uris, status, not_fully_idle, last_modified_time, last_user_input_time
+  SELECT conversation_id, title, preview, workspace_uris, status, not_fully_idle, last_modified_time, last_user_input_time,
+         parent_conversation_id
   FROM conversation_summaries
-  WHERE parent_conversation_id = '' AND killed = 0
-  ORDER BY last_modified_time DESC
-  LIMIT ?`;
+  WHERE killed = 0`;
 
 export class AntigravityExternalSessions implements ExternalSessionSource {
   readonly #geminiHome: string;
+  readonly #rows = new Map<string, { stamp: string; rows: DynamicRecord[] }>();
+  readonly #archived = new Map<string, { stamp: string; archived: boolean }>();
 
   constructor(geminiHome: string) {
     this.#geminiHome = geminiHome;
@@ -50,9 +65,12 @@ export class AntigravityExternalSessions implements ExternalSessionSource {
       const conversations = await realFolder(join(home, "conversations"));
       const stored = new Set(await readdir(conversations).catch(() => []));
       if (stored.size === 0 || !(await fileStamp(join(home, SUMMARIES)))) continue;
-      for (const row of readRows(join(home, SUMMARIES), SUMMARIES_SQL, LIST_LIMIT)) {
+      const archived = await this.#archivedConversations(join(home, "annotations"));
+      for (const row of await this.#summaries(join(home, SUMMARIES))) {
         const nativeId = textOf(row.conversation_id);
         if (!nativeId || !stored.has(`${nativeId}.db`)) continue;
+        if (!parseExternalSessionId(externalSessionId("antigravity", nativeId))) continue;
+        const parent = textOf(row.parent_conversation_id);
         const programs = openFiles.get(join(conversations, `${nativeId}.db`));
         const open = programs !== undefined && (origin === "desktop" || [...programs].some(isTerminalProgram));
         const updatedAt = timeOf(row.last_modified_time) ?? 0;
@@ -70,6 +88,8 @@ export class AntigravityExternalSessions implements ExternalSessionSource {
           model: null,
           status: open && running ? "working" : "idle",
           open,
+          archived: archived.has(nativeId),
+          parentId: parent && externalSessionId("antigravity", parent),
           createdAt: timeOf(row.last_user_input_time) ?? updatedAt,
           updatedAt,
           settings: { effort: null, home: name },
@@ -82,7 +102,7 @@ export class AntigravityExternalSessions implements ExternalSessionSource {
   readonly stamp = async (session: SourceSession): Promise<string | null> => {
     const path = this.#path(session);
     const stamp = path === null ? null : await fileStamp(path);
-    return stamp && `${stamp.mtimeMs}:${stamp.size}`;
+    return stamp && stampText(stamp);
   };
 
   readonly read = async (session: SourceSession, limit: number): Promise<SourceTranscript> => {
@@ -98,6 +118,33 @@ export class AntigravityExternalSessions implements ExternalSessionSource {
     }
     return result;
   };
+
+  async #summaries(path: string): Promise<DynamicRecord[]> {
+    const stamp = await databaseStamp(path);
+    const cached = this.#rows.get(path);
+    if (cached?.stamp === stamp) return cached.rows;
+    const rows = readRows(path, SUMMARIES_SQL);
+    this.#rows.set(path, { stamp, rows });
+    return rows;
+  }
+
+  async #archivedConversations(folder: string): Promise<ReadonlySet<string>> {
+    const names = (await readdir(folder).catch(() => [])).filter((name) => name.endsWith(NOTES));
+    const marks = await mapLimited(names, FILES_AT_ONCE, async (name) => {
+      const path = join(folder, name);
+      const file = await fileStamp(path);
+      if (!file) return [];
+      const stamp = stampText(file);
+      let mark = this.#archived.get(path);
+      if (mark?.stamp !== stamp) {
+        const notes = await readHead(path, file.size).catch(() => "");
+        mark = { stamp, archived: ARCHIVED.test(notes.replace(QUOTED, "")) };
+        this.#archived.set(path, mark);
+      }
+      return mark.archived ? [name.slice(0, -NOTES.length)] : [];
+    });
+    return new Set(marks.flat());
+  }
 
   #path({ nativeId, settings }: SourceSession): string | null {
     if (!settings.home) return null;

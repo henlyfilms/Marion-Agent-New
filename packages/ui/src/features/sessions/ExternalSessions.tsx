@@ -4,7 +4,7 @@ import {
   EXTERNAL_SESSION_APPS,
   type ExternalSession,
   type ExternalSessionApp,
-  type ExternalSessionList,
+  type ExternalSessionListContent,
   type ExternalSessionMessage,
   type ExternalSessionTranscript,
 } from "@marion/contracts/ipc";
@@ -13,6 +13,7 @@ import {
   ArrowLeft,
   ArrowUp,
   Button,
+  ChevronRight,
   ExternalLink,
   IconButton,
   Input,
@@ -43,6 +44,7 @@ import { shortModelLabel } from "../conversation/short-model-label";
 import { ExternalTranscript } from "./ExternalTranscript";
 import {
   type ExternalSessionFilters,
+  type ExternalSessionRow,
   externalSessionFolder,
   externalSessionIsLive,
   shownExternalSessions,
@@ -57,7 +59,7 @@ export interface ExternalSessionConversation extends Omit<ExternalSessionTranscr
 
 export interface ExternalSessionsProps {
   phase: "loading" | "ready" | "error";
-  list: ExternalSessionList | null;
+  list: ExternalSessionListContent | null;
   filters: ExternalSessionFilters;
   selectedId: string | null;
   transcript: ExternalSessionConversation | null;
@@ -90,6 +92,7 @@ const STATUS_TEXT = {
 
 const NEAR_END = 80;
 const FIRST_MESSAGES = 40;
+const ROWS_PER_PAGE = 100;
 const REST_AFTER_MS = 520;
 const CLOSE_FALLBACK_MS = 600;
 const MINUTE = 60_000;
@@ -134,21 +137,23 @@ export function ExternalSessions(props: ExternalSessionsProps) {
     root?.addEventListener("keydown", closeWithEscape);
     return () => root?.removeEventListener("keydown", closeWithEscape);
   });
-  const group = (label: AppTextKey, sessions: () => ExternalSession[]) => (
+  const [archivedOpen, setArchivedOpen] = createSignal(false);
+  const searching = () => props.filters.query.trim().length > 0;
+  const showArchived = () => archivedOpen() || searching();
+  const rows = (label: AppTextKey, sessions: () => readonly ExternalSessionRow[]) => (
+    <SessionRows
+      label={t(label)}
+      rows={sessions()}
+      now={now()}
+      selectedId={props.selectedId}
+      searching={searching()}
+      onSelect={(id) => (id === props.selectedId ? close() : props.onSelect(id))}
+    />
+  );
+  const group = (label: AppTextKey, sessions: () => readonly ExternalSessionRow[]) => (
     <Show when={sessions().length > 0}>
       <h3 class="external-sessions-group">{t(label)}</h3>
-      <ul class="external-sessions-rows" aria-label={t(label)}>
-        <For each={sessions()} keyed={(session) => session.id}>
-          {(session) => (
-            <SessionItem
-              session={session()}
-              now={now()}
-              selected={session().id === props.selectedId}
-              onSelect={() => (session().id === props.selectedId ? close() : props.onSelect(session().id))}
-            />
-          )}
-        </For>
-      </ul>
+      {rows(label, sessions)}
     </Show>
   );
   return (
@@ -211,7 +216,7 @@ export function ExternalSessions(props: ExternalSessionsProps) {
                 </Button>
               </div>
             </Match>
-            <Match when={shown().live.length + shown().recent.length === 0}>
+            <Match when={shown().live.length + shown().recent.length + shown().archived.length === 0}>
               <div class="sessions-empty">
                 <p class="sessions-empty-title">
                   {t(apps().length === 0 ? "app.externalSessions.empty.noApps" : "app.sessions.empty.filtered")}
@@ -223,6 +228,25 @@ export function ExternalSessions(props: ExternalSessionsProps) {
               <div class="external-sessions-groups">
                 {group("app.externalSessions.group.live", () => shown().live)}
                 {group("app.externalSessions.group.recent", () => shown().recent)}
+                <Show when={shown().archived.length > 0}>
+                  <h3 class="external-sessions-group">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      class="external-sessions-toggle"
+                      aria-expanded={showArchived() ? "true" : "false"}
+                      onClick={() => setArchivedOpen(!archivedOpen())}
+                    >
+                      <ChevronRight data-icon="inline-start" aria-hidden="true" />
+                      {t("app.externalSessions.group.archived")}
+                      <span class="external-sessions-count">{shown().archived.length}</span>
+                    </Button>
+                  </h3>
+                  <Show when={showArchived()}>
+                    {rows("app.externalSessions.group.archived", () => shown().archived)}
+                  </Show>
+                </Show>
               </div>
             </Match>
           </Switch>
@@ -255,6 +279,83 @@ function AppLogo(props: { session: ExternalSession }) {
   );
 }
 
+function SessionRows(props: {
+  label: string;
+  rows: readonly ExternalSessionRow[];
+  now: number;
+  selectedId: string | null;
+  searching: boolean;
+  onSelect: (id: string) => void;
+}) {
+  const { t } = useText();
+  const [limit, setLimit] = createSignal(ROWS_PER_PAGE);
+  const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(new Set());
+  const isExpanded = (id: string) => props.searching || expanded().has(id);
+  const toggle = (id: string) => {
+    const next = new Set(expanded());
+    if (!next.delete(id)) next.add(id);
+    setExpanded(next);
+  };
+  return (
+    <>
+      <ul class="external-sessions-rows" aria-label={props.label}>
+        <For each={props.rows.slice(0, limit())} keyed={(row) => row.session.id}>
+          {(row) => (
+            <li>
+              <SessionItem
+                session={row().session}
+                now={props.now}
+                selected={row().session.id === props.selectedId}
+                onSelect={() => props.onSelect(row().session.id)}
+              />
+              <Show when={row().helpers.length > 0}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  class="external-sessions-toggle external-sessions-helpers-toggle"
+                  aria-expanded={isExpanded(row().session.id) ? "true" : "false"}
+                  onClick={() => toggle(row().session.id)}
+                >
+                  <ChevronRight data-icon="inline-start" aria-hidden="true" />
+                  {t("app.externalSessions.helpers", { count: row().helpers.length })}
+                </Button>
+                <Show when={isExpanded(row().session.id)}>
+                  <ul class="external-sessions-helpers">
+                    <For each={row().helpers} keyed={(helper) => helper.id}>
+                      {(helper) => (
+                        <li>
+                          <SessionItem
+                            session={helper()}
+                            now={props.now}
+                            selected={helper().id === props.selectedId}
+                            onSelect={() => props.onSelect(helper().id)}
+                          />
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </Show>
+              </Show>
+            </li>
+          )}
+        </For>
+      </ul>
+      <Show when={props.rows.length > limit()}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          class="external-sessions-more"
+          onClick={() => setLimit(limit() + ROWS_PER_PAGE)}
+        >
+          {t("app.externalSessions.more")}
+        </Button>
+      </Show>
+    </>
+  );
+}
+
 function SessionItem(props: { session: ExternalSession; now: number; selected: boolean; onSelect: () => void }) {
   const { t } = useText();
   const ago = () => {
@@ -266,31 +367,29 @@ function SessionItem(props: { session: ExternalSession; now: number; selected: b
   };
   const model = () => props.session.model && shortModelLabel(props.session.app, props.session.model);
   return (
-    <li>
-      <Button
-        type="button"
-        variant="ghost"
-        class="external-session-item"
-        data-session={props.session.id}
-        aria-current={props.selected ? "true" : undefined}
-        onClick={() => props.onSelect()}
-      >
-        <AppLogo session={props.session} />
-        <span class="session-row-text">
-          <span class="session-row-title-text external-session-title">
-            {props.session.title ?? t("app.externalSessions.untitled")}
-          </span>
-          <span class="session-row-meta external-session-place">
-            <Show when={externalSessionIsLive(props.session)}>
-              <span data-status={props.session.status}>{t(STATUS_TEXT[props.session.status])}</span>
-            </Show>
-            <Show when={externalSessionFolder(props.session)}>{(folder) => <span>{folder()}</span>}</Show>
-          </span>
+    <Button
+      type="button"
+      variant="ghost"
+      class="external-session-item"
+      data-session={props.session.id}
+      aria-current={props.selected ? "true" : undefined}
+      onClick={() => props.onSelect()}
+    >
+      <AppLogo session={props.session} />
+      <span class="session-row-text">
+        <span class="session-row-title-text external-session-title">
+          {props.session.title ?? t("app.externalSessions.untitled")}
         </span>
-        <span class="session-row-meta external-session-model">{model()}</span>
-        <span class="session-row-meta external-session-ago">{ago()}</span>
-      </Button>
-    </li>
+        <span class="session-row-meta external-session-place">
+          <Show when={externalSessionIsLive(props.session)}>
+            <span data-status={props.session.status}>{t(STATUS_TEXT[props.session.status])}</span>
+          </Show>
+          <Show when={externalSessionFolder(props.session)}>{(folder) => <span>{folder()}</span>}</Show>
+        </span>
+      </span>
+      <span class="session-row-meta external-session-model">{model()}</span>
+      <span class="session-row-meta external-session-ago">{ago()}</span>
+    </Button>
   );
 }
 
@@ -438,7 +537,23 @@ function SessionView(props: ExternalSessionsProps & { session: ExternalSession; 
           </Match>
         </Switch>
       </div>
-      <SessionReply {...props} canReply={(transcript()?.messages.length ?? 0) > 0} />
+      <Show
+        when={props.session.parentId}
+        fallback={<SessionReply {...props} canReply={(transcript()?.messages.length ?? 0) > 0} />}
+      >
+        {(parentId) => (
+          <footer class="external-reply">
+            <div class="external-reply-column">
+              <div class="external-reply-continued">
+                <p>{t("app.externalSessions.helperReply")}</p>
+                <Button type="button" variant="outline" size="xs" onClick={() => props.onSelect(parentId())}>
+                  {t("app.externalSessions.helperReply.open")}
+                </Button>
+              </div>
+            </div>
+          </footer>
+        )}
+      </Show>
     </section>
   );
 }

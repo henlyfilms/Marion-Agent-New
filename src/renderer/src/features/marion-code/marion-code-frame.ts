@@ -2,10 +2,14 @@ import {
   type ExternalSessionContinueInput,
   type ExternalSessionContinueResult,
   type ExternalSessionList,
+  type ExternalSessionListInput,
   type ExternalSessionReadInput,
   type ExternalSessionTranscript,
+  type ExternalSessionUpdateInput,
   isExternalSessionContinueInput,
+  isExternalSessionListInput,
   isExternalSessionReadInput,
+  isExternalSessionUpdateInput,
   parseExternalSessionId,
 } from "@marion/contracts/ipc";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
@@ -50,10 +54,11 @@ const HOST_SHORTCUT_COMMANDS = ["openSettings", "showShortcuts", "newAgent"] as 
 type HostShortcutCommand = (typeof HOST_SHORTCUT_COMMANDS)[number];
 
 export type ExternalSessionsRequest =
-  | { readonly op: "list" }
+  | { readonly op: "list"; readonly input: ExternalSessionListInput }
   | { readonly op: "read"; readonly input: ExternalSessionReadInput }
   | { readonly op: "continue"; readonly input: ExternalSessionContinueInput }
-  | { readonly op: "open"; readonly input: string };
+  | { readonly op: "open"; readonly input: string }
+  | { readonly op: "update"; readonly input: ExternalSessionUpdateInput };
 
 export type ExternalSessionsValue =
   | ExternalSessionList
@@ -196,10 +201,11 @@ function decodeDragStrip(value: unknown): DragStrip | null {
 }
 
 function decodeExternalSessionsRequest(op: unknown, input: unknown): ExternalSessionsRequest | null {
-  if (op === "list") return { op };
+  if (op === "list") return isExternalSessionListInput(input) ? { op, input } : null;
   if (op === "read") return isExternalSessionReadInput(input) ? { op, input } : null;
   if (op === "continue") return isExternalSessionContinueInput(input) ? { op, input } : null;
   if (op === "open") return typeof input === "string" && parseExternalSessionId(input) !== null ? { op, input } : null;
+  if (op === "update") return isExternalSessionUpdateInput(input) ? { op, input } : null;
   return null;
 }
 

@@ -16,6 +16,7 @@ import {
   stepCounts,
   stepSubject,
   type DesktopSessionFilter,
+  type DesktopSessionRow,
 } from "./desktopSessions.logic";
 
 const EVERYTHING: DesktopSessionFilter = { app: "all", terminal: true, text: "" };
@@ -30,6 +31,8 @@ function session(id: string, patch: Partial<ExternalSession> = {}): ExternalSess
     model: null,
     status: "idle",
     open: false,
+    archived: false,
+    parentId: null,
     continued: null,
     createdAt: 1,
     updatedAt: 1,
@@ -58,7 +61,7 @@ const said = (id: string, at: number | null): ExternalSessionMessage => ({
   text: id,
 });
 
-const ids = (sessions: readonly ExternalSession[]) => sessions.map(({ id }) => id);
+const ids = (rows: readonly DesktopSessionRow[]) => rows.map(({ session }) => session.id);
 
 describe("groupDesktopSessions", () => {
   it("puts sessions that work, wait or are open first, and the rest by time", () => {
@@ -100,6 +103,23 @@ describe("groupDesktopSessions", () => {
     const groups = groupDesktopSessions(sessions, { app: "codex", terminal: false, text: " LOG " });
     expect(ids(groups.recent)).toEqual(["fix login", "other"]);
     expect(groups.hiddenTerminal).toBe(1);
+  });
+
+  it("keeps archived sessions apart and puts helpers in the session that started them", () => {
+    const sessions = [
+      session("main"),
+      session("helper", { parentId: "main" }),
+      session("deep", { parentId: "helper", title: "find the leak" }),
+      session("old", { archived: true, open: true }),
+    ];
+    const groups = groupDesktopSessions(sessions, EVERYTHING);
+    expect(ids(groups.recent)).toEqual(["main"]);
+    expect(groups.recent[0]?.helpers.map(({ id }) => id)).toEqual(["helper", "deep"]);
+    expect(ids(groups.active)).toEqual([]);
+    expect(ids(groups.archived)).toEqual(["old"]);
+    const found = groupDesktopSessions(sessions, { ...EVERYTHING, text: "leak" });
+    expect(ids(found.recent)).toEqual(["main"]);
+    expect(found.recent[0]?.helpers.map(({ id }) => id)).toEqual(["deep"]);
   });
 });
 

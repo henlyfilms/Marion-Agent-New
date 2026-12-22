@@ -1,6 +1,6 @@
 import { applyWindowControlsSpace, reportWindowDragGaps } from "./windowTitleStrip";
 
-export type ExternalSessionsOperation = "list" | "read" | "continue" | "open";
+export type ExternalSessionsOperation = "list" | "read" | "continue" | "open" | "update";
 
 type ExternalSessionsResultMessage =
   | {

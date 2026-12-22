@@ -32,10 +32,12 @@ export function DesktopSessionConversation({
   sessionId,
   listed,
   onClose,
+  onSelect,
 }: {
   readonly sessionId: string;
   readonly listed: ExternalSession | null;
   readonly onClose: () => void;
+  readonly onSelect: (sessionId: string) => void;
 }) {
   const gt = useGT();
   const [kept] = useState(() => keptDesktopConversation(sessionId));
@@ -121,10 +123,33 @@ export function DesktopSessionConversation({
               <T>Could not update this session. Marion Code tries again.</T>
             </p>
           )}
-          <DesktopSessionComposer session={session} canContinue={data.messages.length > 0} />
+          {session.parentId === null ? (
+            <DesktopSessionComposer session={session} canContinue={data.messages.length > 0} />
+          ) : (
+            <HelperNote parentId={session.parentId} onSelect={onSelect} />
+          )}
         </>
       )}
     </>
+  );
+}
+
+function HelperNote({
+  parentId,
+  onSelect,
+}: {
+  readonly parentId: string;
+  readonly onSelect: (sessionId: string) => void;
+}) {
+  return (
+    <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 border-t px-4 py-3 text-sm text-muted-foreground">
+      <p>
+        <T>A helper works here. Reply in the session that started it.</T>
+      </p>
+      <Button size="sm" variant="outline" onClick={() => onSelect(parentId)}>
+        <T>Open that session</T>
+      </Button>
+    </div>
   );
 }
 

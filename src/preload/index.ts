@@ -1135,6 +1135,7 @@ const marionApi: MarionDesktopApi = {
     read: decodeExternalSessionTranscript,
     continue: decodeExternalSessionContinueResult,
     open: decodeVoid,
+    update: decodeVoid,
   }),
   routineFeed: bridgeGroup(IPC_ENDPOINTS.routineFeed, {
     get: decodeRoutineFeed,

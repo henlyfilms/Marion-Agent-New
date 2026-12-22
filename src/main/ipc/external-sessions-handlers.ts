@@ -1,12 +1,15 @@
 import {
   isExternalSessionContinueInput,
+  isExternalSessionListInput,
   isExternalSessionReadInput,
+  isExternalSessionUpdateInput,
   parseExternalSessionId,
 } from "@marion/contracts/ipc";
 import { isString } from "@marion/contracts/runtime-values";
 import type { ExternalSessions } from "../../backend/external-sessions/external-sessions";
 import type { DesktopSessionContinuer } from "../marion-code/desktop-session-continuer";
-import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
+import type { DesktopSessionOverrides } from "../marion-code/desktop-session-overrides";
+import { type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 
 function decodeWith<Value>(check: (value: unknown) => value is Value): (value: unknown) => Value {
   return (value) => {
@@ -20,18 +23,20 @@ const decodeId = decodeWith((value): value is string => isString(value) && parse
 export function externalSessionsIpcHandlers(
   externalSessions: ExternalSessions,
   continuer: DesktopSessionContinuer,
+  overrides: DesktopSessionOverrides,
 ): Pick<IpcGroupHandlers, "externalSessions"> {
   return {
     externalSessions: {
-      list: handler(async () => {
+      list: payloadHandler(decodeWith(isExternalSessionListInput), async (input) => {
         await continuer.checkThreads();
-        return externalSessions.list();
+        return externalSessions.list(input);
       }),
       read: payloadHandler(decodeWith(isExternalSessionReadInput), (input) => externalSessions.read(input)),
       continue: payloadHandler(decodeWith(isExternalSessionContinueInput), (input) =>
         continuer.continue(externalSessions, input),
       ),
       open: payloadHandler(decodeId, (id) => externalSessions.open(id)),
+      update: payloadHandler(decodeWith(isExternalSessionUpdateInput), (input) => overrides.update(input)),
     },
   };
 }

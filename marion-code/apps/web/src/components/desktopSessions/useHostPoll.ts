@@ -9,11 +9,11 @@ interface HostPollState<Value> {
   readonly error: string | null;
 }
 
-function isPageShown(): boolean {
+export function isPageShown(): boolean {
   return document.visibilityState === "visible" && isShownByMarionAgent();
 }
 
-function subscribePageShown(listener: () => void): () => void {
+export function subscribePageShown(listener: () => void): () => void {
   const unsubscribe = subscribeShownByMarionAgent(listener);
   document.addEventListener("visibilitychange", listener);
   return () => {
