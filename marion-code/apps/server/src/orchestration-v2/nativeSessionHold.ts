@@ -39,14 +39,17 @@ export type NativeSessionHold =
   | { readonly status: "working" }
   | { readonly status: "unknown" };
 
+const otherHolders = (records: ReadonlyArray<ClaudeSessionRecord>, sessionId: string) =>
+  records.filter(
+    (record) => record.sessionId === sessionId && !OWN_ENTRYPOINT.test(record.entrypoint ?? ""),
+  );
+
 export function holdOfRecords(
   records: ReadonlyArray<ClaudeSessionRecord>,
   sessionId: string,
   nowMs: number,
 ): NativeSessionHold {
-  const holders = records.filter(
-    (record) => record.sessionId === sessionId && !OWN_ENTRYPOINT.test(record.entrypoint ?? ""),
-  );
+  const holders = otherHolders(records, sessionId);
   const [holder] = holders;
   if (holder === undefined) return { status: "free" };
   if (holders.some((record) => record.status !== "idle")) return { status: "working" };
@@ -92,6 +95,16 @@ export class NativeSessionHolds extends Context.Service<
   NativeSessionHolds,
   {
     readonly read: (input: {
+      readonly configDirectory: string;
+      readonly sessionId: string;
+    }) => Effect.Effect<NativeSessionHold>;
+    /** Like read, and it also finds background work of an idle session. */
+    readonly inspect: (input: {
+      readonly configDirectory: string;
+      readonly sessionId: string;
+    }) => Effect.Effect<NativeSessionHold>;
+    /** Closes every other program on the session, also when it works. */
+    readonly takeOver: (input: {
       readonly configDirectory: string;
       readonly sessionId: string;
     }) => Effect.Effect<NativeSessionHold>;
@@ -184,7 +197,7 @@ export const make = Effect.fn("NativeSessionHolds.make")(function* (processes: H
     },
   );
 
-  const release: NativeSessionHolds["Service"]["release"] = Effect.fn("NativeSessionHolds.release")(
+  const inspect: NativeSessionHolds["Service"]["inspect"] = Effect.fn("NativeSessionHolds.inspect")(
     function* (input) {
       const hold = yield* read(input);
       if (hold.status !== "releasable") return hold;
@@ -195,20 +208,46 @@ export const make = Effect.fn("NativeSessionHolds.make")(function* (processes: H
           }).pipe(Effect.as(true)),
         ),
       );
-      if (working) return { status: "working" };
-      const latest = yield* read(input);
-      if (latest.status !== "releasable" || latest.pid !== hold.pid) return latest;
-      yield* processes.stop(hold.pid);
-      const end = (yield* Clock.currentTimeMillis) + RELEASE_TIMEOUT_MS;
-      while (processes.alive(hold.pid)) {
-        if ((yield* Clock.currentTimeMillis) >= end) return { status: "open" };
-        yield* Effect.sleep(RELEASE_POLL);
-      }
-      return yield* read(input);
+      return working ? { status: "working" } : hold;
     },
   );
 
-  return NativeSessionHolds.of({ read, release });
+  const stopAndWait = Effect.fnUntraced(function* (pids: ReadonlyArray<number>) {
+    yield* Effect.forEach(pids, processes.stop, { discard: true });
+    const end = (yield* Clock.currentTimeMillis) + RELEASE_TIMEOUT_MS;
+    while (pids.some(processes.alive)) {
+      if ((yield* Clock.currentTimeMillis) >= end) return false;
+      yield* Effect.sleep(RELEASE_POLL);
+    }
+    return true;
+  });
+
+  const release: NativeSessionHolds["Service"]["release"] = Effect.fn("NativeSessionHolds.release")(
+    function* (input) {
+      const hold = yield* inspect(input);
+      if (hold.status !== "releasable") return hold;
+      const latest = yield* read(input);
+      if (latest.status !== "releasable" || latest.pid !== hold.pid) return latest;
+      return (yield* stopAndWait([hold.pid])) ? yield* read(input) : { status: "open" };
+    },
+  );
+
+  const takeOver: NativeSessionHolds["Service"]["takeOver"] = Effect.fn(
+    "NativeSessionHolds.takeOver",
+  )(function* (input) {
+    const records = yield* readRecords(input.configDirectory).pipe(
+      Effect.catch((cause) =>
+        Effect.logWarning("Could not read the open sessions of Claude.", { cause }).pipe(
+          Effect.as(null),
+        ),
+      ),
+    );
+    if (records === null) return { status: "unknown" };
+    const holders = otherHolders(records, input.sessionId).map(({ pid }) => pid);
+    return (yield* stopAndWait(holders)) ? yield* read(input) : { status: "open" };
+  });
+
+  return NativeSessionHolds.of({ read, inspect, release, takeOver });
 });
 
 export const layer = Layer.effect(NativeSessionHolds, make(hostProcesses));

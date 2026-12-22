@@ -20,6 +20,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ProviderAdapter from "@marion-code/provider-core/server/ProviderAdapter";
+import { isDesktopSessionThread } from "./desktopSessionThreads.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -265,6 +266,7 @@ export const layer: Layer.Layer<
         },
       ),
       applyThreadTitle: Effect.fn("ProviderTurnControlService.applyThreadTitle")(function* (input) {
+        if (isDesktopSessionThread(input.threadId)) return;
         const { thread, providerThreads } = yield* projections.getThreadRecords(input.threadId, [
           "providerThreads",
         ]);

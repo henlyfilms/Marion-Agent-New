@@ -108,7 +108,8 @@ import { isPlaceholderThreadTitle } from "./placeholderThreadTitle.ts";
 import { combinePullRequestWatchWakes, type PullRequestWatchWake } from "./pullRequestWatch.ts";
 import { outputRequestProblem } from "./runOutput.ts";
 import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
-import { DesktopSessionGate, isDesktopSessionThread } from "./desktopSessionGate.ts";
+import { DesktopSessionGate } from "./desktopSessionGate.ts";
+import { sharesNativeSession } from "./desktopSessionThreads.ts";
 import { isObservedSessionThread, ObservedSessionActivity } from "./observedSessionThreads.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import { withoutParentSpan } from "../serverActivation.ts";
@@ -2822,7 +2823,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (storedQueuedRun === undefined) {
         return;
       }
-      if (isDesktopSessionThread(threadId)) {
+      if (sharesNativeSession(threadId)) {
         const providerThread = projection.providerThreads.find(
           (candidate) => candidate.id === storedQueuedRun.providerThreadId,
         );
@@ -4032,7 +4033,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ),
   );
   const resumeQueuedRuns = resumeQueuedRunsOf(() => true);
-  const resumeDesktopReplies = resumeQueuedRunsOf(isDesktopSessionThread);
+  const resumeDesktopReplies = resumeQueuedRunsOf(sharesNativeSession);
 
   const dispatchDelegatedTaskCompletionDeliveryResolution = Effect.fn(
     "Orchestrator.dispatchDelegatedTaskCompletionDeliveryResolution",
@@ -8762,7 +8763,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const heldByDesktopApp =
       queueBehindRun === undefined &&
       startsOrQueuesRun &&
-      isDesktopSessionThread(command.threadId) &&
+      sharesNativeSession(command.threadId) &&
       (yield* desktopSessionGate.claim({
         threadId: command.threadId,
         providerThread: activeProviderThread,

@@ -9,10 +9,13 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import { REUSABLE_DEV_SESSION_PREFIX } from "../auth/ReusableDevAuth.ts";
+import { DESKTOP_ENTRY_LIMIT, DesktopHistoryEntry } from "./desktopSessionHistory.ts";
 import * as ObservedAgentSessions from "./ObservedAgentSessions.ts";
 
 export const OBSERVED_SESSIONS_ROUTE = "/api/marion-agent/observed-sessions";
 export const DESKTOP_SESSIONS_ROUTE = "/api/marion-agent/desktop-sessions";
+export const OPEN_DESKTOP_SESSION_ROUTE = `${DESKTOP_SESSIONS_ROUTE}/open` as const;
+export const TAKE_OVER_SESSION_ROUTE = `${DESKTOP_SESSIONS_ROUTE}/take-over` as const;
 export const LOCAL_MODELS_ROUTE = "/api/marion-agent/local-models";
 
 const NO_STORE = { "cache-control": "no-store" };
@@ -69,8 +72,24 @@ const DesktopSessionRequest = Schema.Struct({
   ),
 });
 
+const OpenDesktopSessionRequest = Schema.Struct({
+  ...sessionFields,
+  threadId: Schema.String.check(Schema.isPattern(/^desktop-session:[A-Za-z0-9:_-]{1,240}$/)),
+  appName: DesktopSessionRequest.fields.appName,
+  origin: Schema.Literals(["desktop", "terminal"]),
+  entries: Schema.Array(DesktopHistoryEntry).check(Schema.isMaxLength(DESKTOP_ENTRY_LIMIT)),
+  earlier: Schema.Boolean,
+  messageId: DesktopSessionRequest.fields.messageId,
+});
+
+const TakeOverRequest = Schema.Struct({
+  threadId: OpenDesktopSessionRequest.fields.threadId,
+});
+
 const decodeRequest = Schema.decodeUnknownOption(ObservedSessionRequest);
 const decodeDesktopRequest = Schema.decodeUnknownOption(DesktopSessionRequest);
+const decodeOpenRequest = Schema.decodeUnknownOption(OpenDesktopSessionRequest);
+const decodeTakeOverRequest = Schema.decodeUnknownOption(TakeOverRequest);
 
 const refusal = (status: number, error: string) =>
   HttpServerResponse.jsonUnsafe({ error }, { status, headers: NO_STORE });
@@ -175,6 +194,55 @@ const desktopLayer = HttpRouter.add(
   }),
 );
 
+const openDesktopLayer = HttpRouter.add(
+  "POST",
+  OPEN_DESKTOP_SESSION_ROUTE,
+  Effect.gen(function* () {
+    const refused = yield* refuseCaller();
+    if (refused !== null) return refused;
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const body = decodeOpenRequest(yield* Effect.orElseSucceed(request.json, () => undefined));
+    const path = yield* Path.Path;
+    if (
+      Option.isNone(body) ||
+      !validPlaces(path, { ...body.value, messages: body.value.entries })
+    ) {
+      return refusal(400, "invalid_request");
+    }
+    const observed = yield* ObservedAgentSessions.ObservedAgentSessions;
+    const { provider, projectRoot, threadId, ...session } = body.value;
+    return yield* observed
+      .openDesktop({
+        ...session,
+        threadId: ThreadId.make(threadId),
+        source: provider,
+        cwd: path.resolve(session.cwd),
+        projectRoot: projectRoot === undefined ? undefined : path.resolve(projectRoot),
+      })
+      .pipe(
+        Effect.map((result) => HttpServerResponse.jsonUnsafe(result, { headers: NO_STORE })),
+        Effect.catch((error) => failedAnswer(provider, error)),
+      );
+  }),
+);
+
+const takeOverLayer = HttpRouter.add(
+  "POST",
+  TAKE_OVER_SESSION_ROUTE,
+  Effect.gen(function* () {
+    const refused = yield* refuseCaller();
+    if (refused !== null) return refused;
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const body = decodeTakeOverRequest(yield* Effect.orElseSucceed(request.json, () => undefined));
+    if (Option.isNone(body)) return refusal(400, "invalid_request");
+    const observed = yield* ObservedAgentSessions.ObservedAgentSessions;
+    return yield* observed.takeOverDesktop(ThreadId.make(body.value.threadId)).pipe(
+      Effect.map((hold) => HttpServerResponse.jsonUnsafe({ hold }, { headers: NO_STORE })),
+      Effect.catch((error) => failedAnswer("desktop", error)),
+    );
+  }),
+);
+
 const localModelsLayer = HttpRouter.add(
   "GET",
   LOCAL_MODELS_ROUTE,
@@ -186,4 +254,10 @@ const localModelsLayer = HttpRouter.add(
   }),
 );
 
-export const layer = Layer.mergeAll(observedLayer, desktopLayer, localModelsLayer);
+export const layer = Layer.mergeAll(
+  observedLayer,
+  desktopLayer,
+  openDesktopLayer,
+  takeOverLayer,
+  localModelsLayer,
+);

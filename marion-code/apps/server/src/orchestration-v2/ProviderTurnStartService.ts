@@ -4,6 +4,7 @@ import {
   ProviderSetupError,
   WORKSPACE_MISSING_ERROR_CODE,
 } from "@marion-code/contracts";
+import { isDesktopSessionThread } from "./desktopSessionThreads.ts";
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@marion-code/shared/model";
 import { projectComposerContextForProvider } from "@marion-code/shared/composerContextReferences";
@@ -2337,7 +2338,8 @@ export const layer: Layer.Layer<
         if (
           resumed._tag === "Failure" &&
           (resumed.failure._tag === "ProviderAdapterThreadInUseError" ||
-            outcomeUnknown(resumed.failure))
+            outcomeUnknown(resumed.failure) ||
+            isDesktopSessionThread(projection.thread.id))
         ) {
           return yield* loadFromProvider(Effect.fail(resumed.failure));
         }

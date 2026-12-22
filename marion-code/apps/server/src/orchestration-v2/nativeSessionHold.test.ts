@@ -172,4 +172,18 @@ it.layer(NodeServices.layer)("NativeSessionHolds", (it) => {
       assert.deepEqual(stopped, []);
     }).pipe(Effect.scoped),
   );
+
+  it.effect("closes a working session only when the owner takes it over", () =>
+    Effect.gen(function* () {
+      const { holds, input, stopped } = yield* setup([
+        desktop(11, "busy"),
+        { ...desktop(12, "busy"), entrypoint: "marion" },
+        desktop(13, "busy", OTHER),
+      ]);
+      assert.deepEqual(yield* holds.inspect(input), { status: "working" });
+      assert.deepEqual(stopped, []);
+      assert.deepEqual(yield* holds.takeOver(input), { status: "free" });
+      assert.deepEqual(stopped, [11]);
+    }).pipe(Effect.scoped),
+  );
 });
