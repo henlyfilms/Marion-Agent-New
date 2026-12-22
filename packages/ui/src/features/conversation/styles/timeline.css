@@ -23,9 +23,26 @@
   padding-top: var(--marion-chat-entry-gap);
 }
 
+@property --chat-travel-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --chat-travel-align {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+[data-width-travel] {
+  overflow-y: clip;
+}
+
 [data-width-travel] > .virtual-chat-row:not([data-travel-live]) {
+  --chat-travel-width: inherit;
   width: var(--chat-travel-width);
-  margin-inline-start: calc((100% - var(--chat-travel-width)) * var(--chat-travel-align, 0));
+  margin-inline-start: calc((100% - var(--chat-travel-width)) * var(--chat-travel-align));
 }
 
 .virtual-chat-row[data-grouped] {

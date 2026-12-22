@@ -64,7 +64,7 @@ export function ConversationView(props: ConversationProps) {
   const sideSplitsShown = () => sidePanelOpen() && sideSplits().length > 0;
   const layout = useLayout();
   createEffect(
-    () => (sidePanelUsesBrowserWidth() && !(sidePanelOpen() && sidePanel().maximized) ? sidePanelWidth() : 0),
+    () => (sidePanelUsesBrowserWidth() ? sidePanelWidth() : 0),
     (width) => {
       layout.setDockedSidePanelWidth(width);
     },

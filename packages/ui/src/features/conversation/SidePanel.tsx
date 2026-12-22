@@ -1243,10 +1243,12 @@ function SidePanelTabRow(
               </Show>
             </Button>
           </Show>
-          <Show when={props.maximized && !props.outerToggle}>
+          <Show when={!props.outerToggle && showMaximize()}>
             <Button
               variant="ghost"
               size="icon-sm"
+              class="side-panel-own-toggle"
+              data-shown={props.maximized ? "true" : "false"}
               aria-label={t("conversation.sidePanel.close")}
               title={t("conversation.sidePanel.close")}
               onClick={() => props.onCollapse()}

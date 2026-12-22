@@ -95,6 +95,10 @@
   }
 }
 
+:root[data-marion-window-glass] .conversation-panel:not(.side-panel-maximized) {
+  --side-panel-uncover-delay: var(--panel-resize-duration, var(--marion-duration-normal));
+}
+
 :root[data-marion-window-glass] .app-window > .app-frame-edge > .sidebar,
 :root[data-marion-window-glass] .app-window > .app-frame-edge :is(.channel-empty, .channel-title),
 :root[data-marion-window-glass]

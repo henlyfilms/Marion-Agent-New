@@ -17,7 +17,7 @@ import type { MessageCodeBlock } from "./DataTable";
 import { DiagramCanvas } from "./DiagramCanvas";
 import { BACKDROP_IN, BACKDROP_OUT, IMAGE_FADE_IN, ZOOM_IN, ZOOM_OUT, ZOOM_OUT_DURATION } from "./lightbox-motion";
 import { drawnMermaidDiagram, type MermaidDiagram, mermaidDiagram } from "./mermaid-diagram";
-import { notePreviewLoading } from "./preview-loading";
+import { measurePreviewsWith, notePreviewLoading } from "./preview-loading";
 import { decodedUrlComponent, safeBrowserUrl } from "./RichMessageText";
 
 type DiagramState = { status: "drawing" } | MermaidDiagram;
@@ -441,13 +441,24 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
   untrack(() => {
     if (!props.fill && height() === undefined) notePreviewLoading(new Promise<void>((resolve) => (loaded = resolve)));
   });
-  const measure = () => {
+  let measuredWidth: number | undefined;
+  const readHeight = () => {
     const root = frame?.contentDocument?.documentElement;
-    if (!root) return;
+    if (!root) return undefined;
+    measuredWidth = frame?.clientWidth;
     const next = Math.ceil(root.getBoundingClientRect().height);
-    if (!props.fill && next > 0) rememberFrameHeight(props.html, next);
-    setHeight(next);
+    return () => {
+      if (!props.fill && next > 0) rememberFrameHeight(props.html, next);
+      setHeight(next);
+    };
   };
+  const readShownHeight = () => {
+    if (!frame?.checkVisibility({ contentVisibilityAuto: true })) return undefined;
+    if (frame.clientWidth === 0 || frame.clientWidth === measuredWidth) return undefined;
+    const { top, bottom } = frame.getBoundingClientRect();
+    return bottom > 0 && top < window.innerHeight ? readHeight() : undefined;
+  };
+  const measure = () => readHeight()?.();
   const openLink = (event: MouseEvent) => {
     const page = frame?.contentDocument;
     if (!page) return;
@@ -472,7 +483,9 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
       });
     });
     observer.observe(frame);
+    const forget = props.fill ? undefined : measurePreviewsWith(readShownHeight);
     return () => {
+      forget?.();
       observer.disconnect();
       if (pending !== undefined) cancelAnimationFrame(pending);
     };
