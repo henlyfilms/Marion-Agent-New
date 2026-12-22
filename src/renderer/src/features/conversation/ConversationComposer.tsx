@@ -741,7 +741,14 @@ export function ConversationComposer() {
   return (
     <Show
       when={!channel?.readOnly()}
-      fallback={<p class="channel-preview-notice">{t("channel.conversation.archivedNotice")}</p>}
+      fallback={
+        <div class="channel-preview-notice">
+          <p>{t("channel.conversation.archivedNotice")}</p>
+          <Button type="button" size="sm" variant="outline" onClick={() => channel?.restore()}>
+            {t("sidebar.channelMenu.restore")}
+          </Button>
+        </div>
+      }
     >
       <ComposerBody />
     </Show>

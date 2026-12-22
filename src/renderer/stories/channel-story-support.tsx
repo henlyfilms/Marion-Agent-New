@@ -100,6 +100,7 @@ export function StoryChannelConversation(props: ChannelStoryProps) {
     id: "story-channel",
     name,
     readOnly: () => props.archived === true,
+    restore: () => undefined,
     author: (message) => {
       const agent = STORY_AGENTS.find((candidate) => candidate.id === message.senderAgentId);
       return { kind: "agent", name: agent?.name ?? "Former member", agent, avatarSeed: message.senderAgentId };

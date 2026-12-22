@@ -236,6 +236,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     loading: () => channels.state.selectedId === channelId && channels.state.loading,
     name: () => page()?.channel.name ?? summary()?.name ?? "",
     readOnly,
+    restore: () => void channels.restore(channelId),
     ownMessage: ownRow,
     author: (message) => {
       const id = message.senderAgentId ?? "";

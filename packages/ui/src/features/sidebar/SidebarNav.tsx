@@ -1,4 +1,4 @@
-import { Bot, Button, CheckCheck, ContextMenu, FolderPlus, Hash } from "@marion/ui";
+import { Bot, Button, CheckCheck, ContextMenu, FolderPlus, Hash, Trash2, X } from "@marion/ui";
 import { createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { SidebarChannelRow } from "./SidebarChannelRow";
@@ -88,10 +88,29 @@ export function SidebarNav() {
         <SidebarHiddenGroup />
         <Show when={props.showingArchivedChannels}>
           <section class="sidebar-chat-group sidebar-section" aria-label={t("sidebar.deletedChannels.title")}>
-            <h2 class="sidebar-section-name">{t("sidebar.deletedChannels.title")}</h2>
-            <For each={props.deletedChannels} fallback={<p>{t("sidebar.deletedChannels.empty")}</p>}>
-              {(channel) => <SidebarChannelRow channel={channel} />}
-            </For>
+            <header>
+              <Button
+                variant="ghost"
+                type="button"
+                class="sidebar-section-toggle"
+                aria-label={t("sidebar.deletedChannels.hide")}
+                aria-expanded="true"
+                onClick={() => props.onToggleArchivedChannels?.()}
+              >
+                <span class="sidebar-section-name">{t("sidebar.deletedChannels.title")}</span>
+                <X class="sidebar-section-chevron size-4" aria-hidden="true" />
+              </Button>
+            </header>
+            <div class="sidebar-section-collapse">
+              <div class="sidebar-section-body">
+                <For
+                  each={props.deletedChannels}
+                  fallback={<p class="sidebar-section-empty">{t("sidebar.deletedChannels.empty")}</p>}
+                >
+                  {(channel) => <SidebarChannelRow channel={channel} />}
+                </For>
+              </div>
+            </div>
           </section>
         </Show>
         <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">
@@ -141,9 +160,12 @@ export function SidebarNav() {
               </Show>
               <Show when={props.onToggleArchivedChannels}>
                 <ContextMenu.Item onSelect={() => props.onToggleArchivedChannels?.()}>
-                  {props.showingArchivedChannels
-                    ? t("sidebar.deletedChannels.hide")
-                    : t("sidebar.deletedChannels.title")}
+                  <Trash2 class="agent-context-icon size-4" aria-hidden="true" />
+                  <span>
+                    {props.showingArchivedChannels
+                      ? t("sidebar.deletedChannels.hide")
+                      : t("sidebar.deletedChannels.title")}
+                  </span>
                 </ContextMenu.Item>
               </Show>
             </ContextMenu.Content>

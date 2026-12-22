@@ -1,4 +1,15 @@
-import { ArrowDownWideNarrow, Badge, Check, ChevronRight, DropdownMenu, Filter, Folder, Minus, X } from "@marion/ui";
+import {
+  ArrowDownWideNarrow,
+  Badge,
+  Check,
+  ChevronRight,
+  DropdownMenu,
+  Filter,
+  Folder,
+  Minus,
+  Trash2,
+  X,
+} from "@marion/ui";
 import { For, Show } from "solid-js";
 import { useText } from "../../text";
 import {
@@ -213,6 +224,15 @@ export function SidebarFilterMenu() {
                 </DropdownMenu.Sub>
               </>
             )}
+          </Show>
+          <Show when={props.onToggleArchivedChannels}>
+            <DropdownMenu.Separator />
+            <DropdownMenu.Item onSelect={() => props.onToggleArchivedChannels?.()}>
+              <Trash2 class="agent-context-icon size-4" aria-hidden="true" />
+              <span>
+                {props.showingArchivedChannels ? t("sidebar.deletedChannels.hide") : t("sidebar.deletedChannels.title")}
+              </span>
+            </DropdownMenu.Item>
           </Show>
           <Show when={listFiltered()}>
             <DropdownMenu.Separator />

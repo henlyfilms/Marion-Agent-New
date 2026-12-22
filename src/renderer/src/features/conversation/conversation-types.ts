@@ -79,6 +79,7 @@ export interface ConversationChannelSource {
   loading?: () => boolean;
   name: () => string;
   readOnly: () => boolean;
+  restore: () => void;
   author: (message: AgentMessage) => ChatMessageAuthor;
   ownMessage: (message: AgentMessage) => boolean;
   workers: () => ChannelWorker[];

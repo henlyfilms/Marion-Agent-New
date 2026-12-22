@@ -402,13 +402,20 @@
 }
 
 .channel-preview-notice {
+  display: flex;
   flex-shrink: 0;
-  margin: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--marion-space-2) var(--marion-space-3);
   padding: var(--marion-space-4);
   color: var(--marion-text-secondary);
   font-size: var(--marion-text-sm);
   line-height: var(--marion-leading-sm);
-  text-align: center;
+}
+
+.channel-preview-notice p {
+  margin: 0;
 }
 
 .channel-wait-note {

@@ -1333,6 +1333,14 @@ textarea {
   overflow: hidden;
 }
 
+.sidebar-section-empty {
+  margin: 0;
+  padding: var(--marion-space-1) 7px;
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
+}
+
 .sidebar-section-editor-wrap {
   position: relative;
   width: 100%;
