@@ -108,6 +108,7 @@ import { isPlaceholderThreadTitle } from "./placeholderThreadTitle.ts";
 import { combinePullRequestWatchWakes, type PullRequestWatchWake } from "./pullRequestWatch.ts";
 import { outputRequestProblem } from "./runOutput.ts";
 import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
+import { DesktopSessionGate, isDesktopSessionThread } from "./desktopSessionGate.ts";
 import { isObservedSessionThread, ObservedSessionActivity } from "./observedSessionThreads.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import { withoutParentSpan } from "../serverActivation.ts";
@@ -477,6 +478,7 @@ export interface OrchestratorV2DispatchResult {
 
 export interface OrchestratorV2Shape {
   readonly resumeQueuedRuns: Effect.Effect<number, OrchestratorV2Error>;
+  readonly resumeDesktopReplies: Effect.Effect<number, OrchestratorV2Error>;
   readonly recoverDelegatedTasks: Effect.Effect<void>;
   readonly recoverDelegatedTask: (
     threadId: ThreadId,
@@ -1871,6 +1873,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const providerSwitchService = yield* ProviderSwitchServiceV2;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const observedSessionActivity = yield* ObservedSessionActivity;
+  const desktopSessionGate = yield* DesktopSessionGate;
   const runtimePolicy = yield* RuntimePolicyV2;
   const threadForkService = yield* ThreadForkServiceV2;
   const threadDispatch = yield* ThreadCommandExecutor.ThreadCommandExecutor;
@@ -2818,6 +2821,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
       if (storedQueuedRun === undefined) {
         return;
+      }
+      if (isDesktopSessionThread(threadId)) {
+        const providerThread = projection.providerThreads.find(
+          (candidate) => candidate.id === storedQueuedRun.providerThreadId,
+        );
+        if ((yield* desktopSessionGate.claim({ threadId, providerThread })) !== "free") return;
       }
       const queuedMessage = projection.messages.find(
         (candidate) => candidate.id === storedQueuedRun.userMessageId,
@@ -3988,28 +3997,31 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
   });
 
-  const resumeQueuedRuns = Effect.gen(function* () {
-    const threadIds = yield* projectionStore.getRecoveryThreadIds("queued-runs");
-    let resumed = 0;
-    for (const threadId of threadIds) {
-      const resumedThread = yield* Effect.gen(function* () {
-        if (!(yield* projectionStore.canStartQueuedRun(threadId))) return false;
-        yield* threadDispatch.withLock(threadId, startNextQueuedRun(threadId));
-        return true;
-      }).pipe(
-        Effect.catch((cause) =>
-          Effect.logWarning("Failed to resume queued V2 run after recovery", {
-            threadId,
-            cause,
-          }).pipe(Effect.as(false)),
-        ),
+  const resumeQueuedRunsOf = Effect.fn("Orchestrator.resumeQueuedRunsOf")(
+    function* (includes: (threadId: ThreadId) => boolean) {
+      const threadIds = (yield* projectionStore.getRecoveryThreadIds("queued-runs")).filter(
+        includes,
       );
-      if (resumedThread) {
-        resumed += 1;
+      let resumed = 0;
+      for (const threadId of threadIds) {
+        const resumedThread = yield* Effect.gen(function* () {
+          if (!(yield* projectionStore.canStartQueuedRun(threadId))) return false;
+          yield* threadDispatch.withLock(threadId, startNextQueuedRun(threadId));
+          return true;
+        }).pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("Failed to resume queued V2 run after recovery", {
+              threadId,
+              cause,
+            }).pipe(Effect.as(false)),
+          ),
+        );
+        if (resumedThread) {
+          resumed += 1;
+        }
       }
-    }
-    return resumed;
-  }).pipe(
+      return resumed;
+    },
     Effect.mapError(
       (cause) =>
         new OrchestratorDispatchError({
@@ -4019,6 +4031,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }),
     ),
   );
+  const resumeQueuedRuns = resumeQueuedRunsOf(() => true);
+  const resumeDesktopReplies = resumeQueuedRunsOf(isDesktopSessionThread);
 
   const dispatchDelegatedTaskCompletionDeliveryResolution = Effect.fn(
     "Orchestrator.dispatchDelegatedTaskCompletionDeliveryResolution",
@@ -8745,7 +8759,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       dispatchMode.type === "defer_start" ||
       dispatchMode.type === "start_immediately" ||
       dispatchMode.type === "queue_after_active";
-    const shouldQueue = queueBehindRun !== undefined && startsOrQueuesRun;
+    const heldByDesktopApp =
+      queueBehindRun === undefined &&
+      startsOrQueuesRun &&
+      isDesktopSessionThread(command.threadId) &&
+      (yield* desktopSessionGate.claim({
+        threadId: command.threadId,
+        providerThread: activeProviderThread,
+      })) !== "free";
+    const shouldQueue = (queueBehindRun !== undefined || heldByDesktopApp) && startsOrQueuesRun;
     // An explicit pick queued ahead reaches the thread only when its run starts. A goal or
     // restart command that stops the active run goes first, so nothing queued applies before it.
     // Buffered provider wakes drain output their own provider already produced.
@@ -8807,13 +8829,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const queueProviderThread =
         activeProviderThread ??
         projection.providerThreads.find(
-          (candidate) => candidate.id === queueBehindRun.providerThreadId,
+          (candidate) => candidate.id === queueBehindRun?.providerThreadId,
         );
       if (queueProviderThread === undefined) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: `Active run ${queueBehindRun.id} has no provider thread for queued dispatch.`,
+          cause: `Thread ${command.threadId} has no provider thread for queued dispatch.`,
         });
       }
       const now = yield* DateTime.now;
@@ -8868,7 +8890,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const attemptId = idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 });
       const rootNodeId = idAllocator.derive.rootNode({ runId });
       const checkpointScope =
-        queueBehindRun.status === "preparing" || worktreeMissingRun !== undefined
+        queueBehindRun?.status === "preparing" || worktreeMissingRun !== undefined
           ? null
           : yield* runtimePolicy.resolve({ thread: projection.thread, modelSelection }).pipe(
               Effect.flatMap((resolvedRuntimePolicy) =>
@@ -19191,6 +19213,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
   return OrchestratorV2.of({
     resumeQueuedRuns,
+    resumeDesktopReplies,
     recoverDelegatedTasks,
     recoverDelegatedTask,
     cancelDelegatedTask,

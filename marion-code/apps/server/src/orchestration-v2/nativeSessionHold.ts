@@ -7,8 +7,14 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
+import * as ProcessRunner from "../processRunner.ts";
+
 const RELEASE_TIMEOUT_MS = 8_000;
 const RELEASE_POLL = "100 millis";
+const SETTLED_MS = 10_000;
+const HELPER_QUIET_MS = 10 * 60_000;
+const BACKGROUND_COMMAND = "shell-snapshots";
+const SCHEDULING_TOOLS = ['"name":"CronCreate"', '"name":"ScheduleWakeup"'];
 const RECORD_NAME = /^(\d+)\.json$/u;
 const DESKTOP_ENTRYPOINT = "claude-desktop";
 const OWN_ENTRYPOINT = /^marion/u;
@@ -19,6 +25,7 @@ const ClaudeSessionRecord = Schema.fromJsonString(
     sessionId: Schema.String,
     status: Schema.optionalKey(Schema.String),
     entrypoint: Schema.optionalKey(Schema.String),
+    statusUpdatedAt: Schema.optionalKey(Schema.Number),
   }),
 );
 export type ClaudeSessionRecord = typeof ClaudeSessionRecord.Type;
@@ -35,22 +42,31 @@ export type NativeSessionHold =
 export function holdOfRecords(
   records: ReadonlyArray<ClaudeSessionRecord>,
   sessionId: string,
+  nowMs: number,
 ): NativeSessionHold {
   const holders = records.filter(
-    (record) =>
-      record.sessionId === sessionId && !OWN_ENTRYPOINT.test(record.entrypoint ?? ""),
+    (record) => record.sessionId === sessionId && !OWN_ENTRYPOINT.test(record.entrypoint ?? ""),
   );
   const [holder] = holders;
   if (holder === undefined) return { status: "free" };
   if (holders.some((record) => record.status !== "idle")) return { status: "working" };
-  return holders.length === 1 && holder.entrypoint === DESKTOP_ENTRYPOINT
+  const settled =
+    holder.statusUpdatedAt !== undefined && nowMs - holder.statusUpdatedAt >= SETTLED_MS;
+  return holders.length === 1 && holder.entrypoint === DESKTOP_ENTRYPOINT && settled
     ? { status: "releasable", pid: holder.pid }
     : { status: "open" };
 }
 
 export interface HoldProcesses {
   readonly alive: (pid: number) => boolean;
-  readonly stop: (pid: number) => void;
+  readonly stop: (pid: number) => Effect.Effect<void>;
+}
+
+export function hasBackgroundCommand(processTable: string, pid: number): boolean {
+  return processTable.split("\n").some((line) => {
+    const match = /^\s*(\d+)\s+(.*)$/u.exec(line);
+    return match !== null && Number(match[1]) === pid && match[2]!.includes(BACKGROUND_COMMAND);
+  });
 }
 
 export const hostProcesses: HoldProcesses = {
@@ -62,9 +78,14 @@ export const hostProcesses: HoldProcesses = {
       return error instanceof Error && "code" in error && error.code === "EPERM";
     }
   },
-  stop: (pid) => {
-    process.kill(pid, "SIGTERM");
-  },
+  stop: (pid) =>
+    Effect.sync(() => {
+      try {
+        process.kill(pid, "SIGTERM");
+      } catch {
+        return;
+      }
+    }),
 };
 
 export class NativeSessionHolds extends Context.Service<
@@ -79,11 +100,54 @@ export class NativeSessionHolds extends Context.Service<
       readonly sessionId: string;
     }) => Effect.Effect<NativeSessionHold>;
   }
->()("marion-code/orchestration-v2/NativeSessionHolds") {}
+>()("marion-code/orchestration-v2/nativeSessionHold/NativeSessionHolds") {}
 
 export const make = Effect.fn("NativeSessionHolds.make")(function* (processes: HoldProcesses) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const runner = yield* ProcessRunner.ProcessRunner;
+
+  const helperWroteAfter = Effect.fnUntraced(function* (folder: string, sinceMs: number) {
+    if (!(yield* fs.exists(folder))) return false;
+    for (const name of yield* fs.readDirectory(folder, { recursive: true })) {
+      if (!name.endsWith(".jsonl")) continue;
+      const { mtime } = yield* fs.stat(path.join(folder, name));
+      if (Option.isNone(mtime) || mtime.value.getTime() >= sinceMs) return true;
+    }
+    return false;
+  });
+
+  const keepsWorking = Effect.fnUntraced(function* (
+    configDirectory: string,
+    sessionId: string,
+    pid: number,
+  ) {
+    const table = yield* runner.run({
+      command: "ps",
+      args: ["-axww", "-o", "ppid=,args="],
+      timeout: "5 seconds",
+    });
+    if (table.code !== 0 || table.stdoutTruncated || hasBackgroundCommand(table.stdout, pid)) {
+      return true;
+    }
+    const sinceMs = (yield* Clock.currentTimeMillis) - HELPER_QUIET_MS;
+    const projects = path.join(configDirectory, "projects");
+    if (!(yield* fs.exists(projects))) return false;
+    for (const project of yield* fs.readDirectory(projects)) {
+      if (yield* helperWroteAfter(path.join(projects, project, sessionId, "subagents"), sinceMs)) {
+        return true;
+      }
+      const transcript = path.join(projects, project, `${sessionId}.jsonl`);
+      if (!(yield* fs.exists(transcript))) continue;
+      const scheduled = yield* runner.run({
+        command: "grep",
+        args: ["-q", "-F", ...SCHEDULING_TOOLS.flatMap((tool) => ["-e", tool]), "--", transcript],
+        timeout: "10 seconds",
+      });
+      if (scheduled.code !== 1) return true;
+    }
+    return false;
+  });
 
   const readRecords = Effect.fnUntraced(function* (configDirectory: string) {
     const folder = path.join(configDirectory, "sessions");
@@ -114,23 +178,35 @@ export const make = Effect.fn("NativeSessionHolds.make")(function* (processes: H
           ),
         ),
       );
-      return records === null ? { status: "unknown" } : holdOfRecords(records, sessionId);
+      return records === null
+        ? { status: "unknown" }
+        : holdOfRecords(records, sessionId, yield* Clock.currentTimeMillis);
     },
   );
 
-  const release: NativeSessionHolds["Service"]["release"] = Effect.fn(
-    "NativeSessionHolds.release",
-  )(function* (input) {
-    const hold = yield* read(input);
-    if (hold.status !== "releasable") return hold;
-    yield* Effect.try(() => processes.stop(hold.pid)).pipe(Effect.ignore);
-    const end = (yield* Clock.currentTimeMillis) + RELEASE_TIMEOUT_MS;
-    while (processes.alive(hold.pid)) {
-      if ((yield* Clock.currentTimeMillis) >= end) return { status: "open" };
-      yield* Effect.sleep(RELEASE_POLL);
-    }
-    return yield* read(input);
-  });
+  const release: NativeSessionHolds["Service"]["release"] = Effect.fn("NativeSessionHolds.release")(
+    function* (input) {
+      const hold = yield* read(input);
+      if (hold.status !== "releasable") return hold;
+      const working = yield* keepsWorking(input.configDirectory, input.sessionId, hold.pid).pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not tell if a Claude session still works in the background.", {
+            cause,
+          }).pipe(Effect.as(true)),
+        ),
+      );
+      if (working) return { status: "working" };
+      const latest = yield* read(input);
+      if (latest.status !== "releasable" || latest.pid !== hold.pid) return latest;
+      yield* processes.stop(hold.pid);
+      const end = (yield* Clock.currentTimeMillis) + RELEASE_TIMEOUT_MS;
+      while (processes.alive(hold.pid)) {
+        if ((yield* Clock.currentTimeMillis) >= end) return { status: "open" };
+        yield* Effect.sleep(RELEASE_POLL);
+      }
+      return yield* read(input);
+    },
+  );
 
   return NativeSessionHolds.of({ read, release });
 });

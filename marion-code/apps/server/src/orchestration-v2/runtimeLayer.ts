@@ -15,6 +15,7 @@ import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.t
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import * as AgentSessionImporter from "../project/AgentSessionImporter.ts";
 import * as AgentSessionScanner from "../project/AgentSessionScanner.ts";
 import * as ObservedAgentSessions from "../project/ObservedAgentSessions.ts";
@@ -35,6 +36,8 @@ import * as ThreadViewers from "./ThreadViewers.ts";
 import * as EventStore from "./EventStore.ts";
 import * as IdAllocator from "@marion-code/provider-core/server/IdAllocator";
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
+import * as DesktopReplyWaker from "./desktopReplyWaker.ts";
+import * as DesktopSessionGate from "./desktopSessionGate.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectionMaintenance from "./ProjectionMaintenance.ts";
@@ -268,8 +271,13 @@ const layerOrchestratorProvided = Orchestrator.layer.pipe(
       layerProviderSwitchServiceProvided,
       layerRunExecutionServiceProvided,
       ThreadForkService.layer,
+      DesktopSessionGate.layer.pipe(Layer.provide(ProcessRunner.layer)),
     ),
   ),
+);
+
+const layerDesktopReplyWakerProvided = DesktopReplyWaker.layer.pipe(
+  Layer.provide(layerOrchestratorProvided),
 );
 
 // One scanner serves the wizard's scan and imports, so imports can reuse its candidates.
@@ -495,6 +503,7 @@ export const layerProduction = Layer.mergeAll(
   layerProviderContinuationWorkerProvided,
   layerAgentSessionScannerProvided,
   layerAgentSessionImporterProvided,
+  layerDesktopReplyWakerProvided,
   layerObservedAgentSessionsProvided,
   // Terminal launch restores through it, so turn start still runs setup.
   layerThreadWorktreeRestore,
