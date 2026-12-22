@@ -311,13 +311,21 @@ const setUpTurn = Effect.fn("OllamaTurn.setUpTurn")(function* (
   };
 });
 
+const sentHistory = (
+  setup: TurnSetup,
+  messages: ReadonlyArray<OllamaMessage>,
+): ReadonlyArray<OllamaMessage> => {
+  const history = withoutOldThinking(messages);
+  return setup.readsImages ? history : history.map((message) => withoutImages(message));
+};
+
 const usedTokens = (
   session: AgentSession,
   setup: TurnSetup,
   messages: ReadonlyArray<OllamaMessage> = session.messages,
 ): number =>
   Math.ceil(
-    estimateTokens([setup.system, ...withoutOldThinking(messages)], setup.tools) *
+    estimateTokens([setup.system, ...sentHistory(setup, messages)], setup.tools) *
       session.tokenRatio,
   );
 
@@ -573,11 +581,7 @@ const askModel = Effect.fn("OllamaTurn.askModel")(function* (
   const answerId = yield* newId("answer");
   const thoughtId = yield* newId("thought");
   turn.partialReply = "";
-  const history = withoutOldThinking(session.messages);
-  const messages = [
-    setup.system,
-    ...(setup.readsImages ? history : history.map((message) => withoutImages(message))),
-  ];
+  const messages = [setup.system, ...sentHistory(setup, session.messages)];
   const estimated = estimateTokens(messages, setup.tools);
   const reply = yield* streamOllamaChat(
     {
@@ -733,7 +737,9 @@ export const runTurn = Effect.fn("OllamaTurn.runTurn")(function* (
   request: TurnRequest,
 ): Effect.fn.Return<void, TurnError, TurnEnv> {
   const compactOnly = isCompactRequest(request.text);
-  if (!compactOnly) {
+  if (compactOnly) {
+    turn.acceptsSteers = false;
+  } else {
     addRequest(session, turn, {
       role: "user",
       content: request.text,
@@ -756,7 +762,6 @@ export const runTurn = Effect.fn("OllamaTurn.runTurn")(function* (
   }
   const setup = yield* setUpTurn(host, session, details);
   if (compactOnly) {
-    turn.acceptsSteers = false;
     yield* compact(host, session, setup, turn, { withSummary: true });
     return;
   }

@@ -132,7 +132,8 @@ export function ConversationHeader() {
   };
   const toggleSimpleDetails = () => {
     void loadAgentSettingsPanel();
-    setActiveRightPanel(activeRightPanel() === "settings" ? "none" : "settings");
+    if (activeRightPanel() === "settings") toggleSidePanel();
+    else setActiveRightPanel("settings");
   };
   return (
     <Show

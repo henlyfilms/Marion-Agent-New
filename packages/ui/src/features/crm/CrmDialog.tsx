@@ -267,9 +267,21 @@ function CustomerForm(props: { crm: CrmViewModel }) {
 }
 
 function AmountField(props: { label: string; value: string; currency: string; onChange: (value: string) => void }) {
+  const { t } = useText();
+  const [left, setLeft] = createSignal(false);
+  const error = () =>
+    left() && props.value.trim() !== "" && parseMoney(props.value, props.currency) === null
+      ? t("crm.form.amountInvalid")
+      : undefined;
   return (
-    <Field label={`${props.label} (${props.currency})`} required>
-      <Input inputmode="decimal" value={props.value} onValueChange={props.onChange} />
+    <Field label={`${props.label} (${props.currency})`} error={error()} required>
+      <Input
+        inputmode="decimal"
+        value={props.value}
+        onValueChange={props.onChange}
+        onFocus={() => setLeft(false)}
+        onBlur={() => setLeft(true)}
+      />
     </Field>
   );
 }
@@ -600,6 +612,8 @@ function SplitForm(props: { crm: CrmViewModel; payment: CrmPayment }) {
   const partsValid = () =>
     amounts().every((amount) => amount !== null && amount > 0) && parts.list.every((part) => DATE.test(part.dueOn));
   const valid = () => parts.list.length >= 2 && partsValid() && sum() === payment.amountMinor;
+  const amountUnread = () => parts.list.some((part, index) => part.amount.trim() !== "" && amounts()[index] === null);
+  const partsError = () => (amountUnread() ? t("crm.form.amountInvalid") : sumError());
   const sumError = () =>
     partsValid() && sum() !== payment.amountMinor
       ? t("crm.form.splitSum", {
@@ -667,7 +681,7 @@ function SplitForm(props: { crm: CrmViewModel; payment: CrmPayment }) {
           )}
         </For>
       </ol>
-      <Show when={sumError()} keyed>
+      <Show when={partsError()} keyed>
         {(message) => (
           <p class="ui-field-error crm-wide" role="alert">
             {message}

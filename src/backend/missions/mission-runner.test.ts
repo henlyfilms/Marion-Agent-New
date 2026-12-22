@@ -381,6 +381,26 @@ it("blocks at once when the failure is permanent or the agent is gone", async ()
   expect(gone.waits()).toEqual([]);
 });
 
+it("keeps a mission readable when the reason of the block is very long", async () => {
+  const host = sendingHost();
+  host.failures.push(busyError(`The message recipient is invalid. ${"x".repeat(2_000)}`));
+  const runner = host.newRunner();
+  const missionId = await startMission(runner);
+  const blocked = runner.list(AGENT_ID)[0];
+  expect(blocked?.state).toBe("blocked");
+  expect(blocked?.blockedReason).toHaveLength(1_000);
+  const row = database.connection
+    .prepare("SELECT mission_json FROM agent_missions WHERE mission_id = ?")
+    .get(missionId);
+  expect(JSON.parse(String(row?.mission_json)).blockedReason).toHaveLength(1_000);
+
+  database.connection
+    .prepare("UPDATE agent_missions SET mission_json = ? WHERE mission_id = ?")
+    .run(JSON.stringify({ ...blocked, blockedReason: "y".repeat(3_000) }), missionId);
+  expect(host.newRunner().list(AGENT_ID)[0]?.blockedReason).toBe("y".repeat(1_000));
+  await Effect.runPromise(host.newRunner().act({ missionId, action: "stop" }));
+});
+
 it("pauses, resumes and stops during the wait without a late or second turn", async () => {
   const host = sendingHost();
   host.failures.push(busyError());

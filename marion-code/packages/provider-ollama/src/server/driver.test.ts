@@ -23,6 +23,7 @@ import * as TestProviderHost from "@marion-code/provider-testing/TestProviderHos
 import * as HostProcess from "@marion-code/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -746,6 +747,47 @@ it.layer(driverLayer, { excludeTestServices: true })("OllamaDriver", (it) => {
       const messages = fixture.ollama.chats.at(-1)?.messages ?? [];
       assert.equal(messages.length, 3);
       assert.isTrue(messages.every((message) => message.images === undefined));
+    }),
+  );
+
+  it.effect("does not count old images for a model that cannot read images", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture({ contextWindow: "8192" });
+      const session = yield* openSession(fixture, "qwen3:8b");
+      const image = yield* storeImage();
+      const { models } = fixture.ollama.state;
+      fixture.ollama.state.models = [];
+      yield* session.startTurn(
+        1,
+        "Make the button like these",
+        undefined,
+        Array.from({ length: 8 }, () => image),
+      );
+      assert.equal((yield* session.takeTerminal)?.status, "failed");
+      fixture.ollama.state.models = models;
+      yield* session.startTurn(2, "Try again");
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
+      assert.equal(fixture.ollama.chats.length, 1);
+      assert.isFalse(session.items().some((item) => item.type === "compaction"));
+    }),
+  );
+
+  it.effect("declines a message for a turn that only makes the history shorter", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture();
+      const session = yield* openSession(fixture, "qwen3:8b");
+      const reached = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      fixture.ollama.state.beforeShow = Deferred.succeed(reached, undefined).pipe(
+        Effect.andThen(Deferred.await(release)),
+      );
+      yield* session.startTurn(1, "/compact keep the API names");
+      const providerTurnId = yield* session.takeTurnId;
+      yield* Deferred.await(reached);
+      const refused = yield* session.steer(providerTurnId, "Also fix the menu").pipe(Effect.flip);
+      assert.equal(refused._tag, "ProviderAdapterSteerDeclinedError");
+      yield* Deferred.succeed(release, undefined);
+      assert.equal((yield* session.takeTerminal)?.status, "completed");
     }),
   );
 

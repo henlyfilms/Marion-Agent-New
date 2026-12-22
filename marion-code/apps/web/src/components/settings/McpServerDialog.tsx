@@ -27,6 +27,8 @@ import {
   draftOf,
   draftProblem,
   keepsSavedValue,
+  movedSecretsOf,
+  needsClientSecret,
   newVariableDraft,
   type McpServerDraft,
   type McpServerDraftProblem,
@@ -114,7 +116,10 @@ function McpServerForm({
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const taken = new Set([...names].filter((name) => mode.kind !== "edit" || name !== mode.name));
-  const problem = attempted ? draftProblem(draft, taken) : undefined;
+  const saved = mode.kind === "edit" ? mode.config : undefined;
+  const moved = movedSecretsOf(draft, saved);
+  const clientSecretMoved = needsClientSecret(draft.oauth, moved);
+  const problem = attempted ? draftProblem(draft, taken, saved) : undefined;
 
   const update = (patch: Partial<McpServerDraft>) =>
     setDraft((current) => ({ ...current, ...patch }));
@@ -127,18 +132,20 @@ function McpServerForm({
 
   const submit = async () => {
     setAttempted(true);
-    if (draftProblem(draft, taken) !== undefined) return;
+    if (draftProblem(draft, taken, saved) !== undefined) return;
     const name = draft.name.trim();
-    const config = configOf(draft, mode.kind === "edit" ? mode.config : undefined);
+    const config = configOf(draft, saved);
     setSaving(true);
     setFailure(null);
     // Marion Code's sign-in belongs to the server's address: a new one would strand the old grant, out of
     // reach of Sign out and Remove, and moving back would revive it. So it goes first.
-    const previous = mode.kind === "edit" ? mode.config.transport : undefined;
-    const moved =
+    const previous = saved?.transport;
+    const addressChanged =
       previous?.type === "http" &&
       (config.transport.type !== "http" || config.transport.url !== previous.url);
-    const signedOut = moved ? await signOut({ environmentId, input: { server: name } }) : undefined;
+    const signedOut = addressChanged
+      ? await signOut({ environmentId, input: { server: name } })
+      : undefined;
     const result =
       signedOut?._tag === "Failure"
         ? signedOut
@@ -272,6 +279,7 @@ function McpServerForm({
                 key={variable.id}
                 variable={variable}
                 http={http}
+                moved={moved.headers}
                 problem={
                   problem?.field === "variable" && problem.id === variable.id ? problem : undefined
                 }
@@ -341,22 +349,41 @@ function McpServerForm({
                       }
                     />
                   </Field>
-                  <Field label={<T>Client secret</T>}>
-                    <Input
-                      type="password"
-                      value={draft.oauth.clientSecret}
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder={
-                        draft.oauth.secretSaved
-                          ? gt`Saved. Type to replace it.`
-                          : gt`Only if the client has one`
-                      }
-                      onChange={(event) =>
-                        update({ oauth: { ...draft.oauth, clientSecret: event.target.value } })
-                      }
-                    />
-                  </Field>
+                  <div className="grid gap-1.5">
+                    <Field
+                      label={<T>Client secret</T>}
+                      problem={problem?.field === "clientSecret" ? problem : undefined}
+                    >
+                      <Input
+                        type="password"
+                        value={draft.oauth.clientSecret}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={
+                          clientSecretMoved
+                            ? gt`Not saved for this address`
+                            : draft.oauth.secretSaved
+                              ? gt`Saved. Type to replace it.`
+                              : gt`Only if the client has one`
+                        }
+                        aria-invalid={problem?.field === "clientSecret"}
+                        onChange={(event) =>
+                          update({ oauth: { ...draft.oauth, clientSecret: event.target.value } })
+                        }
+                      />
+                    </Field>
+                    {clientSecretMoved ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="justify-self-start"
+                        onClick={() => update({ oauth: { ...draft.oauth, secretSaved: false } })}
+                      >
+                        <T>Remove client secret</T>
+                      </Button>
+                    ) : null}
+                  </div>
                   <Field
                     label={<T>Issuer, if not the server's own</T>}
                     problem={problem?.field === "issuer" ? problem : undefined}
@@ -454,6 +481,8 @@ function ProblemText({ problem }: { readonly problem: McpServerDraftProblem }) {
         );
       case "clientId":
         return <T>Enter the client ID you registered.</T>;
+      case "clientSecret":
+        return <T>The address changed. Enter the client secret again, or remove it.</T>;
       case "issuer":
       case "tokenEndpoint":
         return <T>Enter an http:// or https:// URL.</T>;
@@ -462,6 +491,8 @@ function ProblemText({ problem }: { readonly problem: McpServerDraftProblem }) {
           <T>Give it a name without spaces.</T>
         ) : problem.reason === "duplicate" ? (
           <T>This name is already used above.</T>
+        ) : problem.reason === "moved" ? (
+          <T>The address changed. Enter the value again, or remove it.</T>
         ) : (
           <T>Enter a value, or remove it.</T>
         );
@@ -477,12 +508,14 @@ function ProblemText({ problem }: { readonly problem: McpServerDraftProblem }) {
 function VariableRow({
   variable,
   http,
+  moved,
   problem,
   onChange,
   onRemove,
 }: {
   readonly variable: McpVariableDraft;
   readonly http: boolean;
+  readonly moved: boolean;
   readonly problem: McpServerDraftProblem | undefined;
   readonly onChange: (patch: Partial<McpVariableDraft>) => void;
   readonly onRemove: () => void;
@@ -511,13 +544,19 @@ function VariableRow({
           value={variable.value}
           autoComplete="off"
           spellCheck={false}
-          placeholder={saved ? gt`Saved. Type to replace it.` : gt`Value`}
+          placeholder={
+            !saved
+              ? gt`Value`
+              : moved
+                ? gt`Not saved for this address`
+                : gt`Saved. Type to replace it.`
+          }
           aria-label={
             http
               ? gt`Value of header ${{ name: variable.name }}`
               : gt`Value of ${{ name: variable.name }}`
           }
-          aria-invalid={problem?.reason === "value"}
+          aria-invalid={problem?.reason === "value" || problem?.reason === "moved"}
           onChange={(event) => onChange({ value: event.target.value })}
         />
         <label className="flex shrink-0 items-center gap-2 text-sm">

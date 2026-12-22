@@ -20,6 +20,13 @@ const PLAN_USAGE_PROVIDERS: ReadonlyMap<string, string> = new Map([
 const PAY_PER_USE_AUTH_TYPES: ReadonlySet<string> = new Set([
   "apiKey",
   "bedrock",
+  "mantle",
+  "vertex",
+  "foundry",
+  "anthropicAws",
+  "anthropicGoogleCloud",
+  "gateway",
+  "otherCloud",
   "customEndpoint",
   "amazonBedrock",
   "gemini-api-key",

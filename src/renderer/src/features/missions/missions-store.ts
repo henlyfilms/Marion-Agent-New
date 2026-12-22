@@ -6,6 +6,7 @@ import { type Accessor, createEffect, createSignal, onCleanup } from "solid-js";
 export interface MissionsStore {
   missions: Accessor<readonly Mission[]>;
   loading: Accessor<boolean>;
+  loaded: Accessor<boolean>;
   busyId: Accessor<string | null>;
   error: Accessor<string | null>;
   now: Accessor<number>;
@@ -24,6 +25,7 @@ export function createMissionsStore(agentId: Accessor<string | null>): MissionsS
   const api = () => window.marion.missions;
   const [missions, setMissions] = createSignal<readonly Mission[]>([]);
   const [loading, setLoading] = createSignal(true);
+  const [loaded, setLoaded] = createSignal(false);
   const [busyId, setBusyId] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [now, setNow] = createSignal(Date.now());
@@ -38,6 +40,7 @@ export function createMissionsStore(agentId: Accessor<string | null>): MissionsS
       .then((items) => {
         if (current !== request) return;
         setMissions(items);
+        setLoaded(true);
         setNow(Date.now());
       })
       .catch((caught: unknown) => {
@@ -50,6 +53,7 @@ export function createMissionsStore(agentId: Accessor<string | null>): MissionsS
 
   createEffect(agentId, (id) => {
     setMissions([]);
+    setLoaded(false);
     setError(null);
     if (!id) {
       setLoading(false);
@@ -80,6 +84,7 @@ export function createMissionsStore(agentId: Accessor<string | null>): MissionsS
   return {
     missions,
     loading,
+    loaded,
     busyId,
     error,
     now,

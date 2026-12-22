@@ -5,11 +5,12 @@ import { Button } from "../../button";
 import { Pencil, Plus, Trash2 } from "../../icons";
 import { useText } from "../../text";
 import { MissionCard } from "./MissionCard";
-import { type MissionDraft, MissionEditor } from "./MissionEditor";
+import { type MissionDraft, MissionEditor, type MissionEditorDraft } from "./MissionEditor";
 import { missionActive } from "./mission-view";
 
 export interface MissionEditTarget {
   mission: Mission | null;
+  kept?: MissionEditorDraft | undefined;
 }
 
 export interface MissionPanelProps {
@@ -20,7 +21,9 @@ export interface MissionPanelProps {
   error: string | null;
   editing: MissionEditTarget | null;
   onEdit: (target: MissionEditTarget | null) => void;
+  editorNotice?: string | null | undefined;
   onDirtyChange?: ((dirty: boolean) => void) | undefined;
+  onDraftChange?: ((draft: MissionEditorDraft | null) => void) | undefined;
   onSave: (mission: Mission | null, draft: MissionDraft, start: boolean) => void;
   onAction: (mission: Mission, action: MissionAction) => void;
   onAnswer: (mission: Mission, answer: string) => Promise<boolean>;
@@ -115,11 +118,14 @@ export function MissionPanel(props: MissionPanelProps) {
         {(target) => (
           <MissionEditor
             mission={target().mission}
+            kept={target().kept}
+            notice={props.editorNotice}
             now={props.now}
             busy={props.busyId !== null}
             error={props.error}
             onSave={(draft, start) => props.onSave(target().mission, draft, start)}
             onDirtyChange={props.onDirtyChange}
+            onDraftChange={props.onDraftChange}
             onCancel={() => props.onEdit(null)}
           />
         )}

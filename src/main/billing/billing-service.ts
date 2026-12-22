@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { access, open, readFile, stat } from "node:fs/promises";
@@ -6,17 +6,23 @@ import { isAbsolute, join } from "node:path";
 import {
   addBillingMonths,
   BILLING_LIMITS,
+  BILLING_PLAN_PROVIDERS,
   type BillingAddPaymentsInput,
   type BillingEditPaymentInput,
   type BillingOverview,
+  type BillingPaymentInput,
   type BillingPlanInput,
   type BillingPlanProvider,
   type BillingReadState,
+  billingDayDistance,
+  isFarBillingDate,
 } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect, Schema } from "effect";
 import { isMissingFileError } from "../../backend/file-errors";
+import { endProcessGroup } from "../process-group";
+import { runBillingCommand } from "./billing-command";
 import {
   localDay,
   mergeColabDays,
@@ -28,27 +34,34 @@ import {
   readMachineUse,
   readModalMonth,
 } from "./billing-readers";
-import type { BillingStore, ModalMonth, PlanReading, SavedPeriod } from "./billing-store";
+import type { BillingFile, BillingStore, ModalMonth, PlanReading, SavedPayment, SavedPeriod } from "./billing-store";
 import {
   type BillingStates,
   billingOverview,
   billingPlan,
   currentPeriod,
   type MachineUse,
-  withPeriods,
+  withEarlierPeriod,
+  withMovedDate,
+  withOldCharges,
+  withPeriod,
+  withPlanEnded,
 } from "./billing-summary";
 
 const logger = createMarionLogger("billing");
 
 const CHATGPT_SUBSCRIPTION_URL = "https://chatgpt.com/backend-api/subscriptions";
 const REQUEST_TIMEOUT_MS = 20_000;
-const COMMAND_TIMEOUT_MS = 60_000;
-const COMMAND_OUTPUT_LIMIT = 4 * 1024 * 1024;
 const MODAL_HISTORY_MONTHS = 12;
 const MODAL_READS_AT_ONCE = 2;
 const COLAB_LOG_LIMIT = 64 * 1024 * 1024;
 const COLAB_FRESH_MS = 5 * 60_000;
 const REFRESH_FLOOR_MS = 60_000;
+const TYPED_DAYS = 3;
+const CONFIRMED_DAYS = 15;
+const TYPED_LEAST_SHARE = 0.7;
+const TYPED_MOST_SHARE = 1.35;
+const RETRY_FLOOR_MS = 5_000;
 const FIRST_BACKGROUND_READ_MS = 3 * 60_000;
 const BACKGROUND_READ_EVERY_MS = 6 * 60 * 60_000;
 
@@ -84,7 +97,10 @@ export class BillingService {
     colab: "unread",
     value: "unread",
   };
+  readonly #running = new Set<ChildProcess>();
   #use: MachineUse | null = null;
+  #useDay = "";
+  #disposed = false;
   #refreshing: Promise<void> | null = null;
   #refreshedAt = Number.NEGATIVE_INFINITY;
   #useReadAt = Number.NEGATIVE_INFINITY;
@@ -117,8 +133,21 @@ export class BillingService {
     };
   }
 
+  dispose(): void {
+    this.#disposed = true;
+    for (const child of this.#running) endProcessGroup(child, 0);
+  }
+
+  #refreshFloor(): number {
+    const states = [...Object.values(this.#states.plans), this.#states.modal, this.#states.colab];
+    return states.some((state) => state === "failed" || state === "signed-out") ? RETRY_FLOOR_MS : REFRESH_FLOOR_MS;
+  }
+
   read(): BillingOverview {
-    return billingOverview(this.#options.store.get(), this.#states, this.#use, this.#today());
+    const today = this.#today();
+    const use = this.#useDay === today ? this.#use : null;
+    const value = use === null && this.#states.value !== "failed" ? "unread" : this.#states.value;
+    return billingOverview(this.#options.store.get(), { ...this.#states, value }, use, today);
   }
 
   readonly overview = Effect.fn("Billing.overview")(function* (this: BillingService, refresh: boolean) {
@@ -127,7 +156,7 @@ export class BillingService {
   });
 
   readonly refresh = Effect.fn("Billing.refresh")(function* (this: BillingService, mode: MachineUseMode) {
-    if (this.#refreshing === null && this.#now() - this.#refreshedAt >= REFRESH_FLOOR_MS) {
+    if (this.#refreshing === null && this.#now() - this.#refreshedAt >= this.#refreshFloor()) {
       this.#refreshing = this.#refreshAll().finally(() => {
         this.#refreshing = null;
       });
@@ -152,10 +181,12 @@ export class BillingService {
     ]);
     await this.#save((file) => {
       const readings = { ...file.readings };
+      const isRestart = claude.reading && claude.reading.firstDate !== file.readings.claude?.firstDate;
+      const { periods } = isRestart ? withOldCharges(file, "claude", this.#today()) : file;
       if (claude.reading) readings.claude = claude.reading;
       if (chatgpt.reading) readings.chatgpt = chatgpt.reading;
       if (google.reading) readings.google = google.reading;
-      return { ...file, readings };
+      return { ...file, periods, readings };
     });
     const earlier = [claude, chatgpt, google].flatMap((read) => (read.earlier ? [read.earlier] : []));
     await this.#recordPeriods(earlier);
@@ -165,16 +196,14 @@ export class BillingService {
   async #recordPeriods(earlier: readonly SavedPeriod[]): Promise<void> {
     const today = this.#today();
     await this.#save((file) => {
-      const known = earlier.filter(
-        (period) =>
-          !file.periods.some((entry) => entry.provider === period.provider && entry.start === period.start) &&
-          file.readings[period.provider]?.periodStart !== period.start,
-      );
-      const current = (["claude", "chatgpt", "google"] as const).flatMap((provider) => {
-        const period = currentPeriod(billingPlan(file, provider, "ready", today, null), today);
-        return period ? [period] : [];
-      });
-      return withPeriods(file, [...known, ...current]);
+      let next = file;
+      for (const provider of BILLING_PLAN_PROVIDERS) {
+        const plan = billingPlan(file, provider, "ready", today, null);
+        const period = currentPeriod(plan, today);
+        if (period) next = withPeriod(next, period);
+        else if (plan.priceUsd === 0) next = withPlanEnded(next, provider);
+      }
+      return earlier.reduce(withEarlierPeriod, next);
     });
   }
 
@@ -201,7 +230,12 @@ export class BillingService {
     const text = await readOptional(join(this.#options.home, ".codex", "auth.json"));
     const signIn = text === null ? null : readJson(text, readChatgptSignIn);
     if (!signIn) return { state: "signed-out", ...NO_PLAN_READ };
-    const earlier = signIn.earlier ? { provider: "chatgpt" as const, ...signIn.earlier } : null;
+    const earlier: SavedPeriod | null = signIn.earlier && {
+      provider: "chatgpt",
+      ...signIn.earlier,
+      next: addBillingMonths(signIn.earlier.start, 1),
+      renews: false,
+    };
     const response = await this.#options.fetch(
       `${CHATGPT_SUBSCRIPTION_URL}?account_id=${encodeURIComponent(signIn.accountId)}`,
       {
@@ -316,20 +350,26 @@ export class BillingService {
     }
   }
 
-  async #refreshUse(mode: MachineUseMode): Promise<void> {
+  #firstUseDay(): string {
     const today = this.#today();
     const file = this.#options.store.get();
-    const starts = (["claude", "chatgpt", "google"] as const).flatMap((provider) => {
+    const starts = BILLING_PLAN_PROVIDERS.flatMap((provider) => {
       const start = billingPlan(file, provider, "ready", today, null).periodStart;
       return start !== null && start <= today ? [start] : [];
     });
-    const since = [`${today.slice(0, 7)}-01`, ...starts].sort()[0] ?? today;
+    return [`${today.slice(0, 7)}-01`, ...starts].sort()[0] ?? today;
+  }
+
+  async #refreshUse(mode: MachineUseMode): Promise<void> {
+    const today = this.#today();
+    const since = this.#firstUseDay();
     try {
-      const use = readMachineUse(await this.#options.machineUse(since, today, mode));
+      const use = readMachineUse(await this.#options.machineUse(since, today, mode), since);
       if (!use) throw new Error("The usage answer has no days.");
       this.#use = use;
+      this.#useDay = today;
       this.#useReadAt = this.#now();
-      this.#states.value = use.accessMissing && use.readProviders.length === 0 ? "not-allowed" : "ready";
+      this.#states.value = use.readProviders.length === 0 && use.missingProviders.length > 0 ? "not-allowed" : "ready";
     } catch (error) {
       logger.warn("Could not read the value of the plan use.", toLogValue(error));
       this.#states.value = "failed";
@@ -355,24 +395,13 @@ export class BillingService {
 
   async #run(command: string, args: readonly string[]): Promise<string> {
     const path = [...(await this.#options.searchPath()), "/usr/bin", "/bin"].filter(isAbsolute).join(":");
-    return new Promise((resolve, reject) => {
-      execFile(
-        command,
-        [...args],
-        {
-          cwd: this.#options.home,
-          env: { HOME: this.#options.home, PATH: path, LANG: "en_US.UTF-8", NO_COLOR: "1", TERM: "dumb" },
-          timeout: COMMAND_TIMEOUT_MS,
-          killSignal: "SIGKILL",
-          maxBuffer: COMMAND_OUTPUT_LIMIT,
-          encoding: "utf8",
-        },
-        (error, stdout) => {
-          if (error)
-            reject(new Error(`A billing command ended with ${error.killed ? "a timeout" : String(error.code)}.`));
-          else resolve(stdout);
-        },
-      ).stdin?.end();
+    if (this.#disposed) throw new Error("The billing service has stopped.");
+    return runBillingCommand({
+      command,
+      args,
+      cwd: this.#options.home,
+      env: { HOME: this.#options.home, PATH: path, LANG: "en_US.UTF-8", NO_COLOR: "1", TERM: "dumb" },
+      running: this.#running,
     });
   }
 
@@ -384,14 +413,31 @@ export class BillingService {
     return Effect.runPromise(this.#options.store.update(change));
   }
 
+  #refuseFuture(date: string): void {
+    if (date > this.#today()) throw new Error(sourceText("error.billing.futureDate"));
+  }
+
   readonly savePlan = Effect.fn("Billing.savePlan")(function* (this: BillingService, input: BillingPlanInput) {
     const { provider, ...choice } = input;
+    const { nextDate, interval } = choice;
+    if (nextDate !== null && isFarBillingDate(nextDate, interval, this.#today()))
+      return yield* Effect.fail(new BillingFailure({ cause: new Error(sourceText("error.billing.farDate")) }));
     yield* this.#options.store.update((file) => {
       const { [provider]: _previous, ...others } = file.choices;
-      const empty = choice.name === null && choice.priceUsd === null && choice.nextDate === null;
-      return { ...file, choices: empty ? others : { ...others, [provider]: choice } };
+      const reading = file.readings[provider];
+      const empty =
+        choice.name === null &&
+        choice.priceUsd === null &&
+        choice.nextDate === null &&
+        choice.interval === (reading?.interval ?? "month");
+      const saved = { ...choice, forPlan: reading?.name ?? null, since: reading?.firstDate ?? null };
+      const changed: BillingFile = { ...file, choices: empty ? others : { ...others, [provider]: saved } };
+      const today = this.#today();
+      const period = currentPeriod(billingPlan(changed, provider, "ready", today, null), today);
+      return period ? withMovedDate(changed, period) : changed;
     });
     yield* Effect.tryPromise({ try: () => this.#recordPeriods([]), catch: (cause) => new BillingFailure({ cause }) });
+    if (this.#use && this.#firstUseDay() < this.#use.since) this.#useReadAt = Number.NEGATIVE_INFINITY;
     return this.read();
   });
 
@@ -400,21 +446,8 @@ export class BillingService {
     input: BillingAddPaymentsInput,
   ) {
     yield* this.#options.store.update((file) => {
-      const payments = [...file.payments];
-      const left = [...file.payments];
-      for (const payment of input.payments) {
-        const same = left.findIndex(
-          (entry) =>
-            entry.service === input.service && entry.date === payment.date && entry.amountUsd === payment.amountUsd,
-        );
-        if (same !== -1) {
-          left.splice(same, 1);
-          continue;
-        }
-        if (payments.length >= BILLING_LIMITS.payments) throw new Error(sourceText("error.billing.tooManyPayments"));
-        payments.push({ id: randomUUID(), service: input.service, ...payment });
-      }
-      return payments.length === file.payments.length ? file : { ...file, payments };
+      for (const payment of input.payments) this.#refuseFuture(payment.date);
+      return withPayments(file, input);
     });
     return this.read();
   });
@@ -426,7 +459,11 @@ export class BillingService {
     yield* this.#options.store.update((file) => {
       if (!file.payments.some((payment) => payment.id === input.id))
         throw new Error(sourceText("error.billing.paymentGone"));
-      return { ...file, payments: file.payments.map((payment) => (payment.id === input.id ? input : payment)) };
+      this.#refuseFuture(input.date);
+      return {
+        ...file,
+        payments: file.payments.map((payment) => (payment.id === input.id ? { ...payment, ...input } : payment)),
+      };
     });
     return this.read();
   });
@@ -439,6 +476,41 @@ export class BillingService {
     );
     return this.read();
   });
+}
+
+function withPayments(file: BillingFile, { service, source, payments }: BillingAddPaymentsInput): BillingFile {
+  const left = file.payments.filter((entry) => entry.service === service);
+  const added = payments.filter((payment) => {
+    const same = left.findIndex((entry) => entry.date === payment.date && entry.amountUsd === payment.amountUsd);
+    if (source !== "pasted" || same === -1) return true;
+    left.splice(same, 1);
+    return false;
+  });
+  if (added.length === 0) return file;
+  const next = [...file.payments];
+  for (const payment of added) {
+    const typed = source === "pasted" ? typedPaymentOf(left, payment) : undefined;
+    if (typed) {
+      left.splice(left.indexOf(typed), 1);
+      next[next.indexOf(typed)] = { ...typed, date: payment.date, amountUsd: payment.amountUsd, source };
+    } else next.push({ id: randomUUID(), service, ...payment, source });
+  }
+  if (next.length > BILLING_LIMITS.payments) throw new Error(sourceText("error.billing.tooManyPayments"));
+  return { ...file, payments: next };
+}
+
+function typedPaymentOf(saved: readonly SavedPayment[], payment: BillingPaymentInput): SavedPayment | undefined {
+  return saved
+    .filter(
+      (entry) =>
+        entry.source !== "pasted" &&
+        entry.service !== "other" &&
+        entry.amountUsd > 0 &&
+        payment.amountUsd >= entry.amountUsd * TYPED_LEAST_SHARE &&
+        payment.amountUsd <= entry.amountUsd * TYPED_MOST_SHARE &&
+        billingDayDistance(entry.date, payment.date) <= (entry.source === "confirmed" ? CONFIRMED_DAYS : TYPED_DAYS),
+    )
+    .toSorted((a, b) => billingDayDistance(a.date, payment.date) - billingDayDistance(b.date, payment.date))[0];
 }
 
 function readJson<Value>(text: string, read: (value: unknown) => Value | null): Value | null {

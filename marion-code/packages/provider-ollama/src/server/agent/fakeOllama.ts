@@ -62,6 +62,7 @@ export interface FakeOllama {
   readonly state: {
     models: ReadonlyArray<FakeOllamaModel>;
     tagsStatus: number;
+    beforeShow: Effect.Effect<void>;
     reply: (request: FakeChatRequest) => FakeChatReply;
     endedByClient: number;
   };
@@ -118,7 +119,13 @@ export const startFakeOllama = Effect.fn("FakeOllama.start")(function* (
     HttpServer.HttpServer,
   );
   const chats: Array<FakeChatRequest> = [];
-  const state: FakeOllama["state"] = { models, tagsStatus: 200, reply, endedByClient: 0 };
+  const state: FakeOllama["state"] = {
+    models,
+    tagsStatus: 200,
+    beforeShow: Effect.void,
+    reply,
+    endedByClient: 0,
+  };
   const chat = Effect.gen(function* () {
     const request = yield* HttpServerRequest.schemaBodyJson(FakeChatRequest);
     chats.push(request);
@@ -149,6 +156,7 @@ export const startFakeOllama = Effect.fn("FakeOllama.start")(function* (
     const { model } = yield* HttpServerRequest.schemaBodyJson(
       Schema.Struct({ model: Schema.String }),
     );
+    yield* state.beforeShow;
     const found = state.models.find(({ name }) => name === model);
     return found === undefined
       ? HttpServerResponse.jsonUnsafe({ error: `model '${model}' not found` }, { status: 404 })

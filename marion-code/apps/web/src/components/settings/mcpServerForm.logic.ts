@@ -4,6 +4,7 @@ import {
   type McpServerTransport,
   type McpServerVariable,
 } from "@marion-code/contracts";
+import { type MovedMcpSecrets, movedMcpSecrets } from "@marion-code/shared/mcpSecretDestination";
 import * as Schema from "effect/Schema";
 
 /** An environment variable or header being edited. */
@@ -97,11 +98,19 @@ export type McpServerDraftProblem =
       readonly field: "issuer" | "tokenEndpoint" | "clientId";
       readonly reason: "invalid" | "missing";
     }
+  | { readonly field: "clientSecret"; readonly reason: "moved" }
   | {
       readonly field: "variable";
       readonly id: number;
-      readonly reason: "name" | "duplicate" | "value";
+      readonly reason: "name" | "duplicate" | "value" | "moved";
     };
+
+export function movedSecretsOf(draft: McpServerDraft, previous?: McpServerConfig): MovedMcpSecrets {
+  return movedMcpSecrets(previous?.transport, configOf(draft).transport);
+}
+
+export const needsClientSecret = (oauth: McpOAuthDraft, moved: MovedMcpSecrets) =>
+  oauth.manual && oauth.secretSaved && oauth.clientSecret.length === 0 && moved.clientSecret;
 
 const isServerName = Schema.is(McpServerName);
 const VARIABLE_NAME = /^[^\s=:]+$/;
@@ -122,7 +131,9 @@ function isHttpUrl(url: string) {
 export function draftProblem(
   draft: McpServerDraft,
   taken: ReadonlySet<string>,
+  previous?: McpServerConfig,
 ): McpServerDraftProblem | undefined {
+  const moved = movedSecretsOf(draft, previous);
   const name = draft.name.trim();
   if (!isServerName(name)) return { field: "name", reason: "invalid" };
   if (taken.has(name)) return { field: "name", reason: "taken" };
@@ -143,6 +154,7 @@ export function draftProblem(
           return { field, reason: "invalid" };
         }
       }
+      if (needsClientSecret(oauth, moved)) return { field: "clientSecret", reason: "moved" };
     }
   }
   const seen = new Set<string>();
@@ -156,6 +168,9 @@ export function draftProblem(
     seen.add(key);
     if (variable.value.length === 0 && variable.sensitive && !keepsSavedValue(variable)) {
       return { field: "variable", id: variable.id, reason: "value" };
+    }
+    if (moved.headers && keepsSavedValue(variable)) {
+      return { field: "variable", id: variable.id, reason: "moved" };
     }
   }
   return undefined;

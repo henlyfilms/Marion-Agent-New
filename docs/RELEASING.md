@@ -14,10 +14,11 @@ For now, build on the Mac. GitHub does not build a release when a change reaches
 bun run ship:local
 ```
 
-The command builds the Apple silicon app (`electron-builder --dir`) and quits Marion Agent. It copies
-the new app to a temporary name in `/Applications`, moves the old `/Applications/Marion Agent.app` to
-the Trash, gives the new app its name, and opens it. If the copy fails, the old app stays in place. If
-the rename fails, the old app moves back. The version is one patch more than the installed app, or the
+The command builds the Apple silicon app (`electron-builder --dir`) and copies it to a temporary name
+in `/Applications`. Then it quits Marion Agent, moves the old `/Applications/Marion Agent.app` to the
+Trash, gives the new app its name, and opens it. If the copy fails, the old app stays in place and
+keeps running. If a rename fails, the old app moves back and opens again. If `osascript` cannot tell
+whether the app runs, the command stops and changes nothing. The version is one patch more than the installed app, or the
 `package.json` version if that is higher. Use `bun run ship:local --install-only` to install the last
 build again without a new build.
 

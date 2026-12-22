@@ -20,6 +20,7 @@ import type {
 import {
   LEARNING_HISTORY_LIMIT,
   LEARNING_REFUSALS,
+  LEARNING_SKILL_PROPOSAL_LIMIT,
   learningAgentScope,
   learningScopeAgentId,
 } from "@marion/contracts/ipc";
@@ -496,7 +497,7 @@ export class LearningService {
       unsplitInstructions: splits ? [...(yield* splits.unsplit())] : [],
       regressions,
       conflicts: store.conflicts(CONFLICT_LIST_LIMIT).map((conflict) => this.#conflictView(conflict)),
-      skillProposals: store.waitingSkillRefinements().map(
+      skillProposals: store.oldestWaitingSkillRefinements(LEARNING_SKILL_PROPOSAL_LIMIT).map(
         (refinement): LearningSkillProposal => ({
           proposalId: refinement.proposalId,
           agentId: refinement.agentId,

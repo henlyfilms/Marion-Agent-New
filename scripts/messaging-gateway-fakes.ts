@@ -285,6 +285,7 @@ export class FakeDiscord {
   readonly sent: { channel: string; body: DynamicRecord }[] = [];
   readonly identifies: number[] = [];
   readonly resumes: { session: unknown; seq: unknown }[] = [];
+  closes = 0;
   #server: Server;
   #sockets: WebSocketServer;
   #socket: WebSocket | null = null;
@@ -379,6 +380,7 @@ export class FakeDiscord {
       }
     });
     ws.on("close", () => {
+      this.closes += 1;
       if (this.#socket === ws) this.#socket = null;
     });
   }

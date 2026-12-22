@@ -7,6 +7,7 @@ import {
   type SecretRef,
   type ServerSettings,
 } from "@marion-code/contracts";
+import { movedMcpSecrets } from "@marion-code/shared/mcpSecretDestination";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Environment from "../../../environment/ServerEnvironment.ts";
@@ -150,6 +151,33 @@ const mcpServerConfig = Effect.fn("EnvironmentToolkit.mcpServerConfig")(function
     transport?.type === "http" &&
     transport.oauth?.clientSecret?.sensitive === true &&
     transport.oauth.clientSecret.value !== "";
+  const kept =
+    transport?.type === "http" && transport.oauth?.clientId === server.oauth?.clientId
+      ? transport.oauth
+      : undefined;
+  const pinned = {
+    ...(kept?.issuer === undefined ? {} : { issuer: kept.issuer }),
+    ...(kept?.tokenEndpoint === undefined ? {} : { tokenEndpoint: kept.tokenEndpoint }),
+  };
+  if (server.url !== undefined) {
+    const moved = movedMcpSecrets(transport, {
+      type: "http",
+      url: server.url,
+      headers: [],
+      ...(server.oauth === undefined
+        ? {}
+        : { oauth: { clientId: server.oauth.clientId, ...pinned } }),
+    });
+    const keeps = (value: McpValue | undefined) => typeof value === "object" && "stored" in value;
+    if (
+      (moved.headers && entries.some(([, value]) => keeps(value))) ||
+      (moved.clientSecret && keeps(oauthSecret))
+    ) {
+      return yield* invalid(
+        "A stored secret goes only to the address it was saved for, and this address is new. Ask for the secret again with `request_secret`.",
+      );
+    }
+  }
   if (oauthSecret !== undefined && typeof oauthSecret !== "string") {
     if ("stored" in oauthSecret && !storedOAuthSecret) {
       return yield* invalid("No OAuth client secret is stored for this server.");
@@ -197,6 +225,7 @@ const mcpServerConfig = Effect.fn("EnvironmentToolkit.mcpServerConfig")(function
       : {
           oauth: {
             clientId: server.oauth.clientId,
+            ...pinned,
             ...(clientSecret === undefined ? {} : { clientSecret }),
           },
         };

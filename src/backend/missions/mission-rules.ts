@@ -22,6 +22,8 @@ const MISSION_FAILURE_RETRIES = { temporary: 16, lasting: 2 } as const;
 const MISSION_QUOTA_WAIT_MS = 15 * 60_000;
 export const MISSION_REPORT_START_LIMIT_MS = 6 * 60 * 60_000;
 
+const PLAN_CORRECTION_POINTS = 1;
+
 type MissionFailureKind = "temporary" | "lasting" | "quota";
 
 const QUOTA_CAUSES: ReadonlySet<CauseCode> = new Set(["usage_limit", "billing"]);
@@ -162,7 +164,10 @@ export function nextPlanSpent(
   if (current === null) return { spent, baseline };
   if (baseline === null || (baseline.source !== null && baseline.source !== current.source))
     return { spent, baseline: current };
-  const delta = current.percent >= baseline.percent ? current.percent - baseline.percent : current.percent;
+  const change = current.percent - baseline.percent;
+  if (change < 0 && change >= -PLAN_CORRECTION_POINTS)
+    return { spent, baseline: { percent: baseline.percent, source: current.source } };
+  const delta = change >= 0 ? change : current.percent;
   return { spent: { ...spent, planPercent: spent.planPercent + delta }, baseline: current };
 }
 
@@ -185,5 +190,10 @@ export function readPlanWindow(
       best === null || (window.windowDurationMins ?? 0) > (best.windowDurationMins ?? 0) ? window : best,
     null,
   );
-  return longest ? { percent: longest.usedPercent, source: JSON.stringify([provider, limit.accountId ?? null]) } : null;
+  return longest
+    ? {
+        percent: longest.usedPercent,
+        source: JSON.stringify([provider, limit.accountId ?? null, longest.windowDurationMins]),
+      }
+    : null;
 }

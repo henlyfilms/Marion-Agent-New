@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { connect as connectTcp } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import { AGENT_PROVIDERS, type AgentEvent, type GatewayPlatform, type LearningSettings } from "@marion/contracts/ipc";
 import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
@@ -62,6 +63,7 @@ writeFileSync(
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { AgentThreadStore } = await import("../src/backend/agent-threads/agent-thread-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { MarionDatabase } = await import("../src/backend/marion-database");
@@ -391,13 +393,14 @@ const drivers = gatewayDrivers({
   },
 });
 let changes = 0;
-const handOffs = { tries: 0, fail: 0, failAfterDelivery: 0 };
+const handOffs = { tries: 0, fail: 0, failAfterDelivery: 0, holdMs: 0 };
 function handOffPort(): GatewayAgentPort {
   const port = gatewayAgentPort(service, database);
   return {
     ...port,
     enqueue: async (input) => {
       handOffs.tries += 1;
+      if (handOffs.holdMs > 0) await new Promise((done) => setTimeout(done, handOffs.holdMs));
       if (handOffs.fail > 0) {
         handOffs.fail -= 1;
         throw new Error("The mailbox is busy.");
@@ -1003,6 +1006,34 @@ try {
     return { tries: handOffs.tries - triesBefore };
   });
 
+  await check(
+    "a hand-off that the agent refuses for good is not tried again, and the sender is told at once",
+    async () => {
+      const triesBefore = handOffs.tries;
+      const text = sourceText("error.messaging.gateway.notDelivered");
+      const told = () => telegram.sent.filter((entry) => entry.text === text).length;
+      const toldBefore = told();
+      const threads = new AgentThreadStore(database);
+      const filler: string[] = [];
+      while (threads.openTaskIds(keeper.id).length < INPUT_LIMITS.agentTasks)
+        filler.push(
+          threads.create({ agentId: keeper.id, origin: "user", title: "Filler", titleSource: "agent" }).taskId,
+        );
+      gateways.allow({ platform: "telegram", id: "505", kind: "contact", name: "Eve", mode: "reply" });
+      const lost = telegram.push({
+        fromId: 505,
+        fromName: "Eve",
+        chatId: 505,
+        text: "There is no room for this chat.",
+      });
+      await waitFor("the refused row", () => inboxOf("gateway:telegram", `update:${lost}`)?.error === "enqueue", 3_000);
+      await waitFor("the note to the sender", () => told() === toldBefore + 1);
+      assert.equal(handOffs.tries - triesBefore, 1);
+      for (const taskId of filler) threads.close(taskId);
+      return { filler: filler.length };
+    },
+  );
+
   await check("a message whose hand-off still fails when Marion stops arrives after the restart", async () => {
     const before = outsideTurns().length;
     const triesBefore = handOffs.tries;
@@ -1175,6 +1206,22 @@ try {
     await new Promise((done) => setTimeout(done, 400));
     assert.equal(discord.sent.filter((entry) => String(entry.body.content).startsWith("Echo: Held")).length, 2);
     return { sent: discord.sent.length };
+  });
+
+  await check("Discord: a slow hand-off does not close a connection that works", async () => {
+    await waitFor("Discord connected", () => view("discord").state === "connected" && discord.online());
+    const closesBefore = discord.closes;
+    const triesBefore = handOffs.tries;
+    handOffs.holdMs = 1_500;
+    discord.push({ authorId: "U77", authorName: "Ada", channelId: "C5", content: "Slow hand-off." });
+    await waitFor("the answer after the slow hand-off", () =>
+      discord.sent.find((entry) => entry.body.content === "Echo: Slow hand-off."),
+    );
+    handOffs.holdMs = 0;
+    assert.equal(handOffs.tries - triesBefore, 1);
+    assert.equal(discord.closes, closesBefore, "The heartbeat goes on during the hand-off.");
+    assert.equal(discord.identifies.length, 1);
+    return { closes: discord.closes - closesBefore };
   });
 
   await check("Mail: a refused sign-in leaves no open connection", async () => {
@@ -1357,8 +1404,27 @@ try {
     assert.deepEqual(results.unknownPlace, { failure: "refused" });
     assert.deepEqual(results.email, { failure: "gone" });
     assert.ok(telegram.sent.some((entry) => entry.text === "Workflow note." && entry.chat_id === "501"));
+    await gateways.stop();
+    const unsent = openGateways();
+    assert.equal(unsent.connectionOn("gateway:telegram"), true, "A connection is on before its driver runs.");
+    assert.equal(unsent.connectionOn("gateway:nowhere"), false);
+    const ending = unsent.post("gateway:telegram", "501", "Never sent.");
+    await unsent.stop();
+    assert.deepEqual(await ending, { failure: "not-running" });
+    assert.ok(!telegram.sent.some((entry) => entry.text === "Never sent."));
+    gateways = openGateways();
+    const early = gateways.post("gateway:telegram", "501", "Sent before the start.");
+    const stopRun = new AbortController();
+    const stopped = gateways.post("gateway:telegram", "501", "Sent after the stop.", stopRun.signal);
+    stopRun.abort();
+    gateways.start();
+    assert.deepEqual(await early, { posted: true });
+    assert.deepEqual(await stopped, { failure: "not-running" });
+    assert.ok(!telegram.sent.some((entry) => entry.text === "Sent after the stop."));
+    assert.equal(telegram.sent.filter((entry) => entry.text === "Sent before the start.").length, 1);
     await gateways.save({ platform: "telegram", enabled: false });
     await waitFor("Telegram off", () => view("telegram").state === "off");
+    assert.equal(gateways.connectionOn("gateway:telegram"), false);
     const off = await gateways.post("gateway:telegram", "501", "Workflow note.");
     assert.deepEqual(off, { failure: "gone" });
     const requests = telegram.requests.length;

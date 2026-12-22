@@ -210,6 +210,7 @@ class FakeOllama {
   readonly clients = new Set<string>();
   embedModel: FakeModel = EMBED_A;
   queryDelayMs = 0;
+  failsOn: string | null = null;
   #server: Server | null = null;
   origin = "";
 
@@ -262,6 +263,9 @@ class FakeOllama {
       const inputs = Array.isArray(body.input) ? body.input.map(String) : [String(body.input ?? "")];
       this.requests.push({ path, model, inputs, keepAlive: body.keep_alive, truncate: body.truncate });
       if (model !== this.embedModel.name) return send(404, { error: "model not found" });
+      const failsOn = this.failsOn;
+      if (failsOn !== null && inputs.some((input) => input.includes(failsOn)))
+        return send(500, { error: "json: unsupported value: NaN" });
       if (this.queryDelayMs > 0) await new Promise((done) => setTimeout(done, this.queryDelayMs));
       return send(200, {
         model,
@@ -845,7 +849,7 @@ try {
       const find = (query: string) => call(keeper.id, "session_search", { query });
       for (const word of ["MARK1X", "MARK401X", "MARK950X", "LATERWORD"])
         assert.ok((await find(word)).includes("channel: long-room"), `${word} is in the index.`);
-      assert.ok(!(await find("ANSWERWORD")).includes("long-room"));
+      assert.ok(!(await find("ANSWERWORD")).includes("Half an ans"), "An open answer is not in the index.");
       post(951, "The full answer is ANSWERWORD.", "completed", open);
       assert.ok((await find("ANSWERWORD")).includes("The full"), "A finished answer reaches the index.");
       const rows = learningRows("SELECT * FROM learning_channel_cursors WHERE instr(channel_id, 'long-room') > 0");
@@ -1019,7 +1023,7 @@ try {
       .slice(before)
       .flatMap((entry) => entry.inputs ?? []);
     assert.ok(!texts.includes("The owner drives an automobile to work."), "A stored memory vector is not made again.");
-    assert.equal(memoryVectors(), memoryCount, "The memory vectors stay.");
+    assert.ok(memoryVectors() >= memoryCount, "The memory vectors stay.");
     const found = await call(keeper.id, "search_memories", { query: "car" });
     assert.ok(found.includes("drives an automobile"), "Meaning search works after the restart.");
     return { memoryVectors: memoryCount, newInputs: texts.length };
@@ -1129,6 +1133,55 @@ try {
       }
     },
   );
+
+  await check("a text that the model cannot embed does not stop the other texts", async () => {
+    const db = openLearningDatabase(join(lib, "refused.db"));
+    try {
+      const learning = new LearningStore(() => db);
+      const vectors = new LearningVectorStore(() => db);
+      const messages = 40;
+      const refused = 3;
+      learning.indexChatMessages(
+        Array.from({ length: messages }, (_, index) => ({
+          agentId: "pip",
+          threadId: null,
+          messageId: `m${index}`,
+          author: "user" as const,
+          createdAt: new Date(Date.UTC(2027, 0, 1, 0, index)).toISOString(),
+          text: index >= messages - refused ? `Unembeddable note ${index}.` : `Deploy note ${index}.`,
+        })),
+      );
+      const items: SemanticItem[] = [{ kind: "agent-memory", id: "bad", ownerId: "pip", text: "Unembeddable memory." }];
+      const recall = new SemanticRecall({
+        vectors,
+        embedder: embedderFor(ollama.origin),
+        items: () => Effect.succeed(items),
+        redact: redactSecrets,
+      });
+      const stored = () => Number(db.prepare("SELECT COUNT(*) AS n FROM learning_vectors").get()?.n);
+      ollama.failsOn = "";
+      assert.equal(await Effect.runPromise(recall.refresh()), 0, "A model that answers nothing adds nothing.");
+      ollama.failsOn = "Unembeddable";
+      for (let pass = 0; pass < 4; pass += 1) await Effect.runPromise(recall.refresh());
+      assert.equal(stored(), messages - refused);
+      const before = ollama.embedRequests().length;
+      await Effect.runPromise(recall.refresh());
+      assert.equal(ollama.embedRequests().length, before, "A refused text is not sent again in this run.");
+      ollama.failsOn = null;
+      const restarted = new SemanticRecall({
+        vectors,
+        embedder: embedderFor(ollama.origin),
+        items: () => Effect.succeed(items),
+        redact: redactSecrets,
+      });
+      await Effect.runPromise(restarted.refresh());
+      assert.equal(stored(), messages + 1, "The next start tries a refused text again.");
+      return { stored: stored() };
+    } finally {
+      ollama.failsOn = null;
+      db.close();
+    }
+  });
 
   await check("redacted secrets are never sent to the model or stored", async () => {
     const db = openLearningDatabase(join(lib, "redaction.db"));

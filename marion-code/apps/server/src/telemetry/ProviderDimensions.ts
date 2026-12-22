@@ -51,12 +51,23 @@ const VENDOR_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
   "muse",
 ]);
 
-// A custom endpoint, gateway, or Bedrock serves whatever names its owner chose.
+// A custom endpoint, gateway, or cloud account serves whatever names its owner chose.
+const OWNER_NAMED_AUTH_TYPES: ReadonlySet<string> = new Set([
+  "customEndpoint",
+  "bedrock",
+  "mantle",
+  "vertex",
+  "foundry",
+  "anthropicAws",
+  "anthropicGoogleCloud",
+  "gateway",
+  "otherCloud",
+]);
+
 const listsVendorModels = ({ driver, auth }: ServerProvider) =>
   VENDOR_CATALOG_DRIVERS.has(driver) &&
   auth.endpoint === undefined &&
-  auth.type !== "customEndpoint" &&
-  auth.type !== "bedrock";
+  !OWNER_NAMED_AUTH_TYPES.has(auth.type ?? "");
 
 /**
  * The model name analytics reports. A routed id, alias, or dated snapshot that the

@@ -117,6 +117,8 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.instructionsEdit": "Edit instructions",
   "agentSettings.instructionsChangedWhileEditing":
     "The agent changed its instructions while you edited them. Save again to replace its version.",
+  "agentSettings.instructionsNotSavedYet": "These changes are not saved yet.",
+  "agentSettings.instructionsDiscardDescription": "Your unsaved changes to the instructions will be lost.",
   "agentSettings.instructionsPlaceholder": "Rules this agent always follows",
   "agentSettings.instructionsEmptyTitle": "No instructions yet",
   "agentSettings.instructionsEmptyBody":

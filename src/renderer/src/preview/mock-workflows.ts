@@ -220,7 +220,7 @@ export function mockWorkflows(
     title,
     steps: graph.nodes.filter((node) => isWorkflowStepKind(node.kind)).length,
     updatedAt,
-    lastRun: null,
+    lastRun: records.get(id)?.detail.summary.lastRun ?? null,
     ...(pausedIds.has(id) ? { paused: true } : {}),
   });
   const put = (id: string, title: string, graph: WorkflowGraph, revision: number, updatedAt = stamp()) => {
@@ -471,7 +471,7 @@ export function mockWorkflows(
     };
     runs.set(run.id, { run, graph, scope });
     runRequests.set(input.requestId, run.id);
-    addVersion(input.workflowId, "run");
+    if (record(input.workflowId).versions[0]?.revision !== detail.revision) addVersion(input.workflowId, "run");
     advance(run.id);
     emit(input.workflowId);
     return runDetail(run.id);

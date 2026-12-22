@@ -19,6 +19,9 @@ export type BillingValueState = (typeof BILLING_VALUE_STATES)[number];
 export const BILLING_PAYMENT_STATES = ["confirmed", "estimated", "unknown"] as const;
 export type BillingPaymentState = (typeof BILLING_PAYMENT_STATES)[number];
 
+export const BILLING_PAYMENT_SOURCES = ["typed", "confirmed", "pasted"] as const;
+export type BillingPaymentSource = (typeof BILLING_PAYMENT_SOURCES)[number];
+
 export const BILLING_LIMITS = {
   payments: 2_000,
   paymentsPerRequest: 500,
@@ -29,6 +32,32 @@ export const BILLING_LIMITS = {
   months: 600,
   pastedText: 200_000,
 } as const;
+
+export const BILLING_LIST_PRICES: Readonly<
+  Record<BillingPlanProvider, readonly { readonly name: string; readonly priceUsd: number }[]>
+> = {
+  claude: [
+    { name: "Pro", priceUsd: 20 },
+    { name: "Max 5x", priceUsd: 100 },
+    { name: "Max 20x", priceUsd: 200 },
+  ],
+  chatgpt: [
+    { name: "Go", priceUsd: 8 },
+    { name: "Plus", priceUsd: 20 },
+    { name: "Pro 5x", priceUsd: 100 },
+    { name: "Pro 20x", priceUsd: 200 },
+  ],
+  google: [
+    { name: "AI Plus", priceUsd: 7.99 },
+    { name: "AI Pro", priceUsd: 19.99 },
+    { name: "AI Ultra 5x", priceUsd: 100 },
+    { name: "AI Ultra 20x", priceUsd: 200 },
+  ],
+};
+
+export function billingListPrice(provider: BillingPlanProvider, name: string | null): number | null {
+  return BILLING_LIST_PRICES[provider].find((plan) => plan.name === name)?.priceUsd ?? null;
+}
 
 export interface BillingPlanChoice {
   name: string | null;
@@ -49,6 +78,7 @@ export interface BillingPlan {
   dateSource: BillingSource | null;
   renews: boolean;
   periodValueUsd: number | null;
+  periodValuePartial: boolean;
   detected: { name: string | null; priceUsd: number | null };
   choice: BillingPlanChoice | null;
 }
@@ -104,6 +134,8 @@ export interface BillingOverview {
   totals: { month: BillingSum; year: BillingSum; all: BillingSum };
   valueState: BillingValueState;
   monthPlanValueUsd: number | null;
+  monthValuePartial: boolean;
+  valueMissing: BillingPlanProvider[];
   monthApiUseUsd: number | null;
 }
 
@@ -124,6 +156,7 @@ export interface BillingPaymentInput {
 
 export interface BillingAddPaymentsInput {
   service: BillingService;
+  source: BillingPaymentSource;
   payments: BillingPaymentInput[];
 }
 
@@ -142,10 +175,10 @@ export function isBillingDay(value: unknown): value is string {
   if (typeof value !== "string") return false;
   const match = DAY_PATTERN.exec(value);
   if (!match) return false;
-  return calendarDay(Number(match[1]), Number(match[2]), Number(match[3])) === value;
+  return billingCalendarDay(Number(match[1]), Number(match[2]), Number(match[3])) === value;
 }
 
-function calendarDay(year: number, month: number, day: number): string | null {
+export function billingCalendarDay(year: number, month: number, day: number): string | null {
   if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1 || day > monthLength(year, month)) return null;
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
@@ -180,6 +213,10 @@ export function billingPeriodAt(
   return { start: addBillingMonths(anchor, count * step), next: addBillingMonths(anchor, (count + 1) * step) };
 }
 
+export function isFarBillingDate(nextDate: string, interval: BillingInterval, today: string): boolean {
+  return nextDate > billingPeriodAt(nextDate, interval, today).next;
+}
+
 export function sumBillingPayments(payments: readonly BillingPayment[]): BillingSum {
   const sum: BillingSum = { confirmedUsd: 0, estimatedUsd: 0, unknownPayments: 0 };
   for (const payment of payments) {
@@ -192,87 +229,4 @@ export function sumBillingPayments(payments: readonly BillingPayment[]): Billing
 
 function roundCents(value: number): number {
   return Math.round(value * 100) / 100;
-}
-
-const MONTH_NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-const MONTH_WORD = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
-const TOKEN_PATTERN = new RegExp(
-  [
-    "(?<iso>\\b\\d{4}-\\d{2}-\\d{2})(?:T[\\d:.]+Z?)?",
-    `(?<monthFirst>\\b${MONTH_WORD}\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}\\b)`,
-    `(?<dayFirst>\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH_WORD},?\\s+\\d{4}\\b)`,
-    "(?<slash>\\b\\d{1,2}/\\d{1,2}/\\d{4}\\b)",
-    "(?<foreign>(?:[€£¥₹]|\\b(?:EUR|GBP|CAD|AUD|JPY|INR)\\b)\\s?\\d[\\d,.]*|\\d[\\d,.]*\\s?(?:[€£¥₹]|(?:EUR|GBP|CAD|AUD|JPY|INR)\\b))",
-    "(?<subtotal>\\bsub-?total\\b)",
-    "(?<total>\\btotal\\b)",
-    "(?<amount>[-−+]?\\(?(?:US)?\\$\\s?[-−]?\\d[\\d,]*(?:\\.\\d{1,2})?|\\b\\d[\\d,]*\\.\\d{2}(?:\\s?USD)?\\b)",
-    "(?<unpaid>\\b(?:void(?:ed)?|failed|draft|open|unpaid|past due|declined|upcoming|cancell?ed|uncollectible|refund(?:ed)?)\\b)",
-  ].join("|"),
-  "giu",
-);
-
-export interface ParsedBillingHistory {
-  payments: BillingPaymentInput[];
-  skipped: number;
-}
-
-interface HistoryRow {
-  date: string | null;
-  amountUsd: number | null;
-  refused: boolean;
-  part: "total" | "subtotal" | null;
-}
-
-const DATE_RANGE_JOIN = /^\s*(?:[-–—]|to|until)\s*$/iu;
-
-export function parseBillingHistory(text: string, service: BillingService = "other"): ParsedBillingHistory {
-  const sign = service === "google" || service === "colab" ? -1 : 1;
-  let dateEnd = 0;
-  const rows: HistoryRow[] = [];
-  let row: HistoryRow | null = null;
-  for (const match of text.slice(0, BILLING_LIMITS.pastedText).matchAll(TOKEN_PATTERN)) {
-    const groups = match.groups ?? {};
-    const isDate = groups.iso ?? groups.monthFirst ?? groups.dayFirst ?? groups.slash;
-    if (isDate !== undefined) {
-      const joined = row !== null && DATE_RANGE_JOIN.test(text.slice(dateEnd, match.index));
-      dateEnd = match.index + match[0].length;
-      if (joined) continue;
-      const date = historyDate(groups);
-      if (row && row.amountUsd === null && !row.refused && row.date !== null && row.date === date) continue;
-      row = { date, amountUsd: null, refused: false, part: null };
-      rows.push(row);
-    } else if (!row) continue;
-    else if (groups.unpaid !== undefined || groups.foreign !== undefined) row.refused = true;
-    else if (groups.subtotal !== undefined) row.part = "subtotal";
-    else if (groups.total !== undefined) row.part = row.part === "subtotal" ? "total" : null;
-    else if (groups.amount !== undefined && (row.amountUsd === null || row.part === "total")) {
-      row.amountUsd = historyAmount(groups.amount, sign);
-      if (row.part === "total") row.part = null;
-    }
-  }
-  const payments = rows.flatMap((entry) =>
-    entry.date !== null && entry.amountUsd !== null && entry.amountUsd > 0 && !entry.refused
-      ? [{ date: entry.date, amountUsd: entry.amountUsd, note: "" }]
-      : [],
-  );
-  return { payments, skipped: rows.length - payments.length };
-}
-
-function historyDate(groups: Record<string, string | undefined>): string | null {
-  if (groups.iso) return isBillingDay(groups.iso) ? groups.iso : null;
-  if (groups.slash) {
-    const [month = 0, day = 0, year = 0] = groups.slash.split("/").map(Number);
-    return calendarDay(year, month, day);
-  }
-  const text = (groups.monthFirst ?? groups.dayFirst ?? "").toLowerCase();
-  const month = MONTH_NAMES.findIndex((name) => new RegExp(`\\b${name}`, "u").test(text)) + 1;
-  const [first = 0, second = 0] = (text.match(/\d+/gu) ?? []).map(Number);
-  return calendarDay(second, month, first);
-}
-
-function historyAmount(text: string, sign: 1 | -1): number | null {
-  const value = Number(text.replace(/[^\d.]/gu, ""));
-  if (!Number.isFinite(value) || value > BILLING_LIMITS.amountUsd) return null;
-  if (sign === -1 && text.includes("+")) return -value;
-  return /[-−(]/u.test(text) ? -value * sign : value;
 }

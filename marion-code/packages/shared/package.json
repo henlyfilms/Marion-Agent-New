@@ -660,6 +660,10 @@
       "types": "./src/inlineSkills.ts",
       "import": "./src/inlineSkills.ts"
     },
+    "./mcpSecretDestination": {
+      "types": "./src/mcpSecretDestination.ts",
+      "import": "./src/mcpSecretDestination.ts"
+    },
     "./mcpApp": {
       "types": "./src/mcpApp.ts",
       "import": "./src/mcpApp.ts"

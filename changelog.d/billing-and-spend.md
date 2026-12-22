@@ -1,11 +1,11 @@
 ### Added
 
-- See what you pay in **Usage > Billing**: this month, this year, in total, and the next payment.
+- See what you pay in Usage, Billing: this month, this year, in total, and the next payment.
 - See the plan, price and billing date of Claude, ChatGPT and Google AI. Marion Agent reads what each
   account gives and marks a date or price as an estimate when it is not from the account.
 - See the use and cost of Modal and the units of Google Colab, by month.
-- Keep a payment history. Confirm an estimate, add a payment, or paste the list of invoices from a
-  billing page.
+- Keep a payment history. Confirm an estimate, add a payment or a refund, or paste the list of invoices
+  from a billing page.
 
 ### Fixed
 

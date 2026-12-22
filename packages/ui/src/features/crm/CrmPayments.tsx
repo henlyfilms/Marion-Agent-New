@@ -18,8 +18,9 @@ import {
   X,
 } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { createEffect, createMemo, Show } from "solid-js";
+import { createEffect, createMemo, Show, untrack } from "solid-js";
 import { sheetLayout } from "./CrmCustomers";
+import { LoadedOr } from "./CrmLoad";
 import { Chips, Empty, Logo, Owner, PaymentMenu, PayStateBadge, useMarkPaid } from "./CrmParts";
 import {
   ColumnsMenu,
@@ -230,8 +231,11 @@ export function CrmPayments(props: { crm: CrmViewModel }) {
   const layout = sheetLayout(crm, "payments", ordered, shown);
   const viewItems = createMemo(() => CRM_PAY_VIEWS.map((id) => ({ id, label: t(PAY_VIEW_KEY[id]) })));
 
-  createEffect(pay, (view) => {
-    if (view === "history" || view === "all") crm.loadPaid();
+  const needsPaid = () => pay() === "history" || pay() === "all";
+  const load = () => crm.load(needsPaid());
+
+  createEffect(pay, () => {
+    if (untrack(needsPaid)) crm.loadPaid();
   });
 
   const rows = createMemo(() => {
@@ -276,6 +280,14 @@ export function CrmPayments(props: { crm: CrmViewModel }) {
             when={picked().length > 0}
             fallback={
               <>
+                <Show when={load() === "failed" && rows().length > 0}>
+                  <span class="crm-muted" role="alert">
+                    {crm.failure()}
+                  </span>
+                  <Button variant="secondary" size="sm" onClick={() => crm.retry()}>
+                    {t("common.tryAgain")}
+                  </Button>
+                </Show>
                 <ColumnsMenu
                   columns={viewColumns()}
                   hidden={crm.layout.payments.hidden}
@@ -339,7 +351,11 @@ export function CrmPayments(props: { crm: CrmViewModel }) {
         onFind={layout.onFind}
         onRange={layout.onRange}
         onClearFilters={layout.onClearFilters}
-        empty={<Empty title={allPaid() ? t("crm.customers.allPaid") : t("crm.payments.noMatch")} done={allPaid()} />}
+        empty={
+          <LoadedOr crm={crm} load={load()}>
+            <Empty title={allPaid() ? t("crm.customers.allPaid") : t("crm.payments.noMatch")} done={allPaid()} />
+          </LoadedOr>
+        }
         onOpen={(id) => {
           const payment = crm.payment(id);
           if (payment) crm.select(payment.customerId);

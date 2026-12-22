@@ -66,13 +66,13 @@ describe("SemanticRecall background passes", () => {
     say("The ferry leaves at noon.");
     recall.start();
     await vi.advanceTimersByTimeAsync(SEMANTIC_LIMITS.nudgeMs);
-    expect(calls).toHaveLength(1);
+    expect(calls).toEqual([["The ferry leaves at noon."], ["ok"]]);
     expect(recall.passRunning()).toBe(false);
     expect(vectors.count("fake@1")).toBe(0);
     refuse = false;
     recall.nudge();
     await vi.advanceTimersByTimeAsync(SEMANTIC_LIMITS.nudgeMs);
-    expect(calls).toHaveLength(2);
+    expect(calls.slice(2)).toEqual([["The ferry leaves at noon."]]);
     expect(vectors.count("fake@1")).toBe(1);
     await Effect.runPromise(recall.stop());
   });

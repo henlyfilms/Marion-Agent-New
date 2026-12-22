@@ -1,4 +1,4 @@
-import type { BillingInterval, BillingPlanProvider } from "@marion/contracts/ipc";
+import { BILLING_LIMITS, type BillingInterval, type BillingPlanProvider } from "@marion/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import type { ColabDay, ModalMonth, PlanReading } from "./billing-store";
 import type { BillingUse, MachineUse } from "./billing-summary";
@@ -21,6 +21,10 @@ function string(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
 }
 
+function planLabel(value: string): string {
+  return value.trim().slice(0, BILLING_LIMITS.name);
+}
+
 interface ListedPlan {
   name: string;
   priceUsd: number | null;
@@ -40,7 +44,7 @@ const CHATGPT_PLANS: Readonly<Record<string, ListedPlan>> = {
 
 function chatgptPlan(type: string | null): ListedPlan | null {
   if (type === null) return null;
-  return CHATGPT_PLANS[type.toLowerCase()] ?? { name: type, priceUsd: null };
+  return CHATGPT_PLANS[type.toLowerCase()] ?? { name: planLabel(type), priceUsd: null };
 }
 
 export interface ChatgptSignIn {
@@ -122,11 +126,11 @@ function claudePlan(type: string, tier: string): ListedPlan {
     if (tier.includes("5x")) return { name: "Max 5x", priceUsd: 100 };
     return { name: "Max", priceUsd: null };
   }
-  return { name: type.replace(/^claude_/u, "").replaceAll("_", " "), priceUsd: null };
+  return { name: planLabel(type.replace(/^claude_/u, "").replaceAll("_", " ")), priceUsd: null };
 }
 
 export function readGooglePlan(planType: string | null, readAt: string): PlanReading {
-  const name = planType?.trim() || null;
+  const name = planLabel(planType ?? "") || null;
   const lower = name?.toLowerCase() ?? "";
   const priceUsd = /\bplus\b/u.test(lower) ? 7.99 : /\bpro\b/u.test(lower) ? 19.99 : /\bfree\b/u.test(lower) ? 0 : null;
   return {
@@ -232,31 +236,51 @@ const USE_PROVIDERS: Readonly<Record<string, BillingPlanProvider>> = {
   antigravity: "google",
 };
 
-export function readMachineUse(value: unknown): MachineUse | null {
+export function readMachineUse(value: unknown, since: string): MachineUse | null {
   const summary = record(value);
   if (!summary || !Array.isArray(summary.buckets) || !Array.isArray(summary.sources)) return null;
   const read = new Set<string>();
-  const failed = new Set<string>();
+  const unread = new Set<string>();
+  const partial = new Set<string>();
   for (const entry of summary.sources) {
     const source = record(entry);
     const provider = string(record(source?.fingerprint)?.provider);
     if (provider === null) continue;
     if (source?.status === "ok" || source?.status === "partial") read.add(provider);
-    if (source?.status === "failed") failed.add(provider);
+    if (source?.status === "failed") unread.add(provider);
+    if (source?.status === "partial") partial.add(provider);
   }
-  const rows = summary.buckets.flatMap((entry): BillingUse[] => {
-    const bucket = record(entry);
-    const day = string(bucket?.day);
-    const usd = bucket?.costUsd;
-    const kind = bucket?.billingKind === "api" ? "api" : bucket?.billingKind === "subscription" ? "plan" : null;
-    if (!bucket || day === null || kind === null || typeof usd !== "number" || !Number.isFinite(usd)) return [];
-    return [{ day, provider: USE_PROVIDERS[string(bucket.provider) ?? ""] ?? null, kind, usd }];
-  });
+  for (const entry of Array.isArray(summary.accessRequests) ? summary.accessRequests : []) {
+    const provider = string(record(entry)?.provider);
+    if (provider !== null) unread.add(provider);
+  }
+  const plansOf = (wanted: (provider: string) => boolean) =>
+    Object.entries(USE_PROVIDERS).flatMap(([provider, plan]) => (wanted(provider) ? [plan] : []));
   return {
-    rows,
-    readProviders: Object.entries(USE_PROVIDERS).flatMap(([provider, plan]) =>
-      read.has(provider) && !failed.has(provider) ? [plan] : [],
-    ),
-    accessMissing: Array.isArray(summary.accessRequests) && summary.accessRequests.length > 0,
+    since,
+    rows: summary.buckets.flatMap((entry) => machineUseRow(record(entry))),
+    readProviders: plansOf((provider) => read.has(provider)),
+    partialProviders: plansOf((provider) => read.has(provider) && (unread.has(provider) || partial.has(provider))),
+    missingProviders: plansOf((provider) => unread.has(provider) && !read.has(provider)),
   };
+}
+
+const USE_KINDS: Readonly<Record<string, BillingUse["kind"] | null>> = {
+  api: "api",
+  subscription: "plan",
+  free: null,
+};
+
+function machineUseRow(bucket: DynamicRecord | null): BillingUse[] {
+  const day = string(bucket?.day);
+  const usd = bucket?.costUsd;
+  const named = string(bucket?.billingKind) ?? "unknown";
+  const kind = Object.hasOwn(USE_KINDS, named) ? USE_KINDS[named] : "unknown";
+  if (!bucket || !kind || day === null || typeof usd !== "number" || !Number.isFinite(usd)) return [];
+  const unpricedRecords = typeof bucket.unpricedRecords === "number" ? bucket.unpricedRecords : 0;
+  const records = typeof bucket.records === "number" ? bucket.records : unpricedRecords;
+  const unpriced = unpricedRecords <= 0 ? "none" : unpricedRecords >= records && usd <= 0 ? "all" : "some";
+  return [
+    { day, provider: USE_PROVIDERS[string(bucket.provider) ?? ""] ?? null, kind, usd: Math.max(0, usd), unpriced },
+  ];
 }

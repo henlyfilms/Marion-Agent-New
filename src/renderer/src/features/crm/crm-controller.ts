@@ -48,6 +48,7 @@ export function createCrmController(host: CrmHost, serverId: string): Omit<CrmVi
   const [data, setData] = createStore<{ value: CrmData }>({ value: EMPTY });
   const [drawer, setDrawer] = createStore<{ value: CrmDrawerData | null }>({ value: null });
   const [selected, setSelected] = createSignal<string | null>(null);
+  const [failure, setFailure] = createSignal<string | null>(null);
   const pendingEdits = new Map<CrmCustomerEdit, number | null>();
   let applying = 0;
   let ownChanges = 0;
@@ -68,6 +69,7 @@ export function createCrmController(host: CrmHost, serverId: string): Omit<CrmVi
   async function load(): Promise<void> {
     const run = ++loadRun;
     const wantPaid = paidWanted;
+    if (failure() !== null) setFailure(null);
     try {
       const [overview, customers, open, paid] = await Promise.all([
         host.overview(),
@@ -86,12 +88,18 @@ export function createCrmController(host: CrmHost, serverId: string): Omit<CrmVi
       }
       setData(reconcile({ value: { overview, customers, open, paid: paid ?? [], paidLoaded: paid !== null } }, "id"));
     } catch (error) {
-      if (!disposed && run === loadRun) toast.error(errorMessage(error, t("crm.page.loadFailed")));
+      if (disposed || run !== loadRun) return;
+      const message = errorMessage(error, t("crm.page.loadFailed"));
+      setFailure(message);
+      if (data.value.overview !== null && (!wantPaid || data.value.paidLoaded)) toast.error(message);
     }
   }
 
   async function loadDrawer(customerId: string): Promise<void> {
     const run = ++drawerRun;
+    setDrawer((draft) => {
+      if (draft.value) draft.value.failure = null;
+    });
     try {
       const [activity, paid] = await Promise.all([
         allPages(
@@ -102,9 +110,14 @@ export function createCrmController(host: CrmHost, serverId: string): Omit<CrmVi
         payments({ state: "paid", customerId }),
       ]);
       if (disposed || run !== drawerRun || selected() !== customerId) return;
-      setDrawer(reconcile({ value: { customerId, activity, paid } }, "id"));
+      setDrawer(reconcile({ value: { customerId, activity, paid, failure: null } }, "id"));
     } catch (error) {
-      if (!disposed && run === drawerRun) toast.error(errorMessage(error, t("crm.page.loadFailed")));
+      if (disposed || run !== drawerRun) return;
+      const message = errorMessage(error, t("crm.page.loadFailed"));
+      if (drawer.value?.activity) toast.error(message);
+      setDrawer((draft) => {
+        if (draft.value) draft.value.failure = message;
+      });
     }
   }
 
@@ -227,6 +240,10 @@ export function createCrmController(host: CrmHost, serverId: string): Omit<CrmVi
     get data() {
       return data.value;
     },
+    get failure() {
+      return failure();
+    },
+    onRetry: reloadNow,
     get selected() {
       return selected();
     },
@@ -243,7 +260,7 @@ export function createCrmController(host: CrmHost, serverId: string): Omit<CrmVi
       openKeyPage: (kind) => host.openUrl(SOURCE_KEY_PAGE[kind]),
     },
     onLoadPaid() {
-      if (paidWanted) return;
+      if (paidWanted && failure() === null) return;
       paidWanted = true;
       void load();
     },
@@ -256,7 +273,7 @@ export function createCrmController(host: CrmHost, serverId: string): Omit<CrmVi
         });
       } else if (customerId !== drawer.value?.customerId) {
         setDrawer((draft) => {
-          draft.value = { customerId, activity: null, paid: null };
+          draft.value = { customerId, activity: null, paid: null, failure: null };
         });
         void loadDrawer(customerId);
       }

@@ -31,6 +31,7 @@ import {
 import { markdownPreviewText } from "@marion/contracts/markdown-preview-text";
 import { sourceText } from "@marion/i18n/source";
 import { avatarImageDataUrl } from "@marion/ui/avatar-image";
+import { mockNextRun } from "./mock-next-run";
 
 function storedPicture(channel: Channel | undefined): Pick<Channel, "icon" | "imageUrl"> {
   return {
@@ -365,7 +366,7 @@ export function createMockChannels(
         timezone: input.timezone,
         limitPolicy: input.limitPolicy ?? "wait",
         missedPolicy: input.missedPolicy ?? "skip",
-        trigger: nextTrigger(id, input.schedule, now),
+        trigger: nextTrigger(id, input, now),
         createdAt: now,
         updatedAt: now,
       };
@@ -377,6 +378,8 @@ export function createMockChannels(
       const current = routines.get(input.channelId)?.find((routine) => routine.id === input.routineId);
       if (!current) throw new Error("Routine not found.");
       const now = new Date().toISOString();
+      const active = input.active ?? current.active;
+      const { timezone } = current;
       const updated: ChannelRoutine = {
         ...current,
         ...(input.name === undefined ? {} : { name: input.name.trim() }),
@@ -384,7 +387,16 @@ export function createMockChannels(
         ...(input.active === undefined ? {} : { active: input.active }),
         ...(input.limitPolicy === undefined ? {} : { limitPolicy: input.limitPolicy }),
         ...(input.missedPolicy === undefined ? {} : { missedPolicy: input.missedPolicy }),
-        ...(input.schedule === undefined ? {} : { trigger: nextTrigger(current.id, input.schedule, now) }),
+        ...(input.schedule === undefined
+          ? active && !current.active
+            ? {
+                trigger: {
+                  ...current.trigger,
+                  nextRunAt: mockNextRun({ schedule: current.trigger.schedule, timezone, active }),
+                },
+              }
+            : {}
+          : { trigger: nextTrigger(current.id, { schedule: input.schedule, timezone, active }, now) }),
         updatedAt: now,
       };
       routines.set(
@@ -430,12 +442,16 @@ export function createMockChannels(
   };
 }
 
-function nextTrigger(routineId: string, schedule: RoutineSchedule, now: string): RoutineTrigger {
+function nextTrigger(
+  routineId: string,
+  input: { schedule: RoutineSchedule; timezone: string; active: boolean },
+  now: string,
+): RoutineTrigger {
   return {
     id: crypto.randomUUID(),
     routineId,
-    schedule,
-    nextRunAt: new Date(Date.parse(now) + 3_600_000).toISOString(),
+    schedule: input.schedule,
+    nextRunAt: mockNextRun(input),
     createdAt: now,
     updatedAt: now,
   };

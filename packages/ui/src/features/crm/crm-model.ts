@@ -378,10 +378,31 @@ export function moneyInput(minor: number, currency: string): string {
 
 const AMOUNT_MAX = 1_000_000_000_000;
 
+const GROUPED_WHOLE = {
+  ",": /^[1-9]\d{0,2}(,\d{3})+$/u,
+  ".": /^[1-9]\d{0,2}(\.\d{3})+$/u,
+} as const;
+
+function plainAmount(text: string, digits: number): string | null {
+  const plain = text.replace(/[\s'’_]/gu, "");
+  const at = Math.max(plain.lastIndexOf(","), plain.lastIndexOf("."));
+  if (at === -1) return plain;
+  const mark = plain.charAt(at) === "," ? "," : ".";
+  const other = mark === "," ? "." : ",";
+  const repeated = plain.indexOf(mark) !== at;
+  if (digits === 3 && mark === "," && !repeated && !plain.includes(other) && GROUPED_WHOLE[mark].test(plain))
+    return null;
+  const grouped = repeated || (!plain.includes(other) && plain.length - at - 1 === 3 && digits !== 3);
+  if (grouped) return GROUPED_WHOLE[mark].test(plain) ? plain.replaceAll(mark, "") : null;
+  const whole = plain.slice(0, at);
+  if (whole.includes(other) && !GROUPED_WHOLE[other].test(whole)) return null;
+  return `${whole.replaceAll(other, "")}.${plain.slice(at + 1)}`;
+}
+
 export function parseMoney(text: string, currency: string): number | null {
-  const clean = text.trim().replace(/\s/gu, "").replace(",", ".");
-  if (!/^\d+(\.\d+)?$/u.test(clean)) return null;
   const digits = fractionDigits(currency);
+  const clean = plainAmount(text, digits);
+  if (clean === null || !/^\d+(\.\d+)?$/u.test(clean)) return null;
   const [whole = "0", fraction = ""] = clean.split(".");
   if (fraction.length > digits) return null;
   const minor = Number(whole) * 10 ** digits + Number(fraction.padEnd(digits, "0") || "0");

@@ -192,6 +192,28 @@ it("counts the new reading as use when the plan window was reset", () => {
   });
 });
 
+it("does not charge the plan again when two readings of the same use differ by a rounding", () => {
+  const spent = { tokens: 0, planPercent: 5 };
+  const pushed = reading(0.57 * 100);
+  expect(pushed.percent).toBeLessThan(57);
+  expect(nextPlanSpent(spent, reading(57), pushed)).toEqual({ spent, baseline: reading(57) });
+  expect(nextPlanSpent(spent, reading(57), reading(56.4))).toEqual({ spent, baseline: reading(57) });
+  expect(nextPlanSpent(spent, reading(57), reading(58)).spent.planPercent).toBe(6);
+  expect(nextPlanSpent(spent, { percent: 57, source: null }, pushed)).toEqual({ spent, baseline: reading(57) });
+});
+
+it("starts from the new reading, without a charge, when only another window can be read", () => {
+  const spent = { tokens: 0, planPercent: 5 };
+  const five = readPlanWindow(usage(limit({ primary: window(80, 300) })), "claude", undefined);
+  const week = readPlanWindow(
+    usage(limit({ primary: window(81, 300), secondary: window(20, 10_080) })),
+    "claude",
+    undefined,
+  );
+  expect(nextPlanSpent(spent, five, week)).toEqual({ spent, baseline: week });
+  expect(nextPlanSpent(spent, week, five)).toEqual({ spent, baseline: five });
+});
+
 it("starts from the new reading, without a charge, when the provider or the account changes", () => {
   const spent = { tokens: 0, planPercent: 5 };
   const gemini = { percent: 80, source: "gemini" };

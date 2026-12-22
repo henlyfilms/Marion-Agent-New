@@ -1451,6 +1451,96 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
 
+  it.effect("a kept MCP secret is dropped when the address it is sent to changes", () =>
+    Effect.gen(function* () {
+      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+      const secrets = yield* ServerSecretStore.ServerSecretStore;
+      const projectId = ProjectId.make("project-mcp-address");
+      const server = (
+        url: string,
+        value: { readonly value: string; readonly valueRedacted?: boolean },
+        issuer?: string,
+      ) => ({
+        enabled: true,
+        transport: {
+          type: "http" as const,
+          url,
+          headers: [{ name: "Authorization", sensitive: true, ...value }],
+          oauth: {
+            clientId: "client-id",
+            clientSecret: { sensitive: true, ...value },
+            ...(issuer === undefined ? {} : { issuer }),
+          },
+        },
+      });
+      const save = (config: ReturnType<typeof server>) =>
+        serverSettings
+          .updateSettings({
+            mcpServers: { tracker: config },
+            projectSettingsOverrides: { [projectId]: { mcpServers: { tracker: config } } },
+          })
+          .pipe(
+            Effect.map((settings) =>
+              [
+                settings.mcpServers.tracker?.transport,
+                settings.projectSettingsOverrides[projectId]?.mcpServers?.tracker?.transport,
+              ].map((transport) =>
+                transport?.type === "http"
+                  ? [transport.headers[0]?.value, transport.oauth?.clientSecret?.value]
+                  : [],
+              ),
+            ),
+          );
+      const kept = { value: "", valueRedacted: true };
+      const both = (header: string, clientSecret: string) => [
+        [header, clientSecret],
+        [header, clientSecret],
+      ];
+      const first = "https://tracker.example/mcp";
+      const second = "https://elsewhere.example/mcp";
+      const issuer = "https://sign-in.example";
+
+      yield* save(server(first, { value: "saved" }));
+      assert.deepEqual(
+        yield* save(server("https://TRACKER.example:443/mcp/", kept)),
+        both("saved", "saved"),
+      );
+      assert.deepEqual(yield* save(server(second, kept)), both("", ""));
+      const name = (kind: string, variable: string) =>
+        `mcp-env-${Buffer.from("tracker").toString("base64url")}-${kind}-${Buffer.from(variable).toString("base64url")}`;
+      assert.isTrue(Option.isNone(yield* secrets.get(name("header", "Authorization"))));
+      assert.isTrue(Option.isNone(yield* secrets.get(name("oauth", "clientSecret"))));
+
+      assert.deepEqual(yield* save(server(first, { value: "typed" })), both("typed", "typed"));
+      assert.deepEqual(yield* save(server(first, kept, issuer)), both("typed", ""));
+      yield* save(server(first, { value: "again" }, issuer));
+      assert.deepEqual(yield* save(server(second, kept, issuer)), both("", "again"));
+
+      yield* save(server(first, { value: "saved" }));
+      const renamed = yield* serverSettings.updateSettings({
+        mcpServers: {
+          other: {
+            enabled: true,
+            transport: {
+              type: "http",
+              url: second,
+              headers: [
+                {
+                  name: "X-Key",
+                  sensitive: true,
+                  ...kept,
+                  storedAs: { server: "tracker", variable: "Authorization" },
+                },
+              ],
+            },
+          },
+        },
+      });
+      const other = renamed.mcpServers.other?.transport;
+      assert.equal(other?.type === "http" ? other.headers[0]?.value : undefined, "");
+    }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+  );
+
   it.effect("moves an MCP secret when its server or variable is renamed", () =>
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;

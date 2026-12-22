@@ -218,6 +218,21 @@
   color: var(--marion-text-secondary);
 }
 
+.crm-sheet-empty button {
+  pointer-events: auto;
+}
+
+.crm-failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--marion-space-2);
+}
+
+.crm-failure p {
+  margin: 0;
+}
+
 .crm-review-button[aria-pressed="true"] {
   background: var(--marion-bg-control-active);
 }

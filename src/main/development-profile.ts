@@ -50,4 +50,5 @@ export function developmentUserDataName(instanceId: string | null = null): strin
 }
 
 export const APP_DISPLAY_NAME = "Marion Agent";
+export const APP_BUNDLE_ID = "app.marion.agent.next";
 export const PACKAGED_USER_DATA_NAME = "Marion Agent Next";

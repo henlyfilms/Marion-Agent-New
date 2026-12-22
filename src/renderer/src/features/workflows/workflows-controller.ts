@@ -271,12 +271,15 @@ export function createWorkflowsController(host: WorkflowHost, requested?: Workfl
   };
   const canvasShows = (workflowId: string) => !disposed && stored()?.detail.summary.id === workflowId;
 
-  const reset = (next: WorkflowDetail) => {
-    if (disposed) return;
+  const resetCanvas = (next: WorkflowDetail) => {
     takeForeign(next);
-    putDetail(next.summary.id, () => next);
     closePreview();
     setResetKey((key) => key + 1);
+  };
+  const reset = (next: WorkflowDetail) => {
+    if (disposed) return;
+    putDetail(next.summary.id, () => next);
+    resetCanvas(next);
   };
 
   const readGitHubHistory = (workflowId: string) =>
@@ -360,7 +363,7 @@ export function createWorkflowsController(host: WorkflowHost, requested?: Workfl
     if (newer && idle && agentId !== undefined && shown) {
       playBuild(workflowId, agentId, shown.graph);
       show(value);
-      reset(next);
+      resetCanvas(next);
       return next;
     }
     if (newer) {

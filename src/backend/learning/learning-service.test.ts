@@ -10,6 +10,7 @@ import {
 import { redactSecrets } from "@marion/logging";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
+import { decodeLearningOverview } from "../../preload/learning-decoding";
 import { LEARNING_SCHEMA_VERSION, NewerLearningDatabaseError, prepareLearningDatabase } from "./learning-database";
 import { type MemoryPlacement, type ProposalDraft, REGRESSION_RULE } from "./learning-rules";
 import { LearningService, type SubmitSummary } from "./learning-service";
@@ -250,6 +251,56 @@ describe("LearningService", () => {
     ]);
     expect(history).toEqual([]);
     expect(texts(memories, "pip")).toEqual(["The owner reads the news at 7."]);
+  });
+
+  it("offers the oldest 50 skill changes, then the next ones, and shows a very long skill", async () => {
+    const { service, db } = fixture();
+    const store = new LearningStore(() => db);
+    const long = "Run the deploy.\n".repeat(20_000);
+    for (let number = 1; number <= 52; number += 1) {
+      const id = `p${number}`;
+      const createdAt = new Date(START + number * 1_000).toISOString();
+      store.insertProposal({
+        ...draft({ target: "skill", operation: "update", targetId: "skill-1", text: `Deploy\nLesson ${number}.` }),
+        relatedIds: [],
+        id,
+        batchId: "batch",
+        evidence: [],
+        fingerprint: id,
+        confidence: 80,
+        status: "pending",
+        createdAt,
+        decidedAt: null,
+        site: undefined,
+      });
+      store.saveSkillRefinement({
+        proposalId: id,
+        agentId: "pip",
+        skillId: "skill-1",
+        skillName: "Deploy",
+        universal: false,
+        baseRevision: 1,
+        description: "Deploy",
+        beforeInstructions: long,
+        afterInstructions: `${long}- Lesson ${number}.`,
+        decision: "waiting",
+        decidedAt: null,
+        createdAt,
+      });
+    }
+    const shown = async () => {
+      const overview = decodeLearningOverview(await Effect.runPromise(service.overview()));
+      return overview?.skillProposals.map((proposal) => proposal.proposalId) ?? [];
+    };
+    const first = await shown();
+    expect(first).toHaveLength(50);
+    expect([first.at(0), first.at(-1)]).toEqual(["p50", "p1"]);
+    const decided: string[] = [];
+    for (let next = first.at(-1); next !== undefined; next = (await shown()).at(-1)) {
+      decided.push(next);
+      expect(await Effect.runPromise(service.decideSkillProposal(next, false))).toEqual({ ok: true });
+    }
+    expect(decided).toHaveLength(52);
   });
 
   it("decides the changes that still waited for an approval once, with the same checks", async () => {

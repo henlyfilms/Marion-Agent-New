@@ -501,16 +501,18 @@ export class LearningStore {
     return row ? refinementFromRow(row) : null;
   }
 
-  waitingSkillRefinements(): StoredSkillRefinement[] {
+  oldestWaitingSkillRefinements(limit: number): StoredSkillRefinement[] {
     return databaseRows(
       this.#connection()
         .prepare(
           `SELECT r.*, p.created_at FROM learning_skill_refinements r
            JOIN learning_proposals p ON p.proposal_id = r.proposal_id
-           WHERE r.decision = 'waiting' ORDER BY p.created_at DESC, p.rowid DESC`,
+           WHERE r.decision = 'waiting' ORDER BY p.created_at, p.rowid LIMIT ?`,
         )
-        .all(),
-    ).map(refinementFromRow);
+        .all(limit),
+    )
+      .map(refinementFromRow)
+      .reverse();
   }
 
   decideSkillRefinement(

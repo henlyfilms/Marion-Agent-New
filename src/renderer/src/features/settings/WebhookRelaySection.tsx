@@ -15,8 +15,9 @@ import {
 import { createStore, Show } from "solid-js";
 import { appPort } from "../../app-port";
 import { useI18n } from "../../i18n-context";
+import { SettingsLoadError } from "./SettingsLoadError";
 import { settingsPort } from "./settings-port";
-import { whileSettingsTabActive } from "./settings-tab-activity";
+import { loadWhileSettingsTabActive } from "./settings-tab-load";
 
 const CONNECTION_TEXT = {
   "not-set-up": "settings.connections.webhookRelay.status.notSetUp",
@@ -44,21 +45,17 @@ export function WebhookRelaySection(props: { onError: (message: string | null) =
     });
   }
 
-  whileSettingsTabActive(() => {
-    let active = true;
-    const relay = settingsPort().webhookRelay;
-    void relay.getStatus().then((status) => {
-      if (active) show(status);
-    });
-    const stop = relay.onChanged((status) =>
-      setForm((state) => {
-        state.status = status;
+  const relay = loadWhileSettingsTabActive({
+    read: () => settingsPort().webhookRelay.getStatus(),
+    show,
+    follow: (changed) =>
+      settingsPort().webhookRelay.onChanged((status) => {
+        setForm((state) => {
+          state.status = status;
+        });
+        changed();
       }),
-    );
-    return () => {
-      active = false;
-      stop();
-    };
+    failed: () => i18n.t("settings.connections.webhookRelay.loadFailed"),
   });
 
   async function run(action: () => Promise<WebhookRelayStatus>, after?: () => void): Promise<void> {
@@ -106,6 +103,7 @@ export function WebhookRelaySection(props: { onError: (message: string | null) =
 
   return (
     <SettingsSection title={i18n.t("settings.connections.webhookRelay.title")}>
+      <Show when={relay.error()}>{(message) => <SettingsLoadError message={message()} onRetry={relay.retry} />}</Show>
       <ItemGroup class="settings-modal-card">
         <Item data-settings-row="settings.connections.webhookRelay.title" class="settings-modal-row">
           <ItemContent>

@@ -14,3 +14,14 @@
 - End a workflow step that waited for an approval when Marion Agent was closed. Before, the run stayed
   open and could not be approved.
 - Show the name of the mail sign-in server in the log. Before, it was hidden as if it were a password.
+- Keep the Discord connection open while a message waits for a bot. Before, Discord could close it.
+- Tell the sender at once when the bot has too many open chats. Before, Marion Agent tried again some
+  times first.
+- Send a workflow message that is ready while Marion Agent starts. Before, the step could fail because
+  the messaging app was not connected yet.
+- Keep a workflow approval that is asked at the moment of a check. Before, the step could fail.
+- Continue the search by meaning after a text that the local model cannot read. Before, the texts after
+  it were not added.
+- Do not count the plan use of a mission two times when a reading is a little lower or is for a
+  different time window.
+- Send no workflow message after you stop the run while a messaging app connects.

@@ -361,6 +361,7 @@
     "test:memory-review": "bun scripts/memory-review-e2e.ts",
     "test:skill-revision": "bun scripts/skill-revision-e2e.ts",
     "test:semantic-memory": "bun scripts/semantic-memory-e2e.ts",
+    "test:crm-plans": "bun scripts/crm-plans-e2e.ts",
     "test:messaging-gateways": "bun scripts/messaging-gateways-e2e.ts",
     "test:plan-continuation": "bun scripts/plan-continuation-e2e.ts",
     "test:turn-input": "bun scripts/turn-input-e2e.ts",

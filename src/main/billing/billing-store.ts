@@ -2,9 +2,11 @@ import { copyFile } from "node:fs/promises";
 import {
   BILLING_INTERVALS,
   BILLING_LIMITS,
+  BILLING_PAYMENT_SOURCES,
   BILLING_PLAN_PROVIDERS,
   BILLING_SERVICES,
   type BillingInterval,
+  type BillingPaymentSource,
   type BillingPlanChoice,
   type BillingPlanProvider,
   type BillingService,
@@ -28,17 +30,22 @@ export interface SavedPayment {
   date: string;
   amountUsd: number;
   note: string;
+  source: BillingPaymentSource;
 }
 
 export interface SavedPeriod {
   provider: BillingPlanProvider;
   start: string;
+  next: string;
   name: string | null;
   priceUsd: number | null;
+  renews: boolean;
 }
 
 export interface SavedPlanChoice extends BillingPlanChoice {
   interval: BillingInterval;
+  forPlan: string | null;
+  since: string | null;
 }
 
 export interface PlanReading {
@@ -96,6 +103,12 @@ function money(value: unknown): number | null {
     : null;
 }
 
+function signedMoney(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= BILLING_LIMITS.amountUsd
+    ? value
+    : null;
+}
+
 function text(value: unknown, limit: number): string | null {
   return typeof value === "string" ? value.slice(0, limit) : null;
 }
@@ -135,21 +148,26 @@ export function decodeBillingFile(value: unknown): BillingFile | null {
   const colab = isDynamicRecord(value.colab) ? value.colab : {};
   return {
     payments: records(value.payments).flatMap((entry): SavedPayment[] => {
-      const amountUsd = money(entry.amountUsd);
+      const amountUsd = signedMoney(entry.amountUsd);
       const id = text(entry.id, BILLING_LIMITS.id);
       const date = day(entry.date);
       if (!id || !date || amountUsd === null || !isOneOf(BILLING_SERVICES, entry.service)) return [];
-      return [{ id, service: entry.service, date, amountUsd, note: text(entry.note, BILLING_LIMITS.note) ?? "" }];
+      const note = text(entry.note, BILLING_LIMITS.note) ?? "";
+      const source = isOneOf(BILLING_PAYMENT_SOURCES, entry.source) ? entry.source : "typed";
+      return [{ id, service: entry.service, date, amountUsd, note, source }];
     }),
     periods: records(value.periods).flatMap((entry): SavedPeriod[] => {
       const start = day(entry.start);
-      if (!start || !isOneOf(BILLING_PLAN_PROVIDERS, entry.provider)) return [];
+      const next = day(entry.next);
+      if (!start || !next || next <= start || !isOneOf(BILLING_PLAN_PROVIDERS, entry.provider)) return [];
       return [
         {
           provider: entry.provider,
           start,
+          next,
           name: text(entry.name, BILLING_LIMITS.name),
           priceUsd: money(entry.priceUsd),
+          renews: entry.renews !== false,
         },
       ];
     }),
@@ -158,6 +176,8 @@ export function decodeBillingFile(value: unknown): BillingFile | null {
       priceUsd: money(entry.priceUsd),
       interval: isOneOf(BILLING_INTERVALS, entry.interval) ? entry.interval : "month",
       nextDate: day(entry.nextDate),
+      forPlan: text(entry.forPlan, BILLING_LIMITS.name),
+      since: day(entry.since),
     })),
     readings: perProvider(value.readings, (entry) => {
       const readAt = instant(entry.readAt);

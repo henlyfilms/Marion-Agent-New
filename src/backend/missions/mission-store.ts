@@ -1,5 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
-import { isMission, isMissionMessageKind, type Mission, type MissionMessageKind } from "@marion/contracts/ipc";
+import {
+  isMission,
+  isMissionMessageKind,
+  MISSION_LIMITS,
+  type Mission,
+  type MissionMessageKind,
+} from "@marion/contracts/ipc";
 import { isDynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { databaseRows, requiredStringColumn } from "../database/database-rows";
@@ -113,8 +119,16 @@ function decodeStoredJson<T>(text: string, decode: (value: unknown) => T, fallba
   }
 }
 
+function storedMission(value: unknown): Mission | null {
+  const mission =
+    isDynamicRecord(value) && isString(value.blockedReason)
+      ? { ...value, blockedReason: value.blockedReason.slice(0, MISSION_LIMITS.reason) }
+      : value;
+  return isMission(mission) ? mission : null;
+}
+
 function missionOf(text: string): Mission | null {
-  return decodeStoredJson(text, (value) => (isMission(value) ? value : null), null);
+  return decodeStoredJson(text, storedMission, null);
 }
 
 function runtimeOf(text: string): MissionRuntime {

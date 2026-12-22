@@ -1,4 +1,10 @@
-import { type MarionDesktopApi, type Mission, type MissionCriterion, missionEnded } from "@marion/contracts/ipc";
+import {
+  type MarionDesktopApi,
+  MISSION_LIMITS,
+  type Mission,
+  type MissionCriterion,
+  missionEnded,
+} from "@marion/contracts/ipc";
 import { type SourceMessages, sourceText } from "@marion/i18n/source";
 
 const ACTIVE: ReadonlySet<Mission["state"]> = new Set(["running", "paused", "blocked"]);
@@ -16,6 +22,14 @@ function refuse(
   throw new Error(sourceText(key));
 }
 
+function futureDeadline(deadline: string): string {
+  const at = Date.parse(deadline);
+  const now = Date.now();
+  if (!Number.isFinite(at) || at <= now) refuse("error.mission.deadlinePast");
+  if (at - now > MISSION_LIMITS.maxDurationMs) refuse("error.mission.deadlineFar");
+  return new Date(at).toISOString();
+}
+
 export function mockMissions(seed: readonly Mission[], emit: (agentId: string) => void): MarionDesktopApi["missions"] {
   const missions = new Map<string, Mission>(structuredClone([...seed]).map((mission) => [mission.id, mission]));
   let sequence = missions.size;
@@ -28,6 +42,7 @@ export function mockMissions(seed: readonly Mission[], emit: (agentId: string) =
   return {
     list: async (agentId) => structuredClone([...missions.values()].filter((mission) => mission.agentId === agentId)),
     create: async (input) => {
+      const deadline = futureDeadline(input.deadline);
       sequence += 1;
       const at = nowIso();
       return save({
@@ -40,7 +55,7 @@ export function mockMissions(seed: readonly Mission[], emit: (agentId: string) =
           evidence: null,
           closedAt: null,
         })),
-        deadline: input.deadline,
+        deadline,
         budget: input.budget,
         state: "draft",
         proposedBy: "owner",
@@ -71,7 +86,7 @@ export function mockMissions(seed: readonly Mission[], emit: (agentId: string) =
         ...mission,
         ...(input.objective === undefined ? {} : { objective: input.objective }),
         ...(criteria === undefined ? {} : { criteria }),
-        ...(input.deadline === undefined ? {} : { deadline: input.deadline }),
+        ...(input.deadline === undefined ? {} : { deadline: futureDeadline(input.deadline) }),
         ...(input.budget === undefined ? {} : { budget: input.budget }),
         updatedAt: nowIso(),
       });
@@ -84,13 +99,14 @@ export function mockMissions(seed: readonly Mission[], emit: (agentId: string) =
           if (mission.state !== "draft") refuse("error.mission.cannotStart");
           if ([...missions.values()].some((other) => other.agentId === mission.agentId && ACTIVE.has(other.state)))
             refuse("error.mission.alreadyActive");
+          if (Date.now() >= Date.parse(mission.deadline)) refuse("error.mission.deadlinePast");
           return save({ ...mission, state: "running", startedAt: at, updatedAt: at });
         case "pause":
           if (mission.state !== "running" && mission.state !== "blocked") refuse("error.mission.cannotPause");
           return save({ ...mission, state: "paused", nextTurnAt: null, updatedAt: at });
         case "resume":
           if (mission.state !== "paused" && mission.state !== "blocked") refuse("error.mission.cannotResume");
-          return save({ ...mission, state: "running", blockedReason: null, updatedAt: at });
+          return save({ ...mission, state: "running", blockedReason: null, turnsWithoutProgress: 0, updatedAt: at });
         case "stop":
           if (missionEnded(mission.state)) refuse("error.mission.ended");
           return save({ ...mission, state: "stopped", endedAt: at, nextTurnAt: null, updatedAt: at });

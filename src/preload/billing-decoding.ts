@@ -42,6 +42,11 @@ function amount(value: unknown): number {
   return value;
 }
 
+function signedAmount(value: unknown): number {
+  if (!isNumber(value) || !Number.isFinite(value)) invalid();
+  return value;
+}
+
 function choice<const Values extends readonly string[]>(values: Values, value: unknown): Values[number] {
   if (!isOneOf(values, value)) invalid();
   return value;
@@ -91,6 +96,7 @@ function plan(value: unknown): BillingPlan {
     dateSource: orNull(row.dateSource, (source) => choice(BILLING_SOURCES, source)),
     renews: flag(row.renews),
     periodValueUsd: orNull(row.periodValueUsd, amount),
+    periodValuePartial: flag(row.periodValuePartial),
     detected: { name: orNull(detected.name, planName), priceUsd: orNull(detected.priceUsd, amount) },
     choice: orNull(row.choice, planChoice),
   };
@@ -102,7 +108,7 @@ function payment(value: unknown): BillingPayment {
     id: text(row.id, BILLING_LIMITS.id),
     service: choice(BILLING_SERVICES, row.service),
     date: date(row.date),
-    amountUsd: orNull(row.amountUsd, amount),
+    amountUsd: orNull(row.amountUsd, signedAmount),
     note: text(row.note, BILLING_LIMITS.note),
     state: choice(BILLING_PAYMENT_STATES, row.state),
   };
@@ -111,7 +117,7 @@ function payment(value: unknown): BillingPayment {
 function sum(value: unknown): BillingSum {
   const row = record(value);
   return {
-    confirmedUsd: amount(row.confirmedUsd),
+    confirmedUsd: signedAmount(row.confirmedUsd),
     estimatedUsd: amount(row.estimatedUsd),
     unknownPayments: amount(row.unknownPayments),
   };
@@ -156,5 +162,9 @@ export function decodeBillingOverview(value: unknown): BillingOverview {
     valueState: choice(BILLING_VALUE_STATES, overview.valueState),
     monthPlanValueUsd: orNull(overview.monthPlanValueUsd, amount),
     monthApiUseUsd: orNull(overview.monthApiUseUsd, amount),
+    monthValuePartial: flag(overview.monthValuePartial),
+    valueMissing: list(overview.valueMissing, BILLING_PLAN_PROVIDERS.length, (provider) =>
+      choice(BILLING_PLAN_PROVIDERS, provider),
+    ),
   };
 }

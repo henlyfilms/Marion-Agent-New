@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { isDynamicRecord, isOneOf, isString } from "@marion/contracts/runtime-values";
 import { Effect, Schema } from "effect";
 import { writeFileAtomically } from "../backend/atomic-json-file";
+import { APP_BUNDLE_ID } from "./development-profile";
 
 export const BACKGROUND_LAUNCH_SWITCH = "marion-background";
-const BACKGROUND_SERVICE_LABEL = "app.marion.agent.next.background";
+const BACKGROUND_SERVICE_LABEL = `${APP_BUNDLE_ID}.background`;
 export const BACKGROUND_SERVICE_PLIST = `${BACKGROUND_SERVICE_LABEL}.plist`;
 const BACKGROUND_SERVICE_THROTTLE_SECONDS = 60;
 const BACKGROUND_SERVICE_EXIT_TIMEOUT_SECONDS = 45;

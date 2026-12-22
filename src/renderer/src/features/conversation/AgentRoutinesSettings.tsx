@@ -64,10 +64,11 @@ import {
 import { useText } from "@marion/ui/text";
 import { usesTouchLayout } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, createStore, For, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, For, flush, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { writeClipboardText } from "../../clipboard";
 import type { RegisterLeaveGuard } from "./detail-leave-guard";
+import { createEditorDrafts, type EditorDraftSlot } from "./editor-drafts";
 import { isEventRoutine, routineListSummary, routinePausedByRunLabel, routineScheduleOf } from "./routine-summary";
 import type { RoutineEditorRecord, RoutinesPort } from "./routines-port";
 
@@ -102,6 +103,27 @@ interface RoutineDraft {
   eventFilters: EventFilterDraft[];
 }
 
+type RoutineDraftNotice = "unsaved" | "changed" | "deleted";
+
+interface KeptRoutineDraft {
+  draft: RoutineDraft;
+  base: RoutineEditorRecord | null;
+  notice: RoutineDraftNotice;
+}
+
+interface SavingRoutineDraft {
+  slot: EditorDraftSlot<KeptRoutineDraft>;
+  kept: KeptRoutineDraft;
+}
+
+export const routineDrafts = createEditorDrafts<KeptRoutineDraft>();
+
+const DRAFT_NOTICES = {
+  unsaved: "routine.settings.notSavedYet",
+  changed: "routine.settings.changedElsewhere",
+  deleted: "routine.settings.deletedElsewhere",
+} as const satisfies Record<RoutineDraftNotice, AppTextKey>;
+
 interface WebhookEditorState {
   secret: string | null;
   connected: boolean | null;
@@ -122,6 +144,7 @@ const NEW_ROUTINE_SCHEDULE: RoutineScheduleDraft = { kind: "daily", days: ROUTIN
 
 interface AgentRoutinesSettingsProps {
   port: RoutinesPort;
+  serverId: string;
   onCountChange: (count: number) => void;
   onBack?: (() => void) | undefined;
   onClose?: (() => void) | undefined;
@@ -162,11 +185,38 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const [deleting, setDeleting] = createSignal(false);
   const [pendingExit, setPendingExit] = createSignal<PendingRoutineExit | null>(null);
+  const [notice, setNotice] = createSignal<RoutineDraftNotice | null>(null);
   const scrollFades = createScrollFades();
   let draftRevision = 0;
   let draftBase: RoutineEditorRecord | null = null;
+  let slot = untrack(() => draftSlot(props.port.ownerId));
+  let closed = false;
+  let restoredUnchecked = false;
+  let checkingRestored = false;
+  let savingDraft: SavingRoutineDraft | null = null;
 
   onCleanup(scrollFades.stop);
+  onCleanup(() => {
+    closed = true;
+  });
+
+  function draftSlot(ownerId: string): EditorDraftSlot<KeptRoutineDraft> {
+    return routineDrafts.slot(props.serverId, ownerId);
+  }
+
+  function keptDraft(): KeptRoutineDraft | null {
+    const current = draft();
+    if (!current || !dirty() || isBlankNewDraft(current)) return null;
+    return { draft: current, base: draftBase, notice: notice() ?? "unsaved" };
+  }
+
+  createEffect(
+    () => (saving() || deleting() || !draft() ? null : { kept: keptDraft() }),
+    (current) => {
+      if (current?.kept) slot.write(current.kept);
+      else if (current) slot.clear();
+    },
+  );
 
   let listRequest = 0;
   const wantedActive = new Map<string, boolean>();
@@ -196,10 +246,11 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       const next = withLocalToggles(listed, request);
       setRoutines(next);
       setRoutinesLoaded(true);
+      restoredUnchecked = false;
       props.onCountChange(next.length);
       const selectedId = draft()?.id;
       const selected = selectedId ? next.find((routine) => routine.id === selectedId) : undefined;
-      if (selectedId && !selected) closeEditor();
+      if (selectedId && !selected) keepDeletedDraft();
       if (selected) refreshDraft(selected);
     } catch (caught) {
       if (request !== listRequest) return;
@@ -244,8 +295,11 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   );
 
   const ownerId = createMemo(() => props.port.ownerId);
-  createEffect(ownerId, () => {
-    closeEditor();
+  createEffect(ownerId, (id) => {
+    resetEditor();
+    slot = untrack(() => draftSlot(id));
+    const kept = slot.read();
+    if (kept) restoreDraft(kept);
     setLoading(true);
     setRoutinesLoaded(false);
     void untrack(loadRoutines);
@@ -327,6 +381,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     const base = draftBase;
     draftBase = routine;
     if (base?.id !== routine.id) return;
+    const edited = draft();
+    if (edited?.id === routine.id && dirty() && !saving()) {
+      if (routineEditConflicts(edited, base, routine)) setNotice("changed");
+    }
     setDraft((current) => {
       if (current?.id !== routine.id) return current;
       const scheduleEdited = JSON.stringify(current.schedule) !== JSON.stringify(routineScheduleOf(base));
@@ -353,8 +411,31 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     });
   }
 
+  function restoreDraft(kept: KeptRoutineDraft): void {
+    draftBase = kept.base;
+    restoredUnchecked = kept.draft.id !== null;
+    setDraft(kept.draft);
+    setDirty(true);
+    setNotice(kept.notice);
+    if (kept.draft.id) void loadRuns(kept.draft.id);
+  }
+
+  function keepDeletedDraft(): void {
+    if (!dirty() || deleting()) {
+      closeEditor();
+      return;
+    }
+    draftBase = null;
+    setRuns([]);
+    setConfirmDelete(false);
+    setNotice("deleted");
+    setDraft((current) => (current ? { ...current, id: null } : current));
+  }
+
   function openRoutine(routine: RoutineEditorRecord): void {
+    restoredUnchecked = false;
     draftBase = routine;
+    setNotice(null);
     setConfirmDelete(false);
     setError(null);
     draftRevision = 0;
@@ -379,6 +460,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
 
   function createDraft(): void {
     draftBase = null;
+    setNotice(null);
     setConfirmDelete(false);
     setRuns([]);
     setError(null);
@@ -411,7 +493,14 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   }
 
   function closeEditor(): void {
+    slot.clear();
+    resetEditor();
+  }
+
+  function resetEditor(): void {
+    restoredUnchecked = false;
     draftBase = null;
+    setNotice(null);
     setDraft(null);
     setRuns([]);
     setError(null);
@@ -457,6 +546,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
 
   function performExit(target: PendingRoutineExit): void {
     setPendingExit(null);
+    slot.clear();
     if (target === "list") {
       closeEditor();
       return;
@@ -502,9 +592,26 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   }
 
   function changeDraft(change: (current: RoutineDraft) => RoutineDraft): void {
-    setDraft((current) => (current ? change(current) : current));
+    setDraft((current) => {
+      const next = current ? change(current) : current;
+      if (next && savingDraft?.slot === slot) savingDraft.kept = { ...savingDraft.kept, draft: next };
+      return next;
+    });
     draftRevision += 1;
     setDirty(true);
+  }
+
+  async function checkRestoredThenSave(): Promise<void> {
+    if (checkingRestored) return;
+    checkingRestored = true;
+    const checkedSlot = slot;
+    const shownNotice = notice();
+    setError(null);
+    await loadRoutines();
+    checkingRestored = false;
+    flush();
+    if (restoredUnchecked || closed || slot !== checkedSlot || notice() !== shownNotice) return;
+    await saveDraft();
   }
 
   async function saveDraft(): Promise<void> {
@@ -514,7 +621,19 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       setShowErrors(true);
       return;
     }
+    if (restoredUnchecked) {
+      await checkRestoredThenSave();
+      return;
+    }
     const savingRevision = draftRevision;
+    const savingSlot = slot;
+    const left = () => closed || slot !== savingSlot;
+    const inSave: SavingRoutineDraft = {
+      slot: savingSlot,
+      kept: { draft: current, base: draftBase, notice: notice() ?? "unsaved" },
+    };
+    savingDraft = inSave;
+    savingSlot.clear();
     setSaving(true);
     setError(null);
     try {
@@ -541,6 +660,12 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         props.port.runIn && result.routine.runIn === undefined
           ? { ...result.routine, runIn: current.runIn }
           : result.routine;
+      if (left()) {
+        const typed = inSave.kept.draft;
+        if (typed !== current && !savingSlot.read())
+          savingSlot.write({ draft: { ...typed, id: saved.id }, base: saved, notice: "unsaved" });
+        return;
+      }
       setRoutines((items) => {
         const next = items.some((routine) => routine.id === saved.id)
           ? items.map((routine) => (routine.id === saved.id ? saved : routine))
@@ -552,6 +677,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       if (draft()?.id === current.id) draftBase = saved;
       const placeSaved = !props.port.runIn || saved.runIn === current.runIn;
       if (!placeSaved) setError(t("routine.settings.runInSaveFailed"));
+      setNotice(null);
       if (draftRevision === savingRevision && placeSaved) setDirty(false);
       if (!current.id) void loadRuns(saved.id);
       if (result.secret && draft()?.id === saved.id) {
@@ -561,8 +687,13 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         });
       }
     } catch (caught) {
+      if (left()) {
+        if (!savingSlot.read()) savingSlot.write(inSave.kept);
+        return;
+      }
       setError(errorMessage(caught, t("routine.settings.saveFailed")));
     } finally {
+      if (savingDraft === inSave) savingDraft = null;
       setSaving(false);
     }
   }
@@ -574,10 +705,15 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       closeEditor();
       return;
     }
+    const deletingSlot = slot;
+    const left = () => closed || slot !== deletingSlot;
+    const unsaved = keptDraft();
+    deletingSlot.clear();
     setDeleting(true);
     setError(null);
     try {
       await props.port.remove(current.id);
+      if (left()) return;
       setRoutines((items) => {
         const next = items.filter((routine) => routine.id !== current.id);
         props.onCountChange(next.length);
@@ -585,6 +721,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       });
       closeEditor();
     } catch (caught) {
+      if (left()) {
+        if (unsaved && !deletingSlot.read()) deletingSlot.write(unsaved);
+        return;
+      }
       setError(errorMessage(caught, t("routine.settings.deleteFailed")));
     } finally {
       setDeleting(false);
@@ -954,6 +1094,20 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                 </div>
               </div>
 
+              <Show when={notice()}>
+                {(shown) => (
+                  <Text
+                    as="p"
+                    role="status"
+                    variant="caption"
+                    tone={shown() === "unsaved" ? "muted" : "danger"}
+                    class="agent-routine-field-error"
+                  >
+                    {t(DRAFT_NOTICES[shown()])}
+                  </Text>
+                )}
+              </Show>
+
               <label class="settings-field">
                 <span>{t("routine.settings.name")}</span>
                 <Input
@@ -1239,6 +1393,29 @@ function webhookTriggerOf(routine: RoutineEditorRecord | RoutineDraft): RoutineW
   }
   if (!isEventRoutine(routine) || routine.trigger.kind !== "webhook") return null;
   return { kind: "webhook", eventType: routine.trigger.eventType, filters: routine.trigger.filters };
+}
+
+function routineEditConflicts(draft: RoutineDraft, base: RoutineEditorRecord, routine: RoutineEditorRecord): boolean {
+  const written = editedFields(draft);
+  const before = editedFields(base);
+  const now = editedFields(routine);
+  return written.some(
+    (value, index) => value !== before[index] && now[index] !== before[index] && value !== now[index],
+  );
+}
+
+function editedFields(routine: RoutineDraft | RoutineEditorRecord): string[] {
+  const schedule = "triggerKind" in routine ? routine.schedule : routineScheduleOf(routine);
+  return [
+    routine.name.trim(),
+    routine.instruction.trim(),
+    String(routine.active),
+    routine.limitPolicy ?? "wait",
+    routine.missedPolicy ?? "skip",
+    routine.runIn ?? "chat",
+    String(routine.lowPriority ?? false),
+    JSON.stringify(webhookTriggerOf(routine) ?? schedule),
+  ];
 }
 
 function validDraft(draft: RoutineDraft): boolean {

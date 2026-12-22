@@ -1,7 +1,11 @@
 import {
+  isTaskTeachTarget,
+  TASK_TEACH_COORDINATE_LIMIT,
   TASK_TEACH_IDLE_STATE,
   TASK_TEACH_MAX_DURATION_MS,
+  TASK_TEACH_MAX_PARAMETERS,
   TASK_TEACH_MAX_STEPS,
+  TASK_TEACH_MAX_TABS,
   type TaskTeachDraft,
   type TaskTeachGap,
   type TaskTeachLimit,
@@ -60,6 +64,10 @@ function sameTab(
   right: { surface: TaskTeachSurface; tab?: number },
 ) {
   return left.surface === right.surface && left.tab === right.tab;
+}
+
+function clampScroll(delta: number): number {
+  return Math.max(-TASK_TEACH_COORDINATE_LIMIT, Math.min(TASK_TEACH_COORDINATE_LIMIT, delta));
 }
 
 interface ActiveRecording {
@@ -228,6 +236,8 @@ export class TaskTeachRecorder {
   #add(active: ActiveRecording, observed: TaskTeachObserved): boolean {
     const steps = active.steps;
     const last = steps.at(-1);
+    if (observed.tab !== undefined && observed.tab >= TASK_TEACH_MAX_TABS)
+      return this.#gap(active, { surface: observed.surface }, "hidden");
     const place = { surface: observed.surface, ...(observed.tab === undefined ? {} : { tab: observed.tab }) };
     switch (observed.kind) {
       case "open": {
@@ -260,6 +270,7 @@ export class TaskTeachRecorder {
       case "click": {
         const target = scrubTeachTarget(observed.target);
         if (Object.keys(target).length === 0) return false;
+        if (!isTaskTeachTarget(target)) return this.#gap(active, place, "hidden");
         if (
           (last?.kind === "type" || last?.kind === "select" || (last?.kind === "click" && target.role === "textbox")) &&
           sameTab(last, place) &&
@@ -282,29 +293,35 @@ export class TaskTeachRecorder {
       }
       case "scroll": {
         if (observed.deltaX === 0 && observed.deltaY === 0) return false;
-        if (last?.kind === "scroll" && sameTab(last, place)) {
-          steps[steps.length - 1] = {
-            ...last,
-            deltaX: last.deltaX + observed.deltaX,
-            deltaY: last.deltaY + observed.deltaY,
-          };
-          return true;
-        }
-        const target = observed.target ? scrubTeachTarget(observed.target) : undefined;
-        steps.push({
-          id: this.#id(active),
-          kind: "scroll",
-          ...place,
-          deltaX: observed.deltaX,
-          deltaY: observed.deltaY,
-          ...(target ? { target } : {}),
-        });
+        const merged = last?.kind === "scroll" && sameTab(last, place) ? last : null;
+        const scrubbed = merged || !observed.target ? merged?.target : scrubTeachTarget(observed.target);
+        const target = isTaskTeachTarget(scrubbed) ? scrubbed : undefined;
+        let id = merged?.id;
+        let leftX = (merged?.deltaX ?? 0) + observed.deltaX;
+        let leftY = (merged?.deltaY ?? 0) + observed.deltaY;
+        if (merged) steps.pop();
+        do {
+          const deltaX = clampScroll(leftX);
+          const deltaY = clampScroll(leftY);
+          steps.push({
+            id: id ?? this.#id(active),
+            kind: "scroll",
+            ...place,
+            deltaX,
+            deltaY,
+            ...(target ? { target } : {}),
+          });
+          id = undefined;
+          leftX -= deltaX;
+          leftY -= deltaY;
+        } while ((leftX !== 0 || leftY !== 0) && steps.length < this.#maxSteps);
         return true;
       }
       case "select": {
         const target = scrubTeachTarget(observed.target);
         const option = scrubTeachText(observed.option);
         if (!option) return false;
+        if (!isTaskTeachTarget(target)) return this.#gap(active, place, "hidden");
         const id = this.#replaceable(active, target, place);
         const step: TaskTeachStep = { id, kind: "select", ...place, target, option };
         if (id === last?.id) steps[steps.length - 1] = step;
@@ -313,6 +330,7 @@ export class TaskTeachRecorder {
       }
       case "check": {
         const target = scrubTeachTarget(observed.target);
+        if (!isTaskTeachTarget(target)) return this.#gap(active, place, "hidden");
         const id = this.#replaceable(active, target, place);
         const step: TaskTeachStep = { id, kind: "check", ...place, target, checked: observed.checked };
         if (id === last?.id) steps[steps.length - 1] = step;
@@ -347,6 +365,7 @@ export class TaskTeachRecorder {
         return this.#gap(active, place, observed.reason);
       case "type": {
         const target = scrubTeachTarget(observed.target);
+        if (!isTaskTeachTarget(target)) return this.#gap(active, place, "typing");
         if (last?.kind === "type" && sameTab(last, place) && sameTarget(last.target, target)) return false;
         const known = steps.find(
           (step): step is Extract<TaskTeachStep, { kind: "type" }> =>
@@ -354,6 +373,7 @@ export class TaskTeachRecorder {
         );
         let name = known?.parameter;
         if (!name) {
+          if (active.parameters.length >= TASK_TEACH_MAX_PARAMETERS) return this.#gap(active, place, "typing");
           const parameter = teachParameter(
             observed.field,
             new Set(active.parameters.map((entry) => entry.name)),

@@ -10,7 +10,7 @@ import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MarionDatabase } from "../src/backend/marion-database";
 import { WorkflowGitHubStore } from "../src/backend/workflows/workflow-github-store";
-import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
+import { type StoredWorkflowStep, WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/workflows";
@@ -131,9 +131,19 @@ const directory = await mkdtemp(join(tmpdir(), "marion-workflow-agent-step-"));
 let database = new MarionDatabase(directory);
 let service: WorkflowsHandle | null = null;
 
+let listedSteps: StoredWorkflowStep[] | null = null;
+
+class EarlierListRunStore extends WorkflowRunStore {
+  override openSteps(): StoredWorkflowStep[] {
+    const listed = listedSteps ?? super.openSteps();
+    listedSteps = null;
+    return listed;
+  }
+}
+
 async function open() {
   await Effect.runPromise(database.initialize());
-  const runs = new WorkflowRunStore({ database });
+  const runs = new EarlierListRunStore({ database });
   const workflows = await Effect.runPromise(
     createWorkflows({
       store: new WorkflowStore({ database, nextDueAt: workflowScheduleDueAt(() => "UTC") }),
@@ -265,7 +275,7 @@ try {
   assert.ok(runs.setRunStatus(writer.runId, "stopping", null));
   await close();
   database = new MarionDatabase(directory);
-  ({ workflows } = await open());
+  ({ workflows, runs } = await open());
   const cut = await runCauseEffect(workflows.run(writer.runId));
   check(
     "after the restart the run is stopping with a running step",
@@ -295,11 +305,20 @@ try {
   const approvedEnd = await runUntil(workflows, approved.runId, (detail) => detail.run.status === "done");
   check("a recorded task goes on after its approval, also when a sweep ran before", approvedEnd.run.status === "done");
 
+  const raced = await startRun(workflows, "Raced task", "agent-replay", recordedTaskGraph("agent-replay"));
+  const racedAsk = agentStep(await runUntil(workflows, raced.runId, asking));
+  listedSteps = runs.openSteps().map((step) => ({ ...step, status: "running" }));
+  await Effect.runPromise(workflows.sweep());
+  const racedStep = agentStep(await runCauseEffect(workflows.run(raced.runId)));
+  check("a sweep that listed the step before it asked keeps the approval", racedStep?.status === "approval", racedStep);
+  await runCauseEffect(workflows.decide({ stepId: racedAsk?.id ?? "", approved: true }));
+  await runUntil(workflows, raced.runId, (detail) => detail.run.status === "done");
+
   const replay = await startRun(workflows, "Recorded task", "agent-replay", recordedTaskGraph("agent-replay"));
   await runUntil(workflows, replay.runId, asking);
   await close();
   database = new MarionDatabase(directory);
-  ({ workflows } = await open());
+  ({ workflows, runs } = await open());
   await Effect.runPromise(workflows.sweep());
   const replayed = await runCauseEffect(workflows.run(replay.runId));
   check(

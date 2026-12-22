@@ -29,6 +29,8 @@ import type { BrowserProfileSelectProfile } from "@marion/ui/features/browser/Br
 import { browserProfileProxyNames } from "@marion/ui/features/browser/BrowserProxies";
 import {
   type AgentInstructionsCalls,
+  type AgentInstructionsDraft,
+  type AgentInstructionsDrafts,
   AgentInstructionsView,
 } from "@marion/ui/features/conversation/AgentInstructionsView";
 import {
@@ -53,15 +55,16 @@ import { type AgentFilesOptions, AgentFilesSettings } from "../files/AgentFilesS
 import { filesPort } from "../files/files-port";
 import { createStorageUsage } from "../files/storage-usage";
 import { AgentLinuxComputerView } from "../linux-computer/AgentLinuxComputerView";
-import { AgentMissionsView } from "../missions/AgentMissionsView";
+import { AgentMissionsView, missionDrafts } from "../missions/AgentMissionsView";
 import { finishMissionsOpenRequest, missionsOpenRequest } from "../missions/mission-open-request";
 import { createMissionsStore } from "../missions/missions-store";
 import { AgentMemoriesSettings } from "./AgentMemoriesSettings";
-import { AgentRoutinesSettings, type RoutineSelectionRequest } from "./AgentRoutinesSettings";
+import { AgentRoutinesSettings, type RoutineSelectionRequest, routineDrafts } from "./AgentRoutinesSettings";
 import { AgentSkillsModal, type AgentSkillsMode, type SkillDetail } from "./AgentSkillsModal";
 import { conversationPort, type SharedTableCalls } from "./conversation-port";
 import type { AgentNotificationLevelCalls } from "./conversation-runtime";
 import { createLeaveGuards, type RegisterLeaveGuard } from "./detail-leave-guard";
+import { createEditorDrafts } from "./editor-drafts";
 import { agentMemoriesPort, type MemoriesPort } from "./memories-port";
 import type { EventRoutinesApi } from "./routine-webhooks-api";
 import { agentRoutinesPort, eventRoutinesPort, type RoutinesPort } from "./routines-port";
@@ -119,6 +122,10 @@ interface AgentSettingsPanelProps
 
 export type { AgentSkillsMode };
 
+const instructionsDrafts = createEditorDrafts<AgentInstructionsDraft>();
+
+type SettingsDetail = "instructions" | "memories" | "skills" | "routines" | "missions";
+
 function profilesWithProxies(
   state: {
     profiles: readonly BrowserProfileSummary[] | undefined;
@@ -130,6 +137,8 @@ function profilesWithProxies(
   const names = browserProfileProxyNames(state.proxies ?? [], state.computers ?? [], t);
   return state.profiles?.map((profile) => ({ ...profile, proxy: names.get(profile.id) }));
 }
+
+const handledInstructionsRequests = new WeakSet<object>();
 
 export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   const { t, errorMessage } = useText();
@@ -156,11 +165,22 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   const [missionsOpenFor, setMissionsOpenFor] = createSignal<string | null>(null);
   const missions = createMissionsStore(() => (props.localHost ? props.agent.id : null));
   const missionsOpen = () => missionsOpenFor() === props.agent.id;
-  createEffect(missionsOpenRequest, (request) => {
-    if (!request || request.agentId !== props.agent.id || !props.localHost) return;
-    setMissionsOpenFor(request.agentId);
-    finishMissionsOpenRequest(request.nonce);
+  const draftServerId = () => props.skillsServerId ?? "";
+  const currentAgentId = createMemo(() => props.agent.id);
+  const detailGuards = createMemo(() => {
+    currentAgentId();
+    return createLeaveGuards();
   });
+  const registerDetailGuard: RegisterLeaveGuard = (guard) => untrack(detailGuards).register(guard);
+  const leaveDetails = (done: () => void) => untrack(detailGuards).leave(done);
+  const instructionsDraftCalls: AgentInstructionsDrafts = {
+    read: (agentId) => instructionsSlot(agentId).read(),
+    write: (agentId, written) => instructionsSlot(agentId).write(written),
+    clear: (agentId) => instructionsSlot(agentId).clear(),
+  };
+  function instructionsSlot(agentId: string) {
+    return instructionsDrafts.slot(untrack(draftServerId), agentId);
+  }
   const [draft, setDraft] = createStore({
     tables: { count: 0, open: false },
     memories: { count: 0, open: false },
@@ -260,8 +280,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     },
   );
 
-  const currentAgentId = createMemo(() => props.agent.id);
-
   const [ownLevels, setOwnLevels] = createSignal<ReadonlyMap<string, ServerNotificationLevel> | undefined>(undefined);
   let levelsRequest = 0;
   let levelsCalls: AgentNotificationLevelCalls | undefined;
@@ -309,12 +327,14 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       agentId: currentAgentId(),
     }),
     ({ agentId }) => {
+      const serverId = untrack(draftServerId);
+      setMissionsOpenFor(missionDrafts.kept(serverId, agentId) ? agentId : null);
       setDraft((state) => {
         state.tables.open = false;
         state.memories.open = false;
-        state.routines.open = false;
+        state.routines.open = routineDrafts.kept(serverId, agentId);
         state.files.open = false;
-        state.instructions.open = false;
+        state.instructions.open = instructionsDrafts.kept(serverId, agentId);
         state.skills.open = false;
         state.skills.reopenAfterMarketplace = false;
         state.linuxComputer.open = false;
@@ -419,13 +439,23 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   );
 
   createEffect(
-    () => ({ request: props.routineSelectionRequest, agentId: props.agent.id }),
-    ({ request }) => {
-      if (request) {
-        setDraft((state) => {
-          state.routines.open = true;
-        });
-      }
+    () => ({ request: missionsOpenRequest(), agentId: currentAgentId(), local: props.localHost === true }),
+    ({ request, agentId, local }) => {
+      if (!request || request.agentId !== agentId || !local) return;
+      finishMissionsOpenRequest(request.nonce);
+      untrack(() => {
+        if (!missionsOpen()) leaveDetails(() => openDetail("missions"));
+      });
+    },
+  );
+
+  createEffect(
+    () => ({ request: props.routineSelectionRequest, agentId: currentAgentId() }),
+    ({ request, agentId }, previous) => {
+      if (!request) return;
+      untrack(() => {
+        if (previous?.agentId !== agentId || !draft.routines.open) leaveDetails(() => openDetail("routines"));
+      });
     },
   );
 
@@ -438,16 +468,19 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   });
 
   const instructionsRequest = createMemo(() => props.instructionsRequest);
-  createEffect(instructionsRequest, (request) => {
-    if (request)
-      setDraft((state) => {
-        state.instructions.open = true;
+  createEffect(
+    () => ({ request: instructionsRequest(), agentId: currentAgentId() }),
+    ({ request, agentId }, previous) => {
+      if (!request || request.agentId !== agentId || handledInstructionsRequests.has(request)) return;
+      handledInstructionsRequests.add(request);
+      untrack(() => {
+        if (previous?.agentId !== agentId || !draft.instructions.open) leaveDetails(() => openDetail("instructions"));
       });
-  });
+    },
+  );
 
   const settingReveal = createMemo(() => props.settingReveal);
   const [panelReveal, setPanelReveal] = createSignal<AgentSettingReveal | null>(null);
-  const { register: registerDetailGuard, leave: leaveDetails } = createLeaveGuards();
   const releaseLeaveGuard = untrack(() => props.registerLeaveGuard?.(leaveDetails));
   onCleanup(() => releaseLeaveGuard?.());
   createEffect(settingReveal, (request) => {
@@ -457,7 +490,11 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   });
   function revealSetting(request: AgentSettingReveal): void {
     const detail = revealDetail(request.settingId);
-    setMissionsOpenFor(null);
+    openDetail(detail);
+    setPanelReveal(detail === "skills" ? null : request);
+  }
+  function openDetail(detail: SettingsDetail | null): void {
+    setMissionsOpenFor(detail === "missions" ? props.agent.id : null);
     setDraft((state) => {
       state.instructions.open = detail === "instructions";
       state.memories.open = detail === "memories";
@@ -466,9 +503,8 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       state.files.open = false;
       state.linuxComputer.open = false;
     });
-    setPanelReveal(detail === "skills" ? null : request);
   }
-  function revealDetail(settingId: AgentSettingLinkId): "instructions" | "memories" | "skills" | "routines" | null {
+  function revealDetail(settingId: AgentSettingLinkId): Exclude<SettingsDetail, "missions"> | null {
     if (settingId === "agent.instructions" && props.instructionsFile) return "instructions";
     if (settingId === "agent.memories") return "memories";
     if (settingId === "agent.skills" && skillsMode() !== "hidden") return "skills";
@@ -618,21 +654,25 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         </>
       }
     >
-      <Show when={draft.instructions.open && props.instructionsFile}>
-        {(calls) => (
-          <AgentInstructionsView
-            agentId={props.agent.id}
-            folder={props.agent.workspacePath}
-            working={props.working}
-            calls={calls()}
-            onBack={() =>
-              setDraft((state) => {
-                state.instructions.open = false;
-              })
-            }
-            onClose={props.onClose}
-          />
-        )}
+      <Show when={draft.instructions.open && props.instructionsFile ? props.agent.id : null} keyed>
+        <Show when={props.instructionsFile}>
+          {(calls) => (
+            <AgentInstructionsView
+              agentId={props.agent.id}
+              folder={props.agent.workspacePath}
+              working={props.working}
+              calls={calls()}
+              drafts={instructionsDraftCalls}
+              registerLeaveGuard={registerDetailGuard}
+              onBack={() =>
+                setDraft((state) => {
+                  state.instructions.open = false;
+                })
+              }
+              onClose={props.onClose}
+            />
+          )}
+        </Show>
       </Show>
       <Show when={draft.linuxComputer.open && props.localHost ? props.agent.id : null} keyed>
         <AgentLinuxComputerView
@@ -661,18 +701,21 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           />
         )}
       </Show>
-      <Show when={missionsOpen()}>
+      <Show when={missionsOpen() ? props.agent.id : null} keyed>
         <AgentMissionsView
           store={missions}
+          serverId={draftServerId()}
+          agentId={props.agent.id}
           onBack={() => setMissionsOpenFor(null)}
           onClose={props.onClose}
           registerLeaveGuard={registerDetailGuard}
         />
       </Show>
-      <Show when={draft.routines.open}>
+      <Show when={draft.routines.open ? props.agent.id : null} keyed>
         <div class="agent-routines-overlay">
           <AgentRoutinesSettings
             port={routinesPort()}
+            serverId={draftServerId()}
             onCountChange={(count) =>
               setDraft((state) => {
                 state.routines.count = count;

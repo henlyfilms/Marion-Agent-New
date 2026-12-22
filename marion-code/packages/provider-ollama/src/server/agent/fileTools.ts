@@ -205,6 +205,9 @@ export interface WriteFileInput {
   readonly content: string;
 }
 
+const hasOnlyWindowsLines = (text: string): boolean =>
+  text.includes("\r\n") && !/(?<!\r)\n/.test(text);
+
 export const prepareWriteFile = Effect.fn("OllamaFiles.prepareWriteFile")(function* (
   access: WorkspaceAccess,
   input: WriteFileInput,
@@ -212,10 +215,14 @@ export const prepareWriteFile = Effect.fn("OllamaFiles.prepareWriteFile")(functi
   const path = yield* checkedPath(access, input.path, "write");
   const kind = yield* fileKind(path);
   const before = kind.type === "missing" ? undefined : yield* readEditableFile(path, input.path);
-  const after =
-    before?.startsWith(BYTE_ORDER_MARK) && !input.content.startsWith(BYTE_ORDER_MARK)
-      ? `${BYTE_ORDER_MARK}${input.content}`
+  const content =
+    before !== undefined && hasOnlyWindowsLines(before) && !input.content.includes("\r\n")
+      ? input.content.replaceAll("\n", "\r\n")
       : input.content;
+  const after =
+    before?.startsWith(BYTE_ORDER_MARK) && !content.startsWith(BYTE_ORDER_MARK)
+      ? `${BYTE_ORDER_MARK}${content}`
+      : content;
   if (before === after) {
     return yield* failWith(`The file ${input.path} already has this content.`);
   }
@@ -236,6 +243,68 @@ export interface EditFileInput {
   readonly replaceAll: boolean;
 }
 
+const lineEndingAt = (text: string, offset: number): string => {
+  const next = text.indexOf("\n", offset);
+  const end = next === -1 ? text.lastIndexOf("\n") : next;
+  return end > 0 && text[end - 1] === "\r" ? "\r\n" : "\n";
+};
+
+const withLineEndings = (input: EditFileInput, match: string, nearby: string): string => {
+  if (input.oldText.includes("\r\n") || input.newText.includes("\r\n")) return input.newText;
+  const endings = match.match(/\r?\n/g) ?? [nearby];
+  let line = 0;
+  return input.newText.replace(
+    /\n/g,
+    () => endings[Math.min(line++, endings.length - 1)] ?? nearby,
+  );
+};
+
+interface TextPlace {
+  readonly start: number;
+  readonly end: number;
+}
+
+const findText = (text: string, wanted: string): ReadonlyArray<TextPlace> => {
+  const anyEnding = !wanted.includes("\r\n");
+  const searched = anyEnding ? text.replaceAll("\r\n", "\n") : text;
+  const places: Array<TextPlace> = [];
+  let carriageReturns = 0;
+  let nextReturn = anyEnding ? text.indexOf("\r\n") : -1;
+  const originalOffset = (offset: number): number => {
+    while (nextReturn !== -1 && nextReturn - carriageReturns < offset) {
+      carriageReturns += 1;
+      nextReturn = text.indexOf("\r\n", nextReturn + 2);
+    }
+    return offset + carriageReturns;
+  };
+  for (
+    let found = searched.indexOf(wanted);
+    found !== -1;
+    found = searched.indexOf(wanted, found + wanted.length)
+  ) {
+    const start = originalOffset(found);
+    places.push({ start, end: originalOffset(found + wanted.length) });
+  }
+  return places;
+};
+
+const replacePlaces = (
+  text: string,
+  places: ReadonlyArray<TextPlace>,
+  replacement: (match: string, offset: number) => string,
+): string => {
+  const parts: Array<string> = [];
+  let end = 0;
+  for (const place of places) {
+    parts.push(
+      text.slice(end, place.start),
+      replacement(text.slice(place.start, place.end), place.start),
+    );
+    end = place.end;
+  }
+  return parts.join("") + text.slice(end);
+};
+
 export const prepareEditFile = Effect.fn("OllamaFiles.prepareEditFile")(function* (
   access: WorkspaceAccess,
   input: EditFileInput,
@@ -248,12 +317,8 @@ export const prepareEditFile = Effect.fn("OllamaFiles.prepareEditFile")(function
   }
   const path = yield* checkedPath(access, input.path, "write");
   const before = yield* readEditableFile(path, input.path);
-  const windowsLines =
-    !before.includes(input.oldText) && before.includes("\r\n") && !input.oldText.includes("\r\n");
-  const oldText = windowsLines ? input.oldText.replaceAll("\n", "\r\n") : input.oldText;
-  const newText = windowsLines ? input.newText.replaceAll("\n", "\r\n") : input.newText;
-  const parts = before.split(oldText);
-  const matches = parts.length - 1;
+  const places = findText(before, input.oldText);
+  const matches = places.length;
   if (matches === 0) {
     return yield* failWith(
       `old_text is not in ${input.path}. Read the file again and copy the text exactly, with its spaces.`,
@@ -268,7 +333,9 @@ export const prepareEditFile = Effect.fn("OllamaFiles.prepareEditFile")(function
     requested: input.path,
     path,
     before,
-    after: parts.join(newText),
+    after: replacePlaces(before, places, (match, offset) =>
+      withLineEndings(input, match, lineEndingAt(before, offset)),
+    ),
     title: `Edit ${input.path}`,
     done: `The file ${input.path} is changed in ${matches} ${matches === 1 ? "place" : "places"}.`,
   });

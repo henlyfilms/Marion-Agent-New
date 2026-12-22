@@ -1411,8 +1411,10 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("marion/bac
               for (const step of runs.steps(run.id)) if (isOpenStep(step)) yield* stopNow(step);
           }
           const unreadable = runs.unreadableOpenRunIds();
-          for (const step of runs.openSteps()) {
-            if (step.runId && unreadable.has(step.runId)) continue;
+          for (const listed of runs.openSteps()) {
+            if (listed.runId && unreadable.has(listed.runId)) continue;
+            const step = runs.step(listed.id);
+            if (!step) continue;
             if (step.status === "approval" && step.kind === "agent" && !macroResumes.has(step.id)) {
               const lost = settle(step, { status: "failed", error: sourceText("error.workflow.approvalLost") });
               if (lost && step.runId) runIds.add(step.runId);

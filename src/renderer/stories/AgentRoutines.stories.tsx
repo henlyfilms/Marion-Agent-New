@@ -68,6 +68,7 @@ function RoutinesStory(props: { routines?: Routine[]; runs?: RoutineRun[]; local
     <main style={{ width: "380px", height: "720px", overflow: "auto", background: "var(--marion-bg-canvas)" }}>
       <AgentRoutinesSettings
         port={agentRoutinesPort("chief", undefined, props.localHost === true, mock.api.agent)}
+        serverId="story"
         onCountChange={fn()}
         onBack={fn()}
         onClose={fn()}
@@ -123,7 +124,7 @@ function WebhookRoutineStory() {
   });
   return (
     <main style={{ width: "380px", height: "720px", overflow: "auto", background: "var(--marion-bg-canvas)" }}>
-      <AgentRoutinesSettings port={port} onCountChange={fn()} onBack={fn()} onClose={fn()} />
+      <AgentRoutinesSettings port={port} serverId="story" onCountChange={fn()} onBack={fn()} onClose={fn()} />
     </main>
   );
 }
@@ -177,7 +178,11 @@ function FullSettingsPanelStory() {
 const meta = {
   title: "Settings/Agent Routines",
   component: AgentRoutinesSettings,
-  args: { port: agentRoutinesPort("chief", undefined, false, createMockMarion().api.agent), onCountChange: fn() },
+  args: {
+    port: agentRoutinesPort("chief", undefined, false, createMockMarion().api.agent),
+    serverId: "story",
+    onCountChange: fn(),
+  },
   parameters: { layout: "centered", a11y: { test: "error" } },
 } satisfies Meta<typeof AgentRoutinesSettings>;
 

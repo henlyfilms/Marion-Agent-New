@@ -46,6 +46,7 @@ const context = createSimpleContext({
     });
     const page = basePage;
     const [chatOpenRequest, setChatOpenRequest] = createSignal(0);
+    let takenChatRequest = 0;
 
     createEffect(settings.appSettingsOpenRequest, (request, previous) => {
       if (previous === undefined || request === previous) return;
@@ -109,6 +110,12 @@ const context = createSimpleContext({
       settingsPlacement,
       pageBack,
       chatOpenRequest,
+      takeChatRequest(): boolean {
+        const request = untrack(chatOpenRequest);
+        const waiting = request > takenChatRequest;
+        takenChatRequest = request;
+        return waiting;
+      },
       requestChat() {
         setChatOpenRequest((request) => request + 1);
       },

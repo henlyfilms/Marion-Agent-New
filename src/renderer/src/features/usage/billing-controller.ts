@@ -76,7 +76,10 @@ export function createBillingController(port: () => UsagePort): BillingControlle
       await Promise.all([saved, refresh()]);
     },
     actions: {
-      savePlan: (input) => change(port().billing.savePlan(input)),
+      savePlan: async (input) => {
+        await change(port().billing.savePlan(input));
+        void refresh();
+      },
       addPayments: (input) => change(port().billing.addPayments(input)),
       editPayment: (input) => change(port().billing.editPayment(input)),
       removePayment: (id) => change(port().billing.removePayment({ id })),

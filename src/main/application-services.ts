@@ -227,6 +227,7 @@ import { type CustomProviderChanges, createCustomProviderChanges } from "./custo
 import { CustomProviderStore } from "./custom-provider-store";
 import { MCP_OAUTH_REDIRECT_URL } from "./deep-link-router";
 import { DetachedBrowserWindow } from "./detached-browser-window";
+import { APP_BUNDLE_ID } from "./development-profile";
 import { performDynamicIslandCriticalAction } from "./dynamic-island-actions";
 import { DynamicIslandFailed, DynamicIslandWindowController, toDynamicIslandFailed } from "./dynamic-island-window";
 import {
@@ -553,7 +554,6 @@ const PROTONPASS_CONNECTOR_FILE = "marion-protonpass-connector-v1.json";
 const VAULT_FILE = "marion-vault-v1.json";
 const HERMES_IMPORT_LINKS_FILE = "marion-hermes-imports-v1.json";
 
-const PACKAGED_BUNDLE_IDENTIFIER = "app.marion.desktop";
 const DEVELOPMENT_BUNDLE_IDENTIFIER = "com.github.Electron";
 
 const TEARDOWN_ORDER = {
@@ -1580,7 +1580,7 @@ export async function createApplicationServices({
       }),
     ),
     supported: isSupportedCuaDriverTarget(process.platform, process.arch),
-    hostBundleId: app.isPackaged ? PACKAGED_BUNDLE_IDENTIFIER : DEVELOPMENT_BUNDLE_IDENTIFIER,
+    hostBundleId: app.isPackaged ? APP_BUNDLE_ID : DEVELOPMENT_BUNDLE_IDENTIFIER,
     platform: process.platform,
     onDiagnostic: (message) => {
       Effect.runFork(appendRemoteDiagnosticLog(join(app.getPath("userData"), "logs", "remote"), "cua-driver", message));
@@ -2407,7 +2407,8 @@ export async function createApplicationServices({
       },
       channelPost: (input) => service.channels.postNote(input),
       connectionOn: (connectionId) => messagingGateways.connectionOn(connectionId),
-      post: (connectionId, placeId, text) => Effect.promise(() => messagingGateways.post(connectionId, placeId, text)),
+      post: (connectionId, placeId, text) =>
+        Effect.promise((stop) => messagingGateways.post(connectionId, placeId, text, stop)),
       changed: (workflowId, agentId) => service.notifyWorkflowsChanged(workflowId, agentId),
       rearm: () => service.armRoutines(),
       timezone: () => serverTimezone.effective(),
@@ -3020,6 +3021,7 @@ export async function createApplicationServices({
         ),
       ),
   });
+  teardown.push(TEARDOWN_ORDER.agentLog, "the billing commands", () => billing.dispose());
   if (app.isPackaged) teardown.push(TEARDOWN_ORDER.agentLog, "the billing reads", billing.startBackgroundReads());
   const marionStats = new MarionStatsService({
     store: new MarionStatsStore({

@@ -15,6 +15,8 @@ export function CrmScreen(props: {
     <div class="crm-window-page">
       <CrmView
         data={crm.data}
+        failure={crm.failure}
+        onRetry={crm.onRetry}
         agents={props.agents}
         selected={crm.selected}
         drawer={crm.drawer}

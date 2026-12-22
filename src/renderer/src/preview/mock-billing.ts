@@ -18,6 +18,7 @@ function mockPlan(change: Partial<BillingPlan> & Pick<BillingPlan, "provider" | 
     dateSource: null,
     renews: true,
     periodValueUsd: null,
+    periodValuePartial: false,
     detected: { name: change.name, priceUsd: change.priceUsd },
     choice: null,
     ...change,
@@ -96,6 +97,8 @@ export function mockBilling(): MarionDesktopApi["billing"] {
       valueState: "ready",
       monthPlanValueUsd: 1696.58,
       monthApiUseUsd: 0,
+      monthValuePartial: false,
+      valueMissing: [],
     };
   };
   return {

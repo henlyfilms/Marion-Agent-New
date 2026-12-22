@@ -13,7 +13,7 @@ import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, createStore, For, Show, untrack } from "solid-js";
 import { createSidePanelWidth, readSidePanelWidth, saveSidePanelWidth } from "../../components/side-panel-width";
 import { AgentMemoriesSettings } from "../conversation/AgentMemoriesSettings";
-import { AgentRoutinesSettings } from "../conversation/AgentRoutinesSettings";
+import { AgentRoutinesSettings, routineDrafts } from "../conversation/AgentRoutinesSettings";
 import type { ConversationChannelSettingsPaneProps } from "../conversation/conversation-types";
 import { channelMemoriesPort } from "../conversation/memories-port";
 import { desktopEventRoutinesApi } from "../conversation/routine-webhooks-api";
@@ -194,9 +194,10 @@ export function ChannelSettingsPane(
       if (archived) props.onClose();
     },
   );
+  const draftServerId = () => props.routines.eventsServerId() ?? "";
   const [panel, setPanel] = createStore({
     memories: { open: false, count: 0 },
-    routines: { open: false, count: 0 },
+    routines: { open: untrack(() => routineDrafts.kept(draftServerId(), props.channelId)), count: 0 },
     folders: { open: false },
   });
   const channelName = createMemo(() => page()?.channel.name ?? "");
@@ -362,6 +363,7 @@ export function ChannelSettingsPane(
       <Show when={panel.routines.open}>
         <AgentRoutinesSettings
           port={routinesPort()}
+          serverId={draftServerId()}
           onCountChange={(count) =>
             setPanel((state) => {
               state.routines.count = count;

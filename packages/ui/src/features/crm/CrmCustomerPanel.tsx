@@ -421,7 +421,22 @@ export function CrmCustomerPanel(props: { crm: CrmViewModel; customer: CrmCustom
         </PanelSection>
 
         <PanelSection title={t("crm.customer.activity")}>
-          <Show when={drawer()?.activity} keyed fallback={<p class="crm-muted">{t("crm.customer.loading")}</p>}>
+          <Show
+            when={drawer()?.activity}
+            keyed
+            fallback={
+              <Show when={drawer()?.failure} fallback={<p class="crm-muted">{t("crm.customer.loading")}</p>}>
+                {(failure) => (
+                  <div class="crm-failure" role="alert">
+                    <p>{failure()}</p>
+                    <Button size="sm" variant="secondary" onClick={() => crm.retry()}>
+                      {t("common.tryAgain")}
+                    </Button>
+                  </div>
+                )}
+              </Show>
+            }
+          >
             {(activity) => (
               <ol class="crm-timeline">
                 <For each={activity}>

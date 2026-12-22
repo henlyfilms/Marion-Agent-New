@@ -35,8 +35,10 @@ import {
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { useFullAccess } from "./full-access";
+import { SettingsLoadError } from "./SettingsLoadError";
 import { settingsPort } from "./settings-port";
 import { whileSettingsTabActive } from "./settings-tab-activity";
+import { loadWhileSettingsTabActive } from "./settings-tab-load";
 import {
   detectTeamConflicts,
   type TeamConflict,
@@ -102,12 +104,6 @@ export function SettingsTeamTab() {
   whileSettingsTabActive(() => {
     let active = true;
     const port = settingsPort();
-    void port.getUniversalMemories().then((loaded) => {
-      if (active) setMemories(loaded);
-    });
-    void port.getUniversalSkills().then((loaded) => {
-      if (active) setSkills(loaded);
-    });
     void port.skills
       .localList()
       .then((listed) => {
@@ -124,13 +120,21 @@ export function SettingsTeamTab() {
       .catch(() => {
         if (active) setBotsFailed(true);
       });
-    const stopMemories = port.onUniversalMemories(setMemories);
-    const stopSkills = port.onUniversalSkills(setSkills);
     return () => {
       active = false;
-      stopMemories();
-      stopSkills();
     };
+  });
+  const savedMemories = loadWhileSettingsTabActive({
+    read: () => settingsPort().getUniversalMemories(),
+    show: setMemories,
+    follow: () => settingsPort().onUniversalMemories(setMemories),
+    failed: () => i18n.t("settings.team.memories.loadFailed"),
+  });
+  const savedSkills = loadWhileSettingsTabActive({
+    read: () => settingsPort().getUniversalSkills(),
+    show: setSkills,
+    follow: () => settingsPort().onUniversalSkills(setSkills),
+    failed: () => i18n.t("settings.team.skills.loadFailed"),
   });
 
   async function change(next: UniversalMemoryChange): Promise<boolean> {
@@ -246,6 +250,9 @@ export function SettingsTeamTab() {
           limit: UNIVERSAL_MEMORY_LIMIT,
         })}
       >
+        <Show when={savedMemories.error()}>
+          {(message) => <SettingsLoadError message={message()} onRetry={savedMemories.retry} />}
+        </Show>
         <ItemGroup class="settings-modal-card">
           <Item data-settings-row="settings.team.memories.title" class="settings-modal-row">
             <ItemContent>
@@ -279,6 +286,9 @@ export function SettingsTeamTab() {
           limit: UNIVERSAL_SKILL_LIMIT,
         })}
       >
+        <Show when={savedSkills.error()}>
+          {(message) => <SettingsLoadError message={message()} onRetry={savedSkills.retry} />}
+        </Show>
         <ItemGroup class="settings-modal-card">
           <Show when={library().length === 0}>
             <Item class="settings-modal-row">

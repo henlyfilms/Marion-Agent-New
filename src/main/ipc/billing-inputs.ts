@@ -1,6 +1,7 @@
 import {
   BILLING_INTERVALS,
   BILLING_LIMITS,
+  BILLING_PAYMENT_SOURCES,
   BILLING_PLAN_PROVIDERS,
   BILLING_SERVICES,
   type BillingAddPaymentsInput,
@@ -25,6 +26,11 @@ function billingAmount(value: unknown): number {
   return Math.round(value * 100) / 100;
 }
 
+function billingPaid(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new Error("The billing amount is invalid.");
+  return value < 0 ? -billingAmount(-value) : billingAmount(value);
+}
+
 function billingDate(value: unknown): string {
   if (!isBillingDay(value)) throw new Error("The billing date is invalid.");
   return value;
@@ -34,7 +40,7 @@ function billingPayment(value: unknown): BillingPaymentInput {
   const payment = request(value);
   if (typeof payment.note !== "string" || payment.note.length > BILLING_LIMITS.note)
     throw new Error("The billing note is invalid.");
-  return { date: billingDate(payment.date), amountUsd: billingAmount(payment.amountUsd), note: payment.note.trim() };
+  return { date: billingDate(payment.date), amountUsd: billingPaid(payment.amountUsd), note: payment.note.trim() };
 }
 
 export function parseBillingOverviewInput(value: unknown): BillingOverviewInput {
@@ -65,7 +71,8 @@ export function parseBillingAddPaymentsInput(value: unknown): BillingAddPayments
     input.payments.length > BILLING_LIMITS.paymentsPerRequest
   )
     throw new Error("The billing payments are invalid.");
-  return { service: input.service, payments: input.payments.map(billingPayment) };
+  if (!isOneOf(BILLING_PAYMENT_SOURCES, input.source)) throw new Error("The billing payment source is invalid.");
+  return { service: input.service, source: input.source, payments: input.payments.map(billingPayment) };
 }
 
 export function parseBillingEditPaymentInput(value: unknown): BillingEditPaymentInput {

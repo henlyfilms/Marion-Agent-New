@@ -610,6 +610,10 @@ function PaymentActions(props: { crm: CrmViewModel; payment: CrmPayment; inPanel
   const markPaid = useMarkPaid(props.crm);
   const [deleting, setDeleting] = createSignal(false);
   const open = () => props.payment.paidAt === null;
+  const continuesPlan = () => {
+    const plan = props.crm.customer(props.payment.customerId)?.plans.find((item) => item.id === props.payment.planId);
+    return open() && plan !== undefined && plan.every !== "once" && plan.endsOn === null;
+  };
   return (
     <>
       <DropdownMenu.Root placement="bottom-end" gutter={4}>
@@ -670,7 +674,7 @@ function PaymentActions(props: { crm: CrmViewModel; payment: CrmPayment; inPanel
         open={deleting()}
         tone="destructive"
         title={t("crm.payment.deleteTitle", { invoice: text.invoice(props.payment.number) })}
-        description={t("crm.payment.deleteBody", {
+        description={t(continuesPlan() ? "crm.payment.deletePlanBody" : "crm.payment.deleteBody", {
           label: props.payment.label,
           amount: text.money(props.payment.amountMinor, props.payment.currency),
         })}

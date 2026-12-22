@@ -90,6 +90,8 @@ export interface LearningRegression {
 }
 
 export const LEARNING_REGRESSION_LIMIT = 50;
+export const LEARNING_SKILL_PROPOSAL_LIMIT = 50;
+export const LEARNING_SKILL_TEXT_LIMIT = 11 * 1024 * 1024;
 
 export interface LearningSettings {
   enabled: boolean;

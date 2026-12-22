@@ -1,6 +1,6 @@
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Fiber, Option } from "effect";
-import type { Embedder } from "./embedder";
+import type { Embedder, Embeddings } from "./embedder";
 import type { ChatScopeFilter, LearningVectorStore, VectorKind, VectorRow } from "./learning-vector-store";
 import { contentHash, cosine, normalizedVector, type ScoredId } from "./semantic-vectors";
 
@@ -52,9 +52,16 @@ interface PendingVector {
 
 const ITEM_KINDS: readonly ItemVectorKind[] = ["agent-memory", "universal-memory", "skill"];
 
+const PROBE_TEXT = "ok";
+
+function refusedKey(entry: PendingVector): string {
+  return JSON.stringify([entry.kind, entry.entityId, entry.hash]);
+}
+
 export class SemanticRecall {
   readonly #options: SemanticRecallOptions;
   readonly #queries = new Map<string, QueryVector>();
+  readonly #refused = new Set<string>();
   #known: string | null | undefined = undefined;
   #pass: Fiber.Fiber<number> | null = null;
   #running = false;
@@ -145,6 +152,7 @@ export class SemanticRecall {
     if (this.#model === model) return;
     const removed = this.#options.vectors.forgetOtherModels(model);
     this.#queries.clear();
+    this.#refused.clear();
     if (this.#model !== null || removed > 0)
       logger.info("The local embedding model changed, so meaning search makes new vectors.", { removed });
     this.#known = model;
@@ -213,15 +221,13 @@ export class SemanticRecall {
       if (pending.length === 0) break;
       const next = pending.slice(0, SEMANTIC_LIMITS.batch);
       pending = pending.slice(SEMANTIC_LIMITS.batch);
-      const answer = yield* this.#options.embedder.embed(
-        next.map((entry) => entry.text),
-        "background",
-      );
+      const answer = yield* this.#embedEach(next);
       if (!answer) break;
       const changed = this.#model !== answer.model;
       this.#modelSeen(answer.model);
       const rows: VectorRow[] = next.flatMap((entry, index) => {
         const vector = normalizedVector(answer.vectors[index] ?? []);
+        if (!vector) this.#refused.add(refusedKey(entry));
         return vector
           ? [{ kind: entry.kind, entityId: entry.entityId, ownerId: entry.ownerId, hash: entry.hash, vector }]
           : [];
@@ -232,6 +238,26 @@ export class SemanticRecall {
     }
     return embedded;
   }).bind(this);
+
+  readonly #embedEach = Effect.fn("SemanticRecall.embedEach")(function* (
+    this: SemanticRecall,
+    entries: readonly PendingVector[],
+  ): Effect.fn.Return<Embeddings | null> {
+    const embed = (texts: readonly string[]) => this.#options.embedder.embed(texts, "background");
+    const together = yield* embed(entries.map((entry) => entry.text));
+    if (together) return together;
+    const working = yield* embed([PROBE_TEXT]);
+    if (!working) return null;
+    const vectors: (readonly number[])[] = [];
+    for (const entry of entries) {
+      if (this.#stopped) return null;
+      const alone = yield* embed([entry.text]);
+      const model = alone ?? (yield* embed([PROBE_TEXT]));
+      if (model?.model !== working.model) return null;
+      vectors.push(alone?.vectors[0] ?? []);
+    }
+    return { model: working.model, vectors };
+  });
 
   #pendingItems(items: readonly SemanticItem[]): PendingVector[] {
     const vectors = this.#options.vectors;
@@ -245,7 +271,8 @@ export class SemanticRecall {
         if (!text) continue;
         seen.add(item.id);
         const hash = contentHash(text);
-        if (stored.get(item.id) !== hash) pending.push({ kind, entityId: item.id, ownerId: item.ownerId, text, hash });
+        const entry = { kind, entityId: item.id, ownerId: item.ownerId, text, hash };
+        if (stored.get(item.id) !== hash && !this.#refused.has(refusedKey(entry))) pending.push(entry);
       }
       vectors.forget(
         kind,
@@ -256,11 +283,14 @@ export class SemanticRecall {
   }
 
   #pendingChat(model: string): PendingVector[] {
-    return this.#options.vectors.chatWithoutVectors(model, SEMANTIC_LIMITS.chatScan).flatMap((row) => {
+    const scan = SEMANTIC_LIMITS.chatScan + this.#refused.size;
+    return this.#options.vectors.chatWithoutVectors(model, scan).flatMap((row) => {
       const text = this.#options.redact(row.text).trim();
-      return text
-        ? [{ kind: "chat" as const, entityId: row.key, ownerId: row.ownerId, text, hash: contentHash(text) }]
-        : [];
+      const entry = { kind: "chat" as const, entityId: row.key, ownerId: row.ownerId, text, hash: contentHash(text) };
+      if (this.#refused.has(refusedKey(entry))) return [];
+      if (text) return [entry];
+      this.#refused.add(refusedKey(entry));
+      return [];
     });
   }
 }

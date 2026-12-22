@@ -18,6 +18,7 @@ import {
   BillingPaymentDialog,
   type BillingPaymentDraft,
   BillingPlanDialog,
+  billingDate,
   billingPaymentDraft,
   billingServiceLabels,
   ownBillingPayment,
@@ -48,13 +49,23 @@ export interface BillingActions {
   removePayment: (id: string) => Promise<void>;
 }
 
-function billingDate(day: string, text: Pick<TextValue, "format">): string {
-  return text.format.date(new Date(`${day}T12:00:00`), { month: "short", day: "numeric", year: "numeric" });
-}
-
 function stateNote(state: BillingReadState, refreshing: boolean, text: Pick<TextValue, "t">): string | null {
   if (state === "ready" || (state === "unread" && refreshing)) return null;
   return text.t(STATE_NOTES[state]);
+}
+
+function currentDay(known: string): string {
+  const day = localDay(new Date());
+  return day > known ? day : known;
+}
+
+function localDay(at: Date): string {
+  return [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+}
+
+function oldReadDate(readAt: string | null, today: string): string | null {
+  const day = readAt === null ? today : localDay(new Date(readAt));
+  return day < today ? day : null;
 }
 
 function BillingTotal(props: { label: string; sum: BillingSum }) {
@@ -65,7 +76,7 @@ function BillingTotal(props: { label: string; sum: BillingSum }) {
       <span>{props.label}</span>
       <strong>{usageCost(props.sum.confirmedUsd + props.sum.estimatedUsd, text)}</strong>
       <small>
-        <Show when={props.sum.confirmedUsd > 0}>
+        <Show when={props.sum.confirmedUsd !== 0}>
           <span>{t("billing.total.confirmed", { amount: usageCost(props.sum.confirmedUsd, text) })}</span>
         </Show>
         <Show when={props.sum.estimatedUsd > 0}>
@@ -79,12 +90,12 @@ function BillingTotal(props: { label: string; sum: BillingSum }) {
   );
 }
 
-function nextPayment(overview: BillingOverview): BillingPlan | null {
-  return (
-    overview.plans
-      .filter((plan) => plan.renews && plan.nextDate !== null && plan.nextDate >= overview.today && plan.priceUsd !== 0)
-      .sort((a, b) => (a.nextDate ?? "").localeCompare(b.nextDate ?? ""))[0] ?? null
+function nextPayments(overview: BillingOverview): { day: string; plans: BillingPlan[] } | null {
+  const plans = overview.plans.filter(
+    (plan) => plan.renews && plan.nextDate !== null && plan.nextDate >= overview.today && plan.priceUsd !== 0,
   );
+  const day = plans.flatMap((plan) => plan.nextDate ?? []).sort()[0];
+  return day === undefined ? null : { day, plans: plans.filter((plan) => plan.nextDate === day) };
 }
 
 function BillingNext(props: { overview: BillingOverview }) {
@@ -93,17 +104,21 @@ function BillingNext(props: { overview: BillingOverview }) {
   return (
     <div class="usage-hero-figure billing-total">
       <span>{t("billing.total.next")}</span>
-      <Show when={nextPayment(props.overview)} fallback={<strong>{t("billing.total.none")}</strong>}>
-        {(plan) => (
+      <Show when={nextPayments(props.overview)} fallback={<strong>{t("billing.total.none")}</strong>}>
+        {(next) => (
           <>
-            <strong>{billingDate(plan().nextDate ?? props.overview.today, text)}</strong>
-            <small>
-              <span>{t(billingServiceLabels[plan().provider])}</span>
-              <Show when={plan().priceUsd}>{(price) => <span>{usageCost(price(), text)}</span>}</Show>
-              <Show when={plan().dateSource === "estimated"}>
-                <span>{t("billing.source.estimated")}</span>
-              </Show>
-            </small>
+            <strong>{billingDate(next().day, text)}</strong>
+            <For each={next().plans} keyed={(plan) => plan.provider}>
+              {(plan) => (
+                <small>
+                  <span>{t(billingServiceLabels[plan().provider])}</span>
+                  <Show when={plan().priceUsd}>{(price) => <span>{usageCost(price(), text)}</span>}</Show>
+                  <Show when={plan().dateSource === "estimated"}>
+                    <span>{t("billing.source.estimated")}</span>
+                  </Show>
+                </small>
+              )}
+            </For>
           </>
         )}
       </Show>
@@ -148,7 +163,7 @@ function BillingPlanRow(props: { plan: BillingPlan; today: string; refreshing: b
         </p>
         <Show when={props.plan.periodValueUsd !== null && props.plan.periodStart !== null}>
           <p class="billing-row-line">
-            {t("billing.plans.value", {
+            {t(props.plan.periodValuePartial ? "billing.plans.valueAtLeast" : "billing.plans.value", {
               value: usageCost(props.plan.periodValueUsd, text),
               date: billingDate(props.plan.periodStart ?? props.today, text),
             })}
@@ -198,6 +213,9 @@ function BillingCloud(props: { overview: BillingOverview; refreshing: boolean })
                 })}
               </p>
             </Show>
+            <Show when={oldReadDate(modal().readAt, props.overview.today)}>
+              {(day) => <p class="billing-row-line">{t("billing.cloud.readOn", { date: billingDate(day(), text) })}</p>}
+            </Show>
             <Show when={stateNote(modal().state, props.refreshing, text)}>
               {(note) => <p class="billing-row-line">{note()}</p>}
             </Show>
@@ -218,6 +236,9 @@ function BillingCloud(props: { overview: BillingOverview; refreshing: boolean })
                   value: usageCost(colab().monthListUsd, text),
                 })}
               </p>
+            </Show>
+            <Show when={oldReadDate(colab().readAt, props.overview.today)}>
+              {(day) => <p class="billing-row-line">{t("billing.cloud.readOn", { date: billingDate(day(), text) })}</p>}
             </Show>
             <Show when={(colab().unitsPerHour ?? 0) > 0}>
               <p class="billing-row-line">
@@ -322,7 +343,7 @@ function BillingPaymentRow(props: { payment: BillingPayment; onOpen: () => void;
               <Trash2 />
             </IconButton>
           </Match>
-          <Match when={props.payment.state === "estimated"}>
+          <Match when={props.payment.state === "estimated" && props.payment.service !== "modal"}>
             <Button
               variant="outline"
               size="sm"
@@ -379,10 +400,21 @@ export function BillingView(props: { overview: BillingOverview; refreshing: bool
                 : t(props.overview.valueState === "not-allowed" ? "billing.value.notAllowed" : "billing.value.unknown")
             }
           >
-            {t("billing.value.month", {
+            {t(props.overview.monthValuePartial ? "billing.value.monthAtLeast" : "billing.value.month", {
               value: usageCost(props.overview.monthPlanValueUsd, text),
-              api: usageCost(props.overview.monthApiUseUsd, text),
+              api:
+                props.overview.monthApiUseUsd === null
+                  ? t("billing.value.apiUnknown")
+                  : usageCost(props.overview.monthApiUseUsd, text),
             })}
+            <Show when={props.overview.valueMissing.length > 0}>
+              {" "}
+              {t("billing.value.missing", {
+                services: text.format.list(
+                  props.overview.valueMissing.map((provider) => t(billingServiceLabels[provider])),
+                ),
+              })}
+            </Show>
           </Show>
         </p>
       </section>
@@ -414,7 +446,14 @@ export function BillingView(props: { overview: BillingOverview; refreshing: bool
             size="sm"
             type="button"
             onClick={() =>
-              setDraft({ id: null, service: "claude", date: props.overview.today, amountUsd: null, note: "" })
+              setDraft({
+                id: null,
+                source: "typed",
+                service: "claude",
+                date: currentDay(props.overview.today),
+                amountUsd: null,
+                note: "",
+              })
             }
           >
             <Plus aria-hidden="true" />
@@ -449,16 +488,22 @@ export function BillingView(props: { overview: BillingOverview; refreshing: bool
       <BillingMonths overview={props.overview} />
       <Show when={editedPlan()} keyed>
         {(plan) => (
-          <BillingPlanDialog plan={plan} onSave={props.actions.savePlan} onClose={() => setEditedPlan(null)} />
+          <BillingPlanDialog
+            plan={plan}
+            today={currentDay(props.overview.today)}
+            onSave={props.actions.savePlan}
+            onClose={() => setEditedPlan(null)}
+          />
         )}
       </Show>
       <Show when={draft()} keyed>
         {(open) => (
           <BillingPaymentDialog
             draft={open}
+            today={currentDay(props.overview.today)}
             onSave={({ id, service, payment }) =>
               id === null
-                ? props.actions.addPayments({ service, payments: [payment] })
+                ? props.actions.addPayments({ service, source: open.source, payments: [payment] })
                 : props.actions.editPayment({ id, service, ...payment })
             }
             onClose={() => setDraft(null)}
@@ -466,7 +511,11 @@ export function BillingView(props: { overview: BillingOverview; refreshing: bool
         )}
       </Show>
       <Show when={pasting()}>
-        <BillingPasteDialog onSave={props.actions.addPayments} onClose={() => setPasting(false)} />
+        <BillingPasteDialog
+          today={currentDay(props.overview.today)}
+          onSave={props.actions.addPayments}
+          onClose={() => setPasting(false)}
+        />
       </Show>
       <ConfirmDialog
         open={removed() !== null}

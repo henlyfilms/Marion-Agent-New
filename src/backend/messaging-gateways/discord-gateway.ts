@@ -155,14 +155,6 @@ export class DiscordGateway extends LoopingDriver {
           });
         return;
       }
-      if (frame.op === 11) {
-        acked = true;
-        return;
-      }
-      if (frame.op === 1) {
-        sendFrame(1, cursor?.sequence ?? null);
-        return;
-      }
       if (frame.op === 7) {
         socket.close(RECONNECT_CLOSE);
         return;
@@ -205,6 +197,14 @@ export class DiscordGateway extends LoopingDriver {
         return;
       }
       if (!isDynamicRecord(frame)) return;
+      if (frame.op === 11) {
+        acked = true;
+        return;
+      }
+      if (frame.op === 1) {
+        sendFrame(1, cursor?.sequence ?? null);
+        return;
+      }
       queue = queue
         .then(() => (failed ? undefined : handle(frame)))
         .catch(() => {

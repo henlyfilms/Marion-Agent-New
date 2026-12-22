@@ -51,6 +51,7 @@ import {
 } from "./CodexProvider.ts";
 import { BUNDLED_CLAUDE_MODEL_CATALOG } from "./ClaudeModelCatalog.ts";
 import { checkClaudeProviderStatus, probeClaudeWorkspaceSnapshot } from "./ClaudeProvider.ts";
+import { assumedBillingOfProviders } from "../usage/usageBilling.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as AntigravityInstallation from "./AntigravityInstallation.ts";
 import * as ModelManifest from "./ModelManifest.ts";
@@ -3434,6 +3435,51 @@ it.layer(
           assert.strictEqual(status.status, "error");
           assert.strictEqual(status.auth.status, "unauthenticated");
           assert.strictEqual(status.auth.type, undefined);
+        }).pipe(
+          Effect.provide(
+            layerMockSpawner((args) => {
+              const joined = args.join(" ");
+              if (joined === "--version") return { stdout: "1.0.0\n", stderr: "", code: 0 };
+              throw new Error(`Unexpected args: ${joined}`);
+            }),
+          ),
+        ),
+    );
+
+    it.effect.each([
+      ["bedrock", undefined, "bedrock", "Amazon Bedrock", "api"],
+      ["mantle", undefined, "mantle", "Amazon Bedrock (Mantle)", "api"],
+      ["vertex", undefined, "vertex", "Google Vertex AI", "api"],
+      ["foundry", undefined, "foundry", "Microsoft Foundry", "api"],
+      ["anthropicAws", undefined, "anthropicAws", "Claude Platform on AWS", "api"],
+      [
+        "anthropicGoogleCloud",
+        undefined,
+        "anthropicGoogleCloud",
+        "Claude Platform on Google Cloud",
+        "api",
+      ],
+      ["gateway", undefined, "gateway", "Enterprise gateway", "api"],
+      ["gateway", "enterprise", "enterprise", "Claude Enterprise Subscription", "subscription"],
+      ["futureCloud", undefined, "otherCloud", "Other cloud provider", "api"],
+      [undefined, undefined, undefined, undefined, "subscription"],
+    ] as const)(
+      "names Claude on %s with plan %s as %s",
+      ([apiProvider, subscriptionType, type, label, billing]) =>
+        Effect.gen(function* () {
+          const status = yield* checkClaudeProviderStatus(
+            defaultClaudeSettings,
+            claudeCapabilities({ apiProvider, subscriptionType }),
+          );
+          assert.strictEqual(status.auth.status, "authenticated");
+          assert.strictEqual(status.auth.type, type);
+          assert.strictEqual(status.auth.label, label);
+          assert.strictEqual(
+            assumedBillingOfProviders([
+              { driver: ProviderDriverKind.make("claudeAgent"), enabled: true, auth: status.auth },
+            ]).claude,
+            billing,
+          );
         }).pipe(
           Effect.provide(
             layerMockSpawner((args) => {

@@ -371,4 +371,9 @@ export const messages = defineMessages("routine", {
   "routine.settings.discardDescription": "Your unsaved changes to this routine will be lost.",
   "routine.settings.discardConfirm": "Discard changes",
   "routine.settings.keepEditing": "Keep editing",
+  "routine.settings.notSavedYet": "These changes are not saved yet.",
+  "routine.settings.changedElsewhere":
+    "This routine changed while you edited it. Your text is still here. Save to replace the new version.",
+  "routine.settings.deletedElsewhere":
+    "This routine was deleted while you edited it. Your text is still here. Save to make a new routine.",
 });

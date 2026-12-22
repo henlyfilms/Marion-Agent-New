@@ -330,6 +330,61 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("the file tools", (i
     }),
   );
 
+  it.effect("keep the line endings of a file", () =>
+    Effect.gen(function* () {
+      const { fileSystem, at, access } = yield* makeFolders;
+      const target = at("work/src/lines.txt");
+      const edited = Effect.fnUntraced(function* (
+        before: string,
+        old_text: string,
+        new_text: string,
+        replace_all = false,
+      ) {
+        yield* fileSystem.writeFileString(target, before);
+        const result = yield* runTool(access, "edit_file", {
+          path: "src/lines.txt",
+          old_text,
+          new_text,
+          replace_all,
+        });
+        assert.isFalse(result.failed, result.text);
+        return yield* fileSystem.readFileString(target);
+      });
+      const windows = "one\r\ntwo\r\nthree\r\n";
+      const mixed = "one\r\ntwo\nthree\r\nfour\n";
+      assert.equal(yield* edited(windows, "one", "one\nnew"), "one\r\nnew\r\ntwo\r\nthree\r\n");
+      assert.equal(yield* edited("one\r\ntwo", "two", "two\nnew"), "one\r\ntwo\r\nnew");
+      assert.equal(yield* edited(windows, "\ntwo", "\nnew\ntwo"), "one\r\nnew\r\ntwo\r\nthree\r\n");
+      assert.equal(yield* edited(windows, "one\ntwo\n", "$&\n"), "$&\r\nthree\r\n");
+      assert.equal(yield* edited("a.b\naxb\n", "a.b", "c\nd"), "c\nd\naxb\n");
+      assert.equal(yield* edited(mixed, "two", "two\nnew"), "one\r\ntwo\nnew\nthree\r\nfour\n");
+      assert.equal(
+        yield* edited(mixed, "three", "three\nnew"),
+        "one\r\ntwo\nthree\r\nnew\r\nfour\n",
+      );
+      assert.equal(yield* edited(mixed, "one\ntwo\nthree", "1\n2\n3"), "1\r\n2\n3\r\nfour\n");
+      assert.equal(yield* edited("x\r\nx\n", "x", "x\ny", true), "x\r\ny\r\nx\ny\n");
+      const long = Array.from({ length: 6_000 }, (_, line) => `line ${line} of the file`).join(
+        "\n",
+      );
+      assert.equal(
+        yield* edited(`first\r\n${long.replaceAll("\n", "\r\n")}\r\nlast`, long, "short"),
+        "first\r\nshort\r\nlast",
+      );
+
+      const written = Effect.fnUntraced(function* (before: string, content: string) {
+        yield* fileSystem.writeFileString(target, before);
+        yield* runTool(access, "write_file", { path: "src/lines.txt", content });
+        const bytes = yield* fileSystem.readFile(target);
+        return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
+      });
+      assert.equal(yield* written(windows, "one\nnew\n"), "one\r\nnew\r\n");
+      assert.equal(yield* written(`\uFEFF${windows}`, "one\n"), "\uFEFFone\r\n");
+      assert.equal(yield* written(mixed, "one\nnew\n"), "one\nnew\n");
+      assert.equal(yield* written("one\n", "one\nnew\n"), "one\nnew\n");
+    }),
+  );
+
   it.effect("search with character sets, and stop a search that is too hard", () =>
     Effect.gen(function* () {
       const { fileSystem, at, access } = yield* makeFolders;

@@ -297,6 +297,12 @@ export function WorkspaceShell(props: {
     const mainPanes = sharedMainPanes();
     const after = sharedAfter();
     const shownSimple = keepScrollAcrossModeSwitch(simpleMode);
+    createEffect(
+      () => ({ simple: simpleMode(), request: windowPage.chatOpenRequest() }),
+      ({ simple }) => {
+        if (!simple) windowPage.takeChatRequest();
+      },
+    );
     return (
       <Show
         when={shownSimple()}

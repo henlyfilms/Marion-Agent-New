@@ -61,6 +61,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
   const team = createOnboardingTeam(onboardingSessionSeed(), TEAM_SIZE);
   let freeDownloadRequested = false;
   let freeStartRequested = false;
+  let freeRetries = 0;
 
   const stepsFor = (path: FirstRunPath): FirstRunStep[] => {
     const permissions: FirstRunStep[] = props.platform === "darwin" ? ["computer"] : [];
@@ -71,6 +72,14 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
   const lastStep = () => stepNumber() === steps().length;
   const option = (provider: AgentProviderId | null) =>
     providers.options().find((candidate) => candidate.id === provider);
+
+  const selectedProviderFailed = () => {
+    const selected = option(providers.selectedProvider());
+    const phase = selected?.runtimeStatus?.phase;
+    if (phase === "download-error") return true;
+    if (phase === "downloading" || phase === "finishing") return false;
+    return selected?.state === "error" && selected.connectionState !== "connecting";
+  };
 
   createEffect(
     () => state.step === "plan",
@@ -113,14 +122,12 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     () => ({
       waiting: state.finishWhenReady,
       ready: providers.selectedProviderConnected(),
-      failed:
-        option(providers.selectedProvider())?.runtimeStatus?.phase === "download-error" ||
-        option(providers.selectedProvider())?.state === "error",
+      failed: selectedProviderFailed(),
     }),
     ({ waiting, ready, failed }) => {
       if (!waiting) return;
       if (ready) untrack(() => void finish());
-      else if (failed)
+      else if (failed && freeRetries === 0)
         setState((current) => {
           current.finishWhenReady = false;
         });
@@ -195,13 +202,20 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     const phase = free?.runtimeStatus?.phase;
     if (phase === "not-downloaded" || phase === "download-error") {
       freeDownloadRequested = true;
-      void providers.downloadProvider(FREE_PROVIDER).then(stopWaitUnlessSent);
+      void waitForRetry(providers.downloadProvider(FREE_PROVIDER));
       return;
     }
     if (free?.state === "error") {
       freeStartRequested = true;
-      void providers.connectProvider(FREE_PROVIDER).then(stopWaitUnlessSent);
+      void waitForRetry(providers.connectProvider(FREE_PROVIDER));
     }
+  }
+
+  async function waitForRetry(retry: Promise<boolean>): Promise<void> {
+    freeRetries += 1;
+    const sent = await retry;
+    freeRetries -= 1;
+    stopWaitUnlessSent(sent && !selectedProviderFailed());
   }
 
   function stopWaitUnlessSent(sent: boolean): void {

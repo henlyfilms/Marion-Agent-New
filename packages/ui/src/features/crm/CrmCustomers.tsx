@@ -30,6 +30,7 @@ import {
   fitsFilters,
   useCustomerFilterFields,
 } from "./CrmFilters";
+import { LoadedOr } from "./CrmLoad";
 import { Empty, Logo, Owner, StatusPicker } from "./CrmParts";
 import {
   ColumnsMenu,
@@ -436,7 +437,9 @@ export function CrmCustomers(props: { crm: CrmViewModel }) {
     <div class="crm-sheet-view">
       <div class="crm-bar crm-sheet-view-bar">
         <div class="crm-filters">
-          <span class="crm-filter-total">{t("crm.customers.count", { count: rows().length })}</span>
+          <Show when={crm.load(false) === "ready"}>
+            <span class="crm-filter-total">{t("crm.customers.count", { count: rows().length })}</span>
+          </Show>
           <For each={crm.layout.filters}>
             {(rule) => <FilterChip crm={crm} fields={fields} rule={rule} rows={all()} />}
           </For>
@@ -470,7 +473,14 @@ export function CrmCustomers(props: { crm: CrmViewModel }) {
           </Button>
         </div>
       </div>
-      <Show when={crm.customers().length > 0} fallback={<Empty title={emptyTitle()} />}>
+      <Show
+        when={crm.customers().length > 0}
+        fallback={
+          <LoadedOr crm={crm} load={crm.load(false)}>
+            <Empty title={emptyTitle()} />
+          </LoadedOr>
+        }
+      >
         <Sheet
           label={t("crm.tab.customers")}
           columns={shown()}

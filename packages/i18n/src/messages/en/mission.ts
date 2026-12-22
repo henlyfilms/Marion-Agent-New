@@ -70,6 +70,11 @@ export const messages = defineMessages("mission", {
   "mission.editor.save": "Save",
   "mission.editor.cancel": "Cancel",
   "mission.editor.discardDescription": "Your unsaved changes to this mission will be lost.",
+  "mission.editor.notSavedYet": "These changes are not saved yet.",
+  "mission.editor.changedElsewhere":
+    "This mission changed while you edited it. Your text is still here. Save to replace the new version.",
+  "mission.editor.deletedElsewhere":
+    "This mission was deleted while you edited it. Your text is still here. Save to make a new mission.",
   "mission.criteria.show": "Show criteria",
   "mission.criteria.hide": "Hide criteria",
   "mission.marker.start": "Mission started",

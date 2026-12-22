@@ -31,8 +31,9 @@ import {
 } from "@marion/ui";
 import { createStore, For, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
+import { SettingsLoadError } from "./SettingsLoadError";
 import { settingsPort } from "./settings-port";
-import { whileSettingsTabActive } from "./settings-tab-activity";
+import { loadWhileSettingsTabActive } from "./settings-tab-load";
 
 const NO_AGENT = "none";
 
@@ -125,25 +126,21 @@ export function MessagingGatewaysSection(props: {
   const i18n = useI18n();
   const [state, setState] = createStore<SectionState>({ views: [], agents: [], open: {}, drafts: {}, busy: false });
 
-  whileSettingsTabActive(() => {
-    let active = true;
-    const gateways = settingsPort().messagingGateways;
-    void Promise.all([gateways.list(), settingsPort().agent.listAgents()]).then(([views, agents]) => {
-      if (!active) return;
+  const gateways = loadWhileSettingsTabActive({
+    read: () => Promise.all([settingsPort().messagingGateways.list(), settingsPort().agent.listAgents()]),
+    show: ([views, agents]) =>
       setState((draft) => {
         draft.views = views;
         draft.agents = agents;
-      });
-    });
-    const stop = gateways.onChanged((views) =>
-      setState((draft) => {
-        draft.views = views;
       }),
-    );
-    return () => {
-      active = false;
-      stop();
-    };
+    follow: (changed) =>
+      settingsPort().messagingGateways.onChanged((views) => {
+        setState((draft) => {
+          draft.views = views;
+        });
+        changed();
+      }),
+    failed: () => i18n.t("settings.connections.messaging.loadFailed"),
   });
 
   const draft = (platform: GatewayPlatform): Draft => state.drafts[platform] ?? emptyDraft();
@@ -241,6 +238,9 @@ export function MessagingGatewaysSection(props: {
           </ItemContent>
         </Item>
       </ItemGroup>
+      <Show when={gateways.error()}>
+        {(message) => <SettingsLoadError message={message()} onRetry={gateways.retry} />}
+      </Show>
       <For each={GATEWAY_PLATFORMS}>
         {(platform) => {
           const text = PLATFORM_TEXT[platform];

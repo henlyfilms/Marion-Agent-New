@@ -79,6 +79,8 @@ export function mockCrm(seed: MockCrmSeed, emit: () => void): MarionDesktopApi["
   const payments = new Map<string, CrmPayment>(
     structuredClone(seed.payments ?? []).map((payment) => [payment.id, payment]),
   );
+  const planDates = new Map<string, string>();
+  const skippedDates = new Map<string, string>();
   let proposals: CrmProposal[] = structuredClone(seed.proposals ?? []);
   let privateFields: CrmPrivateField[] = [...(seed.privateFields ?? [])];
   let agentIds: string[] = [...(seed.agentIds ?? [])];
@@ -133,30 +135,28 @@ export function mockCrm(seed: MockCrmSeed, emit: () => void): MarionDesktopApi["
     return id;
   }
 
-  function nextPayment(paid: CrmPayment): void {
-    if (paid.planId === null) return;
-    const entry = plan(paid.planId);
+  const planDate = (item: CrmPayment) => planDates.get(item.id) ?? item.dueOn;
+
+  function nextPayment(planId: string | null, method: CrmPayment["method"]): void {
+    if (planId === null) return;
+    const entry = plan(planId);
     if (entry.every === "once" || entry.source !== null) return;
     const own = [...payments.values()].filter((other) => other.planId === entry.id);
     if (own.some((other) => other.paidAt === null)) return;
-    const last =
-      own
-        .map((other) => other.dueOn)
-        .sort()
-        .at(-1) ?? null;
-    let dueOn = addMonths(entry.startsOn, MONTHS[entry.every]);
-    for (let step = 2; last !== null && dueOn <= last; step += 1)
-      dueOn = addMonths(entry.startsOn, step * MONTHS[entry.every]);
+    const last = [...own.map(planDate), skippedDates.get(entry.id) ?? ""].sort().at(-1) ?? "";
+    let dueOn = entry.startsOn;
+    for (let step = 1; dueOn <= last; step += 1) dueOn = addMonths(entry.startsOn, step * MONTHS[entry.every]);
     if (entry.endsOn !== null && dueOn > entry.endsOn) return;
-    addPayment({
-      customerId: paid.customerId,
+    const id = addPayment({
+      customerId: entry.customerId,
       planId: entry.id,
       label: entry.name,
       amountMinor: entry.amountMinor,
       dueOn,
       paidAt: null,
-      method: paid.method ?? customer(paid.customerId).method,
+      method: method ?? customer(entry.customerId).method,
     });
+    planDates.set(id, dueOn);
   }
 
   function view(entry: MockCrmCustomer): CrmCustomer {
@@ -262,7 +262,9 @@ export function mockCrm(seed: MockCrmSeed, emit: () => void): MarionDesktopApi["
       }
       case "plan-update": {
         const entry = editable(plan(change.planId));
+        const wasOnce = entry.every === "once";
         Object.assign(entry, change.patch);
+        if (wasOnce) nextPayment(entry.id, null);
         if (change.patch.amountMinor !== undefined)
           for (const item of payments.values())
             if (item.planId === entry.id && item.paidAt === null) item.amountMinor = change.patch.amountMinor;
@@ -273,9 +275,12 @@ export function mockCrm(seed: MockCrmSeed, emit: () => void): MarionDesktopApi["
       case "plan-end": {
         const entry = editable(plan(change.planId));
         if (change.endsOn < entry.startsOn) fail("error.crm.planEndsBeforeStart");
+        const longer = entry.endsOn !== null && change.endsOn > entry.endsOn;
         entry.endsOn = change.endsOn;
         for (const item of [...payments.values()])
-          if (item.planId === entry.id && item.paidAt === null && item.dueOn > change.endsOn) payments.delete(item.id);
+          if (item.planId === entry.id && item.paidAt === null && planDate(item) > change.endsOn)
+            payments.delete(item.id);
+        if (longer) nextPayment(entry.id, null);
         touch(customer(entry.customerId));
         log(entry.customerId, actor, change.kind, proposedBy);
         return { ok: true, id: null };
@@ -309,6 +314,7 @@ export function mockCrm(seed: MockCrmSeed, emit: () => void): MarionDesktopApi["
       }
       case "payment-update": {
         const entry = editable(payment(change.paymentId));
+        planDates.set(entry.id, planDate(entry));
         Object.assign(entry, change.patch);
         log(entry.customerId, actor, change.kind, proposedBy);
         return { ok: true, id: null };
@@ -320,7 +326,7 @@ export function mockCrm(seed: MockCrmSeed, emit: () => void): MarionDesktopApi["
           if (entry.paidAt === paidAt) continue;
           const first = entry.paidAt === null;
           entry.paidAt = paidAt;
-          if (first) nextPayment(entry);
+          if (first) nextPayment(entry.planId, entry.method);
           log(entry.customerId, actor, change.kind, proposedBy);
         }
         return { ok: true, id: null };
@@ -332,14 +338,22 @@ export function mockCrm(seed: MockCrmSeed, emit: () => void): MarionDesktopApi["
           fail("error.crm.splitTotal");
         const [first, ...rest] = change.parts;
         if (!first) fail("error.crm.invalidChange");
+        const planOn = planDate(entry);
+        planDates.set(entry.id, planOn);
         Object.assign(entry, first);
-        for (const part of rest) addPayment({ ...entry, ...part });
+        for (const part of rest) planDates.set(addPayment({ ...entry, ...part }), planOn);
         log(entry.customerId, actor, change.kind, proposedBy);
         return { ok: true, id: null };
       }
       case "payment-delete": {
         const entry = editable(payment(change.paymentId));
         payments.delete(entry.id);
+        if (entry.planId !== null) {
+          const skipped = skippedDates.get(entry.planId) ?? "";
+          const planOn = planDate(entry);
+          skippedDates.set(entry.planId, planOn > skipped ? planOn : skipped);
+          if (entry.paidAt === null) nextPayment(entry.planId, entry.method);
+        }
         log(entry.customerId, actor, change.kind, proposedBy);
         return { ok: true, id: null };
       }

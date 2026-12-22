@@ -67,7 +67,7 @@ it("confirms an estimate with the amount that the owner types, after it refuses 
   fireEvent.click(payments.getByRole("button", { name: /^Confirm the ChatGPT payment/u }));
   await type("Amount in USD", "abc");
   await press("Save");
-  expect(await screen.findByText("Enter an amount of 0 or more.")).toBeVisible();
+  expect(await screen.findByText("Enter an amount in USD.")).toBeVisible();
   await type("Amount in USD", "$108.88");
   await press("Save");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -83,9 +83,27 @@ it("adds each paid line of a pasted history and skips the rest", async () => {
     "Oct 9, 2026 Max plan $106.25 Paid\nSep 9, 2026 Pro plan $21.25 Paid\nAug 9, 2026 €20.00 Paid",
   );
   expect(await screen.findByText(/^2 payments found, \$127\.50 in total/u)).toBeVisible();
+  const found = within(await screen.findByRole("list", { name: "Payments found" }));
+  expect(found.getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+    "Oct 9, 2026$106.25",
+    "Sep 9, 2026$21.25",
+  ]);
   await press("Add 2 payments");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(payments.getByText("$21.25")).toBeVisible();
+});
+
+it("refuses a payment in the future and takes a refund with a minus", async () => {
+  const payments = await openBilling();
+  fireEvent.click(payments.getByRole("button", { name: "Add payment" }));
+  await type("Amount in USD", "-20");
+  await type("Date", "2999-01-01");
+  await press("Save");
+  expect(await screen.findByText("Enter a date that is not in the future.")).toBeVisible();
+  await type("Date", "2026-01-05");
+  await press("Save");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(payments.getByText("-$20.00")).toBeVisible();
 });
 
 it("deletes a payment only after the owner agrees", async () => {

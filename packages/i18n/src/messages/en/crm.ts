@@ -174,6 +174,8 @@ export const messages = defineMessages("crm", {
   "crm.payment.delete": "Delete",
   "crm.payment.deleteTitle": "Delete {invoice}?",
   "crm.payment.deleteBody": "{label} ({amount}) will be deleted.",
+  "crm.payment.deletePlanBody":
+    "{label} ({amount}) will be deleted. If the plan has no other open payment, its next payment is added.",
   "crm.customer.actions": "Actions for {name}",
   "crm.customer.delete": "Delete customer",
   "crm.customer.deleteTitle": "Delete {name}?",
@@ -304,6 +306,7 @@ export const messages = defineMessages("crm", {
   "crm.form.customer": "Customer",
   "crm.form.for": "For",
   "crm.form.amount": "Amount",
+  "crm.form.amountInvalid": "Enter a valid amount, for example 1200.",
   "crm.form.paid": "Already paid",
   "crm.form.dueOn": "Due date",
   "crm.form.paidOn": "Paid date",

@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.86.0",
+    "date": "2026-12-22",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "See what you pay in the new Billing tab of Usage: this month, this year, in total, and the next payment.",
+          "See the plan, price and billing date of Claude, ChatGPT and Google AI. A date or price that is not from the account shows as an estimate.",
+          "See what you use on Modal and Google Colab, by month.",
+          "Keep your payment history. Confirm an estimate, add a payment or refund, or paste the list of invoices from a billing page."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Show API spend and subscription value for all earlier use. Before, both showed $0.",
+          "Keep an unsaved routine, mission or instruction text when you open something else. Before, it was lost with no question.",
+          "Try a message from a phone app again when it cannot reach the bot, and tell the sender if it fails. Before, the message was lost.",
+          "Bill each month of a client plan one time in the CRM. Before, a split or moved payment could skip or repeat a month.",
+          "Show the chat when you open a notification while Marion Code is open. Before, Marion Code stayed on top."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.85.0",
     "date": "2026-12-22",
     "notices": [],

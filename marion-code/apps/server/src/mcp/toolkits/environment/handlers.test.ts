@@ -209,6 +209,93 @@ it.effect("mc_mcp_server_update refuses to keep a secret across a change of tran
   ),
 );
 
+it.effect.each([
+  {
+    name: "refuses to send a stored header to a new address",
+    server: { url: "https://elsewhere.example/mcp", headers: { Authorization: { stored: true } } },
+    saves: false,
+  },
+  {
+    name: "refuses to use a stored client secret with a new client's sign-in address",
+    server: {
+      url: "https://mcp.linear.app/mcp",
+      oauth: { clientId: "another-client", clientSecret: { stored: true } },
+    },
+    saves: false,
+  },
+  {
+    name: "keeps stored secrets and the sign-in address at the same server address",
+    server: {
+      url: "https://mcp.linear.app/mcp",
+      headers: { Authorization: { stored: true } },
+      oauth: { clientId: "lin-client", clientSecret: { stored: true } },
+    },
+    saves: true,
+  },
+] as const)("mc_mcp_server_update $name", ({ server, saves }) => {
+  const kept = { value: "", sensitive: true, valueRedacted: true };
+  const issuer = "https://sign-in.linear.app";
+  let saved: ServerSettingsPatch | undefined;
+  return Effect.gen(function* () {
+    const toolkit = yield* EnvironmentToolkit;
+    const result = yield* toolkit
+      .handle("mc_mcp_server_update", { name: "linear", server })
+      .pipe(Stream.unwrap, Stream.runCollect);
+    if (!saves) {
+      expect(saved).toBeUndefined();
+      expect(result.at(-1)?.result).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("only to the address it was saved for"),
+      });
+      return;
+    }
+    expect(saved?.mcpServers?.linear?.transport).toEqual({
+      type: "http",
+      url: "https://mcp.linear.app/mcp",
+      headers: [{ name: "Authorization", ...kept }],
+      oauth: { clientId: "lin-client", issuer, clientSecret: kept },
+    });
+  }).pipe(
+    Effect.provide(
+      McpToolAccess.HandlersLayer.layer(EnvironmentHandlers.layer).pipe(
+        Layer.provideMerge(
+          layerEnvironment({
+            getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
+            settings: {
+              ...DEFAULT_SERVER_SETTINGS,
+              mcpServers: {
+                linear: {
+                  enabled: true,
+                  transport: {
+                    type: "http",
+                    url: "https://mcp.linear.app/mcp",
+                    headers: [
+                      { name: "Authorization", value: "Bearer lin-secret", sensitive: true },
+                    ],
+                    oauth: {
+                      clientId: "lin-client",
+                      issuer,
+                      clientSecret: { value: "client-secret", sensitive: true },
+                    },
+                  },
+                },
+              },
+            },
+            updateSettings: (patch) =>
+              Effect.sync(() => {
+                saved = patch;
+                return {
+                  ...DEFAULT_SERVER_SETTINGS,
+                  mcpServers: { linear: patch.mcpServers!.linear! },
+                };
+              }),
+          }),
+        ),
+      ),
+    ),
+  );
+});
+
 it.effect("mc_mcp_server_update with projectId switches the environment's server there", () => {
   const linear = {
     enabled: true,

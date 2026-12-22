@@ -21,13 +21,25 @@ export interface MissionDraft {
   budget: MissionBudget;
 }
 
+export interface MissionEditorDraft {
+  opened: string;
+  objective: string;
+  criteria: { id: string | undefined; text: string }[];
+  deadline: string;
+  budgetKind: MissionBudgetKind;
+  budgetLimit: string;
+}
+
 export interface MissionEditorProps {
   mission: Mission | null;
+  kept?: MissionEditorDraft | undefined;
+  notice?: string | null | undefined;
   now: number;
   busy?: boolean | undefined;
   error?: string | null | undefined;
   onSave: (draft: MissionDraft, start: boolean) => void;
   onDirtyChange?: ((dirty: boolean) => void) | undefined;
+  onDraftChange?: ((draft: MissionEditorDraft | null) => void) | undefined;
   onCancel: () => void;
 }
 
@@ -67,17 +79,24 @@ export function MissionEditor(props: MissionEditorProps) {
   const { t, format } = useText();
   let nextKey = 0;
   const row = (text: string, id?: string): CriterionRow => ({ key: nextKey++, id, text });
-  const [objective, setObjective] = createSignal(props.mission?.objective ?? "");
+  const kept = untrack(() => props.kept);
+  const [objective, setObjective] = createSignal(kept?.objective ?? props.mission?.objective ?? "");
   const [rows, setRows] = createSignal<CriterionRow[]>(
-    props.mission ? props.mission.criteria.map((criterion) => row(criterion.text, criterion.id)) : [row("")],
+    (kept?.criteria ?? props.mission?.criteria ?? [{ id: undefined, text: "" }]).map((criterion) =>
+      row(criterion.text, criterion.id),
+    ),
   );
   const [deadline, setDeadline] = createSignal(
-    localInputValue(props.mission ? Date.parse(props.mission.deadline) : props.now + DEFAULT_HOURS * 3_600_000),
+    kept?.deadline ??
+      localInputValue(props.mission ? Date.parse(props.mission.deadline) : props.now + DEFAULT_HOURS * 3_600_000),
   );
-  const [budgetKind, setBudgetKind] = createSignal<MissionBudgetKind>(props.mission?.budget.kind ?? "tokens");
+  const [budgetKind, setBudgetKind] = createSignal<MissionBudgetKind>(
+    kept?.budgetKind ?? props.mission?.budget.kind ?? "tokens",
+  );
   const shownLimit = (limit: number) => format.number(limit, { maximumFractionDigits: 1 });
   const [budgetLimit, setBudgetLimit] = createSignal(
-    shownLimit(props.mission?.budget.limit ?? (budgetKind() === "tokens" ? DEFAULT_TOKENS : DEFAULT_PERCENT)),
+    kept?.budgetLimit ??
+      shownLimit(props.mission?.budget.limit ?? (budgetKind() === "tokens" ? DEFAULT_TOKENS : DEFAULT_PERCENT)),
   );
   const written = () =>
     JSON.stringify([
@@ -87,7 +106,7 @@ export function MissionEditor(props: MissionEditorProps) {
       budgetKind(),
       parseBudgetLimit(budgetLimit(), budgetKind()),
     ]);
-  const opened = untrack(written);
+  const opened = kept?.opened ?? untrack(written);
   createEffect(
     () => written() !== opened,
     (dirty) => {
@@ -95,6 +114,22 @@ export function MissionEditor(props: MissionEditorProps) {
     },
   );
   onCleanup(() => props.onDirtyChange?.(false));
+  createEffect(
+    (): MissionEditorDraft | null =>
+      written() === opened
+        ? null
+        : {
+            opened,
+            objective: objective(),
+            criteria: rows().map(({ id, text }) => ({ id, text })),
+            deadline: deadline(),
+            budgetKind: budgetKind(),
+            budgetLimit: budgetLimit(),
+          },
+    (draft) => {
+      props.onDraftChange?.(draft);
+    },
+  );
   const [pendingStart, setPendingStart] = createSignal(false);
   const canStart = () => props.mission === null || props.mission.state === "draft";
   const [invalid, setInvalid] = createSignal(false);
@@ -139,6 +174,11 @@ export function MissionEditor(props: MissionEditorProps) {
       <h3 class="mission-editor-title">
         {props.mission ? t("mission.editor.editTitle") : t("mission.editor.newTitle")}
       </h3>
+      <Show when={props.notice}>
+        <p class="mission-editor-hint" role="status">
+          {props.notice}
+        </p>
+      </Show>
       <Field label={t("mission.editor.objective")} required>
         <Textarea
           rows={3}

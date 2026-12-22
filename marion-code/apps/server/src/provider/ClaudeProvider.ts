@@ -24,6 +24,7 @@ import * as SpawnWorker from "../process/SpawnWorker.ts";
 import { resolveSpawnCommand } from "@marion-code/shared/shell";
 import {
   query as claudeQuery,
+  type AccountInfo,
   type ModelInfo as ClaudeModelInfo,
   type Options as ClaudeQueryOptions,
   type SlashCommand as ClaudeSlashCommand,
@@ -201,10 +202,33 @@ function claudeAuthMetadata(input: {
   return undefined;
 }
 
-function apiProviderAuthMetadata(
-  apiProvider: string | undefined,
-): { readonly type: string; readonly label: string } | undefined {
-  return apiProvider === "bedrock" ? { type: "bedrock", label: "Amazon Bedrock" } : undefined;
+const CLAUDE_CLOUD_PROVIDER_LABELS: Readonly<
+  Record<Exclude<NonNullable<AccountInfo["apiProvider"]>, "firstParty">, string>
+> = {
+  bedrock: "Amazon Bedrock",
+  mantle: "Amazon Bedrock (Mantle)",
+  vertex: "Google Vertex AI",
+  foundry: "Microsoft Foundry",
+  anthropicAws: "Claude Platform on AWS",
+  anthropicGoogleCloud: "Claude Platform on Google Cloud",
+  gateway: "Enterprise gateway",
+};
+const cloudProviderLabels: ReadonlyMap<string, string> = new Map(
+  Object.entries(CLAUDE_CLOUD_PROVIDER_LABELS),
+);
+
+function apiProviderAuthMetadata({
+  apiProvider,
+  subscriptionType,
+}: Pick<ClaudeCapabilitiesProbe, "apiProvider" | "subscriptionType">):
+  | { readonly type: string; readonly label: string }
+  | undefined {
+  if (apiProvider === undefined || apiProvider === "firstParty") return undefined;
+  if (apiProvider === "gateway" && subscriptionType !== undefined) return undefined;
+  const label = cloudProviderLabels.get(apiProvider);
+  return label === undefined
+    ? { type: "otherCloud", label: "Other cloud provider" }
+    : { type: apiProvider, label };
 }
 
 /** Probe completion only proves Claude started. Only tokenSource: "none" disproves auth. */
@@ -862,7 +886,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
 
   // A proxy's ANTHROPIC_AUTH_TOKEN reads as an API key; the endpoint is what the token is for.
   const authMetadata =
-    apiProviderAuthMetadata(capabilities.apiProvider) ??
+    apiProviderAuthMetadata(capabilities) ??
     (customApiEndpoint
       ? { type: "customEndpoint", label: "Custom API endpoint", ...(endpoint ? { endpoint } : {}) }
       : undefined) ??

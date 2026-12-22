@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { decodeTaskTeachDraft, decodeTaskTeachState } from "../../preload/task-teach-decoding";
 import { scrubTeachTarget, teachParameter, teachPathMatches, teachUrl } from "./teach-fields";
 import { teachKeyAction } from "./teach-keys";
 import { linuxTeachKey } from "./teach-observers";
@@ -106,6 +107,83 @@ describe("task teach recorder", () => {
     expect(teach.state().parameters).toEqual([{ name: "text_1", label: "Text 1", type: "text" }]);
     teach.undo();
     expect(teach.state().parameters).toEqual([]);
+  });
+});
+
+describe("a recording that reaches a limit of the contract", () => {
+  function delivered(teach: TaskTeachRecorder) {
+    expect(decodeTaskTeachState(teach.state())).toEqual(teach.state());
+    const draft = decodeTaskTeachDraft(teach.stop(true));
+    if (!draft) throw new Error("The recording is missing.");
+    return draft;
+  }
+
+  it("splits a long scroll and keeps the full distance", () => {
+    const { recorder: teach } = recorder();
+    teach.start("browser", "agent-1");
+    for (let count = 0; count < 84; count += 1)
+      teach.record({ kind: "scroll", surface: "browser", tab: 0, deltaX: -5, deltaY: 1_200 });
+    teach.record({ kind: "scroll", surface: "browser", tab: 0, deltaX: 0, deltaY: 250_000 });
+    const steps = delivered(teach).steps.flatMap((step) => (step.kind === "scroll" ? [step] : []));
+    expect(steps.map((step) => step.deltaY)).toEqual([100_000, 100_000, 100_000, 50_800]);
+    expect(steps.reduce((sum, step) => sum + step.deltaX, 0)).toBe(-420);
+  });
+
+  it("stops at the step limit when one scroll is longer than the steps that are left", () => {
+    const { recorder: teach } = recorder(3);
+    teach.start("browser", "agent-1");
+    teach.record({ kind: "scroll", surface: "browser", tab: 0, deltaX: 0, deltaY: 900_000 });
+    expect(teach.state().limit).toBe("steps");
+    expect(delivered(teach).steps).toHaveLength(3);
+  });
+
+  it("shows a gap for a field above the limit and still records the known fields", () => {
+    const { recorder: teach } = recorder();
+    const type = (number: number) =>
+      teach.record({
+        kind: "type",
+        surface: "browser",
+        tab: 0,
+        target: { css: `#f${number}` },
+        field: { label: `Row ${number}` },
+      });
+    teach.start("browser", "agent-1");
+    for (let number = 1; number <= 42; number += 1) type(number);
+    type(1);
+    const draft = delivered(teach);
+    expect(draft.parameters).toHaveLength(40);
+    expect(draft.steps.slice(39)).toEqual([
+      expect.objectContaining({ kind: "type", target: { css: "#f40" } }),
+      expect.objectContaining({ kind: "gap", reason: "typing" }),
+      expect.objectContaining({ kind: "type", target: { css: "#f1" } }),
+    ]);
+  });
+
+  it("shows a gap for a control that it cannot name", () => {
+    const { recorder: teach } = recorder();
+    teach.start("mac", "agent-1");
+    teach.record({ kind: "app", surface: "mac", app: "Notes" });
+    teach.record({ kind: "type", surface: "mac", target: {}, field: { inputType: "password" } });
+    teach.record({ kind: "check", surface: "mac", target: {}, checked: true });
+    teach.record({ kind: "select", surface: "mac", target: { css: "a".repeat(2_001) }, option: "Large" });
+    const draft = delivered(teach);
+    expect(draft.steps.map((step) => (step.kind === "gap" ? step.reason : step.kind))).toEqual([
+      "app",
+      "typing",
+      "hidden",
+    ]);
+    expect(draft.parameters).toEqual([]);
+  });
+
+  it("shows a gap for the work in a tab above the limit", () => {
+    const { recorder: teach } = recorder();
+    teach.start("browser", "agent-1");
+    for (const tab of [19, 20, 21]) {
+      teach.record({ kind: "tab", surface: "browser", tab, action: "new" });
+      teach.record({ kind: "open", surface: "browser", tab, url: "https://shop.test/help" });
+    }
+    teach.record({ kind: "tab", surface: "browser", tab: 0, action: "switch" });
+    expect(delivered(teach).steps.map((step) => step.kind)).toEqual(["tab", "open", "gap", "tab"]);
   });
 });
 

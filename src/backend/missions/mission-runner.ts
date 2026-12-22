@@ -569,7 +569,7 @@ export class MissionRunner {
       return yield* toolRefused(
         "The mission deadline has passed, so the mission cannot be blocked now. Write what is open in your answer and end your turn.",
       );
-    yield* this.#block(stored, reason.slice(0, MISSION_LIMITS.reason));
+    yield* this.#block(stored, reason);
     return "The mission is blocked. The owner gets an urgent card and a notification. End your turn now.";
   });
 
@@ -795,7 +795,7 @@ export class MissionRunner {
         yield* this.#end(next, step.state, step.reportMissing);
         return;
       case "block":
-        yield* this.#block(next, blockReason.slice(0, MISSION_LIMITS.reason));
+        yield* this.#block(next, blockReason);
         return;
       case "turn": {
         const ending: MissionEnding | null = step.ending ?? next.mission.ending;
@@ -1055,7 +1055,7 @@ export class MissionRunner {
     const mission: Mission = {
       ...stored.mission,
       state: "blocked",
-      blockedReason: reason,
+      blockedReason: reason.slice(0, MISSION_LIMITS.reason),
       nextTurnAt: null,
       updatedAt: this.#nowIso(),
     };

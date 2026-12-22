@@ -8,9 +8,11 @@ import type {
   McpServerOAuth,
   McpServerProjectOverride,
   McpServerVariable,
+  ProjectId,
   ProjectSettingsOverrides,
   ServerSettings,
 } from "@marion-code/contracts";
+import { movedMcpSecrets } from "@marion-code/shared/mcpSecretDestination";
 
 /** Where a server lives: the environment, or one project's overrides. */
 type McpServerOwner =
@@ -199,6 +201,33 @@ export function redactMcpServerSecrets(settings: ServerSettings): ServerSettings
       value: "",
       ...(variable.value.length > 0 || variable.valueRedacted ? { valueRedacted: true } : {}),
     };
+  });
+}
+
+export function withoutRedirectedMcpSecrets(
+  current: ServerSettings,
+  next: ServerSettings,
+): ServerSettings {
+  const transportOf = (settings: ServerSettings, owner: McpServerOwner, server: string) => {
+    const servers: Readonly<Record<string, ServerEntry>> =
+      owner.kind === "environment"
+        ? settings.mcpServers
+        : (settings.projectSettingsOverrides[owner.id as ProjectId]?.mcpServers ?? {});
+    return servers[server]?.transport;
+  };
+  return mapVariables(next, ({ owner, server, variableKind, variable }) => {
+    if (variableKind === "env" || !variable.sensitive || variable.valueRedacted !== true) {
+      return variable;
+    }
+    const transport = transportOf(next, owner, server);
+    if (transport === undefined) return variable;
+    const moved = movedMcpSecrets(
+      transportOf(current, owner, variable.storedAs?.server ?? server),
+      transport,
+    );
+    return (variableKind === "oauth" ? moved.clientSecret : moved.headers)
+      ? { name: variable.name, value: "", sensitive: true }
+      : variable;
   });
 }
 

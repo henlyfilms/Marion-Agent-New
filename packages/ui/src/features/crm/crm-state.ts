@@ -29,7 +29,10 @@ export interface CrmDrawerData {
   customerId: string;
   activity: readonly CrmActivity[] | null;
   paid: readonly CrmPayment[] | null;
+  failure: string | null;
 }
+
+export type CrmLoad = "ready" | "loading" | "failed";
 
 type CrmApply = (change: CrmChange) => Promise<CrmApplyResult | null>;
 
@@ -54,6 +57,8 @@ export interface CrmConnectorsRequest {
 
 export interface CrmViewProps {
   data: CrmData;
+  failure: string | null;
+  onRetry: () => void;
   agents: readonly CrmAgent[];
   selected: string | null;
   drawer: CrmDrawerData | null;
@@ -106,6 +111,12 @@ export function createCrmView(props: CrmViewProps) {
     setView,
     today,
     data: () => props.data,
+    load: (needsPaid: boolean): CrmLoad => {
+      if (props.data.overview !== null && (!needsPaid || props.data.paidLoaded)) return "ready";
+      return props.failure === null ? "loading" : "failed";
+    },
+    failure: () => props.failure,
+    retry: () => props.onRetry(),
     agents: () => props.agents,
     selected: () => props.selected,
     drawer: () => (props.drawer && props.drawer.customerId === props.selected ? props.drawer : null),

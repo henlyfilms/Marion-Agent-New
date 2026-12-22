@@ -4,22 +4,21 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
+import { APP_BUNDLE_ID } from "../src/main/development-profile";
 import {
   type BundleSignatureReport,
   describeBundleSignature,
   LOCAL_SIGNER_NAME,
   runCommand,
 } from "../src/main/local-signing";
-import { QUIT_WAIT_MS, releaseNotesStep, swapInstalledApp } from "./local-build-install";
+import { installApp, readAppRunning, readQuitRequest, releaseNotesStep } from "./local-build-install";
 
 const logger = createMarionLogger("install-local-build");
 
-const APP_ID = "app.marion.agent.next";
 const APP_NAME = "Marion Agent.app";
 const INSTALLED_APP = join("/Applications", APP_NAME);
 const STAGED_APP = join("/Applications", `.${APP_NAME}.installing`);
 const BUILT_APP = join("dist", "mac-arm64", APP_NAME);
-const QUIT_POLL_MS = 250;
 
 function run(command: string, args: readonly string[]): void {
   logger.info(`$ ${command} ${args.join(" ")}`);
@@ -45,35 +44,24 @@ function packageVersion(source: ReturnType<typeof JSON.parse>): string {
   return isDynamicRecord(source) && typeof source.version === "string" ? source.version : "";
 }
 
+function appVersion(app: string): string {
+  return output("/usr/libexec/PlistBuddy", [
+    "-c",
+    "Print CFBundleShortVersionString",
+    join(app, "Contents", "Info.plist"),
+  ]);
+}
+
 function nextVersion(): string {
   const base = parseVersion(packageVersion(JSON.parse(readFileSync("package.json", "utf8"))));
   if (!base) throw new Error("package.json has no valid version.");
-  const installed = existsSync(INSTALLED_APP)
-    ? parseVersion(
-        output("/usr/libexec/PlistBuddy", [
-          "-c",
-          "Print CFBundleShortVersionString",
-          join(INSTALLED_APP, "Contents", "Info.plist"),
-        ]),
-      )
-    : null;
+  const installed = existsSync(INSTALLED_APP) ? parseVersion(appVersion(INSTALLED_APP)) : null;
   if (!installed || compare(installed, base) < 0) return base.join(".");
   return [installed[0], installed[1], installed[2] + 1].join(".");
 }
 
-function appRunning(): boolean {
-  return output("osascript", ["-e", `application id "${APP_ID}" is running`]) === "true";
-}
-
-async function quitInstalledApp(): Promise<void> {
-  if (!appRunning()) return;
-  logger.info("Quitting Marion Agent.");
-  spawnSync("osascript", ["-e", `tell application id "${APP_ID}" to quit`]);
-  const deadline = Date.now() + QUIT_WAIT_MS;
-  while (appRunning()) {
-    if (Date.now() > deadline) throw new Error("Marion Agent did not quit. Quit it and run the command again.");
-    await new Promise((resolve) => setTimeout(resolve, QUIT_POLL_MS));
-  }
+function appleScript(script: string) {
+  return spawnSync("osascript", ["-e", script], { encoding: "utf8" });
 }
 
 if (process.platform !== "darwin" || process.arch !== "arm64") {
@@ -116,8 +104,8 @@ async function verifyBuiltSignature(): Promise<void> {
 
 const version = nextVersion();
 const skipBuild = process.argv.includes("--install-only");
-logger.info(`Building Marion Agent ${version} on this Mac.`);
 if (!skipBuild) {
+  logger.info(`Building Marion Agent ${version} on this Mac.`);
   prepareReleaseNotes(version);
   run("bun", ["run", "voice:prepare-runtime"]);
   run("bun", ["run", "prepare:cua-driver"]);
@@ -141,16 +129,20 @@ if (!skipBuild) {
 if (!existsSync(BUILT_APP)) throw new Error(`${BUILT_APP} is missing. Run the command without --install-only.`);
 
 await verifyBuiltSignature();
-await quitInstalledApp();
 const trashedApp = join(homedir(), ".Trash", `Marion Agent ${Date.now()}.app`);
-const { trashed } = swapInstalledApp({
+const { trashed } = await installApp({
   builtApp: BUILT_APP,
   installedApp: INSTALLED_APP,
   stagedApp: STAGED_APP,
   trashedApp,
   copy: (from, to) => run("ditto", [from, to]),
+  isRunning: () => readAppRunning(appleScript(`application id "${APP_BUNDLE_ID}" is running`)),
+  requestQuit: () => {
+    logger.info("Quitting Marion Agent.");
+    return readQuitRequest(appleScript(`tell application id "${APP_BUNDLE_ID}" to quit`));
+  },
+  open: () => run("open", ["-g", INSTALLED_APP]),
 });
 if (trashed) logger.info(`Moved the old app to the Trash: ${trashedApp}`);
-run("open", ["-g", INSTALLED_APP]);
-logger.info(`Installed Marion Agent ${version} in /Applications and opened it.`);
+logger.info(`Installed Marion Agent ${appVersion(BUILT_APP).trim()} in /Applications and opened it.`);
 if (!skipBuild) logger.info("Commit package.json, CHANGELOG.md, changelog.d and the What's New file.");

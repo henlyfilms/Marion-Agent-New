@@ -66,6 +66,7 @@ import {
 export const OLLAMA_PROVIDER = ProviderDriverKind.make("ollama");
 const DEFAULT_OLLAMA_SETTINGS = Schema.decodeSync(OllamaSettings)({});
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
+const INVALID_REQUEST = -32600;
 const OLLAMA_AGENT_NAME = "ollama-agent";
 const HOST_MCP_SERVER = "marion-code";
 const SESSION_FOLDER = "ollama-sessions";
@@ -162,6 +163,9 @@ const sendSteer = (
   text: string,
 ) => runtime.request(OLLAMA_AGENT_STEER_METHOD, { sessionId, text }).pipe(Effect.as(undefined));
 
+const isDeclinedSteer = (error: EffectAcpErrors.AcpError): boolean =>
+  isAcpRequestError(error) && error.code === INVALID_REQUEST;
+
 function ollamaPromptFailure(cause: unknown) {
   return makeProviderFailure({
     cause,
@@ -232,7 +236,7 @@ function makeOllamaAcpAdapterFlavor(options: OllamaAdapterV2Options): AcpAdapter
     preferResumeSession: true,
     mcpOverHttp: true,
     deferMcpTools: "proxy",
-    steering: { send: sendSteer },
+    steering: { send: sendSteer, isDeclined: isDeclinedSteer },
     permissionDisposition: ollamaPermissionDisposition,
     sessionConfigForPolicy: (policy) => [
       { id: OLLAMA_AGENT_ACCESS_OPTION, value: ollamaFileAccess(policy) },

@@ -29,6 +29,7 @@ export function createMockBrowser(
 ) {
   let browserTabs = clone(options.browserTabs ?? STORY_BROWSER_TABS);
   let activeBrowserTabId = browserTabs.at(-1)?.id ?? null;
+  let openedTabs = browserTabs.length;
   const browserControlState = clone(options.browserControlState ?? STORY_BROWSER_CONTROL);
   const browserPreview =
     options.browserPreview === undefined
@@ -53,8 +54,9 @@ export function createMockBrowser(
 
   const browser: MarionDesktopApi["browser"] = {
     open: async (input: BrowserOpenInput) => {
+      openedTabs += 1;
       const tab: BrowserTab = {
-        id: `browser-tab-${browserTabs.length + 1}`,
+        id: `browser-tab-${openedTabs}`,
         title: input.url,
         url: input.url,
         loading: false,

@@ -14,8 +14,8 @@ const CSS_CHARACTERS = 2_000;
 const URL_CHARACTERS = 2_048;
 const KEY_CHARACTERS = 32;
 const ID_CHARACTERS = 64;
-const COORDINATE_LIMIT = 100_000;
-const MAX_TABS = 20;
+export const TASK_TEACH_COORDINATE_LIMIT = 100_000;
+export const TASK_TEACH_MAX_TABS = 20;
 
 const TASK_TEACH_FIELD_TYPES = ["text", "email", "number", "date", "phone", "url", "secret"] as const;
 export type TaskTeachFieldType = (typeof TASK_TEACH_FIELD_TYPES)[number];
@@ -188,7 +188,7 @@ function text(value: unknown, maximum = TEXT_CHARACTERS): value is string {
 }
 
 function coordinate(value: unknown): value is number {
-  return isFiniteNumber(value) && Math.abs(value) <= COORDINATE_LIMIT;
+  return isFiniteNumber(value) && Math.abs(value) <= TASK_TEACH_COORDINATE_LIMIT;
 }
 
 function optionalText(record: DynamicRecord, key: string, maximum = TEXT_CHARACTERS): boolean {
@@ -219,6 +219,10 @@ function taskTeachTargetFrom(value: unknown): TaskTeachTarget | null {
   return Object.keys(target).length > 0 ? target : null;
 }
 
+export function isTaskTeachTarget(value: unknown): value is TaskTeachTarget {
+  return taskTeachTargetFrom(value) !== null;
+}
+
 function approvalFrom(
   value: unknown,
   waived: unknown,
@@ -236,7 +240,7 @@ function approvalFrom(
 function taskTeachStepFrom(value: unknown): TaskTeachStep | null {
   if (!isDynamicRecord(value) || !text(value.id, ID_CHARACTERS) || !isOneOf(TASK_TEACH_SURFACES, value.surface))
     return null;
-  if (value.tab !== undefined && !integerInRange(value.tab, 0, MAX_TABS - 1)) return null;
+  if (value.tab !== undefined && !integerInRange(value.tab, 0, TASK_TEACH_MAX_TABS - 1)) return null;
   const base = { id: value.id, surface: value.surface, ...(value.tab === undefined ? {} : { tab: value.tab }) };
   switch (value.kind) {
     case "open":

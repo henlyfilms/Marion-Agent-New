@@ -15,6 +15,7 @@ import {
   isSecretReference,
   secretSettingsFields,
 } from "@marion-code/contracts";
+import { secretDestination } from "@marion-code/shared/mcpSecretDestination";
 import * as Predicate from "effect/Predicate";
 import { acpRegistryClient } from "@marion-code/provider-acp-registry/client";
 import { kiroClient } from "@marion-code/provider-kiro/client";
@@ -22,6 +23,7 @@ import { museClient } from "@marion-code/provider-muse/client";
 import { ollamaClient } from "@marion-code/provider-ollama/client";
 import { openCodeClient } from "@marion-code/provider-opencode/client";
 import { piClient } from "@marion-code/provider-pi/client";
+import { withoutRedirectedMcpSecrets } from "./mcpServerSecrets.ts";
 import {
   readSecretFieldValues,
   SOURCE_CONTROL_HOST_SECRET_FIELDS,
@@ -287,14 +289,6 @@ export function withoutRemovedSecretProviderReferences(
   };
 }
 
-/** A URL in the form two spellings of one address share: `URL` normalization, no trailing slash on the path. */
-const destination = (url: unknown) => {
-  if (typeof url !== "string" || !URL.canParse(url)) return url;
-  const parsed = new URL(url);
-  parsed.pathname = parsed.pathname.replace(/\/+$/, "");
-  return parsed.href;
-};
-
 /** Per provider driver, the config field holding a secret and the one naming where it is sent. */
 const providerSecretDestinations = new Map<string, readonly [secret: string, url: string]>([
   [openCodeClient.driverKind, ["serverPassword", "serverUrl"]],
@@ -323,13 +317,13 @@ export function withoutRedirectedSecrets(
     if (previous === null || previous === undefined) return entry;
     const fields = entry as Readonly<Record<string, unknown>>;
     const saved = previous as Readonly<Record<string, unknown>>;
-    return destination(saved[url]) !== destination(fields[url]) &&
+    return secretDestination(saved[url]) !== secretDestination(fields[url]) &&
       kept(fields[secret], saved[secret])
       ? { ...entry, [secret]: "" }
       : entry;
   };
   const simlockHosts = new Map(current.simlockDeviceHosts.map((host) => [host.id, host]));
-  return {
+  return withoutRedirectedMcpSecrets(current, {
     ...next,
     providerInstances: Object.fromEntries(
       Object.entries(next.providerInstances).map(([instanceId, instance]) => {
@@ -366,5 +360,5 @@ export function withoutRedirectedSecrets(
     simlockDeviceHosts: next.simlockDeviceHosts.map((host) =>
       rebound(host, simlockHosts.get(host.id), "agentToken", "gatewayUrl"),
     ),
-  };
+  });
 }

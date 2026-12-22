@@ -106,6 +106,7 @@ export interface CrmStatusRecord extends CrmStatus {
 export interface CrmPaymentRecord extends CrmPayment {
   customerNumber: number;
   customerName: string;
+  planOn: string;
 }
 
 export function newCrmId(): string {
@@ -133,6 +134,14 @@ function addCrmMonths(date: string, months: number): string | null {
   const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const day = Math.min(Number(date.slice(8, 10)), last);
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function nextPlanDate(startsOn: string, months: number, last: string | null): string | null {
+  if (last === null) return startsOn;
+  for (let step = 0; ; step += 1) {
+    const date = addCrmMonths(startsOn, step * months);
+    if (date === null || date > last) return date;
+  }
 }
 
 export function encodeCrmCursor(key: readonly [string, string | number]): string {
@@ -236,6 +245,7 @@ export function decodeCrmPayment(row: DynamicRecord): CrmPaymentRecord {
     source: sourceKind(row),
     customerNumber: requiredNumberColumn(row, "customer_number"),
     customerName: requiredStringColumn(row, "customer_name"),
+    planOn: optionalStringColumn(row, "plan_on") ?? requiredStringColumn(row, "due_on"),
   };
 }
 
@@ -853,6 +863,7 @@ export class CrmWrite {
           currency: payment.currency,
           paidAt: payment.paidAt,
         });
+        if (payment.planId !== null) this.#skipPlanDate(payment.planId, payment);
         return null;
       }
       case "tag-create":
@@ -1025,6 +1036,7 @@ export class CrmWrite {
     label: string;
     amountMinor: number;
     dueOn: string;
+    planOn?: string;
     paidAt: string | null;
     method: CrmMethod | null;
     source?: { id: string; ref: string };
@@ -1033,8 +1045,8 @@ export class CrmWrite {
     const number = this.nextNumber("payment");
     this.#db
       .prepare(
-        `INSERT INTO crm_payments (payment_id, number, customer_id, plan_id, label, amount_minor, due_on, paid_at,
-           method, source_id, source_ref, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO crm_payments (payment_id, number, customer_id, plan_id, label, amount_minor, due_on, plan_on, paid_at,
+           method, source_id, source_ref, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -1044,6 +1056,7 @@ export class CrmWrite {
         input.label,
         input.amountMinor,
         input.dueOn,
+        input.planOn ?? null,
         input.paidAt,
         input.method,
         input.source?.id ?? null,
@@ -1074,6 +1087,7 @@ export class CrmWrite {
       label: input.name,
       amountMinor: input.amountMinor,
       dueOn: input.startsOn,
+      planOn: input.startsOn,
       paidAt: null,
       method: customer.method,
     });
@@ -1117,13 +1131,14 @@ export class CrmWrite {
         .prepare("UPDATE crm_plans SET every = ?, updated_at = ? WHERE plan_id = ?")
         .run(patch.every, this.#at, planId);
       changed("every", plan.every, patch.every);
+      if (plan.every === "once") this.#nextPlanPayment(planId, null);
     }
   }
 
   #removeOpenPayments(planId: string, after: string | null): number {
     const result = this.#db
       .prepare(
-        `DELETE FROM crm_payments WHERE plan_id = ? AND paid_at IS NULL ${after === null ? "" : "AND due_on > ?"}`,
+        `DELETE FROM crm_payments WHERE plan_id = ? AND paid_at IS NULL ${after === null ? "" : "AND coalesce(plan_on, due_on) > ?"}`,
       )
       .run(...(after === null ? [planId] : [planId, after]));
     return Number(result.changes);
@@ -1139,6 +1154,7 @@ export class CrmWrite {
       .run(endsOn, this.#at, planId);
     const removedPayments = this.#removeOpenPayments(planId, endsOn);
     this.record(plan.customerId, "plan-ended", { plan: plan.name, endsOn, removedPayments });
+    if (plan.endsOn !== null && endsOn > plan.endsOn) this.#nextPlanPayment(planId, null);
   }
 
   #deletePlan(planId: string): void {
@@ -1193,6 +1209,7 @@ export class CrmWrite {
     ] as const;
     for (const [field, column, from, to] of fields) {
       if (to === undefined || to === from) continue;
+      if (field === "dueOn" && payment.planId !== null) this.#keepPlanDate(payment);
       this.#db
         .prepare(`UPDATE crm_payments SET ${column} = ?, updated_at = ? WHERE payment_id = ?`)
         .run(to, this.#at, paymentId);
@@ -1239,23 +1256,36 @@ export class CrmWrite {
     if (payment.planId !== null) this.#nextPlanPayment(payment.planId, payment.method);
   }
 
+  #keepPlanDate(payment: CrmPaymentRecord): void {
+    this.#db.prepare("UPDATE crm_payments SET plan_on = ? WHERE payment_id = ?").run(payment.planOn, payment.id);
+  }
+
+  #skipPlanDate(planId: string, payment: CrmPaymentRecord): void {
+    this.#db
+      .prepare("UPDATE crm_plans SET skipped_on = max(coalesce(skipped_on, ''), ?) WHERE plan_id = ?")
+      .run(payment.planOn, planId);
+    if (payment.paidAt === null) this.#nextPlanPayment(planId, payment.method);
+  }
+
+  #lastPlanDate(planId: string): string | null {
+    const row = databaseRow(
+      this.#db
+        .prepare(
+          `SELECT max(plan_on) AS plan_on FROM (
+             SELECT coalesce(plan_on, due_on) AS plan_on FROM crm_payments WHERE plan_id = ?1
+             UNION ALL SELECT skipped_on FROM crm_plans WHERE plan_id = ?1)`,
+        )
+        .get(planId),
+    );
+    return row ? optionalStringColumn(row, "plan_on") : null;
+  }
+
   #nextPlanPayment(planId: string, paidMethod: CrmMethod | null): void {
     const plan = this.#store.plan(planId);
-    if (plan.every === "once") return;
+    if (plan.every === "once" || plan.source !== null) return;
     if (this.#count("SELECT count(*) AS count FROM crm_payments WHERE plan_id = ? AND paid_at IS NULL", planId) > 0)
       return;
-    const last = optionalStringColumn(
-      databaseRow(this.#db.prepare("SELECT max(due_on) AS due_on FROM crm_payments WHERE plan_id = ?").get(planId)) ?? {
-        due_on: null,
-      },
-      "due_on",
-    );
-    const months = PERIOD_MONTHS[plan.every];
-    let dueOn: string | null = null;
-    for (let step = 1; ; step += 1) {
-      dueOn = addCrmMonths(plan.startsOn, step * months);
-      if (dueOn === null || last === null || dueOn > last) break;
-    }
+    const dueOn = nextPlanDate(plan.startsOn, PERIOD_MONTHS[plan.every], this.#lastPlanDate(planId));
     if (dueOn === null || (plan.endsOn !== null && dueOn > plan.endsOn)) return;
     const customer = this.#store.customerRecord(plan.customerId);
     const payment = this.insertPayment({
@@ -1264,6 +1294,7 @@ export class CrmWrite {
       label: plan.name,
       amountMinor: plan.amountMinor,
       dueOn,
+      planOn: dueOn,
       paidAt: null,
       method: paidMethod ?? customer.method,
     });
@@ -1281,11 +1312,13 @@ export class CrmWrite {
   #split(paymentId: string, parts: readonly { amountMinor: number; dueOn: string }[]): void {
     const payment = this.#store.payment(paymentId);
     editable(payment);
+    const planOn = payment.planId === null ? undefined : payment.planOn;
     if (payment.paidAt !== null) throw crmRefused("error.crm.paymentPaid");
     if (parts.reduce((total, part) => total + part.amountMinor, 0) !== payment.amountMinor)
       throw crmRefused("error.crm.splitTotal");
     const [first, ...rest] = parts;
     if (!first) throw crmRefused("error.crm.invalidChange");
+    if (planOn !== undefined) this.#keepPlanDate(payment);
     this.#db
       .prepare("UPDATE crm_payments SET amount_minor = ?, due_on = ?, updated_at = ? WHERE payment_id = ?")
       .run(first.amountMinor, first.dueOn, this.#at, paymentId);
@@ -1298,6 +1331,7 @@ export class CrmWrite {
           label: payment.label,
           amountMinor: part.amountMinor,
           dueOn: part.dueOn,
+          planOn,
           paidAt: null,
           method: payment.method,
         }).number,

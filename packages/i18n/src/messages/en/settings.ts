@@ -504,6 +504,7 @@ export const messages = defineMessages("settings", {
   "settings.tab.connections.description": "Marion Life, Composio, messaging apps and the webhook relay.",
   "settings.tab.phone.title": "Phone",
   "settings.tab.phone.description": "Use Marion Agent on your iPhone and get alerts there.",
+  "settings.connections.marionLife.loadFailed": "Marion Agent could not read the Marion Life connection. Try again.",
   "settings.connections.marionLife.title": "Marion Life",
   "settings.connections.marionLife.key.title": "Marion Life key",
   "settings.connections.marionLife.key.description":
@@ -624,6 +625,7 @@ export const messages = defineMessages("settings", {
   "settings.connections.messaging.title": "Messaging apps",
   "settings.connections.messaging.description":
     "Let people that you allow send messages to one agent from Telegram, Slack, Discord, iMessage or mail. Each app is off until you turn it on. Marion Agent ignores all other senders.",
+  "settings.connections.messaging.loadFailed": "Marion Agent could not read the messaging apps. Try again.",
   "settings.connections.messaging.saveFailed": "Marion Agent could not save this messaging app. Try again.",
   "settings.connections.messaging.telegram.title": "Telegram",
   "settings.connections.messaging.telegram.description":
@@ -724,6 +726,7 @@ export const messages = defineMessages("settings", {
   "settings.connections.messaging.allowLabel": "Allow this sender on {app}",
   "settings.connections.messaging.agentLabel": "Agent for {app}",
   "settings.connections.messaging.fieldLabel": "{app}: {field}",
+  "settings.connections.webhookRelay.loadFailed": "Marion Agent could not read the webhook relay. Try again.",
   "settings.connections.webhookRelay.title": "Webhook relay",
   "settings.connections.webhookRelay.description":
     "Lets other services start your routines through a web address that you own.",
@@ -785,6 +788,8 @@ export const messages = defineMessages("settings", {
     "A universal skill is installed for every agent, also agents that you make later. {count} of {limit}.",
   "settings.team.skills.empty": "There are no skills in the local skill library yet.",
   "settings.team.skills.toggle": "Share {name} with every agent",
+  "settings.team.memories.loadFailed": "Marion Agent could not read the team memories. Try again.",
+  "settings.team.skills.loadFailed": "Marion Agent could not read the team skills. Try again.",
   "settings.team.saveFailed": "Marion Agent could not save this change. Try again.",
   "settings.team.tokens.memory": {
     one: "About {count} token in each turn",

@@ -12,6 +12,8 @@ import {
   LEARNING_OPERATIONS,
   LEARNING_REFUSALS,
   LEARNING_REGRESSION_LIMIT,
+  LEARNING_SKILL_PROPOSAL_LIMIT,
+  LEARNING_SKILL_TEXT_LIMIT,
   LEARNING_TARGETS,
   LEARNING_TEXT_LIMIT,
   LEARNING_UNSPLIT_REASONS,
@@ -34,7 +36,6 @@ const TIME_LIMIT = 64;
 const SKILL_TEXT_LIMIT = 13_000;
 const PATH_LIMIT = 4_096;
 const LIST_LIMIT = 50;
-const SKILL_PROPOSAL_TEXT_LIMIT = 64_000;
 
 function invalid(): never {
   throw new Error("Invalid learning data.");
@@ -161,8 +162,8 @@ function decodeSkillProposal(value: unknown): LearningSkillProposal {
     skillId: text(value.skillId, ID_LIMIT),
     skillName: text(value.skillName, ID_LIMIT),
     universal: value.universal,
-    beforeText: text(value.beforeText, SKILL_PROPOSAL_TEXT_LIMIT),
-    afterText: text(value.afterText, SKILL_PROPOSAL_TEXT_LIMIT),
+    beforeText: text(value.beforeText, LEARNING_SKILL_TEXT_LIMIT),
+    afterText: text(value.afterText, LEARNING_SKILL_TEXT_LIMIT),
     createdAt: text(value.createdAt, TIME_LIMIT),
   };
 }
@@ -196,7 +197,7 @@ export function decodeLearningOverview(value: unknown): LearningOverview | null 
     unsplitInstructions: list(value.unsplitInstructions, LEARNING_INSTRUCTION_SPLIT_LIMIT, decodeUnsplit),
     regressions: list(value.regressions, LEARNING_REGRESSION_LIMIT, decodeRegression),
     conflicts: list(value.conflicts, LIST_LIMIT, decodeConflict),
-    skillProposals: list(value.skillProposals, LIST_LIMIT, decodeSkillProposal),
+    skillProposals: list(value.skillProposals, LEARNING_SKILL_PROPOSAL_LIMIT, decodeSkillProposal),
   };
 }
 
