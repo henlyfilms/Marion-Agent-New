@@ -6,6 +6,12 @@ All notable changes to Marion Agent are recorded here. The project follows
 
 ## [Unreleased]
 
+## [0.84.2] - 2026-12-22
+
+### Fixed
+
+- Count each vote in a Marion Code council, and say that the members agree when all recommend the same option. Before, the result could leave out a vote or call the council split.
+
 ## [0.84.1] - 2026-12-22
 
 ### Fixed

@@ -112,30 +112,14 @@ Do not use `git push --force`, `git reset --hard` or `git clean` here. They can 
 exists only on this Mac. If `git pull --ff-only` or `git merge` stops with a conflict, stop and ask
 Claude Code to resolve it on a branch.
 
-## Open the legacy Marion Agent code separately
+## The data of the old Marion Agent
 
-The old Marion Agent code is a different repository in its own folder:
+The old Marion Agent repository is not on this Mac now. Its data folder stays, because Import and
+Stats read it. Do not delete it:
 
 ```text
-~/Desktop/CODEX/Projects/Marion Agent/            the legacy repository (read-only reference)
-~/Library/Application Support/Marion Agent/       the legacy app's data
+~/Library/Application Support/Marion Agent/       the old app's data
 ```
-
-Open it in its own window, so that it never mixes with this repository:
-
-```bash
-open -n -a "Visual Studio Code" ~/Desktop/CODEX/Projects/"Marion Agent"
-```
-
-To see it in Finder instead:
-
-```bash
-open ~/Desktop/CODEX/Projects/"Marion Agent"
-```
-
-Use the legacy code only to read and compare. Do not commit, pull or push in that folder, and do
-not run its app from there: it uses the legacy data folder above. This app reads legacy data only
-through the bot export importer (Settings → Import).
 
 ## Work with Claude Code in this folder
 
