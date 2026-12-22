@@ -1,15 +1,23 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type ExternalSession, isExternalSessionList, isExternalSessionTranscript } from "@marion/contracts/ipc";
+import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import { ExternalSessions } from "../src/backend/external-sessions/external-sessions";
 import { openSessionFiles } from "../src/backend/external-sessions/open-session-files";
-import { FIXTURE, fixturePaths, holdOpenCommand, writeFixture } from "./external-sessions-fixture";
+import {
+  DESKTOP_CONTINUATIONS_FILE,
+  DesktopSessionContinuer,
+  sessionPlace,
+} from "../src/main/marion-code/desktop-session-continuer";
+import type { MarionCodeDispatchInput } from "../src/main/marion-code/marion-code-client";
+import { addClaudeReply, FIXTURE, fixturePaths, holdOpenCommand, writeFixture } from "./external-sessions-fixture";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/external-sessions-e2e");
+
 async function waitFor(done: () => Promise<boolean>, limit: number): Promise<void> {
   const end = Date.now() + limit;
   while (!(await done())) {
@@ -20,24 +28,48 @@ async function waitFor(done: () => Promise<boolean>, limit: number): Promise<voi
 
 const report: { checks: string[]; passed: boolean; error?: string } = { checks: [], passed: false };
 const check = (name: string) => report.checks.push(name);
-const home = await mkdtemp(join(tmpdir(), "marion-external-sessions-"));
+const home = await realpath(await mkdtemp(join(tmpdir(), "marion-external-sessions-")));
 const paths = fixturePaths(home);
 const links: string[] = [];
+const requests: DynamicRecord[] = [];
+const dispatched: MarionCodeDispatchInput[] = [];
+const deletedThreads = new Set<string>();
+const spareFolder = join(home, "Marion", "Desktop sessions");
+const copyId = "00000000-0000-4000-8000-000000000099";
+let connected = true;
 let failOpenFiles = false;
 writeFixture(home);
 const holder = holdOpenCommand(home);
 const held = spawn(holder.command, holder.args, { stdio: "ignore" });
 
+const marionCode: typeof fetch = Object.assign(
+  async (_url: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body));
+    assert(isDynamicRecord(body));
+    requests.push(body);
+    if (deletedThreads.has(String(body.threadId))) return Response.json({ status: "deleted" });
+    return Response.json({ status: "ready", workspaceRoot: body.cwd, nativeSessionId: copyId, created: true });
+  },
+  { preconnect: () => undefined },
+);
+const newContinuer = () =>
+  new DesktopSessionContinuer({
+    connection: async () => (connected ? { baseUrl: "http://127.0.0.1:1", token: "test" } : null),
+    dispatch: async (input) => {
+      dispatched.push(input);
+    },
+    path: join(home, DESKTOP_CONTINUATIONS_FILE),
+    spareFolder: () => spareFolder,
+    home,
+    fetch: marionCode,
+  });
+const continuer = newContinuer();
 const service = new ExternalSessions({
   claudeConfigDirectory: paths.claude,
   claudeDesktopDirectory: paths.claudeDesktop,
   codexHome: paths.codex,
   geminiHome: paths.gemini,
-  claudePluginSource: resolve(import.meta.dirname, "../resources/claude-replies"),
-  resolveCli: async (app) => ({
-    executable: paths.bin(app === "antigravity" ? "agy" : app),
-    launchPath: process.env.PATH ?? "",
-  }),
+  resolveCli: async (app) => ({ executable: paths.bin(app), launchPath: process.env.PATH ?? "" }),
   openFiles: async () => {
     if (failOpenFiles) throw new Error("No list of open files.");
     return openSessionFiles();
@@ -45,6 +77,7 @@ const service = new ExternalSessions({
   openLink: async (url) => {
     links.push(url);
   },
+  continuations: continuer,
 });
 
 const claude = (id: string) => `claude:${id}`;
@@ -52,11 +85,11 @@ const codex = (id: string) => `codex:${id}`;
 const antigravity = (id: string) => `antigravity:${id}`;
 const find = async (id: string): Promise<ExternalSession | undefined> =>
   (await service.list()).sessions.find((session) => session.id === id);
-const texts = async (id: string) => (await service.read({ id, limit: 100 })).messages.map(({ text }) => text);
-const reply = (id: string, text: string, copy = false) => service.reply({ id, text, copy });
-const answered = (id: string, text: string) =>
-  waitFor(async () => (await texts(id)).includes(`Answer to: ${text}`) && !(await find(id))?.replying, 15_000);
-const calls = () => readFileSync(paths.log, "utf8");
+const read = async (id: string, limit = 100) => {
+  const transcript = await service.read({ id, limit, version: null });
+  assert(transcript.content);
+  return { ...transcript, ...transcript.content };
+};
 
 try {
   await waitFor(async () => (await find(codex(FIXTURE.codexOpen)))?.open === true, 10_000);
@@ -71,116 +104,171 @@ try {
 
   const state = (id: string) => {
     const session = shown.get(id);
-    return session && [session.origin, session.status, session.open, session.reply];
+    return session && [session.origin, session.status, session.open];
   };
-  assert.deepEqual(state(claude(FIXTURE.claudeOpen)), ["desktop", "working", true, "connect"]);
-  assert.deepEqual(state(claude(FIXTURE.claudeClosed)), ["desktop", "idle", false, "send"]);
-  assert.deepEqual(state(claude(FIXTURE.claudeTerminal)), ["terminal", "idle", false, "send"]);
-  assert.deepEqual(state(codex(FIXTURE.codexOpen)), ["desktop", "idle", true, "queue"]);
-  assert.deepEqual(state(codex(FIXTURE.codexClosed)), ["desktop", "idle", false, "send"]);
-  assert.deepEqual(state(antigravity(FIXTURE.antigravityOpen)), ["desktop", "idle", true, "app"]);
-  assert.deepEqual(state(antigravity(FIXTURE.antigravityClosed)), ["desktop", "idle", false, "send"]);
+  assert.deepEqual(state(claude(FIXTURE.claudeOpen)), ["desktop", "working", true]);
+  assert.deepEqual(state(claude(FIXTURE.claudeClosed)), ["desktop", "idle", false]);
+  assert.deepEqual(state(claude(FIXTURE.claudeTerminal)), ["terminal", "idle", false]);
+  assert.deepEqual(state(codex(FIXTURE.codexOpen)), ["desktop", "idle", true]);
+  assert.deepEqual(state(codex(FIXTURE.codexClosed)), ["desktop", "idle", false]);
+  assert.deepEqual(state(antigravity(FIXTURE.antigravityOpen)), ["desktop", "idle", true]);
+  assert.deepEqual(state(antigravity(FIXTURE.antigravityClosed)), ["desktop", "idle", false]);
   assert.equal(shown.get(antigravity(FIXTURE.antigravityOpen))?.folder, "/work/home page");
-  check("finds the open sessions and the safe way to reply to each");
+  check("finds the open sessions");
 
   for (const id of shown.keys()) {
-    const transcript = await service.read({ id, limit: 100 });
+    const transcript = await service.read({ id, limit: 100, version: null });
     assert(isExternalSessionTranscript(JSON.parse(JSON.stringify(transcript))));
-    assert(transcript.messages.length > 0, `${id} has messages`);
+    assert((transcript.content?.messages.length ?? 0) > 0, `${id} has messages`);
   }
-  const opened = await service.read({ id: claude(FIXTURE.claudeOpen), limit: 100 });
+  const opened = await read(claude(FIXTURE.claudeOpen));
   assert.deepEqual(
-    opened.messages.map(({ role }) => role),
-    ["user", "tool", "assistant"],
+    opened.messages.map(({ type }) => type),
+    ["user", "steps", "assistant", "steps", "question", "report", "assistant", "plan"],
   );
-  assert.equal(opened.messages[1]?.text, "Read: /work/site/form.ts\nBash: Run the tests");
-  assert.equal((await service.read({ id: claude(FIXTURE.claudeOpen), limit: 1 })).earlier, true);
-  check("reads the messages and joins the tool steps");
+  const [first, work, answer, edit, question, handback, , plan] = opened.messages;
+  assert(first?.type === "user" && first.text === "Fix the checkout form, please." && first.images === 1);
+  assert(work?.type === "steps");
+  assert.deepEqual(
+    work.steps.map(({ kind, title, output, state: result }) => [kind, title, output, result]),
+    [
+      ["thought", "I look at the form first.", "I look at the form first.", "done"],
+      ["read", "/work/site/form.ts", "const total = 0;", "done"],
+      ["command", "Run the tests", "88 tests passed", "done"],
+    ],
+  );
+  assert(answer?.type === "assistant" && answer.text.includes("\n\n1. The total was always 0.\n2. The button moved."));
+  assert(edit?.type === "steps");
+  assert.deepEqual([edit.steps[0]?.added, edit.steps[0]?.removed], [1, 1]);
+  assert(question?.type === "question");
+  assert.deepEqual(question.questions[0], {
+    question: "Which color must the button have?",
+    options: ["Blue", "Black"],
+    answer: "Black",
+  });
+  assert(handback?.type === "report" && handback.title === "Check the form" && handback.text.includes("**390**"));
+  assert(plan?.type === "plan");
+  assert.deepEqual(
+    plan.items.map((item) => item.state),
+    ["done", "active", "pending"],
+  );
+  assert(typeof opened.workingSince === "number");
+  check("reads every kind of message of a Claude session");
 
-  const closed = [claude(FIXTURE.claudeClosed), codex(FIXTURE.codexClosed), antigravity(FIXTURE.antigravityClosed)];
-  for (const id of closed) assert.equal((await reply(id, "One")).state, "sent");
-  assert.equal((await find(closed[0] ?? ""))?.replying, true);
-  await Promise.all(closed.map((id) => reply(id, "Two; $(touch nothing) --help")));
-  for (const id of closed) {
-    await answered(id, "One");
-    await answered(id, "Two; $(touch nothing) --help");
-    assert.equal((await texts(id)).filter((text) => text.startsWith("Answer to:")).length, 2);
-  }
-  assert(!calls().includes("bypassPermissions"));
-  check("answers closed sessions in order and does not skip approvals");
+  const chatgpt = await read(codex(FIXTURE.codexClosed));
+  assert.equal(chatgpt.workingSince, null);
+  const changes = chatgpt.messages.flatMap((message) => (message.type === "steps" ? message.steps : []));
+  assert.deepEqual(
+    changes.map(({ kind, title, added, removed }) => [kind, title, added, removed]),
+    [
+      ["thought", "Reading the notes", null, null],
+      ["command", "ls -la", null, null],
+      ["write", "/work/notes/launch.md", 2, 0],
+      ["edit", "/work/notes/notes.md", 1, 1],
+    ],
+  );
+  const ideas = await read(antigravity(FIXTURE.antigravityClosed));
+  assert.deepEqual(
+    ideas.messages.map(({ type }) => type),
+    ["user", "assistant", "steps"],
+  );
+  check("reads ChatGPT and Antigravity sessions");
 
-  await reply(claude(FIXTURE.claudeClosed), "FAIL");
-  await waitFor(async () => {
-    const { error } = await service.read({ id: claude(FIXTURE.claudeClosed), limit: 10 });
-    return error === "The model is not available now.";
-  }, 10_000);
-  await reply(claude(FIXTURE.claudeClosed), "Again");
-  await answered(claude(FIXTURE.claudeClosed), "Again");
-  assert.equal((await service.read({ id: claude(FIXTURE.claudeClosed), limit: 10 })).error, null);
-  check("shows a failed reply and clears it with the next one");
+  assert.equal((await read(claude(FIXTURE.claudeOpen), 1)).earlier, true);
+  const again = await service.read({ id: claude(FIXTURE.claudeOpen), limit: 100, version: opened.version });
+  assert.equal(again.content, null);
+  addClaudeReply(home, FIXTURE.claudeOpen, "One more line.");
+  const changed = await service.read({ id: claude(FIXTURE.claudeOpen), limit: 100, version: opened.version });
+  assert(
+    changed.content?.messages.some((message) => message.type === "assistant" && message.text === "One more line."),
+  );
+  check("sends the messages again only after a change");
 
-  await reply(antigravity(FIXTURE.antigravityClosed), "SLOW");
-  await waitFor(async () => (await texts(antigravity(FIXTURE.antigravityClosed))).includes("SLOW"), 10_000);
-  service.stop(antigravity(FIXTURE.antigravityClosed));
-  await waitFor(async () => (await find(antigravity(FIXTURE.antigravityClosed)))?.replying === false, 5_000);
-  check("stops a reply");
+  const target = claude(FIXTURE.claudeOpen);
+  const before = readFileSync(paths.claudeTranscript(FIXTURE.claudeOpen), "utf8");
+  const input = { id: target, messageId: crypto.randomUUID(), text: "Go on; $(touch nothing) --help" };
+  const [thread, same] = await Promise.all([continuer.continue(service, input), continuer.continue(service, input)]);
+  assert.deepEqual(thread, same);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(dispatched, [
+    {
+      threadId: thread.threadId,
+      messageId: input.messageId,
+      text: input.text,
+      dispatchMode: { type: "queue_after_active" },
+      sender: "owner",
+    },
+  ]);
+  assert.equal(thread.workspaceRoot, spareFolder);
+  assert.equal(requests[0]?.native, false);
+  const history = requests[0]?.messages;
+  assert(Array.isArray(history) && history.length === 4);
+  assert.deepEqual((await find(target))?.continued, thread);
+  assert.equal(readFileSync(paths.claudeTranscript(FIXTURE.claudeOpen), "utf8"), before);
+  check("continues an open session in Marion Code and does not change the original");
 
-  assert.equal((await reply(codex(FIXTURE.codexOpen), "For the open app")).state, "queued");
-  assert(!(await texts(codex(FIXTURE.codexOpen))).includes("Answer to: For the open app"));
-  await assert.rejects(reply(antigravity(FIXTURE.antigravityOpen), "No"), /open in its app/u);
-  await assert.rejects(reply(claude(FIXTURE.claudeOpen), "No"), /open in its app/u);
-  await assert.rejects(reply(codex(FIXTURE.codexOpen), "No", true), /Only a Claude session/u);
-  check("never starts a second program on an open session");
+  await continuer.continue(service, { ...input, messageId: crypto.randomUUID() });
+  assert.equal(requests.at(-1)?.threadId, thread.threadId);
+  deletedThreads.add(thread.threadId);
+  const second = await continuer.continue(service, { ...input, messageId: crypto.randomUUID() });
+  assert.equal(second.threadId, `${thread.threadId}:2`);
+  addClaudeReply(home, FIXTURE.claudeOpen, "The original went on.");
+  const third = await continuer.continue(service, { ...input, messageId: crypto.randomUUID() });
+  assert(!third.threadId.startsWith(thread.threadId));
+  assert.deepEqual((await find(target))?.continued, third);
+  check("uses the same chat again, and a new one after a deletion or new messages");
 
-  const copy = await reply(claude(FIXTURE.claudeOpen), "In a copy", true);
-  assert.equal(copy.state, "copied");
-  await answered(copy.id, "In a copy");
-  assert(!(await texts(claude(FIXTURE.claudeOpen))).includes("In a copy"));
-  check("continues an open Claude session in a copy");
+  const restarted = newContinuer();
+  await restarted.load();
+  assert.deepEqual(restarted.of(target), third);
+  assert(restarted.copies().has(copyId));
+  check("knows the continued sessions after a restart");
 
-  await service.setClaudeReplies(true);
-  const plugin = join(paths.claude, "skills", "marion-agent-replies");
-  assert(existsSync(join(plugin, ".claude-plugin", "plugin.json")));
-  assert.equal((await find(claude(FIXTURE.claudeOpen)))?.reply, "restart");
-  const inbox = join(paths.claude, "marion-agent-replies", FIXTURE.claudeOpen);
-  mkdirSync(inbox, { recursive: true });
-  writeFileSync(join(inbox, "ready"), "");
-  assert.equal((await find(claude(FIXTURE.claudeOpen)))?.reply, "queue");
-  assert.equal((await reply(claude(FIXTURE.claudeOpen), "To the open session")).state, "queued");
-  const [waiting] = readdirSync(inbox).filter((name) => name.endsWith(".reply"));
-  assert.equal(readFileSync(join(inbox, waiting ?? ""), "utf8"), "To the open session");
-  await service.setClaudeReplies(false);
-  assert(!existsSync(plugin) && !existsSync(join(paths.claude, "marion-agent-replies")));
-  check("adds and fully removes the Claude plugin");
+  connected = false;
+  const count = dispatched.length;
+  await assert.rejects(continuer.continue(service, { ...input, messageId: crypto.randomUUID() }), /Marion Code/u);
+  assert.equal(dispatched.length, count);
+  connected = true;
+  check("shows an error and sends nothing when Marion Code is not ready");
+
+  const repository = join(home, "project");
+  const worktree = join(home, "project-copy");
+  mkdirSync(join(repository, ".git", "worktrees", "copy"), { recursive: true });
+  mkdirSync(join(repository, "site"), { recursive: true });
+  mkdirSync(worktree, { recursive: true });
+  writeFileSync(join(worktree, ".git"), `gitdir: ${join(repository, ".git", "worktrees", "copy")}\n`);
+  const place = (folder: string | null) => sessionPlace(folder, home, () => spareFolder);
+  assert.deepEqual(await place(repository), { cwd: repository, projectRoot: null, native: true });
+  assert.deepEqual(await place(worktree), { cwd: worktree, projectRoot: repository, native: true });
+  assert.deepEqual(await place(join(repository, "site", "removed")), {
+    cwd: repository,
+    projectRoot: null,
+    native: false,
+  });
+  assert.deepEqual(await place(null), { cwd: spareFolder, projectRoot: null, native: false });
+  check("finds the right folder, also for a worktree and a removed folder");
 
   await service.open(codex(FIXTURE.codexClosed));
   await service.open(antigravity(FIXTURE.antigravityClosed));
   await service.open(claude(FIXTURE.claudeClosed));
   assert.deepEqual(links, [`codex://threads/${FIXTURE.codexClosed}`, "antigravity://"]);
-  assert(calls().includes('"--desktop"'));
+  assert(readFileSync(paths.log, "utf8").includes('"--desktop"'));
   check("opens a session in its own app");
 
   failOpenFiles = true;
-  await assert.rejects(reply(codex(FIXTURE.codexClosed), "No"), /could not check/u);
-  failOpenFiles = false;
   writeFileSync(paths.live, "broken");
-  await waitFor(async () => {
-    try {
-      await reply(claude(FIXTURE.claudeClosed), "No");
-      return false;
-    } catch (error) {
-      return error instanceof Error && error.message.includes("could not check");
-    }
-  }, 5_000);
+  await new Promise((next) => setTimeout(next, 1_600));
   assert((await service.list()).sessions.some(({ app }) => app === "claude"));
-  await assert.rejects(service.read({ id: claude(FIXTURE.codexOpen), limit: 10 }), /not on this computer/u);
-  check("refuses a reply when it cannot check that the session is closed");
+  await assert.rejects(
+    service.read({ id: claude(FIXTURE.codexOpen), limit: 10, version: null }),
+    /not on this computer/u,
+  );
+  check("keeps the list when an app gives no answer");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
   process.exitCode = 1;
 } finally {
-  service.stopAll();
   held.kill();
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), JSON.stringify(report, null, 2));

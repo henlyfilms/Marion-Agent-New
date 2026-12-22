@@ -349,10 +349,10 @@ import type {
   ExternalLinkPreference,
 } from "./ipc-external-links";
 import type {
+  ExternalSessionContinueInput,
+  ExternalSessionContinueResult,
   ExternalSessionList,
   ExternalSessionReadInput,
-  ExternalSessionReplyInput,
-  ExternalSessionReplyResult,
   ExternalSessionTranscript,
 } from "./ipc-external-sessions";
 import type { GitHubConnectorRepositories, GitHubConnectorStatus } from "./ipc-github-connector";
@@ -1273,10 +1273,8 @@ export const IPC_ENDPOINTS = {
   externalSessions: {
     list: request<undefined, ExternalSessionList>()("external-sessions:list"),
     read: request<ExternalSessionReadInput, ExternalSessionTranscript>()("external-sessions:read"),
-    reply: request<ExternalSessionReplyInput, ExternalSessionReplyResult>()("external-sessions:reply"),
-    stop: request<string, void>()("external-sessions:stop"),
+    continue: request<ExternalSessionContinueInput, ExternalSessionContinueResult>()("external-sessions:continue"),
     open: request<string, void>()("external-sessions:open"),
-    setClaudeReplies: request<boolean, void>()("external-sessions:set-claude-replies"),
   },
   routineFeed: {
     get: request<undefined, RoutineFeed>()("routine-feed:get"),

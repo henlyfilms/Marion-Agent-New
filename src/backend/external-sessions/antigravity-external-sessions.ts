@@ -1,19 +1,18 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type ExternalSessionMessage, externalSessionId } from "@marion/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { externalSessionId } from "@marion/contracts/ipc";
+import { isString } from "@marion/contracts/runtime-values";
+import { AntigravityTranscript } from "./antigravity-transcript";
 import {
   type ExternalSessionSource,
-  lastMessages,
-  message,
+  NO_TRANSCRIPT,
   type SourceSession,
   type SourceTranscript,
   timeOf,
-  toolLine,
 } from "./external-session-source";
 import type { OpenFiles } from "./open-session-files";
-import { fileStamp, jsonRecord, oneLine, readRows, readTailLines, realFolder, textOf } from "./session-files";
+import { fileStamp, oneLine, readRows, readTailLines, realFolder, textOf } from "./session-files";
 
 const HOMES = [
   { name: "antigravity", origin: "desktop" },
@@ -73,34 +72,38 @@ export class AntigravityExternalSessions implements ExternalSessionSource {
           open,
           createdAt: timeOf(row.last_user_input_time) ?? updatedAt,
           updatedAt,
-          settings: { effort: null, permissionMode: null, home: name },
+          settings: { effort: null, home: name },
         });
       }
     }
     return [...sessions.values()];
   };
 
+  readonly stamp = async (session: SourceSession): Promise<string | null> => {
+    const path = this.#path(session);
+    const stamp = path === null ? null : await fileStamp(path);
+    return stamp && `${stamp.mtimeMs}:${stamp.size}`;
+  };
+
   readonly read = async (session: SourceSession, limit: number): Promise<SourceTranscript> => {
-    const home = session.settings.home;
-    if (!home) return { messages: [], earlier: false };
-    const path = join(
-      this.#geminiHome,
-      home,
-      "brain",
-      session.nativeId,
-      ".system_generated",
-      "logs",
-      "transcript.jsonl",
-    );
-    if (!(await fileStamp(path))) return { messages: [], earlier: false };
-    let result: SourceTranscript = { messages: [], earlier: false };
+    const path = this.#path(session);
+    let result = NO_TRANSCRIPT;
+    if (path === null || !(await fileStamp(path))) return result;
     for (const bytes of TAIL_BYTES) {
       const { lines, whole } = await readTailLines(path, bytes);
-      result = lastMessages(antigravityMessages(lines), limit, whole);
+      const transcript = new AntigravityTranscript();
+      for (const line of lines) transcript.add(line);
+      result = transcript.builder.finish(limit, whole, session.status === "working");
       if (whole || result.messages.length >= limit) break;
     }
     return result;
   };
+
+  #path({ nativeId, settings }: SourceSession): string | null {
+    if (!settings.home) return null;
+    const logs = join("brain", nativeId, ".system_generated", "logs", "transcript.jsonl");
+    return join(this.#geminiHome, settings.home, logs);
+  }
 }
 
 function isTerminalProgram(program: string): boolean {
@@ -116,35 +119,4 @@ function workspaceFolder(value: unknown): string | null {
   } catch {
     return null;
   }
-}
-
-function antigravityMessages(lines: readonly string[]): ExternalSessionMessage[] {
-  const messages = new Map<string, ExternalSessionMessage>();
-  for (const line of lines) {
-    const record = jsonRecord(line);
-    if (!record) continue;
-    const id = String(record.step_index);
-    const at = timeOf(record.created_at);
-    if (record.type === "USER_INPUT" && isString(record.content)) {
-      const text = /<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/u.exec(record.content)?.[1] ?? record.content;
-      if (text.trim()) messages.set(id, message(id, "user", text.trim(), at));
-    }
-    if (record.type !== "PLANNER_RESPONSE") continue;
-    const text = textOf(record.content);
-    if (text) messages.set(id, message(id, "assistant", text.trim(), at));
-    const calls = Array.isArray(record.tool_calls) ? record.tool_calls.filter(isDynamicRecord) : [];
-    calls.forEach((call, index) => {
-      const key = `${id}:${index}`;
-      messages.set(key, message(key, "tool", toolLine(textOf(call.name) ?? "Tool", toolDetail(call.args)), at));
-    });
-  }
-  return [...messages.values()];
-}
-
-function toolDetail(args: unknown): string | null {
-  if (!isDynamicRecord(args)) return null;
-  const known: DynamicRecord = args;
-  return ["toolSummary", "CommandLine", "TargetFile", "AbsolutePath", "Query", "Url"]
-    .map((name) => textOf(known[name]))
-    .reduce((found, value) => found ?? value?.replace(/^"|"$/gu, "") ?? null, null);
 }

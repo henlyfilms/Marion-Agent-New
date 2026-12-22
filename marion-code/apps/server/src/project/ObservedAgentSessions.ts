@@ -106,7 +106,8 @@ export interface DesktopSessionInput extends SessionThreadInput {
   readonly appName: string;
   readonly model?: string | undefined;
   readonly messages: ReadonlyArray<ObservedHostMessage>;
-  readonly omittedMessageCount: number;
+  readonly earlier: boolean;
+  readonly native: boolean;
 }
 
 export type DesktopSessionResult =
@@ -267,8 +268,8 @@ export const noticeText = (state: ObservedSessionState, omittedMessageCount: num
 const omittedText = (count: number): string =>
   count > 0 ? ` ${count} earlier ${count === 1 ? "message is" : "messages are"} not shown.` : "";
 
-export const desktopNoticeText = (appName: string, omittedMessageCount: number): string =>
-  `This chat continues a session from ${appName}. The original session stays as it is.${omittedText(omittedMessageCount)}`;
+export const desktopNoticeText = (appName: string, earlier: boolean): string =>
+  `This chat continues a session from ${appName}. The original session stays as it is.${earlier ? " Its earliest messages are not shown." : ""}`;
 
 export const withoutReadOnlyNotice = (message: string): string | null =>
   message.includes(LEGACY_READ_ONLY_SENTENCE)
@@ -842,7 +843,7 @@ const make = Effect.gen(function* () {
   });
 
   const nativeCopy = (input: DesktopSessionInput) =>
-    isScannedSource(input.source)
+    input.native && isScannedSource(input.source)
       ? copyNativeSession(input).pipe(
           Effect.scoped,
           Effect.timeout(DESKTOP_COPY_TIMEOUT),
@@ -896,12 +897,12 @@ const make = Effect.gen(function* () {
           model: input.model?.trim() || null,
           createdAt: messages[0]?.createdAt ?? DateTime.formatIso(yield* DateTime.now),
           messages,
-          omittedMessageCount: input.omittedMessageCount,
+          omittedMessageCount: 0,
         },
         {
           createdBy: "user",
           tags: [],
-          notice: desktopNoticeText(input.appName, input.omittedMessageCount),
+          notice: desktopNoticeText(input.appName, input.earlier),
         },
       ),
     );

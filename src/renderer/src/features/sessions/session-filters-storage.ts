@@ -16,6 +16,8 @@ import {
 
 const STORAGE_KEY = "marion:sessions-filters:v1";
 const EXTERNAL_STORAGE_KEY = "marion:external-sessions:v1";
+const SEEN_STORAGE_KEY = "marion:external-sessions-seen:v1";
+const SEEN_LIMIT = 300;
 
 function decodeFilters(value: unknown): SessionFilters {
   if (!isDynamicRecord(value)) return DEFAULT_SESSION_FILTERS;
@@ -77,6 +79,25 @@ export function saveExternalSessionsPreference({ view, filters }: ExternalSessio
       EXTERNAL_STORAGE_KEY,
       JSON.stringify({ view, app: filters.app, terminal: filters.terminal }),
     );
+  } catch {
+    return;
+  }
+}
+
+export function readSeenSessions(): Map<string, number> {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(SEEN_STORAGE_KEY) ?? "null");
+    if (!isDynamicRecord(value)) return new Map();
+    return new Map(Object.entries(value).flatMap(([id, at]) => (typeof at === "number" ? [[id, at]] : [])));
+  } catch {
+    return new Map();
+  }
+}
+
+export function saveSeenSessions(seen: ReadonlyMap<string, number>): void {
+  try {
+    const kept = [...seen].sort((left, right) => right[1] - left[1]).slice(0, SEEN_LIMIT);
+    window.localStorage.setItem(SEEN_STORAGE_KEY, JSON.stringify(Object.fromEntries(kept)));
   } catch {
     return;
   }

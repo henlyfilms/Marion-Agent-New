@@ -10,16 +10,10 @@ export async function runExternalSessionsRequest(
       return await port.list();
     case "read":
       return await port.read(request.input);
-    case "reply":
-      return await port.reply(request.input);
-    case "stop":
-      await port.stop(request.input);
-      return undefined;
+    case "continue":
+      return await port.continue(request.input);
     case "open":
       await port.open(request.input);
-      return undefined;
-    case "setClaudeReplies":
-      await port.setClaudeReplies(request.input);
       return undefined;
   }
 }

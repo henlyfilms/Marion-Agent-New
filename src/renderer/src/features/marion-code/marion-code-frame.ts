@@ -1,11 +1,11 @@
 import {
+  type ExternalSessionContinueInput,
+  type ExternalSessionContinueResult,
   type ExternalSessionList,
   type ExternalSessionReadInput,
-  type ExternalSessionReplyInput,
-  type ExternalSessionReplyResult,
   type ExternalSessionTranscript,
+  isExternalSessionContinueInput,
   isExternalSessionReadInput,
-  isExternalSessionReplyInput,
   parseExternalSessionId,
 } from "@marion/contracts/ipc";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
@@ -52,14 +52,13 @@ type HostShortcutCommand = (typeof HOST_SHORTCUT_COMMANDS)[number];
 export type ExternalSessionsRequest =
   | { readonly op: "list" }
   | { readonly op: "read"; readonly input: ExternalSessionReadInput }
-  | { readonly op: "reply"; readonly input: ExternalSessionReplyInput }
-  | { readonly op: "stop" | "open"; readonly input: string }
-  | { readonly op: "setClaudeReplies"; readonly input: boolean };
+  | { readonly op: "continue"; readonly input: ExternalSessionContinueInput }
+  | { readonly op: "open"; readonly input: string };
 
 export type ExternalSessionsValue =
   | ExternalSessionList
   | ExternalSessionTranscript
-  | ExternalSessionReplyResult
+  | ExternalSessionContinueResult
   | undefined;
 
 type ExternalSessionsResult =
@@ -199,10 +198,8 @@ function decodeDragStrip(value: unknown): DragStrip | null {
 function decodeExternalSessionsRequest(op: unknown, input: unknown): ExternalSessionsRequest | null {
   if (op === "list") return { op };
   if (op === "read") return isExternalSessionReadInput(input) ? { op, input } : null;
-  if (op === "reply") return isExternalSessionReplyInput(input) ? { op, input } : null;
-  if (op === "stop" || op === "open")
-    return typeof input === "string" && parseExternalSessionId(input) !== null ? { op, input } : null;
-  if (op === "setClaudeReplies") return typeof input === "boolean" ? { op, input } : null;
+  if (op === "continue") return isExternalSessionContinueInput(input) ? { op, input } : null;
+  if (op === "open") return typeof input === "string" && parseExternalSessionId(input) !== null ? { op, input } : null;
   return null;
 }
 

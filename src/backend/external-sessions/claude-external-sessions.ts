@@ -1,21 +1,14 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { type ExternalSessionMessage, externalSessionId } from "@marion/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord, isString } from "@marion/contracts/runtime-values";
-import {
-  isClaudeCompactionSummary,
-  isClaudeInterruptMarker,
-  isClaudeLocalCommand,
-  isClaudeTaskNotification,
-} from "../conversation-snapshots";
+import { externalSessionId } from "@marion/contracts/ipc";
+import { type DynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { ClaudeTranscript } from "./claude-transcript";
 import {
   type ExternalSessionSource,
-  lastMessages,
-  message,
+  NO_TRANSCRIPT,
   type SourceSession,
   type SourceTranscript,
   timeOf,
-  toolLine,
 } from "./external-session-source";
 import { fileStamp, jsonRecord, oneLine, readHead, readTailLines, textOf } from "./session-files";
 
@@ -89,7 +82,7 @@ export class ClaudeExternalSessions implements ExternalSessionSource {
         open: active !== undefined,
         createdAt: timeOf(record.createdAt) ?? 0,
         updatedAt: Math.max(timeOf(record.lastActivityAt) ?? 0, Math.round(transcript.mtimeMs)),
-        settings: { effort: textOf(record.effort), permissionMode: textOf(record.permissionMode), home: null },
+        settings: { effort: textOf(record.effort), home: null },
       });
     }
     const others = [...transcripts].filter(([id]) => !known.has(id)).sort((a, b) => b[1].mtimeMs - a[1].mtimeMs);
@@ -111,23 +104,35 @@ export class ClaudeExternalSessions implements ExternalSessionSource {
         open: active !== undefined,
         createdAt: head.createdAt ?? Math.round(transcript.mtimeMs),
         updatedAt: Math.round(transcript.mtimeMs),
-        settings: { effort: null, permissionMode: null, home: null },
+        settings: { effort: null, home: null },
       });
     }
     return sessions;
   };
 
+  readonly stamp = async (session: SourceSession): Promise<string | null> => {
+    const path = await this.#path(session);
+    const stamp = path === null ? null : await fileStamp(path);
+    return stamp && `${stamp.mtimeMs}:${stamp.size}`;
+  };
+
   readonly read = async (session: SourceSession, limit: number): Promise<SourceTranscript> => {
-    const path = this.#paths.get(session.nativeId) ?? (await this.#transcripts()).get(session.nativeId)?.path;
-    if (!path) return { messages: [], earlier: false };
-    let result: SourceTranscript = { messages: [], earlier: false };
+    const path = await this.#path(session);
+    let result = NO_TRANSCRIPT;
+    if (path === null) return result;
     for (const bytes of TAIL_BYTES) {
       const { lines, whole } = await readTailLines(path, bytes);
-      result = lastMessages(claudeMessages(lines), limit, whole);
+      const transcript = new ClaudeTranscript();
+      for (const line of lines) transcript.add(line);
+      result = transcript.builder.finish(limit, whole, session.status !== "idle");
       if (whole || result.messages.length >= limit) break;
     }
     return result;
   };
+
+  async #path({ nativeId }: SourceSession): Promise<string | null> {
+    return this.#paths.get(nativeId) ?? (await this.#transcripts()).get(nativeId)?.path ?? null;
+  }
 
   async #desktopRecords(): Promise<DynamicRecord[]> {
     const { desktopDirectory } = this.#options;
@@ -181,10 +186,12 @@ export class ClaudeExternalSessions implements ExternalSessionSource {
     if (cached) return cached;
     const records = (await readHead(path, HEAD_BYTES).catch(() => "")).split("\n").map(jsonRecord);
     const entry = records.find((record) => isString(record?.entrypoint));
-    const first = claudeMessages(records).find(({ role }) => role === "user");
+    const transcript = new ClaudeTranscript();
+    for (const record of records) transcript.add(record);
+    const first = transcript.builder.finish(records.length, true, false).messages.find(({ type }) => type === "user");
     const head = {
       own: isString(entry?.entrypoint) && OWN_ENTRYPOINTS.test(entry.entrypoint),
-      title: first ? oneLine(first.text, TITLE_LENGTH) : null,
+      title: first?.type === "user" ? oneLine(first.text, TITLE_LENGTH) || null : null,
       folder: textOf(entry?.cwd),
       createdAt: timeOf(entry?.timestamp),
     };
@@ -194,51 +201,11 @@ export class ClaudeExternalSessions implements ExternalSessionSource {
 }
 
 function desktopFields(record: DynamicRecord): DynamicRecord {
-  const { cliSessionId, isArchived, title, cwd, model, effort, permissionMode, createdAt, lastActivityAt } = record;
-  return { cliSessionId, isArchived, title, cwd, model, effort, permissionMode, createdAt, lastActivityAt };
+  const { cliSessionId, isArchived, title, cwd, model, effort, createdAt, lastActivityAt } = record;
+  return { cliSessionId, isArchived, title, cwd, model, effort, createdAt, lastActivityAt };
 }
 
 function claudeStatus(live: ClaudeLiveSession | undefined): SourceSession["status"] {
   if (live?.status === "busy") return "working";
   return live?.status === "waiting" ? "waiting" : "idle";
-}
-
-function claudeMessages(lines: readonly (string | DynamicRecord | null)[]): ExternalSessionMessage[] {
-  const messages = new Map<string, ExternalSessionMessage>();
-  for (const line of lines) {
-    const record = typeof line === "string" ? jsonRecord(line) : line;
-    if (!record || (record.type !== "user" && record.type !== "assistant")) continue;
-    if (record.isSidechain === true || record.isMeta === true || record.isCompactSummary === true) continue;
-    if (!isString(record.uuid) || !isDynamicRecord(record.message)) continue;
-    const { content } = record.message;
-    const at = timeOf(record.timestamp);
-    const blocks = isString(content) ? [{ type: "text", text: content }] : Array.isArray(content) ? content : [];
-    blocks.filter(isDynamicRecord).forEach((block, index) => {
-      const id = `${record.uuid}:${index}`;
-      if (block.type === "tool_use" && isString(block.name))
-        messages.set(id, message(id, "tool", toolLine(toolName(block.name), toolDetail(block.input)), at));
-      if (block.type !== "text" || !isString(block.text)) return;
-      const role = record.type === "user" ? "user" : "assistant";
-      const text = role === "user" ? personText(block.text) : block.text.trim();
-      if (text) messages.set(id, message(id, role, text, at));
-    });
-  }
-  return [...messages.values()];
-}
-
-function personText(value: string): string | null {
-  const text = value.replace(/<system-reminder[^>]*>[\s\S]*?<\/system-reminder[^>]*>/gu, "").trim();
-  if (isClaudeCompactionSummary(text) || isClaudeLocalCommand(text) || isClaudeTaskNotification(text)) return null;
-  return text.length === 0 || isClaudeInterruptMarker(text) ? null : text;
-}
-
-function toolName(name: string): string {
-  return name.replace(/^mcp__/u, "").replace(/__/gu, " ");
-}
-
-function toolDetail(input: unknown): string | null {
-  if (!isDynamicRecord(input)) return null;
-  return [input.description, input.file_path, input.path, input.command, input.pattern, input.query, input.url]
-    .map(textOf)
-    .reduce((found, value) => found ?? value, null);
 }

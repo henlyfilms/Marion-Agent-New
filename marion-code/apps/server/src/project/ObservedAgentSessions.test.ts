@@ -375,7 +375,8 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
           { role: "user" as const, text: "Fix it", createdAt: "2026-12-13T10:00:00.000Z" },
           { role: "assistant" as const, text: "Done", createdAt: "2026-12-13T10:01:00.000Z" },
         ],
-        omittedMessageCount: 3,
+        earlier: true,
+        native: true,
       };
       copiedFrom.length = 0;
       assert.deepStrictEqual(yield* observed.continueDesktop(input), {
@@ -424,7 +425,8 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
           appName: "Claude",
           cwd: workspaceRoot,
           messages: [{ role: "user", text: "Fix it", createdAt: "2026-12-13T10:00:00.000Z" }],
-          omittedMessageCount: 0,
+          earlier: false,
+          native: true,
         })
         .pipe(Effect.ensuring(Effect.sync(() => (copyFails = false))));
       assert.equal(result.status === "ready" && result.nativeSessionId, null);

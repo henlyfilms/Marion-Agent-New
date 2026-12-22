@@ -1,21 +1,31 @@
 import {
   EXTERNAL_MESSAGE_LIMIT,
+  type ExternalSessionContinueResult,
   type ExternalSessionList,
-  type ExternalSessionTranscript,
 } from "@marion/contracts/ipc";
-import type { ExternalSessionsProps } from "@marion/ui/features/sessions/ExternalSessions";
-import type { ExternalSessionFilters } from "@marion/ui/features/sessions/external-session-view";
+import type { ExternalSessionConversation, ExternalSessionsProps } from "@marion/ui/features/sessions/ExternalSessions";
+import {
+  type ExternalSessionFilters,
+  firstNewMessage,
+  latestMessageAt,
+} from "@marion/ui/features/sessions/external-session-view";
 import type { SessionsView } from "@marion/ui/features/sessions/session-list-view";
 import { useText } from "@marion/ui/text";
 import { createEffect, createStore, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { appPort } from "../../app-port";
-import { readExternalSessionsPreference, saveExternalSessionsPreference } from "./session-filters-storage";
+import {
+  readExternalSessionsPreference,
+  readSeenSessions,
+  saveExternalSessionsPreference,
+  saveSeenSessions,
+} from "./session-filters-storage";
 import { externalSessionsPort } from "./sessions-port";
 
 const LIST_MS = 3_000;
 const TRANSCRIPT_MS = 1_500;
 const PAGE = 100;
+const KEPT_CONVERSATIONS = 12;
 
 function pollWhileVisible(work: () => Promise<void>, every: number): () => void {
   let stopped = false;
@@ -25,14 +35,24 @@ function pollWhileVisible(work: () => Promise<void>, every: number): () => void 
     if (document.visibilityState === "visible") await work();
     if (!stopped) timer = window.setTimeout(() => void turn(), every);
   };
+  const wake = () => {
+    if (document.visibilityState === "visible") void turn();
+  };
+  document.addEventListener("visibilitychange", wake);
   void turn();
   return () => {
     stopped = true;
     window.clearTimeout(timer);
+    document.removeEventListener("visibilitychange", wake);
   };
 }
 
-export function createExternalSessions(): {
+interface KeptConversation {
+  limit: number;
+  conversation: ExternalSessionConversation;
+}
+
+export function createExternalSessions(openContinued: (thread: ExternalSessionContinueResult) => void): {
   view: () => SessionsView;
   setView: (view: SessionsView) => void;
   props: ExternalSessionsProps;
@@ -40,6 +60,10 @@ export function createExternalSessions(): {
   const { t, errorMessage } = useText();
   const port = externalSessionsPort();
   const preference = readExternalSessionsPreference();
+  const seen = readSeenSessions();
+  const kept = new Map<string, KeptConversation>();
+  const messageIds = new Map<string, { text: string; messageId: string }>();
+  let seenBefore: number | null = null;
   const [state, setState] = createStore<{
     view: SessionsView;
     filters: ExternalSessionFilters;
@@ -47,7 +71,7 @@ export function createExternalSessions(): {
     list: ExternalSessionList | null;
     selectedId: string | null;
     limit: number;
-    transcript: ExternalSessionTranscript | null;
+    transcript: ExternalSessionConversation | null;
     transcriptFailed: boolean;
     drafts: Record<string, string>;
     sendingId: string | null;
@@ -80,27 +104,54 @@ export function createExternalSessions(): {
     }
   }
 
+  function keep(id: string, entry: KeptConversation): void {
+    kept.delete(id);
+    kept.set(id, entry);
+    for (const old of kept.keys()) {
+      if (kept.size <= KEPT_CONVERSATIONS) break;
+      kept.delete(old);
+    }
+    const latest = latestMessageAt(entry.conversation.messages);
+    if (latest === null || latest <= (seen.get(id) ?? 0)) return;
+    seen.set(id, latest);
+    saveSeenSessions(seen);
+  }
+
   async function loadTranscript(): Promise<void> {
     const { selectedId: id, limit } = untrack(() => ({ selectedId: state.selectedId, limit: state.limit }));
     if (!id) return;
-    const current = () => state.selectedId === id && state.limit === limit;
+    const isCurrent = () => untrack(() => state.selectedId === id && state.limit === limit);
+    const known = kept.get(id);
+    const version = known?.limit === limit ? known.conversation.version : null;
     try {
-      const transcript = await port.read({ id, limit });
+      const { content, ...facts } = await port.read({ id, limit, version });
+      if (!isCurrent()) return;
+      const current = kept.get(id)?.conversation;
+      if (!content && !current) return;
+      const messages = content?.messages ?? current?.messages ?? [];
+      const conversation: ExternalSessionConversation = {
+        ...facts,
+        messages,
+        earlier: content?.earlier ?? current?.earlier ?? false,
+        newFrom: firstNewMessage(messages, seenBefore),
+      };
+      keep(id, { limit, conversation });
       setState((draft) => {
-        if (!untrack(current)) return;
-        draft.transcript = transcript;
+        if (content || draft.transcript?.session.id !== id) draft.transcript = conversation;
+        else Object.assign(draft.transcript, facts);
         draft.transcriptFailed = false;
       });
     } catch {
-      setState((draft) => {
-        if (untrack(current)) draft.transcriptFailed = true;
-      });
+      if (isCurrent())
+        setState((draft) => {
+          draft.transcriptFailed = true;
+        });
     }
   }
 
   createEffect(
     () => state.view === "desktop",
-    (shown) => (shown ? pollWhileVisible(loadList, LIST_MS) : undefined),
+    (shown) => (shown ? pollWhileVisible(loadList, LIST_MS) : void loadList()),
   );
   createEffect(
     () => (state.view === "desktop" && state.selectedId ? `${state.selectedId} ${state.limit}` : null),
@@ -108,40 +159,39 @@ export function createExternalSessions(): {
   );
 
   function select(id: string | null): void {
+    if (untrack(() => state.selectedId) === id) return;
+    const known = id === null ? undefined : kept.get(id);
+    seenBefore = id === null ? null : (seen.get(id) ?? null);
     setState((draft) => {
-      if (draft.selectedId === id) return;
       draft.selectedId = id;
-      draft.limit = PAGE;
-      draft.transcript = null;
+      if (id === null) return;
+      draft.limit = known?.limit ?? PAGE;
+      draft.transcript = known
+        ? { ...known.conversation, newFrom: firstNewMessage(known.conversation.messages, seenBefore) }
+        : null;
       draft.transcriptFailed = false;
     });
   }
 
-  function changeFilters(filters: ExternalSessionFilters): void {
-    saveExternalSessionsPreference({ view: state.view, filters });
-    setState((draft) => {
-      draft.filters = filters;
-    });
-  }
-
-  async function send(copy: boolean): Promise<void> {
+  async function send(): Promise<void> {
     const id = state.selectedId;
     const text = id ? (state.drafts[id] ?? "") : "";
     if (!id || !text.trim() || state.sendingId) return;
+    const last = messageIds.get(id);
+    const messageId = last?.text === text ? last.messageId : crypto.randomUUID();
+    messageIds.set(id, { text, messageId });
     setState((draft) => {
       draft.sendingId = id;
       draft.sendErrors[id] = null;
     });
     try {
-      const result = await port.reply({ id, text, copy });
+      const thread = await port.continue({ id, messageId, text });
+      messageIds.delete(id);
       setState((draft) => {
         if (draft.drafts[id] === text) draft.drafts[id] = "";
       });
-      if (result.state === "copied") {
-        changeFilters({ ...untrack(() => state.filters), terminal: true });
-        if (untrack(() => state.selectedId) === id) select(result.id);
-      }
-      await Promise.all([loadList(), loadTranscript()]);
+      openContinued(thread);
+      await loadList();
     } catch (error) {
       setState((draft) => {
         draft.sendErrors[id] = errorMessage(error, t("app.externalSessions.reply.failed"));
@@ -153,13 +203,16 @@ export function createExternalSessions(): {
     }
   }
 
-  async function run(work: Promise<void>, failure: string): Promise<void> {
+  async function openApp(): Promise<void> {
     try {
-      await work;
-      await Promise.all([loadList(), loadTranscript()]);
+      await port.open(selected());
     } catch (error) {
-      actionToast.error(errorMessage(error, failure));
+      actionToast.error(errorMessage(error, t("app.externalSessions.openFailed")));
     }
+  }
+
+  function continued(): ExternalSessionContinueResult | null {
+    return state.list?.sessions.find(({ id }) => id === state.selectedId)?.continued ?? null;
   }
 
   return {
@@ -198,21 +251,28 @@ export function createExternalSessions(): {
       get sendError() {
         return state.sendErrors[selected()] ?? null;
       },
-      onFiltersChange: changeFilters,
+      onFiltersChange: (filters) => {
+        saveExternalSessionsPreference({ view: state.view, filters });
+        setState((draft) => {
+          draft.filters = filters;
+        });
+      },
       onSelect: select,
       onDraftChange: (text) =>
         setState((draft) => {
           if (draft.selectedId) draft.drafts[draft.selectedId] = text;
         }),
-      onSend: (copy) => void send(copy),
-      onStop: () => void run(port.stop(selected()), t("app.externalSessions.reply.failed")),
+      onSend: () => void send(),
+      onOpenContinued: () => {
+        const thread = continued();
+        if (thread) openContinued({ workspaceRoot: thread.workspaceRoot, threadId: thread.threadId });
+      },
       onEarlier: () =>
         setState((draft) => {
           draft.limit = Math.min(EXTERNAL_MESSAGE_LIMIT, draft.limit + PAGE);
         }),
-      onOpenApp: () => void run(port.open(selected()), t("app.externalSessions.openFailed")),
+      onOpenApp: () => void openApp(),
       onOpenLink: (url) => void appPort().openUrl(url),
-      onClaudeReplies: (on) => void run(port.setClaudeReplies(on), t("app.externalSessions.claude.failed")),
       onRetry: () => void loadList(),
     },
   };

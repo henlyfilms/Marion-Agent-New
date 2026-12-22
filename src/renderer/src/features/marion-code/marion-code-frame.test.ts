@@ -176,16 +176,17 @@ describe("messages from the Marion Code frame", () => {
     const request = (op: unknown, input?: unknown, requestId: unknown = "r1") =>
       decodeFrameMessage({ type: "marion-code:external-sessions-request", requestId, op, input });
     const id = "claude:00000000-0000-4000-8000-000000000001";
+    const messageId = "00000000-0000-4000-8000-000000000002";
     expect(request("list")).toMatchObject({ requestId: "r1", request: { op: "list" } });
-    expect(request("read", { id, limit: 50 })).toMatchObject({ request: { op: "read", input: { id, limit: 50 } } });
-    expect(request("reply", { id, text: "Go", copy: false })).toMatchObject({ request: { op: "reply" } });
-    expect(request("stop", id)).toMatchObject({ request: { op: "stop", input: id } });
-    expect(request("setClaudeReplies", true)).toMatchObject({ request: { input: true } });
+    expect(request("read", { id, limit: 50, version: null })).toMatchObject({
+      request: { op: "read", input: { id, limit: 50, version: null } },
+    });
+    expect(request("continue", { id, messageId, text: "Go" })).toMatchObject({ request: { op: "continue" } });
+    expect(request("open", id)).toMatchObject({ request: { op: "open", input: id } });
     expect(request("list", undefined, "")).toBeNull();
-    expect(request("read", { id: "../../etc", limit: 50 })).toBeNull();
-    expect(request("reply", { id, text: " ", copy: false })).toBeNull();
+    expect(request("read", { id: "../../etc", limit: 50, version: null })).toBeNull();
+    expect(request("continue", { id, messageId, text: " " })).toBeNull();
     expect(request("open", "https://example.com")).toBeNull();
-    expect(request("setClaudeReplies", "yes")).toBeNull();
     expect(request("remove", id)).toBeNull();
   });
 

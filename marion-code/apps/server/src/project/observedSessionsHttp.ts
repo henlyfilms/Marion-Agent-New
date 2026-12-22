@@ -60,7 +60,8 @@ const DesktopSessionRequest = Schema.Struct({
   threadId: Schema.String.check(Schema.isPattern(/^desktop-app:[A-Za-z0-9:_-]{1,240}$/)),
   appName: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(60)),
   messages: SessionMessages,
-  omittedMessageCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  earlier: Schema.Boolean,
+  native: Schema.Boolean,
 });
 
 const decodeRequest = Schema.decodeUnknownOption(ObservedSessionRequest);
