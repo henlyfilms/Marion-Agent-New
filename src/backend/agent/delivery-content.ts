@@ -214,9 +214,9 @@ const ROUTINE_TASK_END = "--- end of routine task ---";
 const ATTACHED_FILES_HEADER = "\n\nAttached local files:\n";
 const NO_ANSWER_FROM = "No answer comes from ";
 const USER_LANGUAGE_LINE =
-  "Write each line for the user in the language of the user's chat messages, not in the language of Marion Agent notes or other agents.";
+  "Write to the user in the language of the user's chat messages, not of this note or of other agents.";
 const ROUTINE_LANGUAGE_LINE =
-  "Write each line for the user, also the first one, in the language that the routine task names, else the language that your instructions name, else the language of the user's chat messages, else the language of the routine task. Do not use the language of this Marion Agent note.";
+  "Write each line for the user, also the first one, in the language that the routine task names, else the language that your instructions name, else the language of the user's chat messages, else the language of the routine task, not of this note.";
 const RESULT_FORMAT =
   "Reply in three lines: Status: done | partial | blocked, Result: <concrete outcome>, Evidence: <file, test, command, or none>.";
 const NO_ANSWER_REASON = ": the request to them ended before they answered. Do not wait for them.";
@@ -486,21 +486,20 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
           routine
             ? `This replies to a message you sent in a run of your routine "${routine.routineName}". That run has ended, so its task is below. Continue that task from this result now: do its next steps, such as a request to the next teammate, before you end this turn. Then give the result to the user naturally, starting with the teammate's name.`
             : `This replies to a message you sent. Give the result to the user naturally, starting with the teammate's name.`,
-          "For partial or blocked work, you still own the request: finish the rest yourself, with a follow-up, or with a better teammate; do not repeat a failed call unchanged. Give the user the blocker and its Unblock action only when the user must act. When Marion Agent has a plugin for the service and it is not in your tools, call marion.suggest_marketplace_app and end your answer with the next field of its result.",
+          "For partial or blocked work, you still own the request: finish the rest yourself, with a follow-up, or with a better teammate. Give the user the blocker and its Unblock action only when the user must act. When Marion Agent has a plugin for the service and it is not in your tools, call marion.suggest_marketplace_app and end your answer with the next field of its result.",
           `Reply to the teammate only for another requested action or new information that unblocks its work, with replyToMessageId "${delivery.messageId}", never with the same request or an acknowledgement.`,
           USER_LANGUAGE_LINE,
         ]
       : delivery.expectsReply === false
         ? [
             NO_ANSWER_LINE,
-            "Use it if it changes your work, and continue. Send no reply, acknowledgement or result: Marion Agent sends the sender nothing back.",
+            "Use it if it changes your work, and continue. Send no reply, acknowledgement or result.",
             `When nothing in it is for the user, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`,
             USER_LANGUAGE_LINE,
           ]
         : [
             `Finish the whole request, then send a concise result to ${senderName} with marion.send_message: recipientAgentIds ["${senderAgentId}"], replyToMessageId "${delivery.messageId}", expectsReply false.`,
-            "When something fails, find the cause and try other ways first. Status: blocked only when the sender or the user must act.",
-            `${RESULT_FORMAT} When blocked, add Unblock: <the one action that unblocks the task>; when Marion Agent has a plugin for the service and it is not in your tools, call marion.suggest_marketplace_app, and that action is the next field of its result.`,
+            `${RESULT_FORMAT} Status: blocked only when the sender or the user must act; then add Unblock: <the one action that unblocks the task>; when Marion Agent has a plugin for the service and it is not in your tools, call marion.suggest_marketplace_app, and that action is the next field of its result.`,
             "Never acknowledge without a Status line.",
             "The user does not see your written answer to this request. When only the user can give what you need, call marion.ask_user (Claude: AskUserQuestion) and wait; never ask the user in a written answer.",
           ];
@@ -551,7 +550,6 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       `Run type: ${runKind}`,
       `Scheduled for: ${delivery.sender.scheduledFor}`,
       ...routineLocalTime(delivery.sender.scheduledFor, sources.routineTimezone),
-      "The routine already exists, and its schedule is already configured.",
       ...(canPause
         ? [
             "Do not create, delete, or test routines, and do not change other routines, during this run.",
@@ -562,14 +560,14 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
         : ["Do not create, update, delete, or test routines during this run."]),
       "Perform the task below now. Do not answer only that the routine or monitoring is active.",
       ...(sources.skippedRoutineRuns ? [skippedRoutineRunsNote(sources.skippedRoutineRuns)] : []),
-      "Nobody answers you during this run. Do all of the task in this turn: do not stop after a step to report progress or to ask whether to continue.",
+      "Nobody answers you during this run. Do all of the task in this turn: do not stop to report progress or to ask whether to continue.",
       `A request to a teammate is not a failure: finish the parts that do not need its reply, then end this turn. The reply starts a turn that continues this task. Do not call the ${ROUTINE_REPORT_FAILURE_TOOL} tool only because a reply has not come yet.`,
-      "A task can tell you to remind the user or to send the user a message. When it names no other place, write that message as your final answer. Marion Agent shows your final answer to the user in this chat. marion.send_message sends to other agents, not to the user.",
+      "Marion Agent shows your final answer to the user in this chat. When the task tells you to remind or message the user and names no other place, write that message as your final answer; marion.send_message sends to other agents, not to the user.",
       testRun
         ? "This is a manual Test run. Report the action and result even when a normal scheduled run would suppress a notification because there is no change."
         : sources.skippedRoutineRuns
           ? `This is a ${runKind}. Report the skipped runs also when the task has nothing new: do not call the ${ROUTINE_NO_UPDATE_TOOL} tool in this run.`
-          : `This is a ${runKind}. Follow the notification conditions in the routine task. When they give nothing to report, call the ${ROUTINE_NO_UPDATE_TOOL} tool and write no text, also none before it. A requested reminder or message is a report, also when there is no new information. Do not call ${ROUTINE_NO_UPDATE_TOOL} for it unless the notification conditions of the task say to send nothing.`,
+          : `This is a ${runKind}. Follow the notification conditions in the routine task. When they give nothing to report, call the ${ROUTINE_NO_UPDATE_TOOL} tool and write no text, also none before it. A requested reminder or message is a report, also when there is no new information, unless those conditions say to send nothing.`,
       ...(testRun || run?.source === "script"
         ? []
         : [

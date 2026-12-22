@@ -24,7 +24,7 @@ describe("resolveAgentRuntime", () => {
     const created = { ...ownedAgent, followsDefaultModel: true, followsDefaultEffort: true };
     expect(resolveAgentRuntime(created, DEFAULT_MODEL_DEFAULTS)).toEqual({
       provider: "codex",
-      model: "gpt-6.2-sol",
+      model: "gpt-6.3-astra",
       effort: "medium",
       source: "provider_default",
       followsDefaultModel: true,
@@ -35,7 +35,7 @@ describe("resolveAgentRuntime", () => {
     const agent = { ...ownedAgent, followsDefaultModel: true, reasoningEffort: "xhigh" } as const;
     expect(resolveAgentRuntime(agent, DEFAULT_MODEL_DEFAULTS)).toMatchObject({
       provider: "codex",
-      model: "gpt-6.2-sol",
+      model: "gpt-6.3-astra",
       effort: "xhigh",
       source: "agent_override",
     });
@@ -66,9 +66,9 @@ describe("model defaults file", () => {
     expect(DEFAULT_MODEL_DEFAULTS).toEqual({
       provider: "codex",
       providers: {
-        codex: { model: "gpt-6.2-sol", effort: "medium" },
+        codex: { model: "gpt-6.3-astra", effort: "medium" },
         antigravity: { model: "gemini-4-neon", effort: "medium" },
-        claude: { model: "claude-opus-5-5", effort: "medium" },
+        claude: { model: "claude-opus-5-6", effort: "medium" },
       },
       quotaFallback: true,
     });

@@ -204,6 +204,14 @@ export const OPENCODE_FREE_MODEL_FALLBACKS: AgentModelOption[] = [
 export const FALLBACK_MODELS: AgentModelOption[] = [
   {
     provider: "codex",
+    id: "gpt-6.3-astra",
+    name: "GPT-6.3 Astra",
+    description: "Most capable for complex, long-running work.",
+    defaultReasoningEffort: "medium",
+    supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
+  },
+  {
+    provider: "codex",
     id: "gpt-6.2-sol",
     name: "GPT-6.2 Sol",
     description: "Most capable for complex, long-running work.",
@@ -249,6 +257,22 @@ export const FALLBACK_MODELS: AgentModelOption[] = [
     description: "",
     defaultReasoningEffort: "medium",
     supportedReasoningEfforts: ["medium"],
+  },
+  {
+    provider: "claude",
+    id: "claude-opus-5-6",
+    name: "Claude Opus 5.6",
+    description: "Most capable Claude model for complex work.",
+    defaultReasoningEffort: "medium",
+    supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
+  },
+  {
+    provider: "claude",
+    id: "claude-sonnet-5-6",
+    name: "Claude Sonnet 5.6",
+    description: "Balanced Claude model for general agent work.",
+    defaultReasoningEffort: "medium",
+    supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
   },
   {
     provider: "claude",
