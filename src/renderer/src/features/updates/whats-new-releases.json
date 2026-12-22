@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.84.1",
+    "date": "2026-12-22",
+    "notices": [],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Remove the empty space at the bottom of Settings after a connection error clears. Before, the space for the message stayed."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.84.0",
     "date": "2026-12-21",
     "notices": [],

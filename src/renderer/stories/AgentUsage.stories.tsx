@@ -4,8 +4,8 @@ import { onCleanup } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { AgentUsagePanel } from "../src/features/usage/AgentUsagePanel";
-import { PlatformProvider } from "../src/platform";
 import { mockHostAnalytics } from "../src/preview/mock-agent-analytics";
+import { StoryWorkspaceProviders } from "./conversation-story-support";
 import { createMockMarion } from "./mock-marion";
 
 function UsageStory(props: {
@@ -58,7 +58,7 @@ function UsageStory(props: {
     return load && <UsageMachineMeter metrics={machineMetrics(load)} onOpenStorage={fn()} />;
   };
   return (
-    <PlatformProvider>
+    <StoryWorkspaceProviders>
       <main
         style={{
           width: props.narrow ? "390px" : "100%",
@@ -75,7 +75,7 @@ function UsageStory(props: {
           machine={machine()}
         />
       </main>
-    </PlatformProvider>
+    </StoryWorkspaceProviders>
   );
 }
 const GB = 1024 ** 3;

@@ -210,6 +210,17 @@ export const CONVERSATION_STORY_ARGS: Parameters<typeof Conversation>[0] = {
   onStop: fn(),
 };
 
+export function StoryWorkspaceProviders(props: ParentProps) {
+  const controller = createConversationController({ onTypingChange: CONVERSATION_STORY_ARGS.onTypingChange });
+  return (
+    <StoryAppProviders>
+      <ConversationControllerProvider controller={controller}>
+        <StoryScopedProviders>{props.children}</StoryScopedProviders>
+      </ConversationControllerProvider>
+    </StoryAppProviders>
+  );
+}
+
 export function StoryConversation(props: Partial<Parameters<typeof ConversationView>[0]>) {
   const previousApi = window.marion;
   const mock = createMockMarion();
