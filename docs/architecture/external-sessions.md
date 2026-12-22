@@ -1,8 +1,8 @@
 # Sessions of other desktop apps
 
 Marion Agent shows the sessions of Claude, ChatGPT (Codex) and Antigravity on this computer. The owner
-reads them live from Sessions > Desktop apps, or from Desktop apps in Marion Code. A reply continues the
-session as a chat in Marion Code.
+reads them live from Sessions > Desktop apps, or from Desktop apps in Marion Code. A reply goes to the same
+chat.
 
 ## Parts
 
@@ -42,27 +42,53 @@ use the cookies or tokens of another app.
 
 ## How a reply goes
 
-A second program on an open session loses the reply or damages the session. Thus Marion Agent never
-writes to a session of another app. It continues the session as a chat of its own:
+A reply goes to the same chat. Two programs that write to one session at the same time lose messages
+without an error, so Marion Code writes only when no other program uses the session.
 
-1. `DesktopSessionContinuer` reads the session and selects a folder (`sessionPlace`). A folder that is
-   gone gives the main repository, or the spare folder "Desktop sessions".
-2. `POST /api/marion-agent/desktop-sessions` makes the thread in Marion Code with the messages, the
-   model and the effort. The route is in `observedSessionsHttp.ts`. When the folder is there, the
-   provider makes a fork of the session, and the model keeps its full memory.
-3. The reply goes to that thread through the usual dispatch, and Marion Code opens the thread.
+1. `DesktopSessionContinuer` reads the session and selects a folder (`sessionPlace`).
+2. `POST /api/marion-agent/desktop-sessions/open` opens the thread `desktop-session:<provider>:<id>`. The
+   thread has the native id of the session, so the provider resumes that session. The call also brings in
+   what the other app wrote after the last call. `origin` on each message says which program wrote it, so
+   the messages of Marion Code do not show two times.
+3. The reply goes to that thread through the usual dispatch. `DesktopSessionGate` decides when it starts.
+   Until then, the reply waits in the queue of the thread.
 
-The thread id contains the version of the session. A second reply goes to the same thread. When the
-session got new messages in its own app, the next reply makes a new thread. The message id of a reply
-stays the same until it is sent, so a second try cannot send it two times.
+| State | Claude | ChatGPT (Codex) |
+| --- | --- | --- |
+| No other program has the session | The reply starts | The reply starts |
+| Loaded, but idle for 10 seconds | Marion Code closes only the background process of that session, then the reply starts | The reply waits. One process holds all threads, so it cannot be closed for one of them |
+| Working | The reply waits | The reply waits |
+| Not known | The reply waits | The reply waits |
 
-`desktop-session-continuations-v1.json` in the data folder keeps the links. The list hides the forks.
-The approval settings of Marion Code apply to the thread. When Marion Code does not start, the view
-keeps the text and shows the error.
+After a turn, Marion Code lets go of the session in about one second, so the other app can use it again.
+When a resume fails, the turn fails. Marion Code never starts a new empty session in its place.
+
+While the thread is open, the page asks for changes every 2.5 seconds (`useDesktopThreadBanner`, operation
+`thread` with `follow`). `follow` never makes a thread, so a check cannot bring back a deleted chat. The
+banner has two actions:
+
+- **Make a copy** makes a fork (`desktop-app:` thread). Replies there do not go to the other app.
+- **Take over** (Claude only) asks first, then stops the other process also when it works.
+
+A rename, an archive or a delete stays in Marion Code. A reply to a thread that is archived in ChatGPT
+takes it out of the archive there, because Codex can only resume an active thread.
+
+### Replies that go to a copy
+
+`POST /api/marion-agent/desktop-sessions` makes a copy with the messages, the model and the effort. A reply
+uses it when the folder of the session is gone, and always for Antigravity. The Antigravity app keeps a
+conversation in memory after it closes the file, does not refuse a second writer, and then overwrites the
+messages of the other program. There is no signal that one conversation is free.
+
+The thread id of a copy contains the version of the session. The message id of a reply stays the same
+until it is sent, so a second try cannot send it two times. `desktop-session-continuations-v1.json` in the
+data folder keeps the links, and the list hides the copies. The approval settings of Marion Code apply to
+each thread. When Marion Code does not start, the view keeps the text and shows the error.
 
 ## Test
 
 `bun scripts/external-sessions-e2e.ts` runs the service on made-up sessions with made-up programs.
 `bun scripts/external-sessions-fixture.ts write <folder>` writes the same sessions for the dev app. Start
-the dev app with `MARION_EXTERNAL_SESSIONS_HOME=<folder>`. Without it, the dev app reads an empty folder
+the dev app with `MARION_EXTERNAL_SESSIONS_HOME=<folder>`, and also with
+`MARION_DEV_MARION_CODE_HOME=<folder>` to test replies. Without it, the dev app reads an empty folder
 and never the sessions of the owner.
