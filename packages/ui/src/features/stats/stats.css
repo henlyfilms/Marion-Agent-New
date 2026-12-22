@@ -1195,9 +1195,10 @@
   }
 }
 
-.local-memory-strip-run {
+.ui-button.local-memory-strip-run {
   flex: 0 0 auto;
   gap: var(--marion-space-1);
+  font-size: var(--marion-text-sm);
   -webkit-app-region: no-drag;
 }
 

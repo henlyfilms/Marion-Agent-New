@@ -166,16 +166,18 @@
   font-weight: var(--marion-weight-medium);
 }
 
+.ui-button:where(.ui-button-size-xs, .ui-button-size-sm) {
+  font-size: var(--marion-text-md);
+}
+
 :where(.ui-button-size-xs) {
   height: var(--marion-control-xs);
   padding-inline: var(--marion-space-2);
-  font-size: var(--marion-text-sm);
 }
 
 :where(.ui-button-size-sm) {
   height: var(--marion-control-md);
   padding-inline: var(--marion-space-3);
-  font-size: var(--marion-text-sm);
 }
 
 :where(.ui-button-size-default) {
@@ -2432,8 +2434,11 @@ html.ui-textarea-resizing {
   font-size: var(--marion-text-sm);
   font-weight: var(--marion-weight-semibold);
   line-height: var(--marion-leading-sm);
-  pointer-events: none;
   animation: ui-menu-in var(--marion-duration-pop) var(--marion-ease-out) both;
+}
+
+:is(.ui-tooltip, .ui-motion-tooltip-label, .provider-model-rail-tooltip, .sidebar-name-tooltip, .sidebar-wait-tooltip) {
+  pointer-events: none !important;
 }
 
 .ui-tooltip:not([data-expanded]) {

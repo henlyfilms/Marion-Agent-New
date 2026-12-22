@@ -171,7 +171,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       })}
       settingsNotice={settingsNotice()}
       logo={logo()}
-      help={<RailChangelogButton onOpenChangelog={whatsNew.reopen} />}
+      help={<RailChangelogButton tooltipPlacement="right" onOpenChangelog={whatsNew.reopen} />}
       theme={<ThemeToggleButton class="window-rail-button" tooltipPlacement="right" />}
     />
   );

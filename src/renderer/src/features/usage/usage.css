@@ -177,8 +177,10 @@
 }
 .ui-button.usage-crumb-button {
   gap: var(--marion-space-1);
+  padding-inline: var(--marion-space-2);
   color: var(--marion-text-secondary);
   font-size: var(--marion-text-md);
+  font-weight: var(--marion-weight-regular);
 }
 .ui-button.usage-crumb-button svg {
   width: var(--marion-space-4);
@@ -191,6 +193,8 @@
 }
 .usage-crumbs .ui-select-trigger.usage-crumb-select {
   width: max-content;
+  gap: var(--marion-space-1);
+  padding-inline: var(--marion-space-2);
   border-color: transparent;
   background: transparent;
   box-shadow: none;

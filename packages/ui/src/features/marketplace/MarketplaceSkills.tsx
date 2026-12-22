@@ -192,7 +192,7 @@ function CreateSkill(props: { model: MarketplaceModel }) {
   return (
     <Show when={create()}>
       {(create) => (
-        <Button type="button" size="sm" variant="outline" onClick={() => create()(props.model.activeAgentId())}>
+        <Button type="button" size="sm" onClick={() => create()(props.model.activeAgentId())}>
           <Plus aria-hidden="true" />
           {t("skill.toolbar.create")}
         </Button>

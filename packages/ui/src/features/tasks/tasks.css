@@ -192,6 +192,7 @@
 .tasks-page-row-title {
   min-width: 0;
   overflow: hidden;
+  line-height: var(--marion-leading-md);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -52,7 +52,7 @@ import {
   Zap,
 } from "@marion/ui";
 import { ContentExitMotion } from "@marion/ui/menu-motion";
-import { cx, REDUCED_MOTION_QUERY } from "@marion/ui/utils";
+import { cx, REDUCED_MOTION_QUERY, usesTouchLayout } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { formatUsageReset, usageWindowLabel } from "../features/account/account-usage-view";
@@ -475,6 +475,14 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     };
     window.addEventListener("pointerdown", closeOnOutsidePointer);
     return () => window.removeEventListener("pointerdown", closeOnOutsidePointer);
+  });
+
+  createEffect(open, (shown) => {
+    if (!shown || usesTouchLayout()) return;
+    const frame = requestAnimationFrame(() =>
+      popover?.querySelector<HTMLInputElement>(".provider-model-search")?.focus({ preventScroll: true }),
+    );
+    return () => cancelAnimationFrame(frame);
   });
 
   createEffect(
@@ -1149,6 +1157,15 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                       placeholder={t("provider.picker.search")}
                       value={search()}
                       onValueChange={setSearch}
+                      onKeyDown={(event) => {
+                        if (event.key !== "ArrowDown") return;
+                        const option = popover?.querySelector<HTMLElement>(
+                          ".provider-model-option:not([data-disabled], [aria-disabled='true'])",
+                        );
+                        if (!option) return;
+                        event.preventDefault();
+                        option.focus();
+                      }}
                     />
                     <div class={["provider-model-scroll", fades.classes()]} ref={fades.bind} onScroll={fades.measure}>
                       <Show

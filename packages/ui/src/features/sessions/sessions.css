@@ -115,7 +115,6 @@
   flex: 1 1 0;
   overflow-y: auto;
   padding: var(--marion-space-1) var(--page-gutter, var(--marion-space-4)) var(--marion-space-8);
-  scrollbar-width: thin;
 }
 
 .sessions-list {
