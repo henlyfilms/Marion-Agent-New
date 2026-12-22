@@ -14,10 +14,9 @@ import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { SettingsModal } from "../src/features/settings/SettingsModal";
 import type { SettingsTab } from "../src/features/settings/settings-tabs";
 import type { CodexLiveAccess } from "../src/features/speech/codex-live-access";
-import { LayoutProvider } from "../src/layout";
-import { PlatformProvider } from "../src/platform";
 import { STORY_AGENTS, STORY_SERVERS } from "../src/preview/fixtures";
 import type { MockVoiceOptions } from "../src/preview/mock-voice";
+import { StoryWorkspaceProviders } from "./conversation-story-support";
 import { createMockMarion } from "./mock-marion";
 import { SettingsPageStory } from "./settings-page-story";
 import { previewStorySoundSettings } from "./sound-feedback-fixture";
@@ -140,54 +139,52 @@ function SettingsModalStory(props: {
   }
 
   return (
-    <PlatformProvider>
-      <LayoutProvider>
-        <SettingsPageStory
-          title="Settings"
-          controls={
-            <Button variant="outline" type="button" onClick={() => setOpen(true)}>
-              Open settings
-            </Button>
-          }
-          onEscape={() => setOpen(false)}
-        >
-          {(page) => (
-            <SettingsModal
-              page={page()}
-              initialTab={props.initialTab}
-              openTab={props.openTab}
-              codexLiveAccess={props.codexLiveAccess}
-              onConnectCodex={() => setOpen(false)}
-              open={open()}
-              value={value()}
-              onValueChange={(next) => {
-                previewStorySoundSettings(value(), next);
-                setValue(next);
-              }}
-              appInfo={storyAppInfo}
-              servers={servers()}
-              onSetServerNotificationLevel={async (serverId, level) =>
-                updateServer(serverId, { notificationLevel: level })
-              }
-              updateStatus={updateStatus()}
-              onCancelScheduledRestart={async () => {
-                const { scheduledRestart: _cancelled, ...rest } = updateStatus();
-                setUpdateStatus(rest);
-              }}
-              account={account()}
-              onUpdateAccountName={updateAccountName}
-              onUpdateAccountAvatar={updateAccountAvatar}
-              onSetChatColor={async (chatColor) => {
-                setAccount((current) => ({ ...current, chatColor }));
-              }}
-              onUpdateAction={runUpdateAction}
-              agentDock={props.agentDock ? storyAgentDock : undefined}
-            />
-          )}
-        </SettingsPageStory>
-      </LayoutProvider>
+    <StoryWorkspaceProviders>
+      <SettingsPageStory
+        title="Settings"
+        controls={
+          <Button variant="outline" type="button" onClick={() => setOpen(true)}>
+            Open settings
+          </Button>
+        }
+        onEscape={() => setOpen(false)}
+      >
+        {(page) => (
+          <SettingsModal
+            page={page()}
+            initialTab={props.initialTab}
+            openTab={props.openTab}
+            codexLiveAccess={props.codexLiveAccess}
+            onConnectCodex={() => setOpen(false)}
+            open={open()}
+            value={value()}
+            onValueChange={(next) => {
+              previewStorySoundSettings(value(), next);
+              setValue(next);
+            }}
+            appInfo={storyAppInfo}
+            servers={servers()}
+            onSetServerNotificationLevel={async (serverId, level) =>
+              updateServer(serverId, { notificationLevel: level })
+            }
+            updateStatus={updateStatus()}
+            onCancelScheduledRestart={async () => {
+              const { scheduledRestart: _cancelled, ...rest } = updateStatus();
+              setUpdateStatus(rest);
+            }}
+            account={account()}
+            onUpdateAccountName={updateAccountName}
+            onUpdateAccountAvatar={updateAccountAvatar}
+            onSetChatColor={async (chatColor) => {
+              setAccount((current) => ({ ...current, chatColor }));
+            }}
+            onUpdateAction={runUpdateAction}
+            agentDock={props.agentDock ? storyAgentDock : undefined}
+          />
+        )}
+      </SettingsPageStory>
       <Toaster />
-    </PlatformProvider>
+    </StoryWorkspaceProviders>
   );
 }
 

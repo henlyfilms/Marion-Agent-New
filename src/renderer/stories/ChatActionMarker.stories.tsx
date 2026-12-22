@@ -2,10 +2,11 @@ import type { WithdrawFeedbackStatus } from "@marion/contracts/ipc";
 import { Heading, Text } from "@marion/ui";
 import type { AgentProfile, ChatActionMarkerModel } from "@marion/ui/data";
 import { ChatActionMarker } from "@marion/ui/features/conversation/ChatActionMarker";
-import { createSignal } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { AgentSkillsModal } from "../src/features/conversation/AgentSkillsModal";
+import { createMockMarion } from "./mock-marion";
 
 const agents: AgentProfile[] = [
   agent("research", "Research"),
@@ -536,6 +537,13 @@ export const MessageDates: Story = {
 
 function SkillMarkers() {
   const [selected, setSelected] = createSignal<{ skillId: string } | null>(null);
+  const previous = window.marion;
+  const mock = createMockMarion();
+  window.marion = mock.api;
+  onCleanup(() => {
+    mock.dispose();
+    window.marion = previous;
+  });
   return (
     <>
       {(["created", "revised", "installed"] as const).map((action) => (

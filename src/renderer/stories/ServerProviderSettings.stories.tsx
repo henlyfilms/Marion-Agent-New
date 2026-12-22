@@ -24,6 +24,7 @@ import { createProviderRuntimeStore } from "../src/features/provider-updates/pro
 import { ServerSettingsModal } from "../src/features/servers/ServerSettingsModal";
 import type { HostProviderSettings } from "../src/features/settings/ProviderSettingsSection";
 import { STORY_SERVERS } from "../src/preview/fixtures";
+import { StoryWorkspaceProviders } from "./conversation-story-support";
 import { createStoryDetection, STORY_DETECTED_PROVIDERS } from "./detected-providers-fixture";
 import { createMockMarion } from "./mock-marion";
 import { createFakeConnection } from "./provider-connection-fixture";
@@ -474,7 +475,7 @@ function ServerProvidersStory(props: {
   }
 
   return (
-    <>
+    <StoryWorkspaceProviders>
       <SettingsPageStory title="Server settings" onEscape={() => setOpen(false)}>
         {(page) => (
           <ServerSettingsModal
@@ -496,7 +497,7 @@ function ServerProvidersStory(props: {
         )}
       </SettingsPageStory>
       <Toaster />
-    </>
+    </StoryWorkspaceProviders>
   );
 }
 

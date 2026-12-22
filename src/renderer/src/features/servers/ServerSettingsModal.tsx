@@ -25,7 +25,7 @@ import {
 } from "@marion/ui/features/settings/SettingsDialogShell";
 import { createSidebarSelectionGlide } from "@marion/ui/features/sidebar/sidebar-selection-glide";
 import { useText } from "@marion/ui/text";
-import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { type ServerBrowserProfilesOptions, ServerBrowserProfilesPanel } from "../browser/ServerBrowserProfilesPanel";
 import type { CrmHost } from "../crm/crm-port";
@@ -199,6 +199,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     handoff: "instant",
   });
   const [toastHeight, setToastHeight] = createSignal(0);
+  const [toastElement, setToastElement] = createSignal<HTMLElement>();
   let syncedServerId = "";
 
   const local = () => true;
@@ -328,15 +329,17 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       element?.style.setProperty("--settings-modal-floating-space", `${height}px`);
     },
   );
-  function measureToast(element: HTMLElement): void {
-    const observer = new ResizeObserver(() => setToastHeight(element.offsetHeight));
-    observer.observe(element);
-    setToastHeight(element.offsetHeight);
-    onCleanup(() => {
-      observer.disconnect();
-      setToastHeight(0);
-    });
-  }
+  const loadErrorShown = () => Boolean(props.loadError) && section() === DEFAULT_SECTION;
+  createEffect(
+    () => (loadErrorShown() ? toastElement() : undefined),
+    (element) => {
+      setToastHeight(element?.offsetHeight ?? 0);
+      if (!element) return;
+      const observer = new ResizeObserver(() => setToastHeight(element.offsetHeight));
+      observer.observe(element);
+      return () => observer.disconnect();
+    },
+  );
   const saveBarDocked = () => section() === "general" && general.identityDirty();
 
   createEffect(
@@ -434,9 +437,9 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         restoreFocusTarget={props.restoreFocusTarget}
         onContentElement={(element) => setModalElement(element)}
         floatingContent={
-          <Show when={props.loadError && section() === DEFAULT_SECTION}>
+          <Show when={loadErrorShown()}>
             <Alert
-              ref={measureToast}
+              ref={(element: HTMLElement) => setToastElement(element)}
               class="server-settings-error-toast"
               data-with-save-bar={saveBarDocked() ? "" : undefined}
               tone="danger"
