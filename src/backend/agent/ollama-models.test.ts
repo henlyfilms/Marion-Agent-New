@@ -1,3 +1,4 @@
+import { localModelName, localModelNames } from "@marion/brand/local-model-name";
 import { modelFamilyName, resolveModelFamilyLogo } from "@marion/brand/model-family";
 import {
   composedCustomModelId,
@@ -15,6 +16,29 @@ import { ollamaRouteChanges, routesToOllama } from "./ollama-route";
 
 const NAMESPACED = "huihui_ai/Qwen3.8-abliterated:27b";
 const HF_MODEL = "hf.co/owner/repo:quant";
+
+describe("localModelName", () => {
+  it.each([
+    ["qwen3.5:9b", "Qwen3.5 9B"],
+    ["qwen3.8:27b-mlx", "Qwen3.8 27B MLX"],
+    ["orcarouter/Qwen4-35B-A3B-abliterated:latest", "Qwen4 35B A3B Abliterated"],
+    ["hf.co/AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF:Q4_K_M", "Muse Glimmer 1.5 30B Uncensored"],
+    ["qwen2.5-coder:7b-instruct-q4_K_M", "Qwen2.5 Coder 7B Instruct"],
+    ["gpt-oss:20b", "GPT OSS 20B"],
+    ["deepseek-r1:8b", "DeepSeek R1 8B"],
+    ["latest", "latest"],
+  ])("shows %s as %s", (raw, label) => {
+    expect(localModelName(raw)).toBe(label);
+  });
+
+  it("keeps two versions of one model apart", () => {
+    expect(localModelNames(["muse:8b-q4_0", "muse:8b-q8_0", "phi:3b"])).toEqual([
+      "Muse 8B (muse:8b-q4_0)",
+      "Muse 8B (muse:8b-q8_0)",
+      "Phi 3B",
+    ]);
+  });
+});
 
 describe("resolveModelFamilyLogo", () => {
   it.each([

@@ -1,3 +1,4 @@
+import { localModelName } from "@marion/brand/local-model-name";
 import {
   type LocalMemorySnapshot,
   type MemoryPressureLevel,
@@ -143,7 +144,7 @@ export function StatsMemoryCard(props: StatsMemoryCardProps) {
               {(model) => (
                 <li class="stats-memory-model">
                   <MemoryStick aria-hidden="true" />
-                  <span class="stats-memory-model-name">{model().name}</span>
+                  <span class="stats-memory-model-name">{localModelName(model().name)}</span>
                   <span class="stats-memory-model-size">
                     {t("stats.memory.modelSize", { size: format.fileSize(model().sizeBytes) })}
                   </span>

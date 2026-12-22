@@ -14,7 +14,7 @@ import type { ValidComponent } from "@solidjs/web";
 import { createContext, createEffect, createSignal, merge, onCleanup, onSettled, untrack, useContext } from "solid-js";
 import { useDialogExit } from "./dialog-exit";
 import { useMenuMotion } from "./menu-motion";
-import { createPressedPopupCue } from "./utils";
+import { createPressedPopupCue, usesTouchLayout } from "./utils";
 
 type OpenChangeHandler = (open: boolean) => void;
 
@@ -213,6 +213,18 @@ function countMountedDialog() {
   });
 }
 
+const FOCUS_STOPS = "button, input, textarea, select, a[href], [contenteditable], [tabindex='0']";
+const TEXT_FIELD =
+  "textarea, input:not([type]), input:is([type='text'], [type='search'], [type='email'], [type='url'], [type='password'], [type='tel'], [type='number'])";
+
+function leadingTextField(content: HTMLElement | undefined): HTMLElement | null {
+  const stops = [...(content?.querySelectorAll<HTMLElement>(FOCUS_STOPS) ?? [])].filter(
+    (stop) => !stop.matches(":disabled, [tabindex='-1']") && !stop.closest("[hidden], [inert]"),
+  );
+  const first = stops.find((stop) => !stop.matches(".ui-icon-button"));
+  return first !== stops[0] && first?.matches(TEXT_FIELD) ? first : null;
+}
+
 export const Dialog: DialogApi = {
   Root: (props) => {
     const changeOpen = focusRestoreHandler(props);
@@ -233,11 +245,26 @@ export const Dialog: DialogApi = {
   Content: (props) => {
     countMountedDialog();
     const exit = useDialogExit("content");
+    let content: HTMLElement | undefined;
     return (
       <DialogPrimitive.Content
         {...props}
-        ref={[props.ref, exit]}
+        ref={[
+          props.ref,
+          exit,
+          (element) => {
+            content = element;
+          },
+        ]}
         class={withBaseClass("ui-dialog-content", props.class)}
+        onOpenAutoFocus={(event) => {
+          props.onOpenAutoFocus?.(event);
+          if (event.defaultPrevented || usesTouchLayout()) return;
+          const field = leadingTextField(content);
+          if (!field) return;
+          event.preventDefault();
+          field.focus();
+        }}
         onInteractOutside={(event) => {
           props.onInteractOutside?.(event);
           const target = event.detail.originalEvent.target;

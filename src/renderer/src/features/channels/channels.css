@@ -204,6 +204,9 @@
   padding-top: var(--marion-space-3);
   border-top: 1px solid var(--marion-border);
 }
+.channel-member-search input {
+  padding-inline: 0;
+}
 .channel-search-icon {
   width: var(--marion-space-4);
   height: var(--marion-space-4);

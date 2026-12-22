@@ -1,3 +1,4 @@
+import { localModelName } from "@marion/brand/local-model-name";
 import type { LocalMemorySnapshot, PausedWork } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import { Button, CirclePause, MemoryStick, Send } from "@marion/ui";
@@ -38,7 +39,10 @@ export function LocalMemoryStrip(props: {
     const models = ownModels(props.memory);
     const first = models[0];
     if (models.length === 1 && first)
-      return t("stats.memory.strip.model", { model: first.name, size: format.fileSize(first.sizeBytes) });
+      return t("stats.memory.strip.model", {
+        model: localModelName(first.name),
+        size: format.fileSize(first.sizeBytes),
+      });
     return t("stats.memory.strip.models", {
       count: models.length,
       amount: format.number(models.length),
