@@ -6,6 +6,134 @@ All notable changes to Marion Agent are recorded here. The project follows
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-12-22
+
+### Added
+
+- See what you pay in Usage, Billing: this month, this year, in total, and the next payment.
+- See the plan, price and billing date of Claude, ChatGPT and Google AI. Marion Agent reads what each
+  account gives and marks a date or price as an estimate when it is not from the account.
+- See the use and cost of Modal and the units of Google Colab, by month.
+- Keep a payment history. Confirm an estimate, add a payment or a refund, or paste the list of invoices
+  from a billing page.
+
+### Fixed
+
+- Keep the form for a new agent when you press Escape in Settings or in a window above it. Before,
+  Escape discarded the form.
+- Show the chat when you open a notification while Marion Code is open. Before, Marion Code stayed
+  on top.
+- Show the chat on a narrow window when you open a notification, a search result or a new channel.
+  Before, the chat list stayed on the screen.
+- Ask before Escape or a close button discards an unsaved routine or mission in the side panel.
+- Ask before you close a recorded task that is not saved. Before, one click outside or Escape
+  deleted the recording.
+- Keep the text and files that you did not send in Tasks, and the replies in Sessions, when you go
+  to another page.
+- Show unread messages of channels in the Simple sidebar, also on pinned channels and closed
+  folders.
+- Stay on your page when a reply to a session finishes after you left that session.
+- Reply to more than one session at the same time. Before, one reply locked all the others.
+- Close only the text actions with Escape when text is selected. Before, the side panel closed too.
+- Keep an unsaved routine, mission or instructions text when you open another tab or another bot.
+  The text is there when you come back, with a note that it is not saved. A note also tells you when
+  the saved copy changed in the meantime.
+- Ask before you discard typed text in the instructions of a bot.
+- Open the app when the download of the free model works on the second try. Before, the first screen
+  stayed open.
+- Show a message with Try again when the CRM cannot load. Before, the CRM looked empty.
+- Accept amounts with a thousands separator in the CRM, for example 1,200, and show a message when
+  an amount is not valid.
+- Show the new version and runs of a workflow after a bot changes it.
+- Show a message with Try again when a part of Settings cannot load. Before, the Connections tab
+  stayed empty.
+- Show the missions when you open a mission link while the routines are open.
+- Open a narrow Simple window on the chat list when no chat is waiting to open.
+- Keep a copy of a settings file that cannot be read, beside the original with `.unreadable` in its
+  name. Before, the next change replaced the file and its content was lost.
+- Disconnect each phone at once when you reset the pairing. Before, a phone could still send requests
+  for up to 30 seconds.
+- Stop the recording of clicks and keys on the Mac when you stop a lesson before it is ready. Before,
+  the recording could continue and add steps to the next lesson.
+- Try the webhook relay again when it connects but does not answer. Before, it stayed on Connecting.
+- Write a fatal error of a helper process to the log. Before, it could show an error window.
+- Wait for an update that macOS still installs when you open Marion Agent. Before, the old version
+  could start in the middle of the update.
+- Give Computer Use the correct name of the app for its permission check.
+- Keep a recorded task that has a very long scroll, more than 40 fields, more than 20 tabs or a
+  control without a name. A step that cannot be recorded shows in the list. Before, the full recording
+  was lost.
+- Keep a mission in the list when the reason that it is blocked is very long. Before, it disappeared.
+- Open the Learning settings when more than 50 skill changes wait for you, or when a skill is very
+  long. The oldest 50 changes show first, and the next ones show after you decide.
+- Open Marion Agent again when the install of a local build fails after it closed the app. The new
+  copy is now complete before the app closes.
+- Use the exact text of a file when a local Ollama model edits it. Before, an edit could damage a file
+  that is not UTF-8 text.
+- Keep your full request when a long chat with a local Ollama model is shortened. Before, a message
+  that you sent during the answer could replace it.
+- Keep the message that you sent when a local Ollama model cannot start its answer.
+- Keep the model of a local Ollama chat after a restart.
+- Read a Claude or ChatGPT session that is still in use. Before, Marion Code could show it as missing.
+- Continue the correct session of the Claude and ChatGPT apps when that session used subagents.
+- Keep the providers that you switched off in Marion Agent off from the first second after a start of
+  Marion Code.
+- Open an archived chat again from the session that it continues.
+- Keep the line endings of a file when a local Ollama model edits or writes it. Before, a file with
+  Windows line endings could get mixed line endings.
+- Queue a message that you send while a local Ollama model makes the chat shorter. Before, the message
+  got no answer.
+- Keep the history of a local Ollama chat when you change to a model that cannot read images. Before,
+  old images still counted, and the history could get shorter too early.
+- Show Claude on Google Vertex AI, Microsoft Foundry and other clouds as paid per use. Before, this use
+  counted as a subscription.
+- Try a message from a phone app again when it cannot reach the bot. After the last try, the sender is
+  told. Before, the message was lost.
+- Read a new mail that arrives while another one is read. Before, it waited for the next mail.
+- Continue when the Messages app locks its database for a moment.
+- Start no answer when somebody sends a reaction in iMessage.
+- Connect to Slack and mail again when the connection stops without a signal.
+- Run one connection for each messaging app after quick restarts. Before, two could answer the same
+  message.
+- Search all messages of a channel. Before, only the newest 400 were added at one time and the
+  others could be missed.
+- Keep the plan limit of a mission correct when the account or provider changes.
+- End a workflow step that waited for an approval when Marion Agent was closed. Before, the run stayed
+  open and could not be approved.
+- Show the name of the mail sign-in server in the log. Before, it was hidden as if it were a password.
+- Keep the Discord connection open while a message waits for a bot. Before, Discord could close it.
+- Tell the sender at once when the bot has too many open chats. Before, Marion Agent tried again some
+  times first.
+- Send a workflow message that is ready while Marion Agent starts. Before, the step could fail because
+  the messaging app was not connected yet.
+- Keep a workflow approval that is asked at the moment of a check. Before, the step could fail.
+- Continue the search by meaning after a text that the local model cannot read. Before, the texts after
+  it were not added.
+- Do not count the plan use of a mission two times when a reading is a little lower or is for a
+  different time window.
+- Send no workflow message after you stop the run while a messaging app connects.
+- Show API spend and subscription value for all earlier use. Before, both showed $0 because the use
+  had no label for how it was paid.
+- Count the cost of Builder runs in Stats.
+- Show the details of a model in Usage on a solid background. Before, the page behind it was visible
+  through the window.
+- Keep the dates of a payment plan when you split or move a payment. Before, a month could be missed or
+  added two times.
+- Add the next payment of a plan when you delete its only open payment. Before, the plan stopped.
+- Add the next payment when you give an ended plan a later end date.
+- Keep the open bills of the months before the end when you end a plan. Before, a moved or split bill
+  could be deleted.
+- Add the next payment when you change a plan that was paid once to a repeating plan.
+
+### Security
+
+- Refuse phone requests with an address that cannot be read. Before, a phone that was not paired could
+  cause an error in Marion Agent with such a request.
+- Keep the private addresses of Marion Code closed to the phone in each spelling, also with capital
+  letters or encoded characters.
+- Send a saved secret of an MCP server only to the address that it was saved for. When you change the
+  address, the form asks for the secret again. Before, the new address got the old secret.
+
 ## [0.85.0] - 2026-12-22
 
 ### Added
