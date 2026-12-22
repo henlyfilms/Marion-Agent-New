@@ -288,7 +288,7 @@ function Step(props: { step: ExternalSessionStep; label: string; onOpenLink: (ur
                   {(all) => (
                     <For each={all()}>
                       {(line) => (
-                        <span data-line={line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : undefined}>
+                        <span data-line={line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : "same"}>
                           {`${line}\n`}
                         </span>
                       )}

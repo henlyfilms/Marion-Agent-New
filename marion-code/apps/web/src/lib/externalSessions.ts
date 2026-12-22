@@ -33,7 +33,7 @@ const NOTICES = ["compacted", "interrupted", "error"] as const;
 export type ExternalStepKind = (typeof STEP_KINDS)[number];
 export type ExternalNotice = (typeof NOTICES)[number];
 
-export const EXTERNAL_MESSAGE_LIMIT = 400;
+export const EXTERNAL_MESSAGE_LIMIT = 2_000;
 export const EXTERNAL_REPLY_LIMIT = 40_000;
 const SESSION_LIMIT = 600;
 const MESSAGE_TEXT_LIMIT = 40_000;

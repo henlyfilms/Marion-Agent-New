@@ -36,7 +36,7 @@ const EXTERNAL_NOTICES = ["compacted", "interrupted", "error"] as const;
 export type ExternalNotice = (typeof EXTERNAL_NOTICES)[number];
 
 export const EXTERNAL_SESSION_LIMIT = 600;
-export const EXTERNAL_MESSAGE_LIMIT = 400;
+export const EXTERNAL_MESSAGE_LIMIT = 2_000;
 export const EXTERNAL_MESSAGE_TEXT_LIMIT = 40_000;
 export const EXTERNAL_STEP_LIMIT = 300;
 export const EXTERNAL_STEP_TITLE_LIMIT = 300;

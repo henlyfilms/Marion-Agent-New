@@ -1,5 +1,6 @@
 import { ProviderLogo } from "@marion/brand";
 import {
+  EXTERNAL_MESSAGE_LIMIT,
   EXTERNAL_SESSION_APPS,
   type ExternalSession,
   type ExternalSessionApp,
@@ -28,6 +29,7 @@ import {
   createSignal,
   createUniqueId,
   For,
+  flush,
   Match,
   onSettled,
   Show,
@@ -86,6 +88,8 @@ const STATUS_TEXT = {
 } as const satisfies Record<ExternalSession["status"], AppTextKey>;
 
 const NEAR_END = 80;
+const FIRST_MESSAGES = 40;
+const REST_AFTER_MS = 520;
 const CLOSE_FALLBACK_MS = 600;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -117,6 +121,7 @@ export function ExternalSessions(props: ExternalSessionsProps) {
   const close = () => {
     const id = props.selectedId;
     props.onSelect(null);
+    flush();
     if (id) root?.querySelector<HTMLElement>(`[data-session="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   };
   onSettled(() => {
@@ -292,10 +297,24 @@ function SessionView(props: ExternalSessionsProps & { session: ExternalSession; 
   let shownId: string | null = null;
   let earlierFrom: number | null = null;
   const transcript = () => (props.transcript?.session.id === props.session.id ? props.transcript : null);
+  const [wholeId, setWholeId] = createSignal<string | null>(null);
+  const messages = () => {
+    const all = transcript()?.messages ?? [];
+    return wholeId() === props.session.id ? all : all.slice(-FIRST_MESSAGES);
+  };
+  const hasMessages = () => transcript() !== null;
   createEffect(
-    () => [scroller(), transcript()?.messages, transcript()?.session.id, props.session.status] as const,
-    ([element, messages, id]) => {
-      if (!element || !messages || !id) return;
+    () => (hasMessages() ? props.session.id : null),
+    (id) => {
+      if (id === null) return;
+      const timer = window.setTimeout(() => setWholeId(id), REST_AFTER_MS);
+      return () => window.clearTimeout(timer);
+    },
+  );
+  createEffect(
+    () => [scroller(), transcript() && messages(), transcript()?.session.id, props.session.status] as const,
+    ([element, shown, id]) => {
+      if (!element || !shown || !id) return;
       if (shownId !== id) {
         atEnd = true;
         earlierFrom = null;
@@ -371,7 +390,10 @@ function SessionView(props: ExternalSessionsProps & { session: ExternalSession; 
               <For each={[current().session.id]}>
                 {() => (
                   <div class="external-session-column">
-                    <Show when={current().earlier}>
+                    <Show when={current().earlier && current().messages.length >= EXTERNAL_MESSAGE_LIMIT}>
+                      <p class="external-session-notice">{t("app.externalSessions.earliest", { app: app() })}</p>
+                    </Show>
+                    <Show when={current().earlier && current().messages.length < EXTERNAL_MESSAGE_LIMIT}>
                       <Button
                         type="button"
                         variant="ghost"
@@ -386,7 +408,7 @@ function SessionView(props: ExternalSessionsProps & { session: ExternalSession; 
                       </Button>
                     </Show>
                     <ExternalTranscript
-                      messages={current().messages}
+                      messages={messages()}
                       newFrom={current().newFrom}
                       working={props.session.status === "working"}
                       workingSince={current().workingSince}

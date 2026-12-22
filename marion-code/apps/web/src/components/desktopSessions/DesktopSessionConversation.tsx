@@ -14,6 +14,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Skeleton } from "../ui/skeleton";
 import { DESKTOP_APP_LABEL, desktopSessionActivity, folderName } from "./desktopSessions.logic";
 import {
+  DESKTOP_MESSAGE_PAGE,
   desktopSessionSeenAt,
   keptDesktopConversation,
   loadDesktopConversation,
@@ -26,7 +27,6 @@ import { reportDesktopSessionFailure } from "./reportDesktopSessionFailure";
 import { useHostPoll } from "./useHostPoll";
 
 const READ_EVERY_MS = 1_500;
-const MESSAGE_STEP = 100;
 
 export function DesktopSessionConversation({
   sessionId,
@@ -40,7 +40,7 @@ export function DesktopSessionConversation({
   const gt = useGT();
   const [kept] = useState(() => keptDesktopConversation(sessionId));
   const [seenAt] = useState(() => desktopSessionSeenAt(sessionId));
-  const [limit, setLimit] = useState(kept?.limit ?? MESSAGE_STEP);
+  const [limit, setLimit] = useState(DESKTOP_MESSAGE_PAGE);
   const [opening, setOpening] = useState(false);
   const { data, error, refresh } = useHostPoll({
     load: () => loadDesktopConversation({ sessionId, limit, seenAt }),
@@ -49,7 +49,7 @@ export function DesktopSessionConversation({
   });
   const refreshNow = useEffectEvent(refresh);
   useEffect(() => {
-    if (limit > MESSAGE_STEP) refreshNow();
+    if (limit > DESKTOP_MESSAGE_PAGE) refreshNow();
   }, [limit]);
 
   const session = listed ?? data?.session ?? null;
@@ -97,7 +97,7 @@ export function DesktopSessionConversation({
             newFrom={data.newFrom}
             earlier={data.earlier}
             loadingEarlier={data.limit < limit}
-            onShowEarlier={() => setLimit(Math.min(limit + MESSAGE_STEP, EXTERNAL_MESSAGE_LIMIT))}
+            onShowEarlier={() => setLimit(Math.min(limit * 2, EXTERNAL_MESSAGE_LIMIT))}
           >
             {data.messages.length === 0 ? (
               <p className="py-10 text-center text-sm text-muted-foreground">

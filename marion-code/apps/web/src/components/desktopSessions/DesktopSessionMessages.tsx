@@ -1,6 +1,6 @@
 import { T, useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
-import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { EXTERNAL_MESSAGE_LIMIT, type ExternalSessionMessage } from "~/lib/externalSessions";
 import { observeResize } from "~/lib/observeResize";
@@ -11,6 +11,8 @@ import { Spinner } from "../ui/spinner";
 import { NewDivider, TranscriptMessage } from "./DesktopSessionTranscript";
 
 const END_SLACK_PX = 48;
+const FIRST_MESSAGES = 40;
+const REST_AFTER_MS = 520;
 
 function layoutKey(box: HTMLElement): string {
   return `${box.scrollHeight}:${box.clientHeight}`;
@@ -42,6 +44,13 @@ export function DesktopSessionMessages({
   const pinnedLayout = useRef("");
   const readingPlace = useRef<{ readonly messageId: string; readonly top: number } | null>(null);
   const [atEnd, setAtEnd] = useState(true);
+  // The newest messages show at once. The rest follows when the pane has stopped moving.
+  const [whole, setWhole] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setWhole(true), REST_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const shown = whole ? messages : messages.slice(-FIRST_MESSAGES);
   const firstMessageId = messages[0]?.id ?? null;
 
   const scrollToEnd = () => {
@@ -127,7 +136,7 @@ export function DesktopSessionMessages({
               <T>Open the session in its app to see earlier messages.</T>
             </p>
           )}
-          {messages.map((message) => (
+          {shown.map((message) => (
             <Fragment key={message.id}>
               {newFrom === message.id ? <NewDivider /> : null}
               <div data-desktop-message-id={message.id} className="min-w-0">

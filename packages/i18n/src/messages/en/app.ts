@@ -201,6 +201,7 @@ export const messages = defineMessages("app", {
   "app.externalSessions.openFailed": "Could not open the app.",
   "app.externalSessions.readFailed": "Could not read this session.",
   "app.externalSessions.earlier": "Show earlier messages",
+  "app.externalSessions.earliest": "To see older messages, open this session in {app}.",
   "app.externalSessions.noMessages": "No messages yet.",
   "app.externalSessions.new": "New",
   "app.externalSessions.images": { one: "{count} picture", other: "{count} pictures" },

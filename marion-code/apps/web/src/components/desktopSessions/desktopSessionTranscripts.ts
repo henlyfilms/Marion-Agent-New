@@ -9,6 +9,7 @@ import { firstNewMessageId, latestMessageAt } from "./desktopSessions.logic";
 const SEEN_KEY = "marion-code:desktop-sessions-seen:v1";
 const SEEN_LIMIT = 300;
 const KEPT_CONVERSATIONS = 12;
+export const DESKTOP_MESSAGE_PAGE = 100;
 
 export interface DesktopConversation {
   readonly session: ExternalSession;
@@ -54,8 +55,19 @@ function markSeen(sessionId: string, messages: readonly ExternalSessionMessage[]
   }
 }
 
+/** The newest page of a session that was open before. A longer page is read again on request. */
 export function keptDesktopConversation(sessionId: string): DesktopConversation | null {
-  return kept.get(sessionId) ?? null;
+  const known = kept.get(sessionId);
+  if (known === undefined || known.limit <= DESKTOP_MESSAGE_PAGE) return known ?? null;
+  const messages = known.messages.slice(-DESKTOP_MESSAGE_PAGE);
+  const newest: DesktopConversation = {
+    ...known,
+    messages,
+    earlier: known.earlier || known.messages.length > messages.length,
+    limit: 0,
+  };
+  kept.set(sessionId, newest);
+  return newest;
 }
 
 /** Reads a session and uses the messages again when nothing changed. */

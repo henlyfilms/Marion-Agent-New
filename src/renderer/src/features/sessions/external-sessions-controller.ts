@@ -52,6 +52,13 @@ interface KeptConversation {
   conversation: ExternalSessionConversation;
 }
 
+function newestPage({ limit, conversation }: KeptConversation): KeptConversation {
+  if (limit <= PAGE) return { limit, conversation };
+  const messages = conversation.messages.slice(-PAGE);
+  const earlier = conversation.earlier || conversation.messages.length > messages.length;
+  return { limit: 0, conversation: { ...conversation, messages, earlier } };
+}
+
 export function createExternalSessions(openContinued: (thread: ExternalSessionContinueResult) => void): {
   view: () => SessionsView;
   setView: (view: SessionsView) => void;
@@ -160,12 +167,14 @@ export function createExternalSessions(openContinued: (thread: ExternalSessionCo
 
   function select(id: string | null): void {
     if (untrack(() => state.selectedId) === id) return;
-    const known = id === null ? undefined : kept.get(id);
+    const old = id === null ? undefined : kept.get(id);
+    const known = old && newestPage(old);
+    if (id !== null && known) kept.set(id, known);
     seenBefore = id === null ? null : (seen.get(id) ?? null);
     setState((draft) => {
       draft.selectedId = id;
       if (id === null) return;
-      draft.limit = known?.limit ?? PAGE;
+      draft.limit = PAGE;
       draft.transcript = known
         ? { ...known.conversation, newFrom: firstNewMessage(known.conversation.messages, seenBefore) }
         : null;
@@ -269,7 +278,7 @@ export function createExternalSessions(openContinued: (thread: ExternalSessionCo
       },
       onEarlier: () =>
         setState((draft) => {
-          draft.limit = Math.min(EXTERNAL_MESSAGE_LIMIT, draft.limit + PAGE);
+          draft.limit = Math.min(EXTERNAL_MESSAGE_LIMIT, draft.limit * 2);
         }),
       onOpenApp: () => void openApp(),
       onOpenLink: (url) => void appPort().openUrl(url),
