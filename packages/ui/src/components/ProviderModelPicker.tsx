@@ -541,6 +541,17 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     setSearch("");
   }
 
+  function searchInProvider(key: RailKey): void {
+    const query = search();
+    selectRailProvider(key);
+    setSearch(query);
+    requestAnimationFrame(() =>
+      popover
+        ?.querySelector<HTMLInputElement>(".provider-model-panel:not([data-leaving]) .provider-model-search")
+        ?.focus({ preventScroll: true }),
+    );
+  }
+
   const foreignProviderName = () => {
     const foreign = props.foreignProvider;
     if (foreign === undefined) return undefined;
@@ -859,6 +870,16 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                 );
                 const folds = () => !searching() && older().length > 0 && main().length > 0;
                 const groups = createMemo(() => groupPickerModels(folds() ? main() : models(), search()));
+                const matchesElsewhere = createMemo(() =>
+                  searching() && groups().length === 0 && railProvider() === key
+                    ? visibleKeys().filter(
+                        (other) =>
+                          other !== key &&
+                          groupPickerModels(pickerModels(entryModelOptions(other), props.customProviders), search())
+                            .length > 0,
+                      )
+                    : [],
+                );
                 const olderGroups = createMemo(() => (folds() && showOlder() ? groupPickerModels(older(), "") : []));
                 const ownsSelection = () =>
                   provider === CUSTOM_RAIL
@@ -1158,20 +1179,22 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                       value={search()}
                       onValueChange={setSearch}
                       onKeyDown={(event) => {
-                        if (event.key !== "ArrowDown") return;
-                        const option = popover?.querySelector<HTMLElement>(
-                          ".provider-model-option:not([data-disabled], [aria-disabled='true'])",
+                        const picks = event.key === "Enter" && searching() && !event.isComposing;
+                        if (event.key !== "ArrowDown" && !picks) return;
+                        const target = popover?.querySelector<HTMLElement>(
+                          ".provider-model-panel:not([data-leaving]) :is(.provider-model-option:not(:disabled, [data-disabled], [aria-disabled='true']), .provider-model-elsewhere)",
                         );
-                        if (!option) return;
+                        if (!target) return;
                         event.preventDefault();
-                        option.focus();
+                        if (picks) target.click();
+                        else target.focus();
                       }}
                     />
                     <div class={["provider-model-scroll", fades.classes()]} ref={fades.bind} onScroll={fades.measure}>
                       <Show
                         when={groups().length > 0}
                         fallback={
-                          <Show when={available()}>
+                          <Show when={available() || matchesElsewhere().length > 0}>
                             <div class="provider-model-empty" role="status">
                               <Show
                                 when={provider === CUSTOM_RAIL && (!search().trim() || endpointsWaiting())}
@@ -1239,6 +1262,19 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                                   </Show>
                                 </Show>
                               </Show>
+                              <For each={matchesElsewhere()}>
+                                {(other) => (
+                                  <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="outline"
+                                    class="provider-model-elsewhere"
+                                    onClick={() => searchInProvider(other)}
+                                  >
+                                    {t("provider.picker.showMatchesIn", { name: entryName(other) })}
+                                  </Button>
+                                )}
+                              </For>
                             </div>
                           </Show>
                         }
