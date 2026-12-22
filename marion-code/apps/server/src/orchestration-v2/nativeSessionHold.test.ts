@@ -18,6 +18,7 @@ const setup = Effect.fnUntraced(function* (
     readonly processTable?: string;
     readonly psFails?: boolean;
     readonly scheduled?: boolean;
+    readonly onStop?: () => void;
   } = {},
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -30,7 +31,7 @@ const setup = Effect.fnUntraced(function* (
       JSON.stringify(record),
     );
   }
-  const alive = new Set(records.map(({ pid }) => pid));
+  const alive = new Set<number>(records.map(({ pid }) => pid));
   const stopped: Array<number> = [];
   const holds = yield* NativeSessionHold.make({
     alive: (pid) => alive.has(pid),
@@ -38,6 +39,7 @@ const setup = Effect.fnUntraced(function* (
       Effect.sync(() => {
         stopped.push(pid);
         if (options.ignoresStop !== true) alive.delete(pid);
+        options.onStop?.();
       }),
   }).pipe(
     Effect.provideService(
@@ -184,6 +186,64 @@ it.layer(NodeServices.layer)("NativeSessionHolds", (it) => {
       assert.deepEqual(stopped, []);
       assert.deepEqual(yield* holds.takeOver(input), { status: "free" });
       assert.deepEqual(stopped, [11]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("does not wait for an unused process that the app starts again", () =>
+    Effect.gen(function* () {
+      const unused = { ...desktop(12, "idle"), statusUpdatedAt: 0, startedAt: 0 };
+      const ready = yield* setup([unused]);
+      assert.deepEqual(yield* ready.holds.read(ready.input), { status: "releasable", pid: 12 });
+
+      for (const [again, status] of [
+        [unused, "free"],
+        [{ ...unused, status: "busy", promptedAt: 0 }, "working"],
+      ] as const) {
+        const restarted = { app: (): void => undefined };
+        const { alive, fs, holds, input, path } = yield* setup([desktop(11, "idle")], {
+          onStop: () => restarted.app(),
+        });
+        restarted.app = () => void alive.add(12);
+        yield* fs.writeFileString(
+          path.join(input.configDirectory, "sessions", "12.json"),
+          JSON.stringify(again),
+        );
+        assert.deepEqual(yield* holds.release(input), { status });
+      }
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("closes a process with old messages one time after a reply", () =>
+    Effect.gen(function* () {
+      const started = (pid: number, startedAt: number, sessionId = SESSION) => ({
+        ...desktop(pid, "idle", sessionId),
+        startedAt,
+      });
+      const stoppedBy = Effect.fnUntraced(function* (
+        records: Parameters<typeof setup>[0],
+        writtenAt = -10_000,
+      ) {
+        const { holds, input, stopped } = yield* setup(records);
+        yield* holds.refresh({
+          configDirectory: input.configDirectory,
+          lastWrites: () => Effect.succeed(new Map([[SESSION, writtenAt]])),
+        });
+        return stopped;
+      });
+      assert.deepEqual(yield* stoppedBy([started(11, -20_000), started(12, -20_000, OTHER)]), [11]);
+      assert.deepEqual(yield* stoppedBy([started(11, -5_000)]), []);
+      assert.deepEqual(yield* stoppedBy([{ ...started(11, -20_000), status: "busy" }]), []);
+      assert.deepEqual(yield* stoppedBy([{ ...started(11, -20_000), entrypoint: "cli" }]), []);
+      assert.deepEqual(yield* stoppedBy([started(11, -20_000)], -1_000), []);
+      assert.deepEqual(
+        yield* stoppedBy([started(11, -20_000), { ...started(12, 0), entrypoint: "marion" }]),
+        [],
+      );
+      const none = yield* setup([{ ...started(11, -20_000), entrypoint: "cli" }]);
+      yield* none.holds.refresh({
+        configDirectory: none.input.configDirectory,
+        lastWrites: () => Effect.die("There is nothing to look up"),
+      });
     }).pipe(Effect.scoped),
   );
 });

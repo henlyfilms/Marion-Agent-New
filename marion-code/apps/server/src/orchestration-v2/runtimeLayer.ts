@@ -282,6 +282,7 @@ const layerOrchestratorProvided = Orchestrator.layer.pipe(
 
 const layerDesktopReplyWakerProvided = DesktopReplyWaker.layer.pipe(
   Layer.provide(layerOrchestratorProvided),
+  Layer.provide(layerDesktopSessionGateProvided),
 );
 
 // One scanner serves the wizard's scan and imports, so imports can reuse its candidates.

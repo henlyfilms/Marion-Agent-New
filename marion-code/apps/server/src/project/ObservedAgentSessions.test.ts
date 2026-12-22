@@ -20,6 +20,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -34,6 +35,7 @@ import {
   ObservedSessionActivity,
   observedSessionThreadId,
 } from "../orchestration-v2/observedSessionThreads.ts";
+import { readLastWrites } from "../orchestration-v2/desktopReplyWaker.ts";
 import * as ThreadHostLaunchOptions from "../orchestration-v2/ThreadHostLaunchOptions.ts";
 import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
 import * as TurnItemPositionStore from "../orchestration-v2/TurnItemPositionStore.ts";
@@ -536,6 +538,9 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
       const { runs } = yield* orchestrator.getThreadRecords(threadId, ["runs"]);
       const run = runs[0];
       if (run === undefined) return assert.fail("The reply made no run.");
+      const sql = yield* SqlClient.SqlClient;
+      const lastWrites = readLastWrites(sql, [native, "another-session"]);
+      assert.equal((yield* lastWrites).size, 0);
       const at = (time: string) => DateTime.makeUnsafe(time);
       yield* sink.write({
         events: [
@@ -554,6 +559,10 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
           },
         ],
       });
+      assert.deepStrictEqual(
+        [...(yield* lastWrites)],
+        [[native, Date.parse("2026-12-13T11:02:00.000Z")]],
+      );
       const after = [
         ...before,
         said("user", "own-u", "Now the tests", "2026-12-13T11:00:01.000Z", "marion"),

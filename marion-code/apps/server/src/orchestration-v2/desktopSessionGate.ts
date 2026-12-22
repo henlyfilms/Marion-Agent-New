@@ -26,6 +26,12 @@ export interface DesktopSessionGateShape {
   readonly peek: (input: DesktopGateInput) => Effect.Effect<DesktopGateState>;
   /** Closes the session in the other app, also when it works. The owner asks for this. */
   readonly takeOver: (input: DesktopGateInput) => Effect.Effect<DesktopGateState>;
+  /** Makes the Claude app read the sessions again that got a reply from Marion Code. */
+  readonly refresh: <E>(
+    lastWrites: (
+      sessionIds: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyMap<string, number>, E>,
+  ) => Effect.Effect<number, E>;
 }
 
 export class DesktopSessionGate extends Context.Reference<DesktopSessionGateShape>(
@@ -33,7 +39,7 @@ export class DesktopSessionGate extends Context.Reference<DesktopSessionGateShap
   {
     defaultValue: () => {
       const free = () => Effect.succeed("free" as const);
-      return { claim: free, peek: free, takeOver: free };
+      return { claim: free, peek: free, takeOver: free, refresh: () => Effect.succeed(0) };
     },
   },
 ) {}
@@ -94,9 +100,11 @@ export const make = Effect.gen(function* () {
       : ("open" as const);
   });
 
+  const claudeDirectory = folder(environment.CLAUDE_CONFIG_DIR, ".claude");
+
   const claudeState = (nativeId: string, action: "inspect" | "release" | "takeOver") =>
     holds[action]({
-      configDirectory: folder(environment.CLAUDE_CONFIG_DIR, ".claude"),
+      configDirectory: claudeDirectory,
       sessionId: nativeId,
     }).pipe(
       Effect.map(({ status }) =>
@@ -126,6 +134,7 @@ export const make = Effect.gen(function* () {
     claim: stateFor("release"),
     peek: stateFor("inspect"),
     takeOver: stateFor("takeOver"),
+    refresh: (lastWrites) => holds.refresh({ configDirectory: claudeDirectory, lastWrites }),
   } satisfies DesktopSessionGateShape;
 });
 

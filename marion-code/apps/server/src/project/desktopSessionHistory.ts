@@ -446,6 +446,39 @@ export function ownEntryTest(input: {
   };
 }
 
+/**
+ * Says so when the other app got a message while a reply ran here. Claude and Codex keep one line
+ * of messages, so the model can forget one of the two.
+ */
+export function overlapNotices(
+  entries: ReadonlyArray<DesktopHistoryEntry>,
+  runs: ReadonlyArray<OwnRun>,
+  appName: string,
+): ReadonlyArray<DesktopHistoryEntry> {
+  return entries.flatMap((entry) => {
+    if (entry.type !== "user") return [];
+    const at = Date.parse(entry.createdAt);
+    const overlaps = runs.some(
+      ({ startedAt, completedAt }) =>
+        startedAt !== null &&
+        completedAt !== null &&
+        at > DateTime.toEpochMillis(startedAt) &&
+        at < DateTime.toEpochMillis(completedAt),
+    );
+    return overlaps
+      ? [
+          {
+            type: "notice" as const,
+            id: `${entry.id}:overlap`,
+            createdAt: entry.createdAt,
+            notice: "error" as const,
+            text: `${appName} got this message while a reply ran in Marion Code. The model can forget one of the two. If it does, send that message again.`,
+          },
+        ]
+      : [];
+  });
+}
+
 /** The run that an entry of the other app comes after, or null when it is older than all runs. */
 export function precedingRunOrdinal(
   createdAt: string,

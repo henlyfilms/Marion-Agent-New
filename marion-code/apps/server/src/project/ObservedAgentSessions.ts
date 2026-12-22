@@ -59,6 +59,7 @@ import {
   type DesktopHistoryEntry,
   desktopHistoryEvents,
   desktopHistoryItems,
+  overlapNotices,
   ownEntryTest,
   precedingRunOrdinal,
 } from "./desktopSessionHistory.ts";
@@ -1088,9 +1089,10 @@ const make = Effect.gen(function* () {
       .pipe(Effect.mapError((cause) => new ObservedSessionWriteError({ cause })));
     if (records.runs.some((run) => ACTIVE_RUN_STATUSES.has(run.status))) return false;
     const isOwn = ownEntryTest({ ...records, turnOrigins: input.source === "codex" });
-    const items = input.entries
-      .filter((entry) => !isOwn(entry))
-      .flatMap((entry) => desktopHistoryItems(threadId, entry));
+    const entries = input.entries.filter((entry) => !isOwn(entry));
+    const items = [...entries, ...overlapNotices(entries, records.runs, input.appName)].flatMap(
+      (entry) => desktopHistoryItems(threadId, entry),
+    );
     const stored = new Map(records.turnItems.map((item) => [item.id, item]));
     const changed = changedHistoryItems(items, stored);
     if (changed.length === 0) return true;
@@ -1179,9 +1181,13 @@ const make = Effect.gen(function* () {
     threadId: ThreadId,
     action: "peek" | "takeOver",
   ) {
-    const { thread, providerThreads } = yield* orchestrator
-      .getThreadRecords(threadId, ["providerThreads"])
+    const { thread, providerThreads, runs } = yield* orchestrator
+      .getThreadRecords(threadId, ["providerThreads", "runs"])
       .pipe(Effect.mapError((cause) => new ObservedSessionWriteError({ cause })));
+    // While a reply runs here, the Claude app can have an unused process. Nothing waits for it.
+    if (action === "peek" && runs.some((run) => ACTIVE_RUN_STATUSES.has(run.status))) {
+      return "free" as const;
+    }
     return yield* desktopGate[action]({
       threadId,
       providerThread: providerThreads.find(({ id }) => id === thread.activeProviderThreadId),

@@ -61,6 +61,15 @@ without an error, so Marion Code writes only when no other program uses the sess
 | Not known | The reply waits | The reply waits |
 
 After a turn, Marion Code lets go of the session in about one second, so the other app can use it again.
+
+The Claude app starts a new process at once when the closed session is on its screen. That process read the
+session before the reply, and the next message in it would drop the reply without an error. Thus
+`desktopReplyWaker.ts` looks every 2 seconds for idle processes of the Claude app that are older than the
+last reply (`refresh` in `nativeSessionHold.ts`) and closes them one time. The app then reads the session
+again. The Claude app can show "Session was interrupted" for a moment, and shows the messages of Marion Code
+only after it loads the session again. When both programs get a message at the same time, the thread shows a
+notice (`overlapNotices`).
+
 When a resume fails, the turn fails. Marion Code never starts a new empty session in its place.
 
 While the thread is open, the page asks for changes every 2.5 seconds (`useDesktopThreadBanner`, operation

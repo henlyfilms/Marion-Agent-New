@@ -11,6 +11,7 @@ import {
   changedHistoryItems,
   desktopHistoryItems,
   type DesktopHistoryEntry,
+  overlapNotices,
   ownEntryTest,
   precedingRunOrdinal,
 } from "./desktopSessionHistory.ts";
@@ -64,6 +65,22 @@ describe("desktopSessionHistory", () => {
     assert.isFalse(isOwn({ createdAt: time(12), origin: "claude-desktop" }));
     assert.isTrue(isOwn({ createdAt: time(12) }));
     assert.isFalse(isOwn({ createdAt: time(30) }));
+  });
+
+  it("says when the other app got a message while a reply ran here", () => {
+    const user = (minute: number): DesktopHistoryEntry => ({
+      type: "user",
+      id: `u${minute}`,
+      text: "Hello",
+      images: 0,
+      createdAt: time(minute),
+    });
+    const notices = overlapNotices([user(5), user(12), user(30)], [run(1, 10, 20)], "Claude");
+    assert.deepEqual(
+      notices.map(({ id, type, createdAt }) => ({ id, type, createdAt })),
+      [{ id: "u12:overlap", type: "notice", createdAt: time(12) }],
+    );
+    assert.deepEqual(overlapNotices([user(12)], [run(1, 10, null)], "Claude"), []);
   });
 
   it("knows its own ChatGPT turns by their id", () => {
