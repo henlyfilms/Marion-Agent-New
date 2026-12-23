@@ -14,11 +14,13 @@ const { app, profile } = IPC_ENDPOINTS;
 
 export type SettingsCall = (channel: string, payload: PhoneValue) => Promise<PhoneValue>;
 
+type SeenSetting = string | string[] | undefined;
+
 interface SharedValue {
   key: string;
   read: (call: SettingsCall) => Promise<PhoneValue>;
   write: (call: SettingsCall, value: PhoneValue) => Promise<unknown>;
-  both?: (here: PhoneValue, there: PhoneValue) => PhoneValue;
+  wanted?: (here: PhoneValue, there: PhoneValue, seen: SeenSetting) => PhoneValue;
 }
 
 interface SharedItem {
@@ -71,7 +73,6 @@ const VALUES: readonly SharedValue[] = [
   preference("logo-color", app.getAppLogoColorPreference.channel, app.setAppLogoColorPreference.channel, ["color"]),
   preference("appearance", app.getAppAppearancePreference.channel, app.setAppAppearancePreference.channel, [
     "appearance",
-    "palette",
     "chatBackgroundLight",
     "chatBackgroundDark",
     "interfaceFont",
@@ -84,7 +85,10 @@ const VALUES: readonly SharedValue[] = [
   ]),
   {
     ...preference("full-access", app.getFullAccessPreference.channel, app.setFullAccessPreference.channel, ["enabled"]),
-    both: (here, there) => ({ enabled: record(here).enabled === true && record(there).enabled === true }),
+    wanted: (here, there, seen) => {
+      const turnedOffThere = seen === markOf({ enabled: true }) && record(there).enabled !== true;
+      return { enabled: record(here).enabled === true && !turnedOffThere };
+    },
   },
 ];
 
@@ -121,15 +125,23 @@ const LISTS: readonly SharedList[] = [
   },
 ];
 
+const MAC_DECIDES: ReadonlySet<string> = new Set([
+  app.fullAccessPreference.channel,
+  app.universalMemories.channel,
+  app.universalSkills.channel,
+]);
+
+export function sharedFromTheMac(channel: string): boolean {
+  return MAC_DECIDES.has(channel);
+}
+
 const CHANGE_EVENTS: ReadonlySet<string> = new Set([
   profile.changed.channel,
   app.appLanguagePreference.channel,
   app.appLogoColorPreference.channel,
   app.appAppearancePreference.channel,
   app.modelDefaults.channel,
-  app.fullAccessPreference.channel,
-  app.universalMemories.channel,
-  app.universalSkills.channel,
+  ...MAC_DECIDES,
 ]);
 
 export function changesSharedSettings(channel: string): boolean {
@@ -177,28 +189,21 @@ function markOf(value: PhoneValue): string {
     .digest("hex");
 }
 
+function lastChanged(here: PhoneValue, there: PhoneValue, seen: SeenSetting): PhoneValue {
+  return seen !== undefined && markOf(here) === seen ? there : here;
+}
+
 async function shareValue(
   shared: SharedValue,
   here: SettingsCall,
   there: SettingsCall,
-  seen: string | string[] | undefined,
+  seen: SeenSetting,
 ): Promise<string> {
   const [mine, theirs] = await Promise.all([shared.read(here), shared.read(there)]);
-  const [mineMark, theirsMark] = [markOf(mine), markOf(theirs)];
-  if (mineMark === theirsMark) return mineMark;
-  const changedHere = mineMark !== seen;
-  const changedThere = theirsMark !== seen;
-  const wanted =
-    seen === undefined
-      ? mine
-      : changedHere && changedThere
-        ? (shared.both?.(mine, theirs) ?? mine)
-        : changedHere
-          ? mine
-          : theirs;
+  const wanted = (shared.wanted ?? lastChanged)(mine, theirs, seen);
   const wantedMark = markOf(wanted);
-  if (wantedMark !== theirsMark) await shared.write(there, wanted);
-  if (wantedMark !== mineMark) await shared.write(here, wanted);
+  if (wantedMark !== markOf(theirs)) await shared.write(there, wanted);
+  if (wantedMark !== markOf(mine)) await shared.write(here, wanted);
   return wantedMark;
 }
 
@@ -206,31 +211,30 @@ async function shareList(
   shared: SharedList,
   here: SettingsCall,
   there: SettingsCall,
-  seen: string | string[] | undefined,
+  seen: SeenSetting,
 ): Promise<string[]> {
   const [mine, theirs] = await Promise.all([shared.read(here), shared.read(there)]);
-  const listLost = Array.isArray(seen) && seen.length > 1 && (mine.length === 0 || theirs.length === 0);
-  const known = new Set(Array.isArray(seen) && !listLost ? seen : []);
-  const inBoth = new Set(mine.filter(({ id }) => theirs.some((other) => other.id === id)).map(({ id }) => id));
-  const settle = async (item: SharedItem, own: SettingsCall, other: SettingsCall) => {
-    if (inBoth.has(item.id)) return;
+  const known = new Set(Array.isArray(seen) ? seen : []);
+  const lostHere = mine.length === 0 && known.size > 1;
+  const inBoth = new Set<string>();
+  const change = async (item: SharedItem, work: () => Promise<unknown>, done: boolean) => {
     try {
-      if (known.has(item.id)) {
-        await shared.remove(own, item);
-        return;
-      }
-      await shared.add(other, item);
-      inBoth.add(item.id);
+      await work();
+      if (done) inBoth.add(item.id);
     } catch (error) {
-      logger.warn("An entry of a shared list could not be shared.", {
-        key: shared.key,
-        error: toLogValue(error),
-      });
+      logger.warn("An entry of a shared list could not be shared.", { key: shared.key, error: toLogValue(error) });
       if (known.has(item.id)) inBoth.add(item.id);
     }
   };
-  for (const item of mine) await settle(item, here, there);
-  for (const item of theirs) await settle(item, there, here);
+  for (const item of mine) {
+    if (theirs.some(({ id }) => id === item.id)) inBoth.add(item.id);
+    else await change(item, () => shared.add(there, item), true);
+  }
+  for (const item of theirs) {
+    if (inBoth.has(item.id) || !known.has(item.id)) continue;
+    if (lostHere) await change(item, () => shared.add(here, item), true);
+    else await change(item, () => shared.remove(there, item), false);
+  }
   return [...inBoth];
 }
 
