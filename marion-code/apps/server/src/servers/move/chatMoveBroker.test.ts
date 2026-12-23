@@ -14,10 +14,17 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
-import { FetchHttpClient, HttpClient, HttpRouter, HttpServer } from "effect/http";
+import {
+  FetchHttpClient,
+  HttpClient,
+  HttpClientRequest,
+  HttpRouter,
+  HttpServer,
+} from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
@@ -105,7 +112,7 @@ const makeBroker = Effect.fn(function* (
       Layer.fresh(ChatMoveBroker.layerWithoutSides).pipe(
         Layer.provide(Layer.succeed(ChatMoveBroker.ChatMoveSides, { here, there })),
         Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)),
-        Layer.provide(NodeCrypto.layer),
+        Layer.provide(Layer.merge(NodeCrypto.layer, NodeServices.layer)),
       ),
       scope,
     );
@@ -337,6 +344,128 @@ live(
 );
 
 live(
+  "finds the chat on the other computer when a power loss took the last steps from this one",
+  Effect.gen(function* () {
+    const mac = yield* makeTestServer("mac");
+    const laptop = yield* makeTestServer("laptop");
+    yield* addChat(mac);
+    let broken = false;
+    const broker = yield* makeBroker(mac, () =>
+      breakable(laptop, (action, done) => {
+        if (action === "commit" && done) broken = true;
+        return broken ? Effect.fail(lost) : Effect.void;
+      }),
+    );
+    const { moveId } = yield* broker.service.begin({
+      threadId,
+      from: null,
+      to: LAPTOP,
+      projectId: null,
+    });
+    yield* until(broker, ({ waiting }) => waiting);
+    yield* broker.stop;
+    yield* mac.run(
+      Effect.flatMap(
+        SqlClient.SqlClient,
+        (sql) => sql`
+          UPDATE chat_moves
+          SET state = CASE role WHEN 'broker' THEN 'sending' ELSE 'ready' END,
+            detail_json = CASE role
+              WHEN 'broker' THEN json_set(detail_json, '$.progress.phase', 'sending')
+              ELSE detail_json END,
+            updated_at = '2000-01-01T00:00:00.000Z'
+          WHERE move_id = ${moveId}
+        `,
+      ),
+    );
+    yield* mac.run(
+      Effect.flatMap(
+        SqlClient.SqlClient,
+        (sql) => sql`
+          INSERT INTO chat_moves (move_id, role, thread_id, state, detail_json, created_at, updated_at)
+          VALUES ('move-0000-junk', 'broker', 'other', 'sending', '{"junk":true}', '2000', '2000')
+        `,
+      ),
+    );
+    yield* mac.restart;
+    assert.isNull(yield* handoffOf(laptop));
+    assert.equal((yield* handoffOf(mac))?.state, "departing");
+    broken = false;
+    yield* broker.open;
+    assert.equal((yield* ended(broker)).phase, "done");
+    assert.isNull(yield* handoffOf(laptop));
+    assert.equal((yield* handoffOf(mac))?.state, "departed");
+  }),
+);
+
+live(
+  "asks again while the chat is still being packed, and tells what it only found out later",
+  Effect.gen(function* () {
+    const mac = yield* makeTestServer("mac");
+    const laptop = yield* makeTestServer("laptop");
+    yield* addChat(mac);
+    const broker = yield* makeBroker(mac, () => breakable(laptop, () => Effect.void));
+    assert.equal((yield* move(broker, null, LAPTOP)).phase, "done");
+    yield* broker.stop;
+    let asked = 0;
+    const side = breakable(laptop, () => Effect.void);
+    const late = { what: "Some older versions of files", why: "They are too large." };
+    const second = yield* makeBroker(mac, () => ({
+      ...side,
+      prepare: (input) =>
+        Effect.suspend(() => {
+          asked += 1;
+          return asked < 3
+            ? Effect.succeed(null)
+            : side
+                .prepare(input)
+                .pipe(
+                  Effect.map((manifest) =>
+                    manifest === null ? null : { ...manifest, left: [...manifest.left, late] },
+                  ),
+                );
+        }),
+    }));
+    const back = yield* move(second, LAPTOP, null);
+    assert.equal(back.phase, "done", back.error?.message);
+    assert.equal(asked, 3);
+    assert.deepEqual(back.late, [late]);
+    assert.include(back.left, late);
+  }),
+);
+
+live(
+  "ends and says so when both copies went on, and where files are that could not be put back",
+  Effect.gen(function* () {
+    const mac = yield* makeTestServer("mac");
+    const laptop = yield* makeTestServer("laptop");
+    yield* addChat(mac);
+    const side = breakable(laptop, () => Effect.void);
+    const stuck = yield* makeBroker(mac, () => ({
+      ...side,
+      commit: () => Effect.fail(new ChatMoveError({ reason: "failed", message: "No room." })),
+      cancel: (input) =>
+        side.cancel(input).pipe(Effect.map((status) => ({ ...status, keptIn: "/kept" }))),
+    }));
+    const failed = yield* move(stuck, null, LAPTOP);
+    assert.equal(failed.phase, "failed");
+    assert.include(failed.error?.message, "No room.");
+    assert.include(failed.error?.message, "/kept");
+    assert.isNull(yield* handoffOf(mac));
+
+    const message = "The chat went on here too, so both copies stay open.";
+    const both = yield* makeBroker(mac, () => ({
+      ...side,
+      finish: () => Effect.fail(new ChatMoveError({ reason: "both-changed", message })),
+    }));
+    assert.equal((yield* move(both, null, LAPTOP)).phase, "done");
+    const back = yield* move(both, LAPTOP, null);
+    assert.equal(back.phase, "done");
+    assert.isTrue(back.late?.some(({ why }) => why === message));
+  }),
+);
+
+live(
   "sends a chat over HTTP, and only with the rights of the owner",
   Effect.gen(function* () {
     const mac = yield* makeTestServer("mac");
@@ -348,10 +477,14 @@ live(
           ? Effect.die("no session")
           : (Effect.succeed({
               sessionId: "session",
+              subject:
+                request.headers.authorization === "Bearer phone"
+                  ? "one-time-token"
+                  : EnvironmentAuth.SSH_OWNER_SUBJECT,
               scopes:
-                request.headers.authorization === "Bearer owner"
-                  ? [AuthAccessWriteScope]
-                  : ["orchestration:read"],
+                request.headers.authorization === "Bearer reader"
+                  ? ["orchestration:read"]
+                  : [AuthAccessWriteScope],
             }) as never),
     });
     const context = yield* Layer.build(
@@ -368,8 +501,27 @@ live(
     const side = (token: string) =>
       ChatMoveHttp.makeRemoteSide(client, () => Effect.succeed({ baseUrl, token }));
 
-    const reader = yield* side("reader").status({ moveId: "move-0000" }).pipe(Effect.flip);
-    assert.equal(reader.reason, "refused");
+    for (const token of ["reader", "phone"]) {
+      const asked = yield* side(token).status({ moveId: "move-0000" }).pipe(Effect.flip);
+      assert.equal(asked.reason, "refused", token);
+      const read = yield* side(token)
+        .readPart("move-0000", "rows")
+        .pipe(Stream.runDrain, Effect.flip);
+      assert.equal(read.reason, "refused", token);
+    }
+    for (const moveId of ["", "..", "a/b", "../../../.."]) {
+      const url = (action: string) => new URL(`${ChatMoveHttp.CHAT_MOVE_ROUTE}/${action}`, baseUrl);
+      const part = url("part");
+      part.searchParams.set("move", moveId);
+      part.searchParams.set("name", "rows");
+      for (const request of [
+        HttpClientRequest.post(url("cancel")).pipe(HttpClientRequest.bodyJsonUnsafe({ moveId })),
+        HttpClientRequest.get(part),
+      ]) {
+        const answer = yield* client.execute(request.pipe(HttpClientRequest.bearerToken("owner")));
+        assert.equal(answer.status, 400, moveId);
+      }
+    }
     const broker = yield* makeBroker(mac, () => side("owner"));
     const out = yield* move(broker, null, LAPTOP);
     assert.equal(out.phase, "done", out.error?.message);

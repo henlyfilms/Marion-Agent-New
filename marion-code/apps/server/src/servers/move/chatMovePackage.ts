@@ -1,5 +1,6 @@
 import {
   ChatMoveFailureReason,
+  ChatMoveId,
   ChatMoveLeft,
   EnvironmentId,
   ProjectId,
@@ -9,9 +10,13 @@ import * as Schema from "effect/Schema";
 
 export const CHAT_MOVE_FORMAT = 1;
 
-/** One file of a move. The name never comes from the chat, so it cannot leave its folder. */
+/** The name of one file of a move. It never comes from the chat, so it cannot leave its folder. */
+const PartName = Schema.String.check(Schema.isPattern(/^[a-z]+(?:-\d{1,6})?$/u));
+/** Git takes a name that starts with a dash as an option, so only a number of a commit passes. */
+export const GitObjectId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{40,64}$/u));
+
 export const ChatMovePart = Schema.Struct({
-  name: Schema.String.check(Schema.isPattern(/^[a-z]+(?:-\d{1,6})?$/)),
+  name: PartName,
   bytes: Schema.Number,
   sha256: Schema.String,
 });
@@ -43,7 +48,7 @@ export const ChatMoveProject = Schema.Struct({
 export type ChatMoveProject = typeof ChatMoveProject.Type;
 
 export const ChatMoveSession = Schema.Struct({
-  part: Schema.String,
+  part: PartName,
   driver: Schema.Literals(["claudeAgent", "codex"]),
   instanceId: Schema.String,
   /** Below the folder of the project for Claude, below `sessions` for Codex. */
@@ -61,21 +66,23 @@ export type ChatMoveFolderFile = typeof ChatMoveFolderFile.Type;
 export const ChatMoveWork = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("git"),
-    bundle: Schema.String,
+    bundle: PartName,
     /** The saved states that a rewind goes back to. */
-    states: Schema.NullOr(Schema.String),
-    stateRefs: Schema.Array(Schema.Struct({ ref: Schema.String, commit: Schema.String })),
+    states: Schema.NullOr(PartName),
+    stateRefs: Schema.Array(Schema.Struct({ ref: Schema.String, commit: GitObjectId })),
     branch: Schema.NullOr(Schema.String),
-    tip: Schema.String,
-    tree: Schema.String,
-    snapshot: Schema.String,
+    tip: GitObjectId,
+    tree: GitObjectId,
+    snapshot: GitObjectId,
     /** The folder of the chat inside the repository, or empty for the repository itself. */
-    prefix: Schema.String,
+    prefix: Schema.String.check(
+      Schema.isPattern(/^(?!\/)(?!(?:.*\/)?\.\.(?:\/|$))/u, { expected: "a folder inside" }),
+    ),
     lfs: Schema.Boolean,
   }),
   Schema.Struct({
     kind: Schema.Literal("folder"),
-    archive: Schema.NullOr(Schema.String),
+    archive: Schema.NullOr(PartName),
     files: Schema.Array(ChatMoveFolderFile),
   }),
 ]);
@@ -83,23 +90,23 @@ export type ChatMoveWork = typeof ChatMoveWork.Type;
 
 export const ChatMoveManifest = Schema.Struct({
   format: Schema.Literal(CHAT_MOVE_FORMAT),
-  moveId: Schema.String,
+  moveId: ChatMoveId,
   from: ChatMovePlace,
   threadId: ThreadId,
   title: Schema.String,
   /** The chat first, then everything inside its view. */
   threads: Schema.Array(ThreadId),
   /** Chats this one was branched from. They stay, and lend their older messages. */
-  sources: Schema.Array(Schema.Struct({ threadId: ThreadId, rows: Schema.String })),
+  sources: Schema.Array(Schema.Struct({ threadId: ThreadId, rows: PartName })),
   /** Every move of this chat so far, oldest first and this one last. */
   history: Schema.Array(Schema.String),
   shape: Schema.Record(Schema.String, Schema.String),
   /** The folder the chat worked in. */
   root: Schema.String,
   project: ChatMoveProject,
-  rows: Schema.String,
+  rows: PartName,
   sessions: Schema.Array(ChatMoveSession),
-  attachments: Schema.Array(Schema.Struct({ part: Schema.String, path: Schema.String })),
+  attachments: Schema.Array(Schema.Struct({ part: PartName, path: Schema.String })),
   work: ChatMoveWork,
   parts: Schema.Array(ChatMovePart),
   left: Schema.Array(ChatMoveLeft),

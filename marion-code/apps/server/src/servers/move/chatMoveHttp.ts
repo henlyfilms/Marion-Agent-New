@@ -4,6 +4,7 @@ import {
   AuthAccessWriteScope,
   AuthEnvironmentBootstrapTokenType,
   AuthTokenExchangeGrantType,
+  ChatMoveId,
 } from "@marion-code/contracts";
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import * as Effect from "effect/Effect";
@@ -37,15 +38,19 @@ const answer = (body: unknown, status = 200) =>
 const failure = (error: ChatMoveError) =>
   answer({ reason: error.reason, message: error.message }, 409);
 
-/** A chat holds everything the owner said, so only a session with the rights of the owner may move it. */
+/**
+ * A chat holds everything the owner said, so only the Mac that manages this computer may move it.
+ * It proves that through SSH: only a program on this computer can make the code that it signs in with.
+ */
 const refuseCaller = Effect.fn("chatMoveHttp.refuseCaller")(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const auth = yield* EnvironmentAuth.EnvironmentAuth;
   const session = yield* auth.authenticateHttpRequest(request).pipe(Effect.option);
   if (Option.isNone(session)) return answer({ message: "Sign in first." }, 401);
-  return session.value.scopes.includes(AuthAccessWriteScope)
+  return session.value.subject === EnvironmentAuth.SSH_OWNER_SUBJECT &&
+    session.value.scopes.includes(AuthAccessWriteScope)
     ? null
-    : answer({ message: "Only the owner can move a chat." }, 403);
+    : answer({ message: "Only Marion Agent on the Mac of the owner can move a chat." }, 403);
 });
 
 const route = <Name extends Action>(
@@ -76,10 +81,12 @@ const route = <Name extends Action>(
   );
 };
 
+const decodeMoveId = Schema.decodeUnknownOption(ChatMoveId);
 const partOf = Effect.fn("chatMoveHttp.partOf")(function* () {
   const url = requestUrl(yield* HttpServerRequest.HttpServerRequest);
   const query = Option.getOrNull(url)?.searchParams;
-  return { moveId: query?.get("move") ?? "", name: query?.get("name") ?? "" };
+  const moveId = Option.getOrNull(decodeMoveId(query?.get("move")));
+  return moveId === null ? null : { moveId, name: query?.get("name") ?? "" };
 });
 
 export const layer = Layer.unwrap(
@@ -101,7 +108,9 @@ export const layer = Layer.unwrap(
         Effect.gen(function* () {
           const refused = yield* refuseCaller();
           if (refused !== null) return refused;
-          const { moveId, name } = yield* partOf();
+          const part = yield* partOf();
+          if (part === null) return answer({ message: "The request is not valid." }, 400);
+          const { moveId, name } = part;
           return HttpServerResponse.stream(move.readPart(moveId, name), {
             contentType: "application/octet-stream",
             headers: { ...HEADERS, "cache-control": "no-store, no-transform" },
@@ -114,7 +123,9 @@ export const layer = Layer.unwrap(
         Effect.gen(function* () {
           const refused = yield* refuseCaller();
           if (refused !== null) return refused;
-          const { moveId, name } = yield* partOf();
+          const part = yield* partOf();
+          if (part === null) return answer({ message: "The request is not valid." }, 400);
+          const { moveId, name } = part;
           const request = yield* HttpServerRequest.HttpServerRequest;
           allowLongUpload(NodeHttpServerRequest.toIncomingMessage(request));
           return yield* move.writePart(moveId, name, request.stream).pipe(

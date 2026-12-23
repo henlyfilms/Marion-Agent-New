@@ -20,6 +20,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import { branchNameFromHeadRef } from "../../vcs/gitRefs.ts";
+import { leftBehindEntries, rawDiffArgs } from "../../vcs/leftBehindEntries.ts";
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
 
 /** A bundle larger than one upload can carry is refused; push the branch first. */
@@ -182,7 +183,10 @@ export class HandoffGit extends Context.Service<
       readonly trackedFolders?: ReadonlyArray<{ readonly path: string; readonly name: string }>;
       /** A new subagent checkout, or a branch carried by a previous move. */
       readonly extras?: ReadonlyArray<Pick<HandoffExtra, "branch" | "cwd">>;
-      /** Untracked files that must stay on this machine, by path in the repository. */
+      /**
+       * Files that must stay on this machine, by path in the repository. One that the branch's last
+       * commit already holds goes along as it is in that commit.
+       */
       readonly leaveBehind?: (file: string) => boolean;
       /**
        * Commits that the other machine already has. When given, the bundle holds everything else
@@ -410,6 +414,11 @@ const HOOK_EVENT_DISABLES: ReadonlyArray<readonly [string, string]> = [
   ["hook.post-index-change.enabled", "false"],
 ];
 
+/** How long one Git step may take. A move of a whole project raises it. */
+export const StepTimeout = Context.Reference<number>("marion-code/peer/handoff/StepTimeout", {
+  defaultValue: () => 120_000,
+});
+
 const make = Effect.gen(function* () {
   const processes = yield* VcsProcess.VcsProcess;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -425,39 +434,43 @@ const make = Effect.gen(function* () {
     args: ReadonlyArray<string>,
     options: {
       readonly env?: NodeJS.ProcessEnv;
+      readonly stdin?: string;
       readonly allowNonZeroExit?: boolean;
       readonly onStdoutChunk?: (chunk: Uint8Array) => void;
       readonly timeoutMs?: number;
+      readonly maxOutputBytes?: number;
       readonly outputMode?: "error" | "truncate";
     } = {},
   ) =>
-    processes
-      .run({
+    Effect.flatMap(StepTimeout, (stepTimeoutMs) =>
+      processes.run({
         operation: "HandoffGit",
         command: "git",
         cwd,
         args,
-        timeoutMs: options.timeoutMs ?? 120_000,
+        timeoutMs: options.timeoutMs ?? stepTimeoutMs,
         ...(options.env === undefined ? {} : { env: options.env }),
+        ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
+        ...(options.maxOutputBytes === undefined ? {} : { maxOutputBytes: options.maxOutputBytes }),
         ...(options.onStdoutChunk === undefined ? {} : { onStdoutChunk: options.onStdoutChunk }),
         ...(options.outputMode === undefined ? {} : { outputMode: options.outputMode }),
         ...(options.allowNonZeroExit === undefined
           ? {}
           : { allowNonZeroExit: options.allowNonZeroExit }),
-      })
-      .pipe(
-        Effect.mapError(
-          (cause) =>
-            new HandoffGitStepError({
-              step: gitSubcommand(args),
-              cause,
-            }),
-        ),
-        // The caller sees only the step; git's own reason goes to the log.
-        Effect.tapError((error) =>
-          Effect.logWarning("handoff-git.step-failed", { step: error.step, cause: error.cause }),
-        ),
-      );
+      }),
+    ).pipe(
+      Effect.mapError(
+        (cause) =>
+          new HandoffGitStepError({
+            step: gitSubcommand(args),
+            cause,
+          }),
+      ),
+      // The caller sees only the step; git's own reason goes to the log.
+      Effect.tapError((error) =>
+        Effect.logWarning("handoff-git.step-failed", { step: error.step, cause: error.cause }),
+      ),
+    );
 
   const out = (cwd: string, args: ReadonlyArray<string>) =>
     git(cwd, args).pipe(Effect.map((result) => result.stdout.trim()));
@@ -1118,6 +1131,30 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  /** `tree` without the changes to files that stay on this machine, compared with `base`. */
+  const withoutLeftBehind = Effect.fn("HandoffGit.withoutLeftBehind")(function* (input: {
+    readonly topLevel: string;
+    readonly base: string;
+    readonly tree: string;
+    readonly env: NodeJS.ProcessEnv;
+    readonly leaveBehind: (file: string) => boolean;
+  }) {
+    const { topLevel, tree, env } = input;
+    const changed = yield* git(topLevel, rawDiffArgs(input.base, tree), {
+      env,
+      maxOutputBytes: 64 * 1024 * 1024,
+    });
+    const { files, indexInfo } = leftBehindEntries(changed.stdout, input.leaveBehind);
+    if (files.length === 0) return { tree, files };
+    yield* git(topLevel, [...NO_HOOKS_ARGS, "read-tree", tree], { env });
+    yield* git(topLevel, [...NO_HOOKS_ARGS, "update-index", "-z", "--index-info"], {
+      env,
+      stdin: indexInfo,
+    });
+    const cleaned = yield* git(topLevel, [...NO_HOOKS_ARGS, "write-tree"], { env });
+    return { tree: cleaned.stdout.trim(), files };
+  });
+
   /**
    * `topLevel`'s working tree as a commit on top of `tip`, in a private index so the user's
    * staging is untouched. Ignored files stay behind unless the index tracks them.
@@ -1236,7 +1273,8 @@ const make = Effect.gen(function* () {
       }
       // `add --all` skips ignored paths that HEAD lacks, even when the user force-added them.
       // A directory now at a force-added path would pull in every ignored file beneath it.
-      const onDisk = yield* Effect.filter(forceAdded, (entry) =>
+      const travels = forceAdded.filter((entry) => !leaveBehind?.(entry));
+      const onDisk = yield* Effect.filter(travels, (entry) =>
         fileSystem.stat(path.join(topLevel, entry)).pipe(
           Effect.map((info) => info.type !== "Directory"),
           Effect.orElseSucceed(() => false),
@@ -1258,7 +1296,18 @@ const make = Effect.gen(function* () {
           { env: { ...env, GIT_LITERAL_PATHSPECS: "1" } },
         );
       }
-      const tree = (yield* git(topLevel, [...NO_HOOKS_ARGS, "write-tree"], { env })).stdout.trim();
+      let tree = (yield* git(topLevel, [...NO_HOOKS_ARGS, "write-tree"], { env })).stdout.trim();
+      if (leaveBehind !== undefined) {
+        const clean = { topLevel, base: tipTree, env, leaveBehind };
+        const work = yield* withoutLeftBehind({ ...clean, tree });
+        const index = yield* withoutLeftBehind({ ...clean, tree: indexTree });
+        tree = work.tree;
+        indexTree = index.tree;
+        const hidden = forceAdded.filter(leaveBehind);
+        for (const file of new Set([...hidden, ...work.files, ...index.files])) {
+          if (!leftBehind.includes(file)) leftBehind.push(file);
+        }
+      }
       const snapshotGitlinks = yield* listTreeGitlinks(topLevel, tree);
       const tipGitlinks =
         snapshotGitlinks.size > 0 || indexGitlinks.staged.size > 0
@@ -1323,6 +1372,50 @@ const make = Effect.gen(function* () {
         ),
       ),
     );
+  });
+
+  /**
+   * Whether going from `from` to `to` would write over a file that `from` does not know. Git itself
+   * does not ask before it writes over an ignored file.
+   */
+  const wouldOverwrite = Effect.fn("HandoffGit.wouldOverwrite")(function* (input: {
+    readonly topLevel: string;
+    readonly from: string;
+    readonly to: string;
+    readonly leftBehind: ReadonlyArray<string>;
+  }) {
+    const changed = yield* git(input.topLevel, rawDiffArgs(input.from, input.to), {
+      maxOutputBytes: 64 * 1024 * 1024,
+    });
+    const known = new Set<string>();
+    yield* streamNullRecords(
+      input.topLevel,
+      ["ls-tree", "-r", "-z", "--full-tree", "--name-only", input.from],
+      (file) => known.add(file),
+    );
+    const typeOf = (file: string) =>
+      fileSystem.readLink(file).pipe(
+        Effect.as<FileSystem.File.Type>("SymbolicLink"),
+        Effect.catch(() => Effect.map(fileSystem.stat(file), ({ type }) => type)),
+        Effect.orElseSucceed(() => null),
+      );
+    const leftBehind = new Set(input.leftBehind);
+    const records = changed.stdout.split("\0");
+    for (let at = 0; at + 1 < records.length; at += 2) {
+      const file = records[at + 1]!;
+      if (leftBehind.has(file)) return true;
+      if (known.has(file)) continue;
+      if ((yield* typeOf(path.join(input.topLevel, file))) !== null) return true;
+      const parts = file.split("/");
+      for (let depth = 1; depth < parts.length; depth++) {
+        const parent = parts.slice(0, depth).join("/");
+        if (known.has(parent)) break;
+        const type = yield* typeOf(path.join(input.topLevel, parent));
+        if (type === null) break;
+        if (type !== "Directory") return true;
+      }
+    }
+    return false;
   });
 
   const commonDirOf = (topLevel: string) =>
@@ -2519,6 +2612,16 @@ const make = Effect.gen(function* () {
                 }).pipe(
                   Effect.map((result) => (result.exitCode === 0 ? result.stdout.trim() : "")),
                 );
+          if (
+            yield* wouldOverwrite({
+              topLevel,
+              from: now.tree,
+              to: input.snapshot,
+              leftBehind: now.leftBehind,
+            })
+          ) {
+            return null;
+          }
           const files = <A, E>(effect: Effect.Effect<A, E>) =>
             effect.pipe(
               Effect.mapError((cause) => new HandoffGitStepError({ step: "index", cause })),

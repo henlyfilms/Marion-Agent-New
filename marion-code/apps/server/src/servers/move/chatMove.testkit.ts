@@ -1,5 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it } from "@effect/vitest";
 import {
   type ChatAttachment,
   CheckpointId,
@@ -31,6 +32,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as CheckpointStore from "../../checkpointing/CheckpointStore.ts";
 import * as ServerConfig from "../../config.ts";
@@ -67,6 +69,8 @@ import * as VcsProcess from "../../vcs/VcsProcess.ts";
 import * as WorkspacePaths from "../../workspace/WorkspacePaths.ts";
 import { layerNoTaskFolders } from "../../orchestration-v2/ProviderTurnStartService.testkit.ts";
 import * as ChatMove from "./ChatMove.ts";
+import type { ChatMoveManifest } from "./chatMovePackage.ts";
+import { claudeProjectFolder } from "./chatMoveSessions.ts";
 
 const claude = ProviderDriverKind.make("claudeAgent");
 export const claudeInstance = ProviderInstanceId.make("claudeAgent");
@@ -91,12 +95,32 @@ const instance = {
   textGeneration: {} as ProviderInstance["textGeneration"],
 } satisfies ProviderInstance;
 
-const layerPlatform = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer);
+/** The real disk, which also notes each file that a program waited for with `sync`. */
+const layerPlatform = (synced: Set<string>) =>
+  Layer.mergeAll(
+    NodeServices.layer,
+    NodeCrypto.layer,
+    Layer.effect(
+      FileSystem.FileSystem,
+      Effect.map(FileSystem.FileSystem, (fileSystem) => ({
+        ...fileSystem,
+        open: (file, options) =>
+          Effect.map(fileSystem.open(file, options), (opened) =>
+            Object.create(opened, {
+              sync: {
+                value: opened.sync.pipe(Effect.tap(() => Effect.sync(() => synced.add(file)))),
+              },
+            }),
+          ),
+      })),
+    ).pipe(Layer.provide(NodeServices.layer)),
+  );
 
 const layerServer = (input: {
   readonly base: string;
   readonly home: string;
   readonly environmentId: string;
+  readonly synced: Set<string>;
 }) => {
   const environmentId = EnvironmentId.make(input.environmentId);
   const layerRegistry = VcsDriverRegistry.layer.pipe(Layer.provide(VcsProcess.layer));
@@ -167,7 +191,7 @@ const layerServer = (input: {
     Layer.provideMerge(SqlitePersistence.layerConfig),
     Layer.provideMerge(ServerSettings.layerTest()),
     Layer.provideMerge(ServerConfig.layerTest(input.base, input.base)),
-    Layer.provideMerge(layerPlatform),
+    Layer.provideMerge(layerPlatform(input.synced)),
     Layer.provideMerge(
       Layer.mergeAll(
         Layer.succeed(HostProcess.HomeDirectory, input.home),
@@ -191,10 +215,11 @@ export const makeTestServer = Effect.fn("test.server")(function* (name: string) 
   yield* fileSystem.makeDirectory(base);
   yield* fileSystem.makeDirectory(home);
   const outer = yield* Effect.scope;
+  const synced = new Set<string>();
   const open = Effect.gen(function* () {
     const scope = yield* Scope.fork(outer);
     const context = yield* Layer.buildWithScope(
-      Layer.fresh(layerServer({ base, home, environmentId: name })),
+      Layer.fresh(layerServer({ base, home, environmentId: name, synced })),
       scope,
     );
     return { scope, context };
@@ -208,6 +233,7 @@ export const makeTestServer = Effect.fn("test.server")(function* (name: string) 
     name,
     root,
     home,
+    synced,
     run,
     get move(): ChatMove.ChatMove["Service"] {
       return Context.get(running.context, ChatMove.ChatMove);
@@ -504,6 +530,17 @@ export const readChat = (server: TestServer, thread: string) =>
     ),
   );
 
+/** Asks a computer to pack a chat until it is ready. */
+export const packChat = Effect.fn("test.pack")(function* (
+  server: TestServer,
+  input: Parameters<ChatMove.ChatMove["Service"]["prepare"]>[0],
+) {
+  for (;;) {
+    const manifest = yield* working(server, server.move.prepare(input));
+    if (manifest !== null) return manifest;
+  }
+});
+
 /** Does the queued work of the server, such as ending a provider session. */
 export const working = <A, E>(server: TestServer, effect: Effect.Effect<A, E>) =>
   Effect.raceFirst(
@@ -512,3 +549,105 @@ export const working = <A, E>(server: TestServer, effect: Effect.Effect<A, E>) =
       .run(Effect.flatMap(EffectWorker.OrchestrationEffectWorkerV2, (worker) => worker.drain()))
       .pipe(Effect.orDie, Effect.andThen(Effect.sleep("50 millis")), Effect.forever),
   );
+
+export const CHAT = "chat-one";
+export const NATIVE = "11111111-2222-4333-8444-555555555555";
+export const STATE_REF = "refs/t3/orchestration-v2/checkpoints/chat-one/1";
+export const threadId = ThreadId.make(CHAT);
+
+export const files = Effect.all({ fileSystem: FileSystem.FileSystem, path: Path.Path });
+export const live = <A, E>(
+  name: string,
+  body: Effect.Effect<A, E, NodeServices.NodeServices | Scope.Scope>,
+) => it.live(name, () => Effect.scoped(body).pipe(Effect.provide(NodeServices.layer)), 60_000);
+
+export const makeRepository = Effect.fn(function* (server: TestServer) {
+  const { fileSystem, path } = yield* files;
+  const root = path.join(server.root, "work", "demo");
+  yield* fileSystem.makeDirectory(root, { recursive: true });
+  yield* git(root, ["init", "--quiet", "--initial-branch=main"]);
+  yield* fileSystem.writeFileString(path.join(root, "a.txt"), "one\n");
+  yield* git(root, ["add", "."]);
+  yield* git(root, ["commit", "--quiet", "-m", "start"]);
+  return root;
+});
+
+export const writeSession = Effect.fn(function* (server: TestServer, root: string, text: string) {
+  const { fileSystem, path } = yield* files;
+  const folder = path.join(server.home, ".claude", "projects", claudeProjectFolder(root)!);
+  yield* fileSystem.makeDirectory(path.join(folder, NATIVE, "subagents"), { recursive: true });
+  yield* fileSystem.writeFileString(path.join(folder, `${NATIVE}.jsonl`), text);
+  yield* fileSystem.writeFileString(path.join(folder, NATIVE, "subagents", "agent.jsonl"), "sub\n");
+  return path.join(folder, `${NATIVE}.jsonl`);
+});
+
+export const makeGitChat = Effect.fn(function* (mac: TestServer) {
+  const { fileSystem, path } = yield* files;
+  const root = yield* makeRepository(mac);
+  yield* addProject(mac, "demo", root);
+  yield* createThread(mac, { id: CHAT, projectId: "demo", branch: "main" });
+  yield* git(root, ["update-ref", STATE_REF, "HEAD"]);
+  yield* addExchange(mac, {
+    thread: CHAT,
+    ordinal: 1,
+    nativeId: NATIVE,
+    cwd: root,
+    checkpointRef: STATE_REF,
+  });
+  const session = yield* writeSession(mac, root, "turn 1\n");
+  yield* fileSystem.writeFileString(path.join(root, "a.txt"), "two\n");
+  yield* fileSystem.writeFileString(path.join(root, "new.txt"), "new\n");
+  yield* fileSystem.writeFileString(path.join(root, ".env"), "KEY=secret\n");
+  yield* fileSystem.writeFileString(path.join(root, ".git", "info", "exclude"), "local.db\ndist\n");
+  yield* fileSystem.writeFileString(path.join(root, "local.db"), "rows");
+  yield* fileSystem.makeDirectory(path.join(root, "dist"));
+  yield* fileSystem.writeFileString(path.join(root, "dist", "app.js"), "built");
+  return { root, session };
+});
+
+export const label = (server: TestServer) => ({
+  environmentId: EnvironmentId.make(server.name),
+  label: server.name,
+});
+
+export const send = Effect.fn(function* (
+  moveId: string,
+  from: TestServer,
+  to: TestServer,
+  manifest: ChatMoveManifest,
+) {
+  yield* to.move.begin({ manifest });
+  for (const part of manifest.parts) {
+    yield* to.move.writePart(moveId, part.name, from.move.readPart(moveId, part.name));
+  }
+});
+
+export const packFor = Effect.fn(function* (moveId: string, from: TestServer, to: TestServer) {
+  const checked = yield* from.move.check({ threadId });
+  assert.isNull(checked.blocked);
+  const { history, project } = checked;
+  const there = yield* to.move.describe({ threadId, history, project, projectId: null });
+  return yield* packChat(from, { moveId, threadId, to: label(to), known: there.known });
+});
+
+export const move = Effect.fn(function* (moveId: string, from: TestServer, to: TestServer) {
+  const manifest = yield* packFor(moveId, from, to);
+  yield* send(moveId, from, to, manifest);
+  yield* from.move.seal({ moveId });
+  const arrival = yield* to.move.commit({ moveId, projectId: null });
+  yield* from.move.finish({ moveId, arrival });
+  return { manifest, arrival };
+});
+
+/** Puts a move back to an older state, the way a power loss undoes the last writes. */
+export const setState = (server: TestServer, moveId: string, role: string, state: string) =>
+  server.run(
+    Effect.flatMap(
+      SqlClient.SqlClient,
+      (sql) =>
+        sql`UPDATE chat_moves SET state = ${state} WHERE move_id = ${moveId} AND role = ${role}`,
+    ),
+  );
+
+export const handoffOf = (server: TestServer) =>
+  readChat(server, CHAT).pipe(Effect.map(({ thread }) => thread.handoff?.state ?? null));

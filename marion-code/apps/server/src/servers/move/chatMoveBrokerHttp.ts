@@ -1,4 +1,5 @@
 import {
+  ChatMoveId,
   ChatMovePreview,
   ChatMoveProgress,
   ChatMoveRequest,
@@ -61,7 +62,7 @@ export const layer = Layer.unwrap(
         Schema.NullOr(ChatMoveProgress),
         ({ threadId }) => broker.status(threadId),
       ),
-      route("cancel", Schema.Struct({ moveId: Schema.String }), ChatMoveProgress, ({ moveId }) =>
+      route("cancel", Schema.Struct({ moveId: ChatMoveId }), ChatMoveProgress, ({ moveId }) =>
         broker.cancel(moveId),
       ),
     ),

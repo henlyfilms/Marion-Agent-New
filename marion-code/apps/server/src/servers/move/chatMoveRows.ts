@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { BUILD_MIGRATION_HEAD } from "../../persistence/databaseMigrationHead.ts";
 import { ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION } from "../../orchestration-v2/ProjectionStore.ts";
 
 type Row = Record<string, string | number | null>;
@@ -18,8 +19,6 @@ interface MovedTable {
   readonly owner?: "transfer" | "provider-thread";
   /** Several chats can share these, so an existing row here always wins. */
   readonly shared?: true;
-  /** Other chats and plain settings change these too, so a change here is not a new message. */
-  readonly loose?: true;
 }
 
 /**
@@ -27,12 +26,12 @@ interface MovedTable {
  * are the only complete record.
  */
 export const MOVED_TABLES: ReadonlyArray<MovedTable> = [
-  { table: "orchestration_v2_projection_threads", loose: true },
+  { table: "orchestration_v2_projection_threads" },
   { table: "orchestration_v2_projection_runs" },
   { table: "orchestration_v2_projection_run_attempts" },
   { table: "orchestration_v2_projection_nodes" },
   { table: "orchestration_v2_projection_subagents" },
-  { table: "orchestration_v2_projection_provider_sessions", shared: true, loose: true },
+  { table: "orchestration_v2_projection_provider_sessions", shared: true },
   { table: "orchestration_v2_projection_provider_threads", owner: "provider-thread" },
   { table: "orchestration_v2_projection_provider_turns" },
   { table: "orchestration_v2_projection_runtime_requests" },
@@ -43,7 +42,7 @@ export const MOVED_TABLES: ReadonlyArray<MovedTable> = [
   { table: "orchestration_v2_projection_checkpoint_scopes" },
   { table: "orchestration_v2_projection_checkpoints" },
   { table: "orchestration_v2_projection_context_handoffs" },
-  { table: "orchestration_v2_projection_context_transfers", owner: "transfer", loose: true },
+  { table: "orchestration_v2_projection_context_transfers", owner: "transfer" },
   { table: "mcp_app_model_context" },
 ];
 
@@ -71,6 +70,7 @@ export const TABLES_THAT_STAY: Readonly<Record<string, string>> = {
 };
 
 const PAGE = 400;
+const CONTENT_PAGE = 5000;
 const encodeLine = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const decodeLine = Schema.decodeUnknownSync(
   Schema.fromJsonString(
@@ -101,6 +101,7 @@ export const chatStoreShape = Effect.fn("chatMove.storeShape")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const shape: Record<string, string> = {
     version: String(ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION),
+    migration: String(BUILD_MIGRATION_HEAD),
   };
   for (const { table } of MOVED_TABLES) {
     const columns = yield* sql<{ readonly name: string }>`
@@ -111,17 +112,49 @@ export const chatStoreShape = Effect.fn("chatMove.storeShape")(function* () {
   return shape;
 });
 
-/**
- * Writes the stored state of these chats, one row on each line. The result names what was said and
- * done in them, to notice later whether a copy went on by itself.
- */
+/** What was said and done in a chat. An update of Marion changes other fields, but not these. */
+const CONTENT = [
+  ["orchestration_v2_projection_messages", ["$.id", "$.role", "$.text", "$.updatedAt"]],
+  ["orchestration_v2_projection_runs", ["$.id", "$.status"]],
+  ["orchestration_v2_projection_turn_items", ["$.id", "$.status", "$.updatedAt"]],
+] as const;
+
+/** Names what these chats hold, to notice later whether a copy went on by itself. */
+export const chatContent = Effect.fn("chatMove.content")(function* (
+  threadIds: ReadonlyArray<ThreadId>,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const content = NodeCrypto.createHash("sha256");
+  yield* sql.withTransaction(
+    Effect.forEach(
+      CONTENT,
+      ([table, fields]) =>
+        Effect.gen(function* () {
+          const values = sql.csv(fields.map((field) => sql`json_extract(payload_json, ${field})`));
+          for (let offset = 0; ; offset += CONTENT_PAGE) {
+            const rows = yield* sql<{ readonly line: string }>`
+              SELECT json_array(thread_id, ${values}) AS line FROM ${sql(table)}
+              WHERE thread_id IN (SELECT value FROM json_each(${encodeIds(threadIds)}))
+              ORDER BY thread_id, json_extract(payload_json, '$.id')
+              LIMIT ${CONTENT_PAGE} OFFSET ${offset}
+            `;
+            content.update(rows.map(({ line }) => `${table} ${line}\n`).join(""));
+            if (rows.length < CONTENT_PAGE) return;
+          }
+        }),
+      { discard: true },
+    ),
+  );
+  return content.digest("hex");
+});
+
+/** Writes the stored state of these chats, one row on each line. */
 export const writeChatRows = Effect.fn("chatMove.writeRows")(function* (
   threadIds: ReadonlyArray<ThreadId>,
   file: string,
 ) {
   const sql = yield* SqlClient.SqlClient;
   const fileSystem = yield* FileSystem.FileSystem;
-  const content = NodeCrypto.createHash("sha256");
   yield* fileSystem.writeFileString(file, "");
   yield* sql.withTransaction(
     Effect.forEach(
@@ -137,7 +170,6 @@ export const writeChatRows = Effect.fn("chatMove.writeRows")(function* (
             `;
             if (rows.length > 0) {
               const lines = rows.map((r) => `${encodeLine({ t: moved.table, r })}\n`).join("");
-              if (moved.loose !== true) content.update(lines);
               yield* fileSystem.writeFileString(file, lines, { flag: "a" });
             }
             if (rows.length < PAGE) return;
@@ -146,7 +178,6 @@ export const writeChatRows = Effect.fn("chatMove.writeRows")(function* (
       { discard: true },
     ),
   );
-  return content.digest("hex");
 });
 
 export type ChangeRow = (table: string, row: Row) => Row | null;

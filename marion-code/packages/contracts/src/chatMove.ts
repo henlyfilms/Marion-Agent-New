@@ -3,6 +3,10 @@ import * as Schema from "effect/Schema";
 import { EnvironmentId, ProjectId, ThreadId } from "./baseSchemas.ts";
 import { DesktopSshEnvironmentTargetSchema } from "./ipc.ts";
 
+/** The number of one move. It names a folder on each computer, so it can hold nothing else. */
+export const ChatMoveId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9-]{8,64}$/u));
+export type ChatMoveId = typeof ChatMoveId.Type;
+
 /** Something that does not go along, in words for the owner. */
 export const ChatMoveLeft = Schema.Struct({ what: Schema.String, why: Schema.String });
 export type ChatMoveLeft = typeof ChatMoveLeft.Type;
@@ -68,6 +72,8 @@ export const ChatMoveProgress = Schema.Struct({
   sentBytes: Schema.Number,
   totalBytes: Schema.Number,
   left: Schema.Array(ChatMoveLeft),
+  /** The part of `left` that the first check could not know yet. */
+  late: Schema.optionalKey(Schema.Array(ChatMoveLeft)),
   error: Schema.NullOr(Schema.Struct({ reason: ChatMoveFailureReason, message: Schema.String })),
   arrival: Schema.NullOr(
     Schema.Struct({

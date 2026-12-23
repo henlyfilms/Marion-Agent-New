@@ -42,7 +42,7 @@ export const scanFolder = Effect.fn("chatMove.scanFolder")(function* (root: stri
       const relative = folder === "" ? name : `${folder}/${name}`;
       const full = path.join(root, relative);
       if (SYSTEM_FILES.has(name) || name === ".git") continue;
-      if (isPrivateFile(name)) {
+      if (isPrivateFile(relative)) {
         left.push({ what: relative, why: PRIVATE_REASON });
         continue;
       }
@@ -119,8 +119,9 @@ const isInside = (path: Path.Path, root: string, file: string) => {
 };
 
 /**
- * Puts the files of a chat into `root`. A file here that differs goes to the safety folder first,
- * and a file that only exists here stays.
+ * Puts the files of a chat into `root`. A file that did not change on the other computer stays as
+ * it is here, also when it was changed or deleted here. One that changed there comes in, and a
+ * different one here goes to the safety folder first. A file that only exists here stays.
  */
 export const unpackFolder = Effect.fn("chatMove.unpackFolder")(function* (input: {
   readonly root: string;
@@ -169,7 +170,7 @@ export const unpackFolder = Effect.fn("chatMove.unpackFolder")(function* (input:
       });
     }
     const here = yield* hashHere(target);
-    if (here === file.sha256) continue;
+    if (here === file.sha256 || shared.get(file.path) === file.sha256) continue;
     yield* fileSystem.makeDirectory(path.dirname(target), { recursive: true });
     const parent = yield* fileSystem.realPath(path.dirname(target));
     if (parent !== root && !isInside(path, root, parent)) {

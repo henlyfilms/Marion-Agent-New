@@ -1,5 +1,6 @@
 import {
   ChatMoveEnd,
+  type ChatMoveLeft,
   type ChatMovePhase,
   type ChatMovePreview,
   ChatMoveProgress,
@@ -14,20 +15,28 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as FiberMap from "effect/FiberMap";
 import { HttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
+import { flushCommits } from "../../persistence/durable.ts";
 import * as MarionServers from "../MarionServers.ts";
 import * as ChatMove from "./ChatMove.ts";
 import { type ChatMoveConnection, makeRemoteSide, openConnection } from "./chatMoveHttp.ts";
 import { ChatMoveArrival, ChatMoveError } from "./chatMovePackage.ts";
-import type { ChatMoveCheck, ChatMoveDestination, ChatMoveSide } from "./chatMoveSide.ts";
+import type {
+  ChatMoveCheck,
+  ChatMoveDestination,
+  ChatMoveSide,
+  ChatMoveStatus,
+} from "./chatMoveSide.ts";
 
 /** The computers that a move can go between. */
 export class ChatMoveSides extends Context.Service<
@@ -97,6 +106,12 @@ const waits = Schedule.exponential("1 second", 2).pipe(
 const aFewTimes = <A, R>(effect: Effect.Effect<A, ChatMoveError, R>) =>
   effect.pipe(Effect.retry({ schedule: waits, times: 3 }));
 
+/** Packing goes on over there while the line is gone, so a few questions may stay unanswered. */
+const prepareAgain = <A>(ask: Effect.Effect<A, ChatMoveError>) =>
+  ask.pipe(
+    Effect.retry({ schedule: waits, times: 2, while: ({ reason }) => reason === "unreachable" }),
+  );
+
 const refusal = (check: ChatMoveCheck, there: ChatMoveDestination): ChatMovePreview["blocked"] => {
   if (check.blocked !== null) return check.blocked;
   if (check.place.environmentId === there.place.environmentId) {
@@ -108,6 +123,7 @@ const refusal = (check: ChatMoveCheck, there: ChatMoveDestination): ChatMovePrev
       message: `${there.place.label} already has an open copy of this chat. Marion never mixes two copies.`,
     };
   }
+  if (there.blocked !== null) return there.blocked;
   const tables = new Set([...Object.keys(check.shape), ...Object.keys(there.shape)]);
   return [...tables].some((table) => check.shape[table] !== there.shape[table])
     ? {
@@ -121,6 +137,10 @@ const refusal = (check: ChatMoveCheck, there: ChatMoveDestination): ChatMovePrev
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const random = yield* SecureRandom.SecureRandom;
+  const disk = Context.make(SqlClient.SqlClient, sql).pipe(
+    Context.add(FileSystem.FileSystem, yield* FileSystem.FileSystem),
+    Context.add(Path.Path, yield* Path.Path),
+  );
   const sides = yield* ChatMoveSides;
   const running = yield* FiberMap.make<string>();
   const moves = new Map<string, Move>();
@@ -140,6 +160,12 @@ const make = Effect.gen(function* () {
         detail_json = excluded.detail_json,
         updated_at = excluded.updated_at
     `;
+    if (phase !== "preparing" && phase !== "sending") {
+      yield* flushCommits().pipe(
+        Effect.provideContext(disk),
+        Effect.catch((cause) => Effect.logWarning("chat-move.not-settled", { cause })),
+      );
+    }
   }, stored);
 
   /** Changes what `status` tells, without a write to the disk. */
@@ -188,9 +214,19 @@ const make = Effect.gen(function* () {
   const untilDone = <A>(moveId: string, effect: Effect.Effect<A, ChatMoveError>) =>
     whole(effect).pipe(
       Effect.tapError(() => show(moveId, { waiting: true })),
-      Effect.retry({ schedule: waits }),
+      Effect.retry({ schedule: waits, while: (error) => error.reason !== "both-changed" }),
       Effect.tap(() => show(moveId, { waiting: false })),
     );
+
+  const withLate = (progress: ChatMoveProgress, notes: ReadonlyArray<ChatMoveLeft>) => {
+    const isNew = (known: ReadonlyArray<ChatMoveLeft>) =>
+      notes.filter(({ what }) => !known.some((item) => item.what === what));
+    const late = progress.late ?? [];
+    return {
+      left: [...progress.left, ...isNew(progress.left)],
+      late: [...late, ...isNew(late)],
+    };
+  };
 
   const finish = Effect.fnUntraced(function* (moveId: string, arrival: ChatMoveArrival) {
     const move = moves.get(moveId)!;
@@ -208,11 +244,24 @@ const make = Effect.gen(function* () {
           replaced: arrival.replaced,
           replacedIn: arrival.replacedIn,
         },
-        left: [...move.progress.left, ...arrival.notes],
+        ...withLate(move.progress, arrival.notes),
       },
       arrival,
     );
-    yield* untilDone(moveId, sideOf(move.from).finish({ moveId, arrival }));
+    yield* untilDone(moveId, sideOf(move.from).finish({ moveId, arrival })).pipe(
+      Effect.catchIf(
+        ({ reason }) => reason === "both-changed",
+        ({ message }) =>
+          Effect.suspend(() =>
+            show(
+              moveId,
+              withLate(moves.get(moveId)!.progress, [
+                { what: "The copy on the first computer", why: message },
+              ]),
+            ),
+          ),
+      ),
+    );
     if (move.from !== null && move.to !== null) {
       yield* sides.here
         .follow({
@@ -225,6 +274,12 @@ const make = Effect.gen(function* () {
     yield* enter(moveId, { phase: "done" });
   });
 
+  const keptOlder = ({ toLabel, error }: ChatMoveProgress, { keptIn }: ChatMoveStatus) => {
+    if (keptIn === undefined || error === null) return {};
+    const message = `${error.message} Some files on ${toLabel} could not be put back. Their older versions are in ${keptIn}.`;
+    return { error: { ...error, message } };
+  };
+
   /** Opens the chat where it was, unless the other computer says that it already has it. */
   const undo = Effect.fnUntraced(function* (moveId: string) {
     const move = moves.get(moveId)!;
@@ -233,7 +288,7 @@ const make = Effect.gen(function* () {
       return yield* finish(moveId, there.arrival);
     }
     yield* untilDone(moveId, sideOf(move.from).release({ moveId }));
-    yield* enter(moveId, { phase: "failed" });
+    yield* enter(moveId, { phase: "failed", ...keptOlder(moves.get(moveId)!.progress, there) });
   });
 
   /** From here only the other computer's answer decides where the chat is. */
@@ -277,21 +332,21 @@ const make = Effect.gen(function* () {
     const check = yield* from.check({ threadId });
     const there = yield* to.describe({
       threadId,
+      history: check.history,
       project: check.project,
       projectId: move.projectId,
     });
     const blocked = refusal(check, there);
     if (blocked !== null) return yield* refuse(blocked.reason, blocked.message);
     yield* show(moveId, { title: check.title, toLabel: there.place.label });
-    const manifest = yield* from.prepare({
-      moveId,
-      threadId,
-      to: there.place,
-      known: there.known,
-    });
+    const prepare = from.prepare({ moveId, threadId, to: there.place, known: there.known });
+    let manifest = yield* prepareAgain(prepare);
+    while (manifest === null) manifest = yield* prepareAgain(prepare);
+    const known = new Set(check.left.map(({ what }) => what));
     yield* enter(moveId, {
       phase: "sending",
       left: manifest.left,
+      late: manifest.left.filter(({ what }) => !known.has(what)),
       totalBytes: manifest.parts.reduce((total, { bytes }) => total + bytes, 0),
     });
     yield* aFewTimes(to.begin({ manifest }));
@@ -353,7 +408,12 @@ const make = Effect.gen(function* () {
   return ChatMoveBroker.of({
     preview: Effect.fn("ChatMoveBroker.preview")(function* ({ threadId, from, to, projectId }) {
       const check = yield* sideOf(from).check({ threadId });
-      const there = yield* sideOf(to).describe({ threadId, project: check.project, projectId });
+      const there = yield* sideOf(to).describe({
+        threadId,
+        history: check.history,
+        project: check.project,
+        projectId,
+      });
       return {
         title: check.title,
         toLabel: there.place.label,
@@ -430,30 +490,32 @@ const make = Effect.gen(function* () {
     }, Effect.uninterruptible),
     start: Effect.fn("ChatMoveBroker.start")(
       function* () {
+        const goOn = Effect.fnUntraced(function* (moveId: string, detail: string) {
+          const move = yield* decodeMove(detail);
+          const { threadId, phase } = move.progress;
+          moves.set(moveId, move);
+          claimed.add(threadId);
+          if (phase === "committing") return yield* launch(moveId, commit(moveId));
+          if (phase === "finishing" && move.arrival !== null) {
+            return yield* launch(moveId, finish(moveId, move.arrival));
+          }
+          if (phase === "preparing" || phase === "sending") {
+            yield* enter(moveId, {
+              phase: "undoing",
+              error: {
+                reason: "cancelled",
+                message: "Marion closed before the chat had left. It stays where it was.",
+              },
+            });
+          }
+          return yield* launch(moveId, undo(moveId));
+        });
         const rows = yield* sql<{ move_id: string; detail_json: string }>`
           SELECT move_id, detail_json FROM chat_moves
           WHERE role = 'broker' AND state NOT IN ('done', 'failed', 'cancelled')
         `;
         for (const { move_id: moveId, detail_json: detail } of rows) {
-          const move = yield* decodeMove(detail);
-          const { threadId, phase } = move.progress;
-          moves.set(moveId, move);
-          claimed.add(threadId);
-          const goOn =
-            phase === "committing"
-              ? commit(moveId)
-              : phase === "finishing" && move.arrival !== null
-                ? finish(moveId, move.arrival)
-                : phase === "undoing"
-                  ? undo(moveId)
-                  : giveBack(moveId, {
-                      phase: "failed",
-                      error: {
-                        reason: "cancelled",
-                        message: "Marion closed before the chat had left. It stays where it was.",
-                      },
-                    });
-          yield* launch(moveId, goOn);
+          yield* goOn(moveId, detail).pipe(Effect.ignoreCause({ log: true }));
         }
       },
       Effect.ignoreCause({ log: true }),

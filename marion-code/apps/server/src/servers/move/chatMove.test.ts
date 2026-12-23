@@ -1,8 +1,6 @@
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
-  EnvironmentId,
   MessageId,
   type OrchestrationV2ThreadProjection,
   RunId,
@@ -10,9 +8,6 @@ import {
 } from "@marion-code/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as FileSystem from "effect/FileSystem";
-import * as Path from "effect/Path";
-import type * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
@@ -23,108 +18,29 @@ import * as ThreadManagementService from "../../orchestration-v2/ThreadManagemen
 import {
   addExchange,
   addProject,
+  CHAT,
   createThread,
+  files,
   git,
+  handoffOf,
+  label,
+  live,
+  makeGitChat,
+  makeRepository,
   makeTestServer,
+  move,
+  NATIVE,
+  packFor,
   readChat,
+  send,
+  setState,
+  STATE_REF,
   type TestServer,
-  working,
+  threadId,
 } from "./chatMove.testkit.ts";
-import type { ChatMoveManifest } from "./chatMovePackage.ts";
 import { MOVED_TABLES, TABLES_THAT_STAY } from "./chatMoveRows.ts";
 import { claudeProjectFolder } from "./chatMoveSessions.ts";
 import { isPrivateFile } from "./privateFiles.ts";
-
-const CHAT = "chat-one";
-const NATIVE = "11111111-2222-4333-8444-555555555555";
-const STATE_REF = "refs/t3/orchestration-v2/checkpoints/chat-one/1";
-const threadId = ThreadId.make(CHAT);
-
-const files = Effect.all({ fileSystem: FileSystem.FileSystem, path: Path.Path });
-const live = <A, E>(
-  name: string,
-  body: Effect.Effect<A, E, NodeServices.NodeServices | Scope.Scope>,
-) => it.live(name, () => Effect.scoped(body).pipe(Effect.provide(NodeServices.layer)), 60_000);
-
-const makeRepository = Effect.fn(function* (server: TestServer) {
-  const { fileSystem, path } = yield* files;
-  const root = path.join(server.root, "work", "demo");
-  yield* fileSystem.makeDirectory(root, { recursive: true });
-  yield* git(root, ["init", "--quiet", "--initial-branch=main"]);
-  yield* fileSystem.writeFileString(path.join(root, "a.txt"), "one\n");
-  yield* git(root, ["add", "."]);
-  yield* git(root, ["commit", "--quiet", "-m", "start"]);
-  return root;
-});
-
-const writeSession = Effect.fn(function* (server: TestServer, root: string, text: string) {
-  const { fileSystem, path } = yield* files;
-  const folder = path.join(server.home, ".claude", "projects", claudeProjectFolder(root)!);
-  yield* fileSystem.makeDirectory(path.join(folder, NATIVE, "subagents"), { recursive: true });
-  yield* fileSystem.writeFileString(path.join(folder, `${NATIVE}.jsonl`), text);
-  yield* fileSystem.writeFileString(path.join(folder, NATIVE, "subagents", "agent.jsonl"), "sub\n");
-  return path.join(folder, `${NATIVE}.jsonl`);
-});
-
-const makeGitChat = Effect.fn(function* (mac: TestServer) {
-  const { fileSystem, path } = yield* files;
-  const root = yield* makeRepository(mac);
-  yield* addProject(mac, "demo", root);
-  yield* createThread(mac, { id: CHAT, projectId: "demo", branch: "main" });
-  yield* git(root, ["update-ref", STATE_REF, "HEAD"]);
-  yield* addExchange(mac, {
-    thread: CHAT,
-    ordinal: 1,
-    nativeId: NATIVE,
-    cwd: root,
-    checkpointRef: STATE_REF,
-  });
-  const session = yield* writeSession(mac, root, "turn 1\n");
-  yield* fileSystem.writeFileString(path.join(root, "a.txt"), "two\n");
-  yield* fileSystem.writeFileString(path.join(root, "new.txt"), "new\n");
-  yield* fileSystem.writeFileString(path.join(root, ".env"), "KEY=secret\n");
-  yield* fileSystem.writeFileString(path.join(root, ".git", "info", "exclude"), "local.db\ndist\n");
-  yield* fileSystem.writeFileString(path.join(root, "local.db"), "rows");
-  yield* fileSystem.makeDirectory(path.join(root, "dist"));
-  yield* fileSystem.writeFileString(path.join(root, "dist", "app.js"), "built");
-  return { root, session };
-});
-
-const label = (server: TestServer) => ({
-  environmentId: EnvironmentId.make(server.name),
-  label: server.name,
-});
-
-const send = Effect.fn(function* (
-  moveId: string,
-  from: TestServer,
-  to: TestServer,
-  manifest: ChatMoveManifest,
-) {
-  yield* to.move.begin({ manifest });
-  for (const part of manifest.parts) {
-    yield* to.move.writePart(moveId, part.name, from.move.readPart(moveId, part.name));
-  }
-});
-
-const packFor = Effect.fn(function* (moveId: string, from: TestServer, to: TestServer) {
-  const checked = yield* from.move.check({ threadId });
-  assert.isNull(checked.blocked);
-  const there = yield* to.move.describe({ threadId, project: checked.project, projectId: null });
-  return yield* working(
-    from,
-    from.move.prepare({ moveId, threadId, to: label(to), known: there.known }),
-  );
-});
-
-const move = Effect.fn(function* (moveId: string, from: TestServer, to: TestServer) {
-  const manifest = yield* packFor(moveId, from, to);
-  yield* send(moveId, from, to, manifest);
-  yield* from.move.seal({ moveId });
-  const arrival = yield* to.move.commit({ moveId, projectId: null });
-  yield* from.move.finish({ moveId, arrival });
-  return { manifest, arrival };
-});
 
 /** The chat without what each computer fills in for itself; a move ends its provider programs. */
 const content = (chat: OrchestrationV2ThreadProjection) => {
@@ -144,9 +60,6 @@ const content = (chat: OrchestrationV2ThreadProjection) => {
     checkpointScopes: chat.checkpointScopes.map(({ cwd: _cwd, ...rest }) => rest),
   };
 };
-
-const handoffOf = (server: TestServer) =>
-  readChat(server, CHAT).pipe(Effect.map(({ thread }) => thread.handoff?.state ?? null));
 
 live(
   "moves a chat with its files, memory and saved states there and back",
@@ -326,6 +239,7 @@ live(
     const first = yield* mac.move.check({ threadId: ThreadId.make("original") });
     const there = yield* laptop.move.describe({
       threadId: ThreadId.make("original"),
+      history: first.history,
       project: first.project,
       projectId: null,
     });
@@ -396,6 +310,7 @@ live(
     const laptop = yield* makeTestServer("laptop");
     yield* makeGitChat(mac);
     yield* packFor("move-0000-cut", mac, laptop);
+    yield* setState(mac, "move-0000-cut", "source", "preparing");
     yield* mac.restart;
     assert.isNull(yield* handoffOf(mac));
     assert.equal(
@@ -543,7 +458,7 @@ live(
     const { arrival, manifest } = yield* move("move-0000-folder", mac, laptop);
     assert.sameMembers(
       manifest.left.map(({ what }) => what),
-      ["id_rsa", "node_modules"],
+      ["The memory of the AI for this chat", "id_rsa", "node_modules"],
     );
     const plan = path.join("sub folder", "plan.md");
     assert.equal(yield* fileSystem.readFileString(path.join(arrival.root, plan)), "plan 1");

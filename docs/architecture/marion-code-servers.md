@@ -38,7 +38,7 @@ A chat moves whole and keeps its id. The code is in `apps/server/src/servers/mov
 | Part | Role |
 | --- | --- |
 | `ChatMove.ts` | One computer's side: packs a chat, takes one in, and settles its own part after a restart. |
-| `chatMoveHttp.ts` | The routes `/api/marion-agent/chat-move/*` on each server, and the client for them. They need `access:write`. |
+| `chatMoveHttp.ts` | The routes `/api/marion-agent/chat-move/*` on each server, and the client for them. Only a session with the subject `ssh-owner` and `access:write` may call them. |
 | `ChatMoveBroker.ts` | The Mac leads each move, also one between two servers. The Mac always connects, so no server needs a way to the Mac. |
 | `chatMoveBrokerHttp.ts` | `/api/marion-agent/servers/move/*`: check, start, status and cancel. Only the window in Marion Agent may call them. |
 | `state/chatMove.ts`, `useChatComputers.ts` (web) | The picker in the composer of a started chat, the question, the progress and the errors. |
@@ -56,7 +56,15 @@ A test fails when a new table is in neither list.
   not, a Git project gets a new worktree, and a plain folder keeps the older files in
   `<userdata>/chat-moves/<move>/safety`. The window then says where they are.
 - These stay and the window lists them first: files with keys or passwords (`privateFiles.ts`), files that Git
-  ignores (not the folders that a project builds again), links, and schedules of the chat. Sign-ins never move.
+  ignores (not the folders that a project builds again), links, schedules of the chat, other local branches
+  with commits that no remote has, and stashes. Sign-ins never move. What Marion finds only while it packs is
+  in `late`, and the window says it at the end.
+- Private files do not go along by any path: not from the work tree, the index, a saved state or a helper chat.
+  A saved state gets a new commit without them. A state that Marion cannot clean stays here, and the list says
+  so. A private file that is already committed on the branch goes along, because it is part of the Git history.
+- A file here that Git ignores is never overwritten. When the arriving work has a file at that place, the chat
+  gets a new worktree. A plain folder takes only the files that changed on the other computer.
+- A session file here that another program continued is copied to the safety folder before it is replaced.
 
 ### One live copy
 
@@ -67,18 +75,43 @@ A test fails when a new table is in neither list.
    transaction is the commit point.
 5. The first copy becomes read-only (`departed`) and names the other computer.
 
-Before step 3, an error, a cancel or a restart opens the chat where it was. If that computer does not answer,
+Before step 3, an error or a cancel opens the chat where it was. If that computer does not answer,
 the broker keeps asking it. After step 3, only the other
 computer's answer decides: the broker asks again until it gets one, also after a restart. Commit and cancel
-give the same answer when they are repeated. A computer that stopped in step 4 takes the half-placed files
-back when it starts.
+give the same answer when they are repeated. A computer that stopped in step 4 takes the half-placed files,
+the new project and the new folder back when it starts. If a file cannot be put back, its older version stays
+in the safety folder and the error names that folder.
+
+After a restart of the Mac in steps 1 to 3, the broker first asks the other computer if it has the chat. Only
+after a "no" does the first copy open again. So the chat stays closed while that computer does not answer.
+
+SQLite does not wait for the disk at each commit (`synchronous = NORMAL`), so a power loss can undo the last
+ones. `flushCommits` in `persistence/durable.ts` waits for the disk at the few steps that decide where the chat
+is: seal, commit, finish, release and cancel. Normal chat writes do not become slower. If the first copy opened
+again although the other computer has the chat, `finish` closes it. If it also went on, both copies stay open
+and the window says so.
+
+While a chat moves, Marion refuses to delete it or to go back to an older state. The seal refuses when the chat
+or its session file changed after the packing. Packing can take longer than one request may wait, so `prepare`
+answers null after 20 seconds and the broker asks again. A slow transfer keeps its move alive.
 
 A return replaces the old copy only if that copy did not change since it left, in Marion or in the session file
-of the provider. If both changed, Marion refuses and mixes nothing. Both computers must have the same table
-layout; the installer keeps them on the same version.
+of the provider. If both changed, Marion refuses and mixes nothing. `chatContent` compares messages, runs and
+turn items, not table columns, so an update of Marion between the two moves does not block the return. Both
+computers must have the same table layout and the same newest migration; the installer keeps them on the same
+version.
+
+The number of a move names a folder, so `ChatMoveId` refuses all but letters, digits and `-`.
 
 Nothing starts on the other computer because a chat arrives. It gets one `thread.created` event for each chat.
 The relay to phones skips it, and an open window loads the chat again.
+
+### Who may move a chat
+
+The Mac gets its pairing code through SSH from `auth pairing create --ssh-owner` on the other computer. The code
+gives a session with the subject `ssh-owner`. No request over the network can choose the subject, so a paired
+phone, a website or a linked server gets 403. A paired phone with terminal rights can still run commands on
+that computer.
 
 ### Limits
 

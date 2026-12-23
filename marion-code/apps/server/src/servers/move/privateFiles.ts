@@ -1,17 +1,42 @@
 const PRIVATE_NAMES = new Set([
   ".aws",
+  ".azure",
+  ".credentials.json",
+  ".dev.vars",
+  ".envrc",
   ".git-credentials",
   ".gnupg",
+  ".htpasswd",
+  ".kube",
+  ".my.cnf",
   ".netrc",
   ".npmrc",
+  ".pgpass",
   ".pypirc",
   ".ssh",
+  ".terraformrc",
+  ".vault-token",
+  "_netrc",
   "auth.json",
-  "credentials.json",
-  "id_ed25519",
+  "id_dsa",
   "id_ecdsa",
+  "id_ed25519",
   "id_rsa",
 ]);
+
+const PRIVATE_PATTERNS = [
+  /\.(?:pem|key|p8|p12|pfx|ppk|keystore|jks|kdbx|ovpn|tfstate|tfvars)$/u,
+  /\.tfstate\.backup$/u,
+  /^(?:.*[._-])?(?:credentials?|secrets?)\.(?:json|ya?ml|toml|ini|txt|properties|env)$/u,
+  /^(?:.*[._-])?(?:service[._-]?account|client[._-]?secret)(?:[._-].*)?\.json$/u,
+  /^.*firebase-adminsdk.*\.json$/u,
+];
+const PRIVATE_PATHS = [
+  /(?:^|\/)\.config\/(?:gcloud|gh|glab-cli|op|rclone)(?:\/|$)/u,
+  /(?:^|\/)\.docker\/config\.json$/u,
+  /(?:^|\/)credentials$/u,
+];
+const EXAMPLE = /[._-](?:example|sample|template|dist)(?:\.|$)/u;
 
 const REBUILT_NAMES = new Set([
   ".cache",
@@ -44,11 +69,19 @@ export const isRebuiltFile = (file: string) => {
 
 export const PRIVATE_REASON = "It can hold keys or passwords.";
 
+const PRIVATE_NAME_SHAPES = [/^\.env(?:\..+)?$/u, /\.env(?:\.local)?$/u, ...PRIVATE_PATTERNS];
+
 /** Files that hold keys or passwords. They never leave their computer. */
-export const isPrivateFile = (file: string) =>
-  file.split("/").some((name) => {
-    const lower = name.toLowerCase();
-    if (PRIVATE_NAMES.has(lower)) return true;
-    if (/^\.env(?:\..+)?$/u.test(lower)) return !/\.(?:example|sample|template)$/u.test(lower);
-    return /\.(?:pem|key|p12|pfx|keystore|jks)$/u.test(lower);
-  });
+export const isPrivateFile = (file: string) => {
+  const lower = file.toLowerCase().replace(/\/$/u, "");
+  return (
+    PRIVATE_PATHS.some((shape) => shape.test(lower)) ||
+    lower
+      .split("/")
+      .some(
+        (name) =>
+          PRIVATE_NAMES.has(name) ||
+          (!EXAMPLE.test(name) && PRIVATE_NAME_SHAPES.some((shape) => shape.test(name))),
+      )
+  );
+};
