@@ -64,6 +64,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => O
     browserControlState,
     activateBrowserTab,
     closeBrowserTab,
+    supportsBrowser,
   } = useBrowserTabs();
   const windowPage = useWindowPage();
   const isOwnSender = (senderId: string) => {
@@ -150,7 +151,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => O
       responseStyle={responseStyle()}
       currentUserChatColor={props.account().chatColor}
       isOwnSender={isOwnSender}
-      browserEnabled={!platform.landingPreview}
+      browserEnabled={supportsBrowser()}
       openLinksInBrowser={generalSettings().externalLinkTarget.kind === "marion"}
       prompt={view.prompt()}
       promptUiBlock={view.promptUiBlock()}

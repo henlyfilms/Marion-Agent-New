@@ -159,9 +159,8 @@ const Settings = createSimpleContext({
     let autoInstallUpdatesChanged = false;
     let autoUpdateProvidersChanged = false;
     let notificationPreferenceChanged = false;
-    let busyMessageModeChanged = false;
-    let agentDefaultsChanged = false;
-    let agentMemoryLimitChanged = false;
+    let computerId = platform.chatWindow?.serverId ?? LOCAL_SERVER_ID;
+    let computerPreferencesRead = 0;
     let externalLinkTargetChanged = false;
     let launchAtLoginChanged = false;
     let backgroundServiceChanged = false;
@@ -404,11 +403,8 @@ const Settings = createSimpleContext({
       const unsubscribeUpdateSettings = settingsPort().onOpenUpdateSettings(() =>
         openAppSettings(undefined, "updates"),
       );
-      const unsubscribeApprovals = settingsPort().onApprovalAutomation(setApprovalAutomation);
-      const unsubscribeMemoryLimit = settingsPort().onAgentMemoryLimitPreference(({ limit }) => {
-        agentMemoryLimitChanged = true;
-        setGeneralSettings((current) => ({ ...current, agentMemoryLimit: limit }));
-      });
+      const unsubscribeApprovals = settingsPort().onApprovalAutomation(() => readComputerPreferencesSoon());
+      const unsubscribeMemoryLimit = settingsPort().onAgentMemoryLimitPreference(() => readComputerPreferencesSoon());
       const unsubscribeUpdates = settingsPort().update.onPreference((preference) => {
         autoDownloadUpdatesChanged = true;
         autoInstallUpdatesChanged = true;
@@ -427,40 +423,8 @@ const Settings = createSimpleContext({
           ...islandSettings(preference),
         }));
       });
-      let agentDefaultsRead: Promise<void> | null = null;
-      let agentDefaultsReadAgain = false;
-      const readAgentDefaults = (): void => {
-        if (agentDefaultsRead) {
-          agentDefaultsReadAgain = true;
-          return;
-        }
-        agentDefaultsRead = Promise.all([
-          settingsPort()
-            .getAgentDefaults()
-            .then((defaults) => {
-              agentDefaultsChanged = true;
-              setGeneralSettings((current) => ({ ...current, agentDefaults: defaults }));
-            }),
-          settingsPort()
-            .getBusyMessageModePreference()
-            .then((preference) => {
-              busyMessageModeChanged = true;
-              setGeneralSettings((current) => ({ ...current, busyMessageMode: preference.mode }));
-            }),
-        ])
-          .then(
-            () => undefined,
-            () => undefined,
-          )
-          .finally(() => {
-            agentDefaultsRead = null;
-            if (!agentDefaultsReadAgain) return;
-            agentDefaultsReadAgain = false;
-            readAgentDefaults();
-          });
-      };
       const unsubscribeAgentDefaults = settingsPort().agent.onScopedEvent(({ serverId, event }) => {
-        if (serverId === LOCAL_SERVER_ID && event.type === "agents-changed") readAgentDefaults();
+        if (serverId === computerId && event.type === "agents-changed") readComputerPreferencesSoon();
       });
       const unsubscribeLinkFallback = settingsPort().onExternalLinkFallback(({ name }) => {
         const { t } = currentText();
@@ -500,6 +464,43 @@ const Settings = createSimpleContext({
       };
     });
 
+    async function readComputerPreferences(): Promise<void> {
+      const read = ++computerPreferencesRead;
+      const [busyMessageMode, agentDefaults, memoryLimit, automation] = await Promise.all([
+        settingsPort().getBusyMessageModePreference(),
+        settingsPort().getAgentDefaults(),
+        settingsPort().getAgentMemoryLimitPreference(),
+        settingsPort()
+          .getApprovalAutomation()
+          .catch(() => null),
+      ]);
+      if (read !== computerPreferencesRead) return;
+      if (automation) setApprovalAutomation(automation);
+      setGeneralSettings((current) => ({
+        ...current,
+        busyMessageMode: busyMessageMode.mode,
+        agentDefaults,
+        agentMemoryLimit: memoryLimit.limit,
+      }));
+    }
+
+    let soonRead: Promise<void> | null = null;
+    let soonReadAgain = false;
+    function readComputerPreferencesSoon(): void {
+      if (soonRead) {
+        soonReadAgain = true;
+        return;
+      }
+      soonRead = readComputerPreferences()
+        .catch(() => undefined)
+        .finally(() => {
+          soonRead = null;
+          if (!soonReadAgain) return;
+          soonReadAgain = false;
+          readComputerPreferencesSoon();
+        });
+    }
+
     function loadPreferences(): void {
       setPreferencesLoad("loading");
       void Promise.allSettled([
@@ -518,24 +519,7 @@ const Settings = createSimpleContext({
                 : preference.autoUpdateProviders,
             }));
           }),
-        settingsPort()
-          .getBusyMessageModePreference()
-          .then((preference) => {
-            if (busyMessageModeChanged) return;
-            setGeneralSettings((current) => ({ ...current, busyMessageMode: preference.mode }));
-          }),
-        settingsPort()
-          .getAgentDefaults()
-          .then((defaults) => {
-            if (agentDefaultsChanged) return;
-            setGeneralSettings((current) => ({ ...current, agentDefaults: defaults }));
-          }),
-        settingsPort()
-          .getAgentMemoryLimitPreference()
-          .then((preference) => {
-            if (agentMemoryLimitChanged) return;
-            setGeneralSettings((current) => ({ ...current, agentMemoryLimit: preference.limit }));
-          }),
+        readComputerPreferences(),
         settingsPort()
           .getAppBehaviorPreference()
           .then((preference) => {
@@ -586,12 +570,13 @@ const Settings = createSimpleContext({
       });
     }
 
+    function followComputer(id: string): void {
+      computerId = id;
+      loadPreferences();
+    }
+
     onSettled(() => {
       loadPreferences();
-      void settingsPort()
-        .getApprovalAutomation()
-        .then(setApprovalAutomation)
-        .catch(() => undefined);
       if (platform.chatWindow) return;
       void settingsPort()
         .dynamicIsland.getBuiltInDisplayGeometry()
@@ -605,6 +590,7 @@ const Settings = createSimpleContext({
     return {
       preferencesLoadFailed: () => preferencesLoad() === "failed",
       reloadPreferences: loadPreferences,
+      followComputer,
       generalSettings,
       builtInDisplayGeometry,
       updateGeneralSettings,

@@ -189,7 +189,7 @@ function ServerSettings() {
     const serverId = serverSettingsTarget()?.id;
     if (serverId === undefined) return undefined;
     return {
-      store: createVaultStore(desktopVaultCalls()),
+      store: createVaultStore(desktopVaultCalls(serverId === LOCAL_SERVER_ID)),
       apiKeys: true,
       twoStep: true,
       link: createLinkAccountStore(),
@@ -230,7 +230,7 @@ function ServerSettings() {
     return {
       get defaultProvider() {
         const state = setupState();
-        return state ? { ...state, save: saveSetup } : undefined;
+        return state && server.id === LOCAL_SERVER_ID ? { ...state, save: saveSetup } : undefined;
       },
       get agentStatus() {
         return agentStatus();
