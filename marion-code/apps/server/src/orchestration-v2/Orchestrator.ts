@@ -16143,6 +16143,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: `Thread ${command.threadId} is deleted.`,
         });
       }
+      yield* refuseMovedThread(command, projection.thread.handoff);
       const providerThread = projection.providerThreads.find(
         (candidate) => candidate.id === projection.thread.activeProviderThreadId,
       );
@@ -17673,6 +17674,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 (cause) => new OrchestratorProjectionError({ threadId: deletion.threadId, cause }),
               ),
             );
+          const { handoff } = projection.thread;
+          if (handoff?.state === "departing" && handoff.kind === "computer") {
+            yield* refuseMovedThread(command, handoff);
+          }
           return yield* mapDispatchError(command)(
             planThreadDeletion({
               command: deletion,
