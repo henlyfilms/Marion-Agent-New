@@ -40,6 +40,7 @@ import {
 } from "../../provider/codexUsageLimits.ts";
 import {
   type AgentFeedbackMode,
+  type MacStepsSetting,
   CodexSettings,
   defaultInstanceIdForDriver,
   isOrchestrationV2WorkActive,
@@ -960,6 +961,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     readonly models?: ReadonlyArray<ServerProviderModel>;
     readonly hasMarionCodeMcp?: boolean;
     readonly agentFeedback?: AgentFeedbackMode;
+    readonly macSteps?: MacStepsSetting | undefined;
     readonly browserToolsAvailable?: boolean;
     readonly deviceToolsAvailable?: boolean;
     readonly subscriptionSharing?: boolean;
@@ -1018,6 +1020,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
               model: input.modelSelection.model,
               reasoningEffort: effort ?? undefined,
               agentFeedback: input.agentFeedback ?? "off",
+              macSteps: input.macSteps,
             },
             {
               browser: input.browserToolsAvailable ?? true,
@@ -8560,6 +8563,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               modelSelection: turnInput.modelSelection,
               hasMarionCodeMcp: mcpSession !== undefined,
               agentFeedback: turnInput.agentFeedback ?? "off",
+              macSteps: turnInput.macSteps,
               browserToolsAvailable: mcpSession?.browserToolsAvailable ?? true,
               deviceToolsAvailable: mcpSession?.capabilities?.has("device") ?? false,
               subscriptionSharing: adapterOptions.resolveRuntime !== undefined,

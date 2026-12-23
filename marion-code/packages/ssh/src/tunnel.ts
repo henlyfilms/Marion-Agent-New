@@ -1143,6 +1143,22 @@ fi
 printf '{"remotePort":%s,"serverKind":"%s"}\\n' "$REMOTE_PORT" "\${REMOTE_MANAGED:-managed}"
 `;
 
+/**
+ * Asks for the pairing code of the computer that manages this server, which may also move chats. A
+ * server that does not know the flag prints its help instead, and then gives a usual code. Any other
+ * failure stays a failure, so that a connection never gets fewer rights without a reason.
+ */
+export const REMOTE_PAIRING_COMMAND = `PAIRING_ERRORS="$STATE_DIR/pairing-errors.$$"
+trap 'rm -f "$PAIRING_ERRORS"' EXIT
+if PAIRING="$("$RUNNER_FILE" auth pairing create --ssh-owner --base-dir "$PAIRING_BASE_DIR" --json 2>"$PAIRING_ERRORS")"; then
+  printf '%s\\n' "$PAIRING"
+elif grep -q 'Unrecognized flag: --ssh-owner' "$PAIRING_ERRORS"; then
+  "$RUNNER_FILE" auth pairing create --base-dir "$PAIRING_BASE_DIR" --json
+else
+  cat "$PAIRING_ERRORS" >&2
+  exit 1
+fi`;
+
 const REMOTE_PAIRING_SCRIPT = `set -eu
 STATE_DIR="$HOME/.t3/ssh-launch/@@T3_STATE_KEY@@"
 DEFAULT_SERVER_HOME="$HOME/.t3"
@@ -1154,7 +1170,7 @@ cat >"$RUNNER_FILE" <<'SH'
 SH
 chmod 700 "$RUNNER_FILE"
 PAIRING_BASE_DIR="$DEFAULT_SERVER_HOME"
-"$RUNNER_FILE" auth pairing create --base-dir "$PAIRING_BASE_DIR" --json
+${REMOTE_PAIRING_COMMAND}
 `;
 
 const REMOTE_STOP_SCRIPT = `set -eu

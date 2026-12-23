@@ -1526,6 +1526,20 @@ const make = Effect.gen(function* () {
             payload_json: encodeRow({ ...payload, cwd: moveFolder(String(payload.cwd)) }),
           };
         }
+        if (table === "orchestration_v2_projection_turn_items" && row.type === "mac_step") {
+          const payload = parseRow(row.payload_json);
+          if (payload.stepStatus !== "waiting") return row;
+          return {
+            ...row,
+            status: "cancelled",
+            payload_json: encodeRow({
+              ...payload,
+              status: "cancelled",
+              stepStatus: "cancelled",
+              completedAt: DateTime.formatIso(now),
+            }),
+          };
+        }
         return row;
       };
     yield* eventSink.adoptThreads({

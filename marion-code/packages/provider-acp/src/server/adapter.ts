@@ -11181,6 +11181,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             agentFeedback: instructionState.hasMarionCodeMcp
               ? (turnInput.agentFeedback ?? "off")
               : "off",
+            macSteps: instructionState.hasMarionCodeMcp ? turnInput.macSteps : undefined,
             harness: flavor.runtimeHarness ?? driver,
             model: turnInput.modelSelection.model,
             runtimePolicy: turnInput.runtimePolicy,

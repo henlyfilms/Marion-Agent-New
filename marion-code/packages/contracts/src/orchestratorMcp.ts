@@ -26,6 +26,7 @@ import {
   ScheduledTaskSchedule,
   ScheduledTaskUpsertSchedule,
 } from "./scheduledTask.ts";
+import { MacStepCommand, MacStepFolder, MacStepReason } from "./macStep.ts";
 import { ProviderInteractionMode, ProviderRequestKind, RuntimeMode } from "./providerPolicy.ts";
 import { PullRequestState } from "./pullRequest.ts";
 import {
@@ -1087,6 +1088,20 @@ export const OrchestratorMcpEnvironmentLinkResult = Schema.Union([
   }),
 ]);
 export type OrchestratorMcpEnvironmentLinkResult = typeof OrchestratorMcpEnvironmentLinkResult.Type;
+
+export const OrchestratorMcpMacStepInput = Schema.Struct({
+  command: MacStepCommand.annotate({ description: "Shell command. No secrets." }),
+  folder: Schema.optional(MacStepFolder).annotate({ description: "On the Mac. Default: home." }),
+  reason: MacStepReason.annotate({ description: "One sentence for the card." }),
+  clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
+});
+export type OrchestratorMcpMacStepInput = typeof OrchestratorMcpMacStepInput.Type;
+
+export const OrchestratorMcpMacStepResult = Schema.Struct({
+  status: Schema.Literals(["waiting", "ran", "declined", "cancelled"]),
+  message: Schema.String,
+});
+export type OrchestratorMcpMacStepResult = typeof OrchestratorMcpMacStepResult.Type;
 
 export const OrchestratorMcpEnvironmentUnlinkInput = Schema.Struct({
   environmentId: EnvironmentId.annotate({

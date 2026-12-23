@@ -1,6 +1,7 @@
 import { AgentScope } from "@marion-code/shared/AgentScope";
 import * as KeyedLock from "@marion-code/shared/KeyedLock";
 import { resolveProjectSettings } from "@marion-code/shared/projectSettings";
+import type { MacStepsSetting } from "@marion-code/contracts";
 import {
   CommandId,
   isOrchestrationV2WorkActive,
@@ -64,6 +65,7 @@ import {
   type McpProviderSessionTools,
 } from "@marion-code/provider-core/server/mcpSession";
 import * as HostProcess from "@marion-code/shared/HostProcess";
+import { macStepsSetting } from "./macStepRequest.ts";
 import * as McpGateway from "../mcp/McpGateway.ts";
 import { agentTools, resolveAgentTools } from "../mcp/resolveAgentTools.ts";
 import {
@@ -359,12 +361,14 @@ export class ProviderSessionManagerV2 extends Context.Service<
 
 interface SessionInputs {
   readonly linkedEnvironments: boolean | null;
+  readonly macSteps: MacStepsSetting | null | undefined;
   readonly hostOptions: string | null;
 }
 
 const sessionInputsChanged = (opened: SessionInputs, current: SessionInputs): boolean =>
   (current.linkedEnvironments !== null &&
     current.linkedEnvironments !== opened.linkedEnvironments) ||
+  (current.macSteps !== null && current.macSteps !== opened.macSteps) ||
   (current.hostOptions !== null && current.hostOptions !== opened.hostOptions);
 
 interface LiveSessionEntry {
@@ -584,6 +588,12 @@ export const layerWithOptions = (
             Effect.map((settings) => settings.agentFeedback.mode),
             Effect.orElseSucceed(() => "off" as const),
           );
+      const macStepsMode = Option.isNone(serverSettings)
+        ? Effect.undefined
+        : serverSettings.value.getSettings.pipe(
+            Effect.flatMap(macStepsSetting),
+            Effect.orElseSucceed(() => null),
+          );
       const hostLaunchOptions = yield* Effect.serviceOption(
         ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore,
       );
@@ -697,7 +707,11 @@ export const layerWithOptions = (
               Effect.map(ThreadHostLaunchOptions.hostLaunchOptionsFingerprint),
               Effect.orElseSucceed(() => null),
             );
-        return { linkedEnvironments, hostOptions } satisfies SessionInputs;
+        return {
+          linkedEnvironments,
+          macSteps: yield* macStepsMode,
+          hostOptions,
+        } satisfies SessionInputs;
       });
       const layerScope = yield* Effect.scope;
       // Group signals stop providers before restart capture; drop post-signal events so recovery owns that state.
@@ -3205,8 +3219,21 @@ export const layerWithOptions = (
             ),
           startTurn: (input) =>
             busyTurn(input, () =>
-              agentFeedbackMode.pipe(
-                Effect.flatMap((agentFeedback) => runtime.startTurn({ ...input, agentFeedback })),
+              Effect.all({ agentFeedback: agentFeedbackMode, macSteps: macStepsMode }).pipe(
+                Effect.flatMap(({ agentFeedback, macSteps }) =>
+                  runtime.startTurn({
+                    ...input,
+                    agentFeedback,
+                    ...(macSteps == null
+                      ? {}
+                      : {
+                          macSteps:
+                            input.appThread.lineage.relationshipToParent === "subagent"
+                              ? "without"
+                              : macSteps,
+                        }),
+                  }),
+                ),
                 turnMetrics("send", input.modelSelection.model),
               ),
             ),

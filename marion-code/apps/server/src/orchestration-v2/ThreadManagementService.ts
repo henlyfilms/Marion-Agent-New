@@ -2017,7 +2017,9 @@ const make = Effect.gen(function* () {
         runs: child.runs,
       }).length > 0 ||
       child.turnItems.some(
-        (item) => item.type === "link_request" && item.linkStatus === "pending",
+        (item) =>
+          (item.type === "link_request" && item.linkStatus === "pending") ||
+          (item.type === "mac_step" && item.stepStatus === "waiting"),
       ) ||
       hasPendingSubagent
     );
@@ -2089,7 +2091,13 @@ const make = Effect.gen(function* () {
             threadId,
             ["runs", "providerThreads", "turnItems", "subagents"],
             {
-              turnItemTypes: ["command_execution", "dynamic_tool", "subagent", "link_request"],
+              turnItemTypes: [
+                "command_execution",
+                "dynamic_tool",
+                "subagent",
+                "link_request",
+                "mac_step",
+              ],
               turnItemStatuses: ["pending", "running", "waiting"],
             },
           );

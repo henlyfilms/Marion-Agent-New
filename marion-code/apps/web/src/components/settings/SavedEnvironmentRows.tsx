@@ -36,6 +36,7 @@ import { cn } from "../../lib/utils";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
+import { MacStepsPicker, offersMacSteps } from "./MacStepsPicker";
 import { EnvironmentRoutesList } from "./EnvironmentRoutesList";
 import { RenameEnvironmentDialog } from "./RenameEnvironmentDialog";
 import {
@@ -372,6 +373,12 @@ export function SavedBackendListRow({
             <div className="mt-1 max-w-md">
               <ServerUpdateProgress state={serverUpdateState} />
             </div>
+          ) : null}
+          {isConnected && offersMacSteps(environment) ? (
+            <MacStepsPicker
+              environmentId={environmentId}
+              value={environment.serverConfig.settings.macSteps}
+            />
           ) : null}
         </>
       }

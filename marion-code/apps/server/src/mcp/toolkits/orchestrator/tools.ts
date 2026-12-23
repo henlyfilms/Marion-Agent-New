@@ -16,6 +16,8 @@ import {
   OrchestratorMcpDeleteScheduledTaskInput,
   OrchestratorMcpDeleteScheduledTaskResult,
   OrchestratorMcpEnvironmentTarget,
+  OrchestratorMcpMacStepInput,
+  OrchestratorMcpMacStepResult,
   OrchestratorMcpRequestSecretInput,
   OrchestratorMcpRequestSecretResult,
   OrchestratorMcpFailure,
@@ -52,6 +54,7 @@ import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
+import * as MacSteps from "../../../servers/MacSteps.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
@@ -228,6 +231,19 @@ const RequestSecretTool = Tool.make("request_secret", {
   // Claude Code defers MCP tools behind ToolSearch; agents that never load this one ask in chat.
   .annotate(Tool.Meta, { "anthropic/alwaysLoad": true })
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+const MacStepTool = Tool.make("mac_step", {
+  description:
+    "Ask to run one shell command on the user's Mac: apps, `xcodebuild`, AppleScript, files there. The user allows it on a card. Returns at once; the result arrives as a message in this thread. Do not wait or poll.",
+  parameters: OrchestratorMcpMacStepInput,
+  success: OrchestratorMcpMacStepResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [...dependencies, MacSteps.MacSteps],
+})
+  .annotate(Tool.Title, "Ask for a step on the user's Mac")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenUnlessMacSteps);
 
 const CreateThreadsTool = Tool.make("create_threads", {
   description:
@@ -408,6 +424,7 @@ export const OrchestratorToolkit = Toolkit.make(
   ListScheduledTasksTool,
   DeleteScheduledTaskTool,
   RequestSecretTool,
+  MacStepTool,
   CreateThreadsTool,
   ThreadListTool,
   ThreadReadTool,

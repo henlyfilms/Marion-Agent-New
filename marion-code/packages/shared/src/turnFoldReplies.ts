@@ -66,6 +66,7 @@ const INTERACTIVE_REQUEST_TYPES: ReadonlySet<OrchestrationV2TurnItem["type"]> = 
   "approval_request",
   "secret_request",
   "link_request",
+  "mac_step",
   "feedback_request",
   "handoff_request",
 ]);

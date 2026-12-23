@@ -28,6 +28,14 @@ has three operations: `provision`, `prepare` and `disconnect`.
    pairing token. It never replaces a server that it did not start.
 
 A new version is installed only when no chat works on that server. Until then the old one keeps running.
+Messages that only wait in a queue do not block an update.
+
+An update never puts chats at risk (`packages/ssh/src/install.ts`):
+
+- Each file of the bundle has a checksum. A copy that does not match is removed before anything changes.
+- The database and settings are copied to `before-update` while the old version is stopped.
+- If the new version does not answer, or systemd gives up on it, the old version and that copy come back.
+  Settings shows that the last update did not start.
 
 The tunnel holds a session on its standard input. It ends with the app, also after a crash.
 
@@ -130,12 +138,41 @@ that computer.
 
 ## When the server does not answer
 
-The chat waits and says so. New messages stay in the queue on the Mac and go out in order when the server
-answers. Marion Agent never starts the same message on two computers.
+The chat waits and says so. New messages stay in the queue on the Mac, also after a restart and with their
+attachments, and go out in order when the server answers. The owner can edit or remove a message that
+waits. Marion Agent never starts the same message on two computers.
 
 ## Steps that need a Mac
 
-Setting, with a warning for the second value:
+A chat on another computer can ask for one shell command on the Mac. Each computer that the Mac reaches
+through SSH has the setting "Steps that need this Mac", in its own server settings (`macSteps`):
 
-- **Ask the Mac or wait** (default): the step runs on the Mac when it is open, and waits when it is not.
-- **Do without**: the agent gets the answer that this tool is not available.
+- **Ask the Mac or wait** (default): the agent has the tool `mac_step`. If the Mac is closed, the request
+  waits.
+- **Do without**, with a warning: the tool is not there, and the agent knows that no Mac is available.
+
+Only a background service that is not on macOS offers the tool, and only to the agent of the chat itself.
+
+1. `mac_step` returns at once. The request is a turn item of the chat on that computer (`MacSteps`), so it
+   stays after a restart. Stop, settle, archive, rollback, delete and a move of the chat close it.
+2. The card shows the full command, the folder and the reason. It marks characters that do not show or that
+   change the order of the text. It keeps the first text that it showed: if the other computer changes the
+   text later, "Allow once" goes off.
+3. "Allow once" first asks the other computer if the request is still open. Then the window sends the text
+   that it showed to the Mac's own server (`servers/step/*`, guarded by `refuseCaller`). The other computer
+   cannot start a step, and a phone or a different website cannot allow one.
+4. The Mac's server writes the decision to a file (`DecidedMacSteps`) before it starts the command, and the
+   file stays. A decided request never starts again. If Marion closes while a step runs, the result is
+   "unknown".
+5. The command runs in the owner's login shell, in the home folder if the request names no folder. It gets a
+   short list of variables and nothing else from the environment of the server. The limit is 10 minutes. At
+   the limit, on Stop and when Marion closes, the full process group ends. A small guard process
+   (`guardProcessGroup`) ends it also when the Mac's server crashes or is killed.
+6. The window sends the result (exit code and the last 8000 characters) to the other computer until that
+   computer has it. There it becomes a message that continues the chat.
+
+Limits:
+
+- A process that leaves its process group, such as an app that `open` starts, stays open after the step.
+- A result for a chat that is closed or moved in the meantime is not kept.
+- The sidebar does not mark a chat that waits for a Mac step.

@@ -1336,6 +1336,8 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
           ? `${item.handoffStatus}.`
           : `${item.handoffStatus}, but the move failed: ${item.failure}`
       }`;
+    case "mac_step":
+      return `Asked to run a step on the Mac: ${item.stepStatus}.`;
     case "link_request":
       return item.linkStatus === "linked"
         ? `Linked ${item.linkedLabel ?? item.url ?? "an environment"} (${item.linkedAccess}).`

@@ -54,6 +54,7 @@ import * as SpawnGroup from "./spawnGroup.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as PeerLinkRequests from "../peer/PeerLinkRequests.ts";
+import * as MacSteps from "../servers/MacSteps.ts";
 import * as ThreadImportService from "../orchestration-v2/ThreadImportService.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 
@@ -186,7 +187,10 @@ const layerTools = Layer.mergeAll(
   Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
   Layer.provide(
     Layer.merge(
-      Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
+      Layer.merge(
+        Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
+        Layer.mock(MacSteps.MacSteps)({}),
+      ),
       Layer.merge(
         Layer.mock(ThreadImportService.ThreadImportService)({}),
         HandoffTestkit.layerUnused,

@@ -106,6 +106,7 @@ import {
 } from "@marion-code/shared/claudeCompaction";
 import {
   type AgentFeedbackMode,
+  type MacStepsSetting,
   type ChatAttachment,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   ClaudeSettings,
@@ -2717,6 +2718,7 @@ export function makeClaudeQueryOptions(input: {
   readonly environment?: NodeJS.ProcessEnv;
   readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
   readonly agentFeedback?: AgentFeedbackMode;
+  readonly macSteps?: MacStepsSetting | undefined;
   /** The thread's Marion Code MCP session holds the `preview` capability. */
   readonly browserToolsAvailable?: boolean;
   /** The thread's Marion Code MCP session holds the `device` capability. */
@@ -2886,6 +2888,7 @@ export function makeClaudeQueryOptions(input: {
         buildRuntimeInstructions({
           harness: "Claude Code",
           agentFeedback,
+          macSteps: input.mcpServers === undefined ? undefined : input.macSteps,
           runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
         }) +
           (input.mcpServers?.[CLAUDE_MARION_CODE_MCP_SERVER] === undefined
@@ -15148,6 +15151,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           );
           const queryOptions = makeClaudeQueryOptions({
             agentFeedback: turnInput.agentFeedback ?? "off",
+            macSteps: turnInput.macSteps,
             modelSelection: turnInput.modelSelection,
             modelCatalog: catalog,
             nativeThreadId,
