@@ -1911,15 +1911,27 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #openThreadWithModels(
     params: unknown,
     resume: boolean,
+    openLimitsMs = this.#flavor.sessionOpenLimitsMs ?? [],
   ): Effect.Effect<{ thread: { id: string } }, ProviderClientOperationError> {
-    return this.#openThread(params, resume).pipe(
+    const [limitMs, ...laterLimitsMs] = openLimitsMs;
+    return this.#openThread(params, resume, limitMs).pipe(
       Effect.catchIf(
-        (failure) => failure.cause instanceof SessionModelsNotLoadedError,
+        (failure) => this.running && failure.cause instanceof SessionModelsNotLoadedError,
         () => {
           logger.warn("An agent session opened without its model list. The session opens again.", {
             provider: this.provider,
           });
           return this.#openThread(params, resume);
+        },
+      ),
+      Effect.catchIf(
+        (failure) => this.running && failure.cause instanceof SessionOpenStalledError,
+        () => {
+          logger.warn("An agent session did not open in time. It opens again in a new process.", {
+            provider: this.provider,
+            limitMs,
+          });
+          return this.#openThreadWithModels(params, resume, laterLimitsMs);
         },
       ),
     );
@@ -1929,6 +1941,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this: AcpAgentClient,
     params: unknown,
     resume: boolean,
+    openLimitMs?: number,
   ): Effect.fn.Return<{ thread: { id: string } }, ProviderClientOperationError> {
     const requestedThreadId = getString(params, "threadId");
     if (resume && requestedThreadId && !this.#supportsSessionResume && !this.#loadsSessions) {
@@ -1974,6 +1987,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                       (failure) => failure.cause instanceof RequestError && failure.cause.code === -32000,
                       () => Effect.sleep(SESSION_SIGN_IN_RETRY_MS).pipe(Effect.andThen(request)),
                     ),
+                  )
+                : request;
+            const withinOpenLimit = <A>(request: Effect.Effect<A, ProviderClientOperationError>) =>
+              sessionTransport && openLimitMs !== undefined
+                ? request.pipe(
+                    Effect.timeoutOrElse({
+                      duration: openLimitMs,
+                      orElse: () => Effect.fail(providerFailure(new SessionOpenStalledError(this.#label))),
+                    }),
                   )
                 : request;
             const additionalDirectories = getArray(params, "runtimeWorkspaceRoots").filter(isString);
@@ -2025,8 +2047,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               );
               const response = providerResult(
                 yield* Effect.result(
-                  afterSignInRead(
-                    sessionTransport ? restored : this.#whileProcessWrites(restored, `session/${restoreMethod}`),
+                  withinOpenLimit(
+                    afterSignInRead(
+                      sessionTransport ? restored : this.#whileProcessWrites(restored, `session/${restoreMethod}`),
+                    ),
                   ),
                 ),
               );
@@ -2038,7 +2062,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               const created = providerCall(() => connection().newSession({ cwd, ...directories, mcpServers, ...meta }));
               const response = providerResult(
                 yield* Effect.result(
-                  afterSignInRead(sessionTransport ? created : this.#whileProcessWrites(created, "session/new")),
+                  withinOpenLimit(
+                    afterSignInRead(sessionTransport ? created : this.#whileProcessWrites(created, "session/new")),
+                  ),
                 ),
               );
               id = response.sessionId;
@@ -5245,6 +5271,13 @@ class SessionModelsNotLoadedError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "SessionModelsNotLoadedError";
+  }
+}
+
+class SessionOpenStalledError extends Error {
+  constructor(label: string) {
+    super(`${label} did not open the session in time.`);
+    this.name = "SessionOpenStalledError";
   }
 }
 

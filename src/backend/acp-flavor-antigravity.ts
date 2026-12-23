@@ -422,6 +422,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   relayStdioMcpServers: "unconfined",
   mcpToolCallLimitMs: 180_000,
   mcpListLimit: { ms: 5_000, since: "1.5.11" },
+  sessionOpenLimitsMs: [3_000, 4_000, 5_000, 6_000, 8_000],
   sessionMeta: { antigravity: { disabledTools: [...ANTIGRAVITY_DISABLED_TOOLS] } },
   approvedEditSweep: /^\s*Tool call was approved but never executed\.?\s*$/u,
   mcpCallInputNamesServer: true,

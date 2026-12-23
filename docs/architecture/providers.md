@@ -1633,6 +1633,24 @@ minutes, doubling up to an hour). CodexBar and openusage first wait for `Retry-A
 SDK and the Codex app-server do not give Marion Agent that header, so the gate uses only the doubling.
 `scripts/usage-read-pacing-e2e.ts` checks the gate with a fake Codex.
 
+A message that starts waits at most 5 seconds for its reading (`AgentService.#readStartQuota`). After that it
+starts as with no reading, but only when nothing holds such a start: a recent reading near the limit, or four
+turns without a complete reading on the account, make it wait for the reading as before. The read goes on in
+the background and its result counts for the next message. While it runs, other messages with the same account
+and model do not wait 5 seconds again and start no second read. The read ends when the service stops.
+
+### Slow Gemini session starts
+
+Each Gemini session opens in a process of its own, and that process sends three or more requests to Google one
+after the other: for the account, the models and the settings. On a bad day of Google's service, some requests
+hang for 60 seconds or more, while a process that starts next to it is ready in one second: on 23 December
+2026, 10 to 50 % of the starts hung. So `sessionOpenLimitsMs` in the Gemini flavor stops a process after 3
+seconds, then after 4, 5, 6 and 8, and opens the session again in a new process. The last try has no limit, so
+a session that is only slow still opens. Of 2,198 session starts in December 2026, 99 % took less than 3
+seconds. A prompt has no such
+limit, because Marion Agent never sends a message twice.
+`scripts/antigravity-slow-google-e2e.ts` checks both waits with a fake CLI.
+
 ### Gemini quota floor
 
 Background work must not use up the Gemini quota that the owner needs for chats. The owner sets

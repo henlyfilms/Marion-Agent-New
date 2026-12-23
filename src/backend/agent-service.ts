@@ -222,7 +222,7 @@ import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, redactText, toLogValue } from "@marion/logging";
 import { workflowMediaCreditsOf, workflowMediaProvidersOf } from "@marion/team-client/workflow-decoding";
 import { type CauseCode, classifyFailure, isCauseCode } from "@marion/user-errors/failure-cause";
-import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
+import { Cause, Deferred, Effect, Exit, Fiber, Option, Result, Schema, Scope, Semaphore } from "effect";
 import { type AgentFolderGrantHost, agentFolderRefusal, grantAgentFolder } from "./agent/agent-folder-grant";
 import { AgentMemories } from "./agent/agent-memories";
 import { AgentMessageLimits } from "./agent/agent-message-limits";
@@ -361,7 +361,7 @@ import { ProviderSignInWaits } from "./agent/provider-sign-in-waits";
 import { QueueControls } from "./agent/queue-controls";
 import { decideQuotaFallback, type QuotaFallbackDecision, quotaFallbackCandidates } from "./agent/quota-fallback";
 import type { QuotaFloorGuard } from "./agent/quota-floor-guard";
-import { QuotaReservations, type QuotaScope } from "./agent/quota-reservations";
+import { type QuotaReading, QuotaReservations, type QuotaScope } from "./agent/quota-reservations";
 import { burstSender, ReplyBursts } from "./agent/reply-bursts";
 import {
   type FollowsUpOwnAnswer,
@@ -699,6 +699,7 @@ function agentCreateKey(sender: ConversationMessageSender | undefined, operation
 }
 const MAX_SECTION_TEAMMATES = 32;
 const TASK_STOP_WAIT_MS = 15_000;
+const START_QUOTA_WAIT_MS = 5_000;
 const PARTIAL_LIST_RECHECK_MS = 5_000;
 const CODEX_SESSION_IDLE_RELEASE_MS = 5 * 60_000;
 const CODEX_IDLE_SESSION_LIMIT = 1;
@@ -745,6 +746,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     profileClients: this.#profileClients,
   });
   #scope = Scope.makeUnsafe();
+  readonly #lateQuotaReads = new Map<string, Fiber.Fiber<QuotaReading>>();
   readonly #pendingUserSends = new Map<string, Deferred.Deferred<QueuedMessageReceipt, AgentLifecycleFailed>>();
   readonly #pendingTaskStarts = new Map<string, Deferred.Deferred<AgentTask, AgentLifecycleFailed>>();
   readonly #pendingAgentCreates = new Map<string, Deferred.Deferred<AgentSummary, AgentLifecycleFailed>>();
@@ -2111,7 +2113,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       threads: this.#threads,
       memory: this.#memoryHold,
       usageLimits: this.#usageLimits,
-      readQuota: (scope) => this.#readQuota(scope),
+      readQuota: (scope) => this.#readStartQuota(scope),
       planContinuation: this.#planContinuation,
       tasks: this.#tasks,
       hooks: {
@@ -7858,6 +7860,30 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       Effect.map((usage) => this.#quota.reading(scope, usage)),
     );
   }
+
+  readonly #readStartQuota = Effect.fn("AgentService.readStartQuota")(function* (
+    this: AgentService,
+    scope: QuotaScope,
+  ): Effect.fn.Return<QuotaReading> {
+    const key = JSON.stringify([scope.provider, scope.accountId, scope.model]);
+    const late = this.#lateQuotaReads.get(key);
+    const read = late ?? (yield* this.#readQuota(scope).pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
+    const finished = Fiber.await(read).pipe(
+      Effect.map((exit) => (Exit.isSuccess(exit) ? exit.value : this.#quota.reading(scope, { limits: [] }))),
+    );
+    if (!late) {
+      const inTime = yield* finished.pipe(Effect.timeoutOption(START_QUOTA_WAIT_MS));
+      if (Option.isSome(inTime)) return inTime.value;
+      if (!this.#lateQuotaReads.has(key)) {
+        this.#lateQuotaReads.set(key, read);
+        read.addObserver(() => this.#lateQuotaReads.delete(key));
+      }
+    }
+    const unread = this.#quota.reading(scope, { limits: [] });
+    if (unread.check() !== null) return yield* finished;
+    logger.info("A quota reading takes long. The message starts without it.", { provider: scope.provider });
+    return unread;
+  });
 
   readonly wakeParkedCoder = Effect.fn("AgentService.wakeParkedCoder")(function* (
     this: AgentService,
