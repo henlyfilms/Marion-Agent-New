@@ -36,6 +36,10 @@ export function staticChatVisualOptions(url: URL): ChatVisualDocumentOptions | n
   return appearance === "light" || appearance === "dark" ? { theme: chatVisualAppTheme(appearance), appearance } : {};
 }
 
+export function chatVisualPolicy(url: URL): string {
+  return staticChatVisualOptions(url) === null ? INTERACTIVE_PAGE_POLICY : STATIC_PAGE_POLICY;
+}
+
 export function chatVisualResponse(
   bytes: Uint8Array,
   options: ChatVisualDocumentOptions = {},
