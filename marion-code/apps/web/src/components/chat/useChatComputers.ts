@@ -2,15 +2,20 @@ import type { EnvironmentThreadShell } from "@marion-code/client-runtime/state/s
 import {
   type EnvironmentId,
   type ModelSelection,
+  type ProjectId,
+  type ScopedThreadRef,
   resolveEnvironmentMachineKind,
 } from "@marion-code/contracts";
 import { useRef } from "react";
 
 import type { DraftId, DraftSessionState } from "~/composerDraftStore";
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { readChatMoveEnd, requestChatMove, startChatElsewhere } from "~/state/chatMove";
+import { readPendingWorkspaceDefault } from "~/lib/draftWorkspaceDefaults";
+import { readChatMoveEnd, requestChatMove } from "~/state/chatMove";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
-import type { EnvironmentOption } from "../BranchToolbar.logic";
+import { type NewChatWorktree, startChatElsewhere } from "~/state/startChatElsewhere";
+import { readWorktreeBaseBranch } from "~/worktreeRepositoryChoiceStore";
+import type { EnvironmentOption, StartElsewhere } from "../BranchToolbar.logic";
 
 /** All computers that this Mac can move a chat between, with `current` also while it is away. */
 function useMovableComputers(
@@ -78,50 +83,69 @@ export function useChatComputers(
 }
 
 /**
- * The computers that a new chat can start on, also those that do not have its project yet. Null when
- * the usual choice between the computers of the project already offers all of them.
+ * The computers that a new chat can start on although they do not have its project yet. Null when
+ * there is none, so that the choice between the computers of the project stays as it is.
  */
 export function useNewChatComputers(input: {
   readonly draftId: DraftId | null;
   readonly draft: DraftSessionState | null;
+  readonly project: {
+    readonly id: ProjectId;
+    readonly environmentId: EnvironmentId;
+    readonly title: string;
+    readonly workspaceRoot: string;
+  } | null;
   readonly readModelSelection: () => ModelSelection | undefined;
   readonly title: string;
+  /** The new worktree that a normal send would make, or null when it makes none. */
+  readonly worktree: Omit<NewChatWorktree, "plainBaseBranch"> | null;
+  readonly linkPullRequest: (chat: ScopedThreadRef, url: string) => Promise<void>;
   readonly projectEnvironments: readonly EnvironmentOption[];
-  readonly selectProjectEnvironment: (environmentId: EnvironmentId) => void;
-}): {
-  readonly options: readonly EnvironmentOption[];
-  readonly choose: (environmentId: EnvironmentId) => void;
-} | null {
+}): StartElsewhere | null {
   const { draftId, draft, projectEnvironments } = input;
   const open = draftId !== null && draft !== null && !draft.promotedTo;
-  const options = useMovableComputers(open ? draft.environmentId : null, projectEnvironments);
+  const options = useMovableComputers(
+    open ? draft.environmentId : null,
+    projectEnvironments,
+  ).filter(
+    ({ environmentId }) =>
+      environmentId !== draft?.environmentId &&
+      !projectEnvironments.some((option) => option.environmentId === environmentId),
+  );
   const starting = useRef(false);
-  const choose = useStableCallback((environmentId: EnvironmentId) => {
-    if (!open || environmentId === draft.environmentId || starting.current) return;
+  const start = useStableCallback(async (environmentId: EnvironmentId) => {
     const target = options.find((option) => option.environmentId === environmentId);
     const to = readChatMoveEnd(environmentId);
     const modelSelection = input.readModelSelection();
-    if (target === undefined || to === null || modelSelection === undefined) return;
-    if (target.projectId !== null) return input.selectProjectEnvironment(environmentId);
-    starting.current = true;
-    void startChatElsewhere({
+    const { project, worktree } = input;
+    if (!open || target === undefined || to === null) return;
+    if (project === null || modelSelection === undefined) return;
+    await startChatElsewhere({
       draftId,
-      environmentId: draft.environmentId,
-      thread: {
-        threadId: draft.threadId,
-        projectId: draft.projectId,
-        title: input.title,
-        modelSelection,
-        runtimeMode: draft.runtimeMode,
-        interactionMode: draft.interactionMode,
-        branch: draft.branch,
-        worktreePath: draft.worktreePath,
-      },
+      project,
+      title: input.title,
+      modelSelection,
+      worktree:
+        worktree === null
+          ? null
+          : { ...worktree, plainBaseBranch: readWorktreeBaseBranch(project) },
+      linkPullRequest: input.linkPullRequest,
       to: to.end,
       toLabel: target.label,
-    }).finally(() => {
-      starting.current = false;
     });
   });
-  return options.some(({ projectId }) => projectId === null) ? { options, choose } : null;
+  const choose = useStableCallback((environmentId: EnvironmentId) => {
+    if (draftId === null || starting.current) return;
+    starting.current = true;
+    // Like a send, this waits for the workspace that the project file asks for.
+    const ready = readPendingWorkspaceDefault(draftId) ?? Promise.resolve();
+    void ready
+      .then((outcome) =>
+        outcome === false || outcome === "moved" ? undefined : start(environmentId),
+      )
+      .finally(() => {
+        starting.current = false;
+      });
+  });
+  return options.length > 0 ? { options, choose } : null;
 }

@@ -55,6 +55,7 @@ import {
   syncDocumentWindowControlsOverlayClass,
 } from "./lib/windowControlsOverlay";
 import { startProviderAuthDelivery } from "./providerAuthDelivery";
+import { reportEndedChatMoves, setChatMoveNavigation } from "./state/chatMove";
 import { setDesktopSessionRouter } from "./components/desktopSessions/openDesktopSession";
 import { getRouter, type AppRouter } from "./router";
 import { appAtomRegistry } from "./rpc/atomRegistry";
@@ -69,7 +70,11 @@ import { guardDomAgainstPageTranslation } from "./lib/pageTranslationGuard";
 import { installCommandPaletteCommands } from "./shortcuts/commandPaletteCommands";
 import { registerOpenFavoriteEditorCommand } from "./components/chat/OpenInPickerShortcut";
 import { environmentThreadShells, threadEnvironment } from "./state/threads";
-import { resolveActiveThreadRouteRef, resolveThreadRouteTarget } from "./threadRoutes";
+import {
+  buildThreadRouteParams,
+  resolveActiveThreadRouteRef,
+  resolveThreadRouteTarget,
+} from "./threadRoutes";
 
 /** Writes appearance settings onto the document, touching only the groups that changed. */
 function startClientAppearance(): void {
@@ -269,6 +274,13 @@ export function startAppServices(): AppRouter {
   const router = getRouter(isElectron ? createHashHistory() : createBrowserHistory());
 
   setDesktopSessionRouter(router);
+  setChatMoveNavigation((thread) => {
+    void router.navigate({
+      to: "/$environmentId/$threadId",
+      params: buildThreadRouteParams(thread),
+    });
+  });
+  void reportEndedChatMoves();
 
   if (isElectron) {
     syncDocumentElectronPlatformClasses(navigator.platform);

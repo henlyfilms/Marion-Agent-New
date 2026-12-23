@@ -798,6 +798,10 @@ interface ComposerDraftStoreState {
   clearComposerPromptAndImages: (threadRef: ComposerThreadTarget) => void;
   /** Moves all user content into a destination that has none; otherwise leaves both drafts alone. */
   moveComposerContent: (from: ComposerThreadTarget, to: ComposerThreadTarget) => void;
+  /** Like `moveComposerContent`, but adds to what the destination holds already. */
+  joinComposerContent: (from: ComposerThreadTarget, to: ComposerThreadTarget) => void;
+  /** Gives an uploaded file its bytes back, so that it can be uploaded to another environment. */
+  setFileBytes: (threadRef: ComposerThreadTarget, fileId: string, bytes: File) => void;
 }
 
 export interface EffectiveComposerModelState {
@@ -2877,6 +2881,93 @@ function toHydratedDraftThreadState(
   };
 }
 
+function joinById<Item>(
+  first: ReadonlyArray<Item>,
+  second: ReadonlyArray<Item>,
+  idOf: (item: Item) => string,
+): Item[] {
+  const known = new Set(first.map(idOf));
+  return [...first, ...second.filter((item) => !known.has(idOf(item)))];
+}
+
+/** `second` goes after `first`. A message replies to one response, so the other becomes a quote. */
+function joinComposerContents(
+  first: ComposerThreadDraftState,
+  second: ComposerThreadDraftState,
+): ReturnType<typeof composerDraftContent> {
+  const secondReply = second.replyTo;
+  const quote =
+    first.replyTo !== null &&
+    secondReply !== null &&
+    first.replyTo.contextId !== secondReply.contextId
+      ? `> ${secondReply.label}`
+      : "";
+  const byId = (item: { readonly id: string }) => item.id;
+  const byContextId = (item: { readonly contextId: string }) => item.contextId;
+  return {
+    prompt: [first.prompt, quote, second.prompt]
+      .filter((text) => text.trim().length > 0)
+      .join("\n\n"),
+    images: joinById(first.images, second.images, byId),
+    files: joinById(first.files, second.files, byId),
+    nonPersistedImageIds: joinById(
+      first.nonPersistedImageIds,
+      second.nonPersistedImageIds,
+      (id) => id,
+    ),
+    persistedAttachments: joinById(first.persistedAttachments, second.persistedAttachments, byId),
+    terminalContexts: joinById(first.terminalContexts, second.terminalContexts, byId),
+    previewAnnotations: joinById(first.previewAnnotations, second.previewAnnotations, byId),
+    reviewComments: joinById(first.reviewComments, second.reviewComments, byId),
+    threadContexts: joinById(first.threadContexts, second.threadContexts, byContextId),
+    environmentContexts: joinById(
+      first.environmentContexts,
+      second.environmentContexts,
+      byContextId,
+    ),
+    replyTo: first.replyTo ?? secondReply,
+  };
+}
+
+function transferComposerContent(
+  state: ComposerDraftStoreState,
+  from: ComposerThreadTarget,
+  to: ComposerThreadTarget,
+  join: boolean,
+): ComposerDraftStoreState | Pick<ComposerDraftStoreState, "draftsByThreadKey"> {
+  const fromKey = resolveComposerDraftKey(state, from) ?? "";
+  const toKey = resolveComposerDraftKey(state, to) ?? "";
+  if (fromKey.length === 0 || toKey.length === 0 || fromKey === toKey) return state;
+  const source = state.draftsByThreadKey[fromKey];
+  const destination = state.draftsByThreadKey[toKey] ?? createEmptyThreadDraft();
+  const joins = composerDraftHasUserContent(destination);
+  if (!source || (joins && (!join || !composerDraftHasUserContent(source)))) return state;
+  const destinationEnvironmentId =
+    typeof to === "string"
+      ? (state.draftThreadsByThreadKey[toKey]?.environmentId ??
+        parseScopedThreadKey(toKey)?.environmentId ??
+        null)
+      : to.environmentId;
+  const nextDestination = clearStaleFileUploadMetadata(
+    {
+      ...destination,
+      ...(joins ? joinComposerContents(destination, source) : composerDraftContent(source)),
+    },
+    destinationEnvironmentId,
+  );
+  // Moved images still use these blob URLs at the destination; do not revoke them.
+  const nextSource: ComposerThreadDraftState = {
+    ...source,
+    ...composerDraftContent(createEmptyThreadDraft()),
+  };
+  const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
+  if (shouldRemoveDraft(nextSource)) delete nextDraftsByThreadKey[fromKey];
+  else nextDraftsByThreadKey[fromKey] = nextSource;
+  if (shouldRemoveDraft(nextDestination)) delete nextDraftsByThreadKey[toKey];
+  else nextDraftsByThreadKey[toKey] = nextDestination;
+  return { draftsByThreadKey: nextDraftsByThreadKey };
+}
+
 const composerDraftStore = create<ComposerDraftStoreState>()(
   persist(
     (setBase, get) => {
@@ -4640,45 +4731,26 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
         },
-        moveComposerContent: (from, to) => {
-          const fromKey = resolveComposerDraftKey(get(), from) ?? "";
-          const toKey = resolveComposerDraftKey(get(), to) ?? "";
-          if (fromKey.length === 0 || toKey.length === 0 || fromKey === toKey) {
-            return;
-          }
+        moveComposerContent: (from, to) =>
+          set((state) => transferComposerContent(state, from, to, false)),
+        joinComposerContent: (from, to) =>
+          set((state) => transferComposerContent(state, from, to, true)),
+        setFileBytes: (threadRef, fileId, bytes) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
           set((state) => {
-            const source = state.draftsByThreadKey[fromKey];
-            const destination = state.draftsByThreadKey[toKey] ?? createEmptyThreadDraft();
-            if (!source || composerDraftHasUserContent(destination)) {
-              return state;
-            }
-            const destinationEnvironmentId =
-              typeof to === "string"
-                ? (state.draftThreadsByThreadKey[toKey]?.environmentId ??
-                  parseScopedThreadKey(toKey)?.environmentId ??
-                  null)
-                : to.environmentId;
-            const nextDestination = clearStaleFileUploadMetadata(
-              { ...destination, ...composerDraftContent(source) },
-              destinationEnvironmentId,
-            );
-            // Moved images still use these blob URLs at the destination; do not revoke them.
-            const nextSource: ComposerThreadDraftState = {
-              ...source,
-              ...composerDraftContent(createEmptyThreadDraft()),
+            const current = state.draftsByThreadKey[threadKey];
+            if (!current?.files.some((file) => file.id === fileId)) return state;
+            return {
+              draftsByThreadKey: {
+                ...state.draftsByThreadKey,
+                [threadKey]: {
+                  ...current,
+                  files: current.files.map((file) =>
+                    file.id === fileId ? { ...file, file: bytes } : file,
+                  ),
+                },
+              },
             };
-            const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
-            if (shouldRemoveDraft(nextSource)) {
-              delete nextDraftsByThreadKey[fromKey];
-            } else {
-              nextDraftsByThreadKey[fromKey] = nextSource;
-            }
-            if (shouldRemoveDraft(nextDestination)) {
-              delete nextDraftsByThreadKey[toKey];
-            } else {
-              nextDraftsByThreadKey[toKey] = nextDestination;
-            }
-            return { draftsByThreadKey: nextDraftsByThreadKey };
           });
         },
       };

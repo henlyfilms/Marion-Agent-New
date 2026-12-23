@@ -45,6 +45,7 @@ beforeEach(() => {
   mocks.connected = [];
   mocks.managed = true;
   mocks.carry.mockReset();
+  mocks.carry.mockResolvedValue(true);
 });
 
 it("waits for a computer of the owner and opens the chat there once it answers", async () => {
@@ -60,4 +61,26 @@ it("reads a chat on another machine over its link", async () => {
   mocks.managed = false;
   const screen = await render(follower());
   await expect.element(screen.getByText(/^Went to \/linked\//u)).toBeInTheDocument();
+});
+
+it("carries again right before it leaves, and once more when the editor closes", async () => {
+  const screen = await render(follower());
+  expect(mocks.carry).toHaveBeenCalledTimes(1);
+  mocks.connected = [laptop];
+  await screen.rerender(follower());
+  await expect.element(screen.getByText("Went to /$environmentId/$threadId")).toBeInTheDocument();
+  const before = mocks.carry.mock.calls.length;
+  expect(before).toBeGreaterThan(1);
+  await screen.unmount();
+  expect(mocks.carry).toHaveBeenCalledTimes(before + 1);
+});
+
+it("stays at the old copy while a message is still there", async () => {
+  mocks.connected = [laptop];
+  const carry = Promise.resolve(false);
+  mocks.carry.mockReturnValue(carry);
+  const screen = await render(follower());
+  await carry;
+  await screen.rerender(follower());
+  expect(screen.container.textContent).toBe("");
 });

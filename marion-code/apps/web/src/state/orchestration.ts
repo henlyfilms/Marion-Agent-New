@@ -13,3 +13,9 @@ export const threadTitlesRead = createEnvironmentRpcCommand(connectionAtomRuntim
   label: "environment-data:orchestration:thread-titles-read",
   tag: ORCHESTRATION_V2_WS_METHODS.getThreadTitles,
 });
+
+/** Without a first message the server makes the chat and its workspace, and starts no agent. */
+export const threadLaunch = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:orchestration:thread-launch",
+  tag: ORCHESTRATION_V2_WS_METHODS.launchThread,
+});

@@ -12,7 +12,7 @@ import { isScratchProject } from "@marion-code/client-runtime/state/projects";
 
 import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
 import { useMarionCodeProjectFileState } from "../../hooks/useMarionCodeProjectFileScripts";
-import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
+import { type EnvMode, type EnvironmentOption, type StartElsewhere } from "../BranchToolbar.logic";
 import { BranchToolbar } from "../BranchToolbar";
 import GitActionsControl from "../GitActionsControl";
 import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
@@ -83,6 +83,7 @@ interface ThreadDetailsPanelProps extends Pick<
   autoEnvironmentLabel?: string | undefined;
   onAutoEnvironment?: (() => void) | undefined;
   onEnvironmentChange?: (environmentId: EnvironmentId) => void;
+  startElsewhere?: StartElsewhere | null;
   onEnvModeChange: (mode: EnvMode) => void;
   envMode: EnvMode;
   activeThreadBranchOverride?: string | null;
@@ -212,6 +213,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               {...(props.onEnvironmentChange
                 ? { onEnvironmentChange: props.onEnvironmentChange }
                 : {})}
+              startElsewhere={props.startElsewhere ?? null}
               autoEnvironmentLabel={props.autoEnvironmentLabel}
               onAutoEnvironment={props.onAutoEnvironment}
               {...branchToolbarProps}

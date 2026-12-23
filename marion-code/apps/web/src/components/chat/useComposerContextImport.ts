@@ -58,6 +58,7 @@ import { randomUUID } from "~/lib/utils";
 import { readPreparedConnection } from "~/state/session";
 import { resolveAssetUrl } from "~/assets/assetUrls";
 import { toKindScopedComposerContextId } from "@marion-code/shared/composerContextReferences";
+import { downloadAttachmentBlob } from "~/lib/downloadAttachment";
 import { toastManager } from "../ui/toast";
 import {
   type ComposerDraftContextRecords,
@@ -75,15 +76,6 @@ import { environmentThreadDetails } from "~/state/threads";
 const isUnreachable = Schema.is(
   Schema.Union([ConnectionTransientError, ConnectionBlockedError, EnvironmentRpcUnavailableError]),
 );
-
-async function downloadAttachmentBlob(url: string): Promise<Blob | null> {
-  try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
-    return response.ok ? await response.blob() : null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Imports copied composer context (terminal output, review comments, annotations, threads,

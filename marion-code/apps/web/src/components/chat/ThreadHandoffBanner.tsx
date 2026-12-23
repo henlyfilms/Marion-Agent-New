@@ -59,23 +59,35 @@ export function ThreadHandoffFollower({
   readonly shell: HandoffShell | null | undefined;
 }) {
   const connected = useConnectedEnvironmentIds();
+  const [carriedTo, setCarriedTo] = useState<string | null>(null);
   const handoff = shell?.handoff;
   const arrived = handoff?.state === "departed" ? handoff : null;
   const arrivedIn = arrived?.environmentId;
   const arrivedAs = arrived?.threadId;
+  const isConnected = arrivedIn !== undefined && connected.includes(arrivedIn);
+  const canOpen = isConnected || (arrivedIn !== undefined && readChatMoveEnd(arrivedIn) === null);
+  const there = canOpen ? `${arrivedIn}:${arrivedAs}` : null;
   useEffect(() => {
-    if (arrivedIn !== undefined && arrivedAs !== undefined) carryTypedMessage(arrivedIn, arrivedAs);
-  }, [arrivedIn, arrivedAs]);
+    if (arrivedIn === undefined || arrivedAs === undefined) return;
+    let left = false;
+    void carryTypedMessage(arrivedIn, arrivedAs).then((carried) => {
+      if (carried && !left) setCarriedTo(there);
+    });
+    // The editor stays open until the other copy shows, so its last words go along here.
+    return () => {
+      left = true;
+      void carryTypedMessage(arrivedIn, arrivedAs);
+    };
+  }, [arrivedIn, arrivedAs, there]);
   if (shell == null || handoff?.state !== "departed") return null;
-  const there = scopeThreadRef(handoff.environmentId, handoff.threadId);
-  const isConnected = connected.includes(handoff.environmentId);
-  if (!isConnected && readChatMoveEnd(handoff.environmentId) !== null) return null;
+  if (there === null || carriedTo !== there) return null;
+  const threadRef = scopeThreadRef(handoff.environmentId, handoff.threadId);
   return isConnected ? (
-    <Navigate to="/$environmentId/$threadId" params={buildThreadRouteParams(there)} replace />
+    <Navigate to="/$environmentId/$threadId" params={buildThreadRouteParams(threadRef)} replace />
   ) : (
     <Navigate
       to="/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId"
-      params={linkedThreadRouteParams({ viaEnvironmentId: shell.environmentId, ...there })}
+      params={linkedThreadRouteParams({ viaEnvironmentId: shell.environmentId, ...threadRef })}
       search={{ connect: true }}
       replace
     />

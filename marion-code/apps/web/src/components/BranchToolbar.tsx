@@ -44,6 +44,7 @@ import {
   ADD_TO_MACHINE_LABEL_CLASS,
   type EnvMode,
   type EnvironmentOption,
+  type StartElsewhere,
   resolveContextStripLabelsCompact,
   resolveCurrentWorkspaceLabel,
   resolveEnvModeLabel,
@@ -130,6 +131,8 @@ interface BranchToolbarProps {
   trailing?: ReactNode;
   availableEnvironments?: readonly EnvironmentOption[];
   onEnvironmentChange?: (environmentId: EnvironmentId) => void;
+  /** Offered next to `availableEnvironments`, with an action of their own. */
+  startElsewhere?: StartElsewhere | null;
   /** Replaces the label of the computer in a started thread that can move to another one. */
   computerPicker?: ReactNode;
 }
@@ -709,8 +712,9 @@ export const BranchToolbar = memo(function BranchToolbar({
   envLocked,
   onCheckoutPullRequestRequest,
   onComposerFocusRequest,
-  availableEnvironments,
-  onEnvironmentChange,
+  availableEnvironments: projectEnvironments,
+  onEnvironmentChange: onProjectEnvironmentChange,
+  startElsewhere = null,
   computerPicker = null,
   trailing,
 }: BranchToolbarProps) {
@@ -766,7 +770,20 @@ export const BranchToolbar = memo(function BranchToolbar({
     ],
   );
 
-  const addTargets = useAddProjectTargets(activeProject, availableEnvironments);
+  const addTargets = useAddProjectTargets(activeProject, projectEnvironments);
+  const availableEnvironments =
+    startElsewhere === null
+      ? projectEnvironments
+      : [...(projectEnvironments ?? []), ...startElsewhere.options].toSorted(
+          (left, right) => Number(right.pinned === true) - Number(left.pinned === true),
+        );
+  const onEnvironmentChange =
+    startElsewhere === null
+      ? onProjectEnvironmentChange
+      : (nextEnvironmentId: EnvironmentId) =>
+          startElsewhere.options.some((option) => option.environmentId === nextEnvironmentId)
+            ? startElsewhere.choose(nextEnvironmentId)
+            : onProjectEnvironmentChange?.(nextEnvironmentId);
   const onAddToMachine = (targetEnvironmentId: EnvironmentId | null) =>
     openAddProjectToMachine({ projectRef: activeProjectRef, targetEnvironmentId });
   // A project on one machine still gets the picker when it can be added to another.

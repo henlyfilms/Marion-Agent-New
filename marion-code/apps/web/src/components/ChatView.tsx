@@ -244,6 +244,7 @@ import { useWaitingMessages, useWaitingMessagesBannerItem } from "./chat/useWait
 import { canKeepMessagesFor, waitingChatMessage } from "../state/waitingMessages";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
 import { BranchToolbarEnvironmentSelector } from "./BranchToolbarEnvironmentSelector";
+import { chatMovesAtom } from "~/state/chatMove";
 import { useChatComputers, useNewChatComputers } from "./chat/useChatComputers";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
@@ -1523,6 +1524,10 @@ export default function ChatView(props: ChatViewProps) {
     logicalProjectEnvironments.find(
       (environment) => environment.environmentId === activeThread?.environmentId,
     ) ?? null;
+  // Also true for a new chat that starts on another computer, before that computer has it.
+  const movingToMachine = useAtomValue(chatMovesAtom, (moves) =>
+    activeThreadId === null ? null : (moves.get(activeThreadId)?.toLabel ?? null),
+  );
   const showComposerEnvironmentIndicator = shouldShowEnvironmentIndicator({
     activeEnvironment: activeEnvironmentOption,
     canPickEnvironment: hasMultipleEnvironments,
@@ -2153,15 +2158,6 @@ export default function ChatView(props: ChatViewProps) {
           providerSubagentModels,
           reportedModelSelection,
         );
-  const newChatComputers = useNewChatComputers({
-    draftId:
-      envLocked || activeProjectIsScratch || multipleModelSelections !== null ? null : draftId,
-    draft: draftThread ?? null,
-    readModelSelection: () => composerRef.current?.getSendContext().selectedModelSelection,
-    title: activeThread?.title ?? "",
-    projectEnvironments: logicalProjectEnvironments,
-    selectProjectEnvironment: (nextEnvironmentId) => onEnvironmentChangeStable(nextEnvironmentId),
-  });
   const showComposerContextStrip =
     !embedded &&
     shouldShowComposerContextStrip({
@@ -2171,13 +2167,10 @@ export default function ChatView(props: ChatViewProps) {
       isGitRepo,
       showEnvironmentIndicator: showComposerEnvironmentIndicator,
     });
-  const computerChoice =
-    isServerThread && chatComputers !== null && !isDraftHeroState
-      ? { ...chatComputers, choose: chatComputers.move }
-      : newChatComputers === null
-        ? null
-        : { ...newChatComputers, moving: false };
-  const showChatComputerPicker = !embedded && computerChoice !== null;
+  const computerPicker =
+    !embedded && isServerThread && chatComputers !== null && !isDraftHeroState
+      ? chatComputers
+      : null;
   const terminalShortcutLabelOptions = {
     context: {
       terminalFocus: true,
@@ -2705,6 +2698,28 @@ export default function ChatView(props: ChatViewProps) {
       ? (draftThread?.worktreeRepositories ?? rememberedWorktreeRepositories)
       : undefined,
   }).strategyRepositories;
+  const newChatComputers = useNewChatComputers({
+    draftId:
+      embedded || envLocked || activeProjectIsScratch || multipleModelSelections !== null
+        ? null
+        : draftId,
+    draft: draftThread ?? null,
+    project: activeProject,
+    readModelSelection: () => composerRef.current?.getSendContext().selectedModelSelection,
+    title: activeThread?.title ?? "",
+    worktree:
+      sendEnvMode === "worktree" && !activeWorktreePath
+        ? {
+            baseBranch: activeThreadBranch,
+            isGitRepo: knownIsGitRepo,
+            startFromOrigin,
+            repositories: worktreeRepositories,
+          }
+        : null,
+    linkPullRequest: (chat, url) => pullRequestLinking.changeLink(chat, url, true),
+    projectEnvironments: logicalProjectEnvironments,
+  });
+  const showsComputerChoice = computerPicker !== null || newChatComputers !== null;
   const localCheckoutBranchMismatch = isServerThread
     ? resolveLocalCheckoutBranchMismatch({
         effectiveEnvMode: envMode,
@@ -4275,7 +4290,7 @@ export default function ChatView(props: ChatViewProps) {
                     <ChildThreadApprovals threadRef={activeThreadRef} />
                     <div className="relative">
                       <ComposerSurface.Shell
-                        contextRow={showComposerContextStrip || showChatComputerPicker}
+                        contextRow={showComposerContextStrip || showsComputerChoice}
                       >
                         <ComposerSurface.Host
                           inert={queuedRunEdit.isSaving}
@@ -4355,6 +4370,9 @@ export default function ChatView(props: ChatViewProps) {
                                         ? gt`Workspace folder missing`
                                         : null) ??
                                       threadHandoffSendBlockReason(activeThreadShell, messages) ??
+                                      (movingToMachine === null
+                                        ? null
+                                        : gt`Moving to ${{ machine: movingToMachine }}`) ??
                                       (isEnvironmentChanging
                                         ? gt`Preparing machine`
                                         : isRevertingCheckpoint
@@ -4486,7 +4504,7 @@ export default function ChatView(props: ChatViewProps) {
                             data-terminal-open={terminalUiState.terminalOpen ? "true" : undefined}
                             className="relative z-0"
                           >
-                            {(showComposerContextStrip || showChatComputerPicker) && (
+                            {(showComposerContextStrip || showsComputerChoice) && (
                               <div className="pointer-events-auto">
                                 <BranchToolbar
                                   forceNewWorktree={multipleModelSelections !== null}
@@ -4501,14 +4519,14 @@ export default function ChatView(props: ChatViewProps) {
                                   }
                                   showBranchControls={showComposerContextStrip && isGitRepo}
                                   computerPicker={
-                                    showChatComputerPicker ? (
+                                    computerPicker === null ? null : (
                                       <BranchToolbarEnvironmentSelector
-                                        envLocked={computerChoice.moving}
+                                        envLocked={computerPicker.moving}
                                         environmentId={activeThread.environmentId}
-                                        availableEnvironments={computerChoice.options}
-                                        onEnvironmentChange={computerChoice.choose}
+                                        availableEnvironments={computerPicker.options}
+                                        onEnvironmentChange={computerPicker.move}
                                       />
-                                    ) : null
+                                    )
                                   }
                                   {...(routeKind === "draft" && draftId ? { draftId } : {})}
                                   onEnvModeChange={onEnvModeChangeStable}
@@ -4522,7 +4540,7 @@ export default function ChatView(props: ChatViewProps) {
                                           setPendingServerThreadBranch,
                                       }
                                     : {})}
-                                  envLocked={envLocked}
+                                  envLocked={envLocked || movingToMachine !== null}
                                   onComposerFocusRequest={scheduleComposerFocusStable}
                                   {...(canCheckoutPullRequestIntoThread
                                     ? { onCheckoutPullRequestRequest: openPullRequestDialogStable }
@@ -4540,6 +4558,7 @@ export default function ChatView(props: ChatViewProps) {
                                       : undefined
                                   }
                                   availableEnvironments={logicalProjectEnvironments}
+                                  startElsewhere={newChatComputers}
                                   {...(isServerThread
                                     ? {}
                                     : {
@@ -4634,8 +4653,9 @@ export default function ChatView(props: ChatViewProps) {
                   workspaceMutationId={workspaceRevision.revision}
                   isGitRepo={isGitRepo}
                   offersWorkspaceModes={workspaceModesOffered}
-                  envLocked={envLocked}
+                  envLocked={envLocked || movingToMachine !== null}
                   availableEnvironments={logicalProjectEnvironments}
+                  startElsewhere={newChatComputers}
                   autoEnvironmentLabel={autoEnvironmentLabel}
                   onAutoEnvironment={
                     draftId &&
