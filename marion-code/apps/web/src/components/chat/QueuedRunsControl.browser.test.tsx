@@ -1,6 +1,6 @@
 import { RegistryContext } from "@effect/atom-react";
 import type { EnvironmentThreadState } from "@marion-code/client-runtime/state/threads";
-import { RunId } from "@marion-code/contracts";
+import { MessageId, RunId } from "@marion-code/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
 import { createRef, Profiler, type ComponentProps } from "react";
@@ -220,4 +220,26 @@ it("shows a queued code fragment with its first line's indentation", async () =>
   const bubble = page.getByText("retries: 3", { exact: false });
   await expect.element(bubble).toBeVisible();
   expect(bubble.element().textContent).toBe(fragment);
+});
+
+it("shows a message kept for another computer as waiting, without queue buttons", async () => {
+  setup();
+  state.workflow = { activeRun: null, canPromoteToSteer: false, queuedRuns: [] };
+  const kept = {
+    id: MessageId.make("message:kept"),
+    role: "user" as const,
+    text: "Kept on this Mac",
+    runId: null,
+    createdAt: "2026-12-22T12:00:00.000Z",
+    updatedAt: "2026-12-22T12:00:00.000Z",
+    streaming: false,
+    inputIntent: "queued_turn" as const,
+  };
+  await using _screen = await renderQueue({
+    optimisticMessages: [kept],
+    waitingMessages: [{ messageId: kept.id }],
+  });
+
+  await expect.element(page.getByText("Waiting", { exact: true })).toBeVisible();
+  expect(page.getByRole("button").elements()).toHaveLength(0);
 });
