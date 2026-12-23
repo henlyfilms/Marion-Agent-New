@@ -43,6 +43,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
+import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { m } from "../i18n/messages";
@@ -541,7 +542,11 @@ export interface CatalogBackend {
   readonly quarantine?: (raw: string) => Effect.Effect<void, ConnectionTransientError>;
 }
 
+const HOST_READ_RETRY = Schedule.max([Schedule.exponential("300 millis"), Schedule.recurs(5)]);
+
 function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
+  const quarantine = (raw: string) =>
+    writeDatabaseValue(database, CATALOG_STORE_NAME, `${CATALOG_KEY}:corrupt:${Date.now()}`, raw);
   const readBrowser = readDatabaseValue(database, CATALOG_STORE_NAME, CATALOG_KEY).pipe(
     Effect.map((value) => (typeof value === "string" ? value : null)),
   );
@@ -553,6 +558,7 @@ function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
         try: () => bridge.getConnectionCatalog(),
         catch: (cause) => catalogError("load", cause),
       }).pipe(
+        Effect.retry(HOST_READ_RETRY),
         Effect.filterOrElse(
           (stored) => stored !== null || window.desktopBridge !== undefined,
           () => readBrowser,
@@ -574,14 +580,14 @@ function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
                 ),
           ),
         ),
+      quarantine,
     };
   }
 
   return {
     read: readBrowser,
     write: (raw) => writeDatabaseValue(database, CATALOG_STORE_NAME, CATALOG_KEY, raw),
-    quarantine: (raw) =>
-      writeDatabaseValue(database, CATALOG_STORE_NAME, `${CATALOG_KEY}:corrupt:${Date.now()}`, raw),
+    quarantine,
   };
 }
 

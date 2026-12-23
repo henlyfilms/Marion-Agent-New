@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { PHONE_CLIENT_HEADER } from "../auth/PhoneWorkspaceGuard.ts";
 import { REUSABLE_DEV_SESSION_PREFIX } from "../auth/ReusableDevAuth.ts";
 import * as MarionServers from "./MarionServers.ts";
 
@@ -44,7 +45,9 @@ export const isHostWindow = (input: {
   readonly origin: string | undefined;
   readonly host: string | undefined;
   readonly sessionId: string | null;
+  readonly phone: string | undefined;
 }) =>
+  input.phone === undefined &&
   input.sessionId?.startsWith(REUSABLE_DEV_SESSION_PREFIX) === true &&
   (input.origin === undefined || input.origin === `http://${input.host}`);
 
@@ -57,6 +60,7 @@ export const refuseCaller = Effect.fn("MarionServersHttp.refuseCaller")(function
     origin: request.headers.origin,
     host: request.headers.host,
     sessionId: session.value.sessionId,
+    phone: request.headers[PHONE_CLIENT_HEADER],
   })
     ? null
     : answer({ message: "Only Marion Agent on this Mac can do this.", problem: "host" }, 403);

@@ -105,7 +105,14 @@ const make = Effect.gen(function* () {
   const progress = new Map<string, ServerProgress>();
   const locks = new Map<string, Semaphore.Semaphore>();
   const scope = yield* Effect.scope;
-  const signInReturns = new Map<string, Deferred.Deferred<void, SshCommandError>>();
+  const signInReturns = new Map<
+    string,
+    {
+      readonly ready: Deferred.Deferred<void, SshCommandError>;
+      readonly ended: Deferred.Deferred<void>;
+      ending: boolean;
+    }
+  >();
   const lockFor = Effect.fnUntraced(function* (key: string) {
     const known = locks.get(key);
     if (known !== undefined) return known;
@@ -175,15 +182,31 @@ const make = Effect.gen(function* () {
             problem: null,
           });
         const key = `${targetConnectionKey(target)}:${port}`;
-        const running = signInReturns.get(key);
-        if (running !== undefined) return yield* Deferred.await(running);
-        const ready = Deferred.makeUnsafe<void, SshCommandError>();
-        signInReturns.set(key, ready);
-        yield* carrySignInReturn(target, port, ready).pipe(
-          Effect.ensuring(Effect.sync(() => signInReturns.delete(key))),
+        for (;;) {
+          const running = signInReturns.get(key);
+          if (running === undefined) break;
+          if (!running.ending) return yield* Deferred.await(running.ready);
+          yield* Deferred.await(running.ended);
+        }
+        const carried = {
+          ready: Deferred.makeUnsafe<void, SshCommandError>(),
+          ended: Deferred.makeUnsafe<void>(),
+          ending: false,
+        };
+        signInReturns.set(key, carried);
+        const onEnding = Effect.sync(() => {
+          carried.ending = true;
+        });
+        yield* carrySignInReturn(target, port, carried.ready, onEnding).pipe(
+          Effect.ensuring(
+            Effect.suspend(() => {
+              signInReturns.delete(key);
+              return Deferred.succeed(carried.ended, undefined);
+            }),
+          ),
           Effect.forkIn(scope),
         );
-        yield* Deferred.await(ready);
+        yield* Deferred.await(carried.ready);
       },
       Effect.mapError(toServersError),
       Effect.provide(context),

@@ -868,12 +868,16 @@ function StepBody({
     return false;
   };
 
+  const [opening, setOpening] = useState(false);
   const unopenedMessage = gt`Could not open the sign-in page. Copy the link and open it in your browser.`;
   // Opens the page in the click itself and moves on once it opened; a consent the server asks for follows.
   const openPage = (url: string) => {
     setError(null);
     setUnopenedUrl(null);
-    openSignInPage(environmentId, url).then(
+    setOpening(true);
+    const opened = openSignInPage(environmentId, url);
+    void opened.catch(() => undefined).then(() => setOpening(false));
+    opened.then(
       () => onMark("opened"),
       (cause: unknown) => {
         if (isSignInReturnError(cause)) {
@@ -905,12 +909,12 @@ function StepBody({
   const pageUrl = current && step.kind === "openPage" && !marks.opened ? step.url : null;
   const openByItself =
     pageUrl !== null && !disabled && signInPreparation(environmentId, pageUrl) !== null;
-  const openedByItself = useRef(false);
+  const openedByItself = useRef<string | null>(null);
   const openPageNow = useEffectEvent(openPage);
   // oxlint-disable-next-line marion-code/no-unreasoned-state-sync -- opens the sign-in page of another computer once its link arrives, so Set up is the only click
   useEffect(() => {
-    if (!openByItself || pageUrl === null || openedByItself.current) return;
-    openedByItself.current = true;
+    if (!openByItself || pageUrl === null || openedByItself.current === pageUrl) return;
+    openedByItself.current = pageUrl;
     openPageNow(pageUrl);
   }, [openByItself, pageUrl]);
 
@@ -1135,7 +1139,7 @@ function StepBody({
                 <T>Open again</T>
               </InlineButton>
             ) : (
-              <Button size="xs" disabled={disabled} onClick={() => openPage(step.url)}>
+              <Button size="xs" disabled={disabled || opening} onClick={() => openPage(step.url)}>
                 {gt`Open ${{ host }}`}
               </Button>
             )}
@@ -1237,7 +1241,7 @@ function StepBody({
                 <T>Open again</T>
               </InlineButton>
             ) : (
-              <Button size="xs" disabled={disabled} onClick={() => openPage(step.url)}>
+              <Button size="xs" disabled={disabled || opening} onClick={() => openPage(step.url)}>
                 {gt`Open ${{ host }}`}
               </Button>
             )}

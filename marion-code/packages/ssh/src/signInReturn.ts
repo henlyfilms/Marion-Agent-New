@@ -1,6 +1,7 @@
 import type { DesktopSshEnvironmentTarget } from "@marion-code/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
@@ -9,6 +10,7 @@ import { baseSshArgs, buildSshHostSpecEffect, resolveSshCommand } from "./comman
 import { SshCommandError } from "./errors.ts";
 
 const READY = "marion-sign-in-ready";
+const ENDING = "marion-sign-in-ending";
 const LONGEST_SIGN_IN_SECONDS = 900;
 
 /** Ends by itself when nothing on that computer listens on the port any more. */
@@ -18,6 +20,7 @@ export function signInReturnScript(port: number): string {
     `echo ${READY}`,
     "n=0",
     `while [ $n -lt ${LONGEST_SIGN_IN_SECONDS} ] && cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | grep -qE "${listening}"; do sleep 1; n=$((n+1)); done`,
+    `echo ${ENDING}`,
     "sleep 2",
   ].join("; ");
 }
@@ -36,13 +39,14 @@ const refusal = (stderr: string, exitCode: number | null, cause?: unknown) =>
 /**
  * A provider's sign-in page answers to a port on `localhost`. This carries that port from this
  * computer to `target`, so the program that waits there gets the answer. Runs until the sign-in
- * ends there; `ready` completes once the browser can open.
+ * ends there; `ready` completes once the browser can open. After `onEnding` it takes no new page.
  */
 export const carrySignInReturn = Effect.fn("ssh/signInReturn.carry")(
   function* (
     target: DesktopSshEnvironmentTarget,
     port: number,
     ready: Deferred.Deferred<void, SshCommandError>,
+    onEnding: Effect.Effect<void> = Effect.void,
   ) {
     const hostSpec = yield* buildSshHostSpecEffect(target);
     const env = yield* buildSshChildEnvironment({ interactiveAuth: false });
@@ -52,6 +56,10 @@ export const carrySignInReturn = Effect.fn("ssh/signInReturn.carry")(
       ...baseSshArgs(target, { batchMode: "yes" }),
       "-o",
       "ExitOnForwardFailure=yes",
+      "-o",
+      "ServerAliveInterval=15",
+      "-o",
+      "ServerAliveCountMax=3",
       "-o",
       "ControlMaster=no",
       "-o",
@@ -83,14 +91,20 @@ export const carrySignInReturn = Effect.fn("ssh/signInReturn.carry")(
       Stream.decodeText(),
       Stream.splitLines,
       Stream.runForEach((line) =>
-        line.trim() === READY ? Deferred.succeed(ready, undefined) : Effect.void,
+        line.trim() === READY
+          ? Deferred.succeed(ready, undefined)
+          : line.trim() === ENDING
+            ? onEnding
+            : Effect.void,
       ),
       Effect.ignore,
+      Effect.timeoutOption(`${LONGEST_SIGN_IN_SECONDS + 60} seconds`),
+      Effect.flatMap((ended) => (Option.isNone(ended) ? Effect.ignore(child.kill()) : Effect.void)),
     );
     const exitCode = Number(yield* child.exitCode);
     yield* Deferred.fail(ready, refusal(stderr, exitCode));
   },
   Effect.scoped,
-  (carried, _target, _port, ready) =>
+  (carried, _target, _port, ready, _onEnding) =>
     Effect.catch(carried, (cause) => Deferred.fail(ready, refusal("", null, cause))),
 );

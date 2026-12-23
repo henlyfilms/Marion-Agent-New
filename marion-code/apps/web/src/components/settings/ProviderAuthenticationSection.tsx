@@ -65,6 +65,7 @@ export function ProviderAuthenticationSection({
   const [pending, setPending] = useState(false);
   // This window started the sign-in, so it also opens the page.
   const [startedHere, setStartedHere] = useState(false);
+  const [opening, setOpening] = useState(false);
   const pendingRef = useRef(false);
   const terminalQueue = useRef<ProviderAuthRespondInput[]>([]);
   const terminalSending = useRef(false);
@@ -155,7 +156,7 @@ export function ProviderAuthenticationSection({
   }
 
   async function openBrowser() {
-    if (!url || readOnly) return;
+    if (!url || readOnly || opening) return;
     if (!isWebUrl(url)) {
       setError(gt`This sign-in link is not a web address, so it was not opened.`);
       return;
@@ -164,6 +165,7 @@ export function ProviderAuthenticationSection({
     // Reserve tabs before awaiting consent; browsers block later opens.
     const pending = requiresConsent && !window.desktopBridge ? window.open("", "_blank") : null;
     if (pending) pending.opener = null;
+    setOpening(true);
     try {
       if (requiresConsent && !(await send({ type: "browser", action: "accept" }))) {
         pending?.close();
@@ -181,6 +183,7 @@ export function ProviderAuthenticationSection({
           : gt`Could not open the sign-in page. Copy the link and open it in your browser.`,
       );
     }
+    setOpening(false);
   }
 
   const opensByItself =
@@ -261,7 +264,7 @@ export function ProviderAuthenticationSection({
               <Button
                 size="sm"
                 variant="outline"
-                disabled={disabled}
+                disabled={disabled || opening}
                 onClick={() => void openBrowser()}
               >
                 <T>Open browser</T>
@@ -347,7 +350,9 @@ export function ProviderAuthenticationSection({
                           : {}),
                       },
                     }),
-                  );
+                  ).then((started) => {
+                    if (!started) setStartedHere(false);
+                  });
                 }}
               >
                 {signedIn
