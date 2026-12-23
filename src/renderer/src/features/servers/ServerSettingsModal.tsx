@@ -43,6 +43,7 @@ import type { HostPromptCacheTtlOptions, ProviderPromptCacheSource } from "../se
 import { SERVER_NAV_SECTIONS, SERVER_SECTION_TEXT } from "../settings/settings-search-index";
 import { revealPanelWhenReady } from "../settings/settings-tab-activity";
 import { type ServerVaultOptions, ServerVaultPanel } from "../vault/ServerVaultPanel";
+import { SelectedComputer } from "./OtherComputerBots";
 import { createServerAgentsSection, type ServerAgentDefaultsOptions } from "./ServerAgentsSection";
 import type { ServerBrowsingMemoryOptions } from "./ServerBrowsingMemorySetting";
 import { ServerCrmSetting } from "./ServerCrmSetting";
@@ -501,24 +502,27 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
           </SaveBarDock>
         }
         sidebar={
-          <Tabs.List ref={setNavElement} class="settings-modal-nav" aria-label={t("server.settings.sections")}>
-            <For each={navSections()}>
-              {(item, index) => {
-                const Icon = item.icon;
-                return (
-                  <>
-                    <Show when={item.group !== navSections()[index() - 1]?.group && item.group}>
-                      {(group) => <SettingsNavGroupLabel label={t(group())} />}
-                    </Show>
-                    <Tabs.Trigger class="settings-modal-nav-item" value={item.value}>
-                      <Icon aria-hidden="true" />
-                      <span>{t(sections[item.value].title)}</span>
-                    </Tabs.Trigger>
-                  </>
-                );
-              }}
-            </For>
-          </Tabs.List>
+          <>
+            <SelectedComputer />
+            <Tabs.List ref={setNavElement} class="settings-modal-nav" aria-label={t("server.settings.sections")}>
+              <For each={navSections()}>
+                {(item, index) => {
+                  const Icon = item.icon;
+                  return (
+                    <>
+                      <Show when={item.group !== navSections()[index() - 1]?.group && item.group}>
+                        {(group) => <SettingsNavGroupLabel label={t(group())} />}
+                      </Show>
+                      <Tabs.Trigger class="settings-modal-nav-item" value={item.value}>
+                        <Icon aria-hidden="true" />
+                        <span>{t(sections[item.value].title)}</span>
+                      </Tabs.Trigger>
+                    </>
+                  );
+                }}
+              </For>
+            </Tabs.List>
+          </>
         }
       >
         <Tabs.Content

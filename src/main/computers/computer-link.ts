@@ -20,7 +20,8 @@ const logger = createMarionLogger("computer-link");
 
 const RECONNECT_DELAYS_MS = [500, 1_000, 2_000, 5_000, 10_000, 20_000];
 const HANDSHAKE_TIMEOUT_MS = 15_000;
-const SILENCE_LIMIT_MS = 75_000;
+const PING_AFTER_MS = 10_000;
+const SILENCE_LIMIT_MS = 25_000;
 const RESULT_LIMIT = 64 * 1024 * 1024;
 const RESOURCE_TIMEOUT_MS = 60_000;
 
@@ -111,6 +112,7 @@ export class ComputerLink {
   #attempt = 0;
   #retry: ReturnType<typeof setTimeout> | null = null;
   #silence: ReturnType<typeof setTimeout> | null = null;
+  #ping: ReturnType<typeof setInterval> | null = null;
   #nextId = 1;
   #epoch: string | null = null;
   #lastSeq = 0;
@@ -233,9 +235,12 @@ export class ComputerLink {
     });
     this.#socket = socket;
     const current = () => this.#socket === socket;
+    socket.on("upgrade", (response) => response.socket.on("data", () => current() && this.#heard()));
     socket.on("open", () => {
       if (!current()) return;
       this.#held = [];
+      this.#ping = setInterval(() => socket.ping(), PING_AFTER_MS);
+      this.#ping.unref();
       this.#heard();
       socket.send(
         encodePhoneMessage({
@@ -247,11 +252,8 @@ export class ComputerLink {
       );
       this.#flush();
     });
-    socket.on("ping", () => this.#heard());
     socket.on("message", (data) => {
-      if (!current()) return;
-      this.#heard();
-      this.#receive(data.toString());
+      if (current()) this.#receive(data.toString());
     });
     socket.on("error", (error) =>
       logger.info("The connection to another computer failed.", {
@@ -276,6 +278,8 @@ export class ComputerLink {
   #lost(): void {
     if (this.#silence) clearTimeout(this.#silence);
     this.#silence = null;
+    if (this.#ping) clearInterval(this.#ping);
+    this.#ping = null;
     const socket = this.#socket;
     this.#socket = null;
     this.#endpoint = null;
