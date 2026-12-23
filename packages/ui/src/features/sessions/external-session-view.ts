@@ -97,7 +97,7 @@ export interface ShownExternalSessions {
   archived: ExternalSessionRow[];
 }
 
-export function externalSessionRows(sessions: readonly ExternalSession[]): ExternalSessionRow[] {
+function externalSessionRows(sessions: readonly ExternalSession[]): ExternalSessionRow[] {
   const byId = new Map(sessions.map((session) => [session.id, session]));
   const helpers = new Map<string, ExternalSession[]>();
   for (const session of sessions) {
