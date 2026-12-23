@@ -38,6 +38,14 @@ fi
 if [ "$1" = -Tf ]; then exec node -e 'require("node:fs").renameSync(process.argv[1],process.argv[2])' "$2" "$3"; fi
 exec /bin/mv "$@"
 `;
+const SLEEP = `#!/bin/sh
+if [ "$(cat "$HOME/power-cut" 2>/dev/null)" = starting ]; then
+  rm "$HOME/power-cut"
+  kill -9 $PPID
+  exit 1
+fi
+exec /bin/sleep "$@"
+`;
 const LINUX_MOVE = MOVE.replace(/^if \[ "\$1" = -Tf.*\n/m, "");
 const SUMS = `#!/bin/sh
 exec shasum -a 256 -s -c "$3" "$4"
@@ -69,6 +77,7 @@ beforeEach(() => {
     ["systemctl", SYSTEMCTL],
     ["loginctl", "#!/bin/sh\necho yes\n"],
     ["journalctl", "#!/bin/sh\n"],
+    ["sleep", SLEEP],
     ...(linux
       ? ([["mv", LINUX_MOVE]] as const)
       : ([
@@ -193,6 +202,24 @@ describe("server activation", () => {
       const repaired = version("c", 11, 300);
       assert.deepEqual(pick(await install(repaired)), active("ready", repaired));
       assert.deepEqual(opened(), ["a", "a", "c"]);
+    });
+  }
+
+  for (const starts of [true, false]) {
+    const outcome = starts ? "keeps a version that starts" : "goes back from one that does not";
+    it(`${outcome} after a power cut at its first start`, { timeout: 60_000 }, async () => {
+      const works = version("a", 10, 100);
+      const next = version("b", 11, 200, starts);
+      await install(works);
+      NodeFs.writeFileSync(NodePath.join(home, "power-cut"), "starting");
+      assert.equal((await install(next)).state, "error");
+      run("systemctl --user stop marion-server.service");
+      assert.deepEqual(
+        pick(await install(next)),
+        starts ? active("ready", next) : active("failed", works),
+      );
+      assert.deepEqual(opened().slice(0, 2), starts ? ["a", "b"] : ["a", "a"]);
+      assert.isFalse(NodeFs.existsSync(NodePath.join(home, ".marion-server/trying")));
     });
   }
 

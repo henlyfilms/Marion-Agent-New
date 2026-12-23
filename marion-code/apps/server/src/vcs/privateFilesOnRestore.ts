@@ -24,8 +24,8 @@ const entryOf = (bytes: Buffer): GitEntry => {
   const pattern = isText
     ? escapePattern(name)
     : escapePattern(bytes.toString("latin1").replace(/\/$/u, "")).replace(/[\x80-\xff]/gu, "?");
-  // Every file with a private name is private, so one pattern serves all of them.
-  const index = name.split("/").findIndex(isPrivateFile);
+  // Where all below a name is private, one pattern serves every place with that name.
+  const index = name.split("/").findIndex((part) => isPrivateFile(`${part}/file`));
   return {
     name,
     excludePathspec: isText ? `:(top,exclude,literal)${name}` : `:(top,exclude,glob)${pattern}`,

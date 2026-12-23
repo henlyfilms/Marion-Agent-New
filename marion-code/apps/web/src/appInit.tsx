@@ -56,6 +56,7 @@ import {
 } from "./lib/windowControlsOverlay";
 import { startProviderAuthDelivery } from "./providerAuthDelivery";
 import { reportEndedChatMoves, setChatMoveNavigation } from "./state/chatMove";
+import { recoverStartsElsewhere } from "./state/startChatElsewhere";
 import { setDesktopSessionRouter } from "./components/desktopSessions/openDesktopSession";
 import { getRouter, type AppRouter } from "./router";
 import { appAtomRegistry } from "./rpc/atomRegistry";
@@ -281,6 +282,7 @@ export function startAppServices(): AppRouter {
     });
   });
   void reportEndedChatMoves();
+  void recoverStartsElsewhere();
 
   if (isElectron) {
     syncDocumentElectronPlatformClasses(navigator.platform);

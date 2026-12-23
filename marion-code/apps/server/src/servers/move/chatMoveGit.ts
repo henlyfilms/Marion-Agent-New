@@ -6,7 +6,7 @@ import * as Path from "effect/Path";
 import { leftBehindEntries, rawDiffArgs } from "../../vcs/leftBehindEntries.ts";
 import { CHECKPOINT_REFS_PREFIX } from "../../vcs/VcsDriver.ts";
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
-import { isAgentSetting, stayInside } from "./chatMoveGuard.ts";
+import { gitStoreArrives, isAgentSetting, makesGitStore, stayInside } from "./chatMoveGuard.ts";
 import { isPrivateFile, isRebuiltFile, PRIVATE_REASON } from "./privateFiles.ts";
 
 /** Room for the whole history of a project, for a computer that has no copy of it yet. */
@@ -449,7 +449,8 @@ export const treeOf = (root: string) =>
 
 /**
  * Settings of AI tools that differ from `base`, which this computer knows, go to `folder`. The
- * version of `base` comes back in their place, so nothing that arrived can run by itself.
+ * version of `base` comes back in their place, so nothing that arrived can run by itself. Refuses
+ * a new or changed Git store among the files, because Git runs programs that its settings name.
  */
 export const holdSettings = Effect.fn("chatMove.holdSettings")(function* (input: {
   readonly root: string;
@@ -475,7 +476,9 @@ export const holdSettings = Effect.fn("chatMove.holdSettings")(function* (input:
     base,
     input.came,
   ]);
-  const held = names(listed.stdout).filter(isAgentSetting);
+  const arrived = names(listed.stdout);
+  if (yield* makesGitStore(root, arrived)) return yield* gitStoreArrives();
+  const held = arrived.filter(isAgentSetting);
   const came: Array<string> = [];
   const literal = (files: ReadonlyArray<string>) => files.map((file) => `:(top,literal)${file}`);
   for (const file of held) {

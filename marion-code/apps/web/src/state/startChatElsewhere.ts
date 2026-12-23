@@ -4,14 +4,16 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@marion-code/client-runtime/state/runtime";
-import type {
-  ChatMoveEnd,
+import {
+  type ChatMoveEnd,
   EnvironmentId,
-  ModelSelection,
-  ProjectId,
-  ScopedThreadRef,
-  WorktreeSetupSnapshot,
+  type ModelSelection,
+  type ProjectId,
+  type ScopedThreadRef,
+  ThreadId,
+  type WorktreeSetupSnapshot,
 } from "@marion-code/contracts";
+import * as Schema from "effect/Schema";
 import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react";
 
@@ -20,12 +22,13 @@ import { pendingDraftWork } from "../components/chat/pendingDraftWork";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import {
   checkoutPullRequestUrlToLink,
-  type DraftId,
+  DraftId,
   finalizePromotedDraftThreadByRef,
   markPromotedDraftThreadByRef,
   restoreFailedDraftThread,
   useComposerDraftStore,
 } from "../composerDraftStore";
+import { readLocalStorageValue, writeLocalStorageValue } from "../hooks/useLocalStorage";
 import { m } from "../i18n/messages";
 import { draftSendGroup } from "../lib/draftThreadGroup";
 import { newCommandId, newThreadId } from "../lib/utils";
@@ -42,7 +45,7 @@ import {
   requestChatMove,
   showChatMove,
 } from "./chatMove";
-import { readThreadShell } from "./entities";
+import { readThreadShell, waitForThreadShell } from "./entities";
 import { threadLaunch } from "./orchestration";
 import { threadEnvironment } from "./threads";
 import { vcsEnvironment } from "./vcs";
@@ -135,6 +138,62 @@ async function removeEmptyChat(
   });
 }
 
+const STARTS_KEY = "marion-code:starts-elsewhere:v1";
+const Starts = Schema.Array(
+  Schema.Struct({ draftId: DraftId, environmentId: EnvironmentId, threadId: ThreadId }),
+);
+type Start = (typeof Starts.Type)[number];
+const NO_STARTS: ReadonlyArray<Start> = [];
+const FIND_CHAT_MS = 60_000;
+
+const startLock = (threadId: ThreadId) => `marion-code:start-elsewhere:${threadId}`;
+
+/** Written down until the typed text has its place, in case the window closes before that. */
+function rememberStart(start: Start): () => void {
+  let isOver = () => {};
+  const over = new Promise<void>((resolve) => (isOver = resolve));
+  void navigator.locks?.request(startLock(start.threadId), () => over);
+  writeLocalStorageValue(STARTS_KEY, (starts) => [...starts, start], NO_STARTS, Starts);
+  return () => {
+    forgetStart(start.threadId);
+    isOver();
+  };
+}
+
+const forgetStart = (threadId: ThreadId) =>
+  writeLocalStorageValue(
+    STARTS_KEY,
+    (starts) => starts.filter((start) => start.threadId !== threadId),
+    NO_STARTS,
+    Starts,
+  );
+
+/**
+ * Brings back the text of new chats whose start stopped because the window closed. It goes to the
+ * chat if that is there, else to the draft. A start that another window still runs is left alone.
+ */
+export async function recoverStartsElsewhere(findChatMs = FIND_CHAT_MS): Promise<void> {
+  const recover = async ({ draftId, environmentId, threadId }: Start) => {
+    const chat = scopeThreadRef(environmentId, threadId);
+    const isThere = await waitForThreadShell(chat, findChatMs);
+    const draft = useComposerDraftStore.getState().getDraftSession(draftId);
+    if (draft?.promotedTo?.threadId === threadId) {
+      if (isThere) finalizePromotedDraftThreadByRef(chat);
+      else restoreFailedDraftThread(draftId, draft, newThreadId());
+    }
+    forgetStart(threadId);
+  };
+  await Promise.all(
+    readLocalStorageValue(STARTS_KEY, NO_STARTS, Starts).map((start) =>
+      navigator.locks === undefined
+        ? recover(start)
+        : navigator.locks.request(startLock(start.threadId), { ifAvailable: true }, (lock) =>
+            lock === null ? undefined : recover(start),
+          ),
+    ),
+  );
+}
+
 /** What stops a start when the owner cancels it. It says nothing. */
 const startCancelled = new Error("The owner cancelled the start.");
 
@@ -219,6 +278,7 @@ export async function startChatElsewhere(input: {
     if (cancelled || readDraft() === null) throw startCancelled;
   };
   showChatMove(threadId, preparingChatMove(threadId, toLabel, stopId));
+  const startIsOver = rememberStart({ draftId, environmentId, threadId });
   markPromotedDraftThreadByRef(chat);
   try {
     if (worktree === null || baseRef === null) {
@@ -319,6 +379,7 @@ export async function startChatElsewhere(input: {
     stopIfCancelled();
   } catch (error) {
     if (readDraft() !== null) restoreFailedDraftThread(draftId, draft, newThreadId());
+    startIsOver();
     if (error !== startCancelled) reportChatMoveFailure(messageOf(error));
     await removeEmptyChat(chat, project.workspaceRoot, setup);
     return;
@@ -327,5 +388,6 @@ export async function startChatElsewhere(input: {
     showChatMove(threadId, null);
   }
   finalizePromotedDraftThreadByRef(chat);
+  startIsOver();
   await requestChatMove({ threadId, from: here.end, to, toLabel, projectId: null });
 }

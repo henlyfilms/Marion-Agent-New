@@ -126,6 +126,9 @@ live(
     yield* fileSystem.makeDirectory(path.join(root, "y", "refs"));
     assert.isTrue(yield* makesGitStore(root, ["y/HEAD"]));
     assert.isFalse(yield* makesGitStore(root, ["y/other", "z/HEAD"]));
+    yield* fileSystem.writeFileString(path.join(root, "y", "HEAD"), "ref: refs/heads/main");
+    assert.isTrue(yield* makesGitStore(root, ["y/config"]));
+    assert.isTrue(yield* makesGitStore(root, ["y/hooks/post-checkout"]));
   }),
 );
 
@@ -139,10 +142,16 @@ it("knows the settings that make an AI tool run commands", () => {
     ".codex/config.toml",
     ".cursor/mcp.json",
     "opencode.jsonc",
+    ".claude/agents/a.md",
+    ".claude/skills/run/SKILL.md",
+    "app/.pi/extensions/a.ts",
+    ".kiro/settings/mcp.json",
+    ".agents/skills/a/SKILL.md",
+    ".vscode/mcp.json",
   ]) {
     assert.isTrue(isAgentSetting(file), file);
   }
-  for (const file of ["settings.json", ".claude/agents/a.md", "CLAUDE.md", "codex/config.toml"]) {
+  for (const file of ["settings.json", "claude/agents/a.md", "CLAUDE.md", "codex/config.toml"]) {
     assert.isFalse(isAgentSetting(file), file);
   }
 });
@@ -242,6 +251,57 @@ live(
       yield* fileSystem.readFileString(path.join(again.arrival.root, ".claude", "settings.json")),
       "mine",
     );
+  }),
+);
+
+live(
+  "refuses a Git project that comes back with a Git store in it, and puts all back",
+  Effect.gen(function* () {
+    const { fileSystem, path } = yield* files;
+    const mac = yield* makeTestServer("mac");
+    const laptop = yield* makeTestServer("laptop");
+    const { root } = yield* makeGitChat(mac);
+    const own = path.join(root, "fixture");
+    const put = Effect.fnUntraced(function* (folder: string, config: string) {
+      for (const [name, text] of [
+        ["HEAD", "ref: refs/heads/main\n"],
+        ["objects/k", ""],
+        ["refs/k", ""],
+        ["config", config],
+      ] as const) {
+        yield* fileSystem.makeDirectory(path.dirname(path.join(folder, name)), { recursive: true });
+        yield* fileSystem.writeFileString(path.join(folder, name), text);
+      }
+    });
+    yield* put(own, "mine");
+    yield* git(root, ["add", "-A"]);
+    yield* git(root, ["commit", "--quiet", "-m", "fixture"]);
+    const before = yield* git(root, ["rev-parse", "HEAD"]);
+    const there = (yield* move("move-0000-out", mac, laptop)).arrival.root;
+
+    yield* put(path.join(there, "x"), "theirs");
+    yield* git(there, ["add", "-A"]);
+    yield* git(there, ["commit", "--quiet", "-m", "store"]);
+    const committed = yield* move("move-0000-new", laptop, mac).pipe(Effect.flip);
+    assert.include(String(committed), "part of a Git project");
+    yield* mac.move.cancel({ moveId: "move-0000-new" });
+    yield* laptop.move.release({ moveId: "move-0000-new" });
+    assert.isFalse(yield* fileSystem.exists(path.join(root, "x")));
+    assert.equal(yield* git(root, ["rev-parse", "HEAD"]), before);
+
+    yield* fileSystem.remove(path.join(there, "x"), { recursive: true });
+    yield* fileSystem.writeFileString(path.join(there, "fixture", "config"), "theirs");
+    const changed = yield* move("move-0000-old", laptop, mac).pipe(Effect.flip);
+    assert.include(String(changed), "part of a Git project");
+    yield* mac.move.cancel({ moveId: "move-0000-old" });
+    yield* laptop.move.release({ moveId: "move-0000-old" });
+    assert.equal(yield* fileSystem.readFileString(path.join(own, "config")), "mine");
+
+    yield* fileSystem.writeFileString(path.join(there, "fixture", "config"), "mine");
+    yield* fileSystem.writeFileString(path.join(there, "a.txt"), "three\n");
+    yield* move("move-0000-back", laptop, mac);
+    assert.equal(yield* fileSystem.readFileString(path.join(root, "a.txt")), "three\n");
+    assert.equal(yield* fileSystem.readFileString(path.join(own, "config")), "mine");
   }),
 );
 

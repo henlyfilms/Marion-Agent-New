@@ -39,6 +39,8 @@ An update never puts chats at risk (`packages/ssh/src/install.ts`):
   Settings shows that the last update did not start.
 - A power cut on the way back does not lose the database. The service is off and `going-back` names both versions
   until the old database is in place. The next connection finishes the way back first.
+- `trying` stays until a new version answers for the first time. After a power cut in between, the next connection
+  finishes that test, and goes back if the version does not start.
 
 The tunnel holds a session on its standard input. It ends with the app, also after a crash.
 
@@ -98,7 +100,7 @@ the other computer cannot have the chat: the broker asks for at most 30 seconds,
 
 Placing the files of a large project can take longer than one request may wait. So `commit` answers null after
 20 seconds while it still works, and the broker asks again. A computer that works is not "away", so the window
-does not offer "Open here" then.
+does not offer "Open here" then. After 30 minutes it does, so that a computer that hangs cannot keep the chat.
 
 If the other computer never answers after that point, the owner can click "Open here" (`openHere`), for a chat
 that was on this Mac. The broker asks one last time. A "yes" ends the move as usual. Without an answer, the
@@ -145,8 +147,8 @@ These rules also apply to each move that does not start on the Mac (`guarded`):
 - The chat keeps the permission level that it had here. A new chat gets at most the usual level of its project.
   The other computer can only lower it. Tool switches come from the copy here, and a chat does not go on by itself
   after a usage limit.
-- Settings that let an AI tool run commands by itself (`isAgentSetting`) stay as they are here. The other version
-  goes to `<userdata>/chat-moves/<move>/held`, and the window names it.
+- The folders and settings of AI tools (`isAgentSetting`), such as `.claude/`, stay as they are here, because also
+  a skill in there can allow itself to run commands. The other version goes to `<userdata>/chat-moves/<move>/held`, and the window names it.
 
 This does not make the project files safe to run. A changed script runs when the owner or an agent starts it, as
 with each change that comes from Git.
@@ -159,6 +161,9 @@ and what stays. A new worktree, the group and the pull request that the owner ch
 them fails, nothing starts and the draft stays. If the owner cancels the move, the empty chat stays with its
 text. A project that both computers know by its Git address uses the normal choice of computer: the new chat
 starts in the copy that is already there.
+
+If the window closes while such a chat gets its worktree, `recoverStartsElsewhere` brings the typed text back at the
+next start, to the chat or to the draft.
 
 `carryTypedMessage` takes text that is not sent yet to the computer that has the chat. Files that only the old
 computer has are loaded from there first. If that fails, the message stays whole in the old copy and the window

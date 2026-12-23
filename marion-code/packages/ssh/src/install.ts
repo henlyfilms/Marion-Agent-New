@@ -154,6 +154,7 @@ try {
  * Runs as one function, so that all of it has arrived before its first step, and goes on when the
  * connection ends. Only one runs at a time on that computer. A way back that a power cut stopped goes
  * on at the next run, and until then the service stays off, so it cannot start without its database.
+ * A power cut during the first start of a new version leaves `trying`: the next run finishes the test.
  */
 export const activateScript = (
   bundle: RemoteServerBundle,
@@ -170,6 +171,8 @@ STAGING="$VERSIONS/${staging}"
 DATABASE="$ROOT/userdata/statev2.sqlite"
 SAVED="$ROOT/before-update"
 GOING_BACK="$ROOT/going-back"
+TRYING="$ROOT/trying"
+RUNTIME="$ROOT/userdata/server-runtime.json"
 UNIT_DIR="$HOME/.config/systemd/user"
 UNIT_FILE="$UNIT_DIR/${MARION_SERVER_UNIT}"
 
@@ -211,7 +214,7 @@ NODE
 
 wait_for_server() {
   WAITED=0
-  until node -e 'const {pid,port}=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));process.kill(pid,0);fetch("http://127.0.0.1:"+port+"/.well-known/t3/environment").then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))' "$ROOT/userdata/server-runtime.json" >/dev/null 2>&1; do
+  until node -e 'const {pid,port}=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));process.kill(pid,0);fetch("http://127.0.0.1:"+port+"/.well-known/t3/environment").then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))' "$RUNTIME" >/dev/null 2>&1; do
     WAITED=$((WAITED + 1))
     if [ "$WAITED" -ge ${startSeconds} ] || systemctl --user is-failed --quiet "${MARION_SERVER_UNIT}"; then return 1; fi
     sleep 1
@@ -274,18 +277,31 @@ finish_going_back() {
   if [ -d "$VERSIONS/$FAILED" ]; then : >"$VERSIONS/$FAILED/.failed"; fi
   use_version "$BEFORE"
   sync
-  rm -f "$GOING_BACK"
+  rm -f "$GOING_BACK" "$TRYING"
 }
 
-go_back() {
+restore_version() {
   service stop || true
   service disable --quiet || return 1
   rm -rf "$ROOT/failed-update"
-  echo "$ID $PREVIOUS" >"$GOING_BACK.next"
+  echo "$1 $2" >"$GOING_BACK.next"
   sync
   mv "$GOING_BACK.next" "$GOING_BACK"
   sync
-  finish_going_back || return 1
+  finish_going_back
+}
+
+finish_trying() {
+  read -r TRIED BEFORE <"$TRYING" || TRIED=""
+  if [ -n "$TRIED" ] && [ "$(readlink "$ROOT/current")" = "versions/$TRIED" ] && [ ! -f "$RUNTIME" ] && [ -f "$VERSIONS/$BEFORE/.complete" ]; then
+    start_again
+    if ! wait_for_server; then restore_version "$TRIED" "$BEFORE" || return 1; fi
+  fi
+  rm -f "$TRYING"
+}
+
+go_back() {
+  restore_version "$ID" "$PREVIOUS" || return 1
   STATE=failed
   service enable --quiet
   start_again
@@ -315,6 +331,9 @@ activate() {
     service stop || true
     finish_going_back || { printf 'The server could not go back to the version before.\\n' >&2; exit 1; }
   fi
+  if [ -f "$TRYING" ]; then
+    finish_trying || { printf 'The server could not go back to the version before.\\n' >&2; exit 1; }
+  fi
   ACTIVE="$(basename "$(readlink "$ROOT/current" 2>/dev/null || true)")"
   if [ -n "$ACTIVE" ] && [ ! -f "$VERSIONS/$ACTIVE/.complete" ]; then ACTIVE=""; fi
   PREVIOUS=""
@@ -339,6 +358,9 @@ activate() {
       PREVIOUS="$ACTIVE"
       SWITCHED=true
       RUNNING=false
+      rm -f "$RUNTIME"
+      echo "$ID $PREVIOUS" >"$TRYING"
+      sync
       use_version "$ID"
     fi
   fi
@@ -357,6 +379,7 @@ activate() {
       exit 1
     fi
   fi
+  rm -f "$TRYING"
   if [ "$SWITCHED" = true ] && [ "$STATE" = ready ]; then
     rm -f "$VERSIONS/$ID/.failed"
     for OLD in "$VERSIONS"/*; do

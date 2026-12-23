@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   move: vi.fn(),
   toast: vi.fn(),
   approve: vi.fn(),
+  isThere: vi.fn(),
 }));
 vi.mock(import("@marion-code/client-runtime/state/runtime"), async (original) => ({
   ...(await original()),
@@ -42,6 +43,10 @@ vi.mock(import("./chatMove"), async (original) => ({
   readChatMoveEnd: (() => ({ end: null })) as never,
   requestChatMove: mocks.move,
 }));
+vi.mock(import("./entities"), async (original) => ({
+  ...(await original()),
+  waitForThreadShell: mocks.isThere,
+}));
 vi.mock("../lib/draftThreadGroup", () => ({ draftSendGroup: (group: unknown) => group }));
 vi.mock("../worktreeLayoutApproval", () => ({ ensureWorktreeLayoutApproved: mocks.approve }));
 vi.mock("../components/ui/toast", () => ({
@@ -52,7 +57,11 @@ vi.mock("../components/ui/toast", () => ({
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { cancelChatMove, chatMovesAtom } from "./chatMove";
-import { type NewChatWorktree, startChatElsewhere } from "./startChatElsewhere";
+import {
+  type NewChatWorktree,
+  recoverStartsElsewhere,
+  startChatElsewhere,
+} from "./startChatElsewhere";
 
 const group = { id: "plans", name: "Plans" };
 const environmentId = EnvironmentId.make("mac");
@@ -226,4 +235,46 @@ it("stops quietly when the owner cancels while the worktree is made", async () =
   expect(appAtomRegistry.get(chatMovesAtom).size).toBe(0);
   expect(session(draftId)?.promotedTo ?? null).toBeNull();
   expect(promptOf(draftId)).toBe("typed already");
+});
+
+it.each([true, false])(
+  "brings the typed text back after the window closed during a start (chat made: %s)",
+  async (isThere) => {
+    mocks.isThere.mockResolvedValue(isThere);
+    const { draftId, chat } = openDraft({ envMode: "worktree" });
+    mocks.run.mockReturnValue(new Promise(() => {}));
+    void start(draftId, worktree);
+    await vi.waitFor(() => expect(ran()).toContain("launch"));
+    expect(session(draftId)?.promotedTo).toEqual(chat);
+
+    const held = new Set([`marion-code:start-elsewhere:${chat.threadId}`]);
+    vi.stubGlobal("navigator", {
+      locks: {
+        request: (name: string, _: unknown, work: (lock: object | null) => unknown) =>
+          Promise.resolve(work(held.has(name) ? null : {})),
+      },
+    });
+    await recoverStartsElsewhere();
+    expect(session(draftId)?.promotedTo).toEqual(chat);
+
+    held.clear();
+    await recoverStartsElsewhere();
+    expect(promptOf(isThere ? chat : draftId)).toBe("typed already");
+    expect(session(draftId)?.promotedTo ?? null).toBeNull();
+    expect(session(draftId) === null).toBe(isThere);
+
+    mocks.isThere.mockClear();
+    await recoverStartsElsewhere();
+    expect(mocks.isThere).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  },
+);
+
+it("has nothing to bring back after a start that ended", async () => {
+  await start(openDraft({ envMode: "worktree" }).draftId, worktree);
+  setup({ phase: "failed", worktreePath: null, error: "Disk full." });
+  await start(openDraft({ envMode: "worktree" }).draftId, worktree);
+  mocks.isThere.mockClear();
+  await recoverStartsElsewhere();
+  expect(mocks.isThere).not.toHaveBeenCalled();
 });

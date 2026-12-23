@@ -128,6 +128,23 @@ it.effect("a rewind keeps a private file that the checkpoint does not have", () 
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 
+it.effect(
+  "a rewind still removes new source files in a folder with the name of a private file",
+  () =>
+    Effect.gen(function* () {
+      const repo = yield* makeRepo();
+      yield* repo.write("code.ts", "one");
+      yield* repo.git("add", "-A");
+      yield* repo.git("commit", "-m", "first");
+      yield* repo.capture;
+      yield* repo.write("aws/credentials", "key");
+      yield* repo.write("src/credentials/index.ts", "new");
+      yield* repo.restore;
+      assert.equal(yield* repo.read("aws/credentials"), "key");
+      assert.isNull(yield* repo.read("src/credentials/index.ts"));
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
 it.effect("a rewind brings back a private file that is not in the folder any more", () =>
   Effect.gen(function* () {
     const repo = yield* makeRepo();

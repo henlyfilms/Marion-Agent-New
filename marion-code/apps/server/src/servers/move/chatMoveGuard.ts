@@ -20,27 +20,41 @@ export const isInGitStore = (file: string) =>
     return plain === ".git" || /^git~\d+$/u.test(plain);
   });
 
-const AGENT_SETTINGS = [
-  /(?:^|\/)\.claude(?:\/(?:settings(?:\.[^/]*)?\.json|hooks(?:\/.*)?|plugins(?:\/.*)?))?$/u,
-  /(?:^|\/)\.mcp\.json$/u,
-  /(?:^|\/)\.codex(?:\/.*)?$/u,
-  /(?:^|\/)\.cursor(?:\/(?:mcp\.json|hooks\.json|hooks(?:\/.*)?))?$/u,
-  /(?:^|\/)\.gemini(?:\/settings\.json)?$/u,
-  /(?:^|\/)\.opencode(?:\/.*)?$/u,
-  /(?:^|\/)opencode\.jsonc?$/u,
-];
+/** The folders of the AI tools. Also a skill or a command in there can allow itself to run things. */
+const AGENT_FOLDERS = new Set([
+  ".agents",
+  ".antigravity",
+  ".claude",
+  ".cline",
+  ".codex",
+  ".copilot",
+  ".cursor",
+  ".devin",
+  ".fx",
+  ".gemini",
+  ".grok",
+  ".hermes",
+  ".kimi",
+  ".kiro",
+  ".opencode",
+  ".pi",
+  ".qwen",
+  ".vibe",
+]);
+const AGENT_FILES = /(?:^|\/)(?:\.mcp\.json|opencode\.jsonc?|\.vscode\/mcp\.json)$/u;
 
-/** Settings that make an AI tool run commands by itself, without a question to the owner. */
+/** Settings that can make an AI tool run commands by itself, without a question to the owner. */
 export const isAgentSetting = (file: string) => {
-  const plain = file.split("/").map(plainName).join("/");
-  return AGENT_SETTINGS.some((shape) => shape.test(plain));
+  const parts = file.split("/").map(plainName);
+  return parts.some((part) => AGENT_FOLDERS.has(part)) || AGENT_FILES.test(parts.join("/"));
 };
 
 const STORE_PARTS = ["head", "objects", "refs"];
 
 /**
  * A folder with these three parts is a Git store of its own, also without the name `.git`, and
- * Git reads its settings. The parts can arrive in different moves, so the disk counts too.
+ * Git reads its settings. The parts can arrive in different moves, so the disk counts too. True
+ * when one of `files` is a part of such a store or lies in one.
  */
 export const makesGitStore = Effect.fn("chatMove.makesGitStore")(function* (
   root: string,
@@ -52,10 +66,10 @@ export const makesGitStore = Effect.fn("chatMove.makesGitStore")(function* (
   for (const file of files) {
     const parts = file.split("/");
     for (const [depth, part] of parts.entries()) {
-      const name = plainName(part);
-      if (!STORE_PARTS.includes(name)) continue;
       const folder = parts.slice(0, depth).join("/");
-      arriving.set(folder, (arriving.get(folder) ?? new Set()).add(name));
+      const names = arriving.get(folder) ?? new Set();
+      const name = plainName(part);
+      arriving.set(folder, STORE_PARTS.includes(name) ? names.add(name) : names);
     }
   }
   for (const [folder, names] of arriving) {
@@ -67,6 +81,13 @@ export const makesGitStore = Effect.fn("chatMove.makesGitStore")(function* (
   }
   return false;
 });
+
+export const gitStoreArrives = () =>
+  new ChatMoveError({
+    reason: "refused",
+    message:
+      "The files of this chat hold a part of a Git project, which could run commands here. The chat stays where it is.",
+  });
 
 /** Refuses a folder of the chat that is a link to a place outside its project. */
 export const stayInside = Effect.fn("chatMove.stayInside")(function* (top: string, folder: string) {
@@ -81,8 +102,13 @@ export const stayInside = Effect.fn("chatMove.stayInside")(function* (top: strin
   });
 });
 
+const NAMED = 5;
+
 /** Tells the owner which settings stayed as they were, and where the others are. */
 export const heldNote = (files: ReadonlyArray<string>, folder: string): ChatMoveLeft => ({
-  what: files.join(", "),
+  what: [
+    ...files.slice(0, NAMED),
+    ...(files.length > NAMED ? [`${files.length - NAMED} more`] : []),
+  ].join(", "),
   why: `These settings can make an AI tool run commands by itself, so the ones from the other computer were not used. They are in ${folder}.`,
 });

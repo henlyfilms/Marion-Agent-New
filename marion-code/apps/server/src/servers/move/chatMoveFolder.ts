@@ -4,7 +4,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
-import { isAgentSetting, isInGitStore, makesGitStore } from "./chatMoveGuard.ts";
+import { gitStoreArrives, isAgentSetting, isInGitStore, makesGitStore } from "./chatMoveGuard.ts";
 import { ChatMoveError, type ChatMoveFolderFile } from "./chatMovePackage.ts";
 import { hashFile } from "./fileHash.ts";
 import type { FileJournal } from "./fileJournal.ts";
@@ -150,11 +150,7 @@ export const unpackFolder = Effect.fn("chatMove.unpackFolder")(function* (input:
       input.files.map((file) => file.path),
     ))
   ) {
-    return yield* new ChatMoveError({
-      reason: "refused",
-      message:
-        "The files of this chat hold a part of a Git project, which could run commands here. The chat stays where it is.",
-    });
+    return yield* gitStoreArrives();
   }
   const hashHere = (file: string) =>
     fileSystem

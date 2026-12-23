@@ -10,6 +10,7 @@ import {
   type ThreadId,
 } from "@marion-code/contracts";
 import { targetConnectionKey } from "@marion-code/ssh/command";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -94,6 +95,9 @@ const CAN_CANCEL = new Set<ChatMovePhase>(["preparing", "sending"]);
 
 /** Only for a chat that was on this Mac. A chat on another computer opens when that one answers. */
 const isUntold = ({ progress, told }: Move) => ENDED.has(progress.phase) && told !== true;
+
+/** A computer that places files for longer than this counts as away, so the owner gets a way out. */
+const LONGEST_PLACING_MS = 30 * 60_000;
 
 const canOpenHere = ({ from, progress }: Move) =>
   from === null && progress.waiting && WAITS_FOR_ANSWER.has(progress.phase);
@@ -386,7 +390,13 @@ const make = Effect.gen(function* () {
         guarded: move.from !== null,
       });
       let arrival = yield* untilAnswered(moveId, ask);
-      while (arrival === null) arrival = yield* untilAnswered(moveId, ask);
+      const since = yield* Clock.currentTimeMillis;
+      while (arrival === null) {
+        const isStuck = (yield* Clock.currentTimeMillis) - since > LONGEST_PLACING_MS;
+        if (isStuck) yield* show(moveId, { waiting: true });
+        yield* Effect.sleep("1 second");
+        arrival = yield* untilAnswered(moveId, ask);
+      }
       return arrival;
     }).pipe(Effect.result);
     if (landed._tag === "Success") return yield* finish(moveId, landed.success);

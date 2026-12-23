@@ -31,8 +31,8 @@ All notable changes to Marion Agent are recorded here. The project follows
 ### Changed
 
 - A chat that comes back from another computer cannot get more permissions than it had on your Mac. New
-  settings for AI tools, such as `.claude/settings.json` and `.mcp.json`, are kept apart, and Marion Code tells
-  you where they are.
+  settings, skills and commands for AI tools, such as `.claude/` and `.mcp.json`, are kept apart, and Marion Code
+  tells you where they are.
 - Going back to an older state of a chat now keeps files that can hold passwords, such as `.env`. Before, it
   could delete them or change them back.
 - Before you go back to an older version of Marion Agent, move all chats back to your Mac. **Version 0.88 cannot
