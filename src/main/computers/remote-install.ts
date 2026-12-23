@@ -31,6 +31,7 @@ export const ENGINE_CHECKSUMS: Readonly<Record<RemoteArch, string>> = {
   arm64: "619d0431bc7653acb10af4f803538322b8665926daf0938b87e6139ffb004b9d",
 };
 const LAYOUT_VERSION = 1;
+const CHECKSUM_PREFIX = 66;
 
 const APP_RESOURCES = [
   "app.asar",
@@ -120,6 +121,12 @@ function decodeActivation(value: unknown): InstalledRemote | null {
   if (state !== "ready" && state !== "busy" && state !== "newer" && state !== "failed") return null;
   if (typeof link.port !== "number" || typeof link.session !== "string") return null;
   return { state, staysOn: staysOn === true, port: link.port, session: link.session };
+}
+
+export function filesOfBundle(checksums: string, asked: string): string {
+  const files = new Set(checksums.split("\n").map((line) => line.slice(CHECKSUM_PREFIX)));
+  const wanted = new Set(asked.split("\n").filter((name) => name !== "" && files.has(name)));
+  return [...wanted].map((name) => `${name}\n`).join("");
 }
 
 export class RemoteInstaller {
@@ -232,7 +239,7 @@ export class RemoteInstaller {
       timeoutMs: PROBE_TIMEOUT_MS,
     });
     const list = join(this.#options.cacheDirectory, `${staging}.list`);
-    await writeFile(list, needed);
+    await writeFile(list, filesOfBundle(checksums, needed));
     const tar = spawn("/usr/bin/tar", ["--no-xattrs", "-czf", "-", "-C", bundle, "-T", list], {
       env: { ...process.env, COPYFILE_DISABLE: "1" },
       stdio: ["ignore", "pipe", "ignore"],
