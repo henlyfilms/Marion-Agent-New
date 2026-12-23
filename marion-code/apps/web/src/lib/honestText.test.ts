@@ -12,6 +12,11 @@ it("shows an ordinary command as it is", () => {
   expect(honestText(command)).toEqual([{ text: command, marker: false }]);
 });
 
+it("keeps words of another script readable", () => {
+  const command = `git commit -m "Привет, мир" 日本語 Ωμέγα café naïve 42`;
+  expect(honestText(command)).toEqual([{ text: command, marker: false }]);
+});
+
 it.each([
   ["a line break", "ls\nrm -rf ~", "ls[↵]\nrm -rf ~"],
   ["a return that overwrites the line", "rm -rf ~\rls", "rm -rf ~[⟨U+000D⟩]ls"],
@@ -31,5 +36,12 @@ it.each([
   ["other spaces", "a\u00a0b\u2028c\u3000", "a[⟨U+00A0⟩]b[⟨U+2028⟩]c[⟨U+3000⟩]"],
   ["marks that cover text", "a\u0338\ufe0f", "a[⟨U+0338⟩][⟨U+FE0F⟩]"],
   ["a terminal code", "\u001b[8mhidden", "[⟨U+001B⟩][8mhidden"],
+  [
+    "a look-alike letter in a word",
+    "curl https://\u0430pple.com/x g\u043e\u03bfgle",
+    "curl https://[⟨U+0430⟩]pple.com/x g[⟨U+043E⟩][⟨U+03BF⟩]gle",
+  ],
+  ["a styled letter in a word", "\u{1d41a}pple", "[⟨U+1D41A⟩]pple"],
+  ["a hidden letter in a word one time", "a\u3164b", "a[⟨U+3164⟩]b"],
   ["hidden tag letters", "a\u{e0041}", "a[⟨U+E0041⟩]"],
 ])("marks %s", (_name, text, expected) => expect(seen(text)).toBe(expected));

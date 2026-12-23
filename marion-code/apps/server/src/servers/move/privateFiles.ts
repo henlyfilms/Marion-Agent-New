@@ -1,8 +1,10 @@
 const PRIVATE_NAMES = new Set([
   ".aws",
   ".azure",
+  ".boto",
   ".credentials.json",
   ".dev.vars",
+  ".dockercfg",
   ".envrc",
   ".git-credentials",
   ".gnupg",
@@ -13,15 +15,21 @@ const PRIVATE_NAMES = new Set([
   ".npmrc",
   ".pgpass",
   ".pypirc",
+  ".s3cfg",
   ".ssh",
   ".terraformrc",
   ".vault-token",
+  ".yarnrc.yml",
   "_netrc",
   "auth.json",
+  "cookies.txt",
   "id_dsa",
   "id_ecdsa",
   "id_ed25519",
   "id_rsa",
+  "kubeconfig",
+  "token.json",
+  "wp-config.php",
 ]);
 
 const PRIVATE_PATTERNS = [

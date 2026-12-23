@@ -568,6 +568,10 @@
       "types": "./src/providerAuthReturnUrl.ts",
       "import": "./src/providerAuthReturnUrl.ts"
     },
+    "./providerSignInPorts": {
+      "types": "./src/providerSignInPorts.ts",
+      "import": "./src/providerSignInPorts.ts"
+    },
     "./vendorCliInstall": {
       "types": "./src/vendorCliInstall.ts",
       "import": "./src/vendorCliInstall.ts"

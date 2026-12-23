@@ -125,6 +125,11 @@ export function baseSshArgs(
     "RemoteCommand=none",
     "-o",
     "RequestTTY=no",
+    // A server that somebody else took over must not reach the keys or the screen of this computer.
+    "-o",
+    "ForwardAgent=no",
+    "-o",
+    "ForwardX11=no",
     ...(target.port !== null ? ["-p", String(target.port)] : []),
   ];
 }

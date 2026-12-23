@@ -14,6 +14,7 @@ import {
   type RemoteServerInstallation,
   SshUnsupportedHostError,
 } from "@marion-code/ssh/install";
+import { isProviderSignInPort } from "@marion-code/shared/providerSignInPorts";
 import type { SshCommandError } from "@marion-code/ssh/errors";
 import { carrySignInReturn } from "@marion-code/ssh/signInReturn";
 import * as SshTunnel from "@marion-code/ssh/tunnel";
@@ -176,6 +177,11 @@ const make = Effect.gen(function* () {
     ),
     signInReturn: Effect.fn("MarionServers.signInReturn")(
       function* (target, port) {
+        if (!isProviderSignInPort(port))
+          return yield* new MarionServersError({
+            message: "No known sign-in uses this port.",
+            problem: null,
+          });
         if (!installations.has(targetConnectionKey(target)))
           return yield* new MarionServersError({
             message: "That computer is not connected.",

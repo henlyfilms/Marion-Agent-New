@@ -9,6 +9,7 @@ import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { isMissingFileError } from "../src/backend/file-errors";
 import { BACKGROUND_SERVICE_PLIST, backgroundServicePlist } from "../src/main/background-service";
+import { verifyServerBundle } from "./packaged-server-bundle";
 import { stopVerificationGroup } from "./verification-process-group";
 
 const logger = createMarionLogger("verify-macos-package");
@@ -90,6 +91,7 @@ await Promise.all([
   access(resolve(resourcesPath, "marion-code/node_modules/commander/package.json")),
   access(resolve(resourcesPath, "marion-code/node_modules/undici/package.json")),
 ]);
+await verifyServerBundle(resolve(resourcesPath, "marion-code"));
 await Promise.all(["win32", "linux"].map((name) => assertAbsent(resolve(resourcesPath, "cua-driver", name))));
 const otherArchitecture = architecture === "arm64" ? "x64" : "arm64";
 await assertAbsent(resolve(resourcesPath, "cua-driver", "darwin", otherArchitecture));

@@ -10,7 +10,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { parseSshResolveOutput, remoteStateKey, runSshCommand } from "./command.ts";
+import { baseSshArgs, parseSshResolveOutput, remoteStateKey, runSshCommand } from "./command.ts";
 import { SshCommandError } from "./errors.ts";
 
 const encoder = new TextEncoder();
@@ -35,6 +35,12 @@ const makeFailedProcess = (input: { readonly stdout: string; readonly stderr?: s
 };
 
 describe("ssh command", () => {
+  it("never lends the keys or the screen of this computer to a server", () => {
+    const args = baseSshArgs({ alias: "devbox", hostname: "devbox", username: null, port: 22 });
+    const options = args.filter((_, index) => args[index - 1] === "-o");
+    assert.includeMembers(options, ["ForwardAgent=no", "ForwardX11=no"]);
+  });
+
   it.effect("parses resolved ssh config output into a target", () =>
     Effect.sync(() => {
       assert.deepEqual(

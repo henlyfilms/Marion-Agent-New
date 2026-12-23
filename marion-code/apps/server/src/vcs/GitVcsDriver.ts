@@ -45,6 +45,7 @@ import { isMissingExecutable } from "@marion-code/source-control-core/server/dis
 import * as HostProcess from "@marion-code/shared/HostProcess";
 import { quoteGitPatchPath, unquoteGitPatchPath } from "@marion-code/shared/gitPatchPath";
 import { isPrivateFile } from "../servers/move/privateFiles.ts";
+import { listGitEntries, privatePathsToKeep } from "./privateFilesOnRestore.ts";
 import {
   gitPathParents,
   makeGitVcsDriverCore,
@@ -2567,6 +2568,48 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
           : null;
       const sparseCheckout = configEnabled(config?.stdout ?? "", "core.sparsecheckout");
       const ignoreCase = configEnabled(config?.stdout ?? "", "core.ignorecase");
+      const withGit = <A, E>(
+        effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | VcsProcess.VcsProcess>,
+      ) =>
+        effect.pipe(
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, path),
+          Effect.provideService(VcsProcess.VcsProcess, vcsProcess),
+        );
+      // A private file is often the only copy of a key, and a checkpoint from another computer never
+      // holds one. So a restore never changes or removes those in the folder; at the end the index
+      // follows HEAD for them as for all other files.
+      const untrackedPrivate = withGit(
+        listGitEntries({
+          operation,
+          cwd: input.cwd,
+          args: [
+            ...longPaths,
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "--full-name",
+            "-z",
+            "--",
+            ...scope,
+          ],
+          keep: isPrivateFile,
+        }),
+      );
+      const untrackedBefore = yield* untrackedPrivate;
+      const keptPathspecs = (yield* withGit(
+        privatePathsToKeep({
+          operation,
+          cwd: input.cwd,
+          commit: commitOid,
+          scope,
+          gitOptions: longPaths,
+        }),
+      )).map((entry) => entry.excludePathspec);
+      const pathspecInput = (pathspecs: ReadonlyArray<string>) => ({
+        pathspecArgs: ["--pathspec-from-file=-", "--pathspec-file-nul"],
+        stdin: [...pathspecs, ...keptPathspecs].map((pathspec) => `${pathspec}\0`).join(""),
+      });
       // Restoring away the last tracked file can remove a nested workspace directory.
       const recreateWorkspace = fileSystem.makeDirectory(input.cwd, { recursive: true }).pipe(
         Effect.mapError(
@@ -2605,15 +2648,19 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         const restore = [...longPaths, "restore", "--source", commitOid, "--worktree", "--staged"];
         // restore leaves skip-worktree paths alone. Outside a sparse checkout every such bit was
         // set by hand and capture recorded the file, so override them all.
+        const { pathspecArgs, stdin } =
+          keptPathspecs.length === 0
+            ? { pathspecArgs: ["--", ...scope], stdin: undefined }
+            : pathspecInput(scope);
         const restoreAll = execute({
           operation,
           cwd: input.cwd,
           args: [
             ...restore,
             ...(sparseCheckout ? [] : ["--ignore-skip-worktree-bits"]),
-            "--",
-            ...scope,
+            ...pathspecArgs,
           ],
+          ...(stdin === undefined ? {} : { stdin }),
           onSpawn,
         });
         yield* restoreAll;
@@ -2632,42 +2679,20 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
           if (missing.stdout.length > 0) yield* restoreAll;
         }
         if (manual.length > 0) {
+          const selected = pathspecInput(manual.map((entry) => `:(top,literal)${entry}`));
           yield* execute({
             operation,
             cwd: input.cwd,
-            args: [
-              ...restore,
-              "--ignore-skip-worktree-bits",
-              "--pathspec-from-file=-",
-              "--pathspec-file-nul",
-            ],
-            stdin: manual.map((entry) => `:(top,literal)${entry}\0`).join(""),
+            args: [...restore, "--ignore-skip-worktree-bits", ...selected.pathspecArgs],
+            stdin: selected.stdin,
           });
         }
       }
       yield* recreateWorkspace;
-      // A state that came from another computer never holds files with keys or passwords. The ones
-      // here stay, so that going back cannot delete the only copy.
-      const keptPrivate = execute({
-        operation,
-        cwd: input.cwd,
-        args: [
-          ...longPaths,
-          "ls-files",
-          "--others",
-          "--exclude-standard",
-          "--full-name",
-          "-z",
-          "--",
-          ...scope,
-        ],
-        maxOutputBytes: WORKSPACE_FILES_MAX_OUTPUT_BYTES,
-      }).pipe(
-        Effect.map(({ stdout }) =>
-          stdout
-            .split("\0")
-            .filter((file) => file !== "" && isPrivateFile(file))
-            .flatMap((file) => ["-e", `/${file.replace(/[\\*?[\] ]/gu, "\\$&")}`]),
+      // Read again before each pass: removing a .gitignore can expose more of them.
+      const keptPrivate = Effect.map(untrackedPrivate, (now) =>
+        [...new Set([...untrackedBefore, ...now].map((entry) => entry.ignorePattern))].flatMap(
+          (pattern) => ["-e", pattern],
         ),
       );
       const clean = Effect.flatMap(keptPrivate, (kept) =>

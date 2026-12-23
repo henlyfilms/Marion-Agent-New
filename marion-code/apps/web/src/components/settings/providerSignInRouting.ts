@@ -1,6 +1,7 @@
 import type { PreparedConnection } from "@marion-code/client-runtime/connection";
 import type { EnvironmentId } from "@marion-code/contracts";
 import { isLoopbackHost } from "@marion-code/shared/preview";
+import { isClaudeSignInPort, isCodexSignInPort } from "@marion-code/shared/providerSignInPorts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -46,12 +47,38 @@ export function readSignInCarrier(environmentId: EnvironmentId) {
     : null;
 }
 
-/** The port on `localhost` that a sign-in page answers to, if it has one. */
+/** The sign-in pages that `claude auth login` and `codex app-server` make, and where they answer. */
+const KNOWN_SIGN_INS = [
+  {
+    hosts: ["claude.ai", "claude.com", "platform.claude.com", "console.anthropic.com"],
+    pages: ["/oauth/authorize", "/cai/oauth/authorize"],
+    answersTo: "/callback",
+    isPort: isClaudeSignInPort,
+  },
+  {
+    hosts: ["auth.openai.com"],
+    pages: ["/oauth/authorize"],
+    answersTo: "/auth/callback",
+    isPort: isCodexSignInPort,
+  },
+];
+
+/**
+ * The port on `localhost` that a sign-in page answers to, if it has one. The other computer sends
+ * the link, so only a known page with a known answer counts: that computer must not choose what
+ * opens on this Mac, or which port of this Mac leads to it.
+ */
 export function signInReturnPort(url: string): number | null {
-  const answer = URL.parse(URL.parse(url)?.searchParams.get("redirect_uri") ?? "");
+  const page = URL.parse(url);
+  if (page?.protocol !== "https:" || page.port !== "" || page.username || page.password)
+    return null;
+  const known = KNOWN_SIGN_INS.find((signIn) => signIn.hosts.includes(page.hostname));
+  const redirects = page.searchParams.getAll("redirect_uri");
+  if (!known?.pages.includes(page.pathname) || redirects.length !== 1) return null;
+  const answer = URL.parse(redirects[0]!);
   if (answer?.protocol !== "http:" || !isLoopbackHost(answer.hostname)) return null;
   const port = Number(answer.port);
-  return Number.isInteger(port) && port >= 1024 ? port : null;
+  return answer.pathname === known.answersTo && known.isPort(port) ? port : null;
 }
 
 /** The answer of a sign-in page has no way to that computer, so the page must not open. */
@@ -62,7 +89,10 @@ export class SignInReturnError extends Schema.TaggedError<SignInReturnError>()(
 
 export const isSignInReturnError = Schema.is(SignInReturnError);
 
-/** Set when a sign-in page needs a way back to that computer first. Run it before the page opens. */
+/**
+ * Set when a known sign-in page needs a way back to that computer first. Run it before the page
+ * opens. Only a page with one may open without a click.
+ */
 export function signInPreparation(environmentId: EnvironmentId, url: string) {
   const port = signInReturnPort(url);
   const carry = port === null ? null : readSignInCarrier(environmentId);
