@@ -1,9 +1,12 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { connect, createServer } from "node:net";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 
-const SSH = "/usr/bin/ssh";
+export const SSH = "/usr/bin/ssh";
 const HOST_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.@-]{0,252}$/u;
 const OUTPUT_LIMIT = 4 * 1024 * 1024;
 const ERROR_LIMIT = 4_000;
@@ -40,8 +43,21 @@ function requireHost(host: string): string {
   return host;
 }
 
-export function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", `'"'"'`)}'`;
+export async function knownSshHosts(path = join(homedir(), ".ssh", "config")): Promise<string[]> {
+  const text = await readFile(path, "utf8").catch(() => "");
+  const hosts = text.split("\n").flatMap((line) => {
+    const names = /^\s*host(?:\s+|\s*=\s*)(.+)$/iu.exec(line)?.[1];
+    return names === undefined ? [] : names.replaceAll('"', "").trim().split(/\s+/u);
+  });
+  return [...new Set(hosts)].filter((host) => isSshHost(host) && host !== "github.com" && host !== "gitlab.com");
+}
+
+export function shellCommand(script: string): string {
+  return `sh -c '${script.replaceAll("'", `'"'"'`)}'`;
+}
+
+export function sshArguments(host: string, command: string): string[] {
+  return [...COMMON_OPTIONS, "--", requireHost(host), command];
 }
 
 export interface SshRunOptions {
@@ -53,7 +69,7 @@ export interface SshRunOptions {
 
 export function runSsh(host: string, command: string, options: SshRunOptions): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(SSH, [...COMMON_OPTIONS, "--", requireHost(host), command], {
+    const child = spawn(SSH, sshArguments(host, command), {
       stdio: ["pipe", "pipe", "pipe"],
       ...(options.signal ? { signal: options.signal } : {}),
     });

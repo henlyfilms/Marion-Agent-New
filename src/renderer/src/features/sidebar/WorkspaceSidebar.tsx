@@ -4,7 +4,7 @@ import { Sidebar } from "@marion/ui/features/sidebar/Sidebar";
 import { sidebarChannelWaits } from "@marion/ui/features/sidebar/sidebar-agent-states";
 import { withExecutiveFirst, withoutUnpinnedExecutive } from "@marion/ui/features/sidebar/sidebar-pins";
 import { useText } from "@marion/ui/text";
-import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
 import { appPort } from "../../app-port";
 import { type ChatHistoryEntry, chatHistoryKeys } from "../../chat-history";
 import { useLayout } from "../../layout";
@@ -21,6 +21,8 @@ import { createAgentActivity } from "../agents/agent-activity";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { useConversation } from "../conversation/conversation-context";
+import { RunsOnMenu } from "../servers/bot-move";
+import { OtherComputerBots } from "../servers/OtherComputerBots";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
@@ -239,6 +241,12 @@ export function WorkspaceSidebar() {
       onSetAgentMuted={muteSupported() ? (agentId, muted) => void setAgentMuted(agentId, muted) : undefined}
       onHideAgent={hideAllowed() ? (agentId) => void setAgentHiddenByUser(agentId, true) : undefined}
       onRestoreAgent={hideAllowed() ? (agentId) => void setAgentHiddenByUser(agentId, false) : undefined}
+      agentMenuExtra={(agent) => <RunsOnMenu bot={agent} />}
+      listEnd={
+        <Show when={!layout.leftPanelCompact()}>
+          <OtherComputerBots onOpen={() => channels.close()} />
+        </Show>
+      }
       onNewAgentThread={newAgentThread()}
       agentThreads={sideThreads()}
       onOpenAgentWindow={

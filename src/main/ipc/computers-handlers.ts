@@ -1,8 +1,10 @@
-import { followsSelectedComputer } from "@marion/contracts/computer-routing";
-import type { AddComputerInput, ComputerCallInput } from "@marion/contracts/ipc";
+import { needsOwnWindow, reachesOtherComputers } from "@marion/contracts/computer-routing";
+import type { AddComputerInput, BotMoveInput, ComputerCallInput } from "@marion/contracts/ipc";
 import { isPhoneValue } from "@marion/contracts/phone-wire";
+import { sourceText } from "@marion/i18n/source";
 import type { ComputersService } from "../computers/computers-service";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
+import type { RemoteFileCalls } from "./remote-file-calls";
 import { isObject, requireString } from "./validation";
 
 const NAME_LIMIT = 80;
@@ -20,24 +22,58 @@ function parseId(value: unknown): string {
 function parseCall(value: unknown): ComputerCallInput {
   if (!isObject(value)) throw new Error("A call to another computer needs a channel.");
   const channel = requireString(value.channel, "channel", NAME_LIMIT);
-  if (!followsSelectedComputer(channel)) throw new Error("This call stays on this computer.");
+  if (!reachesOtherComputers(channel)) throw new Error("This call stays on this computer.");
   const { payload } = value;
   if (!isPhoneValue(payload)) throw new Error("This call holds a value that cannot be sent.");
+  if (needsOwnWindow(channel)) throw new Error(sourceText("error.connector.onlyThisComputer"));
   return { computerId: parseId(value.computerId), channel, payload };
 }
 
+function parseMove(value: unknown): BotMoveInput {
+  if (!isObject(value)) throw new Error("A move needs a bot and a computer.");
+  return {
+    agentId: requireString(value.agentId, "bot", HOST_LIMIT),
+    to: requireString(value.to, "computer", NAME_LIMIT),
+  };
+}
+
+function parseBot(value: unknown): string {
+  return requireString(value, "bot", HOST_LIMIT);
+}
+
 export function computersIpcHandlers(
-  computers: Pick<ComputersService, "overview" | "add" | "remove" | "reconnect" | "call">,
+  computers: Pick<
+    ComputersService,
+    | "list"
+    | "add"
+    | "remove"
+    | "reconnect"
+    | "call"
+    | "planMove"
+    | "moveBot"
+    | "restoreBot"
+    | "keepBotHere"
+    | "dismissMove"
+    | "dismissMessage"
+  >,
+  files: RemoteFileCalls,
 ): Pick<IpcGroupHandlers, "computers"> {
   return {
     computers: {
-      list: handler(() => computers.overview()),
+      list: handler(() => computers.list()),
       add: payloadHandler(parseAdd, (input) => computers.add(input)),
       remove: payloadHandler(parseId, (id) => computers.remove(id)),
       reconnect: payloadHandler(parseId, (id) => computers.reconnect(id)),
-      call: payloadHandler(parseCall, ({ computerId, channel, payload }) =>
-        computers.call(computerId, channel, payload),
-      ),
+      planMove: payloadHandler(parseMove, ({ agentId, to }) => computers.planMove(agentId, to)),
+      moveBot: payloadHandler(parseMove, ({ agentId, to }) => computers.moveBot(agentId, to)),
+      restoreBot: payloadHandler(parseBot, (agentId) => computers.restoreBot(agentId)),
+      keepBotHere: payloadHandler(parseBot, (agentId) => computers.keepBotHere(agentId)),
+      dismissMessage: payloadHandler(parseBot, (id) => computers.dismissMessage(id)),
+      dismissMove: payloadHandler(parseBot, (agentId) => computers.dismissMove(agentId)),
+      call: payloadHandler(parseCall, ({ computerId, channel, payload }) => {
+        const file = files.get(channel);
+        return file ? file(computerId, payload) : computers.call(computerId, channel, payload);
+      }),
     },
   };
 }

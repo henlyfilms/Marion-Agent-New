@@ -1,5 +1,6 @@
 import { followsSelectedComputer } from "@marion/contracts/computer-routing";
 import { ATTACHMENT_LIMITS } from "@marion/contracts/input-limits";
+import type { ComputerPhoneAccess } from "@marion/contracts/ipc";
 import {
   type AgentIpcRequest,
   type AttachmentImportEvent,
@@ -94,7 +95,7 @@ import {
   type ServerScope,
   type Untyped,
 } from "@marion/contracts/ipc";
-import { decodeComputerEvent, decodeComputersOverview } from "@marion/contracts/ipc-computers";
+import { decodeBotMovePlan, decodeComputerEvent, decodeComputersOverview } from "@marion/contracts/ipc-computers";
 import {
   decodeAgentWebhookSecret,
   decodeEventActivity,
@@ -385,6 +386,20 @@ function selectComputer(computerId: string): void {
   selectedServerId = computerId;
 }
 
+function phoneAccessOn(computerId: string): ComputerPhoneAccess {
+  const { phoneAccess } = IPC_ENDPOINTS;
+  const call = (channel: string, payload: PhoneValue) =>
+    ipcRenderer
+      .invoke(IPC_ENDPOINTS.computers.call.channel, { computerId, channel, payload })
+      .then(decodePhoneAccessStatus);
+  return {
+    getStatus: () => call(phoneAccess.getStatus.channel, undefined),
+    setEnabled: ({ enabled }) => call(phoneAccess.setEnabled.channel, { enabled }),
+    linkTailscale: () => call(phoneAccess.linkTailscale.channel, undefined),
+    resetPairing: () => call(phoneAccess.resetPairing.channel, undefined),
+  };
+}
+
 function decodeForwardedValue(value: unknown): PhoneValue {
   if (!isPhoneValue(value)) throw new Error("The other computer sent a value that cannot be read.");
   return value;
@@ -559,7 +574,7 @@ async function runAttachmentImport(
   try {
     const input: ImportAttachmentsInput = { paths: [], data: [], requestId };
     for (const { file, name } of named) {
-      const path = webUtils.getPathForFile(file);
+      const path = serverId === LOCAL_SERVER_ID ? webUtils.getPathForFile(file) : "";
       if (path) input.paths.push(path);
       else {
         input.data.push({
@@ -903,11 +918,18 @@ const marionApi: MarionDesktopApi = {
       add: decodeComputersOverview,
       remove: decodeComputersOverview,
       reconnect: decodeComputersOverview,
+      planMove: decodeBotMovePlan,
+      moveBot: decodeComputersOverview,
+      restoreBot: decodeComputersOverview,
+      keepBotHere: decodeComputersOverview,
+      dismissMove: decodeComputersOverview,
+      dismissMessage: decodeComputersOverview,
       call: decodeForwardedValue,
       changed: decodeComputersOverview,
       forwarded: dropInvalid(decodeComputerEvent),
     }),
     select: selectComputer,
+    phoneAccess: phoneAccessOn,
   },
   missions: bridgeGroup(IPC_ENDPOINTS.missions, {
     list: decodeMissionList,

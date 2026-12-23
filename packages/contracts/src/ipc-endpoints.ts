@@ -278,7 +278,14 @@ import type {
 } from "./ipc-chat-channels";
 import type { ClaudeCompactWindowSetting } from "./ipc-claude-compact-window";
 import type { ClaudeUserSetupSetting } from "./ipc-claude-user-setup";
-import type { AddComputerInput, ComputerCallInput, ComputerEvent, ComputersOverview } from "./ipc-computers";
+import type {
+  AddComputerInput,
+  BotMoveInput,
+  BotMovePlan,
+  ComputerCallInput,
+  ComputerEvent,
+  ComputersOverview,
+} from "./ipc-computers";
 import type {
   CancelMessageLinkInput,
   ConversationFileSearchPage,
@@ -947,6 +954,12 @@ export const IPC_ENDPOINTS = {
     add: request<AddComputerInput, ComputersOverview>()("computers:add"),
     remove: request<string, ComputersOverview>()("computers:remove"),
     reconnect: request<string, ComputersOverview>()("computers:reconnect"),
+    planMove: request<BotMoveInput, BotMovePlan>()("computers:plan-move"),
+    moveBot: request<BotMoveInput, ComputersOverview>()("computers:move-bot"),
+    restoreBot: request<string, ComputersOverview>()("computers:restore-bot"),
+    keepBotHere: request<string, ComputersOverview>()("computers:keep-bot-here"),
+    dismissMessage: request<string, ComputersOverview>()("computers:dismiss-message"),
+    dismissMove: request<string, ComputersOverview>()("computers:dismiss-move"),
     call: request<ComputerCallInput, PhoneValue>()("computers:call"),
     changed: event<ComputersOverview>()("computers:changed"),
     forwarded: event<ComputerEvent>()("computers:event"),

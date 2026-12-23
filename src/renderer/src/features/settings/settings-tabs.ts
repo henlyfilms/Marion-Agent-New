@@ -7,6 +7,7 @@ import {
   Cpu,
   FileInput,
   Keyboard,
+  Laptop,
   Mic,
   Monitor,
   MousePointer2,
@@ -28,6 +29,7 @@ export type SettingsTab =
   | "team"
   | "connections"
   | "phone"
+  | "computers"
   | "appearance"
   | "app-behavior"
   | "notifications"
@@ -149,6 +151,13 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
         descriptionKey: "settings.connections.phoneAccess.description",
       },
     ],
+  },
+  {
+    value: "computers",
+    titleKey: "settings.tab.computers.title",
+    descriptionKey: "settings.tab.computers.description",
+    icon: Laptop,
+    rows: [{ titleKey: "server.computers.title", descriptionKey: "server.computers.description" }],
   },
   {
     value: "learning",

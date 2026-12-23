@@ -57,6 +57,27 @@ export function unpackScript(staging: string): string {
   ].join("\n");
 }
 
+export function reuseScript(staging: string): string {
+  return `set -eu
+umask 077
+VERSIONS="$HOME/${REMOTE_HOME}/versions"
+NEW="$VERSIONS/${staging}"
+OLD="$HOME/${REMOTE_HOME}/current"
+mkdir -p "$NEW"
+find "$VERSIONS" ${ABANDONED_COPIES} -exec rm -rf {} + || true
+cat >"$NEW/checksums.txt"
+export LC_ALL=C
+if [ -f "$OLD/checksums.txt" ]; then sort "$OLD/checksums.txt" >"$NEW/.old"; else : >"$NEW/.old"; fi
+sort "$NEW/checksums.txt" >"$NEW/.new"
+comm -12 "$NEW/.old" "$NEW/.new" | cut -c67- >"$NEW/.same"
+if [ -s "$NEW/.same" ]; then (cd "$OLD" && xargs -d '\\n' cp -al --parents -t "$NEW" <"$NEW/.same") >&2 || true; fi
+while IFS= read -r FILE; do [ -f "$NEW/$FILE" ] || printf '%s\\n' "$FILE"; done <<LIST
+$(cut -c67- "$NEW/.new")
+LIST
+rm -f "$NEW/.old" "$NEW/.new" "$NEW/.same"
+`;
+}
+
 export function activateScript(version: RemoteVersion, staging: string, startSeconds = START_SECONDS): string {
   return `set -eu
 umask 077
@@ -132,6 +153,8 @@ missing_libraries() {
 
 add_libraries() {
   if [ -z "$(missing_libraries "$1")" ]; then return 0; fi
+  if [ -d "$ROOT/current/" ]; then cp -an "$ROOT/current/"lib*.so* "$1/" 2>/dev/null || true; fi
+  if [ -z "$(missing_libraries "$1")" ]; then return 0; fi
   if ! command -v apt-get >/dev/null 2>&1 || ! command -v dpkg-deb >/dev/null 2>&1; then return 1; fi
   PACKAGES="$1/packages"
   mkdir -p "$PACKAGES/files"
@@ -158,7 +181,7 @@ StartLimitBurst=5
 Type=simple
 WorkingDirectory=%h
 Environment=MARION_SERVER=1
-ExecStart="%h/${REMOTE_HOME}/current/${REMOTE_BINARY}" --ozone-platform=headless --user-data-dir="%h/${REMOTE_HOME}/userdata"
+ExecStart="%h/${REMOTE_HOME}/current/${REMOTE_BINARY}" --ozone-platform=headless --disable-gpu --user-data-dir="%h/${REMOTE_HOME}/userdata"
 KillMode=mixed
 TimeoutStopSec=60
 OOMPolicy=continue

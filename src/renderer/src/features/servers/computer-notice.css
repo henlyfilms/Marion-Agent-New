@@ -1,0 +1,22 @@
+.computer-notice-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--marion-space-1);
+}
+
+.computer-notice-message {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--marion-space-2);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+}
+
+.computer-notice-preview {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,0 +1,97 @@
+.computer-bots {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-block: var(--marion-space-1);
+}
+
+.computer-bots-header {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: var(--marion-control-sm);
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--marion-space-1-5);
+  padding-inline: var(--marion-space-1-5) var(--marion-space-2);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  font-weight: var(--marion-weight-semibold);
+}
+
+.computer-bots-chevron {
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
+  flex: 0 0 var(--marion-icon-sm);
+  transform: rotate(90deg);
+  transition: transform var(--marion-duration-disclosure) var(--marion-ease-out);
+}
+
+.computer-bots-header[aria-expanded="false"] .computer-bots-chevron {
+  transform: rotate(0deg);
+}
+
+.computer-bots-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.computer-bots-state {
+  flex: none;
+  margin-inline-start: auto;
+  font-weight: var(--marion-weight-regular);
+}
+
+.computer-bots-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--marion-space-1);
+}
+
+.computer-bots-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: var(--marion-control-lg);
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--marion-space-2);
+  padding-inline: var(--marion-space-2);
+}
+
+.computer-bots-avatar {
+  width: var(--marion-control-sm);
+  height: var(--marion-control-sm);
+  flex: 0 0 var(--marion-control-sm);
+}
+
+.computer-bots-empty {
+  padding: var(--marion-space-1) var(--marion-space-2);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+}
+
+.computer-bots-move {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--marion-space-2);
+  padding: var(--marion-space-1-5) var(--marion-space-2);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+}
+
+.computer-bots-move-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--marion-space-0-5);
+  overflow-wrap: anywhere;
+}
+
+.computer-bots-move-problem {
+  color: var(--marion-danger-text);
+}

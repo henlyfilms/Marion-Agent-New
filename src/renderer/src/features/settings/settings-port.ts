@@ -16,6 +16,7 @@ export interface SettingsPort {
   webhookRelay: MarionDesktopApi["webhookRelay"];
   messagingGateways: MarionDesktopApi["messagingGateways"];
   phoneAccess: MarionDesktopApi["phoneAccess"];
+  computers: MarionDesktopApi["computers"];
   linuxComputer: MarionDesktopApi["linuxComputer"];
   marionImport: MarionDesktopApi["marionImport"];
   marionStats: Pick<MarionDesktopApi["marionStats"], "importStats">;

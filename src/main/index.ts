@@ -119,6 +119,7 @@ import { profileIpcHandlers } from "./ipc/profile-handlers";
 import { providerAdminIpcHandlers } from "./ipc/provider-admin-handlers";
 import { providerDetectionIpcHandlers } from "./ipc/provider-detection-handlers";
 import { providerIpcHandlers } from "./ipc/provider-handlers";
+import { remoteFileCalls } from "./ipc/remote-file-calls";
 import { routineFeedIpcHandlers } from "./ipc/routine-feed-handlers";
 import { routineIpcHandlers } from "./ipc/routine-handlers";
 import { screenshotIpcHandlers } from "./ipc/screenshot-handlers";
@@ -1055,7 +1056,10 @@ function registerIpcHandlers({
     ...webhookRelayIpcHandlers(webhookRelaySettings),
     ...messagingGatewaysIpcHandlers(messagingGateways),
     ...phoneAccessIpcHandlers(phoneAccess),
-    ...computersIpcHandlers(computers),
+    ...computersIpcHandlers(
+      computers,
+      remoteFileCalls({ computers, getMainWindow: getDialogParent, translate: language.translate }),
+    ),
     ...missionIpcHandlers(() => service.missions),
     ...marionCodeIpcHandlers({ marionCode, getMainWindow: getDialogParent }),
     ...linuxComputerIpcHandlers(linuxComputers),

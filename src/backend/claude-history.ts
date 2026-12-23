@@ -999,13 +999,17 @@ function historyFragments(messages: readonly ClaudeSessionMessage[], includeItem
   return fragments.reverse();
 }
 
+export function claudeConfigDirectory(): string {
+  return process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+}
+
 async function findTranscript(
   threadId: string,
   cwd: string | undefined,
   configuredDirectory: string | undefined,
   configuredProjectName: string | undefined,
 ): Promise<string | null> {
-  const root = configuredDirectory ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+  const root = configuredDirectory ?? claudeConfigDirectory();
   const projects = join(root, "projects");
   const projectName =
     configuredProjectName ??

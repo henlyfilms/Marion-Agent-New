@@ -69,9 +69,10 @@ it("scopes a request to the selected server unless the caller names one", async 
     payload: "agent-1",
   });
   await api().agent.listMemories("agent-1", "remote-1");
-  expect(bridge.invoke).toHaveBeenLastCalledWith(IPC_ENDPOINTS.agentMemories.listMemories.channel, {
-    serverId: "remote-1",
-    payload: "agent-1",
+  expect(bridge.invoke).toHaveBeenLastCalledWith(IPC_ENDPOINTS.computers.call.channel, {
+    computerId: "remote-1",
+    channel: IPC_ENDPOINTS.agentMemories.listMemories.channel,
+    payload: { serverId: LOCAL_SERVER_ID, payload: "agent-1" },
   });
 
   await api().agent.listAgents();
@@ -80,9 +81,10 @@ it("scopes a request to the selected server unless the caller names one", async 
     payload: null,
   });
   await api().agent.listAgents("remote-1");
-  expect(bridge.invoke).toHaveBeenLastCalledWith(IPC_ENDPOINTS.agent.listAgents.channel, {
-    serverId: "remote-1",
-    payload: null,
+  expect(bridge.invoke).toHaveBeenLastCalledWith(IPC_ENDPOINTS.computers.call.channel, {
+    computerId: "remote-1",
+    channel: IPC_ENDPOINTS.agent.listAgents.channel,
+    payload: { serverId: LOCAL_SERVER_ID, payload: null },
   });
 });
 

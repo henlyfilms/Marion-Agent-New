@@ -357,6 +357,33 @@ export class AgentStore {
     return this.#state.agents.some((agent) => agent.id === id);
   }
 
+  workspaceRoot(id: string): string {
+    validateAgentId(id);
+    return join(this.#agentsRoot, id);
+  }
+
+  forgetAdopted(id: string): void {
+    this.#state.agents = this.#state.agents.filter((agent) => agent.id !== id);
+  }
+
+  adoptAgent(agentJson: string): AgentSummary {
+    const read = readStoredAgent(JSON.parse(agentJson));
+    if ("unreadable" in read) throw new Error(unreadableProfileMessage(read));
+    const agent = normalizeStoredAgent(read.agent);
+    if (this.has(agent.id)) throw new Error(sourceText("error.agent.moveExists", { name: agent.name }));
+    if (this.#state.agents.length >= INPUT_LIMITS.agents)
+      throw new Error(sourceText("error.agent.hostLimit", { limit: INPUT_LIMITS.agents }));
+    const previous = this.#state.agents;
+    this.#state.agents = [...previous, { ...agent, workspacePath: this.workspaceRoot(agent.id) }];
+    try {
+      this.#persist("agents.moved-here");
+    } catch (error) {
+      this.#state.agents = previous;
+      throw error;
+    }
+    return { ...agent };
+  }
+
   createAgent(input: Omit<CreateAgentInput, "initialMessage">, profileOperationId?: string) {
     return this.#creationQueue.withPermit(this.#createAgent(input, profileOperationId));
   }

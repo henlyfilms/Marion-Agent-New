@@ -94,6 +94,8 @@ export const messages = defineMessages("error.connector", {
   "error.connector.protonPassSetupFailed":
     "Could not make the vault Shared with Marion Agent or its access key in Proton Pass. Connect again.",
   "error.connector.computerHostInvalid": "This name of a computer is not valid. Select a computer from the list.",
+  "error.connector.onlyThisComputer":
+    "This works only for a bot on this computer. Move the bot here first, or do it in the app on its own computer.",
   "error.connector.computerUnknown": "This computer is not in the list now. Add it again.",
   "error.connector.computerOffline": "{name} is not reachable. Check that it is on and has a connection.",
   "error.connector.computerHasBots": "Bots still live on this computer. Move them first, then remove the computer.",

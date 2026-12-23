@@ -40,6 +40,7 @@ import { createNotificationLevelsStore } from "./notification-levels-store";
 import { createProfileActivityStore } from "./profile-activity-store";
 import { renderProfileShareImage } from "./profile-share-image";
 import { type AgentDockSettingsModel, SettingsAgentDockTab } from "./SettingsAgentDockTab";
+import { SettingsComputersTab } from "./SettingsComputersTab";
 import { SettingsConnectionsTab } from "./SettingsConnectionsTab";
 import { SettingsDynamicIslandTab } from "./SettingsDynamicIslandTab";
 import { SettingsGeneralTab } from "./SettingsGeneralTab";
@@ -185,6 +186,7 @@ export function SettingsModal(props: SettingsModalProps) {
         value === "team" ||
         value === "connections" ||
         value === "phone" ||
+        value === "computers" ||
         value === "linux-computer" ||
         value === "import" ||
         value === "learning" ||
@@ -391,6 +393,10 @@ export function SettingsModal(props: SettingsModalProps) {
 
         <Panel value="phone">
           <SettingsPhoneTab />
+        </Panel>
+
+        <Panel value="computers">
+          <SettingsComputersTab />
         </Panel>
 
         <Panel value="team">

@@ -1,0 +1,11 @@
+.bot-move-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--marion-space-1-5);
+  margin: 0;
+  padding-inline-start: var(--marion-space-4);
+  list-style: disc;
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  overflow-wrap: anywhere;
+}

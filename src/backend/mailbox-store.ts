@@ -57,7 +57,7 @@ import { isOutsideChatRoutine } from "./agent/outside-chat";
 import { isEmptyStoredFile, parseStoredJson } from "./atomic-json-file";
 import { routineNameInLimit } from "./database/legacy-conversation-message";
 import { type MailboxRowLookup, mailboxReactionRowKey } from "./database/mailbox-projection";
-import { MailboxDeliveryGate } from "./mailbox-delivery-gate";
+import { type BlockReason, MailboxDeliveryGate } from "./mailbox-delivery-gate";
 import type { MarionDatabase } from "./marion-database";
 import { runIdOrigins } from "./message-run-ids";
 import { isRecord } from "./protocol";
@@ -511,8 +511,8 @@ export class MailboxStore {
     }
   }, Effect.uninterruptible).bind(this);
 
-  blockAgentDeliveries(agentId: string): () => void {
-    return this.#deliveryGate.block(agentId);
+  blockAgentDeliveries(agentId: string, reason?: BlockReason): () => void {
+    return this.#deliveryGate.block(agentId, reason);
   }
 
   prepareDelivery(agentIds: string[]): () => void {

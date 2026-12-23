@@ -109,6 +109,8 @@ export interface SidebarProps {
   onSetAgentMuted?: ((agentId: string, muted: boolean) => void) | undefined;
   onHideAgent?: ((agentId: string) => void) | undefined;
   onRestoreAgent?: ((agentId: string) => void) | undefined;
+  agentMenuExtra?: ((agent: AgentProfile) => JSX.Element) | undefined;
+  listEnd?: JSX.Element;
   onNewAgentThread?: ((agentId: string) => void) | undefined;
   agentThreads?: SidebarAgentThreads | undefined;
   onOpenAgentWindow?: ((agentId: string) => void) | undefined;

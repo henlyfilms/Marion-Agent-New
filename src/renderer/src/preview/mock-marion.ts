@@ -1690,9 +1690,24 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
             host: "laptop",
             state: "online",
             problem: null,
-            bots: [{ id: "agent-laptop", name: "Night Owl", avatarUrl: null }],
+            waiting: [],
+            bots: [
+              {
+                id: "agent-laptop",
+                name: "Night Owl",
+                avatarUrl: null,
+                avatarSeed: "agent-laptop",
+                avatarHue: 245,
+                avatarColor: null,
+                avatarShape: null,
+                avatarStemColor: null,
+              },
+            ],
           },
         ],
+        available: ["studio"],
+        moves: [],
+        copies: [{ agentId: "agent-laptop", name: "Night Owl", syncedAt: "2026-12-22T21:40:00.000Z" }],
       };
       const listeners = new Set<(value: ComputersOverview) => void>();
       const publish = (computers: ComputersOverview["computers"]) => {
@@ -1705,12 +1720,29 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         add: async ({ host, name }) =>
           publish([
             ...overview.computers,
-            { id: `computer-${host}`, name: name || host, host, state: "online", problem: null, bots: [] },
+            { id: `computer-${host}`, name: name || host, host, state: "online", problem: null, bots: [], waiting: [] },
           ]),
         remove: async (id) => publish(overview.computers.filter((computer) => computer.id !== id)),
         reconnect: async () => overview,
+        planMove: async ({ agentId, to }) => ({
+          agentId,
+          name: "Night Owl",
+          to,
+          provider: "claude",
+          providerReady: true,
+          channels: ["Weekly report"],
+          workflows: [],
+          routines: [],
+          folders: ["/Users/preview/Footage"],
+        }),
+        moveBot: async () => overview,
+        restoreBot: async () => overview,
+        keepBotHere: async () => overview,
+        dismissMove: async () => overview,
+        dismissMessage: async () => overview,
         call: async () => null,
         select: () => undefined,
+        phoneAccess: () => window.marion.phoneAccess,
         onChanged: (listener) => {
           listeners.add(listener);
           return () => listeners.delete(listener);

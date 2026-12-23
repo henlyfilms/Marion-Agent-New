@@ -1,8 +1,4 @@
-import {
-  LOCAL_SERVER_ID,
-  type NotificationOpenedEvent,
-  type WorkflowNotificationOpenedEvent,
-} from "@marion/contracts/ipc";
+import type { NotificationOpenedEvent, WorkflowNotificationOpenedEvent } from "@marion/contracts/ipc";
 import { onSettled } from "solid-js";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
@@ -17,7 +13,7 @@ import { serversPort } from "./servers-port";
 const ServerSelection = createSimpleContext({
   name: "Server selection",
   init: () => {
-    const { servers } = useServers();
+    const { servers, activateServer } = useServers();
     const { setPendingAgentSelection, setPendingChannelSelection, setPendingThreadSelection } = useServerSwitch();
     const { agentList, agentSetupOpen, creatingAgent } = useAgents();
     const { chatWindow } = usePlatform();
@@ -27,7 +23,14 @@ const ServerSelection = createSimpleContext({
     async function selectServer(serverId: string, _trackSelection = true): Promise<boolean> {
       if (agentSetupOpen() && creatingAgent()) return false;
       if (chatWindow) return false;
-      return serverId === LOCAL_SERVER_ID;
+      return activateServer(serverId);
+    }
+
+    async function openBotOn(serverId: string, agentId: string): Promise<boolean> {
+      const active = servers().find((server) => server.active)?.id;
+      if (active !== serverId && !(await selectServer(serverId))) return false;
+      setPendingAgentSelection(agentId);
+      return true;
     }
 
     async function openNotifiedAgent(event: NotificationOpenedEvent): Promise<void> {
@@ -69,6 +72,7 @@ const ServerSelection = createSimpleContext({
       });
 
     return {
+      openBotOn,
       selectServer,
     };
   },

@@ -32,6 +32,7 @@ import { DynamicIslandBridge } from "./features/dynamic-island/dynamic-island-br
 import { DynamicIslandProvider } from "./features/dynamic-island/dynamic-island-context";
 import { MarionCodeProvider } from "./features/marion-code/marion-code-context";
 import { SetupProvider } from "./features/onboarding/onboarding-context";
+import { BotMoveDialog, BotMoveProvider } from "./features/servers/bot-move";
 import { ServerScopeProvider } from "./features/servers/server-scope";
 import { ServerSelectionProvider } from "./features/servers/server-selection";
 import { ServerSettingsProvider } from "./features/servers/server-settings";
@@ -172,16 +173,19 @@ function ScopedProviders(props: ParentProps<ScopedConversationProps>): JSX.Eleme
                           <SidebarProvider>
                             <NavigationProvider>
                               <ServerSelectionProvider>
-                                <AgentActionsProvider>
-                                  <ServerScopeProvider>
-                                    <AgentEventBridge />
-                                    <Show when={!platform.chatWindow}>
-                                      <DynamicIslandBridge />
-                                      <ServerBrowserWindowBridge />
-                                    </Show>
-                                    {props.children}
-                                  </ServerScopeProvider>
-                                </AgentActionsProvider>
+                                <BotMoveProvider>
+                                  <AgentActionsProvider>
+                                    <ServerScopeProvider>
+                                      <AgentEventBridge />
+                                      <Show when={!platform.chatWindow}>
+                                        <DynamicIslandBridge />
+                                        <ServerBrowserWindowBridge />
+                                      </Show>
+                                      <BotMoveDialog />
+                                      {props.children}
+                                    </ServerScopeProvider>
+                                  </AgentActionsProvider>
+                                </BotMoveProvider>
                               </ServerSelectionProvider>
                             </NavigationProvider>
                           </SidebarProvider>

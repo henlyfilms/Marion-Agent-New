@@ -21,6 +21,7 @@ import { useHandsOffEntry } from "./features/hands-off/hands-off-entry";
 import { MarionCodeWorkspace } from "./features/marion-code/MarionCodeWorkspace";
 import { useMarionCode } from "./features/marion-code/marion-code-context";
 import { createRoutineTimezonePrompt, desktopRoutineZoneTargets } from "./features/schedule/routine-timezone-prompt";
+import { ComputerNotice } from "./features/servers/ComputerNotice";
 import { useRemoteChatContent } from "./features/servers/remote-chat-content";
 import { useServerScope } from "./features/servers/server-scope";
 import { useServers } from "./features/servers/servers-context";
@@ -239,6 +240,7 @@ export function WorkspaceShell(props: {
   const sharedConnectionNotices = () => (
     <>
       <Show when={connectionShown() && !fullWindowLoading()}>{connectionNotice()}</Show>
+      <ComputerNotice />
       <Show when={!chatWindow && !fullWindowLoading()}>
         <LocalMemoryNotice />
       </Show>

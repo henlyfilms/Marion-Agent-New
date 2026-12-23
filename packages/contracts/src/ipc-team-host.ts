@@ -27,7 +27,7 @@ export interface ServerSummary {
   notificationLevel: ServerNotificationLevel;
   id: string;
   name: string;
-  kind: "local";
+  kind: "local" | "computer";
   state: ServerConnectionState;
   logoUrl: string | null;
   appearance?: ServerAppearance | null;

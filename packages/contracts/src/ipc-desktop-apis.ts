@@ -28,7 +28,13 @@ export type StorageDesktopApi = GroupApi<IpcEndpoints["storage"]>;
 
 export interface ComputersDesktopApi extends GroupApi<IpcEndpoints["computers"]> {
   select: (computerId: string) => void;
+  phoneAccess: (computerId: string) => ComputerPhoneAccess;
 }
+
+export type ComputerPhoneAccess = Pick<
+  GroupApi<IpcEndpoints["phoneAccess"]>,
+  "getStatus" | "setEnabled" | "linkTailscale" | "resetPairing"
+>;
 
 export interface MarionDesktopApi extends Omit<BridgedDesktopApi, "agent" | "browser" | "computers"> {
   agent: AgentDesktopApi;

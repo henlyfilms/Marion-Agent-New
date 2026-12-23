@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { followsSelectedComputer } from "@marion/contracts/computer-routing";
+import { followsSelectedComputer, needsOwnWindow } from "@marion/contracts/computer-routing";
 import { IPC_ENDPOINTS, type PhoneAccessStatus } from "@marion/contracts/ipc";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { writeJsonFileAtomically } from "../../backend/atomic-json-file";
@@ -13,6 +13,8 @@ import {
   PhoneServer,
   type PhoneServerOptions,
 } from "../phone-access/phone-server";
+import { FILE_CHANNEL } from "./linked-file";
+import { MOVE_CHANNEL } from "./move-channel";
 
 export const COMPUTER_LINK_FILE = "computer-link-v1.json";
 
@@ -31,6 +33,8 @@ export interface LinkServerOptions {
   invoke: PhoneServerOptions["invoke"];
   fetchResource: PhoneServerOptions["fetchResource"];
   resync: (agentIds: readonly string[]) => Promise<readonly PhoneResyncEvent[]>;
+  move: () => PhoneLocalChannel;
+  file: PhoneLocalChannel;
   phoneAccess: Pick<PhoneAccessIpc, "status" | "setEnabled" | "linkTailscale" | "resetPairing">;
 }
 
@@ -67,7 +71,7 @@ export class LinkServer {
       sessionMatches: (value) => timingSafeEqual(digest(value), expected),
       pair: () => null,
       invoke: (channel, payload, reply) => {
-        if (channel === IPC_ENDPOINTS.computers.call.channel)
+        if (channel === IPC_ENDPOINTS.computers.call.channel || needsOwnWindow(channel))
           reply.failed(new Error("A call from another computer cannot be sent on."));
         else options.invoke(channel, payload, reply);
       },
@@ -75,7 +79,10 @@ export class LinkServer {
       clientsChanged: () => undefined,
       resync: options.resync,
       image: async () => null,
-      localChannel: (channel) => phoneSharing.get(channel) ?? null,
+      localChannel: (channel) => {
+        if (channel === MOVE_CHANNEL) return options.move();
+        return channel === FILE_CHANNEL ? options.file : (phoneSharing.get(channel) ?? null);
+      },
     });
   }
 

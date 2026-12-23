@@ -5,6 +5,8 @@ import { basename, extname, join } from "node:path";
 import { IMAGE_ATTACHMENT_EXTENSIONS, isOpenableAttachmentName } from "@marion/contracts/attachment-files";
 import { ATTACHMENT_LIMITS } from "@marion/contracts/input-limits";
 import type {
+  AttachmentDataInput,
+  ChooseAttachmentsInput,
   DownloadAttachmentsInput,
   FileAction,
   OpenAttachmentInput,
@@ -65,24 +67,7 @@ export function attachmentIpcHandlers({
   getMainWindow,
   translate,
 }: AttachmentIpcDependencies): Pick<IpcGroupHandlers, "agentAttachments" | "attachmentImports"> {
-  async function deliverLocalFile(
-    path: string,
-    name: string,
-    action: FileAction | undefined,
-    open: () => Promise<void>,
-  ) {
-    if (action === "reveal") {
-      shell.showItemInFolder(path);
-      return;
-    }
-    if (action === "download") {
-      const filePath = await chooseSavePath(getMainWindow(), translate, basename(name) || basename(path));
-      if (filePath) await copyFile(path, filePath);
-      return;
-    }
-    await open();
-  }
-
+  const desktop = { getMainWindow, translate };
   return {
     attachmentImports: {
       importAttachments: scopedHandler(parseImportAttachments, (parsed) =>
@@ -101,45 +86,23 @@ export function attachmentIpcHandlers({
       ),
       chooseAttachments: payloadHandler(agentRequest(parseChooseAttachments), (parsed) =>
         pageWork(async () => {
-          const mainWindow = getMainWindow();
-          const {
-            serverId,
-            payload: { filter },
-          } = parsed;
-          const options: OpenDialogOptions = { properties: ["openFile", "multiSelections"] };
-          if (filter === "images") {
-            options.filters = [
-              { name: translate("dialog.filter.images"), extensions: [...IMAGE_ATTACHMENT_EXTENSIONS] },
-            ];
-          }
-          const result = mainWindow
-            ? await dialog.showOpenDialog(mainWindow, options)
-            : await dialog.showOpenDialog(options);
-          if (result.canceled) return [];
-          return routeToServer(serverId, () => runCauseEffect(service.prepareAttachments(result.filePaths)));
+          const { serverId, payload } = parsed;
+          const paths = await askForAttachments(desktop, payload.filter);
+          if (paths.length === 0) return [];
+          return routeToServer(serverId, () => runCauseEffect(service.prepareAttachments(paths)));
         }),
       ),
       discardDraftAttachment: scopedHandler(parseAttachmentId, (attachmentId) =>
         runCauseEffect(service.discardDraftAttachment(attachmentId)),
       ),
       downloadAttachments: payloadHandler(agentRequest(parseDownloadAttachments), async (scoped) => {
-        const parsed = scoped.payload;
-        await runCauseEffect(
-          saveAttachmentArchive(
-            parsed,
-            () => archiveIO(() => chooseSavePath(getMainWindow(), translate, "attachments.zip")),
-            (item) =>
-              Effect.gen(function* () {
-                const attachment = yield* mailbox
-                  .resolveAttachment(item.id)
-                  .pipe(Effect.mapError(({ cause }) => new AttachmentArchiveFailed({ cause })));
-                if (!attachment) return yield* archiveFailure(sourceText("error.attachment.notFound"));
-                if ((yield* archiveIO(() => stat(attachment.path))).size > ATTACHMENT_LIMITS.fileBytes)
-                  return yield* archiveFailure(sourceText("error.attachment.fileTooLarge"));
-                return yield* archiveIO(() => readFile(attachment.path));
-              }),
-          ),
-        );
+        await saveAttachments(desktop, scoped.payload, async ({ id }) => {
+          const attachment = await runCauseEffect(mailbox.resolveAttachment(id));
+          if (!attachment) throw new Error(sourceText("error.attachment.notFound"));
+          if ((await stat(attachment.path)).size > ATTACHMENT_LIMITS.fileBytes)
+            throw new Error(sourceText("error.attachment.fileTooLarge"));
+          return readFile(attachment.path);
+        });
       }),
       openAttachment: payloadHandler(agentRequest(parseOpenAttachment), (scoped) =>
         openAttachmentForServer({ mailbox, getMainWindow, translate }, scoped.serverId, scoped.payload),
@@ -148,13 +111,13 @@ export function attachmentIpcHandlers({
         const sharedFile = await runCauseEffect(
           service.resolveSharedFile(parsed.path, { allowDirectory: parsed.action === "reveal", followLinks: true }),
         );
-        await deliverLocalFile(sharedFile.path, sharedFile.name, parsed.action, () =>
+        await deliverLocalFile(desktop, sharedFile.path, sharedFile.name, parsed.action, () =>
           openOrRevealPath(sharedFile.path),
         );
       }),
       openWorkspaceFile: scopedHandler(parseOpenWorkspaceFile, async (parsed) => {
         const workspaceFile = await runCauseEffect(service.resolveLocalWorkspaceFile(parsed.agentId, parsed.path));
-        await deliverLocalFile(workspaceFile.path, workspaceFile.name, parsed.action, async () => {
+        await deliverLocalFile(desktop, workspaceFile.path, workspaceFile.name, parsed.action, async () => {
           if (workspaceFile.insideWorkspace) await openOrRevealPath(workspaceFile.path);
           else shell.showItemInFolder(workspaceFile.path);
         });
@@ -182,6 +145,69 @@ export function attachmentIpcHandlers({
   };
 }
 
+type DesktopDialogs = Pick<AttachmentIpcDependencies, "getMainWindow" | "translate">;
+
+export async function deliverLocalFile(
+  { getMainWindow, translate }: DesktopDialogs,
+  path: string,
+  name: string,
+  action: FileAction | undefined,
+  open: () => Promise<void>,
+): Promise<void> {
+  if (action === "reveal") {
+    shell.showItemInFolder(path);
+    return;
+  }
+  if (action === "download") {
+    const filePath = await chooseSavePath(getMainWindow(), translate, basename(name) || basename(path));
+    if (filePath) await copyFile(path, filePath);
+    return;
+  }
+  await open();
+}
+
+async function askForAttachments(
+  { getMainWindow, translate }: DesktopDialogs,
+  filter: ChooseAttachmentsInput["filter"],
+): Promise<string[]> {
+  const mainWindow = getMainWindow();
+  const options: OpenDialogOptions = { properties: ["openFile", "multiSelections"] };
+  if (filter === "images")
+    options.filters = [{ name: translate("dialog.filter.images"), extensions: [...IMAGE_ATTACHMENT_EXTENSIONS] }];
+  const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+  return result.canceled ? [] : result.filePaths;
+}
+
+export async function chooseAttachmentPaths(
+  desktop: DesktopDialogs,
+  filter: ChooseAttachmentsInput["filter"],
+): Promise<AttachmentDataInput[]> {
+  const files: AttachmentDataInput[] = [];
+  let total = 0;
+  for (const path of await askForAttachments(desktop, filter)) {
+    const { size } = await stat(path);
+    total += size;
+    if (size > ATTACHMENT_LIMITS.fileBytes) throw new Error(sourceText("error.attachment.fileTooLarge"));
+    if (total > ATTACHMENT_LIMITS.totalBytes) throw new Error(sourceText("error.attachment.totalTooLarge"));
+    files.push({ name: basename(path), mimeType: "", bytes: new Uint8Array(await readFile(path)) });
+  }
+  return files;
+}
+
+export function saveAttachments(
+  { getMainWindow, translate }: DesktopDialogs,
+  input: DownloadAttachmentsInput,
+  read: (item: DownloadAttachmentsInput["attachments"][number]) => Promise<Uint8Array>,
+): Promise<void> {
+  return runCauseEffect(
+    saveAttachmentArchive(
+      input,
+      () => archiveIO(() => chooseSavePath(getMainWindow(), translate, "attachments.zip")),
+      (item) => archiveIO(() => read(item)),
+    ),
+  );
+}
+
 export type OpenAttachmentDependencies = Pick<AttachmentIpcDependencies, "getMainWindow" | "translate"> & {
   mailbox: Pick<MailboxStore, "resolveAttachment">;
 };
@@ -195,7 +221,7 @@ export function openAttachmentForServer(
     const attachment = await runCauseEffect(mailbox.resolveAttachment(input.attachmentId));
     if (!attachment) throw new Error(sourceText("error.attachment.unavailable"));
     if (input.action === "save") {
-      await saveInDownloads(attachment.name, (path) => copyFile(attachment.path, path, constants.COPYFILE_EXCL));
+      await saveInDownloads(attachment.name, attachment.path);
       return;
     }
     if (input.action === "download") {
@@ -226,7 +252,7 @@ async function openPath(path: string): Promise<void> {
   if (error) throw new Error(error);
 }
 
-async function openOrRevealPath(path: string): Promise<void> {
+export async function openOrRevealPath(path: string): Promise<void> {
   if (isOpenableAttachmentName(path)) await openPath(path);
   else shell.showItemInFolder(path);
 }
@@ -244,7 +270,7 @@ function safeFileName(name: string): string {
 
 const SAVE_NAME_ATTEMPTS = 1000;
 
-async function saveInDownloads(name: string, write: (path: string) => Promise<void>): Promise<void> {
+async function saveInDownloads(name: string, source: string): Promise<void> {
   const safeName = safeFileName(name) || "attachment";
   const extension = extname(safeName);
   const stem = safeName.slice(0, safeName.length - extension.length);
@@ -252,7 +278,7 @@ async function saveInDownloads(name: string, write: (path: string) => Promise<vo
   for (let attempt = 1; ; attempt++) {
     const path = join(folder, attempt === 1 ? safeName : `${stem} (${attempt})${extension}`);
     try {
-      await write(path);
+      await copyFile(source, path, constants.COPYFILE_EXCL);
       return;
     } catch (error) {
       const exists = error instanceof Error && "code" in error && error.code === "EEXIST";

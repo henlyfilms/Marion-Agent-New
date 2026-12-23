@@ -161,6 +161,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.managedAttachmentChanged": "Managed attachment is missing or has changed: {name}",
   "error.backend.mailboxStateCorrupt":
     "Mailbox state is corrupt or from a newer Marion Agent version; refusing to overwrite it.",
+  "error.backend.recipientMoving": "This bot is moving to another computer. Send the message again in a moment.",
   "error.backend.recipientDeleting": "The recipient is being deleted. Retry after deletion finishes.",
   "error.backend.recipientHidden": "This agent is hidden. Restore it to send messages.",
   "error.backend.agentIdUnknown": "No agent has the id {id}. Get the ids from marion.list_agents, then try again.",

@@ -502,6 +502,8 @@ export const messages = defineMessages("settings", {
   "settings.tab.dynamicIsland.description": "Choose when the island shows and how large it is.",
   "settings.tab.connections.title": "Connections",
   "settings.tab.connections.description": "Marion Life, Composio, messaging apps and the webhook relay.",
+  "settings.tab.computers.title": "Computers",
+  "settings.tab.computers.description": "Let bots live on another computer that is always on.",
   "settings.tab.phone.title": "Phone",
   "settings.tab.phone.description": "Use Marion Agent on your iPhone and get alerts there.",
   "settings.connections.marionLife.loadFailed": "Marion Agent could not read the Marion Life connection. Try again.",

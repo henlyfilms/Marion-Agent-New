@@ -73,6 +73,7 @@ export interface AttachmentProtocolDependencies {
   mailbox: MailboxStore;
   agents: AgentService;
   attachmentPreviews: AttachmentPreviews;
+  otherComputers: (url: string, headers: Readonly<Record<string, string>>) => Promise<Response | null>;
 }
 
 function asksForPreview(url: URL): boolean {
@@ -83,13 +84,22 @@ export function configureAttachmentProtocol({
   mailbox,
   agents,
   attachmentPreviews,
+  otherComputers,
 }: AttachmentProtocolDependencies): void {
+  const elsewhere = async (request: Request): Promise<Response> => {
+    const range = request.headers.get("Range");
+    const found = await otherComputers(request.url, range === null ? {} : { Range: range }).catch(() => null);
+    if (found === null) return new Response("Not found", { status: 404 });
+    for (const [name, value] of Object.entries(attachmentCorsHeaders(request.headers.get("Origin"))))
+      found.headers.set(name, value);
+    return found;
+  };
   session.defaultSession.protocol.handle("marion-attachment", async (request) => {
     try {
       const url = new URL(request.url);
       const id = url.pathname.split("/").filter(Boolean).at(-1);
       const attachment = id ? await runCauseEffect(mailbox.resolveAttachment(id)) : null;
-      if (!id || !attachment) return new Response("Not found", { status: 404 });
+      if (!id || !attachment) return await elsewhere(request);
       const copy =
         needsConvertedPreview(attachment.mimeType) || (asksForPreview(url) && attachment.mimeType.startsWith("image/"))
           ? await runCauseEffect(attachmentPreviews.file(id, { path: attachment.path, mimeType: attachment.mimeType }))
@@ -116,10 +126,14 @@ export function configureAttachmentProtocol({
   session.defaultSession.protocol.handle("marion-visual", async (request) => {
     try {
       const url = new URL(request.url);
-      if (url.hostname === "preview") return await filePreviewPages.response(request);
+      if (url.hostname === "preview") {
+        const page = await filePreviewPages.response(request);
+        return page.status === 404 ? await elsewhere(request) : page;
+      }
       const id = url.hostname === "file" ? url.pathname.split("/").filter(Boolean).at(-1) : undefined;
       const attachment = id ? await runCauseEffect(mailbox.resolveAttachment(id)) : null;
-      if (!attachment || !isChatVisualMimeType(attachment.mimeType)) return new Response("Not found", { status: 404 });
+      if (!attachment) return await elsewhere(request);
+      if (!isChatVisualMimeType(attachment.mimeType)) return new Response("Not found", { status: 404 });
       if ((await stat(attachment.path)).size > CHAT_VISUAL_PAGE_LIMIT)
         return new Response("Not found", { status: 404 });
       return chatVisualResponse(await readFile(attachment.path), {}, staticChatVisualOptions(url));
@@ -134,7 +148,7 @@ export function configureAttachmentProtocol({
       const id = decodeURIComponent(url.pathname.split("/").filter(Boolean)[0] ?? "");
       const avatar = !id ? null : url.hostname === "agent" ? agents.resolveAvatar(id) : agents.resolveChannelImage(id);
       if (!avatar || avatar.version !== url.searchParams.get("v")) {
-        return new Response("Not found", { status: 404 });
+        return await elsewhere(request);
       }
       return await runCauseEffect(
         fileResponse(avatar.path, {

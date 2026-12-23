@@ -71,6 +71,8 @@ import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { useConversation } from "../conversation/conversation-context";
 import { useMarionCode } from "../marion-code/marion-code-context";
+import { RunsOnMenu } from "../servers/bot-move";
+import { OtherComputerBots } from "../servers/OtherComputerBots";
 import { useServers } from "../servers/servers-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { collectWaitingOnYou, formatWaitingBadgeCount } from "../tasks/waiting-on-you";
@@ -664,6 +666,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             onMove={(sectionId) => assignChatFolder(agent.id, sectionId)}
             onNewFolder={() => folderEditor.startCreateSection(agent.id)}
           />
+          <RunsOnMenu bot={agent} />
           <ContextMenu.Item onSelect={() => openAgentSettings(agent.id)}>
             <Pencil class="agent-context-icon size-4" aria-hidden="true" />
             <span>{t("sidebar.agentMenu.edit")}</span>
@@ -1157,6 +1160,9 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             >
               <For each={deletedChannels()}>{(channel) => renderDeletedChannel(channel)}</For>
             </SimpleRestoreGroup>
+          </Show>
+          <Show when={!props.collapsed()}>
+            <OtherComputerBots onOpen={props.onOpenChat} />
           </Show>
         </div>
 

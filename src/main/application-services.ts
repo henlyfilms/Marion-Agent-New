@@ -28,6 +28,7 @@ import {
   type ChannelCommand,
   DEFAULT_APP_LANGUAGE,
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
   defaultVoiceSettings,
   IPC_ENDPOINTS,
   isBuiltInSkill,
@@ -88,6 +89,7 @@ import { withAutomaticOllama } from "../backend/automatic-ollama";
 import { type BrowserAgentChat, BrowserHost } from "../backend/browser-host";
 import { BrowserProfileStore } from "../backend/browser-profiles/browser-profile-store";
 import { BrowserProxyStore } from "../backend/browser-profiles/browser-proxy-store";
+import { claudeConfigDirectory } from "../backend/claude-history";
 import { agentLaunchPath, loginSearchPath } from "../backend/cli";
 import { type CrmHandle, createCrm } from "../backend/crm/crm";
 import { CrmError } from "../backend/crm/crm-handle";
@@ -115,6 +117,7 @@ import { checkOllamaServer, ollamaServerAddress } from "../backend/ollama-server
 import { PASSWORD_MANAGER_BRANDS } from "../backend/password-vault";
 import { passwordVaultRouter } from "../backend/password-vault-router";
 import { perfTime } from "../backend/perf-probe-hooks";
+import { codexHomeDirectory } from "../backend/process-confinement";
 import { sweepProviderTemp } from "../backend/provider-temp";
 import { routineFlowRoutines } from "../backend/routine-flows/routine-flow-routines";
 import { RoutineFlowStore } from "../backend/routine-flows/routine-flow-store";
@@ -212,8 +215,13 @@ import {
   liveSession,
   pointerOnDesktop,
 } from "./computer-use-target-window";
+import { giveBelongings, readBelongings } from "./computers/bot-belongings";
 import { COMPUTERS_FILE, ComputersService } from "./computers/computers-service";
 import { LinkServer } from "./computers/link-server";
+import { linkedFileChannel } from "./computers/linked-file";
+import { localStation, moveChannel } from "./computers/move-channel";
+import { MoveStation } from "./computers/move-station";
+import { OUTBOX_FILE } from "./computers/outbox";
 import { RemoteInstaller } from "./computers/remote-install";
 import { developmentOrigin } from "./content-security-policy";
 import { createCrmPreferenceStore, crmSettingsStore } from "./crm-preference-store";
@@ -264,6 +272,7 @@ import { HostUpdateCoordinator } from "./host-update-coordinator";
 import { IdleRestart } from "./idle-restart";
 import { InstanceTransferService } from "./instance-transfer-service";
 import { InterfaceSizeService } from "./interface-size-service";
+import { agentRequest, parseSendMessage } from "./ipc/agent-inputs";
 import type { LearningIpcDependencies } from "./ipc/learning-handlers";
 import { prepareToolRuntimeForTest } from "./ipc/mcp-server-handlers";
 import { LanguageService } from "./language-service";
@@ -2831,17 +2840,65 @@ export async function createApplicationServices({
     resourcesPath: (app.isPackaged ? undefined : process.env.MARION_DEV_APP_RESOURCES) ?? process.resourcesPath,
     cacheDirectory: join(app.getPath("userData"), "computers"),
   });
+  const openedFilesFolder = join(app.getPath("temp"), "marion-opened-files");
   const computers = new ComputersService({
     path: join(app.getPath("userData"), COMPUTERS_FILE),
+    openedFilesPath: openedFilesFolder,
+    outboxPath: join(app.getPath("userData"), OUTBOX_FILE),
+    sendHere: (payload) =>
+      runCauseEffect(service.sendMessage(agentRequest(parseSendMessage)(payload).payload)).then(() => null),
     prepare: (host, copying) => remoteInstaller.install(host, copying),
     changed: (overview) =>
       broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.computers.changed, overview),
     forwarded: (event) => broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.computers.forwarded, event),
   });
+  const accountsOf = (provider: "claude" | "codex") =>
+    providerAccounts.list(provider).map((account) => providerAccounts.home(account));
+  const moveStation = new MoveStation({
+    home: () => ({
+      userData: app.getPath("userData"),
+      marionRoot: dirname(store.sharedRoot),
+      claudeHomes: [claudeConfigDirectory(), ...accountsOf("claude")],
+      codexHomes: [codexHomeDirectory(), ...accountsOf("codex")],
+    }),
+    service: {
+      holdAgentForMove: (agentId) => service.holdAgentForMove(agentId),
+      keepAgentStillForMove: (agentId) => service.keepAgentStillForMove(agentId),
+      releaseAgentFromMove: (agentId) => service.releaseAgentFromMove(agentId),
+      agentMoveFingerprint: (agentId) => service.agentMoveFingerprint(agentId),
+      packAgentForMove: (agentId, packPath) => service.packAgentForMove(agentId, packPath),
+      checkMovedAgent: (agentId, packPath, paths) => service.checkMovedAgent(agentId, packPath, paths),
+      adoptMovedLearning: (agentId, packPath) => service.adoptMovedLearning(agentId, packPath),
+      adoptMovedAgent: (input) => service.adoptMovedAgent(input),
+      removeMovedAgent: (agentId, packPath) => runCauseEffect(service.removeMovedAgent(agentId, packPath)),
+      listAgents: () => service.listAgents(),
+      channelPlaces: (agentId) => service.channels.placesOf(agentId),
+      rejoinChannel: ({ channelId, lead }, agentId) => service.channels.rejoinMember(channelId, agentId, lead),
+    },
+    connection: () => store.database.connection,
+    providerHome: (provider, accountId) => {
+      const account = accountId === null ? null : providerAccounts.get(provider, accountId);
+      if (account) return providerAccounts.home(account);
+      return provider === "claude" ? claudeConfigDirectory() : codexHomeDirectory();
+    },
+    hasAccount: (accountId) =>
+      accountId === DEFAULT_PROVIDER_ACCOUNT_ID || providerAccounts.list().some((account) => account.id === accountId),
+    hasBrowserProfile: (profileId) => agentBrowserProfiles?.list().profiles.some(({ id }) => id === profileId) ?? false,
+    belongings: (agentId) => readBelongings(agentId, agentApiKeys, approvalAutomation),
+    giveBelongings: (agent, belongings) => giveBelongings(agent, belongings, agentApiKeys, approvalAutomation),
+    changed: () => computers.stationChanged(),
+  });
+  await moveStation.load();
+  computers.useStation(moveStation);
   void computers
     .start()
     .catch((error: unknown) => logger.warn("The list of other computers could not be read.", toLogValue(error)));
-  teardown.push(TEARDOWN_ORDER.computers, "the links to other computers", () => computers.stop());
+  const wakeComputers = () => computers.wakeAll();
+  powerMonitor.on("resume", wakeComputers);
+  teardown.push(TEARDOWN_ORDER.computers, "the links to other computers", () => {
+    powerMonitor.off("resume", wakeComputers);
+    computers.stop();
+  });
   const linkServer = runsAsServer()
     ? new LinkServer({
         userDataDirectory: app.getPath("userData"),
@@ -2851,6 +2908,8 @@ export async function createApplicationServices({
         fetchResource: fetchPhoneResource,
         resync: phone.resync,
         phoneAccess,
+        move: () => moveChannel(localStation(moveStation)),
+        file: linkedFileChannel(service, mailbox),
       })
     : null;
   setRendererMirror((window, channel, args) => {
@@ -2859,6 +2918,7 @@ export async function createApplicationServices({
     if (window && window !== windows.getMainWindow()) return;
     phoneServer.broadcast(channel, args);
   });
+  await linkServer?.start();
   void runCauseEffect(phoneAccess.start()).catch((error: unknown) =>
     logger.warn("Phone access did not start.", toLogValue(error)),
   );
@@ -3331,7 +3391,12 @@ export async function createApplicationServices({
   resourceMonitor.start(() => {});
   performance.mark("marion:services.plugin-catalog");
   criticalActionTargets = { agents: service, person };
-  configureAttachmentProtocol({ mailbox, agents: service, attachmentPreviews });
+  configureAttachmentProtocol({
+    mailbox,
+    agents: service,
+    attachmentPreviews,
+    otherComputers: (url, headers) => computers.resource(url, headers),
+  });
   configureServerLogoProtocols({ teamStore });
   const voicePreferences = new VoicePreferenceStore(join(app.getPath("userData"), "voice-preference.json"), () => {
     const chosen = language.preference.language;
@@ -3528,7 +3593,10 @@ export async function createApplicationServices({
       yield* automation.sync();
       yield* routineFlowRuntime.sweep();
       yield* workflowRuntime.sweep();
-      yield* Effect.sync(() => messagingGateways.start());
+      yield* Effect.sync(() => {
+        moveStation.open();
+        messagingGateways.start();
+      });
     }),
   );
   const describeRestartReadiness = (): RestartReadiness =>

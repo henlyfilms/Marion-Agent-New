@@ -86,6 +86,7 @@ export function SidebarAgentContextMenu(menuProps: { agent: AgentProfile; pinned
           )}
         </Show>
         <SidebarMoveToSubmenu chatId={menuProps.agent.id} />
+        {props.agentMenuExtra?.(menuProps.agent)}
         <ContextMenu.Item onSelect={() => props.onEditAgent(menuProps.agent.id)}>
           <EditIcon />
           <span>{t("sidebar.agentMenu.edit")}</span>

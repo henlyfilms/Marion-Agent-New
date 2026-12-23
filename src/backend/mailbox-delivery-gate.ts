@@ -1,10 +1,13 @@
 import { sourceText } from "@marion/i18n/source";
+
+export type BlockReason = "deleting" | "moving";
+
 export class MailboxDeliveryGate {
-  readonly #blockedAgents = new Set<string>();
+  readonly #blockedAgents = new Map<string, BlockReason>();
   readonly #versions = new Map<string, number>();
 
-  block(agentId: string): () => void {
-    this.#blockedAgents.add(agentId);
+  block(agentId: string, reason: BlockReason = "deleting"): () => void {
+    this.#blockedAgents.set(agentId, reason);
     this.#versions.set(agentId, (this.#versions.get(agentId) ?? 0) + 1);
     return () => this.#blockedAgents.delete(agentId);
   }
@@ -15,7 +18,8 @@ export class MailboxDeliveryGate {
       if (
         agentIds.some((id, index) => this.#blockedAgents.has(id) || (this.#versions.get(id) ?? 0) !== versions[index])
       ) {
-        throw new Error(sourceText("error.backend.recipientDeleting"));
+        const moving = agentIds.some((id) => this.#blockedAgents.get(id) === "moving");
+        throw new Error(sourceText(moving ? "error.backend.recipientMoving" : "error.backend.recipientDeleting"));
       }
     };
     validate();

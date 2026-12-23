@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
+import { join } from "node:path";
 import {
   type AddComputerInput,
+  type BotMovePlan,
   type ComputerBot,
   type ComputerEvent,
   type ComputerLinkState,
   type ComputerSummary,
   type ComputersOverview,
+  decodeComputerBot,
   IPC_ENDPOINTS,
   LOCAL_SERVER_ID,
 } from "@marion/contracts/ipc";
@@ -16,8 +19,14 @@ import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { PreferenceStore } from "../preference-file";
+import { BotMoves, type MovePlace } from "./bot-moves";
 import { ComputerLink, type LinkEndpoint, type LinkState } from "./computer-link";
-import { isSshHost, openTunnel, type SshTunnel } from "./ssh";
+import { fetchLinkedFile, type LinkedFile, type LinkedFileRequest } from "./linked-file";
+import { localStation, remoteStation } from "./move-channel";
+import type { MoveStation } from "./move-station";
+import { Outbox } from "./outbox";
+import { fetchPackage, sendPackage } from "./package-transfer";
+import { isSshHost, knownSshHosts, openTunnel, type SshTunnel } from "./ssh";
 
 const logger = createMarionLogger("computers");
 
@@ -45,7 +54,13 @@ export interface ComputersServiceOptions {
   prepare: (host: string, copying: () => void) => Promise<RemoteInstall>;
   changed: (overview: ComputersOverview) => void;
   forwarded: (event: ComputerEvent) => void;
+  outboxPath: string;
+  openedFilesPath: string;
+  sendHere: (payload: PhoneValue) => Promise<PhoneValue>;
 }
+
+const SEND_MESSAGE = IPC_ENDPOINTS.agent.sendMessage.channel;
+const SAFETY_COPY_INTERVAL_MS = 10 * 60_000;
 
 interface RunningComputer {
   stored: StoredComputer;
@@ -55,13 +70,8 @@ interface RunningComputer {
   problem: string | null;
 }
 
-function decodeBot(value: unknown): ComputerBot | null {
-  if (!isDynamicRecord(value) || typeof value.id !== "string" || typeof value.name !== "string") return null;
-  return { id: value.id, name: value.name, avatarUrl: typeof value.avatarUrl === "string" ? value.avatarUrl : null };
-}
-
 function decodeBots(value: unknown): ComputerBot[] {
-  return Array.isArray(value) ? value.map(decodeBot).filter((bot) => bot !== null) : [];
+  return Array.isArray(value) ? value.map(decodeComputerBot).filter((bot) => bot !== null) : [];
 }
 
 function decodeStored(value: unknown): StoredComputers | null {
@@ -79,10 +89,15 @@ function decodeStored(value: unknown): StoredComputers | null {
 export class ComputersService {
   readonly #options: ComputersServiceOptions;
   readonly #store: PreferenceStore<StoredComputers>;
+  readonly #outbox: Outbox;
   readonly #running = new Map<string, RunningComputer>();
+  #hosts: string[] = [];
+  #moves: BotMoves | null = null;
+  #safetyTimer: NodeJS.Timeout | null = null;
 
   constructor(options: ComputersServiceOptions) {
     this.#options = options;
+    this.#outbox = new Outbox(options.outboxPath, () => this.#publish());
     this.#store = new PreferenceStore({
       path: options.path,
       defaultValue: { version: 1, computers: [] },
@@ -90,8 +105,115 @@ export class ComputersService {
     });
   }
 
+  useStation(station: MoveStation): void {
+    this.#moves = new BotMoves({
+      station,
+      here: () => ({
+        id: LOCAL_SERVER_ID,
+        name: hostname().replace(/\.local$/u, ""),
+        host: null,
+        station: localStation(station),
+        online: () => true,
+      }),
+      places: () => [...this.#running.values()].map((computer) => this.#place(computer)),
+      providerReady: (place, provider) => this.#providerReady(place, provider),
+      send: sendPackage,
+      fetch: fetchPackage,
+      changed: () => this.#publish(),
+    });
+    this.#safetyTimer = setInterval(() => this.#lookAfterAll(), SAFETY_COPY_INTERVAL_MS);
+    this.#safetyTimer.unref();
+    this.#lookAfterAll();
+  }
+
+  stationChanged(): void {
+    this.#publish();
+  }
+
+  planMove(agentId: string, to: string): Promise<BotMovePlan> {
+    return this.#requireMoves().plan(agentId, to);
+  }
+
+  async moveBot(agentId: string, to: string): Promise<ComputersOverview> {
+    await this.#requireMoves().move(agentId, to);
+    await this.#readAllBots();
+    this.#lookAfterAll();
+    return this.overview();
+  }
+
+  async restoreBot(agentId: string): Promise<ComputersOverview> {
+    await this.#requireMoves().restore(agentId);
+    await this.#outbox.handOver(agentId, this.#options.sendHere);
+    await this.#forgetBot(agentId);
+    return this.overview();
+  }
+
+  async keepBotHere(agentId: string): Promise<ComputersOverview> {
+    await this.#requireMoves().keepHere(agentId);
+    return this.overview();
+  }
+
+  async dismissMessage(id: string): Promise<ComputersOverview> {
+    await this.#outbox.dismiss(id);
+    return this.overview();
+  }
+
+  dismissMove(agentId: string): ComputersOverview {
+    this.#moves?.dismiss(agentId);
+    return this.overview();
+  }
+
+  #requireMoves(): BotMoves {
+    if (!this.#moves) throw new Error(sourceText("error.connector.computerUnknown"));
+    return this.#moves;
+  }
+
+  #place(computer: RunningComputer): MovePlace {
+    return {
+      id: computer.stored.id,
+      name: computer.stored.name,
+      host: computer.stored.host,
+      station: remoteStation((channel, payload) => computer.link.call(channel, payload)),
+      online: () => computer.link.state === "online",
+    };
+  }
+
+  #lookAfterAll(): void {
+    for (const computer of this.#running.values()) this.#lookAfter(computer);
+  }
+
+  #lookAfter(computer: RunningComputer): void {
+    const moves = this.#moves;
+    if (!moves || computer.link.state !== "online") return;
+    const place = this.#place(computer);
+    void this.#outbox
+      .flush(computer.stored.id, (payload) => computer.link.call(SEND_MESSAGE, payload))
+      .then(() => moves.settle(place))
+      .then(() => moves.copyFrom(place))
+      .catch((error: unknown) => logger.warn("The bots of another computer could not be checked.", toLogValue(error)));
+  }
+
+  async #providerReady(place: MovePlace, provider: string): Promise<boolean> {
+    const computer = this.#running.get(place.id);
+    if (!computer) return true;
+    const status = await computer.link.call(IPC_ENDPOINTS.agent.getStatus.channel, {
+      serverId: LOCAL_SERVER_ID,
+      payload: null,
+    });
+    if (!isDynamicRecord(status) || !Array.isArray(status.providers)) return false;
+    return status.providers.some((row) => isDynamicRecord(row) && row.id === provider && row.state === "available");
+  }
+
+  async #readAllBots(): Promise<void> {
+    await Promise.all(
+      [...this.#running.values()]
+        .filter(({ link }) => link.state === "online")
+        .map((computer) => this.#readBots(computer)),
+    );
+  }
+
   async start(): Promise<void> {
-    await runCauseEffect(this.#store.load());
+    await Promise.all([runCauseEffect(this.#store.load()), this.#outbox.load()]);
     for (const stored of this.#store.get().computers) this.#run(stored);
   }
 
@@ -99,7 +221,15 @@ export class ComputersService {
     return {
       thisComputer: hostname().replace(/\.local$/u, ""),
       computers: [...this.#running.values()].map((computer) => this.#summary(computer)),
+      available: this.#hosts.filter((host) => ![...this.#running.values()].some(({ stored }) => stored.host === host)),
+      moves: this.#moves?.moves() ?? [],
+      copies: this.#moves?.awayCopies() ?? [],
     };
+  }
+
+  async list(): Promise<ComputersOverview> {
+    this.#hosts = await knownSshHosts();
+    return this.overview();
   }
 
   async add(input: AddComputerInput): Promise<ComputersOverview> {
@@ -134,7 +264,20 @@ export class ComputersService {
   call(id: string, channel: string, payload: PhoneValue): Promise<PhoneValue> {
     const computer = this.#running.get(id);
     if (!computer) return Promise.reject(new Error(sourceText("error.connector.computerUnknown")));
+    if (channel === SEND_MESSAGE)
+      return this.#outbox.send(id, payload, (message) => computer.link.call(SEND_MESSAGE, message));
     return computer.link.call(channel, payload);
+  }
+
+  file(id: string, request: LinkedFileRequest): Promise<LinkedFile> {
+    const computer = this.#running.get(id);
+    if (!computer) return Promise.reject(new Error(sourceText("error.connector.computerUnknown")));
+    return fetchLinkedFile({
+      host: computer.stored.host,
+      call: (channel, payload) => computer.link.call(channel, payload),
+      request,
+      folder: join(this.#options.openedFilesPath, randomUUID()),
+    });
   }
 
   async resource(url: string, headers: Readonly<Record<string, string>>): Promise<Response | null> {
@@ -148,6 +291,7 @@ export class ComputersService {
   }
 
   stop(): void {
+    if (this.#safetyTimer) clearInterval(this.#safetyTimer);
     for (const computer of this.#running.values()) this.#stopOne(computer);
     this.#running.clear();
   }
@@ -197,7 +341,9 @@ export class ComputersService {
 
   #stateChanged(computer: RunningComputer, state: LinkState): void {
     this.#publish();
-    if (state === "online") void this.#readBots(computer);
+    if (state !== "online") return;
+    void this.#readBots(computer);
+    this.#lookAfter(computer);
   }
 
   async #readBots(computer: RunningComputer): Promise<void> {
@@ -210,6 +356,15 @@ export class ComputersService {
     } catch (error) {
       logger.warn("The bots of another computer could not be read.", toLogValue(error));
     }
+  }
+
+  async #forgetBot(agentId: string): Promise<void> {
+    for (const computer of this.#running.values())
+      if (computer.stored.bots.some((bot) => bot.id === agentId))
+        await this.#botsChanged(
+          computer,
+          computer.stored.bots.filter((bot) => bot.id !== agentId),
+        );
   }
 
   async #botsChanged(computer: RunningComputer, bots: ComputerBot[]): Promise<void> {
@@ -238,7 +393,13 @@ export class ComputersService {
   #summary(computer: RunningComputer): ComputerSummary {
     const state: ComputerLinkState = computer.installing ? "installing" : computer.link.state;
     const { id, name, host, bots } = computer.stored;
-    return { id, name, host, bots, state, problem: state === "online" ? null : computer.problem };
+    const waiting = this.#outbox.waiting(id).map(({ id: messageId, agentId, text, problem }) => ({
+      id: messageId,
+      agentId,
+      text,
+      problem,
+    }));
+    return { id, name, host, bots, waiting, state, problem: state === "online" ? null : computer.problem };
   }
 
   #publish(): ComputersOverview {

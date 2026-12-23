@@ -57,6 +57,7 @@ const WORK_SETTLE_WAIT_MS = 30_000;
 export class AgentRemoval {
   readonly #deleting = new Set<string>();
   readonly #heldFolders = new Set<string>();
+  readonly #moving = new Map<string, () => void>();
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
   readonly #conversation: ConversationRuntime;
@@ -101,6 +102,51 @@ export class AgentRemoval {
     for (const agentId of this.#heldFolders) if (!listed.has(agentId)) this.#heldFolders.delete(agentId);
     return [...this.#heldFolders].filter((agentId) => !this.#deleting.has(agentId) && !this.#hooks.folderHeld(agentId));
   }
+
+  holdForMove(agentId: string): void {
+    if (this.#moving.has(agentId)) return;
+    const agent = this.#store.list().find((entry) => entry.id === agentId);
+    if (!agent) throw new Error(sourceText("error.agent.unknown", { id: agentId }));
+    if (this.#deleting.has(agentId)) throw new Error(sourceText("error.agent.deletionBusy"));
+    if (
+      this.#mailbox.hasStartedDelivery(agentId) ||
+      this.#drain.taskFor(agentId) ||
+      this.#conversation.anyWorkingSnapshot(agentId)?.activeTurnId ||
+      this.#compaction.heldThreads(agentId).length > 0
+    )
+      throw new Error(sourceText("error.agent.moveBusy", { name: agent.name }));
+    this.keepStillForMove(agentId);
+  }
+
+  keepStillForMove(agentId: string): void {
+    if (this.#moving.has(agentId)) return;
+    this.#deleting.add(agentId);
+    this.#moving.set(agentId, this.#mailbox.blockAgentDeliveries(agentId, "moving"));
+  }
+
+  releaseFromMove(agentId: string): void {
+    const releaseDeliveries = this.#moving.get(agentId);
+    if (!releaseDeliveries) return;
+    this.#moving.delete(agentId);
+    this.#deleting.delete(agentId);
+    releaseDeliveries();
+    this.#routines.arm();
+    if (this.#store.list().some((candidate) => candidate.id === agentId)) this.#drain.scheduleDrain(agentId);
+  }
+
+  readonly removeMoved = Effect.fn("AgentRemoval.removeMoved")(function* (this: AgentRemoval, agentId: string) {
+    const agent = yield* removalStep(() => this.#store.list().find((entry) => entry.id === agentId));
+    if (agent) {
+      yield* removalStep(() => this.keepStillForMove(agentId));
+      yield* this.#settleWork(agentId);
+      yield* this.#removeAgentDataEffect(agent, true);
+    }
+    yield* removalStep(() => {
+      this.#channels.removeDeletedMembers(new Set(this.#store.list().map((candidate) => candidate.id)));
+      this.releaseFromMove(agentId);
+      this.#hooks.emit({ type: "agents-changed", agents: this.#hooks.listAgents() });
+    });
+  }, Effect.uninterruptible);
 
   readonly ensureDeletable = Effect.fn("AgentRemoval.ensureDeletable")(function* (this: AgentRemoval, agentId: string) {
     yield* removalStep(() => this.#deletable(agentId));
@@ -208,6 +254,7 @@ export class AgentRemoval {
   readonly #removeAgentDataEffect = Effect.fn("AgentRemoval.removeData")(function* (
     this: AgentRemoval,
     agent: Pick<AgentSummary, "id" | "threadId">,
+    moved = false,
   ) {
     yield* this.#hooks.cancelMemoryReview(agent.id);
     const providerSessions = yield* removalStep(() =>
@@ -236,7 +283,7 @@ export class AgentRemoval {
       stage = "channel-contexts";
       yield* this.#hooks.clearChannelContexts(agent.id);
       stage = "api-keys";
-      if (this.#apiKeys) yield* this.#apiKeys.removeAgent(agent.id).pipe(toAgentRemovalFailed);
+      if (this.#apiKeys && !moved) yield* this.#apiKeys.removeAgent(agent.id).pipe(toAgentRemovalFailed);
       const stopped = yield* Effect.result(this.#hooks.stopAgentProcess(agent.id));
       if (Result.isFailure(stopped))
         this.#logger.warn("Could not stop a deleted agent's provider process.", removalErrorCode(stopped.failure));
@@ -274,8 +321,8 @@ export class AgentRemoval {
     );
     yield* this.closeBrowserTabs(agent);
     yield* this.#hooks.cancelMemoryReview(agent.id);
-    const cleared = yield* Effect.result(this.#browser.clearAgentSession(agent.id));
-    if (Result.isFailure(cleared))
+    const cleared = moved ? null : yield* Effect.result(this.#browser.clearAgentSession(agent.id));
+    if (cleared && Result.isFailure(cleared))
       this.#logger.warn("Could not clear a deleted agent's browser session.", removalErrorCode(cleared.failure));
     yield* removalStep(() => {
       this.#conversation.forgetAgent(agent.id);

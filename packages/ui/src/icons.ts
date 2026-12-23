@@ -101,6 +101,7 @@ export { default as Info } from "lucide-solid/icons/info";
 export { default as KeyRound } from "lucide-solid/icons/key-round";
 export { default as KeySquare } from "lucide-solid/icons/key-square";
 export { default as Keyboard } from "lucide-solid/icons/keyboard";
+export { default as Laptop } from "lucide-solid/icons/laptop";
 export { default as Layers } from "lucide-solid/icons/layers";
 export { default as LayoutDashboard } from "lucide-solid/icons/layout-dashboard";
 export { default as LayoutGrid } from "lucide-solid/icons/layout-grid";
@@ -134,7 +135,6 @@ export { default as MicOff } from "lucide-solid/icons/mic-off";
 export { default as Minimize2 } from "lucide-solid/icons/minimize-2";
 export { default as Minus } from "lucide-solid/icons/minus";
 export { default as Monitor } from "lucide-solid/icons/monitor";
-
 export { default as Moon } from "lucide-solid/icons/moon";
 export { default as MousePointer2 } from "lucide-solid/icons/mouse-pointer-2";
 export { default as MousePointerClick } from "lucide-solid/icons/mouse-pointer-click";
@@ -148,7 +148,6 @@ export { default as PanelTop } from "lucide-solid/icons/panel-top";
 export { default as Pause } from "lucide-solid/icons/pause";
 export { default as Pencil } from "lucide-solid/icons/pencil";
 export { default as PencilLine } from "lucide-solid/icons/pencil-line";
-
 export { default as Pin } from "lucide-solid/icons/pin";
 export { default as PinOff } from "lucide-solid/icons/pin-off";
 export { default as Play } from "lucide-solid/icons/play";
@@ -165,7 +164,6 @@ export { default as History } from "lucide-solid/icons/rotate-ccw-clock";
 export { default as Rows2 } from "lucide-solid/icons/rows-2";
 export { default as Scale } from "lucide-solid/icons/scale";
 export { default as Scan } from "lucide-solid/icons/scan";
-
 export { default as ScrollText } from "lucide-solid/icons/scroll-text";
 export { default as Search } from "lucide-solid/icons/search";
 export { default as Send } from "lucide-solid/icons/send";

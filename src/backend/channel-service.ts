@@ -2181,6 +2181,27 @@ export class ChannelService {
       }
   }
 
+  placesOf(agentId: string): Array<{ channelId: string; title: string; lead: boolean }> {
+    return this.store.ids().flatMap((channelId) => {
+      const { members, title, leadAgentId } = this.store.get(channelId);
+      return members.some((member) => member.agentId === agentId)
+        ? [{ channelId, title, lead: leadAgentId === agentId }]
+        : [];
+    });
+  }
+
+  rejoinMember(channelId: string, agentId: string, lead: boolean): void {
+    if (!this.store.ids().includes(channelId)) return;
+    const channel = this.store.get(channelId);
+    if (channel.members.some((member) => member.agentId === agentId)) return;
+    this.store.update({
+      ...channel,
+      members: [...channel.members, { agentId }],
+      leadAgentId: lead ? agentId : channel.leadAgentId,
+    });
+    this.publish(channelId);
+  }
+
   removeDeletedMembers(agentIds: ReadonlySet<string>): void {
     for (const channelId of this.store.ids()) {
       const channel = this.store.get(channelId);

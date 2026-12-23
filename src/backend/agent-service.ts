@@ -422,6 +422,15 @@ import {
   type HistoryThread,
   type ImportHistoryThreadInput,
 } from "./agent-history-transfer";
+import { forgetLearningRows, packLearningRows, unpackLearningRows } from "./agent-move/agent-learning-rows";
+import {
+  agentFingerprint,
+  checkAgentRows,
+  type PathChange,
+  packAgentRows,
+  type RowCounts,
+  unpackAgentRows,
+} from "./agent-move/agent-rows";
 import type { AgentStore } from "./agent-store";
 import { type AgentTaskBranchFailed, AgentTasks } from "./agent-tasks/agent-tasks";
 import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-thread-store";
@@ -6443,6 +6452,75 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       Effect.andThen(this.#removal.delete(agentId)),
       Effect.tap(() => Effect.sync(() => this.emit("agentDeleted", agentId))),
       Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "deleteAgent", cause: failure.cause })),
+    );
+  }
+
+  holdAgentForMove(agentId: string): void {
+    this.#removal.holdForMove(agentId);
+  }
+
+  keepAgentStillForMove(agentId: string): void {
+    this.#removal.keepStillForMove(agentId);
+  }
+
+  releaseAgentFromMove(agentId: string): void {
+    this.#removal.releaseFromMove(agentId);
+  }
+
+  agentMoveFingerprint(agentId: string): string {
+    return agentFingerprint(this.#store.database.connection, agentId);
+  }
+
+  packAgentForMove(agentId: string, packPath: string): RowCounts {
+    const counts = packAgentRows(this.#store.database.connection, agentId, packPath);
+    packLearningRows(this.#learningConnection(), agentId, packPath);
+    return counts;
+  }
+
+  checkMovedAgent(agentId: string, packPath: string, paths: readonly PathChange[]): void {
+    checkAgentRows(this.#store.database.connection, agentId, packPath, { paths, adopt: () => undefined });
+  }
+
+  adoptMovedAgent(input: {
+    agentId: string;
+    packPath: string;
+    paths: readonly PathChange[];
+    profile: (agentJson: string) => string;
+  }): AgentSummary {
+    const { agentId, packPath, paths, profile } = input;
+    let adopted: AgentSummary | null = null;
+    try {
+      unpackAgentRows(this.#store.database.connection, agentId, packPath, {
+        paths,
+        adopt: ({ agentJson }) => {
+          adopted = this.#store.adoptAgent(profile(agentJson));
+          this.#mailbox.restorePersistedState();
+        },
+      });
+    } catch (error) {
+      if (adopted) this.#store.forgetAdopted(agentId);
+      this.#mailbox.restorePersistedState();
+      throw error;
+    }
+    this.#routines.arm();
+    this.#emit({ type: "agents-changed", agents: this.listAgents() });
+    this.#mailboxSync.emitQueue(agentId);
+    this.#routines.stateChanged(agentId);
+    this.#drain.scheduleDrain(agentId);
+    const agent = this.#store.get(agentId);
+    if (!agent) throw new Error(sourceText("error.agent.unknown", { id: agentId }));
+    return agent;
+  }
+
+  adoptMovedLearning(agentId: string, packPath: string): void {
+    unpackLearningRows(this.#learningConnection(), agentId, packPath);
+  }
+
+  removeMovedAgent(agentId: string, packPath: string): Effect.Effect<void, AgentLifecycleFailed> {
+    return Effect.sync(() => this.#planContinuation.cancel(agentId)).pipe(
+      Effect.andThen(this.#removal.removeMoved(agentId)),
+      Effect.tap(() => Effect.sync(() => forgetLearningRows(this.#learningConnection(), agentId, packPath))),
+      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "removeMovedAgent", cause: failure.cause })),
     );
   }
 

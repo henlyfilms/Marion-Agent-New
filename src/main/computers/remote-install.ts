@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { cp, mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -9,8 +9,15 @@ import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { LATEST_SCHEMA_VERSION } from "../../backend/marion-database-schema";
-import { activateScript, probeScript, REMOTE_BINARY, type RemoteVersion, unpackScript } from "./remote-script";
-import { runSsh } from "./ssh";
+import {
+  activateScript,
+  probeScript,
+  REMOTE_BINARY,
+  type RemoteVersion,
+  reuseScript,
+  unpackScript,
+} from "./remote-script";
+import { runSsh, shellCommand } from "./ssh";
 
 const logger = createMarionLogger("remote-install");
 
@@ -126,7 +133,7 @@ export class RemoteInstaller {
     this.#version ??= this.#readVersion();
     const version = await this.#version;
     const probe = parseLastLine(
-      await runSsh(host, probeScript(version.id), { timeoutMs: PROBE_TIMEOUT_MS }),
+      await runSsh(host, shellCommand(probeScript(version.id)), { timeoutMs: PROBE_TIMEOUT_MS }),
       decodeProbe,
     );
     const { arch } = probe;
@@ -214,14 +221,22 @@ export class RemoteInstaller {
   }
 
   async #upload(host: string, bundle: string, staging: string): Promise<void> {
-    const tar = spawn("/usr/bin/tar", ["--no-xattrs", "-czf", "-", "-C", bundle, "."], {
+    const checksums = await readFile(join(bundle, "checksums.txt"), "utf8");
+    const needed = await runSsh(host, shellCommand(reuseScript(staging)), {
+      input: checksums,
+      timeoutMs: PROBE_TIMEOUT_MS,
+    });
+    const list = join(this.#options.cacheDirectory, `${staging}.list`);
+    await writeFile(list, needed);
+    const tar = spawn("/usr/bin/tar", ["--no-xattrs", "-czf", "-", "-C", bundle, "-T", list], {
       env: { ...process.env, COPYFILE_DISABLE: "1" },
       stdio: ["ignore", "pipe", "ignore"],
     });
     try {
-      await runSsh(host, unpackScript(staging), { input: tar.stdout, timeoutMs: UPLOAD_TIMEOUT_MS });
+      await runSsh(host, shellCommand(unpackScript(staging)), { input: tar.stdout, timeoutMs: UPLOAD_TIMEOUT_MS });
     } finally {
       tar.kill();
+      await rm(list, { force: true });
     }
   }
 }

@@ -25,6 +25,20 @@ export interface ServersPort {
     | "saveMcpSignInApp"
     | "removeMcpSignInApp"
   >;
+  computers: Pick<
+    MarionDesktopApi["computers"],
+    | "list"
+    | "add"
+    | "remove"
+    | "reconnect"
+    | "select"
+    | "onChanged"
+    | "planMove"
+    | "moveBot"
+    | "restoreBot"
+    | "dismissMove"
+    | "dismissMessage"
+  >;
   events: MarionDesktopApi["events"];
   browser: Pick<MarionDesktopApi["browser"], "setVisible">;
   notifications: Pick<MarionDesktopApi["notifications"], "onOpened" | "onWorkflowOpened">;

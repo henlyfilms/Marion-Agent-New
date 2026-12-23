@@ -48,16 +48,28 @@ const findCli = Effect.fn("Tailscale.findCli")(function* (candidates: readonly s
   return null;
 });
 
+function needsAdministrator(error: unknown): boolean {
+  return process.platform === "linux" && error instanceof Error && /access denied/iu.test(error.message);
+}
+
+function runShare(cli: string, args: readonly string[]): Promise<string> {
+  return run(cli, args).catch((error: unknown) => {
+    if (!needsAdministrator(error)) throw error;
+    return run("/usr/bin/sudo", ["-n", cli, ...args]);
+  });
+}
+
 function runCliFrom(
   candidates: readonly string[],
   args: readonly string[],
+  command: typeof run = run,
 ): Effect.Effect<string, TailscaleCommandFailed> {
   return findCli(candidates).pipe(
     Effect.flatMap((cli) =>
       cli === null
         ? Effect.fail(new TailscaleCommandFailed({ cause: new Error("Tailscale is not installed.") }))
         : Effect.tryPromise({
-            try: () => run(cli, args),
+            try: () => command(cli, args),
             catch: (cause) => new TailscaleCommandFailed({ cause }),
           }),
     ),
@@ -110,6 +122,7 @@ function parseServedTarget(serveJson: DynamicRecord | null, dnsName: string, htt
 export function createTailscaleAdapter(cliOverride: string | null = null): TailscaleAdapter {
   const candidates = cliOverride === null ? CLI_CANDIDATES : [cliOverride];
   const runCli = (args: readonly string[]) => runCliFrom(candidates, args);
+  const share = (args: readonly string[]) => runCliFrom(candidates, args, runShare);
   return {
     node: Effect.fn("Tailscale.node")(function* () {
       const cli = yield* findCli(candidates);
@@ -123,7 +136,7 @@ export function createTailscaleAdapter(cliOverride: string | null = null): Tails
       if (Result.isFailure(output)) return null;
       return parseServedTarget(parseJsonRecord(output.success), dnsName, httpsPort);
     }),
-    serve: (httpsPort, target) => runCli(["serve", "--bg", `--https=${httpsPort}`, target]).pipe(Effect.asVoid),
-    unserve: (httpsPort) => runCli(["serve", `--https=${httpsPort}`, "off"]).pipe(Effect.asVoid),
+    serve: (httpsPort, target) => share(["serve", "--bg", `--https=${httpsPort}`, target]).pipe(Effect.asVoid),
+    unserve: (httpsPort) => share(["serve", `--https=${httpsPort}`, "off"]).pipe(Effect.asVoid),
   };
 }

@@ -70,6 +70,34 @@ function selectedComputerChannels(): ReadonlySet<string> {
 
 const FOLLOWS_SELECTED_COMPUTER = selectedComputerChannels();
 
+const NEEDS_OWN_WINDOW: ReadonlySet<string> = new Set([
+  IPC_ENDPOINTS.agentFolders.chooseAgentFolder.channel,
+  IPC_ENDPOINTS.agentFolders.chooseAgentExclusion.channel,
+  IPC_ENDPOINTS.agentInstructions.revealAgentInstructions.channel,
+  IPC_ENDPOINTS.channelFolders.chooseChannelFolder.channel,
+  IPC_ENDPOINTS.storage.openFile.channel,
+  IPC_ENDPOINTS.storage.openLocation.channel,
+  IPC_ENDPOINTS.workflows.exportFile.channel,
+  IPC_ENDPOINTS.screenshots.attach.channel,
+  ...Object.values(IPC_ENDPOINTS.agentImport).map(({ channel }) => channel),
+  ...Object.values(IPC_ENDPOINTS.instanceTransfer).map(({ channel }) => channel),
+]);
+
+export function needsOwnWindow(channel: string): boolean {
+  return NEEDS_OWN_WINDOW.has(channel);
+}
+
+const PHONE_SHARING: ReadonlySet<string> = new Set([
+  IPC_ENDPOINTS.phoneAccess.getStatus.channel,
+  IPC_ENDPOINTS.phoneAccess.setEnabled.channel,
+  IPC_ENDPOINTS.phoneAccess.linkTailscale.channel,
+  IPC_ENDPOINTS.phoneAccess.resetPairing.channel,
+]);
+
+export function reachesOtherComputers(channel: string): boolean {
+  return FOLLOWS_SELECTED_COMPUTER.has(channel) || PHONE_SHARING.has(channel);
+}
+
 export function followsSelectedComputer(channel: string): boolean {
   return FOLLOWS_SELECTED_COMPUTER.has(channel);
 }
