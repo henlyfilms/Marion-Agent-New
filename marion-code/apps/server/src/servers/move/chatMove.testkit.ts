@@ -1,0 +1,514 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import {
+  type ChatAttachment,
+  CheckpointId,
+  CheckpointRef,
+  CheckpointScopeId,
+  CommandId,
+  EnvironmentId,
+  EventId,
+  MessageId,
+  type ModelSelection,
+  NodeId,
+  ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ProviderSessionId,
+  ProviderThreadId,
+  RunId,
+  ThreadId,
+  TurnItemId,
+} from "@marion-code/contracts";
+import * as ProviderAdapter from "@marion-code/provider-core/server/ProviderAdapter";
+import * as HostProcess from "@marion-code/shared/HostProcess";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+
+import * as CheckpointStore from "../../checkpointing/CheckpointStore.ts";
+import * as ServerConfig from "../../config.ts";
+import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import * as GitManager from "../../git/GitManager.ts";
+import * as GitWorkflow from "../../git/GitWorkflowService.ts";
+import * as McpProviderSessions from "@marion-code/provider-core/server/McpProviderSessions";
+import * as McpSessionRegistryTestkit from "../../mcp/McpSessionRegistry.testkit.ts";
+import { CodexProviderCapabilitiesV2 } from "../../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import * as EffectOutbox from "../../orchestration-v2/EffectOutbox.ts";
+import * as EffectWorker from "../../orchestration-v2/EffectWorker.ts";
+import * as EventSink from "../../orchestration-v2/EventSink.ts";
+import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
+import * as RuntimeLayer from "../../orchestration-v2/runtimeLayer.ts";
+import * as ThreadCommandExecutor from "../../orchestration-v2/ThreadCommandExecutor.ts";
+import * as ThreadManagementService from "../../orchestration-v2/ThreadManagementService.ts";
+import * as HandoffGit from "../../peer/handoff/HandoffGit.ts";
+import * as SqlitePersistence from "../../persistence/Sqlite.ts";
+import * as ProcessRunner from "../../processRunner.ts";
+import * as ManagedProjectFolders from "../../project/ManagedProjectFolders.ts";
+import * as ProjectEnrichmentService from "../../project/ProjectEnrichmentService.ts";
+import * as ProjectFaviconResolver from "../../project/ProjectFaviconResolver.ts";
+import * as ProjectService from "../../project/ProjectService.ts";
+import * as ProjectSetupScriptRunner from "../../project/ProjectSetupScriptRunner.ts";
+import * as RepositoryIdentityResolver from "../../project/RepositoryIdentityResolver.ts";
+import type { ProviderInstance } from "@marion-code/provider-core/server/driver";
+import * as ModelManifest from "../../provider/ModelManifest.ts";
+import * as ProviderInstanceRegistry from "../../provider/ProviderInstanceRegistry.ts";
+import * as ServerSettings from "../../serverSettings.ts";
+import * as SourceControlProviderRegistry from "../../sourceControl/SourceControlProviderRegistry.ts";
+import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
+import * as VcsDriverRegistry from "../../vcs/VcsDriverRegistry.ts";
+import * as VcsProcess from "../../vcs/VcsProcess.ts";
+import * as WorkspacePaths from "../../workspace/WorkspacePaths.ts";
+import { layerNoTaskFolders } from "../../orchestration-v2/ProviderTurnStartService.testkit.ts";
+import * as ChatMove from "./ChatMove.ts";
+
+const claude = ProviderDriverKind.make("claudeAgent");
+export const claudeInstance = ProviderInstanceId.make("claudeAgent");
+export const model = { instanceId: claudeInstance, model: "claude-opus" } satisfies ModelSelection;
+
+const adapter = {
+  instanceId: claudeInstance,
+  driver: claude,
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
+  openSession: () => Effect.die("a move never starts a provider"),
+} as unknown as ProviderAdapter.ProviderAdapterV2["Service"];
+
+const instance = {
+  instanceId: claudeInstance,
+  driverKind: claude,
+  continuationIdentity: { driverKind: claude, continuationKey: "claude:test" },
+  displayName: "Claude",
+  enabled: true,
+  snapshot: { getSnapshot: Effect.succeed({}) } as unknown as ProviderInstance["snapshot"],
+  orchestrationAdapter: adapter,
+  textGeneration: {} as ProviderInstance["textGeneration"],
+} satisfies ProviderInstance;
+
+const layerPlatform = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer);
+
+const layerServer = (input: {
+  readonly base: string;
+  readonly home: string;
+  readonly environmentId: string;
+}) => {
+  const environmentId = EnvironmentId.make(input.environmentId);
+  const layerRegistry = VcsDriverRegistry.layer.pipe(Layer.provide(VcsProcess.layer));
+  const layerGit = GitVcsDriver.layer.pipe(Layer.provide(VcsProcess.layer));
+  const layerEnrichment = ProjectEnrichmentService.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.succeed(RepositoryIdentityResolver.RepositoryIdentityResolver, {
+          resolve: () => Effect.succeed(null),
+        }),
+        Layer.succeed(ProjectFaviconResolver.ProjectFaviconResolver, {
+          invalidate: () => Effect.void,
+          resolvePath: () => Effect.succeed(null),
+        }),
+      ),
+    ),
+  );
+  const layerProviders = Layer.merge(
+    ModelManifest.layerTest,
+    Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
+      getInstance: (id) => Effect.succeed(id === claudeInstance ? instance : undefined),
+      listInstances: Effect.succeed([instance]),
+      listUnavailable: Effect.succeed([]),
+      streamChanges: Stream.empty,
+      subscribeChanges: Effect.never,
+    }),
+  );
+  return ChatMove.layer.pipe(
+    Layer.provideMerge(HandoffGit.layer),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        RuntimeLayer.layer,
+        RuntimeLayer.layerEventSink,
+        ProjectionStore.layer,
+        EffectOutbox.layer,
+        ThreadCommandExecutor.layer,
+        ManagedProjectFolders.layer,
+      ),
+    ),
+    Layer.provideMerge(RuntimeLayer.layerProjectService),
+    Layer.provide(McpSessionRegistryTestkit.layer),
+    Layer.provide(McpProviderSessions.layer),
+    Layer.provide(layerProviders),
+    Layer.provide(
+      Layer.mergeAll(
+        layerEnrichment,
+        WorkspacePaths.layer,
+        CheckpointStore.layer.pipe(Layer.provide(layerRegistry)),
+        Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({}),
+        Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({}),
+        layerNoTaskFolders,
+      ),
+    ),
+    Layer.provide(
+      GitWorkflow.layer.pipe(
+        Layer.provide(layerRegistry),
+        Layer.provide(Layer.mock(GitManager.GitManager)({})),
+      ),
+    ),
+    Layer.provideMerge(layerGit),
+    Layer.provideMerge(VcsProcess.layer),
+    Layer.provideMerge(
+      Layer.succeed(ServerEnvironment.ServerEnvironment, {
+        getEnvironmentId: Effect.succeed(environmentId),
+        getDescriptor: Effect.succeed({ environmentId, label: input.environmentId } as never),
+      }),
+    ),
+    Layer.provideMerge(SqlitePersistence.layerConfig),
+    Layer.provideMerge(ServerSettings.layerTest()),
+    Layer.provideMerge(ServerConfig.layerTest(input.base, input.base)),
+    Layer.provideMerge(layerPlatform),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        Layer.succeed(HostProcess.HomeDirectory, input.home),
+        Layer.succeed(HostProcess.Environment, {}),
+      ),
+    ),
+  );
+};
+
+type ServerServices = Layer.Success<ReturnType<typeof layerServer>>;
+
+/** One Marion Code server with its own database, settings, home folder and provider accounts. */
+export const makeTestServer = Effect.fn("test.server")(function* (name: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const root = yield* fileSystem.realPath(
+    yield* fileSystem.makeTempDirectoryScoped({ prefix: `mc-move-${name}-` }),
+  );
+  const base = path.join(root, "base");
+  const home = path.join(root, "home");
+  yield* fileSystem.makeDirectory(base);
+  yield* fileSystem.makeDirectory(home);
+  const outer = yield* Effect.scope;
+  const open = Effect.gen(function* () {
+    const scope = yield* Scope.fork(outer);
+    const context = yield* Layer.buildWithScope(
+      Layer.fresh(layerServer({ base, home, environmentId: name })),
+      scope,
+    );
+    return { scope, context };
+  });
+  let running = yield* open;
+  const run = <A, E>(effect: Effect.Effect<A, E, ServerServices | Scope.Scope>) =>
+    Effect.suspend(() =>
+      Effect.scoped(effect.pipe(Effect.provideContext(running.context as never))),
+    ) as Effect.Effect<A, E>;
+  return {
+    name,
+    root,
+    home,
+    run,
+    get move(): ChatMove.ChatMove["Service"] {
+      return Context.get(running.context, ChatMove.ChatMove);
+    },
+    /** Ends the server the way a crash does and starts it again on the same database. */
+    restart: Effect.gen(function* () {
+      yield* Scope.close(running.scope, Exit.void);
+      running = yield* open;
+      yield* Context.get(running.context, ChatMove.ChatMove)
+        .start()
+        .pipe(Scope.provide(running.scope));
+    }),
+  };
+});
+export type TestServer = Effect.Success<ReturnType<typeof makeTestServer>>;
+
+export const git = (cwd: string, args: ReadonlyArray<string>) =>
+  ProcessRunner.ProcessRunner.pipe(
+    Effect.flatMap((runner) =>
+      runner.run({
+        command: "git",
+        args: ["-C", cwd, "-c", "user.name=Test", "-c", "user.email=test@example.com", ...args],
+      }),
+    ),
+    Effect.map((result) => result.stdout.trim()),
+    Effect.provide(ProcessRunner.layer),
+  );
+
+export const addProject = (server: TestServer, id: string, workspaceRoot: string) =>
+  server.run(
+    Effect.flatMap(ProjectService.ProjectService, (projects) =>
+      projects.create({
+        commandId: CommandId.make(`create:${server.name}:${id}`),
+        projectId: ProjectId.make(id),
+        title: id,
+        workspaceRoot,
+      }),
+    ),
+  );
+
+export const createThread = (
+  server: TestServer,
+  input: {
+    readonly id: string;
+    readonly projectId: string;
+    readonly worktreePath?: string;
+    readonly branch?: string;
+  },
+) =>
+  server.run(
+    Effect.flatMap(ThreadManagementService.ThreadManagementService, (threads) =>
+      threads.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make(`create:${input.id}`),
+        createdBy: "user",
+        creationSource: "web",
+        threadId: ThreadId.make(input.id),
+        projectId: ProjectId.make(input.projectId),
+        title: `Chat ${input.id}`,
+        modelSelection: model,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: input.branch ?? null,
+        worktreePath: input.worktreePath ?? null,
+      }),
+    ),
+  );
+
+/** Writes one finished exchange the way a provider run stores it. */
+export const addExchange = (
+  server: TestServer,
+  input: {
+    readonly thread: string;
+    readonly ordinal: number;
+    readonly nativeId: string;
+    readonly cwd: string;
+    readonly status?: "completed" | "running";
+    readonly attachments?: ReadonlyArray<ChatAttachment>;
+    readonly checkpointRef?: string;
+  },
+) =>
+  server.run(
+    Effect.gen(function* () {
+      const sink = yield* EventSink.EventSinkV2;
+      const now = yield* DateTime.now;
+      const { thread, ordinal } = input;
+      const threadId = ThreadId.make(thread);
+      const key = `${thread}:${ordinal}`;
+      const runId = RunId.make(`run:${key}`);
+      const nodeId = NodeId.make(`node:${key}`);
+      const providerSessionId = ProviderSessionId.make(`session:${thread}`);
+      const providerThreadId = ProviderThreadId.make(`provider-thread:${thread}`);
+      const scopeId = CheckpointScopeId.make(`scope:${key}`);
+      const asked = MessageId.make(`message:${key}:user`);
+      const answered = MessageId.make(`message:${key}:assistant`);
+      const done = (input.status ?? "completed") === "completed";
+      const at = { startedAt: now, completedAt: done ? now : null };
+      const base = { threadId, runId, nodeId, occurredAt: now };
+      const nativeThreadRef = { driver: claude, nativeId: input.nativeId, strength: "strong" };
+      const message = (role: "user" | "assistant") =>
+        ({
+          ...base,
+          id: EventId.make(`event:${key}:${role}`),
+          type: "message.updated",
+          payload: {
+            id: role === "user" ? asked : answered,
+            threadId,
+            runId,
+            nodeId,
+            role,
+            text: `${role} ${ordinal}`,
+            attachments: role === "user" ? (input.attachments ?? []) : [],
+            streaming: false,
+            createdBy: role === "user" ? "user" : "agent",
+            creationSource: role === "user" ? "web" : "provider",
+            createdAt: now,
+            updatedAt: now,
+          },
+        }) as const;
+      const item = (position: number, fields: object) => ({
+        ...base,
+        id: EventId.make(`event:${key}:item:${position}`),
+        type: "turn-item.updated",
+        payload: {
+          id: TurnItemId.make(`item:${key}:${position}`),
+          threadId,
+          runId,
+          nodeId,
+          providerThreadId,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal: ordinal * 10 + position,
+          status: "completed",
+          title: null,
+          ...at,
+          updatedAt: now,
+          ...fields,
+        },
+      });
+      const events = [
+        {
+          ...base,
+          id: EventId.make(`event:${key}:session`),
+          type: "provider-session.attached",
+          driver: claude,
+          providerInstanceId: claudeInstance,
+          payload: {
+            id: providerSessionId,
+            driver: claude,
+            providerInstanceId: claudeInstance,
+            status: "ready",
+            cwd: input.cwd,
+            model: model.model,
+            capabilities: CodexProviderCapabilitiesV2,
+            createdAt: now,
+            updatedAt: now,
+            lastError: null,
+          },
+        },
+        {
+          ...base,
+          id: EventId.make(`event:${key}:provider-thread`),
+          type: "provider-thread.updated",
+          driver: claude,
+          providerInstanceId: claudeInstance,
+          payload: {
+            id: providerThreadId,
+            driver: claude,
+            providerInstanceId: claudeInstance,
+            providerSessionId,
+            appThreadId: threadId,
+            ownerNodeId: null,
+            nativeThreadRef,
+            nativeConversationHeadRef: null,
+            status: "idle",
+            firstRunOrdinal: 1,
+            lastRunOrdinal: ordinal,
+            handoffIds: [],
+            forkedFrom: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+        },
+        {
+          ...base,
+          id: EventId.make(`event:${key}:run`),
+          type: "run.created",
+          payload: {
+            id: runId,
+            threadId,
+            ordinal,
+            providerInstanceId: claudeInstance,
+            modelSelection: model,
+            providerThreadId,
+            userMessageId: asked,
+            rootNodeId: nodeId,
+            activeAttemptId: null,
+            status: input.status ?? "completed",
+            requestedAt: now,
+            ...at,
+            checkpointId: null,
+            contextHandoffId: null,
+          },
+        },
+        {
+          ...base,
+          id: EventId.make(`event:${key}:node`),
+          type: "node.updated",
+          payload: {
+            id: nodeId,
+            threadId,
+            runId,
+            parentNodeId: null,
+            rootNodeId: nodeId,
+            kind: "root_turn",
+            status: done ? "completed" : "running",
+            countsForRun: true,
+            providerThreadId,
+            providerTurnId: null,
+            nativeItemRef: null,
+            runtimeRequestId: null,
+            checkpointScopeId: null,
+            ...at,
+          },
+        },
+        message("user"),
+        message("assistant"),
+        item(1, {
+          type: "user_message",
+          createdBy: "user",
+          creationSource: "web",
+          messageId: asked,
+          inputIntent: "turn_start",
+          text: `user ${ordinal}`,
+          attachments: input.attachments ?? [],
+        }),
+        item(2, {
+          type: "assistant_message",
+          messageId: answered,
+          text: `assistant ${ordinal}`,
+          streaming: false,
+        }),
+        ...(input.checkpointRef === undefined
+          ? []
+          : [
+              {
+                ...base,
+                id: EventId.make(`event:${key}:scope`),
+                type: "checkpoint-scope.created",
+                payload: {
+                  id: scopeId,
+                  threadId,
+                  runId,
+                  nodeId,
+                  parentScopeId: null,
+                  providerThreadId,
+                  kind: "root_run",
+                  ordinalWithinParent: 0,
+                  advancesAppRunCount: true,
+                  cwd: input.cwd,
+                  createdAt: now,
+                },
+              },
+              {
+                ...base,
+                id: EventId.make(`event:${key}:checkpoint`),
+                type: "checkpoint.captured",
+                payload: {
+                  id: CheckpointId.make(`checkpoint:${key}`),
+                  threadId,
+                  scopeId,
+                  runId,
+                  nodeId,
+                  parentCheckpointId: null,
+                  ordinalWithinScope: ordinal,
+                  appRunOrdinal: ordinal,
+                  ref: CheckpointRef.make(input.checkpointRef),
+                  status: "ready",
+                  files: [],
+                  capturedAt: now,
+                },
+              },
+            ]),
+      ];
+      yield* sink.write({ events: events as never });
+    }),
+  );
+
+export const readChat = (server: TestServer, thread: string) =>
+  server.run(
+    Effect.flatMap(ProjectionStore.ProjectionStoreV2, (projections) =>
+      projections.getThreadProjection(ThreadId.make(thread)),
+    ),
+  );
+
+/** Does the queued work of the server, such as ending a provider session. */
+export const working = <A, E>(server: TestServer, effect: Effect.Effect<A, E>) =>
+  Effect.raceFirst(
+    effect,
+    server
+      .run(Effect.flatMap(EffectWorker.OrchestrationEffectWorkerV2, (worker) => worker.drain()))
+      .pipe(Effect.orDie, Effect.andThen(Effect.sleep("50 millis")), Effect.forever),
+  );

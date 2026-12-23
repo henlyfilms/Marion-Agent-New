@@ -210,6 +210,8 @@ export const OrchestrationV2ThreadHandoff = Schema.Union([
     continuationPrompt: Schema.optional(Schema.String),
     confirmingImport: Schema.optionalKey(Schema.Literal(true)),
     sentBundle: Schema.optionalKey(OrchestrationV2ThreadHandoffBundle),
+    /** The whole chat moves with its id, history and provider session, run by another service. */
+    kind: Schema.optionalKey(Schema.Literal("computer")),
   }),
   Schema.Struct({
     state: Schema.Literal("departed"),

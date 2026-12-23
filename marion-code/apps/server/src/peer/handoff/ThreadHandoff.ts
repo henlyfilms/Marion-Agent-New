@@ -806,7 +806,7 @@ const make = Effect.gen(function* () {
         ),
       );
     const handoff = thread.handoff;
-    if (handoff?.state !== "departing") {
+    if (handoff?.state !== "departing" || handoff.kind === "computer") {
       recovering.delete(threadId);
       return handoff;
     }
@@ -1256,7 +1256,7 @@ const make = Effect.gen(function* () {
         yield* setHandoff(threadId, "pending", { ...moving, state: "departing" }, "departing");
       }
       const now = yield* threads.getThreadRecords(threadId, []);
-      if (now.thread.handoff?.state === "departing") {
+      if (now.thread.handoff?.state === "departing" && now.thread.handoff.kind !== "computer") {
         yield* depart(threadId).pipe(Effect.ignoreCause({ log: true }));
       }
     },

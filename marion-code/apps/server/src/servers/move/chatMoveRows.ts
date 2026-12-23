@@ -1,0 +1,233 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
+
+import { ThreadId } from "@marion-code/contracts";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import { ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION } from "../../orchestration-v2/ProjectionStore.ts";
+
+type Row = Record<string, string | number | null>;
+
+interface MovedTable {
+  readonly table: string;
+  /** Rows of the chat that name no chat themselves, or name it in another column. */
+  readonly owner?: "transfer" | "provider-thread";
+  /** Several chats can share these, so an existing row here always wins. */
+  readonly shared?: true;
+  /** Other chats and plain settings change these too, so a change here is not a new message. */
+  readonly loose?: true;
+}
+
+/**
+ * The stored state of a chat. The event log loses its old events after about a day, so these rows
+ * are the only complete record.
+ */
+export const MOVED_TABLES: ReadonlyArray<MovedTable> = [
+  { table: "orchestration_v2_projection_threads", loose: true },
+  { table: "orchestration_v2_projection_runs" },
+  { table: "orchestration_v2_projection_run_attempts" },
+  { table: "orchestration_v2_projection_nodes" },
+  { table: "orchestration_v2_projection_subagents" },
+  { table: "orchestration_v2_projection_provider_sessions", shared: true, loose: true },
+  { table: "orchestration_v2_projection_provider_threads", owner: "provider-thread" },
+  { table: "orchestration_v2_projection_provider_turns" },
+  { table: "orchestration_v2_projection_runtime_requests" },
+  { table: "orchestration_v2_projection_messages" },
+  { table: "orchestration_v2_projection_plans" },
+  { table: "orchestration_v2_projection_turn_items" },
+  { table: "orchestration_v2_turn_item_positions" },
+  { table: "orchestration_v2_projection_checkpoint_scopes" },
+  { table: "orchestration_v2_projection_checkpoints" },
+  { table: "orchestration_v2_projection_context_handoffs" },
+  { table: "orchestration_v2_projection_context_transfers", owner: "transfer", loose: true },
+  { table: "mcp_app_model_context" },
+];
+
+/** Tables that name a chat and stay on their computer, with the reason. */
+export const TABLES_THAT_STAY: Readonly<Record<string, string>> = {
+  agent_feedback: "reports about this computer",
+  chat_moves: "the moves themselves",
+  orchestration_v2_command_receipts: "retries of commands sent to this computer",
+  orchestration_v2_effect_outbox: "work for this computer; a move waits until none is left",
+  orchestration_v2_events: "replaced by orchestration_events",
+  orchestration_v2_legacy_imports: "an import that ran here",
+  orchestration_v2_projection_provider_session_bindings: "running programs of this computer",
+  orchestration_v2_projection_thread_item_counts: "kept by triggers",
+  orchestration_v2_projection_turn_item_counts: "kept by triggers",
+  orchestration_v2_thread_launch_workflows: "starts that ran here",
+  pending_settle_scripts: "scripts of this computer",
+  projection_thread_messages: "the old format, already converted",
+  projection_thread_pull_requests: "the old format, already converted",
+  projection_thread_sessions: "the old format, already converted",
+  projection_threads: "the old format, already converted",
+  provider_session_runtime: "running programs of this computer",
+  scheduled_tasks: "schedules run on the computer that holds them",
+  thread_host_launch_options: "folders and secrets of this computer",
+  workflow_steps: "workflows run on the computer that holds them",
+};
+
+const PAGE = 400;
+const encodeLine = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+const decodeLine = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      t: Schema.String,
+      r: Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Number, Schema.Null])),
+    }),
+  ),
+);
+const encodeIds = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
+
+const matchOf = (sql: SqlClient.SqlClient, moved: MovedTable, threadIds: ReadonlyArray<string>) => {
+  const ids = sql`(SELECT value FROM json_each(${encodeIds(threadIds)}))`;
+  switch (moved.owner) {
+    case "transfer":
+      return sql`(source_thread_id IN ${ids} OR target_thread_id IN ${ids})`;
+    case "provider-thread":
+      return sql`(thread_id IN ${ids} OR (thread_id IS NULL AND owner_node_id IN (
+        SELECT node_id FROM orchestration_v2_projection_nodes WHERE thread_id IN ${ids}
+      )))`;
+    default:
+      return sql`thread_id IN ${ids}`;
+  }
+};
+
+/** Both computers must store chats in the same shape, or a move would lose what one side lacks. */
+export const chatStoreShape = Effect.fn("chatMove.storeShape")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const shape: Record<string, string> = {
+    version: String(ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION),
+  };
+  for (const { table } of MOVED_TABLES) {
+    const columns = yield* sql<{ readonly name: string }>`
+      SELECT name FROM pragma_table_info(${table}) ORDER BY name
+    `;
+    shape[table] = columns.map(({ name }) => name).join(",");
+  }
+  return shape;
+});
+
+/**
+ * Writes the stored state of these chats, one row on each line. The result names what was said and
+ * done in them, to notice later whether a copy went on by itself.
+ */
+export const writeChatRows = Effect.fn("chatMove.writeRows")(function* (
+  threadIds: ReadonlyArray<ThreadId>,
+  file: string,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const content = NodeCrypto.createHash("sha256");
+  yield* fileSystem.writeFileString(file, "");
+  yield* sql.withTransaction(
+    Effect.forEach(
+      MOVED_TABLES,
+      (moved) =>
+        Effect.gen(function* () {
+          for (let offset = 0; ; offset += PAGE) {
+            const rows = yield* sql<Row>`
+              SELECT * FROM ${sql(moved.table)}
+              WHERE ${matchOf(sql, moved, threadIds)}
+              ORDER BY 1, 2
+              LIMIT ${PAGE} OFFSET ${offset}
+            `;
+            if (rows.length > 0) {
+              const lines = rows.map((r) => `${encodeLine({ t: moved.table, r })}\n`).join("");
+              if (moved.loose !== true) content.update(lines);
+              yield* fileSystem.writeFileString(file, lines, { flag: "a" });
+            }
+            if (rows.length < PAGE) return;
+          }
+        }),
+      { discard: true },
+    ),
+  );
+  return content.digest("hex");
+});
+
+export type ChangeRow = (table: string, row: Row) => Row | null;
+
+/**
+ * Replaces the stored state of `replace` with the rows in `file`. Runs inside the caller's
+ * transaction, so a reader sees the chat before or after the move and nothing between.
+ */
+export const replaceChatRows = Effect.fn("chatMove.replaceRows")(function* (input: {
+  readonly file: string;
+  readonly replace: ReadonlyArray<ThreadId>;
+  readonly change: ChangeRow;
+}) {
+  const sql = yield* SqlClient.SqlClient;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const known = new Map(MOVED_TABLES.map((moved) => [moved.table, moved]));
+  for (const moved of MOVED_TABLES.toReversed()) {
+    if (moved.shared === true || moved.owner === "transfer") continue;
+    yield* sql`DELETE FROM ${sql(moved.table)} WHERE ${matchOf(sql, moved, input.replace)}`;
+  }
+  yield* fileSystem.stream(input.file).pipe(
+    Stream.decodeText(),
+    Stream.splitLines,
+    Stream.filter((line) => line !== ""),
+    Stream.runForEach((line) =>
+      Effect.gen(function* () {
+        const { t: table, r } = decodeLine(line);
+        const moved = known.get(table);
+        if (moved === undefined) return;
+        const row = input.change(table, r);
+        if (row === null) return;
+        const values = sql.insert(row);
+        yield* moved.shared === true
+          ? sql`INSERT OR IGNORE INTO ${sql(table)} ${values}`
+          : moved.owner === "transfer"
+            ? sql`INSERT OR REPLACE INTO ${sql(table)} ${values}`
+            : sql`INSERT INTO ${sql(table)} ${values}`;
+      }),
+    ),
+  );
+});
+
+/** The chat with everything that lives inside its view: helpers, side chats and their helpers. */
+export const chatFamily = Effect.fn("chatMove.family")(function* (threadId: ThreadId) {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{ readonly thread_id: string }>`
+    WITH RECURSIVE family(thread_id) AS (
+      SELECT ${threadId}
+      UNION
+      SELECT thread.thread_id
+      FROM orchestration_v2_projection_threads AS thread
+      JOIN family ON json_extract(thread.payload_json, '$.lineage.parentThreadId') = family.thread_id
+      WHERE thread.deleted_at IS NULL
+        AND (
+          json_extract(thread.payload_json, '$.lineage.relationshipToParent') = 'subagent'
+          OR json_extract(thread.payload_json, '$.lineage.sideChat') IS 1
+          OR json_extract(thread.payload_json, '$.lineage.workflowStep') IS 1
+        )
+    )
+    SELECT thread_id FROM family
+  `;
+  return rows.map((row) => ThreadId.make(row.thread_id));
+});
+
+/** Chats that these chats were branched from: a branch shows the older messages from there. */
+export const chatSources = Effect.fn("chatMove.sources")(function* (
+  threadIds: ReadonlyArray<ThreadId>,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{ readonly thread_id: string }>`
+    WITH RECURSIVE source(thread_id) AS (
+      SELECT value FROM json_each(${encodeIds(threadIds)})
+      UNION
+      SELECT json_extract(thread.payload_json, '$.forkedFrom.threadId')
+      FROM orchestration_v2_projection_threads AS thread
+      JOIN source USING (thread_id)
+      WHERE json_extract(thread.payload_json, '$.forkedFrom.type') = 'run'
+    )
+    SELECT source.thread_id FROM source
+    JOIN orchestration_v2_projection_threads USING (thread_id)
+  `;
+  const own = new Set<string>(threadIds);
+  return rows.flatMap((row) => (own.has(row.thread_id) ? [] : [ThreadId.make(row.thread_id)]));
+});

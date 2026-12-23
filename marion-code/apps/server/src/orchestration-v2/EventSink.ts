@@ -138,6 +138,14 @@ export interface EventSinkV2Shape {
     readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
     readonly effects: ReadonlyArray<EffectOutbox.PendingOrchestrationEffectV2>;
   }) => Effect.Effect<ReadonlyArray<OrchestrationV2StoredEvent>, EventSinkV2Error>;
+  /**
+   * Takes over threads whose stored rows came from another computer. `store` writes them inside
+   * the transaction and returns the events that announce them, so both land or neither does.
+   */
+  readonly adoptThreads: <E>(input: {
+    readonly threadIds: ReadonlyArray<ThreadId>;
+    readonly store: Effect.Effect<ReadonlyArray<OrchestrationV2DomainEvent>, E>;
+  }) => Effect.Effect<ReadonlyArray<OrchestrationV2StoredEvent>, E | EventSinkV2Error>;
   readonly writeIfRunCurrent: (input: {
     readonly guardPendingUserInputCancellations?: boolean;
     readonly commandId?: CommandId;
@@ -1241,6 +1249,21 @@ const layerBase: Layer.Layer<
               }),
           ),
         ),
+      adoptThreads: Effect.fn("orchestrationV2.EventSink.adoptThreads")(function* (input) {
+        const failed = (cause: unknown) => new EventSinkWriteError({ eventCount: 0, cause });
+        const { committed } = yield* commitThenPublish(
+          input.threadIds,
+          Effect.gen(function* () {
+            const events = yield* input.store;
+            return yield* Effect.gen(function* () {
+              const committed = yield* eventStore.append({ events });
+              return { committed, outcomes: yield* applyStoredEvents(committed) };
+            }).pipe(Effect.mapError(failed));
+          }),
+          ({ committed, outcomes }) => publishStoredEvents(committed, outcomes),
+        ).pipe(Effect.catchTag("SqlError", (cause) => Effect.fail(failed(cause))));
+        return committed;
+      }),
       writeWithEffects: (input) =>
         writeEffect(input).pipe(
           Effect.mapError(
