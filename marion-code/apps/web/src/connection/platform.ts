@@ -30,7 +30,6 @@ import { EnvironmentRpcRequestObserver } from "@marion-code/client-runtime/rpc";
 import { clearIssueCommentDraftsEnvironment } from "@marion-code/client-runtime/state/issues";
 import {
   AuthStandardClientScopes,
-  type DesktopBridge,
   type DesktopEnvironmentBootstrap,
   type DesktopSshEnvironmentBootstrap,
   type DesktopSshEnvironmentTarget,
@@ -45,6 +44,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { FetchHttpClient } from "effect/http";
 
@@ -66,6 +66,7 @@ import {
   readDesktopSecondaryBootstrapsResult,
   type DesktopSecondaryBootstrapsRead,
 } from "./desktopLocal";
+import { getSshBridge, ServerProblemError, type SshBridge } from "./sshBridge";
 import * as ConnectionStorage from "./storage";
 import { browserThreadTriageOutboxStore } from "./threadTriageOutboxStore";
 import { clientPresentationMetadata } from "./clientMetadata";
@@ -190,7 +191,47 @@ export function currentClientMetadata() {
   });
 }
 
+const isServerProblemError = Schema.is(ServerProblemError);
+
+function serverProblemDetail(problem: string): string {
+  switch (problem) {
+    case "system":
+      return m(msg("This computer does not run Linux. On Windows, connect to the Ubuntu in WSL."));
+    case "processor":
+    case "libc":
+      return m(
+        msg("The server does not support the processor or the Linux version of this computer."),
+      );
+    case "node":
+      return m(
+        msg(
+          "Node.js is missing or too old on this computer. Install Node.js 24 there, then retry.",
+        ),
+      );
+    case "tools":
+      return m(msg("This computer needs tar, gzip and sha256sum. Install them there, then retry."));
+    case "sign-in":
+      return m(
+        msg("This computer refused the SSH key of this Mac. Add the key there, then retry."),
+      );
+    case "host-key":
+      return m(
+        msg(
+          "SSH does not trust this computer yet. Connect to it one time in Terminal, then retry.",
+        ),
+      );
+    default:
+      return m(msg("Only Marion Agent on this Mac can connect to this computer."));
+  }
+}
+
 function sshPreparationError(cause: unknown) {
+  if (isServerProblemError(cause) && cause.problem !== null) {
+    return new ConnectionBlockedError({
+      reason: cause.problem === "sign-in" ? "authentication" : "unsupported",
+      detail: serverProblemDetail(cause.problem),
+    });
+  }
   const message = cause instanceof Error ? cause.message : String(cause);
   if (message.toLowerCase().includes("cancel")) {
     return new ConnectionBlockedError({
@@ -211,7 +252,7 @@ const pendingSshSetups = new Map<
   { readonly promise: Promise<DesktopSshEnvironmentBootstrap>; signal: AbortSignal }
 >();
 
-const releaseSshTunnelClaim = (bridge: DesktopBridge, claim: string) =>
+const releaseSshTunnelClaim = (bridge: SshBridge, claim: string) =>
   Effect.tryPromise({
     try: () => bridge.releaseSshTunnelClaim(claim),
     catch: sshPreparationError,
@@ -221,7 +262,7 @@ const sshSetupKey = (target: DesktopSshEnvironmentTarget, claimTunnel: boolean) 
   `${claimTunnel}:${sshTargetKey(target)}`;
 
 const ensureDesktopSshEnvironment = (
-  bridge: DesktopBridge,
+  bridge: SshBridge,
   target: DesktopSshEnvironmentTarget,
   claimTunnel: boolean,
 ) =>
@@ -258,7 +299,7 @@ const ensureDesktopSshEnvironment = (
 export const provisionDesktopSshEnvironment = Effect.fn(
   "web.connectionPlatform.ssh.provisionDesktop",
 )(function* (
-  bridge: DesktopBridge,
+  bridge: SshBridge,
   target: DesktopSshEnvironmentTarget,
   expectedEnvironmentId?: EnvironmentId,
   claimTunnel = false,
@@ -289,7 +330,7 @@ export const provisionDesktopSshEnvironment = Effect.fn(
 const authenticateDesktopSshEnvironment = Effect.fn(
   "web.connectionPlatform.ssh.authenticateDesktop",
 )(function* (
-  bridge: DesktopBridge,
+  bridge: SshBridge,
   bootstrap: DesktopSshEnvironmentBootstrap,
   expectedEnvironmentId: EnvironmentId | undefined,
 ) {
@@ -344,7 +385,7 @@ const authenticateDesktopSshEnvironment = Effect.fn(
 /** Reuses SSH pairing tokens with all standard scopes to avoid adding a session on each connection. */
 export const prepareDesktopSshEnvironment = Effect.fn("web.connectionPlatform.ssh.prepareDesktop")(
   function* (
-    bridge: DesktopBridge,
+    bridge: SshBridge,
     input: {
       readonly target: DesktopSshEnvironmentTarget;
       readonly expectedEnvironmentId: EnvironmentId;
@@ -460,7 +501,7 @@ const layerCapabilities = Layer.effectContext(
     const ssh = ClientCapabilities.SshEnvironmentGateway.of({
       provision: Effect.fn("web.connectionPlatform.ssh.provision")(
         function* (target, expectedEnvironmentId) {
-          const bridge = window.desktopBridge;
+          const bridge = getSshBridge();
           if (bridge === undefined) {
             return yield* new ConnectionBlockedError({
               reason: "unsupported",
@@ -471,7 +512,7 @@ const layerCapabilities = Layer.effectContext(
         },
       ),
       prepare: Effect.fn("web.connectionPlatform.ssh.prepare")(function* (input) {
-        const bridge = window.desktopBridge;
+        const bridge = getSshBridge();
         if (bridge === undefined) {
           return yield* new ConnectionBlockedError({
             reason: "unsupported",
@@ -481,7 +522,7 @@ const layerCapabilities = Layer.effectContext(
         return yield* prepareDesktopSshEnvironment(bridge, input);
       }),
       disconnect: Effect.fn("web.connectionPlatform.ssh.disconnect")(function* (target) {
-        const bridge = window.desktopBridge;
+        const bridge = getSshBridge();
         if (bridge === undefined) {
           return;
         }

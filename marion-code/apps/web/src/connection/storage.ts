@@ -47,6 +47,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { m } from "../i18n/messages";
 import { projectFaviconCache } from "../assets/projectFaviconCache";
+import { getSshBridge } from "./sshBridge";
 import { browserThreadTriageOutboxStore } from "./threadTriageOutboxStore";
 
 const DATABASE_NAME = "t3code:connection-runtime";
@@ -541,13 +542,22 @@ export interface CatalogBackend {
 }
 
 function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
-  const bridge = window.desktopBridge;
+  const readBrowser = readDatabaseValue(database, CATALOG_STORE_NAME, CATALOG_KEY).pipe(
+    Effect.map((value) => (typeof value === "string" ? value : null)),
+  );
+  const bridge = getSshBridge();
   if (bridge !== undefined) {
     return {
+      // Browser storage belongs to one local port; it only seeds the store that survives a new port.
       read: Effect.tryPromise({
         try: () => bridge.getConnectionCatalog(),
         catch: (cause) => catalogError("load", cause),
-      }),
+      }).pipe(
+        Effect.filterOrElse(
+          (stored) => stored !== null || window.desktopBridge !== undefined,
+          () => readBrowser,
+        ),
+      ),
       write: (raw, sshTunnelClaim) =>
         Effect.tryPromise({
           try: () => bridge.setConnectionCatalog(raw, sshTunnelClaim),
@@ -568,9 +578,7 @@ function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
   }
 
   return {
-    read: readDatabaseValue(database, CATALOG_STORE_NAME, CATALOG_KEY).pipe(
-      Effect.map((value) => (typeof value === "string" ? value : null)),
-    ),
+    read: readBrowser,
     write: (raw) => writeDatabaseValue(database, CATALOG_STORE_NAME, CATALOG_KEY, raw),
     quarantine: (raw) =>
       writeDatabaseValue(database, CATALOG_STORE_NAME, `${CATALOG_KEY}:corrupt:${Date.now()}`, raw),

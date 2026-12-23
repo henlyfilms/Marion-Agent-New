@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-react";
 
+import { getSshBridge } from "../connection/sshBridge";
 import { m } from "../i18n/messages";
 
 type DesktopSshDiscoveryBridge = Pick<DesktopBridge, "discoverSshHosts">;
@@ -51,7 +52,7 @@ class DesktopSshDiscoveryError extends Schema.TaggedError<DesktopSshDiscoveryErr
 }
 
 function getDesktopSshDiscoveryBridge(): DesktopSshDiscoveryBridge | undefined {
-  return typeof window === "undefined" ? undefined : window.desktopBridge;
+  return getSshBridge();
 }
 
 function createDesktopSshHostsStateAtom(getBridge: () => DesktopSshDiscoveryBridge | undefined) {

@@ -1,0 +1,119 @@
+import {
+  bootstrapRemoteBearerSession,
+  fetchRemoteSessionState,
+} from "@marion-code/client-runtime/authorization";
+import { fetchRemoteEnvironmentDescriptor } from "@marion-code/client-runtime/environment";
+import { layerRemoteHttpClient } from "@marion-code/client-runtime/rpc";
+import {
+  AuthStandardClientScopes,
+  DesktopDiscoveredSshHostSchema,
+  DesktopSshEnvironmentBootstrapSchema,
+  DesktopSshEnvironmentTargetSchema,
+  type DesktopBridge,
+} from "@marion-code/contracts";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type { HttpClient } from "effect/http";
+
+import { resolveInitialServerAuthGateState } from "../environments/primary/auth";
+import { isMarionAgentEmbedded, isMarionAgentPhoneSurface } from "../lib/marionAgentHostBridge";
+import { APP_VERSION } from "../branding";
+import { clientPresentationMetadata } from "./clientMetadata";
+
+export type SshBridge = Pick<
+  DesktopBridge,
+  | "discoverSshHosts"
+  | "resolveSshHost"
+  | "ensureSshEnvironment"
+  | "releaseSshTunnelClaim"
+  | "disconnectSshEnvironment"
+  | "fetchSshEnvironmentDescriptor"
+  | "bootstrapSshBearerSession"
+  | "fetchSshSessionState"
+  | "getConnectionCatalog"
+  | "setConnectionCatalog"
+>;
+
+const SERVERS_ROUTE = "/api/marion-agent/servers";
+
+/** A refusal that trying again cannot fix, such as a computer without a supported system. */
+export class ServerProblemError extends Schema.TaggedError<ServerProblemError>()(
+  "ServerProblemError",
+  { message: Schema.String, problem: Schema.NullOr(Schema.String) },
+) {}
+
+const Answer = Schema.Struct({ result: Schema.Unknown });
+const Refusal = Schema.Struct({ message: Schema.String, problem: Schema.NullOr(Schema.String) });
+const decodeAnswer = Schema.decodeUnknownSync(Answer);
+const isRefusal = Schema.is(Refusal);
+
+async function askHost(action: string, input: unknown): Promise<unknown> {
+  // Saved connections load before the page's own sign-in, which these routes require.
+  await resolveInitialServerAuthGateState();
+  const response = await fetch(`${SERVERS_ROUTE}/${action}`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const body: unknown = await response.json().catch(() => null);
+  if (response.ok) return decodeAnswer(body).result;
+  if (isRefusal(body)) throw new ServerProblemError(body);
+  throw new ServerProblemError({ message: `HTTP ${response.status}`, problem: null });
+}
+
+const layerHttp = layerRemoteHttpClient((input, init) => globalThis.fetch(input, init));
+const runHttp = <A, E>(effect: Effect.Effect<A, E, HttpClient.HttpClient>) =>
+  Effect.runPromise(effect.pipe(Effect.provide(layerHttp)));
+
+const decodeHosts = Schema.decodeUnknownSync(Schema.Array(DesktopDiscoveredSshHostSchema));
+const decodeTarget = Schema.decodeUnknownSync(DesktopSshEnvironmentTargetSchema);
+const decodeBootstrap = Schema.decodeUnknownSync(DesktopSshEnvironmentBootstrapSchema);
+const decodeCatalog = Schema.decodeUnknownSync(Schema.NullOr(Schema.String));
+
+/** The Marion Code server on this Mac starts SSH for the window inside Marion Agent. */
+const hostSshBridge: SshBridge = {
+  discoverSshHosts: async () => decodeHosts(await askHost("discover", {})),
+  resolveSshHost: async (alias) => decodeTarget(await askHost("resolve", { alias })),
+  ensureSshEnvironment: async (target, options) =>
+    decodeBootstrap(await askHost("ensure", { target, ...(options ? { options } : {}) })),
+  releaseSshTunnelClaim: async (claim) => {
+    await askHost("release", { claim });
+  },
+  disconnectSshEnvironment: async (target) => {
+    await askHost("disconnect", { target });
+  },
+  fetchSshEnvironmentDescriptor: (httpBaseUrl) =>
+    runHttp(fetchRemoteEnvironmentDescriptor({ httpBaseUrl })),
+  bootstrapSshBearerSession: (httpBaseUrl, credential) =>
+    runHttp(
+      bootstrapRemoteBearerSession({
+        httpBaseUrl,
+        credential,
+        scopes: AuthStandardClientScopes,
+        clientMetadata: clientPresentationMetadata({
+          appVersion: APP_VERSION,
+          hosted: false,
+          identity: navigator,
+          desktopBridge: undefined,
+        }),
+      }),
+    ),
+  fetchSshSessionState: (httpBaseUrl, bearerToken) =>
+    runHttp(fetchRemoteSessionState({ httpBaseUrl, bearerToken })),
+  getConnectionCatalog: async () => decodeCatalog(await askHost("catalog/read", {})),
+  setConnectionCatalog: async (catalog, claim) => {
+    await askHost("catalog/write", { catalog, ...(claim ? { claim } : {}) });
+    return true;
+  },
+};
+
+export function getSshBridge(): SshBridge | undefined {
+  if (typeof window === "undefined") return undefined;
+  if (window.desktopBridge !== undefined) return window.desktopBridge;
+  return isMarionAgentEmbedded() &&
+    !isMarionAgentPhoneSurface() &&
+    window.location.hostname === "127.0.0.1"
+    ? hostSshBridge
+    : undefined;
+}

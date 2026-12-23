@@ -115,12 +115,20 @@ export interface RemoteMarionCodeRunnerOptions {
   readonly nodeEngineRange?: string | null;
   readonly archiveVersion?: string | null;
   readonly releaseBaseUrl?: string | null;
+  /** The server's data folder inside the remote home; `.t3` when absent. */
+  readonly homeDirectory?: string | null;
 }
 
 export interface SshEnvironmentManagerOptions {
   readonly resolveCliRunner?: Effect.Effect<RemoteMarionCodeRunnerOptions>;
+  /** For servers whose path differs by host; wins over `resolveCliRunner`. */
+  readonly resolveCliRunnerFor?: (
+    target: DesktopSshEnvironmentTarget,
+  ) => Effect.Effect<RemoteMarionCodeRunnerOptions>;
   // Identifies this install to the remote across edits of a connection; null when unknown.
   readonly resolveLauncherId?: Effect.Effect<string | null>;
+  /** The data folder of every server this manager starts, reuses or stops; `.t3` when absent. */
+  readonly homeDirectory?: string;
 }
 
 interface SshTunnelEntry {
@@ -241,12 +249,14 @@ const decodeRemoteLaunchOutput = (stdout: string) =>
 const decodeRemotePairingOutput = (stdout: string) =>
   decodeRemoteJsonOutput(stdout, decodeRemotePairingResult);
 
-const remoteNodeEngineCheckMain = function remoteNodeEngineCheckMain() {
+const remoteNodeEngineCheckMain = function remoteNodeEngineCheckMain(
+  satisfiesRange: typeof satisfiesSemverRange,
+) {
   const range = process.argv[2] || "";
   const rawVersion =
     process.versions && process.versions.node ? process.versions.node : process.version;
 
-  if (!satisfiesSemverRange(rawVersion, range)) {
+  if (!satisfiesRange(rawVersion, range)) {
     process.stderr.write(
       "Remote node " + rawVersion + " does not satisfy required range " + range + ".\n",
     );
@@ -254,9 +264,9 @@ const remoteNodeEngineCheckMain = function remoteNodeEngineCheckMain() {
   }
 };
 
+/** A bundler renames functions, so the check gets its helper as a value and never by name. */
 function buildRemoteNodeEngineCheckScript(): string {
-  return `${satisfiesSemverRange.toString()}
-(${remoteNodeEngineCheckMain.toString()})();`;
+  return `(${remoteNodeEngineCheckMain.toString()})(${satisfiesSemverRange.toString()});`;
 }
 
 function normalizeSshErrorMessage(stderr: string, fallbackMessage: string): string {
@@ -278,6 +288,19 @@ function applyScriptPlaceholders(
     result = result.replaceAll(`@@${token}@@`, () => value);
   }
   return result;
+}
+
+const DEFAULT_REMOTE_HOME_DIRECTORY = ".t3";
+const REMOTE_HOME_DIRECTORY = /^\.[a-z0-9][a-z0-9-]*$/u;
+
+/** The scripts name the default folder; a runner with its own folder gets that one instead. */
+function inRemoteHome(script: string, homeDirectory: string | null | undefined): string {
+  const home = homeDirectory?.trim() || DEFAULT_REMOTE_HOME_DIRECTORY;
+  if (home === DEFAULT_REMOTE_HOME_DIRECTORY) return script;
+  if (!REMOTE_HOME_DIRECTORY.test(home)) throw new SshInvalidHomeDirectoryError({ home });
+  return script
+    .replaceAll("$HOME/.t3", () => `$HOME/${home}`)
+    .replaceAll("readlink .t3", () => `readlink ${home}`);
 }
 
 const REMOTE_PICK_PORT_SCRIPT = `const fs = require("node:fs");
@@ -1189,6 +1212,15 @@ export class SshInvalidArchiveVersionError extends Schema.TaggedError<SshInvalid
 const EXACT_ARCHIVE_VERSION =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
 
+export class SshInvalidHomeDirectoryError extends Schema.TaggedError<SshInvalidHomeDirectoryError>()(
+  "SshInvalidHomeDirectoryError",
+  { home: Schema.String },
+) {
+  override get message(): string {
+    return `'${this.home}' cannot name a server folder in the remote home.`;
+  }
+}
+
 export class SshMissingRunnerError extends Schema.TaggedError<SshMissingRunnerError>()(
   "SshMissingRunnerError",
   {},
@@ -1212,7 +1244,7 @@ export function buildRemoteMarionCodeRunnerScript(input?: RemoteMarionCodeRunner
     "",
   );
   return stripTrailingNewlines(
-    applyScriptPlaceholders(REMOTE_RUNNER_SCRIPT, {
+    applyScriptPlaceholders(inRemoteHome(REMOTE_RUNNER_SCRIPT, input?.homeDirectory), {
       T3_NODE_SCRIPT_PATH: shellSingleQuote(nodeScriptPath),
       T3_ARCHIVE_VERSION: shellSingleQuote(archiveVersion),
       T3_RELEASE_BASE_URL: shellSingleQuote(releaseBaseUrl),
@@ -1237,7 +1269,7 @@ export function buildRemoteNodeEnvScript(input?: RemoteMarionCodeRunnerOptions):
 }
 
 export function buildRemoteLaunchScript(input?: RemoteMarionCodeRunnerOptions): string {
-  return applyScriptPlaceholders(REMOTE_LAUNCH_SCRIPT, {
+  return applyScriptPlaceholders(inRemoteHome(REMOTE_LAUNCH_SCRIPT, input?.homeDirectory), {
     T3_UPDATE_MARKER_FILE: DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
     T3_UPDATE_TTL_MS: String(DESKTOP_UPDATE_IN_PROGRESS_TTL_MS),
     T3_UPDATE_TTL_SECONDS: String(DESKTOP_UPDATE_IN_PROGRESS_TTL_MS / 1000),
@@ -1247,7 +1279,7 @@ export function buildRemoteLaunchScript(input?: RemoteMarionCodeRunnerOptions): 
     T3_PICK_PORT_SCRIPT: stripTrailingNewlines(REMOTE_PICK_PORT_SCRIPT),
     T3_WAIT_READY_SCRIPT: stripTrailingNewlines(REMOTE_WAIT_READY_SCRIPT),
     T3_MANAGED_SERVER_RUNNING_SCRIPT: REMOTE_MANAGED_SERVER_RUNNING_SCRIPT,
-    T3_ENSURE_T3_HOME_SCRIPT: REMOTE_ENSURE_T3_HOME_SCRIPT,
+    T3_ENSURE_T3_HOME_SCRIPT: inRemoteHome(REMOTE_ENSURE_T3_HOME_SCRIPT, input?.homeDirectory),
     T3_DEFAULT_REMOTE_PORT: String(DEFAULT_REMOTE_PORT),
     T3_REMOTE_PORT_SCAN_WINDOW: String(REMOTE_PORT_SCAN_WINDOW),
     T3_READY_TIMEOUT_MS: String(REMOTE_READY_TIMEOUT_MS),
@@ -1261,9 +1293,9 @@ export function buildRemoteLaunchScript(input?: RemoteMarionCodeRunnerOptions): 
 }
 
 function buildRemotePairingScript(stateKey: string, input?: RemoteMarionCodeRunnerOptions): string {
-  return applyScriptPlaceholders(REMOTE_PAIRING_SCRIPT, {
+  return applyScriptPlaceholders(inRemoteHome(REMOTE_PAIRING_SCRIPT, input?.homeDirectory), {
     T3_STATE_KEY: stateKey,
-    T3_ENSURE_T3_HOME_SCRIPT: REMOTE_ENSURE_T3_HOME_SCRIPT,
+    T3_ENSURE_T3_HOME_SCRIPT: inRemoteHome(REMOTE_ENSURE_T3_HOME_SCRIPT, input?.homeDirectory),
     T3_RUNNER_SCRIPT: stripTrailingNewlines(buildRemoteMarionCodeRunnerScript(input)),
   });
 }
@@ -1272,23 +1304,27 @@ function buildRemotePairingScript(stateKey: string, input?: RemoteMarionCodeRunn
 const validLauncherId = (launcherId: string | null | undefined) =>
   typeof launcherId === "string" && /^[0-9a-f]{32}$/u.test(launcherId) ? launcherId : null;
 
-function buildRemoteStopScript(stateKey: string, launcherId: string | null): string {
-  return applyScriptPlaceholders(REMOTE_STOP_SCRIPT, {
+function buildRemoteStopScript(
+  stateKey: string,
+  launcherId: string | null,
+  homeDirectory: string | undefined,
+): string {
+  return applyScriptPlaceholders(inRemoteHome(REMOTE_STOP_SCRIPT, homeDirectory), {
     T3_STATE_KEY: stateKey,
     T3_LAUNCHER_ID: launcherId ?? "",
     T3_MANAGED_SERVER_RUNNING_SCRIPT: REMOTE_MANAGED_SERVER_RUNNING_SCRIPT,
   });
 }
 
-function buildRemoteLogTailScript(stateKey: string): string {
-  return applyScriptPlaceholders(REMOTE_LOG_TAIL_SCRIPT, {
+function buildRemoteLogTailScript(stateKey: string, homeDirectory: string | undefined): string {
+  return applyScriptPlaceholders(inRemoteHome(REMOTE_LOG_TAIL_SCRIPT, homeDirectory), {
     T3_STATE_KEY: stateKey,
   });
 }
 
 // Shells known to take `-l -c` with a POSIX-style `exec` read their own login
 // profiles first; any other shell (csh, pwsh, ...) keeps the plain `sh -l` launch.
-const remoteLoginShellArgs = (args = "") => [
+export const remoteLoginShellArgs = (args = "") => [
   "sh",
   "-c",
   shellSingleQuote(
@@ -1419,6 +1455,7 @@ const stopRemoteServer = Effect.fn("ssh/tunnel.stopRemoteServer")(function* (
   target: DesktopSshEnvironmentTarget,
   input?: SshAuth.SshAuthOptions,
   launcherId?: string | null,
+  homeDirectory?: string,
 ): Effect.fn.Return<
   void,
   SshCommandError | SshInvalidTargetError,
@@ -1431,7 +1468,7 @@ const stopRemoteServer = Effect.fn("ssh/tunnel.stopRemoteServer")(function* (
   });
   yield* runSshCommand(target, {
     remoteCommandArgs: ["sh", "-s"],
-    stdin: buildRemoteStopScript(stateKey, validLauncherId(launcherId)),
+    stdin: buildRemoteStopScript(stateKey, validLauncherId(launcherId), homeDirectory),
     ...(input?.authSecret === undefined ? {} : { authSecret: input.authSecret }),
     ...(input?.batchMode === undefined ? {} : { batchMode: input.batchMode }),
     ...(input?.interactiveAuth === undefined ? {} : { interactiveAuth: input.interactiveAuth }),
@@ -1445,6 +1482,7 @@ const stopRemoteServer = Effect.fn("ssh/tunnel.stopRemoteServer")(function* (
 const readRemoteServerLogTail = Effect.fn("ssh/tunnel.readRemoteServerLogTail")(function* (
   target: DesktopSshEnvironmentTarget,
   input?: SshAuth.SshAuthOptions,
+  homeDirectory?: string,
 ): Effect.fn.Return<
   string,
   SshCommandError | SshInvalidTargetError,
@@ -1452,7 +1490,7 @@ const readRemoteServerLogTail = Effect.fn("ssh/tunnel.readRemoteServerLogTail")(
 > {
   const result = yield* runSshCommand(target, {
     remoteCommandArgs: ["sh", "-s"],
-    stdin: buildRemoteLogTailScript(yield* remoteStateKey(target)),
+    stdin: buildRemoteLogTailScript(yield* remoteStateKey(target), homeDirectory),
     timeoutMs: 10_000,
     ...(input?.authSecret === undefined ? {} : { authSecret: input.authSecret }),
     ...(input?.batchMode === undefined ? {} : { batchMode: input.batchMode }),
@@ -1561,6 +1599,7 @@ const waitForTunnelForward = Effect.fn("ssh/tunnel.waitForTunnelForward")(functi
 });
 
 const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: {
+  readonly homeDirectory?: string;
   readonly key: string;
   readonly resolvedTarget: DesktopSshEnvironmentTarget;
   readonly remotePort: number;
@@ -1808,7 +1847,7 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
           net.canListenOnHost(input.localPort, "127.0.0.1"),
         );
         const remoteLogTailExit = yield* Effect.exit(
-          readRemoteServerLogTail(input.resolvedTarget, input.authOptions),
+          readRemoteServerLogTail(input.resolvedTarget, input.authOptions, input.homeDirectory),
         );
         const processRunning = Exit.isSuccess(processRunningExit) ? processRunningExit.value : null;
         const localPortAvailable = Exit.isSuccess(localPortAvailableExit)
@@ -2090,6 +2129,9 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
       operation: (authOptions) => {
         const start = (controlPath: string | null) =>
           startSshTunnel({
+            ...(options.homeDirectory === undefined
+              ? {}
+              : { homeDirectory: options.homeDirectory }),
             key: input.key,
             resolvedTarget: input.resolvedTarget,
             remotePort,
@@ -2165,6 +2207,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
                 interactiveAuth: true,
               },
           launcherId,
+          options.homeDirectory,
         ).pipe(
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawnerService),
           Effect.provideService(Digest.Digest, digestService),
@@ -2307,8 +2350,12 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
       ...sshTargetLogFields(resolvedTarget),
       key,
     });
+    const resolveRunner = options.resolveCliRunnerFor?.(target) ?? options.resolveCliRunner;
+    const resolvedRunner = resolveRunner === undefined ? undefined : yield* resolveRunner;
     const runner =
-      options.resolveCliRunner === undefined ? undefined : yield* options.resolveCliRunner;
+      options.homeDirectory === undefined
+        ? resolvedRunner
+        : { ...resolvedRunner, homeDirectory: options.homeDirectory };
     yield* Effect.logDebug("ssh.environment.runner.resolved", {
       ...sshTargetLogFields(resolvedTarget),
       ...sshRunnerLogFields(runner),
@@ -2404,7 +2451,8 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
         yield* runWithSshAuth({
           key,
           target: resolvedTarget,
-          operation: (authOptions) => stopRemoteServer(resolvedTarget, authOptions, launcherId),
+          operation: (authOptions) =>
+            stopRemoteServer(resolvedTarget, authOptions, launcherId, options.homeDirectory),
         });
         yield* Effect.logInfo("ssh.environment.disconnect.succeeded", {
           ...sshTargetLogFields(resolvedTarget),

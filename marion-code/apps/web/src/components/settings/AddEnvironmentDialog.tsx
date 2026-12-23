@@ -19,6 +19,7 @@ import {
 } from "@marion-code/client-runtime/state/runtime";
 import * as Option from "effect/Option";
 
+import { getSshBridge } from "../../connection/sshBridge";
 import { cn } from "../../lib/utils";
 import { formatDesktopSshTarget } from "./EnvironmentRow";
 import { Input } from "../ui/input";
@@ -95,7 +96,7 @@ export function AddEnvironmentDialog({
   readonly onErrorChange: (error: string | null) => void;
 }) {
   const gt = useGT();
-  const desktopBridge = window.desktopBridge;
+  const sshBridge = getSshBridge();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const connectPairing = useAtomCommand(connectPairingAtom, { reportFailure: false });
   const connectSshEnvironment = useAtomCommand(connectSshEnvironmentAtom, {
@@ -132,7 +133,7 @@ export function AddEnvironmentDialog({
   const highlightedSshHostRef = useRef<DesktopDiscoveredSshHost | undefined>(undefined);
   const [isAddingSavedBackend, setIsAddingSavedBackend] = useState(false);
   const savedBackendSessionRef = useRef(0);
-  const isSshDiscoveryActive = desktopBridge !== undefined && open && savedBackendMode === "ssh";
+  const isSshDiscoveryActive = sshBridge !== undefined && open && savedBackendMode === "ssh";
   const desktopSshHosts = useEnvironmentQuery(
     isSshDiscoveryActive ? desktopSshHostsStateAtom : null,
     useMessages(),
@@ -159,7 +160,7 @@ export function AddEnvironmentDialog({
   const isLoadingDiscoveredSshHosts = desktopSshHosts.isPending && desktopSshHosts.data === null;
   const discoveredSshHostsError = desktopSshHosts.error;
   const hasSshHostSuggestionContent =
-    desktopBridge !== undefined &&
+    sshBridge !== undefined &&
     (isLoadingDiscoveredSshHosts || unsavedDiscoveredSshHosts.length > 0);
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
@@ -305,7 +306,7 @@ export function AddEnvironmentDialog({
   };
 
   const handleSelectSshHostSuggestion = async (target: DesktopDiscoveredSshHost) => {
-    if (isAddingSavedBackend || !desktopBridge) return;
+    if (isAddingSavedBackend || !sshBridge) return;
 
     const session = savedBackendSessionRef.current;
     setIsAddingSavedBackend(true);
@@ -313,7 +314,7 @@ export function AddEnvironmentDialog({
     setSavedBackendSshHost(target.alias);
     let resolved: DesktopSshEnvironmentTarget;
     try {
-      resolved = await desktopBridge.resolveSshHost(target.alias);
+      resolved = await sshBridge.resolveSshHost(target.alias);
     } catch (error) {
       if (session === savedBackendSessionRef.current) {
         onErrorChange(formatDesktopSshConnectionError(error));
@@ -703,7 +704,7 @@ export function AddEnvironmentDialog({
                 description: gt`Enter a backend host and pairing code.`,
                 icon: <ChevronsLeftRightEllipsisIcon aria-hidden className="size-4" />,
               })}
-              {desktopBridge
+              {sshBridge
                 ? renderConnectionModeCard({
                     mode: "ssh",
                     title: SSH_PROTOCOL_NAME,

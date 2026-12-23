@@ -1,6 +1,7 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { Schema } from "effect";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { findRuntimeLoadedPackages } from "./marion-code-runtime-imports";
@@ -8,7 +9,8 @@ import { findRuntimeLoadedPackages } from "./marion-code-runtime-imports";
 const ROOT = resolve(import.meta.dirname, "..");
 const MARION_CODE_ROOT = join(ROOT, "marion-code");
 const SERVER_DIST = join(MARION_CODE_ROOT, "apps", "server", "dist");
-const STAGE_ROOT = join(ROOT, ".marion-build", "marion-code");
+const TARGET = readStageTarget(process.argv);
+const STAGE_ROOT = join(ROOT, ".marion-build", TARGET.folder);
 const STAGE_DIST = join(STAGE_ROOT, "dist");
 const FALLBACK_PNPM_SPEC = "pnpm@12.21.0";
 
@@ -35,6 +37,23 @@ const RUNTIME_EXTERNAL_PREFIXES = [
   "utf-8-validate",
 ] as const;
 
+interface StageTarget {
+  readonly platform: NodeJS.Platform;
+  readonly arch: string;
+  readonly folder: string;
+}
+
+function readStageTarget(args: readonly string[]): StageTarget {
+  const value = args.find((arg) => arg.startsWith("--target="))?.slice("--target=".length);
+  if (value === undefined) return { platform: process.platform, arch: process.arch, folder: "marion-code" };
+  if (value === "linux-x64" || value === "linux-arm64")
+    return { platform: "linux", arch: value.slice("linux-".length), folder: `marion-code-${value}` };
+  throw new Error(`The target ${value} is not supported. Use linux-x64 or linux-arm64.`);
+}
+
+const SERVER_TARGETS = ["linux-x64", "linux-arm64"] as const;
+const VOICE_PACKAGES = ["transcribe-cpp", "@transcribe-cpp"];
+
 const StringMap = Schema.Record(Schema.String, Schema.String);
 const BooleanMap = Schema.Record(Schema.String, Schema.Boolean);
 
@@ -48,6 +67,7 @@ const WorkspaceManifestSchema = Schema.Struct({
 
 const PackageManifestSchema = Schema.Struct({
   packageManager: Schema.optionalKey(Schema.String),
+  engines: Schema.optionalKey(StringMap),
   dependencies: Schema.optionalKey(StringMap),
 });
 
@@ -219,7 +239,79 @@ function pinToInstalledVersions(dependencies: Readonly<Record<string, string>>):
   return Object.fromEntries(Object.entries(dependencies).map(([name, spec]) => [name, installedVersion(name) ?? spec]));
 }
 
-function main(): void {
+function listFiles(root: string, folder = root): string[] {
+  return readdirSync(folder, { withFileTypes: true })
+    .flatMap((entry) => {
+      const full = join(folder, entry.name);
+      return entry.isDirectory() ? listFiles(root, full) : [relative(root, full)];
+    })
+    .sort();
+}
+
+function checksums(root: string, folders: readonly string[]): string {
+  return folders
+    .flatMap((folder) => listFiles(join(root, folder)).map((file) => join(folder, file)))
+    .map(
+      (file) =>
+        `${createHash("sha256")
+          .update(readFileSync(join(root, file)))
+          .digest("hex")}  ${file}\n`,
+    )
+    .join("");
+}
+
+function pruneServerPackages(stageRoot: string): void {
+  const modules = join(stageRoot, "node_modules");
+  for (const name of VOICE_PACKAGES) rmSync(join(modules, name), { recursive: true, force: true });
+  for (const scope of readdirSync(modules).filter((name) => name.startsWith("@"))) {
+    for (const name of readdirSync(join(modules, scope)))
+      if (name.endsWith("-musl")) rmSync(join(modules, scope, name), { recursive: true, force: true });
+  }
+}
+
+function run(command: string, args: readonly string[], cwd: string): Promise<void> {
+  return new Promise((done, fail) => {
+    const child = spawn(command, args, {
+      cwd,
+      stdio: ["ignore", "ignore", "inherit"],
+      env: { ...process.env, COPYFILE_DISABLE: "1" },
+    });
+    child.once("error", fail);
+    child.once("exit", (code) => (code === 0 ? done() : fail(new Error(`${command} failed with status ${code}.`))));
+  });
+}
+
+async function packServers(nodeEngineRange: string): Promise<void> {
+  const servers = join(STAGE_ROOT, "servers");
+  mkdirSync(servers, { recursive: true });
+  const id = createHash("sha256");
+  const files = checksums(STAGE_ROOT, ["dist"]);
+  writeFileSync(join(STAGE_ROOT, "checksums.txt"), files, "utf8");
+  id.update(files);
+  const packages = await Promise.all(
+    SERVER_TARGETS.map(async (target) => {
+      await run("bun", [import.meta.path, `--target=${target}`], ROOT);
+      const root = join(ROOT, ".marion-build", `marion-code-${target}`);
+      pruneServerPackages(root);
+      const sums = checksums(root, ["node_modules"]);
+      writeFileSync(join(root, "packages.sha256"), sums, "utf8");
+      await run(
+        "tar",
+        ["--no-xattrs", "-czf", join(servers, `${target}.tgz`), "-C", root, "node_modules", "packages.sha256"],
+        ROOT,
+      );
+      return sums;
+    }),
+  );
+  for (const sums of packages) id.update(sums);
+  writeFileSync(
+    join(servers, "bundle.json"),
+    `${JSON.stringify({ id: id.digest("hex").slice(0, 32), nodeEngineRange }, null, 2)}\n`,
+    "utf8",
+  );
+}
+
+async function main(): Promise<void> {
   const rebuild = process.argv.includes("--rebuild");
   const rootManifest = decodePackageManifest(JSON.parse(readFileSync(join(MARION_CODE_ROOT, "package.json"), "utf8")));
   const serverManifest = decodePackageManifest(
@@ -247,7 +339,7 @@ function main(): void {
   const fffNodeVersion = externalDeps["@ff-labs/fff-node"] ?? resolvedServerDeps["@ff-labs/fff-node"];
   const dependencies: Record<string, string> = {
     ...externalDeps,
-    ...(fffNodeVersion ? resolveFffNativeDependencies(process.platform, process.arch, fffNodeVersion) : {}),
+    ...(fffNodeVersion ? resolveFffNativeDependencies(TARGET.platform, TARGET.arch, fffNodeVersion) : {}),
   };
   const patchedDependencies = selectStagePatchedDependencies(workspace.patchedDependencies ?? {}, dependencies);
   const overrides = resolveCatalogDependencies(workspace.overrides ?? {}, catalog);
@@ -272,9 +364,9 @@ function main(): void {
   );
 
   const supportedArchitectures =
-    process.platform === "linux"
-      ? { os: [process.platform], cpu: [process.arch], libc: ["glibc"] }
-      : { os: [process.platform], cpu: [process.arch] };
+    TARGET.platform === "linux"
+      ? { os: [TARGET.platform], cpu: [TARGET.arch], libc: ["glibc"] }
+      : { os: [TARGET.platform], cpu: [TARGET.arch] };
 
   const stageWorkspaceConfig: StageWorkspaceConfig = {
     supportedArchitectures,
@@ -292,7 +384,7 @@ function main(): void {
 
   runPnpm(["install", "--prod", "--no-frozen-lockfile"], STAGE_ROOT, packageManager);
 
-  const platformKey = `${process.platform}-${process.arch}`;
+  const platformKey = `${TARGET.platform}-${TARGET.arch}`;
   pruneForeignNodePtyPrebuilds(STAGE_ROOT, platformKey);
   removeNestedBinDirectories(join(STAGE_ROOT, "node_modules"));
   for (const entry of [
@@ -317,6 +409,8 @@ function main(): void {
     `${JSON.stringify({ name: "marion-code-runtime", private: true, type: "module" }, null, 2)}\n`,
     "utf8",
   );
+
+  if (TARGET.folder === "marion-code") await packServers(serverManifest.engines?.node ?? "");
 }
 
-main();
+await main();
