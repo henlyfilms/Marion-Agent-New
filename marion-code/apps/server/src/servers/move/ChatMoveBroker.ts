@@ -14,6 +14,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FiberMap from "effect/FiberMap";
 import { HttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
@@ -124,6 +125,7 @@ const make = Effect.gen(function* () {
   const running = yield* FiberMap.make<string>();
   const moves = new Map<string, Move>();
   const claimed = new Set<ThreadId>();
+  const stopping = new Set<string>();
 
   const sideOf = (end: ChatMoveEnd): ChatMoveSide => (end === null ? sides.here : sides.there(end));
 
@@ -160,8 +162,18 @@ const make = Effect.gen(function* () {
       arrival: arrival ?? before.arrival,
       progress: { ...before.progress, waiting: false, ...change },
     };
-    moves.set(moveId, move);
-    yield* store(move);
+    if (!ENDED.has(move.progress.phase)) {
+      moves.set(moveId, move);
+      return yield* store(move);
+    }
+    yield* store(move).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          moves.set(moveId, move);
+          claimed.delete(move.progress.threadId);
+        }),
+      ),
+    );
   });
 
   /** Asks again for as long as the computer does not answer. */
@@ -241,15 +253,20 @@ const make = Effect.gen(function* () {
   });
 
   /** The other computer was never asked to open the chat, so the first copy may open at once. */
-  const giveBack = Effect.fnUntraced(function* (move: Move) {
-    const { moveId } = move.progress;
+  const giveBack = Effect.fnUntraced(function* (
+    moveId: string,
+    end: Pick<ChatMoveProgress, "phase" | "error">,
+  ) {
+    const move = moves.get(moveId)!;
+    yield* show(moveId, { phase: "undoing", error: end.error });
     yield* Effect.all(
       [
-        sideOf(move.from).release({ moveId }).pipe(aFewTimes, Effect.ignore),
+        untilDone(moveId, sideOf(move.from).release({ moveId })),
         sideOf(move.to).cancel({ moveId }).pipe(aFewTimes, Effect.ignore),
       ],
       { concurrency: 2, discard: true },
     );
+    yield* enter(moveId, end);
   });
 
   const send = Effect.fnUntraced(function* (moveId: string) {
@@ -304,15 +321,14 @@ const make = Effect.gen(function* () {
     const sent = yield* whole(send(moveId)).pipe(Effect.result);
     if (sent._tag === "Failure") {
       const { reason, message } = sent.failure;
-      yield* giveBack(moves.get(moveId)!);
-      return yield* enter(moveId, { phase: "failed", error: { reason, message } });
+      return yield* giveBack(moveId, { phase: "failed", error: { reason, message } });
     }
-    if (moves.get(moveId)!.progress.phase === "cancelled") return;
+    if (stopping.has(moveId)) return;
     yield* enter(moveId, { phase: "committing" });
     yield* commit(moveId);
   });
 
-  const launch = (moveId: string, threadId: ThreadId, work: Effect.Effect<void, ChatMoveError>) =>
+  const launch = (moveId: string, work: Effect.Effect<void, ChatMoveError>) =>
     FiberMap.run(
       running,
       moveId,
@@ -321,9 +337,8 @@ const make = Effect.gen(function* () {
           show(moveId, { error: { reason: error.reason, message: error.message } }),
         ),
         Effect.catchDefect((cause) => Effect.logError("chat-move.broke", { moveId, cause })),
-        Effect.ensuring(Effect.sync(() => claimed.delete(threadId))),
       ),
-    ).pipe(Effect.asVoid);
+    );
 
   const latest = Effect.fnUntraced(function* (threadId: ThreadId) {
     const [row] = yield* sql<{ move_id: string; detail_json: string }>`
@@ -388,7 +403,7 @@ const make = Effect.gen(function* () {
         };
         yield* store(move);
         moves.set(moveId, move);
-        yield* launch(moveId, threadId, run(moveId));
+        yield* launch(moveId, run(moveId));
         return move.progress;
       }).pipe(Effect.onError(() => Effect.sync(() => claimed.delete(threadId))));
     }),
@@ -400,16 +415,17 @@ const make = Effect.gen(function* () {
       if (move === undefined || ENDED.has(move.progress.phase)) {
         return yield* refuse("cancelled", "This move already ended.");
       }
+      if (stopping.has(moveId)) return move.progress;
       if (!CAN_CANCEL.has(move.progress.phase)) {
         return yield* refuse(
           "refused",
           "It is too late to cancel: the other computer is opening the chat.",
         );
       }
-      moves.set(moveId, { ...move, progress: { ...move.progress, phase: "cancelled" } });
+      stopping.add(moveId);
       yield* FiberMap.remove(running, moveId);
-      yield* giveBack(move);
-      yield* enter(moveId, { phase: "cancelled", error: null });
+      const stopped = yield* launch(moveId, giveBack(moveId, { phase: "cancelled", error: null }));
+      yield* Fiber.await(stopped).pipe(Effect.interruptible, Effect.timeoutOption("5 seconds"));
       return moves.get(moveId)!.progress;
     }, Effect.uninterruptible),
     start: Effect.fn("ChatMoveBroker.start")(
@@ -430,14 +446,14 @@ const make = Effect.gen(function* () {
                 ? finish(moveId, move.arrival)
                 : phase === "undoing"
                   ? undo(moveId)
-                  : enter(moveId, {
+                  : giveBack(moveId, {
                       phase: "failed",
                       error: {
                         reason: "cancelled",
                         message: "Marion closed before the chat had left. It stays where it was.",
                       },
-                    }).pipe(Effect.andThen(giveBack(move)));
-          yield* launch(moveId, threadId, goOn);
+                    });
+          yield* launch(moveId, goOn);
         }
       },
       Effect.ignoreCause({ log: true }),

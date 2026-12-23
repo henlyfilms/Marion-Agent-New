@@ -55,7 +55,8 @@ type Fault = (action: keyof ChatMoveSide, done: boolean) => Effect.Effect<void, 
 const lost = new ChatMoveError({ reason: "unreachable", message: "gone" });
 
 /** Another computer whose line can break before or after each question. */
-const breakable = (server: TestServer, fault: Fault): ChatMoveSide => {
+const breakable = (server: TestServer, breaks: Fault): ChatMoveSide => {
+  const fault: Fault = (action, done) => Effect.suspend(() => breaks(action, done));
   const around =
     <Input, A>(
       action: keyof ChatMoveSide,
@@ -289,6 +290,49 @@ live(
     assert.equal(cut.phase, "failed");
     assert.isNull(yield* handoffOf(mac));
     assert.equal((yield* move(broker, null, LAPTOP)).phase, "done");
+  }),
+);
+
+live(
+  "opens the chat on the first computer again after its line was gone",
+  Effect.gen(function* () {
+    const mac = yield* makeTestServer("mac");
+    const laptop = yield* makeTestServer("laptop");
+    yield* addChat(mac);
+    let gone = false;
+    const broker = yield* makeBroker(mac, () =>
+      breakable(laptop, (action, done) => {
+        if (action === "prepare" && done) gone = true;
+        return gone ? Effect.fail(lost) : Effect.void;
+      }),
+    );
+    assert.equal((yield* move(broker, null, LAPTOP)).phase, "done");
+    const leaveAndLose = Effect.gen(function* () {
+      gone = false;
+      yield* broker.service.begin({ threadId, from: LAPTOP, to: null, projectId: null });
+      const waiting = yield* until(broker, (progress) => progress.waiting);
+      assert.equal(waiting.phase, "undoing");
+      assert.equal((yield* handoffOf(laptop))?.state, "departing");
+      assert.equal((yield* handoffOf(mac))?.state, "departed");
+      const twice = yield* broker.service
+        .begin({ threadId, from: LAPTOP, to: null, projectId: null })
+        .pipe(Effect.flip);
+      assert.equal(twice.reason, "busy");
+    });
+
+    yield* leaveAndLose;
+    gone = false;
+    assert.equal((yield* ended(broker)).phase, "failed");
+    assert.isNull(yield* handoffOf(laptop));
+
+    yield* leaveAndLose;
+    yield* broker.stop;
+    yield* mac.restart;
+    gone = false;
+    yield* broker.open;
+    assert.equal((yield* ended(broker)).phase, "failed");
+    assert.isNull(yield* handoffOf(laptop));
+    assert.equal((yield* handoffOf(mac))?.state, "departed");
   }),
 );
 

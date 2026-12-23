@@ -33,7 +33,7 @@ export function useChatMoveBannerItem(
       : phase === "preparing"
         ? gt`Getting the messages and files ready`
         : phase === "undoing"
-          ? gt`It did not work. The chat opens here again.`
+          ? gt`The move stopped. The chat opens here again.`
           : gt`Opening the chat there`;
   return {
     id: `chat-move:${progress.threadId}`,
