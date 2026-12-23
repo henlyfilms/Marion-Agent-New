@@ -1,7 +1,5 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -9,6 +7,7 @@ import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { LATEST_SCHEMA_VERSION } from "../../backend/marion-database-schema";
+import { realFiles } from "../../backend/real-files";
 import {
   activateScript,
   probeScript,
@@ -18,6 +17,9 @@ import {
   unpackScript,
 } from "./remote-script";
 import { runSsh, shellCommand } from "./ssh";
+
+const { createReadStream } = realFiles;
+const { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } = realFiles.promises;
 
 const logger = createMarionLogger("remote-install");
 
@@ -130,7 +132,10 @@ export class RemoteInstaller {
   }
 
   async install(host: string, copying: () => void): Promise<InstalledRemote> {
-    this.#version ??= this.#readVersion();
+    this.#version ??= this.#readVersion().catch((error) => {
+      this.#version = null;
+      throw error;
+    });
     const version = await this.#version;
     const probe = parseLastLine(
       await runSsh(host, shellCommand(probeScript(version.id)), { timeoutMs: PROBE_TIMEOUT_MS }),

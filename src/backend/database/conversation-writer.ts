@@ -24,7 +24,12 @@ import {
 } from "./deleted-thread-messages";
 import { currentConversationMessage } from "./legacy-conversation-message";
 import { cachedStatement } from "./statement-cache";
-import { readOrderInputs, refreshChangedOrder, refreshThreadOrder } from "./thread-message-order";
+import {
+  keepNewMessagesAfterStored,
+  readOrderInputs,
+  refreshChangedOrder,
+  refreshThreadOrder,
+} from "./thread-message-order";
 
 export function withoutQueuePositions(message: ConversationMessage): ConversationMessage {
   const { delivery, exchange } = message;
@@ -207,6 +212,7 @@ export class ConversationWriter {
     if (!threadId) return snapshot.revision;
     const message = snapshot.messages.find((candidate) => candidate.id === messageId);
     if (!message) return this.#threadRevision(threadId);
+    keepNewMessagesAfterStored(this.#core.connection, threadId, [message]);
     return this.#core.dispatch(
       input.commandId ?? `conversation:${input.eventType}:${randomUUID()}`,
       [
@@ -296,6 +302,7 @@ export class ConversationWriter {
     if (isDeletedThreadMessage(this.#core.connection, input.threadId, input.message.id)) {
       return this.#threadRevision(input.threadId);
     }
+    keepNewMessagesAfterStored(this.#core.connection, input.threadId, [input.message]);
     const result = this.#core.dispatch(
       input.commandId ?? `conversation:${input.eventType}:${randomUUID()}`,
       [
@@ -432,6 +439,7 @@ export class ConversationWriter {
     const deleted = deletedThreadMessageIds(this.#core.connection, input.threadId);
     for (const messageId of deletedMessageIds) deleted.add(messageId);
     const changedMessages = input.changedMessages.filter((message) => !deleted.has(message.id));
+    keepNewMessagesAfterStored(this.#core.connection, input.threadId, changedMessages);
     const result = this.#core.dispatch(
       input.commandId ?? `conversation:${input.eventType}:${randomUUID()}`,
       [

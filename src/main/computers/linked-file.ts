@@ -1,6 +1,4 @@
 import { spawn } from "node:child_process";
-import { createWriteStream } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { isPhoneValue, type PhoneValue } from "@marion/contracts/phone-wire";
@@ -9,8 +7,12 @@ import { sourceText } from "@marion/i18n/source";
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { MailboxStore } from "../../backend/mailbox-store";
+import { realFiles } from "../../backend/real-files";
 import type { PhoneLocalChannel } from "../phone-access/phone-server";
 import { SSH, shellCommand, sshArguments } from "./ssh";
+
+const { createWriteStream } = realFiles;
+const { mkdir, rm } = realFiles.promises;
 
 export const FILE_CHANNEL = "computer-link:file";
 

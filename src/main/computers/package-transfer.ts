@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
+import { realFiles } from "../../backend/real-files";
 import {
   copyTree,
   EMPTY_FOLDER,
@@ -16,6 +16,8 @@ import {
 import { MOVES_FOLDER } from "./move-station";
 import { REMOTE_HOME } from "./remote-script";
 import { runSsh, SSH, shellCommand, sshArguments } from "./ssh";
+
+const { mkdir, rename, rm } = realFiles.promises;
 
 const REMOTE_MOVES = `$HOME/${REMOTE_HOME}/userdata/${MOVES_FOLDER}`;
 const TRANSFER_TIMEOUT_MS = 6 * 60 * 60_000;

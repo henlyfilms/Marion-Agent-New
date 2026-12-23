@@ -1,7 +1,5 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { lstat, mkdir, readdir, readFile, readlink, rename, rm, stat } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream/promises";
@@ -11,6 +9,10 @@ import type { PathChange, RowCounts } from "../../backend/agent-move/agent-rows"
 import { writeJsonFileAtomically } from "../../backend/atomic-json-file";
 import { databaseRows, requiredStringColumn } from "../../backend/database/database-rows";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import { realFiles } from "../../backend/real-files";
+
+const { createReadStream } = realFiles;
+const { lstat, mkdir, readdir, readFile, readlink, rename, rm, stat } = realFiles.promises;
 
 const run = promisify(execFile);
 

@@ -57,8 +57,17 @@ export function workspacePathFromInput(workspaceRoot: string, agentId: string, i
 
 export function rebaseLegacyWorkspacePath(workspacePath: string, agentId: string, candidate: string): string | null {
   const counterpart = counterpartWorkspaceRoot(workspacePath, agentId);
-  if (counterpart === null || counterpart === workspacePath || !isWithin(counterpart, candidate)) return null;
+  if (counterpart === null || counterpart === workspacePath || !isWithin(counterpart, candidate))
+    return rebaseMovedWorkspacePath(workspacePath, agentId, candidate);
   return join(workspacePath, relative(counterpart, candidate));
+}
+
+function rebaseMovedWorkspacePath(workspacePath: string, agentId: string, candidate: string): string | null {
+  const folder = `/Marion/Agents/${agentId}/`;
+  const start = candidate.replaceAll("\\", "/").indexOf(folder);
+  if (start === -1) return null;
+  const moved = resolve(workspacePath, candidate.slice(start + folder.length));
+  return moved !== candidate && isWithin(workspacePath, moved) ? moved : null;
 }
 
 function counterpartWorkspaceRoot(workspacePath: string, agentId: string): string | null {

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { type CopyOptions, createReadStream, promises as nodeFsPromises } from "node:fs";
+import { type CopyOptions, createReadStream } from "node:fs";
 import {
   copyFile,
   cp,
@@ -15,7 +15,6 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
   agentAvatarShapeForId,
@@ -98,6 +97,7 @@ import type { AgentModelChange } from "./database/agent-roster";
 import { type MarionDatabase, type ProviderSession, stableThreadId } from "./marion-database";
 import { isPathInside } from "./path-containment";
 import { isRecord } from "./protocol";
+import { realFiles } from "./real-files";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 
 type StoredAgent = AgentSummary & { access: AgentAccess; computerUse: boolean; roleMode: AgentRoleMode };
@@ -173,11 +173,7 @@ const CLAUDE_FAST_MODE_RESET_COMMAND_ID = "agent-fast-mode:claude-reset:v1";
 
 const logger = createMarionLogger("agent-store");
 
-const fsPromisesWithoutAsarArchives: typeof nodeFsPromises = process.versions.electron
-  ? createRequire(import.meta.url)("original-fs").promises
-  : nodeFsPromises;
-
-const { rm } = fsPromisesWithoutAsarArchives;
+const { rm } = realFiles.promises;
 
 const AGENT_FILES_REMOVAL = { recursive: true, force: true, maxRetries: 10, retryDelay: 150 } as const;
 
@@ -200,14 +196,14 @@ function isPermissionRefusal(error: unknown): boolean {
 }
 
 async function grantOwnerFolderAccess(path: string): Promise<void> {
-  const entry = await fsPromisesWithoutAsarArchives.lstat(path).catch((error: unknown) => {
+  const entry = await realFiles.promises.lstat(path).catch((error: unknown) => {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
     throw error;
   });
   if (!entry?.isDirectory()) return;
   if ((entry.mode & OWNER_FULL_ACCESS) !== OWNER_FULL_ACCESS)
-    await fsPromisesWithoutAsarArchives.chmod(path, entry.mode | OWNER_FULL_ACCESS);
-  for (const child of await fsPromisesWithoutAsarArchives.readdir(path, { withFileTypes: true }))
+    await realFiles.promises.chmod(path, entry.mode | OWNER_FULL_ACCESS);
+  for (const child of await realFiles.promises.readdir(path, { withFileTypes: true }))
     if (child.isDirectory()) await grantOwnerFolderAccess(join(path, child.name));
 }
 

@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, rename, rm, statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { AgentSummary } from "@marion/contracts/ipc";
@@ -17,6 +16,7 @@ import type { AgentService } from "../../backend/agent-service";
 import { databaseRow, requiredStringColumn } from "../../backend/database/database-rows";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { LATEST_SCHEMA_VERSION } from "../../backend/marion-database-schema";
+import { realFiles } from "../../backend/real-files";
 import { PreferenceStore } from "../preference-file";
 import {
   type BotHome,
@@ -33,6 +33,8 @@ import {
   readManifest,
   writeManifest,
 } from "./bot-package";
+
+const { mkdir, rename, rm, statfs } = realFiles.promises;
 
 const logger = createMarionLogger("move-station");
 
