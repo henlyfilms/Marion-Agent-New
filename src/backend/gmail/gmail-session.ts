@@ -46,12 +46,12 @@ export interface GmailTimeouts {
 export type GmailDetail = "full" | "preview" | "whole";
 export type SessionMail = Omit<GmailMail, "accountId" | "account">;
 
-export interface ReadMail {
+interface ReadMail {
   mail: SessionMail;
   complete: boolean;
 }
 
-export interface GmailRead {
+interface GmailRead {
   mails: ReadMail[];
   unreadable: number[];
 }
