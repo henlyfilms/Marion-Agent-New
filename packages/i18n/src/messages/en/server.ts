@@ -9,7 +9,8 @@ export const messages = defineMessages("server", {
   "server.computers.remove": "Remove",
   "server.computers.retry": "Try again",
   "server.computers.open": "Open",
-  "server.computers.empty": "No other computer is connected to this Mac with SSH.",
+  "server.computers.empty":
+    "This Mac does not know another computer yet. Set up the connection to it with SSH first. Then it shows here.",
   "server.computers.thisMac": "This Mac",
   "server.computers.thisMacInText": "this Mac",
   "server.computers.selected": "Bots on {name}",

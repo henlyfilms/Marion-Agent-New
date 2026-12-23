@@ -27,6 +27,7 @@ export interface ComputerSummary {
   bots: ComputerBot[];
   waiting: WaitingMessage[];
   macSteps: MacStepsSetting;
+  reloads: number;
 }
 
 export interface WaitingMessage {
@@ -102,7 +103,7 @@ export function decodeComputerBot(value: unknown): ComputerBot | null {
   return {
     id,
     name,
-    avatarUrl: typeof avatarUrl === "string" ? avatarUrl : null,
+    avatarUrl: typeof avatarUrl === "string" && avatarUrl.startsWith("marion-avatar://") ? avatarUrl : null,
     avatarSeed: typeof avatarSeed === "string" ? avatarSeed : id,
     avatarHue: isAvatarHue(avatarHue) ? avatarHue : null,
     avatarColor: isAvatarColor(avatarColor) ? avatarColor : null,
@@ -165,7 +166,8 @@ function isComputer(value: unknown): value is ComputerSummary {
     value.bots.every(isBot) &&
     Array.isArray(value.waiting) &&
     value.waiting.every(isWaiting) &&
-    isMacStepsSetting(value.macSteps)
+    isMacStepsSetting(value.macSteps) &&
+    Number.isSafeInteger(value.reloads)
   );
 }
 

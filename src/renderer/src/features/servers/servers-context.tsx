@@ -9,6 +9,7 @@ import {
 import { currentText } from "@marion/ui/text";
 import { createMemo, createSignal, flush, onSettled } from "solid-js";
 import { actionToast } from "../../action-toast";
+import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import { serversPort } from "./servers-port";
 
@@ -38,6 +39,9 @@ function computerServer(computer: ComputerSummary, active: boolean): ServerSumma
 const Servers = createSimpleContext({
   name: "Servers",
   init: () => {
+    const firstServerId = usePlatform().chatWindow?.serverId ?? LOCAL_SERVER_ID;
+    if (firstServerId !== LOCAL_SERVER_ID) serversPort().computers.select(firstServerId);
+    const [computersLoaded, setComputersLoaded] = createSignal(false);
     const [localLevel, setLocalLevel] = createSignal<ServerNotificationLevel>(LOCAL_SERVER.notificationLevel);
     const [overview, setOverview] = createSignal<ComputersOverview>({
       thisComputer: "",
@@ -47,12 +51,16 @@ const Servers = createSimpleContext({
       copies: [],
       macSteps: [],
     });
-    const [activeServerId, setActiveServerId] = createSignal(LOCAL_SERVER_ID);
+    const [activeServerId, setActiveServerId] = createSignal(firstServerId);
     const servers = createMemo((): ServerSummary[] => [
       { ...LOCAL_SERVER, notificationLevel: localLevel(), active: activeServerId() === LOCAL_SERVER_ID },
       ...overview().computers.map((computer) => computerServer(computer, computer.id === activeServerId())),
     ]);
     const activeServer = createMemo(() => servers().find((server) => server.active));
+    const serverScopeKey = createMemo(() => {
+      const id = activeServerId();
+      return `${id}:${overview().computers.find((computer) => computer.id === id)?.reloads ?? 0}`;
+    });
     let serverSelectionGeneration = 0;
 
     function beginServerSelection(): () => boolean {
@@ -76,6 +84,7 @@ const Servers = createSimpleContext({
 
     function applyOverview(next: ComputersOverview): void {
       setOverview(next);
+      setComputersLoaded(true);
       const active = activeServerId();
       if (active === LOCAL_SERVER_ID || next.computers.some((computer) => computer.id === active)) return;
       serversPort().computers.select(LOCAL_SERVER_ID);
@@ -117,9 +126,10 @@ const Servers = createSimpleContext({
 
     return {
       servers,
-      serversLoaded: () => true,
+      serversLoaded: () => computersLoaded() || activeServerId() === LOCAL_SERVER_ID,
       activeServer,
       activeServerId,
+      serverScopeKey,
       computers: overview,
       activateServer,
       applyOverview,

@@ -1819,6 +1819,7 @@ const DESKTOP_ONLY: ReadonlySet<string> = new Set([
   IPC_ENDPOINTS.vault.reveal.channel,
   IPC_ENDPOINTS.vault.hostReveal.channel,
   IPC_ENDPOINTS.vault.reset.channel,
+  IPC_ENDPOINTS.vault.hostReset.channel,
   IPC_ENDPOINTS.maintenance.exportData.channel,
   IPC_ENDPOINTS.computers.answerMacStep.channel,
   IPC_ENDPOINTS.computers.stopMacStep.channel,

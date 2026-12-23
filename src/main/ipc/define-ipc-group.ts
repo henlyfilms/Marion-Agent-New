@@ -10,6 +10,7 @@ import {
   type AuthorizeSender,
   handleTrusted,
   handleTrustedWithEvent,
+  handleTrustedWithSender,
   type PayloadDecoder,
   type TakesEventOnly,
   type TakesNoArguments,
@@ -37,6 +38,13 @@ export function payloadHandler<Payload, Result>(
   implementation: (payload: Payload) => Result,
 ): BoundHandler<Payload, Awaited<Result>> {
   return (channel) => handleTrusted(channel, decode, implementation);
+}
+
+export function senderHandler<Payload, Result>(
+  decode: PayloadDecoder<Payload>,
+  implementation: (sender: IpcMainInvokeEvent["sender"] | null, payload: Payload) => Result,
+): BoundHandler<Payload, Awaited<Result>> {
+  return (channel) => handleTrustedWithSender(channel, decode, implementation);
 }
 
 export function eventHandler<Handler extends (event: IpcMainInvokeEvent) => unknown>(

@@ -166,6 +166,7 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
     noticeBrowserTabs,
     activateBrowserTab,
     closeBrowserTab,
+    supportsBrowser,
   } = useBrowserTabs();
   const browserTabNoticeShown = () => !platform.landingPreview;
   const usage = useUsage();
@@ -470,7 +471,7 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
         responseStyle={responseStyle()}
         currentUserChatColor={props.account().chatColor}
         isOwnSender={isOwnSender}
-        browserEnabled={!platform.landingPreview && !platform.chatWindow}
+        browserEnabled={supportsBrowser() && !platform.chatWindow}
         openLinksInBrowser={generalSettings().externalLinkTarget.kind === "marion"}
         prompt={activePrompt()}
         promptUiBlock={activePromptUiBlock()}

@@ -18,7 +18,7 @@ export interface VaultCalls {
   onChanged(listener: (state: VaultState) => void): () => void;
 }
 
-export function desktopVaultCalls(): VaultCalls {
+export function desktopVaultCalls(onThisComputer: boolean): VaultCalls {
   const vault = () => window.marion.vault;
   return {
     list: () => vault().list(),
@@ -26,7 +26,7 @@ export function desktopVaultCalls(): VaultCalls {
     remove: (id) => vault().delete(id),
     reveal: (request) => vault().reveal(request),
     copy: (request) => vault().copy(request),
-    importCsv: () => vault().importCsv(),
+    importCsv: onThisComputer ? () => vault().importCsv() : undefined,
     reset: () => vault().reset(),
     codes: () => vault().codes(),
     onChanged: (listener) => vault().onChanged(listener),

@@ -1,8 +1,9 @@
 import type { ComputersOverview, MacStep } from "@marion/contracts/ipc";
 import { Button, Laptop } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { honestText } from "./honest-text";
+import { macStepsKey } from "./mac-steps-key";
 import { useServers } from "./servers-context";
 import { serversPort } from "./servers-port";
 import "./mac-step-cards.css";
@@ -18,17 +19,12 @@ function HonestText(props: { text: string }) {
   );
 }
 
-function MacStepCard(props: { step: MacStep }) {
+function MacStepCard(props: { step: MacStep; armed: boolean }) {
   const { t, errorMessage } = useText();
   const { applyOverview } = useServers();
   const [busy, setBusy] = createSignal(false);
-  const [armed, setArmed] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const onPhone = document.documentElement.dataset.marionPhone !== undefined;
-  onSettled(() => {
-    const timer = window.setTimeout(() => setArmed(true), ARM_AFTER_MS);
-    return () => window.clearTimeout(timer);
-  });
 
   const run = async (action: () => Promise<ComputersOverview>) => {
     setBusy(true);
@@ -109,7 +105,7 @@ function MacStepCard(props: { step: MacStep }) {
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={busy() || !armed() || props.step.state === "changed"}
+                  disabled={busy() || !props.armed || props.step.state === "changed"}
                   onClick={() => answer(true)}
                 >
                   {t("server.macSteps.card.allow")}
@@ -117,7 +113,7 @@ function MacStepCard(props: { step: MacStep }) {
               </>
             }
           >
-            <Button variant="outline" size="sm" disabled={busy()} onClick={stop}>
+            <Button variant="outline" size="sm" disabled={busy() || !props.armed} onClick={stop}>
               {t("server.macSteps.card.stop")}
             </Button>
           </Show>
@@ -130,6 +126,13 @@ function MacStepCard(props: { step: MacStep }) {
 export function MacStepCards() {
   const { t } = useText();
   const { computers } = useServers();
+  const listKey = createMemo(() => macStepsKey(computers().macSteps));
+  const [armedKey, setArmedKey] = createSignal<string | null>(null);
+  createEffect(listKey, (key) => {
+    setArmedKey(null);
+    const timer = window.setTimeout(() => setArmedKey(key), ARM_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  });
   return (
     <Show when={computers().macSteps.length > 0}>
       <section class="mac-step-cards" aria-label={t("server.macSteps.title")}>
@@ -137,7 +140,7 @@ export function MacStepCards() {
           each={computers().macSteps}
           keyed={({ computerId, id, command, folder }) => JSON.stringify([computerId, id, command, folder])}
         >
-          {(step) => <MacStepCard step={step()} />}
+          {(step) => <MacStepCard step={step()} armed={armedKey() === listKey()} />}
         </For>
       </section>
     </Show>

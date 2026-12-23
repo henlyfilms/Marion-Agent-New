@@ -34,6 +34,7 @@ const ServerScope = createSimpleContext({
     const { owner: profile } = useAuth();
     const { setupState } = useSetup();
     const { activeServerId, initialServersReady, serversLoaded } = useServers();
+    const serverId = untrack(activeServerId);
     const {
       pendingAgentSelection,
       setPendingAgentSelection,
@@ -125,7 +126,6 @@ const ServerScope = createSimpleContext({
     let loadGeneration = 0;
     async function loadWorkspace(): Promise<void> {
       const generation = ++loadGeneration;
-      const serverId = activeServerId();
       const isCurrent = () => scopeIsCurrent() && generation === loadGeneration;
       if (!isCurrent()) return;
       loadedAccount = untrack(signedInAccount);
@@ -157,7 +157,6 @@ const ServerScope = createSimpleContext({
 
     async function loadPanels() {
       const generation = loadGeneration;
-      const serverId = activeServerId();
       const isCurrent = () => scopeIsCurrent() && generation === loadGeneration;
       setConnection((draft) => {
         draft.panelsFailed = false;

@@ -1,5 +1,10 @@
-import type { BrowserControlState, BrowserDisplayState, BrowserTab } from "@marion/contracts/ipc";
-import { createSignal } from "solid-js";
+import {
+  type BrowserControlState,
+  type BrowserDisplayState,
+  type BrowserTab,
+  LOCAL_SERVER_ID,
+} from "@marion/contracts/ipc";
+import { createSignal, untrack } from "solid-js";
 import { usePlatform } from "../../platform";
 import { createScopeGuard } from "../../scope-lifetime";
 import { createSimpleContext } from "../../simple-context";
@@ -14,7 +19,8 @@ const BrowserTabs = createSimpleContext({
   name: "Browser tabs",
   init: () => {
     const { landingPreview } = usePlatform();
-    const { currentServerSelection } = useServers();
+    const { activeServerId, currentServerSelection } = useServers();
+    const browserIsHere = !landingPreview && untrack(activeServerId) === LOCAL_SERVER_ID;
     const { browserVisibilitySuspended: switchHidesBrowser } = useServerSwitch();
     const windowPage = useWindowPage();
     const { browserWindowOpen } = useConversationController();
@@ -24,13 +30,13 @@ const BrowserTabs = createSimpleContext({
 
     const [browserTabs, setBrowserTabs] = createSignal<BrowserTab[]>([]);
     const [activeBrowserTabId, setActiveBrowserTabId] = createSignal<string | null>(null);
-    const [browserControlState, setBrowserControlState] = createSignal<BrowserControlState>({ sessions: [] });
+    const [browserControlState, writeBrowserControlState] = createSignal<BrowserControlState>({ sessions: [] });
     const [noticedBrowserTabIds, setNoticedBrowserTabIds] = createSignal<ReadonlySet<string> | null>(null);
     const browserTabActivationOperations = new Map<string, Promise<void>>();
     let browserChangeRevision = 0;
 
     function supportsBrowser(): boolean {
-      return !landingPreview;
+      return browserIsHere;
     }
 
     function loadDisplayState(): Promise<BrowserDisplayState> {
@@ -59,7 +65,12 @@ const BrowserTabs = createSimpleContext({
       setNoticedBrowserTabIds(new Set([...noticed, ...tabIds]));
     }
 
+    function setBrowserControlState(state: BrowserControlState): void {
+      if (supportsBrowser()) writeBrowserControlState(state);
+    }
+
     function applyBrowserChange(tabs: BrowserTab[], activeTabId: string | null): void {
+      if (!supportsBrowser()) return;
       browserChangeRevision += 1;
       setBrowserTabs(tabs);
       setActiveBrowserTabId(activeTabId);

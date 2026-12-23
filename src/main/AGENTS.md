@@ -27,7 +27,7 @@ non-negotiable. Changes to `trusted-renderer.ts` (origins), `renderer-permission
 or `content-security-policy.ts` (loaded content) need tests. Treat changes to
 `isTrustedRendererUrl`, including development use, as security boundary changes.
 
-Only `ipc/define-ipc-group.ts` calls `handleTrusted` and `handleTrustedWithEvent`, and only
+Only `ipc/define-ipc-group.ts` calls `handleTrusted`, `handleTrustedWithSender` and `handleTrustedWithEvent`, and only
 `trusted-ipc.ts` uses `ipcMain`. The sender check runs before a payload is decoded.
 
 ## Tests

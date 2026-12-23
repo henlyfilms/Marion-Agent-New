@@ -19,6 +19,7 @@ import { allowCodeFrame, buildContentSecurityPolicy } from "./content-security-p
 import { filePreviewPages } from "./file-preview-pages";
 import { fileResponse } from "./file-response";
 import { embeddedMarionCodeOrigin } from "./marion-code/marion-code-origin";
+import { otherComputerFile } from "./other-computer-file";
 import { canCheckRendererPermission, canRequestRendererPermission } from "./renderer-permissions";
 import type { TeamStore } from "./team-store";
 import { developmentRendererUrl, isTrustedRendererUrl } from "./trusted-renderer";
@@ -89,10 +90,7 @@ export function configureAttachmentProtocol({
   const elsewhere = async (request: Request): Promise<Response> => {
     const range = request.headers.get("Range");
     const found = await otherComputers(request.url, range === null ? {} : { Range: range }).catch(() => null);
-    if (found === null) return new Response("Not found", { status: 404 });
-    for (const [name, value] of Object.entries(attachmentCorsHeaders(request.headers.get("Origin"))))
-      found.headers.set(name, value);
-    return found;
+    return found === null ? new Response("Not found", { status: 404 }) : otherComputerFile(request, found);
   };
   session.defaultSession.protocol.handle("marion-attachment", async (request) => {
     try {

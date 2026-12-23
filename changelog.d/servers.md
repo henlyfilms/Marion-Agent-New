@@ -7,8 +7,8 @@
   is off, you can start the bot from the copy on the Mac.
 - A message to a computer that is off waits on the Mac and goes out once, in order, when it is back.
 - The iPhone can connect straight to the other computer. Settings > Computers shows its code.
-- Your profile, look, language, model defaults, Full access and the memories for all bots stay the same on
-  every computer.
+- Your profile, look, language and model defaults stay the same on every computer. Full access and the
+  memories and skills for all bots are set on the Mac and go to the other computers.
 
 ### Fixed
 

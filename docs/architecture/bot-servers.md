@@ -63,6 +63,17 @@ The Mac sends a ping every 10 seconds. After 25 seconds without a byte it ends t
 - Open and Save fetch a file with SSH into a folder of opened files on the Mac (`linked-file.ts`).
 - Calls that need a window or a folder on the other computer are refused with a clear text
   (`needsOwnWindow` in `computer-routing.ts`).
+- The Mac sets the headers of each file itself (`other-computer-file.ts`). It never takes a security header
+  from the other computer.
+
+## Rights of each side
+
+- A window of the Mac can also run the `DESKTOP_ONLY` calls of the selected computer, such as to show a
+  password. An iPhone cannot, also not through `computers.call`.
+- To copy a password of the other computer, the Mac reads it and writes its own clipboard.
+- A page that the other computer wants to open, such as a provider sign-in, opens on the Mac. It must be
+  `https`, and the owner must have pressed a button that opens a page there in the last 2 minutes. Each
+  press opens one page (`expected-pages.ts`).
 
 ## Move of a bot
 
@@ -116,9 +127,13 @@ them, and the target encrypts them again. They are never in a log or in the mani
 defaults, Full access, and the memories and skills for all bots. The Mac remembers the last shared state of
 each computer, so it knows which side changed.
 
-- A change on one side goes to the other. When both changed, the Mac wins. For Full access, "off" wins.
+- A change on one side goes to the other. When both changed, the Mac wins. The color palette is not shared,
+  because its file is only on one computer.
+- The Mac decides about Full access, the memories and the skills for all bots. The window of the Mac always
+  changes those of the Mac. From the other computer only "off" for Full access comes back. An entry that
+  exists only there stays there. An entry that the Mac removed is removed there.
 - A computer that is not set up yet only receives. So a new or repaired computer cannot empty the Mac.
-- If a list that had entries is suddenly empty on one side, it is filled again.
+- If a list of the Mac that had entries is suddenly empty, it is filled again, only with entries that it had.
 
 ## iPhone without the Mac
 

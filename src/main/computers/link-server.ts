@@ -13,9 +13,11 @@ import {
   PhoneServer,
   type PhoneServerOptions,
 } from "../phone-access/phone-server";
+import { PAGE_CHANNEL } from "./expected-pages";
 import { FILE_CHANNEL } from "./linked-file";
 import { MAC_STEP_CHANNEL } from "./mac-step-channel";
 import { MOVE_CHANNEL } from "./move-channel";
+import { sharedFromTheMac } from "./shared-settings";
 
 export const COMPUTER_LINK_FILE = "computer-link-v1.json";
 
@@ -102,7 +104,11 @@ export class LinkServer {
   }
 
   broadcast(channel: string, args: readonly unknown[]): void {
-    if (followsSelectedComputer(channel)) this.#server.broadcast(channel, args);
+    if (followsSelectedComputer(channel) || sharedFromTheMac(channel)) this.#server.broadcast(channel, args);
+  }
+
+  openPage(url: string): void {
+    this.#server.sendEach(PAGE_CHANNEL, () => [url]);
   }
 
   macStepsChanged(): void {

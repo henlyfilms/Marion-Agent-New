@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { basename, dirname, join } from "node:path";
+import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { isPhoneValue, type PhoneValue } from "@marion/contracts/phone-wire";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
@@ -12,7 +13,11 @@ import type { PhoneLocalChannel } from "../phone-access/phone-server";
 import { SSH, shellCommand, sshArguments } from "./ssh";
 
 const { createWriteStream } = realFiles;
-const { mkdir, rm } = realFiles.promises;
+const { mkdir, readdir, rm, stat } = realFiles.promises;
+
+const OPENED_FILE_LIMIT = 2 * 1024 * 1024 * 1024;
+const SILENCE_LIMIT_MS = 60_000;
+const KEEP_OPENED_FILES_MS = 7 * 24 * 60 * 60_000;
 
 export const FILE_CHANNEL = "computer-link:file";
 
@@ -50,13 +55,41 @@ export function linkedFileChannel(
   };
 }
 
+function watchedBytes(limit: number): Transform {
+  let size = 0;
+  let silence: NodeJS.Timeout | undefined;
+  const watch = new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      silence?.refresh();
+      size += chunk.length;
+      if (size > limit) done(new Error(sourceText("error.attachment.fileTooLarge")));
+      else done(null, chunk);
+    },
+    destroy(error, done) {
+      clearTimeout(silence);
+      done(error);
+    },
+  });
+  silence = setTimeout(() => watch.destroy(new Error(sourceText("error.attachment.unavailable"))), SILENCE_LIMIT_MS);
+  return watch;
+}
+
+export async function removeOldFiles(folder: string): Promise<void> {
+  const oldest = Date.now() - KEEP_OPENED_FILES_MS;
+  for (const name of await readdir(folder).catch(() => [])) {
+    const path = join(folder, name);
+    if ((await stat(path)).mtimeMs < oldest) await rm(path, { recursive: true, force: true });
+  }
+}
+
 export async function fetchLinkedFile(options: {
   host: string;
   call: (channel: string, payload: PhoneValue) => Promise<PhoneValue>;
   request: LinkedFileRequest;
   folder: string;
+  limit?: number;
 }): Promise<LinkedFile> {
-  const { host, call, request, folder } = options;
+  const { host, call, request, folder, limit = OPENED_FILE_LIMIT } = options;
   if (!isPhoneValue(request)) throw new Error("This file cannot be asked for.");
   const found = await call(FILE_CHANNEL, request);
   if (!isDynamicRecord(found) || typeof found.path !== "string" || typeof found.name !== "string")
@@ -73,7 +106,7 @@ export async function fetchLinkedFile(options: {
     );
   });
   try {
-    await Promise.all([pipeline(ssh.stdout, createWriteStream(target, { mode: 0o600 })), ended]);
+    await Promise.all([pipeline(ssh.stdout, watchedBytes(limit), createWriteStream(target, { mode: 0o600 })), ended]);
   } catch (error) {
     await rm(target, { force: true });
     throw error;

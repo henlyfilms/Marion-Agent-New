@@ -1,7 +1,7 @@
 import { type ChatWindowTarget, LOCAL_SERVER_ID } from "@marion/contracts/ipc";
 import { HiddenProvidersProvider } from "@marion/ui/components/provider-visibility";
 import type { JSX } from "@solidjs/web";
-import { type ParentProps, Show, untrack } from "solid-js";
+import { createEffect, type ParentProps, Show, untrack } from "solid-js";
 import { AnsweredPromptsProvider } from "./answered-prompts";
 import { AppBootstrap } from "./app-bootstrap";
 import { AuthProvider } from "./features/account/account-context";
@@ -38,7 +38,7 @@ import { ServerSelectionProvider } from "./features/servers/server-selection";
 import { ServerSettingsProvider } from "./features/servers/server-settings";
 import { ServerSwitchProvider } from "./features/servers/server-switch";
 import { ServersProvider, useServers } from "./features/servers/servers-context";
-import { SettingsProvider } from "./features/settings/settings-context";
+import { SettingsProvider, useSettings } from "./features/settings/settings-context";
 import { SidebarProvider } from "./features/sidebar/sidebar-context";
 import { PresenceProvider } from "./features/team/team-context";
 import { UpdatesProvider } from "./features/updates/updates-context";
@@ -125,9 +125,11 @@ function startWithoutLastWorkspace(): void {
 }
 
 function ServerScopeBoundary(props: ParentProps<ScopedConversationProps>): JSX.Element {
-  const { activeServerId } = useServers();
+  const { activeServerId, serverScopeKey } = useServers();
+  const { followComputer } = useSettings();
+  createEffect(serverScopeKey, () => followComputer(untrack(activeServerId)), { defer: true });
   return (
-    <Show keyed when={activeServerId()}>
+    <Show keyed when={serverScopeKey()}>
       <ScopedProviders stableConversation={props.stableConversation}>{props.children}</ScopedProviders>
     </Show>
   );

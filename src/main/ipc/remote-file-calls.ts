@@ -1,7 +1,10 @@
 import { readFile } from "node:fs/promises";
-import { IPC_ENDPOINTS } from "@marion/contracts/ipc";
+import { ATTACHMENT_LIMITS } from "@marion/contracts/input-limits";
+import { IPC_ENDPOINTS, type VaultSecretRequest } from "@marion/contracts/ipc";
 import type { PhoneValue } from "@marion/contracts/phone-wire";
+import { clipboard } from "electron";
 import type { ComputersService } from "../computers/computers-service";
+import { decodeVaultSecretRequest } from "../vault-inputs";
 import {
   agentRequest,
   parseChooseAttachments,
@@ -25,8 +28,19 @@ type Dependencies = Pick<AttachmentIpcDependencies, "getMainWindow" | "translate
 };
 
 export function remoteFileCalls({ computers, ...desktop }: Dependencies): RemoteFileCalls {
-  const { agentAttachments } = IPC_ENDPOINTS;
+  const { agentAttachments, vault } = IPC_ENDPOINTS;
+  const copySecret = async (computerId: string, { id, field }: VaultSecretRequest): Promise<PhoneValue> => {
+    const secret = await computers.call(computerId, vault.reveal.channel, { id, field });
+    if (typeof secret !== "string") throw new Error("The other computer sent a value that cannot be copied.");
+    clipboard.writeText(secret);
+    return undefined;
+  };
   return new Map<string, (computerId: string, payload: unknown) => Promise<PhoneValue>>([
+    [vault.copy.channel, async (computerId, payload) => copySecret(computerId, decodeVaultSecretRequest(payload))],
+    [
+      vault.hostCopy.channel,
+      async (computerId, payload) => copySecret(computerId, agentRequest(decodeVaultSecretRequest)(payload).payload),
+    ],
     [
       agentAttachments.openAttachment.channel,
       async (computerId, payload) => {
@@ -56,7 +70,7 @@ export function remoteFileCalls({ computers, ...desktop }: Dependencies): Remote
       async (computerId, payload) => {
         const input = agentRequest(parseDownloadAttachments)(payload).payload;
         await saveAttachments(desktop, input, async ({ id }) =>
-          readFile((await computers.file(computerId, { kind: "attachment", id })).path),
+          readFile((await computers.file(computerId, { kind: "attachment", id }, ATTACHMENT_LIMITS.fileBytes)).path),
         );
       },
     ],

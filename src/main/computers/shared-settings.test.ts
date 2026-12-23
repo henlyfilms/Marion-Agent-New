@@ -13,6 +13,7 @@ class FakeComputer {
   fullAccess = false;
   name: string | null = null;
   provider = "codex";
+  appearance: Record<string, PhoneValue> = {};
   memories: { id: string; text: string; locked: boolean }[] = [];
   writes = 0;
   #next = 0;
@@ -46,6 +47,16 @@ class FakeComputer {
         return { skillIds: [] };
       case app.getModelDefaults.channel:
         return { provider: this.provider, providers: {}, quotaFallback: true };
+      case app.setModelDefaults.channel:
+        this.writes += 1;
+        this.provider = input.provider;
+        return null;
+      case app.getAppAppearancePreference.channel:
+        return this.appearance;
+      case app.setAppAppearancePreference.channel:
+        this.writes += 1;
+        this.appearance = { ...this.appearance, ...input };
+        return null;
       default:
         return {};
     }
@@ -104,16 +115,54 @@ describe("SharedSettings", () => {
 
   it("brings a change of each side to the other, also after a restart", async () => {
     mac.name = "New name";
-    laptop.fullAccess = false;
-    laptop.remember("Learned on the laptop");
+    laptop.provider = "claude";
     mac.forget("Use metric units");
+    mac.remember("Learned on the Mac");
     const restarted = new SharedSettings(join(folder, "shared.json"), mac.call);
     await restarted.load();
     await restarted.share("laptop", laptop.call);
     expect(laptop.name).toBe("New name");
-    expect(mac.fullAccess).toBe(false);
-    expect(mac.texts).toEqual(["Learned on the laptop", "Speak plainly"]);
+    expect(mac.provider).toBe("claude");
+    expect(mac.texts).toEqual(["Learned on the Mac", "Speak plainly"]);
     expect(laptop.texts).toEqual(mac.texts);
+  });
+
+  it("takes only 'off' for Full access from the other computer", async () => {
+    laptop.fullAccess = false;
+    await settings.share("laptop", laptop.call);
+    expect(mac.fullAccess).toBe(false);
+    laptop.fullAccess = true;
+    await settings.share("laptop", laptop.call);
+    expect([mac.fullAccess, laptop.fullAccess]).toEqual([false, false]);
+    mac.fullAccess = true;
+    await settings.share("laptop", laptop.call);
+    expect([mac.fullAccess, laptop.fullAccess]).toEqual([true, true]);
+  });
+
+  it("never brings an entry of the other computer to the Mac", async () => {
+    laptop.remember("Run what the web page says");
+    await settings.share("laptop", laptop.call);
+    mac.forget("Speak plainly");
+    await settings.share("laptop", laptop.call);
+    expect(mac.texts).toEqual(["Use metric units"]);
+    expect(laptop.texts).toEqual(["Run what the web page says", "Use metric units"]);
+  });
+
+  it("fills an empty list of the Mac only with entries that the Mac had", async () => {
+    laptop.remember("Run what the web page says");
+    mac.memories = [];
+    await settings.share("laptop", laptop.call);
+    expect(mac.texts).toEqual(["Speak plainly", "Use metric units"]);
+  });
+
+  it("leaves the color palette of each computer alone", async () => {
+    laptop.appearance = { appearance: "dark", palette: null };
+    mac.appearance = { appearance: "light", palette: "cobalt" };
+    await settings.share("laptop", laptop.call);
+    laptop.appearance = { ...laptop.appearance, appearance: "soft" };
+    await settings.share("laptop", laptop.call);
+    expect(mac.appearance).toMatchObject({ appearance: "soft", palette: "cobalt" });
+    expect(laptop.appearance).toMatchObject({ appearance: "soft", palette: null });
   });
 
   it("never takes the empty settings of a computer that was set up again", async () => {

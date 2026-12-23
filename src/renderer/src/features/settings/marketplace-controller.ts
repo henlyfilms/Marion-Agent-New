@@ -19,6 +19,7 @@ import {
   isOtherGithubCommit,
   isRemovableSkill,
   isSkillEnabled,
+  LOCAL_SERVER_ID,
   mcpConfigErrors,
 } from "@marion/contracts/ipc";
 import {
@@ -820,6 +821,8 @@ export function createMarketplaceController(
     });
   }
 
+  const canCopySignInLink = () => calls().copySignInLink !== undefined && props.pluginServerId === LOCAL_SERVER_ID;
+
   async function copySignInLink(): Promise<void> {
     if (!copySignIn) throw new Error(t("error.mcp.relayEnded"));
     await copySignIn();
@@ -905,7 +908,7 @@ export function createMarketplaceController(
       }
     },
     get copyLink() {
-      return calls().copySignInLink ? copySignInLink : undefined;
+      return canCopySignInLink() ? copySignInLink : undefined;
     },
     get pasteAddress() {
       return calls().pasteSignInAddress ? pasteSignInAddress : undefined;
@@ -1369,7 +1372,7 @@ export function createMarketplaceController(
     testPluginApp,
     signInPluginApp,
     cancelSignIn,
-    copySignInLink: () => (calls().copySignInLink ? copySignInLink : undefined),
+    copySignInLink: () => (canCopySignInLink() ? copySignInLink : undefined),
     pasteSignInAddress: () => (calls().pasteSignInAddress ? pasteSignInAddress : undefined),
     openPluginUrl,
     mcpServerApp,

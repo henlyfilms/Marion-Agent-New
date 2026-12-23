@@ -97,7 +97,10 @@ export function WorkspaceShell(props: {
       },
     );
     createEffect(
-      () => agentListSettled() && !agentList().some((agent) => agent.id === platform.chatWindow?.agentId),
+      () =>
+        activeServer()?.state === "online" &&
+        agentListSettled() &&
+        !agentList().some((agent) => agent.id === platform.chatWindow?.agentId),
       (gone) => {
         if (gone) window.close();
       },
