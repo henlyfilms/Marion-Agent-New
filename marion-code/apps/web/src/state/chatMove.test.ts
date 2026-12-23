@@ -1,4 +1,5 @@
-import { type ChatMoveProgress, ThreadId } from "@marion-code/contracts";
+import { scopeThreadRef } from "@marion-code/client-runtime/environment";
+import { type ChatMoveProgress, EnvironmentId, ProjectId, ThreadId } from "@marion-code/contracts";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({
@@ -26,6 +27,7 @@ vi.mock("../components/ui/toast", () => ({
   toastManager: { add: mocks.toast },
 }));
 
+import { useComposerDraftStore } from "../composerDraftStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   chatMoveQuestionAtom,
@@ -152,4 +154,28 @@ it("opens the chat here on request, and says why when that is not possible", asy
   expect(mocks.toast).toHaveBeenCalledWith(
     expect.objectContaining({ description: "It has the answer now." }),
   );
+});
+
+it("takes a typed message along to where the chat went", async () => {
+  const [mac, laptop] = [EnvironmentId.make("mac"), EnvironmentId.make("laptop")];
+  const store = useComposerDraftStore.getState();
+  const other = ThreadId.make("other");
+  store.setPrompt(scopeThreadRef(mac, threadId), "not sent yet");
+  store.setPrompt(scopeThreadRef(mac, other), "stays");
+  const arrival = {
+    environmentId: laptop,
+    threadId,
+    projectId: ProjectId.make("project"),
+    root: "/work",
+    replaced: [],
+    replacedIn: null,
+  };
+  mocks.status.mockResolvedValue(progress({ moveId: "typed", phase: "done", arrival }));
+  await watchChatMove(threadId);
+  const prompt = (environmentId: EnvironmentId, id: ThreadId) =>
+    useComposerDraftStore.getState().getComposerDraft(scopeThreadRef(environmentId, id))?.prompt ??
+    "";
+  expect(prompt(laptop, threadId)).toBe("not sent yet");
+  expect(prompt(mac, threadId)).toBe("");
+  expect(prompt(mac, other)).toBe("stays");
 });

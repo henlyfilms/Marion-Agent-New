@@ -12,10 +12,11 @@ import type { EnvironmentThreadShell } from "@marion-code/client-runtime/state/s
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { msg, useGT } from "gt-react";
 import { ArrowUpRightIcon, MonitorUpIcon, TriangleAlertIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { carryTypedMessage } from "~/state/chatMove";
 import { useConnectedEnvironmentIds } from "~/state/environments";
 import {
   canMoveThreadsAtom,
@@ -59,6 +60,12 @@ export function ThreadHandoffFollower({
 }) {
   const connected = useConnectedEnvironmentIds();
   const handoff = shell?.handoff;
+  const arrived = handoff?.state === "departed" ? handoff : null;
+  const arrivedIn = arrived?.environmentId;
+  const arrivedAs = arrived?.threadId;
+  useEffect(() => {
+    if (arrivedIn !== undefined && arrivedAs !== undefined) carryTypedMessage(arrivedIn, arrivedAs);
+  }, [arrivedIn, arrivedAs]);
   if (shell == null || handoff?.state !== "departed") return null;
   const there = scopeThreadRef(handoff.environmentId, handoff.threadId);
   return connected.includes(handoff.environmentId) ? (

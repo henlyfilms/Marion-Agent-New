@@ -1,3 +1,8 @@
+import { parseScopedThreadKey, scopeThreadRef } from "@marion-code/client-runtime/environment";
+import {
+  runAtomCommand,
+  squashAtomCommandFailure,
+} from "@marion-code/client-runtime/state/runtime";
 import type {
   ChatMoveEnd,
   ChatMovePreview,
@@ -12,11 +17,17 @@ import { Atom } from "effect/reactivity";
 import { msg } from "gt-react";
 
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
+import {
+  type DraftId,
+  finalizePromotedDraftThreadByRef,
+  useComposerDraftStore,
+} from "../composerDraftStore";
 import { environmentCatalog } from "../connection/catalog";
 import { getSshBridge } from "../connection/sshBridge";
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
+import { threadEnvironment } from "./threads";
 
 const POLL_MS = 400;
 const RETRY_MS = 3_000;
@@ -59,6 +70,16 @@ const reportFailure = (description: string) =>
   toastManager.add(
     stackedThreadToast({ type: "error", title: m(msg("The chat did not move")), description }),
   );
+
+/** Takes a message that the owner typed but did not send to where the chat is now. */
+export function carryTypedMessage(environmentId: EnvironmentId, threadId: ThreadId): void {
+  const { draftsByThreadKey, moveComposerContent } = useComposerDraftStore.getState();
+  for (const key of Object.keys(draftsByThreadKey)) {
+    const from = parseScopedThreadKey(key);
+    if (from?.threadId !== threadId || from.environmentId === environmentId) continue;
+    moveComposerContent(from, scopeThreadRef(environmentId, threadId));
+  }
+}
 
 const hasEnded = ({ phase }: ChatMoveProgress) =>
   phase === "done" || phase === "failed" || phase === "cancelled";
@@ -108,6 +129,9 @@ export async function watchChatMove(threadId: ThreadId): Promise<void> {
       }
       if (progress === null) return;
       if (hasEnded(progress)) {
+        if (progress.phase === "done" && progress.arrival !== null) {
+          carryTypedMessage(progress.arrival.environmentId, progress.arrival.threadId);
+        }
         report(progress);
         return;
       }
@@ -170,6 +194,43 @@ export async function requestChatMove(input: {
     show(input.threadId, null);
     reportFailure(messageOf(error));
   }
+}
+
+/**
+ * Starts a new chat on a computer that does not have its project yet: makes the empty chat where the
+ * project is and moves it, so that the files go along as for any other chat. Without an answer from
+ * that computer, the chat stays here with its message.
+ */
+export async function startChatElsewhere(input: {
+  readonly draftId: DraftId;
+  readonly environmentId: EnvironmentId;
+  readonly thread: Parameters<typeof threadEnvironment.create.run>[1]["input"];
+  readonly to: ChatMoveEnd;
+  readonly toLabel: string;
+}): Promise<void> {
+  const { draftId, environmentId, thread, to, toLabel } = input;
+  const here = readChatMoveEnd(environmentId);
+  if (here === null) return;
+  const created = await runAtomCommand(
+    appAtomRegistry,
+    threadEnvironment.create,
+    { environmentId, input: thread },
+    { reportFailure: false },
+  );
+  if (created._tag === "Failure") {
+    reportFailure(messageOf(squashAtomCommandFailure(created)));
+    return;
+  }
+  const ref = scopeThreadRef(environmentId, thread.threadId);
+  useComposerDraftStore.getState().moveComposerContent(draftId, ref);
+  finalizePromotedDraftThreadByRef(ref);
+  await requestChatMove({
+    threadId: thread.threadId,
+    from: here.end,
+    to,
+    toLabel,
+    projectId: null,
+  });
 }
 
 const reportProblem = (title: string, error: unknown) =>

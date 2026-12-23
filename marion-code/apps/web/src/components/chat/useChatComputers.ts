@@ -1,10 +1,46 @@
 import type { EnvironmentThreadShell } from "@marion-code/client-runtime/state/shell";
-import { type EnvironmentId, resolveEnvironmentMachineKind } from "@marion-code/contracts";
+import {
+  type EnvironmentId,
+  type ModelSelection,
+  resolveEnvironmentMachineKind,
+} from "@marion-code/contracts";
+import { useRef } from "react";
 
+import type { DraftId, DraftSessionState } from "~/composerDraftStore";
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { readChatMoveEnd, requestChatMove } from "~/state/chatMove";
+import { readChatMoveEnd, requestChatMove, startChatElsewhere } from "~/state/chatMove";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 import type { EnvironmentOption } from "../BranchToolbar.logic";
+
+/** All computers that this Mac can move a chat between, with `current` also while it is away. */
+function useMovableComputers(
+  current: EnvironmentId | null,
+  projectEnvironments: readonly EnvironmentOption[],
+): readonly EnvironmentOption[] {
+  const { environments } = useEnvironments();
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  if (current === null || readChatMoveEnd(current) === null) return [];
+  return environments
+    .filter(
+      ({ environmentId, connection }) =>
+        environmentId === current ||
+        (connection.phase === "connected" && readChatMoveEnd(environmentId) !== null),
+    )
+    .map(({ environmentId, label, pinned, serverConfig }): EnvironmentOption => ({
+      environmentId,
+      label,
+      projectId:
+        projectEnvironments.find((option) => option.environmentId === environmentId)?.projectId ??
+        null,
+      isPrimary: environmentId === primaryEnvironmentId,
+      pinned: pinned === true,
+      machine: resolveEnvironmentMachineKind(serverConfig),
+    }))
+    .toSorted(
+      (left, right) =>
+        Number(right.isPrimary) - Number(left.isPrimary) || left.label.localeCompare(right.label),
+    );
+}
 
 /**
  * The computers that a started chat can continue on, with the one it is on now. Null when there
@@ -18,35 +54,11 @@ export function useChatComputers(
   readonly move: (environmentId: EnvironmentId) => void;
   readonly moving: boolean;
 } | null {
-  const { environments } = useEnvironments();
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const options =
-    shell == null ||
-    shell.id.startsWith("desktop-session:") ||
-    shell.handoff?.state === "departed" ||
-    readChatMoveEnd(shell.environmentId) === null
-      ? []
-      : environments
-          .filter(
-            ({ environmentId, connection }) =>
-              environmentId === shell.environmentId ||
-              (connection.phase === "connected" && readChatMoveEnd(environmentId) !== null),
-          )
-          .map(({ environmentId, label, pinned, serverConfig }): EnvironmentOption => ({
-            environmentId,
-            label,
-            projectId:
-              projectEnvironments.find((option) => option.environmentId === environmentId)
-                ?.projectId ?? null,
-            isPrimary: environmentId === primaryEnvironmentId,
-            pinned: pinned === true,
-            machine: resolveEnvironmentMachineKind(serverConfig),
-          }))
-          .toSorted(
-            (left, right) =>
-              Number(right.isPrimary) - Number(left.isPrimary) ||
-              left.label.localeCompare(right.label),
-          );
+  const movable =
+    shell != null &&
+    !shell.id.startsWith("desktop-session:") &&
+    shell.handoff?.state !== "departed";
+  const options = useMovableComputers(movable ? shell.environmentId : null, projectEnvironments);
   const moving = shell?.handoff?.state === "departing" || shell?.handoff?.state === "pending";
   const move = useStableCallback((environmentId: EnvironmentId) => {
     if (shell == null || environmentId === shell.environmentId) return;
@@ -63,4 +75,53 @@ export function useChatComputers(
     });
   });
   return options.length > 1 ? { options, move, moving } : null;
+}
+
+/**
+ * The computers that a new chat can start on, also those that do not have its project yet. Null when
+ * the usual choice between the computers of the project already offers all of them.
+ */
+export function useNewChatComputers(input: {
+  readonly draftId: DraftId | null;
+  readonly draft: DraftSessionState | null;
+  readonly readModelSelection: () => ModelSelection | undefined;
+  readonly title: string;
+  readonly projectEnvironments: readonly EnvironmentOption[];
+  readonly selectProjectEnvironment: (environmentId: EnvironmentId) => void;
+}): {
+  readonly options: readonly EnvironmentOption[];
+  readonly choose: (environmentId: EnvironmentId) => void;
+} | null {
+  const { draftId, draft, projectEnvironments } = input;
+  const open = draftId !== null && draft !== null && !draft.promotedTo;
+  const options = useMovableComputers(open ? draft.environmentId : null, projectEnvironments);
+  const starting = useRef(false);
+  const choose = useStableCallback((environmentId: EnvironmentId) => {
+    if (!open || environmentId === draft.environmentId || starting.current) return;
+    const target = options.find((option) => option.environmentId === environmentId);
+    const to = readChatMoveEnd(environmentId);
+    const modelSelection = input.readModelSelection();
+    if (target === undefined || to === null || modelSelection === undefined) return;
+    if (target.projectId !== null) return input.selectProjectEnvironment(environmentId);
+    starting.current = true;
+    void startChatElsewhere({
+      draftId,
+      environmentId: draft.environmentId,
+      thread: {
+        threadId: draft.threadId,
+        projectId: draft.projectId,
+        title: input.title,
+        modelSelection,
+        runtimeMode: draft.runtimeMode,
+        interactionMode: draft.interactionMode,
+        branch: draft.branch,
+        worktreePath: draft.worktreePath,
+      },
+      to: to.end,
+      toLabel: target.label,
+    }).finally(() => {
+      starting.current = false;
+    });
+  });
+  return options.some(({ projectId }) => projectId === null) ? { options, choose } : null;
 }

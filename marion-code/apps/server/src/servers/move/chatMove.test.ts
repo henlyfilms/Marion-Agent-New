@@ -124,6 +124,31 @@ live(
 );
 
 live(
+  "takes the project along for a new chat that has no message yet",
+  Effect.gen(function* () {
+    const { fileSystem, path } = yield* files;
+    const mac = yield* makeTestServer("mac");
+    const laptop = yield* makeTestServer("laptop");
+    const root = yield* makeRepository(mac);
+    yield* addProject(mac, "demo", root);
+    yield* createThread(mac, { id: CHAT, projectId: "demo" });
+    yield* fileSystem.writeFileString(path.join(root, "a.txt"), "not committed\n");
+    const { arrival } = yield* move("move-0000-empty", mac, laptop);
+    const chat = yield* readChat(laptop, CHAT);
+    assert.lengthOf(chat.messages, 0);
+    assert.isUndefined(chat.thread.handoff ?? undefined);
+    assert.equal(
+      yield* fileSystem.readFileString(path.join(arrival.root, "a.txt")),
+      "not committed\n",
+    );
+    assert.equal(yield* handoffOf(mac), "departed");
+    yield* addExchange(laptop, { thread: CHAT, ordinal: 1, nativeId: NATIVE, cwd: arrival.root });
+    yield* move("move-0000-home", laptop, mac);
+    assert.isAbove((yield* readChat(mac, CHAT)).messages.length, 0);
+  }),
+);
+
+live(
   "moves a chat with its files, memory and saved states there and back",
   Effect.gen(function* () {
     const { fileSystem, path } = yield* files;

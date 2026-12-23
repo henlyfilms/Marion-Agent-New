@@ -244,7 +244,7 @@ import { useWaitingMessages, useWaitingMessagesBannerItem } from "./chat/useWait
 import { canKeepMessagesFor, waitingChatMessage } from "../state/waitingMessages";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
 import { BranchToolbarEnvironmentSelector } from "./BranchToolbarEnvironmentSelector";
-import { useChatComputers } from "./chat/useChatComputers";
+import { useChatComputers, useNewChatComputers } from "./chat/useChatComputers";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
@@ -2153,6 +2153,15 @@ export default function ChatView(props: ChatViewProps) {
           providerSubagentModels,
           reportedModelSelection,
         );
+  const newChatComputers = useNewChatComputers({
+    draftId:
+      envLocked || activeProjectIsScratch || multipleModelSelections !== null ? null : draftId,
+    draft: draftThread ?? null,
+    readModelSelection: () => composerRef.current?.getSendContext().selectedModelSelection,
+    title: activeThread?.title ?? "",
+    projectEnvironments: logicalProjectEnvironments,
+    selectProjectEnvironment: (nextEnvironmentId) => onEnvironmentChangeStable(nextEnvironmentId),
+  });
   const showComposerContextStrip =
     !embedded &&
     shouldShowComposerContextStrip({
@@ -2162,7 +2171,13 @@ export default function ChatView(props: ChatViewProps) {
       isGitRepo,
       showEnvironmentIndicator: showComposerEnvironmentIndicator,
     });
-  const showChatComputerPicker = !embedded && !isDraftHeroState && chatComputers !== null;
+  const computerChoice =
+    isServerThread && chatComputers !== null && !isDraftHeroState
+      ? { ...chatComputers, choose: chatComputers.move }
+      : newChatComputers === null
+        ? null
+        : { ...newChatComputers, moving: false };
+  const showChatComputerPicker = !embedded && computerChoice !== null;
   const terminalShortcutLabelOptions = {
     context: {
       terminalFocus: true,
@@ -4488,10 +4503,10 @@ export default function ChatView(props: ChatViewProps) {
                                   computerPicker={
                                     showChatComputerPicker ? (
                                       <BranchToolbarEnvironmentSelector
-                                        envLocked={chatComputers.moving}
+                                        envLocked={computerChoice.moving}
                                         environmentId={activeThread.environmentId}
-                                        availableEnvironments={chatComputers.options}
-                                        onEnvironmentChange={chatComputers.move}
+                                        availableEnvironments={computerChoice.options}
+                                        onEnvironmentChange={computerChoice.choose}
                                       />
                                     ) : null
                                   }
