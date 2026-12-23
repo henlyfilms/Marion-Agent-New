@@ -554,6 +554,7 @@ export interface ActiveWorkSource {
 interface AgentServiceEvents {
   agentDeleting: [snapshot: DeletingAgentSnapshot];
   agentDeleted: [agentId: string];
+  chatStopped: [agentId: string, threadId: string];
   failure: [failure: FailureSignal];
   event: [event: AgentEvent, memberId?: string];
   toolUsage: [usage: ToolUsageSignal];
@@ -7983,7 +7984,26 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
   });
 
-  #enqueueAgentReport(agentId: string, text: string, idempotencyKey: string) {
+  isChatOpen(agentId: string, threadId: string): boolean {
+    const agent = this.#store.get(agentId);
+    if (!agent) return false;
+    const taskId = this.#tasks.taskForThread(threadId);
+    if (taskId === null) return agent.threadId === threadId;
+    return this.#tasks.has(agentId, taskId) && this.#tasks.require(agentId, taskId).closedAt === null;
+  }
+
+  deliverMacStepAnswer(input: { agentId: string; threadId: string; text: string; idempotencyKey: string }) {
+    return Effect.suspend(() =>
+      this.#enqueueAgentReport(
+        input.agentId,
+        this.#mcp.redactForAgent(input.text),
+        input.idempotencyKey,
+        this.#tasks.taskForThread(input.threadId),
+      ),
+    );
+  }
+
+  #enqueueAgentReport(agentId: string, text: string, idempotencyKey: string, taskId: string | null = null) {
     if (this.#mailbox.deliveryForKey(idempotencyKey)) return Effect.void;
     return this.#mailbox
       .enqueue({
@@ -7993,10 +8013,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         replyToMessageId: null,
         expectsReply: false,
         idempotencyKey,
+        ...(taskId === null ? {} : { taskId }),
       })
       .pipe(
         Effect.tap(() =>
           Effect.sync(() => {
+            if (taskId !== null) this.#tasks.changed(agentId);
             this.#mailboxSync.emitQueue(agentId);
             this.#drain.scheduleDrain(agentId);
           }),
@@ -8444,6 +8466,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     byUser: boolean,
   ): Effect.fn.Return<void, AgentLifecycleFailed> {
     const task = yield* lifecycleStep("find task", () => this.#tasks.require(input.agentId, input.taskId));
+    this.emit("chatStopped", task.agentId, task.threadId);
     yield* this.#drain.endPlanContinuation(task.agentId, task.taskId);
     for (const message of this.#mailbox.queuedTaskMessages(task.agentId, task.taskId, { teammateAnswers: false }))
       yield* this.cancelQueuedMessage(task.agentId, message.deliveryId);
@@ -9203,7 +9226,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   interrupt(agentId: string, turnId: string, executionThreadId?: string): Effect.Effect<void, AgentLifecycleFailed> {
     return Effect.suspend(() => {
-      if (!executionThreadId) this.#stoppedTurns.set(agentId, turnId);
+      if (!executionThreadId) {
+        this.#stoppedTurns.set(agentId, turnId);
+        const threadId = this.#store.get(agentId)?.threadId;
+        if (threadId) this.emit("chatStopped", agentId, threadId);
+      }
       const taskId = executionThreadId ? this.#tasks.taskForThread(executionThreadId) : null;
       const endContinuation =
         executionThreadId && taskId === null ? Effect.void : this.#drain.endPlanContinuation(agentId, taskId);
@@ -9356,6 +9383,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const client = agent ? this.#providers.clientForThread(agent, session) : null;
       if (!client || !session) continue;
       this.#images.interrupt(agentId, session, turnId);
+      this.emit("chatStopped", agentId, snapshot.threadId);
       requests.push(
         client
           .request(

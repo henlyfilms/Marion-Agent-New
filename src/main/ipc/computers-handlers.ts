@@ -1,9 +1,17 @@
 import { needsOwnWindow, reachesOtherComputers } from "@marion/contracts/computer-routing";
-import type { AddComputerInput, BotMoveInput, ComputerCallInput } from "@marion/contracts/ipc";
+import {
+  type AddComputerInput,
+  type BotMoveInput,
+  type ComputerCallInput,
+  decodeAnswerMacStepInput,
+  decodeMacStepRef,
+  decodeSetMacStepsInput,
+} from "@marion/contracts/ipc";
 import { isPhoneValue } from "@marion/contracts/phone-wire";
 import { sourceText } from "@marion/i18n/source";
+import type { IpcMainInvokeEvent } from "electron";
 import type { ComputersService } from "../computers/computers-service";
-import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
+import { authorizedHandler, handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import type { RemoteFileCalls } from "./remote-file-calls";
 import { isObject, requireString } from "./validation";
 
@@ -55,9 +63,16 @@ export function computersIpcHandlers(
     | "keepBotHere"
     | "dismissMove"
     | "dismissMessage"
+    | "setMacSteps"
+    | "answerMacStep"
+    | "stopMacStep"
   >,
   files: RemoteFileCalls,
+  ownWindowIds: () => ReadonlySet<number>,
 ): Pick<IpcGroupHandlers, "computers"> {
+  const fromOwnWindow = (event: IpcMainInvokeEvent) => {
+    if (!ownWindowIds().has(event.sender.id)) throw new Error("Only a window of Marion Agent can answer a step.");
+  };
   return {
     computers: {
       list: handler(() => computers.list()),
@@ -70,6 +85,11 @@ export function computersIpcHandlers(
       keepBotHere: payloadHandler(parseBot, (agentId) => computers.keepBotHere(agentId)),
       dismissMessage: payloadHandler(parseBot, (id) => computers.dismissMessage(id)),
       dismissMove: payloadHandler(parseBot, (agentId) => computers.dismissMove(agentId)),
+      setMacSteps: payloadHandler(decodeSetMacStepsInput, (input) => computers.setMacSteps(input)),
+      answerMacStep: authorizedHandler(fromOwnWindow, decodeAnswerMacStepInput, (_event, input) =>
+        computers.answerMacStep(input),
+      ),
+      stopMacStep: authorizedHandler(fromOwnWindow, decodeMacStepRef, (_event, ref) => computers.stopMacStep(ref)),
       call: payloadHandler(parseCall, ({ computerId, channel, payload }) => {
         const file = files.get(channel);
         return file ? file(computerId, payload) : computers.call(computerId, channel, payload);

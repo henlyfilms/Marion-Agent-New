@@ -1,4 +1,10 @@
-import type { ComputerSummary, ComputersOverview, PhoneAccessStatus } from "@marion/contracts/ipc";
+import {
+  type ComputerSummary,
+  type ComputersOverview,
+  MAC_STEPS_SETTINGS,
+  type MacStepsSetting,
+  type PhoneAccessStatus,
+} from "@marion/contracts/ipc";
 import {
   Button,
   Item,
@@ -8,6 +14,11 @@ import {
   ItemGroup,
   ItemTitle,
   QrCode,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SettingsSection,
 } from "@marion/ui";
 import { createSignal, For, Show } from "solid-js";
@@ -76,7 +87,58 @@ function ComputerPhoneRow(props: { computer: ComputerSummary }) {
   );
 }
 
-export function SettingsComputersTab() {
+const MAC_STEPS_LABEL = {
+  ask: "server.macSteps.ask",
+  without: "server.macSteps.without",
+} as const;
+
+function ComputerMacStepsRow(props: {
+  computer: ComputerSummary;
+  disabled: boolean;
+  selectMount: HTMLElement | undefined;
+  onChange: (setting: MacStepsSetting) => void;
+}) {
+  const i18n = useI18n();
+  const titleId = () => `settings-mac-steps-${props.computer.id}`;
+  return (
+    <Item class="settings-modal-row">
+      <ItemContent>
+        <ItemTitle id={titleId()}>{i18n.t("server.macSteps.title")}</ItemTitle>
+        <ItemDescription>
+          {i18n.t(
+            props.computer.macSteps === "without" ? "server.macSteps.withoutWarning" : "server.macSteps.description",
+            { name: props.computer.name },
+          )}
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Select<MacStepsSetting>
+          class="settings-modal-select"
+          options={[...MAC_STEPS_SETTINGS]}
+          value={props.computer.macSteps}
+          onChange={(next) => next && next !== props.computer.macSteps && props.onChange(next)}
+          disabled={props.disabled}
+          placement="bottom-end"
+          itemComponent={(selectProps) => (
+            <SelectItem item={selectProps.item}>{i18n.t(MAC_STEPS_LABEL[selectProps.item.rawValue])}</SelectItem>
+          )}
+        >
+          <SelectTrigger size="sm" aria-labelledby={titleId()}>
+            <SelectValue<MacStepsSetting>>
+              {(state) => {
+                const setting = state.selectedOption();
+                return setting && i18n.t(MAC_STEPS_LABEL[setting]);
+              }}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent mount={props.selectMount} />
+        </Select>
+      </ItemActions>
+    </Item>
+  );
+}
+
+export function SettingsComputersTab(props: { selectMount?: HTMLElement | undefined }) {
   const i18n = useI18n();
   const { computers, applyOverview } = useServers();
   const [busy, setBusy] = createSignal<string | null>(null);
@@ -139,6 +201,16 @@ export function SettingsComputersTab() {
                   </Button>
                 </ItemActions>
               </Item>
+              <ComputerMacStepsRow
+                computer={computer}
+                selectMount={props.selectMount}
+                disabled={busy() !== null}
+                onChange={(setting) =>
+                  void run(computer.id, () =>
+                    settingsPort().computers.setMacSteps({ computerId: computer.id, setting }),
+                  )
+                }
+              />
               <Show when={computer.state === "online"}>
                 <ComputerPhoneRow computer={computer} />
               </Show>

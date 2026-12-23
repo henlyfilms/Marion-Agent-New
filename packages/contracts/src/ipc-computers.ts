@@ -1,5 +1,6 @@
 import { type AgentAvatarShape, isAgentAvatarShape } from "./agent-berry-avatar";
 import { type AvatarColor, type AvatarHue, isAvatarColor, isAvatarHue } from "./ipc-agent-identity";
+import { decodeMacStep, isMacStepsSetting, type MacStep, type MacStepsSetting } from "./ipc-mac-steps";
 import type { PhoneValue } from "./phone-wire";
 import { isDynamicRecord } from "./runtime-values";
 
@@ -25,6 +26,7 @@ export interface ComputerSummary {
   problem: string | null;
   bots: ComputerBot[];
   waiting: WaitingMessage[];
+  macSteps: MacStepsSetting;
 }
 
 export interface WaitingMessage {
@@ -74,6 +76,7 @@ export interface ComputersOverview {
   available: string[];
   moves: BotMove[];
   copies: AwayCopy[];
+  macSteps: MacStep[];
 }
 
 export interface AddComputerInput {
@@ -146,6 +149,10 @@ function isWaiting(value: unknown): value is WaitingMessage {
   );
 }
 
+function isMacStep(value: unknown): value is MacStep {
+  return decodeMacStep(value) !== null;
+}
+
 function isComputer(value: unknown): value is ComputerSummary {
   return (
     isDynamicRecord(value) &&
@@ -157,7 +164,8 @@ function isComputer(value: unknown): value is ComputerSummary {
     Array.isArray(value.bots) &&
     value.bots.every(isBot) &&
     Array.isArray(value.waiting) &&
-    value.waiting.every(isWaiting)
+    value.waiting.every(isWaiting) &&
+    isMacStepsSetting(value.macSteps)
   );
 }
 
@@ -172,11 +180,13 @@ export function decodeComputersOverview(value: unknown): ComputersOverview {
     !Array.isArray(value.moves) ||
     !value.moves.every(isMove) ||
     !Array.isArray(value.copies) ||
-    !value.copies.every(isCopy)
+    !value.copies.every(isCopy) ||
+    !Array.isArray(value.macSteps) ||
+    !value.macSteps.every(isMacStep)
   )
     throw new Error("The list of computers is not valid.");
-  const { thisComputer, computers, available, moves, copies } = value;
-  return { thisComputer, computers, available, moves, copies };
+  const { thisComputer, computers, available, moves, copies, macSteps } = value;
+  return { thisComputer, computers, available, moves, copies, macSteps };
 }
 
 export function decodeBotMovePlan(value: unknown): BotMovePlan {

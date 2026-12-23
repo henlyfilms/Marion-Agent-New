@@ -1,4 +1,4 @@
-import type { AgentEvent, WorkflowNode } from "@marion/contracts/ipc";
+import type { AgentEvent, MacStep, WorkflowNode } from "@marion/contracts/ipc";
 import { onCleanup } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { App } from "../src/App";
@@ -66,6 +66,32 @@ export const PrivateChatAdvanced: Story = {
 
 export const PrivateChatSimple: Story = {
   render: () => <SidebarStatePlayground compact={false} uiMode="simple" options={{ agents: privateChatAgents }} />,
+};
+
+const macStep: MacStep = {
+  id: "7f1c0c52-2c1a-4a53-9f0e-6d5b7a3f1c11",
+  computerId: "computer-laptop",
+  computerName: "Laptop",
+  agentId: "agent-laptop",
+  agentName: "Night Owl",
+  command: "cd notes && xcodebuild -scheme Notes build\ncp -R build/Notes.app /Applications/\u202e# done",
+  folder: "~/Projects",
+  reason: "Only a Mac can build the Notes app.",
+  state: "open",
+};
+
+export const MacStepSimple: Story = {
+  render: () => <SidebarStatePlayground compact={false} uiMode="simple" options={{ macSteps: [macStep] }} />,
+};
+
+export const MacStepAdvanced: Story = {
+  render: () => (
+    <SidebarStatePlayground
+      compact={false}
+      uiMode="advanced"
+      options={{ macSteps: [macStep, { ...macStep, id: "0b7de6a5-13a1-4a0b-8a5e-2f3f0d7c9b22", state: "changed" }] }}
+    />
+  ),
 };
 
 export const CompactSidebar: Story = {

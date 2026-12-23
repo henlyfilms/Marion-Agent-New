@@ -44,6 +44,7 @@ import {
 import type { DuplicationGate } from "./duplication-gate";
 import { handoffHasHistory } from "./handoff-history";
 import type { LiveVoiceRelayed } from "./live-voice";
+import { MAC_STEP_ANSWER_KEY_PREFIX } from "./mac-step-tool";
 import type { MailboxSync } from "./mailbox-sync";
 import type { MemoryHold } from "./memory-hold";
 import { outsideChatProviderSupported } from "./outside-chat";
@@ -1134,6 +1135,7 @@ export class DrainScheduler {
               followsUpOwnAnswer: this.#mailbox.followsUpOwnAnswer(item.delivery),
               taskReport: this.taskReport(item),
               taskReportWaiting: this.taskReportWaiting(item),
+              macStepAnswer: this.macStepAnswer(item),
               tags,
               liveVoice: this.#hooks.liveVoiceRelayed(item.delivery.id),
               fromChrome: this.#hooks.fromChrome(item.delivery.id),
@@ -1637,6 +1639,14 @@ export class DrainScheduler {
     const taskId = this.#mailbox.taskIdForDelivery(id);
     if (taskId !== null) return this.#tasks.isRoutineThread(taskId);
     return !this.#channels?.store.assignmentForDelivery(id);
+  }
+
+  macStepAnswer({ delivery }: DeliveryContext): boolean {
+    return (
+      delivery.sender.kind === "agent" &&
+      delivery.sender.agentId === delivery.recipientAgentId &&
+      this.#mailbox.deliveryHasKeyPrefix(delivery.messageId, [MAC_STEP_ANSWER_KEY_PREFIX])
+    );
   }
 
   taskReport(context: DeliveryContext): TaskReportState | null {

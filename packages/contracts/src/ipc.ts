@@ -87,6 +87,7 @@ export * from "./ipc-link-account";
 export * from "./ipc-linux-computer";
 export * from "./ipc-live-tool";
 export * from "./ipc-local-memory";
+export * from "./ipc-mac-steps";
 export * from "./ipc-machine-resources";
 export * from "./ipc-marion-code";
 export * from "./ipc-marion-import";

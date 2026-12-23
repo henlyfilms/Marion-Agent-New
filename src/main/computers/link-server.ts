@@ -14,6 +14,7 @@ import {
   type PhoneServerOptions,
 } from "../phone-access/phone-server";
 import { FILE_CHANNEL } from "./linked-file";
+import { MAC_STEP_CHANNEL } from "./mac-step-channel";
 import { MOVE_CHANNEL } from "./move-channel";
 
 export const COMPUTER_LINK_FILE = "computer-link-v1.json";
@@ -35,6 +36,7 @@ export interface LinkServerOptions {
   resync: (agentIds: readonly string[]) => Promise<readonly PhoneResyncEvent[]>;
   move: () => PhoneLocalChannel;
   file: PhoneLocalChannel;
+  macStep: PhoneLocalChannel;
   phoneAccess: Pick<PhoneAccessIpc, "status" | "setEnabled" | "linkTailscale" | "resetPairing">;
 }
 
@@ -81,6 +83,7 @@ export class LinkServer {
       image: async () => null,
       localChannel: (channel) => {
         if (channel === MOVE_CHANNEL) return options.move();
+        if (channel === MAC_STEP_CHANNEL) return options.macStep;
         return channel === FILE_CHANNEL ? options.file : (phoneSharing.get(channel) ?? null);
       },
     });
@@ -100,6 +103,10 @@ export class LinkServer {
 
   broadcast(channel: string, args: readonly unknown[]): void {
     if (followsSelectedComputer(channel)) this.#server.broadcast(channel, args);
+  }
+
+  macStepsChanged(): void {
+    this.#server.broadcast(MAC_STEP_CHANNEL, []);
   }
 
   async stop(): Promise<void> {

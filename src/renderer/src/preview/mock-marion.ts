@@ -151,6 +151,7 @@ import {
   MARION_LIFE_ENDPOINT,
   type MachineAlertSettings,
   type MacPermissionId,
+  type MacStep,
   type MarionDesktopApi,
   type McpAccessSnapshot,
   type McpServerAccess,
@@ -315,6 +316,7 @@ export interface MockMarionOptions
   channels?: MockChannelSeed[];
   sidebarLayout?: SidebarLayoutSnapshot;
   universalSkillIds?: readonly string[];
+  macSteps?: MacStep[];
 }
 
 export interface MockSentMessage {
@@ -1691,6 +1693,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
             state: "online",
             problem: null,
             waiting: [],
+            macSteps: "ask",
             bots: [
               {
                 id: "agent-laptop",
@@ -1708,19 +1711,30 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         available: ["studio"],
         moves: [],
         copies: [{ agentId: "agent-laptop", name: "Night Owl", syncedAt: "2026-12-22T21:40:00.000Z" }],
+        macSteps: options.macSteps ?? [],
       };
       const listeners = new Set<(value: ComputersOverview) => void>();
-      const publish = (computers: ComputersOverview["computers"]) => {
-        overview = { ...overview, computers };
+      const change = (next: Partial<ComputersOverview>) => {
+        overview = { ...overview, ...next };
         for (const listener of listeners) listener(overview);
         return overview;
       };
+      const publish = (computers: ComputersOverview["computers"]) => change({ computers });
       return {
         list: async () => overview,
         add: async ({ host, name }) =>
           publish([
             ...overview.computers,
-            { id: `computer-${host}`, name: name || host, host, state: "online", problem: null, bots: [], waiting: [] },
+            {
+              id: `computer-${host}`,
+              name: name || host,
+              host,
+              state: "online",
+              problem: null,
+              bots: [],
+              waiting: [],
+              macSteps: "ask",
+            },
           ]),
         remove: async (id) => publish(overview.computers.filter((computer) => computer.id !== id)),
         reconnect: async () => overview,
@@ -1740,6 +1754,19 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         keepBotHere: async () => overview,
         dismissMove: async () => overview,
         dismissMessage: async () => overview,
+        setMacSteps: async ({ computerId, setting }) =>
+          publish(
+            overview.computers.map((computer) =>
+              computer.id === computerId ? { ...computer, macSteps: setting } : computer,
+            ),
+          ),
+        answerMacStep: async ({ id, allow }) =>
+          change({
+            macSteps: overview.macSteps.flatMap((step) =>
+              step.id !== id ? [step] : allow ? [{ ...step, state: "running" as const }] : [],
+            ),
+          }),
+        stopMacStep: async ({ id }) => change({ macSteps: overview.macSteps.filter((step) => step.id !== id) }),
         call: async () => null,
         select: () => undefined,
         phoneAccess: () => window.marion.phoneAccess,

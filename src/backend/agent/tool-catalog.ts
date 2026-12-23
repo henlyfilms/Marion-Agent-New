@@ -8,11 +8,12 @@ import type { DynamicToolNamespace } from "../local-mcp-bridge";
 import { MARION_DYNAMIC_TOOLS, MARION_TOOL_DEFINITIONS } from "../marion-tools";
 import { type DynamicToolCallParams, isRecord, qualifiedToolName } from "../protocol";
 import { advertisedJsonSchema } from "./advertised-json-schema";
+import { MAC_STEP_TOOL, macStepsSetting } from "./mac-step-tool";
 import { OUTSIDE_CHAT_TOOLS } from "./outside-chat";
 import { nullStructuredItemPaths, withSchemaTypes } from "./schema-typed-arguments";
 import { toolGuidance } from "./tool-guidance";
 
-export const BUILTIN_TOOL_CATALOG = [MARION_DYNAMIC_TOOLS, ...BROWSER_DYNAMIC_TOOLS].flatMap((namespace) =>
+export const COMPLETE_TOOL_CATALOG = [MARION_DYNAMIC_TOOLS, ...BROWSER_DYNAMIC_TOOLS].flatMap((namespace) =>
   namespace.tools.map((tool) => ({
     namespace: namespace.name,
     tool: tool.name,
@@ -21,6 +22,14 @@ export const BUILTIN_TOOL_CATALOG = [MARION_DYNAMIC_TOOLS, ...BROWSER_DYNAMIC_TO
     inputSchema: tool.inputSchema,
   })),
 );
+
+type ToolCatalog = typeof COMPLETE_TOOL_CATALOG;
+
+function catalogWithout(catalog: ToolCatalog, tool: string): ToolCatalog {
+  return catalog.filter((entry) => entry.name !== `${MARION_DYNAMIC_TOOLS.name}.${tool}`);
+}
+
+export const BUILTIN_TOOL_CATALOG = catalogWithout(COMPLETE_TOOL_CATALOG, MAC_STEP_TOOL);
 
 const DIRECT_NAMES = new Set([
   "ask_coder",
@@ -70,15 +79,20 @@ const OWN_WEB_SEARCH_PROVIDERS: ReadonlySet<AgentProviderId> = new Set([
   "copilot",
   "mistral",
 ]);
-const OWN_WEB_SEARCH_CATALOG = BUILTIN_TOOL_CATALOG.filter(
-  (tool) => tool.name !== `${MARION_DYNAMIC_TOOLS.name}.web_search`,
-);
 
-function catalogFor(provider: AgentProviderId) {
-  return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_CATALOG : BUILTIN_TOOL_CATALOG;
+function catalogPair(catalog: ToolCatalog) {
+  return { all: catalog, ownWebSearch: catalogWithout(catalog, "web_search") };
 }
 
-function catalogNames(catalog: typeof BUILTIN_TOOL_CATALOG): string {
+const BUILTIN_CATALOGS = catalogPair(BUILTIN_TOOL_CATALOG);
+const MAC_STEP_CATALOGS = catalogPair(COMPLETE_TOOL_CATALOG);
+
+function catalogFor(provider: AgentProviderId): ToolCatalog {
+  const catalogs = macStepsSetting() === "ask" ? MAC_STEP_CATALOGS : BUILTIN_CATALOGS;
+  return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? catalogs.ownWebSearch : catalogs.all;
+}
+
+function catalogNames(catalog: ToolCatalog): string {
   const groups = new Map<string, string[]>();
   for (const tool of catalog) groups.set(tool.namespace, [...(groups.get(tool.namespace) ?? []), tool.tool]);
   return [...groups].map(([namespace, tools]) => `${namespace}.{${tools.join(", ")}}`).join("; ");
@@ -114,7 +128,7 @@ const kimiCallShape = {
 const TOOL_SEARCH_DESCRIPTION =
   "Find built-in tools by keywords or qualified name: queries (array) or query. Returns short descriptions, default 5, max 10; the best matches also give inputSchema and guidance. Run found tools with tool_call, not directly. Describe others before use.";
 
-function toolDefinitions(catalog: typeof BUILTIN_TOOL_CATALOG) {
+function toolDefinitions(catalog: ToolCatalog) {
   return [
     ...MARION_TOOL_DEFINITIONS.filter((tool) => DIRECT_NAMES.has(tool.name)),
     {
@@ -153,15 +167,6 @@ function dynamicTools(definitions: ReturnType<typeof toolDefinitions>) {
   ];
 }
 
-const ALL_TOOL_DEFINITIONS = toolDefinitions(BUILTIN_TOOL_CATALOG);
-const OWN_WEB_SEARCH_TOOL_DEFINITIONS = toolDefinitions(OWN_WEB_SEARCH_CATALOG);
-const ALL_DYNAMIC_TOOLS = dynamicTools(ALL_TOOL_DEFINITIONS);
-const OWN_WEB_SEARCH_DYNAMIC_TOOLS = dynamicTools(OWN_WEB_SEARCH_TOOL_DEFINITIONS);
-const KIMI_DYNAMIC_TOOLS = dynamicTools(
-  visibleToolDefinitions("kimi").map((definition) =>
-    definition.name === "tool_call" ? { ...definition, shape: kimiCallShape } : definition,
-  ),
-);
 const ANTIGRAVITY_DISCOVERY_TOOLS: DynamicToolNamespace["tools"] = [
   {
     type: "function",
@@ -191,23 +196,45 @@ const ANTIGRAVITY_DISCOVERY_TOOLS: DynamicToolNamespace["tools"] = [
   },
 ];
 
-const ANTIGRAVITY_DYNAMIC_TOOLS = dynamicTools(toolDefinitions(catalogFor("antigravity"))).map((namespace) =>
-  namespace.name === MARION_DYNAMIC_TOOLS.name
-    ? {
-        ...namespace,
-        tools: namespace.tools.map(
-          (tool) => ANTIGRAVITY_DISCOVERY_TOOLS.find((compact) => compact.name === tool.name) ?? tool,
-        ),
-      }
-    : namespace,
-);
+function visibleToolSet(catalog: ToolCatalog) {
+  const definitions = toolDefinitions(catalog);
+  const dynamic = dynamicTools(definitions);
+  return {
+    definitions,
+    dynamic,
+    kimi: dynamicTools(
+      definitions.map((definition) =>
+        definition.name === "tool_call" ? { ...definition, shape: kimiCallShape } : definition,
+      ),
+    ),
+    antigravity: dynamic.map((namespace) =>
+      namespace.name === MARION_DYNAMIC_TOOLS.name
+        ? {
+            ...namespace,
+            tools: namespace.tools.map(
+              (tool) => ANTIGRAVITY_DISCOVERY_TOOLS.find((compact) => compact.name === tool.name) ?? tool,
+            ),
+          }
+        : namespace,
+    ),
+  };
+}
+
+const visibleToolSets = new Map<ToolCatalog, ReturnType<typeof visibleToolSet>>();
+
+function toolSetFor(provider: AgentProviderId) {
+  const catalog = catalogFor(provider);
+  const toolSet = visibleToolSets.get(catalog) ?? visibleToolSet(catalog);
+  visibleToolSets.set(catalog, toolSet);
+  return toolSet;
+}
 
 export function toolCatalogNames(provider: AgentProviderId): string {
   return catalogNames(catalogFor(provider));
 }
 
 export function visibleToolDefinitions(provider: AgentProviderId) {
-  return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_TOOL_DEFINITIONS : ALL_TOOL_DEFINITIONS;
+  return toolSetFor(provider).definitions;
 }
 
 export function outsideChatDynamicTools(provider: AgentProviderId) {
@@ -217,12 +244,12 @@ export function outsideChatDynamicTools(provider: AgentProviderId) {
 }
 
 export function visibleDynamicTools(provider: AgentProviderId) {
-  if (provider === "kimi") return KIMI_DYNAMIC_TOOLS;
-  if (provider === "antigravity") return ANTIGRAVITY_DYNAMIC_TOOLS;
-  return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_DYNAMIC_TOOLS : ALL_DYNAMIC_TOOLS;
+  const toolSet = toolSetFor(provider);
+  if (provider === "kimi") return toolSet.kimi;
+  return provider === "antigravity" ? toolSet.antigravity : toolSet.dynamic;
 }
 
-function mcpCatalogTools(catalog: typeof BUILTIN_TOOL_CATALOG): Map<string, DynamicToolNamespace["tools"][number]> {
+function mcpCatalogTools(catalog: ToolCatalog): Map<string, DynamicToolNamespace["tools"][number]> {
   const browserCore = new Set(toolGuidance(MARION_BROWSER_NAMESPACE, "snapshot"));
   return new Map(
     catalog.map((entry) => {
@@ -239,7 +266,7 @@ function mcpCatalogTools(catalog: typeof BUILTIN_TOOL_CATALOG): Map<string, Dyna
   );
 }
 
-const mcpCatalogs = new Map<typeof BUILTIN_TOOL_CATALOG, ReturnType<typeof mcpCatalogTools>>();
+const mcpCatalogs = new Map<ToolCatalog, ReturnType<typeof mcpCatalogTools>>();
 
 const OWN_SEARCH_TOOLS: ReadonlySet<string> = new Set(["tool_search", "tool_describe"]);
 
@@ -280,7 +307,7 @@ export function withChannelTools(namespaces: readonly DynamicToolNamespace[]): D
 export function claudeBridgedToolName(name: string, input: unknown): string {
   if (name !== "mcp__marion__tool_call") return name;
   const called = bridgedName(input);
-  const entry = called ? catalogEntry(BUILTIN_TOOL_CATALOG, called) : undefined;
+  const entry = called ? catalogEntry(COMPLETE_TOOL_CATALOG, called) : undefined;
   return entry ? `mcp__${entry.namespace}__${entry.tool}` : name;
 }
 
@@ -424,7 +451,7 @@ function parseCall(params: DynamicToolCallParams) {
   return callSchema.safeParse({ ...envelope, arguments: decodeArgumentsText(sent) });
 }
 
-function catalogEntry(catalog: typeof BUILTIN_TOOL_CATALOG, name: string) {
+function catalogEntry(catalog: ToolCatalog, name: string) {
   const qualified = qualifiedToolName(name);
   return catalog.find((tool) => tool.name === qualified);
 }
@@ -518,7 +545,7 @@ export function namesInSearch(params: DynamicToolCallParams, names: readonly str
   });
 }
 
-function toolGuidanceFor(entries: readonly (typeof BUILTIN_TOOL_CATALOG)[number][]): string[] {
+function toolGuidanceFor(entries: readonly ToolCatalog[number][]): string[] {
   return [...new Set(entries.flatMap((entry) => toolGuidance(entry.namespace, entry.tool)))];
 }
 
