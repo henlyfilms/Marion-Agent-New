@@ -8,10 +8,11 @@ import {
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { memo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { InfoIcon, XIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button, InlineButton } from "../ui/button";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { welcomeGuidesInstance } from "../../onboarding/welcomePage.logic";
 import { formatProviderDriverKindLabel } from "../../providerModels";
@@ -22,6 +23,26 @@ import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { RefreshIcon } from "../ui/refresh-icon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+
+const SIGN_IN_CHECK_INTERVAL_MS = 30_000;
+
+/**
+ * Checks a signed-out provider again on return to the window and now and then while it is visible,
+ * because a sign-in in a terminal tells the server nothing.
+ */
+export function watchForSignIn(check: () => void): () => void {
+  const checkVisible = () => {
+    if (document.visibilityState === "visible") check();
+  };
+  const timer = window.setInterval(checkVisible, SIGN_IN_CHECK_INTERVAL_MS);
+  window.addEventListener("focus", checkVisible);
+  document.addEventListener("visibilitychange", checkVisible);
+  return () => {
+    window.clearInterval(timer);
+    window.removeEventListener("focus", checkVisible);
+    document.removeEventListener("visibilitychange", checkVisible);
+  };
+}
 
 function getIncompatibleVersion(status: ServerProvider) {
   const compatibility = status.compatibilityAdvisory;
@@ -191,6 +212,11 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     label: "Refresh provider status",
   });
+  const checkProvider = useAtomCommand(serverEnvironment.refreshProviders, {
+    label: "Check provider sign-in",
+    reportFailure: false,
+    reportDefect: false,
+  });
   const refreshingRef = useRef(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -205,6 +231,22 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
     refreshingRef.current = false;
     setIsRefreshing(false);
   };
+
+  const signedOutInstanceId =
+    canRefresh && status?.installed === true && status.auth.status === "unauthenticated"
+      ? status.instanceId
+      : null;
+  const checkSignIn = useStableCallback(async () => {
+    if (signedOutInstanceId === null || refreshingRef.current) return;
+    refreshingRef.current = true;
+    await checkProvider({ environmentId, input: { instanceId: signedOutInstanceId } });
+    refreshingRef.current = false;
+  });
+  useEffect(() => {
+    if (signedOutInstanceId === null) return;
+    void checkSignIn();
+    return watchForSignIn(() => void checkSignIn());
+  }, [checkSignIn, environmentId, signedOutInstanceId]);
 
   if (!status || getProviderStatusBannerKey(status) === null) {
     return null;
