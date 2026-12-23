@@ -117,6 +117,8 @@ export const messages = defineMessages("error.connector", {
   "error.connector.phonePageUnpaired": "Pair this iPhone with your Mac first.",
   "error.connector.phonePageWhere":
     "On your Mac, open Marion Agent, then Settings > Phone. Type the 8-digit code that you see there.",
+  "error.connector.phonePageWhereComputer":
+    "On your Mac, open Marion Agent, then Settings > Computers, and press Show code. Type the 8-digit code that you see there.",
   "error.connector.phonePageStandalone":
     "The Home Screen app keeps its own sign-in. Type the code one time to pair it.",
   "error.connector.phonePageRefused":

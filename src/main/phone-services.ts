@@ -1,3 +1,4 @@
+import { hostname } from "node:os";
 import { join } from "node:path";
 import {
   type AgentEvent,
@@ -41,6 +42,7 @@ import {
   PushSubscriptionStore,
 } from "./phone-access/push-subscriptions";
 import { createTailscaleAdapter } from "./phone-access/tailscale-adapter";
+import { runsAsServer } from "./server-mode";
 import type { PhoneReply } from "./trusted-ipc";
 import { type VoiceApiKeyCipher, VoiceApiKeyStore } from "./voice-api-key-store";
 
@@ -240,6 +242,7 @@ export async function createPhoneServices(options: PhoneServicesOptions): Promis
     clientsChanged: publish,
     resync,
     image: phoneImageRenderer(options.iconFile),
+    computer: () => (runsAsServer() ? (access?.codePorts().dnsName?.split(".")[0] ?? hostname()) : null),
     localChannel: codeChannels,
     trustedOrigin: (phoneHost) => codeSite(phoneHost)?.phoneOrigin ?? null,
     refreshHost,

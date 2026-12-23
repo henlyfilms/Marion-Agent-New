@@ -21,12 +21,15 @@ import {
   SelectValue,
   SettingsSection,
 } from "@marion/ui";
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { useI18n } from "../../i18n-context";
 import { useServers } from "../servers/servers-context";
+import { PhoneShortCodeView } from "./PhoneAccessSection";
 import { settingsPort } from "./settings-port";
 import { whileSettingsTabActive } from "./settings-tab-activity";
+
+const PHONE_CODE_REFRESH_MS = 10_000;
 
 function ComputerPhoneRow(props: { computer: ComputerSummary }) {
   const i18n = useI18n();
@@ -48,6 +51,17 @@ function ComputerPhoneRow(props: { computer: ComputerSummary }) {
       setBusy(false);
     }
   };
+  createEffect(shown, (visible) => {
+    if (!visible) return;
+    const timer = window.setInterval(
+      () =>
+        void phone()
+          .getStatus()
+          .then(setStatus, () => undefined),
+      PHONE_CODE_REFRESH_MS,
+    );
+    return () => window.clearInterval(timer);
+  });
   return (
     <Item class="settings-modal-row">
       <ItemContent>
@@ -67,6 +81,7 @@ function ComputerPhoneRow(props: { computer: ComputerSummary }) {
                 <div class="phone-access-qr">
                   <QrCode value={url()} label={i18n.t("settings.connections.phoneAccess.qrLabel")} />
                 </div>
+                <Show when={status()?.shortCode}>{(code) => <PhoneShortCodeView shortCode={code()} />}</Show>
               </div>
             )}
           </Show>

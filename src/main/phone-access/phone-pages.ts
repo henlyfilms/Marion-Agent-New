@@ -25,7 +25,7 @@ const PAIRING_SCRIPT = [
 
 export const PHONE_PAIRING_SCRIPT_HASH = `sha256-${createHash("sha256").update(PAIRING_SCRIPT).digest("base64")}`;
 
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/gu, (character) => `&#${character.charCodeAt(0)};`);
 }
 
@@ -57,10 +57,18 @@ body[data-pairing] form,body[data-pairing] .message,body[data-pairing] .where{di
 @media (prefers-reduced-motion:reduce){.primary{transition:none}}
 `;
 
-export function phonePairingPage(state: PhonePairingState): string {
+export function phoneAppNames(computer: string | null): { name: string; shortName: string } {
+  return computer === null
+    ? { name: "Marion Agent", shortName: "Marion" }
+    : { name: `Marion ${computer}`, shortName: `Marion ${computer}` };
+}
+
+export function phonePairingPage(state: PhonePairingState, computer: string | null): string {
   const title = escapeHtml(sourceText("error.connector.phonePageTitle"));
   const message = escapeHtml(sourceText(MESSAGE_KEYS[state]));
-  const where = escapeHtml(sourceText("error.connector.phonePageWhere"));
+  const where = escapeHtml(
+    sourceText(computer === null ? "error.connector.phonePageWhere" : "error.connector.phonePageWhereComputer"),
+  );
   const standalone = escapeHtml(sourceText("error.connector.phonePageStandalone"));
   const label = escapeHtml(sourceText("error.connector.phonePageLinkLabel"));
   const hint = escapeHtml(sourceText("error.connector.phonePageLinkHint"));
@@ -83,7 +91,7 @@ export function phonePairingPage(state: PhonePairingState): string {
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-title" content="Marion Agent" />
+<meta name="apple-mobile-web-app-title" content="${escapeHtml(phoneAppNames(computer).name)}" />
 <link rel="apple-touch-icon" sizes="180x180" href="/__marion/icon-180.png" />
 <link rel="manifest" href="/__marion/manifest.webmanifest" />
 <title>${title}</title>

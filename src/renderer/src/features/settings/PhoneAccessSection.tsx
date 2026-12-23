@@ -392,7 +392,7 @@ function ThisPhoneSection(props: { onError: (message: string | null) => void }) 
   );
 }
 
-function PhoneShortCodeView(props: { shortCode: PhoneShortCode }) {
+export function PhoneShortCodeView(props: { shortCode: PhoneShortCode }) {
   const i18n = useI18n();
   const digits = () => groupedDigits(props.shortCode.code);
   return (

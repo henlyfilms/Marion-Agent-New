@@ -27,7 +27,7 @@ import { type WebSocket, WebSocketServer } from "ws";
 import type { PhoneReply } from "../trusted-ipc";
 import { forwardedHost } from "./phone-code-origins";
 import { PHONE_BACKGROUND_COLOR, type PhoneImageRequest, phoneImageRequest, splashLinks } from "./phone-images";
-import { PHONE_PAIRING_SCRIPT_HASH, phonePairingPage } from "./phone-pages";
+import { escapeHtml, PHONE_PAIRING_SCRIPT_HASH, phoneAppNames, phonePairingPage } from "./phone-pages";
 import { PHONE_SERVICE_WORKER_PATH, phoneServiceWorkerSource } from "./service-worker-source";
 
 const logger = createMarionLogger("phone-server");
@@ -115,6 +115,7 @@ export interface PhoneServerOptions {
   clientsChanged: (count: number) => void;
   resync: (agentIds: readonly string[]) => Promise<readonly PhoneResyncEvent[]>;
   image: (request: PhoneImageRequest) => Promise<Buffer | null>;
+  computer?: (() => string | null) | undefined;
   localChannel?: ((channel: string) => PhoneLocalChannel | null) | undefined;
   trustedOrigin?: (host: string) => string | null;
   refreshHost?: () => Promise<boolean>;
@@ -219,13 +220,13 @@ function phoneBuildId(indexHtml: Buffer): string {
   return createHash("sha256").update(indexHtml).digest("base64url").slice(0, 16);
 }
 
-function injectPhoneShell(indexHtml: string, build: string): string {
+function injectPhoneShell(indexHtml: string, build: string, computer: string | null): string {
   const head = [
     `<meta name="${PHONE_BUILD_META}" content="${build}" />`,
     '<meta name="apple-mobile-web-app-capable" content="yes" />',
     '<meta name="mobile-web-app-capable" content="yes" />',
     '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />',
-    '<meta name="apple-mobile-web-app-title" content="Marion Agent" />',
+    `<meta name="apple-mobile-web-app-title" content="${escapeHtml(phoneAppNames(computer).name)}" />`,
     `<meta name="theme-color" content="${PHONE_BACKGROUND_COLOR}" />`,
     '<link rel="manifest" href="/__marion/manifest.webmanifest" />',
     '<link rel="apple-touch-icon" sizes="180x180" href="/__marion/icon-180.png" />',
@@ -239,10 +240,8 @@ function injectPhoneShell(indexHtml: string, build: string): string {
   return withViewport.replace(/<script\b/u, `${head}\n    <script`);
 }
 
-const MANIFEST = JSON.stringify({
+const MANIFEST = {
   id: "/",
-  name: "Marion Agent",
-  short_name: "Marion",
   start_url: "/",
   scope: "/",
   display: "standalone",
@@ -256,7 +255,12 @@ const MANIFEST = JSON.stringify({
     { src: "/__marion/icon-maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
     { src: "/__marion/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
   ],
-});
+};
+
+function phoneManifest(computer: string | null): string {
+  const { name, shortName } = phoneAppNames(computer);
+  return JSON.stringify({ ...MANIFEST, name, short_name: shortName });
+}
 
 function safePath(request: IncomingMessage): string {
   return requestUrl(request)?.pathname.slice(0, 120) ?? "unreadable";
@@ -605,7 +609,7 @@ export class PhoneServer {
     if (url.pathname === PHONE_UNPAIR_PATH) return this.#unpairRoute(request, response);
     if (url.pathname === "/__marion/manifest.webmanifest") {
       response.writeHead(200, { "Content-Type": CONTENT_TYPES[".webmanifest"], "Cache-Control": "no-cache" });
-      response.end(MANIFEST);
+      response.end(phoneManifest(this.#computer()));
       return;
     }
     if (url.pathname === PHONE_SERVICE_WORKER_PATH) return this.#workerRoute(response);
@@ -614,7 +618,7 @@ export class PhoneServer {
     if (!this.#authorized(request)) {
       if (url.pathname !== "/" && url.pathname !== "/index.html")
         logger.info("A phone without pairing asked for a page.", { path: safePath(request) });
-      this.#page(response, 401, phonePairingPage("unpaired"));
+      this.#page(response, 401, phonePairingPage("unpaired", this.#computer()));
       return;
     }
     if (url.pathname === PHONE_UPLOAD_PATH) return this.#uploadRoute(request, response);
@@ -650,7 +654,7 @@ export class PhoneServer {
 
   async #pairRoute(request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
     if (request.method === "GET" && !url.searchParams.has("code")) {
-      this.#page(response, 200, phonePairingPage("unpaired"));
+      this.#page(response, 200, phonePairingPage("unpaired", this.#computer()));
       return;
     }
     if (request.method !== "POST" || url.searchParams.has("code") || !this.#sameOrigin(request)) {
@@ -659,21 +663,21 @@ export class PhoneServer {
     }
     const code = new URLSearchParams(await readBody(request, 8 * 1024)).get("code");
     if (code === null) {
-      this.#page(response, 400, phonePairingPage("refused"));
+      this.#page(response, 400, phonePairingPage("refused", this.#computer()));
       return;
     }
     const now = Date.now();
     this.#pairingFailures = this.#pairingFailures.filter((time) => now - time < PAIRING_FAILURE_WINDOW_MS);
     if (this.#pairingFailures.length >= PAIRING_FAILURE_LIMIT) {
       logger.warn("Phone pairing is locked after too many wrong codes.");
-      this.#page(response, 429, phonePairingPage("locked"));
+      this.#page(response, 429, phonePairingPage("locked", this.#computer()));
       return;
     }
     const session = this.#options.pair(extractPairingCode(code));
     if (session === null) {
       this.#pairingFailures.push(now);
       logger.warn("A phone sent a wrong pairing code.", { failures: this.#pairingFailures.length });
-      this.#page(response, 403, phonePairingPage("refused"));
+      this.#page(response, 403, phonePairingPage("refused", this.#computer()));
       return;
     }
     logger.info("A phone was paired.");
@@ -684,6 +688,10 @@ export class PhoneServer {
       "Referrer-Policy": "no-referrer",
     });
     response.end();
+  }
+
+  #computer(): string | null {
+    return this.#options.computer?.() ?? null;
   }
 
   #page(response: ServerResponse, status: number, html: string): void {
@@ -826,7 +834,7 @@ export class PhoneServer {
     const build = isIndex ? phoneBuildId(bytes) : null;
     if (build !== null) headers[PHONE_BUILD_HEADER] = build;
     response.writeHead(200, headers);
-    response.end(build !== null ? injectPhoneShell(bytes.toString("utf8"), build) : bytes);
+    response.end(build !== null ? injectPhoneShell(bytes.toString("utf8"), build, this.#computer()) : bytes);
   }
 }
 
