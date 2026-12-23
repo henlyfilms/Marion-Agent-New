@@ -53,8 +53,8 @@ const REVEAL_CLASS_NAME =
 export interface SidebarDesktopActions {
   readonly open: (session: ExternalSession) => void;
   readonly rename: (session: ExternalSession, title: string) => void;
-  readonly archive: (session: ExternalSession, archived: boolean) => void;
-  readonly remove: (session: ExternalSession) => void;
+  readonly archive: (session: ExternalSession, archived: boolean) => unknown;
+  readonly remove: (session: ExternalSession) => unknown;
 }
 
 export function desktopRowId(sessionId: string): string {

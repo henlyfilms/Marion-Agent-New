@@ -6,7 +6,7 @@ import { useAtomValue } from "@effect/atom-react";
 import * as Schema from "effect/Schema";
 import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { showThreadUndoNotice } from "~/hooks/showThreadUndoNotice";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
@@ -177,8 +177,9 @@ export function useSidebarDesktopActions({
   });
   const remove = useStableCallback(async (session: ExternalSession) => {
     const bound = boundThread(session);
-    if (bound !== null && !bound.archived) {
-      const result = await threadActions.archiveThread(bound.ref);
+    const archivedHere = bound !== null && !bound.archived ? bound.ref : null;
+    if (archivedHere !== null) {
+      const result = await threadActions.archiveThread(archivedHere);
       if (result._tag === "Failure") {
         reportDesktopSessionFailure(
           m(msg("Could not delete this session")),
@@ -197,15 +198,11 @@ export function useSidebarDesktopActions({
       claim,
       undo: async () => {
         await externalSessionList.update({ id: session.id, hidden: false });
+        if (archivedHere !== null) return threadActions.unarchiveThread(archivedHere);
         return AsyncResult.success(undefined);
       },
       failureTitle: m(msg("Failed to undo delete")),
     });
   });
-  return {
-    open,
-    rename,
-    archive: (session, archived) => void archive(session, archived),
-    remove: (session) => void remove(session),
-  };
+  return useMemo(() => ({ open, rename, archive, remove }), [open, rename, archive, remove]);
 }

@@ -25,3 +25,12 @@ export function keepDesktopSessionChange(
       reportDesktopSessionFailure(m(msg("Could not save the change of this session")), failure),
     );
 }
+
+/** An answer in an archived session puts the session back in the list, as in its own app. */
+export function listAnsweredDesktopSession(thread: ScopedThreadRef): void {
+  const id = desktopSessionOfThread(thread.threadId)?.id;
+  const sessions = externalSessionList.read().content?.sessions;
+  if (sessions?.some((session) => session.id === id && session.archived)) {
+    keepDesktopSessionChange(thread, { archived: false });
+  }
+}

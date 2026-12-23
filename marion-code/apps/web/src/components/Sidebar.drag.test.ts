@@ -418,6 +418,21 @@ describe("sidebar drag projection", () => {
     },
   );
 
+  it("keeps the more button after the rows while a thread moves", () => {
+    const items: SidebarListItem[] = [
+      pinnedHeader,
+      divider,
+      marker("active-placeholder"),
+      thread("a", "active"),
+      { kind: "thread", key: "desktop", section: "active", external: true },
+      marker("active-more"),
+      settledHeader,
+    ];
+    const moves = preview({ items, settledOrder: [], settledExpanded: true }, "a", "desktop");
+    expect(moves.get("desktop")?.y).toBe(-83);
+    expect(moves.get(sidebarMarkerId("active-more"))).toEqual(stationary);
+  });
+
   it("updates the projection when the target or measured geometry changes", () => {
     const strategy = createSidebarSortingStrategy({
       items: pinned,

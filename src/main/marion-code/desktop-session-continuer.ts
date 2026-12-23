@@ -300,7 +300,8 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
   async thread(sessions: SnapshotSource, { id, follow }: ExternalSessionThreadInput): Promise<ExternalSessionThread> {
     const snapshot = await sessions.snapshot(id);
     const place = await this.#place(snapshot);
-    if (!sameChat(snapshot, place)) return { thread: null, hold: "free" };
+    if (!sameChat(snapshot, place) || historyEntries(snapshot).entries.length === 0)
+      return { thread: null, hold: "free" };
     const opened = await this.#open(await this.#connected(), snapshot, place, { follow });
     if (opened === null) return { thread: null, hold: "free" };
     return { thread: { workspaceRoot: opened.workspaceRoot, threadId: opened.threadId }, hold: opened.hold };

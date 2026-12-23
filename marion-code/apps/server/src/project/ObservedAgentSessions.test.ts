@@ -521,6 +521,7 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
       ]);
       assert.deepStrictEqual(created.thread.tags, ["Desktop app"]);
       assert.equal(DateTime.formatIso(created.thread.updatedAt), "2026-12-13T10:01:00.000Z");
+      assert.deepStrictEqual(created.thread.unsettledAt, created.thread.updatedAt);
       assert.deepStrictEqual(
         created.providerThreads.map((thread) => thread.nativeThreadRef?.nativeId),
         [native],

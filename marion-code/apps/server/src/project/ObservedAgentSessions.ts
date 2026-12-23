@@ -659,7 +659,8 @@ const make = Effect.gen(function* () {
       archivedAt: null,
       settledOverride: null,
       settledAt: null,
-      unsettledAt: null,
+      // The sidebar sorts by this time, so an old session with new messages keeps its place.
+      unsettledAt: presentation.updatedAt ?? null,
       snoozedUntil: null,
       snoozedAt: null,
       pinnedAt: null,
@@ -1117,7 +1118,7 @@ const make = Effect.gen(function* () {
         threadId,
         providerInstanceId: records.thread.providerInstanceId,
         occurredAt: updatedAt,
-        payload: { ...records.thread, updatedAt },
+        payload: { ...records.thread, updatedAt, unsettledAt: updatedAt },
       },
     ]);
     return true;

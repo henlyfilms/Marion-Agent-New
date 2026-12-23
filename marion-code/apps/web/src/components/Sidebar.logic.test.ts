@@ -607,6 +607,27 @@ describe("Working shelf (beta)", () => {
       expect(resolveSidebarDropVerb("active", "working")).toBeNull();
     });
 
+    it("drops a thread next to a desktop app row and after the last row before the more button", () => {
+      const items: readonly SidebarListItem[] = [
+        marker("pinned-header"),
+        marker("pinned-divider"),
+        marker("active-placeholder"),
+        { kind: "thread", key: "a", section: "active" },
+        { kind: "thread", key: "desktop", section: "active", external: true },
+        { kind: "thread", key: "b", section: "active" },
+        marker("active-more"),
+        marker("settled-header"),
+      ];
+      expect(resolveSidebarDropTarget(items, "a", "desktop")).toMatchObject({
+        section: "active",
+        activeOrder: ["desktop", "a", "b"],
+      });
+      expect(resolveSidebarDropTarget(items, "a", sidebarMarkerId("active-more"))).toMatchObject({
+        section: "active",
+        activeOrder: ["desktop", "b", "a"],
+      });
+    });
+
     describe("thread groups", () => {
       const member = (key: string, group: string, hidden = false): SidebarListItem => ({
         kind: "thread",

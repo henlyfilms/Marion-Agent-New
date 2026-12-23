@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   LATE_THREAD_WAIT_MS,
+  LISTED_THREAD_WAIT_MS,
   openExistingThreadInProject,
   type ThreadAvailability,
 } from "./openExistingThread";
@@ -128,8 +129,24 @@ describe("openExistingThreadInProject", () => {
     expect(refused.order).toEqual([]);
   });
 
+  // regression: a click on a thread archived a moment ago opened the project's draft.
+  it("unarchives a thread that the lookup shows as live but the list does not have", async () => {
+    const test = dependencies({ lookedUp: Promise.resolve(live) });
+    const unarchiveThread = vi.fn(async () => true);
+    await openExistingThreadInProject(projectRef, threadRef, { ...test.deps, unarchiveThread });
+    expect(test.waitForShell).toHaveBeenNthCalledWith(1, threadRef, LISTED_THREAD_WAIT_MS);
+    expect(unarchiveThread).toHaveBeenCalledWith(threadRef);
+    expect(test.order).toEqual(["thread"]);
+  });
+
   it("does not unarchive a live or a deleted thread", async () => {
     const unarchiveThread = vi.fn(async () => true);
+    const late = dependencies({
+      lookedUp: Promise.resolve(live),
+      appears: Promise.resolve(live),
+    });
+    await openExistingThreadInProject(projectRef, threadRef, { ...late.deps, unarchiveThread });
+    expect(late.order).toEqual(["draft", "thread"]);
     const open = dependencies({ shell: live });
     await openExistingThreadInProject(projectRef, threadRef, { ...open.deps, unarchiveThread });
     expect(open.order).toEqual(["thread"]);

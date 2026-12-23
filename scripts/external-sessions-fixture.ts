@@ -198,11 +198,15 @@ export function writeManySessions(home: string, count: number): void {
   for (let index = 0; index < claude; index += 1) {
     const session = id(100_000 + index);
     const at = new Date(now - index * 11 * MINUTE);
+    const timestamp = at.toISOString();
     const path = join(paths.claude, "projects", `-work-project-${index % 100}`, `${session}.jsonl`);
     const cwd = `/work/project-${index % 100}`;
     const lines = [
-      { ...claudeLine(session, "user", `Made-up task ${index}. ${long}`), cwd },
-      ...Array.from({ length: 40 }, () => claudeLine(session, "assistant", [{ type: "text", text: long }])),
+      { ...claudeLine(session, "user", `Made-up task ${index}. ${long}`), cwd, timestamp },
+      ...Array.from({ length: 40 }, () => ({
+        ...claudeLine(session, "assistant", [{ type: "text", text: long }]),
+        timestamp,
+      })),
     ];
     put(path, `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
     utimesSync(path, at, at);

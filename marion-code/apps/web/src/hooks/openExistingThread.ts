@@ -1,6 +1,7 @@
 import type { ScopedProjectRef, ScopedThreadRef, ThreadId } from "@marion-code/contracts";
 
 export const LATE_THREAD_WAIT_MS = 10_000;
+export const LISTED_THREAD_WAIT_MS = 2_000;
 
 export interface ThreadAvailability {
   readonly deletedAt: unknown;
@@ -54,10 +55,16 @@ export async function openExistingThreadInProject(
 ): Promise<{ readonly threadId: ThreadId } | null> {
   const known = dependencies.readShell(threadRef);
   const { unarchiveThread } = dependencies;
-  if (
-    unarchiveThread !== undefined &&
-    threadIsArchived(known ?? (await dependencies.lookupThread(threadRef)))
-  ) {
+  const isArchived = async () => {
+    if (known !== null) return threadIsArchived(known);
+    const found = await dependencies.lookupThread(threadRef);
+    if (found === null || found.deletedAt != null || threadIsArchived(found)) {
+      return threadIsArchived(found);
+    }
+    // The lookup can be older than the archive. The list soon has a thread that is not archived.
+    return (await dependencies.waitForShell(threadRef, LISTED_THREAD_WAIT_MS)) === null;
+  };
+  if (unarchiveThread !== undefined && (await isArchived())) {
     if (!(await unarchiveThread(threadRef))) return null;
     await dependencies.waitForShell(threadRef, LATE_THREAD_WAIT_MS);
     await dependencies.navigateToThread(threadRef);
