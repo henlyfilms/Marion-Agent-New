@@ -212,6 +212,9 @@ import {
   liveSession,
   pointerOnDesktop,
 } from "./computer-use-target-window";
+import { COMPUTERS_FILE, ComputersService } from "./computers/computers-service";
+import { LinkServer } from "./computers/link-server";
+import { RemoteInstaller } from "./computers/remote-install";
 import { developmentOrigin } from "./content-security-policy";
 import { createCrmPreferenceStore, crmSettingsStore } from "./crm-preference-store";
 import { CuaDriverActionTap } from "./cua-driver-action-tap";
@@ -416,6 +419,7 @@ import { clearRoutineHold, ROUTINE_HOLD_FILE, takeRoutineHold, writeRoutineHold 
 import { ScreenCapturer } from "./screen-capture";
 import { safeStorageCipher } from "./secret-storage-cipher";
 import { AGENT_PROCESS_VARIABLE } from "./server-memory";
+import { runsAsServer } from "./server-mode";
 import { ServerPersonalityPreferenceStore } from "./server-personality-preference-store";
 import { SERVER_TIMEZONE_PREFERENCE_FILE, ServerTimezonePreferenceStore } from "./server-timezone-preference-store";
 import {
@@ -601,6 +605,7 @@ const TEARDOWN_ORDER = {
   messaging: 85,
   webhookRelay: 85.4,
   phoneAccess: 85.5,
+  computers: 85.6,
   marionCode: 85.55,
   hostEvents: 85.5,
   watchWidgetPush: 85.7,
@@ -756,6 +761,7 @@ export interface ApplicationServices {
   webhookRelaySettings: WebhookRelaySettings;
   messagingGateways: MessagingGateways;
   phoneAccess: PhoneAccess;
+  computers: ComputersService;
   marionCode: MarionCodeService;
   customProviders: CustomProviderStore;
   customProviderChanges: CustomProviderChanges;
@@ -1211,7 +1217,7 @@ export async function createApplicationServices({
     path: join(app.getPath("userData"), APP_BEHAVIOR_PREFERENCE_FILE),
     loginItem: createLoginItem({
       appVariant,
-      server: false,
+      server: runsAsServer(),
     }),
     offersBackground: true,
     menuBar: process.platform === "darwin",
@@ -2678,7 +2684,7 @@ export async function createApplicationServices({
     agentProviders: () =>
       new Set(service.listAgents().map((agent) => (isKeyOnlyProvider(agent.provider) ? "pi" : agent.provider))),
     hosted: false,
-    server: false,
+    server: runsAsServer(),
   });
   const trackSystemCliVersions = (status: AgentStatus): void => {
     trackSystemCliVersionsOnly(status);
@@ -2795,6 +2801,8 @@ export async function createApplicationServices({
     },
   });
   webhookRelaySettings.start();
+  const fetchPhoneResource = (url: string, range: string | null) =>
+    session.defaultSession.fetch(url, range === null ? {} : { headers: { Range: range } });
   const phone = await createPhoneServices({
     userDataDirectory: app.getPath("userData"),
     rendererDirectory: resolve(__dirname, "../renderer"),
@@ -2808,8 +2816,7 @@ export async function createApplicationServices({
       sourceRoot: resolve(__dirname, "../.."),
     }),
     invoke: invokeFromPhone,
-    fetchResource: (url, range) =>
-      session.defaultSession.fetch(url, range === null ? {} : { headers: { Range: range } }),
+    fetchResource: fetchPhoneResource,
     agentService: () => service,
     localPerson: () => person,
     marionCode: () => marionCodeForBuilders,
@@ -2820,7 +2827,34 @@ export async function createApplicationServices({
   });
   const phoneAccess = phone.access;
   const phoneServer = phone.server;
+  const remoteInstaller = new RemoteInstaller({
+    resourcesPath: (app.isPackaged ? undefined : process.env.MARION_DEV_APP_RESOURCES) ?? process.resourcesPath,
+    cacheDirectory: join(app.getPath("userData"), "computers"),
+  });
+  const computers = new ComputersService({
+    path: join(app.getPath("userData"), COMPUTERS_FILE),
+    prepare: (host, copying) => remoteInstaller.install(host, copying),
+    changed: (overview) =>
+      broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.computers.changed, overview),
+    forwarded: (event) => broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.computers.forwarded, event),
+  });
+  void computers
+    .start()
+    .catch((error: unknown) => logger.warn("The list of other computers could not be read.", toLogValue(error)));
+  teardown.push(TEARDOWN_ORDER.computers, "the links to other computers", () => computers.stop());
+  const linkServer = runsAsServer()
+    ? new LinkServer({
+        userDataDirectory: app.getPath("userData"),
+        rendererDirectory: resolve(__dirname, "../renderer"),
+        appVersion: app.getVersion(),
+        invoke: invokeFromPhone,
+        fetchResource: fetchPhoneResource,
+        resync: phone.resync,
+        phoneAccess,
+      })
+    : null;
   setRendererMirror((window, channel, args) => {
+    linkServer?.broadcast(channel, args);
     if (phoneServer.port === null) return;
     if (window && window !== windows.getMainWindow()) return;
     phoneServer.broadcast(channel, args);
@@ -2830,6 +2864,7 @@ export async function createApplicationServices({
   );
   teardown.push(TEARDOWN_ORDER.phoneAccess, "phone access", async () => {
     setRendererMirror(null);
+    await linkServer?.stop();
     await runCauseEffect(phoneAccess.dispose());
   });
   const marionCodeHome = marionCodeDevHome(app.isPackaged, process.env);
@@ -3281,7 +3316,7 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.trace, "the trace file", () => Effect.runPromise(trace.close()));
   const resourceMonitor = new ResourceMonitor({
     userDataPath: app.getPath("userData"),
-    server: false,
+    server: runsAsServer(),
     trace,
     statementTimings,
     tabProcessIds: () => browser.tabProcessIds(),
@@ -3659,6 +3694,7 @@ export async function createApplicationServices({
     webhookRelaySettings,
     messagingGateways,
     phoneAccess,
+    computers,
     marionCode,
     customProviders,
     customProviderChanges,

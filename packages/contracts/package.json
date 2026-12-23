@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     "./credits": "./src/credits.ts",
+    "./ipc-computers": "./src/ipc-computers.ts",
     "./phone-wire": "./src/phone-wire.ts",
+    "./computer-routing": "./src/computer-routing.ts",
     "./agent-mention-rank": "./src/agent-mention-rank.ts",
     "./agent-berry-avatar": "./src/agent-berry-avatar.ts",
     "./agent-providers": "./src/agent-providers.ts",

@@ -34,7 +34,7 @@ import {
 import { codeSiteForPhoneHost } from "./phone-access/phone-code-origins";
 import { type PhoneCodeConnection, PhoneCodeProxy } from "./phone-access/phone-code-proxy";
 import { iconSizeFor, type PhoneImageRequest, placeOnBackground } from "./phone-access/phone-images";
-import { type PhoneResyncEvent, PhoneServer } from "./phone-access/phone-server";
+import { type PhoneResyncEvent, PhoneServer, type PhoneServerOptions } from "./phone-access/phone-server";
 import {
   knownPushServiceHost,
   PHONE_PUSH_SUBSCRIPTIONS_FILE,
@@ -78,6 +78,7 @@ export interface PhoneServices {
   codeProxy: PhoneCodeProxy;
   alerts: PhoneAlerts;
   marionCodeChanged: (status: MarionCodeStatus) => void;
+  resync: PhoneServerOptions["resync"];
 }
 
 function scoped(event: AgentEvent): PhoneResyncEvent {
@@ -229,6 +230,7 @@ export async function createPhoneServices(options: PhoneServicesOptions): Promis
     server.sendEach(MARION_CODE_ENDPOINTS.changed.channel, (phoneHost) => [
       phoneMarionCodeStatus(status, codeSite(phoneHost), codeSettings()),
     ]);
+  const resync = phoneResync(options);
   const server = new PhoneServer({
     rendererDirectory: options.rendererDirectory,
     sessionMatches: (value) => access?.sessionMatches(value) ?? false,
@@ -236,7 +238,7 @@ export async function createPhoneServices(options: PhoneServicesOptions): Promis
     invoke: options.invoke,
     fetchResource: options.fetchResource,
     clientsChanged: publish,
-    resync: phoneResync(options),
+    resync,
     image: phoneImageRenderer(options.iconFile),
     localChannel: codeChannels,
     trustedOrigin: (phoneHost) => codeSite(phoneHost)?.phoneOrigin ?? null,
@@ -262,5 +264,5 @@ export async function createPhoneServices(options: PhoneServicesOptions): Promis
       options.changed(status);
     },
   });
-  return { access, server, codeProxy, alerts, marionCodeChanged };
+  return { access, server, codeProxy, alerts, marionCodeChanged, resync };
 }

@@ -18,6 +18,15 @@ export type PhoneValue =
   | readonly PhoneValue[]
   | { readonly [key: string]: PhoneValue };
 
+export function isPhoneValue(value: unknown): value is PhoneValue {
+  if (value === null || typeof value === "object") {
+    if (value === null || value instanceof ArrayBuffer || ArrayBuffer.isView(value) || value instanceof Date)
+      return true;
+    return Object.values(value).every(isPhoneValue);
+  }
+  return typeof value !== "function" && typeof value !== "symbol" && typeof value !== "bigint";
+}
+
 type WireValue = null | boolean | number | string | WireValue[] | { [key: string]: WireValue };
 
 export interface PhoneCallMessage {

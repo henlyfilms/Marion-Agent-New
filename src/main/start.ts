@@ -2,18 +2,13 @@ import { resolveLocale, translateFor } from "@marion/i18n";
 import { app, dialog, shell } from "electron";
 import { keepInBackground } from "./background-windows";
 import { DOWNLOAD_URL } from "./download-url";
+import { runsAsServer } from "./server-mode";
 
 function isDamagedInstallation(error: unknown): boolean {
   if (!app.isPackaged || !(error instanceof Error)) return false;
   if (error instanceof SyntaxError) return true;
   const code = "code" in error ? error.code : undefined;
   return code === "ERR_INVALID_PACKAGE_CONFIG" || code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND";
-}
-
-function runsAsServer(): boolean {
-  return (
-    process.platform === "linux" && (process.env.MARION_SERVER === "1" || process.env.MARION_HOSTED_SERVER === "1")
-  );
 }
 
 function report(message: string, error: unknown): void {

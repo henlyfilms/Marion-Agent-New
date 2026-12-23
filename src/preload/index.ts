@@ -1,3 +1,4 @@
+import { followsSelectedComputer } from "@marion/contracts/computer-routing";
 import { ATTACHMENT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AgentIpcRequest,
@@ -93,6 +94,7 @@ import {
   type ServerScope,
   type Untyped,
 } from "@marion/contracts/ipc";
+import { decodeComputerEvent, decodeComputersOverview } from "@marion/contracts/ipc-computers";
 import {
   decodeAgentWebhookSecret,
   decodeEventActivity,
@@ -102,6 +104,8 @@ import {
   decodeWebhookSecret,
   decodeWebhookTestResult,
 } from "@marion/contracts/ipc-events";
+import { isPhoneValue, type PhoneValue } from "@marion/contracts/phone-wire";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { decodeChannelCompactAvailability } from "@marion/contracts/team-protocol/channel-compact-availability-v1";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
@@ -375,7 +379,26 @@ import {
 } from "./workflow-decoding";
 
 const attachmentImportListeners = new Set<(event: AttachmentImportEvent) => void>();
-const selectedServerId: string = LOCAL_SERVER_ID;
+let selectedServerId: string = LOCAL_SERVER_ID;
+
+function selectComputer(computerId: string): void {
+  selectedServerId = computerId;
+}
+
+function decodeForwardedValue(value: unknown): PhoneValue {
+  if (!isPhoneValue(value)) throw new Error("The other computer sent a value that cannot be read.");
+  return value;
+}
+
+function invokeOn(serverId: string, channel: string, args: readonly unknown[]): Promise<PhoneValue> {
+  if (serverId === LOCAL_SERVER_ID || !followsSelectedComputer(channel)) return ipcRenderer.invoke(channel, ...args);
+  return ipcRenderer.invoke(IPC_ENDPOINTS.computers.call.channel, { computerId: serverId, channel, payload: args[0] });
+}
+
+function invokeScoped(channel: string, { serverId, payload }: AgentIpcRequest<unknown>): Promise<PhoneValue> {
+  const remote = serverId !== LOCAL_SERVER_ID && followsSelectedComputer(channel);
+  return invokeOn(serverId, channel, [{ serverId: remote ? LOCAL_SERVER_ID : serverId, payload }]);
+}
 
 function invokeAgentForServer<Input, Result>(
   serverId: string,
@@ -384,13 +407,44 @@ function invokeAgentForServer<Input, Result>(
   decode: (value: unknown) => NoInfer<Result>,
 ): Promise<Result> {
   const request: AgentIpcRequest<Input> = { serverId, payload };
-  return ipcRenderer.invoke(endpoint.channel, request).then(decode);
+  return invokeScoped(endpoint.channel, request).then(decode);
 }
 
+type ForwardedListener = (computerId: string, value: unknown) => void;
+const forwardedListeners = new Map<string, Set<ForwardedListener>>();
+
+function listenToComputers(channel: string, listener: ForwardedListener): () => void {
+  const listeners = forwardedListeners.get(channel) ?? new Set();
+  forwardedListeners.set(channel, listeners);
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+ipcRenderer.on(IPC_ENDPOINTS.computers.forwarded.channel, (_event, value: unknown) => {
+  const forwarded = decodeComputerEvent(value);
+  if (forwarded === null) return;
+  for (const listener of [...(forwardedListeners.get(forwarded.channel) ?? [])])
+    listener(forwarded.computerId, forwarded.args[0]);
+});
+
 function listen(endpoint: EventEndpoint, onValue: (value: unknown) => void): () => void {
-  const handler = (_event: Electron.IpcRendererEvent, value: unknown) => onValue(value);
-  ipcRenderer.on(endpoint.channel, handler);
-  return () => ipcRenderer.removeListener(endpoint.channel, handler);
+  const { channel } = endpoint;
+  const carriesServerId = channel === IPC_ENDPOINTS.agent.scopedEvent.channel;
+  const follows = followsSelectedComputer(channel);
+  const handler = (_event: Electron.IpcRendererEvent, value: unknown) => {
+    if (!follows || carriesServerId || selectedServerId === LOCAL_SERVER_ID) onValue(value);
+  };
+  ipcRenderer.on(channel, handler);
+  const stopForwarded = follows
+    ? listenToComputers(channel, (computerId, value) => {
+        if (carriesServerId) onValue(isDynamicRecord(value) ? { ...value, serverId: computerId } : value);
+        else if (computerId === selectedServerId) onValue(value);
+      })
+    : null;
+  return () => {
+    ipcRenderer.removeListener(channel, handler);
+    stopForwarded?.();
+  };
 }
 
 interface DroppingDecoder<Payload> {
@@ -434,8 +488,8 @@ function bridgeGroup(group: IpcEndpointGroup, decoders: Readonly<Record<string, 
       const { scope } = endpoint;
       api[name] =
         scope === undefined
-          ? (...args: unknown[]) => ipcRenderer.invoke(endpoint.channel, ...args.slice(0, 1)).then(decode)
-          : (...args: unknown[]) => ipcRenderer.invoke(endpoint.channel, scopedRequest(scope, args)).then(decode);
+          ? (...args: unknown[]) => invokeOn(selectedServerId, endpoint.channel, args.slice(0, 1)).then(decode)
+          : (...args: unknown[]) => invokeScoped(endpoint.channel, scopedRequest(scope, args)).then(decode);
     } else if (typeof decode === "function") {
       api[name] = (listener: (payload: unknown) => void) => listen(endpoint, (value) => listener(decode(value)));
     } else {
@@ -843,6 +897,18 @@ const marionApi: MarionDesktopApi = {
     pushSubscribe: decodePhoneAccessStatus,
     pushUnsubscribe: decodePhoneAccessStatus,
   }),
+  computers: {
+    ...bridgeGroup(IPC_ENDPOINTS.computers, {
+      list: decodeComputersOverview,
+      add: decodeComputersOverview,
+      remove: decodeComputersOverview,
+      reconnect: decodeComputersOverview,
+      call: decodeForwardedValue,
+      changed: decodeComputersOverview,
+      forwarded: dropInvalid(decodeComputerEvent),
+    }),
+    select: selectComputer,
+  },
   missions: bridgeGroup(IPC_ENDPOINTS.missions, {
     list: decodeMissionList,
     create: decodeMission,

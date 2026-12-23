@@ -86,6 +86,7 @@ import { channelFolderIpcHandlers } from "./ipc/channel-folder-handlers";
 import { channelMemoryIpcHandlers } from "./ipc/channel-memory-handlers";
 import { channelRoutineIpcHandlers } from "./ipc/channel-routine-handlers";
 import { computerUseIpcHandlers } from "./ipc/computer-use-handlers";
+import { computersIpcHandlers } from "./ipc/computers-handlers";
 import { crmIpcHandlers } from "./ipc/crm-handlers";
 import { customAgentIpcHandlers } from "./ipc/custom-agent-handlers";
 import { customProviderIpcHandlers } from "./ipc/custom-provider-handlers";
@@ -173,6 +174,7 @@ import { RoutineWake } from "./routine-wake";
 import { RunMarker, type UncleanExitProperties } from "./run-marker";
 import { electronScreenshotImages } from "./screenshot-images";
 import { screenshotSourceFor } from "./screenshot-source";
+import { runsAsServer } from "./server-mode";
 import {
   START_LOOP_EXIT_CODE,
   type StartHaltReason,
@@ -271,7 +273,8 @@ removeClaudeCodeSessionEnvironment(process.env);
 removeOrcaPaneEnvironment(process.env);
 const forcedStartFailure = takeForcedStartFailure(process.env, app.isPackaged);
 const forcedRendererStop = takeForcedRendererStop(process.env, app.isPackaged);
-const serverStartGuard = takeServerStartGuardTest(process.env, app.isPackaged);
+const serverMode = runsAsServer();
+const serverStartGuard = takeServerStartGuardTest(process.env, app.isPackaged) || serverMode;
 if (windowsStayInBackground() || (!app.isPackaged && process.env.MARION_DEV_WINDOW_FOCUS === "background"))
   openWindowsInBackground();
 const developmentRemoteDebuggingPort = !app.isPackaged
@@ -366,7 +369,7 @@ if (hasSingleInstanceLock) {
     userDataPath: app.getPath("userData"),
     crashDumpsPath: app.getPath("crashDumps"),
     appVersion: app.getVersion(),
-    server: false,
+    server: serverMode,
     now: Date.now(),
     bootedAt: Date.now() - uptime() * 1_000,
   }));
@@ -410,7 +413,7 @@ if (hasSingleInstanceLock) {
 configureLinuxGpu({
   userDataPath: app.getPath("userData"),
   ownsInstance: hasSingleInstanceLock,
-  server: false,
+  server: serverMode,
 });
 const appVariant = readAppVariant(process.env.MARION_APP_VARIANT, app.isPackaged);
 const appIconPath = resolveAppIconPath({
@@ -852,6 +855,7 @@ function registerIpcHandlers({
   webhookRelaySettings,
   messagingGateways,
   phoneAccess,
+  computers,
   marionCode,
 }: ApplicationServices): void {
   const getDialogParent = () => windows.getChatWindows().find((window) => window.isFocused()) ?? windowHolder.current;
@@ -1051,6 +1055,7 @@ function registerIpcHandlers({
     ...webhookRelayIpcHandlers(webhookRelaySettings),
     ...messagingGatewaysIpcHandlers(messagingGateways),
     ...phoneAccessIpcHandlers(phoneAccess),
+    ...computersIpcHandlers(computers),
     ...missionIpcHandlers(() => service.missions),
     ...marionCodeIpcHandlers({ marionCode, getMainWindow: getDialogParent }),
     ...linuxComputerIpcHandlers(linuxComputers),
@@ -1192,6 +1197,7 @@ async function recoverFromStartLoop(): Promise<
 }
 
 async function presentApplication(): Promise<void> {
+  if (serverMode) return;
   if (!backgroundMode.inBackground)
     await ensureMacApplicationPresence(
       process.platform,
@@ -1272,6 +1278,7 @@ if (!hasSingleInstanceLock) {
   process.exit(0);
 } else {
   app.on("second-instance", (_event, argv) => {
+    if (serverMode) return;
     const deepLink = findDeepLink(argv);
     if (isBackgroundLaunch(argv) && !deepLink) {
       logger.info("A background start found Marion Agent already running. Nothing changes.");
@@ -1343,7 +1350,7 @@ if (!hasSingleInstanceLock) {
         setInitialWindowGlass(
           await runCauseEffect(readSavedTransparentWindow(join(app.getPath("userData"), APPEARANCE_PREFERENCE_FILE))),
         );
-      const mainWindow = backgroundMode.startedInBackground ? null : windows.openMainWindow();
+      const mainWindow = backgroundMode.startedInBackground || serverMode ? null : windows.openMainWindow();
       recovery?.close();
 
       const built = await createApplicationServices({
@@ -1478,15 +1485,16 @@ if (!hasSingleInstanceLock) {
         exitAfterLogFlush();
       });
       built.requestedUpdate.on("preference", forwardUpdatePreference);
-      updater.start();
+      if (!serverMode) updater.start();
       built.hostUpdateCoordinator.setStopHandler(async () => {
         await prepareForUpdateInstall(SHUTDOWN_DEADLINE_MS);
         app.quit();
       });
       registerIpcHandlers(built);
-      void requestDesktopNotificationPermission(built.notificationPreference, language.translate).catch((error) =>
-        logger.warn("Unable to ask for notification permission:", toLogValue(error)),
-      );
+      if (!serverMode)
+        void requestDesktopNotificationPermission(built.notificationPreference, language.translate).catch((error) =>
+          logger.warn("Unable to ask for notification permission:", toLogValue(error)),
+        );
       const rebuildApplicationMenu = () =>
         configureApplicationMenu(
           service,
@@ -1509,9 +1517,10 @@ if (!hasSingleInstanceLock) {
         quitsCompletely: runsInBackground,
       });
       const tray = backgroundTray;
-      tray.sync(appBehavior.keepRunningInBackground);
+      const trayShown = () => !serverMode && appBehavior.keepRunningInBackground;
+      tray.sync(trayShown());
       const unsubscribeBackgroundTray = appBehavior.subscribe(() => {
-        tray.sync(appBehavior.keepRunningInBackground);
+        tray.sync(trayShown());
         tray.relabel();
         rebuildApplicationMenu();
       });
@@ -1719,7 +1728,7 @@ if (!hasSingleInstanceLock) {
 }
 
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
+  if (process.platform !== "darwin" && !serverMode) app.quit();
 });
 
 app.on("before-quit", (event) => {
@@ -1747,6 +1756,7 @@ function loadMenuBarIcon(): NativeImage | null {
 }
 
 function reopenMainWindow(): void {
+  if (serverMode) return;
   void windows
     .ensureMainWindow()
     .then(showMainWindow)

@@ -278,6 +278,7 @@ import type {
 } from "./ipc-chat-channels";
 import type { ClaudeCompactWindowSetting } from "./ipc-claude-compact-window";
 import type { ClaudeUserSetupSetting } from "./ipc-claude-user-setup";
+import type { AddComputerInput, ComputerCallInput, ComputerEvent, ComputersOverview } from "./ipc-computers";
 import type {
   CancelMessageLinkInput,
   ConversationFileSearchPage,
@@ -634,6 +635,7 @@ import type {
   WorkflowWebhookSecret,
 } from "./ipc-workflows";
 import type { ModelDefaults, ModelDefaultsChange } from "./model-defaults";
+import type { PhoneValue } from "./phone-wire";
 import type { PluginCatalog } from "./plugin-catalog";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
 import type { ChannelCompactAvailability } from "./team-protocol/channel-compact-availability-v1";
@@ -939,6 +941,15 @@ export const IPC_ENDPOINTS = {
     pushKey: request<undefined, PhonePushKey>()("phone-access:push-key"),
     pushSubscribe: request<PhonePushSubscriptionInput, PhoneAccessStatus>()("phone-access:push-subscribe"),
     pushUnsubscribe: request<PhonePushUnsubscribeInput, PhoneAccessStatus>()("phone-access:push-unsubscribe"),
+  },
+  computers: {
+    list: request<undefined, ComputersOverview>()("computers:list"),
+    add: request<AddComputerInput, ComputersOverview>()("computers:add"),
+    remove: request<string, ComputersOverview>()("computers:remove"),
+    reconnect: request<string, ComputersOverview>()("computers:reconnect"),
+    call: request<ComputerCallInput, PhoneValue>()("computers:call"),
+    changed: event<ComputersOverview>()("computers:changed"),
+    forwarded: event<ComputerEvent>()("computers:event"),
   },
   missions: {
     list: request<string, Mission[]>()("missions:list"),
@@ -1814,6 +1825,7 @@ export const IPC_GROUP_PATHS = {
   screenshots: "screenshots",
   marionLife: "marionLife",
   phoneAccess: "phoneAccess",
+  computers: "computers",
   missions: "missions",
   marionCode: "marionCode",
   webhookRelay: "webhookRelay",

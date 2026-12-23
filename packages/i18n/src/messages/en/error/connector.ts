@@ -93,6 +93,14 @@ export const messages = defineMessages("error.connector", {
   "error.connector.protonPassSignInTimeout": "The Proton sign-in took too long. Connect again.",
   "error.connector.protonPassSetupFailed":
     "Could not make the vault Shared with Marion Agent or its access key in Proton Pass. Connect again.",
+  "error.connector.computerHostInvalid": "This name of a computer is not valid. Select a computer from the list.",
+  "error.connector.computerUnknown": "This computer is not in the list now. Add it again.",
+  "error.connector.computerOffline": "{name} is not reachable. Check that it is on and has a connection.",
+  "error.connector.computerHasBots": "Bots still live on this computer. Move them first, then remove the computer.",
+  "error.connector.computerNotSupported":
+    "Bots can run on Linux computers, also on Windows with WSL. This computer has a different system.",
+  "error.connector.computerInstallFailed":
+    "Marion Agent could not start on {name}. The bots there are safe. Try again.",
   "error.connector.phoneAccessFailed": "Marion Agent could not change phone access. Try again.",
   "error.connector.phoneAccessPortBusy":
     "Another app uses the phone access port. Quit that app, then turn phone access on again.",

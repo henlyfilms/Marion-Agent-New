@@ -26,7 +26,12 @@ export type HostAdminDesktopApi = GroupApi<IpcEndpoints["hostAdmin"]>;
 
 export type StorageDesktopApi = GroupApi<IpcEndpoints["storage"]>;
 
-export interface MarionDesktopApi extends Omit<BridgedDesktopApi, "agent" | "browser"> {
+export interface ComputersDesktopApi extends GroupApi<IpcEndpoints["computers"]> {
+  select: (computerId: string) => void;
+}
+
+export interface MarionDesktopApi extends Omit<BridgedDesktopApi, "agent" | "browser" | "computers"> {
   agent: AgentDesktopApi;
+  computers: ComputersDesktopApi;
   browser: BrowserDesktopApi;
 }

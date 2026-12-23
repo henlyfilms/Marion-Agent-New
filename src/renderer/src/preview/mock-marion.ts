@@ -81,6 +81,7 @@ import {
   type ClientAgentSummary,
   CONTEXT_RESET_ITEM_TYPE,
   CONVERSATION_MEMORY_CHANGES_ITEM_TYPE,
+  type ComputersOverview,
   type ComputerUseState,
   type ConversationMessage,
   type ConversationReadState,
@@ -1677,6 +1678,44 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         addComposio: async () => undefined,
         onChanged: () => () => undefined,
         onConnectivity: () => () => undefined,
+      };
+    })(),
+    computers: (() => {
+      let overview: ComputersOverview = {
+        thisComputer: "Mac",
+        computers: [
+          {
+            id: "computer-laptop",
+            name: "Laptop",
+            host: "laptop",
+            state: "online",
+            problem: null,
+            bots: [{ id: "agent-laptop", name: "Night Owl", avatarUrl: null }],
+          },
+        ],
+      };
+      const listeners = new Set<(value: ComputersOverview) => void>();
+      const publish = (computers: ComputersOverview["computers"]) => {
+        overview = { ...overview, computers };
+        for (const listener of listeners) listener(overview);
+        return overview;
+      };
+      return {
+        list: async () => overview,
+        add: async ({ host, name }) =>
+          publish([
+            ...overview.computers,
+            { id: `computer-${host}`, name: name || host, host, state: "online", problem: null, bots: [] },
+          ]),
+        remove: async (id) => publish(overview.computers.filter((computer) => computer.id !== id)),
+        reconnect: async () => overview,
+        call: async () => null,
+        select: () => undefined,
+        onChanged: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        onForwarded: () => () => undefined,
       };
     })(),
     phoneAccess: (() => {
