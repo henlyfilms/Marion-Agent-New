@@ -26,7 +26,14 @@ case "$1" in
   is-failed) [ -f "$STATE" ] && ! kill -0 "$(cat "$STATE")" 2>/dev/null ;;
   stop) stop ;;
   start) start ;;
-  restart) stop; start ;;
+  restart)
+    stop
+    if [ "$(cat "$HOME/power-cut" 2>/dev/null)" = starting ]; then
+      rm "$HOME/power-cut"
+      kill -9 $PPID
+      exit 1
+    fi
+    start ;;
 esac
 `;
 const MOVE = `#!/bin/sh
@@ -37,14 +44,6 @@ if [ -f "$HOME/power-cut" ] && [ "$1" = "$HOME/.marion-server/$(cat "$HOME/power
 fi
 if [ "$1" = -Tf ]; then exec node -e 'require("node:fs").renameSync(process.argv[1],process.argv[2])' "$2" "$3"; fi
 exec /bin/mv "$@"
-`;
-const SLEEP = `#!/bin/sh
-if [ "$(cat "$HOME/power-cut" 2>/dev/null)" = starting ]; then
-  rm "$HOME/power-cut"
-  kill -9 $PPID
-  exit 1
-fi
-exec /bin/sleep "$@"
 `;
 const LINUX_MOVE = MOVE.replace(/^if \[ "\$1" = -Tf.*\n/m, "");
 const SUMS = `#!/bin/sh
@@ -77,7 +76,6 @@ beforeEach(() => {
     ["systemctl", SYSTEMCTL],
     ["loginctl", "#!/bin/sh\necho yes\n"],
     ["journalctl", "#!/bin/sh\n"],
-    ["sleep", SLEEP],
     ...(linux
       ? ([["mv", LINUX_MOVE]] as const)
       : ([
@@ -213,12 +211,11 @@ describe("server activation", () => {
       await install(works);
       NodeFs.writeFileSync(NodePath.join(home, "power-cut"), "starting");
       assert.equal((await install(next)).state, "error");
-      run("systemctl --user stop marion-server.service");
       assert.deepEqual(
         pick(await install(next)),
         starts ? active("ready", next) : active("failed", works),
       );
-      assert.deepEqual(opened().slice(0, 2), starts ? ["a", "b"] : ["a", "a"]);
+      assert.deepEqual(opened(), starts ? ["a", "b"] : ["a", "a"]);
       assert.isFalse(NodeFs.existsSync(NodePath.join(home, ".marion-server/trying")));
     });
   }
