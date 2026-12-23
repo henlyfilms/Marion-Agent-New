@@ -1,6 +1,12 @@
 import { EnvironmentId } from "@marion-code/contracts";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { deadlineStore, recordServerClock, secondTick, toServerClock } from "./clock.ts";
+import {
+  deadlineStore,
+  observeChatTime,
+  recordServerClock,
+  secondTick,
+  toServerClock,
+} from "./clock.ts";
 
 describe("deadlineStore", () => {
   afterEach(() => {
@@ -70,5 +76,17 @@ describe("server clock", () => {
       receivedAtMs: HOUR + 1_050,
     });
     expect(toServerClock(environmentId, HOUR + 1_900)).toBe(2_000);
+  });
+
+  it("keeps its reading when a chat arrives with times of a faster clock", () => {
+    const environmentId = EnvironmentId.make("arrival");
+    const inTime = { requestedAtMs: HOUR, receivedAtMs: HOUR + 50 };
+    recordServerClock(environmentId, { serverTimeMs: HOUR + 20, ...inTime });
+    observeChatTime(environmentId, HOUR + 252_000, HOUR + 1_000);
+    expect(toServerClock(environmentId, HOUR + 2_000)).toBe(HOUR + 2_000);
+
+    recordServerClock(environmentId, { serverTimeMs: HOUR - 9_000, ...inTime });
+    observeChatTime(environmentId, HOUR + 252_000, HOUR + 1_000);
+    expect(toServerClock(environmentId, HOUR + 2_000)).toBe(HOUR + 2_000);
   });
 });

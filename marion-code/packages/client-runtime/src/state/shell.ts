@@ -27,7 +27,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 import { AsyncResult, Atom } from "effect/reactivity";
 
-import { observeServerTime } from "../clock.ts";
+import { observeChatTime } from "../clock.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import { connectionProjectionPhase, type PreparedConnection } from "../connection/model.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
@@ -546,7 +546,7 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
             case "thread.updated":
               // Replayed catch-up deltas may predate a backward host clock correction.
               if (!waiting) {
-                observeServerTime(
+                observeChatTime(
                   environmentId,
                   DateTime.toEpochMillis(delta.thread.updatedAt),
                   receivedAtMs,
@@ -555,7 +555,7 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
               break;
             case "thread.patched":
               if (!waiting && delta.patch.updatedAt !== undefined) {
-                observeServerTime(
+                observeChatTime(
                   environmentId,
                   DateTime.toEpochMillis(delta.patch.updatedAt),
                   receivedAtMs,

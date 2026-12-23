@@ -127,6 +127,18 @@ export function observeServerTime(
   serverClockOffsets.set(environmentId, serverTimeMs - receivedAtMs);
 }
 
+/**
+ * `observeServerTime` for the time of the last change of a chat. A chat that moved here keeps the
+ * times of the computer it came from, so a time ahead of this clock is no reading of the host.
+ */
+export function observeChatTime(
+  environmentId: EnvironmentId,
+  changedAtMs: number,
+  receivedAtMs: number,
+): void {
+  observeServerTime(environmentId, Math.min(changedAtMs, receivedAtMs), receivedAtMs);
+}
+
 /** Converts client epoch milliseconds to the environment's clock. */
 export function toServerClock(environmentId: EnvironmentId, clientMs: number): number {
   return clientMs + (serverClockOffsets.get(environmentId) ?? 0);
