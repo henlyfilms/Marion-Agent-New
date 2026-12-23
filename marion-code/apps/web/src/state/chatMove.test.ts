@@ -80,11 +80,56 @@ it("says why a chat cannot move, before and after the start", async () => {
     expect.objectContaining({ description: "Working." }),
   );
   mocks.status.mockResolvedValue(
-    progress({ phase: "failed", error: { reason: "failed", message: "No room." } }),
+    progress({
+      moveId: "no-room",
+      phase: "failed",
+      error: { reason: "failed", message: "No room." },
+    }),
   );
   await watchChatMove(threadId);
   expect(mocks.toast).toHaveBeenLastCalledWith(
     expect.objectContaining({ description: "No room." }),
   );
   expect(appAtomRegistry.get(chatMovesAtom).size).toBe(0);
+});
+
+it("keeps following a move while its status cannot be read, and reports its end once", async () => {
+  vi.useFakeTimers();
+  try {
+    const failed = progress({
+      moveId: "lost-line",
+      phase: "failed",
+      error: { reason: "failed", message: "No room." },
+    });
+    mocks.status
+      .mockResolvedValueOnce(progress({ moveId: "lost-line" }))
+      .mockRejectedValueOnce(new Error("no answer"))
+      .mockRejectedValueOnce(new Error("no answer"))
+      .mockRejectedValueOnce(new Error("no answer"))
+      .mockResolvedValue(failed);
+    const watching = watchChatMove(threadId);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(appAtomRegistry.get(chatMovesAtom).has(threadId)).toBe(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await watching;
+    expect(mocks.toast).toHaveBeenCalledOnce();
+    expect(appAtomRegistry.get(chatMovesAtom).size).toBe(0);
+    await watchChatMove(threadId);
+    expect(mocks.toast).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("says at the end what it only found out on the way", async () => {
+  const late = [{ what: "Some older versions of files", why: "They are too large." }];
+  mocks.status.mockResolvedValue(progress({ moveId: "late", phase: "done", left: late, late }));
+  await watchChatMove(threadId);
+  expect(mocks.toast).toHaveBeenCalledOnce();
+  expect(mocks.toast).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: "info",
+      description: "Some older versions of files: They are too large.",
+    }),
+  );
 });

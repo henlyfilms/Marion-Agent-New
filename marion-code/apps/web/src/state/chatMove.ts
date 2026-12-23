@@ -19,6 +19,7 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 
 const POLL_MS = 400;
+const RETRY_MS = 3_000;
 
 /** How the move of a chat goes, for the chats that this window started or found moving. */
 export const chatMovesAtom = Atom.make<ReadonlyMap<ThreadId, ChatMoveProgress>>(new Map()).pipe(
@@ -50,6 +51,8 @@ const show = (threadId: ThreadId, progress: ChatMoveProgress | null) => {
   appAtomRegistry.set(chatMovesAtom, next);
 };
 
+const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const reportFailure = (description: string) =>
@@ -60,7 +63,22 @@ const reportFailure = (description: string) =>
 const hasEnded = ({ phase }: ChatMoveProgress) =>
   phase === "done" || phase === "failed" || phase === "cancelled";
 
+const reported = new Set<string>();
+
 const report = (progress: ChatMoveProgress) => {
+  if (reported.has(progress.moveId)) return;
+  reported.add(progress.moveId);
+  const late = progress.late ?? [];
+  if (progress.phase === "done" && late.length > 0) {
+    toastManager.add(
+      stackedThreadToast({
+        type: "info",
+        title: m(msg("Some things did not go along")),
+        description: late.map(({ what, why }) => `${what}: ${why}`).join(" "),
+        timeout: 0,
+      }),
+    );
+  }
   if (progress.phase === "failed" && progress.error !== null) reportFailure(progress.error.message);
   const kept = progress.arrival?.replacedIn ?? null;
   if (progress.phase === "done" && kept !== null) {
@@ -83,17 +101,19 @@ export async function watchChatMove(threadId: ThreadId): Promise<void> {
   watched.add(threadId);
   try {
     for (;;) {
-      const progress = await moves.status(threadId);
+      const progress = await moves.status(threadId).catch(() => undefined);
+      if (progress === undefined) {
+        await pause(RETRY_MS);
+        continue;
+      }
       if (progress === null) return;
       if (hasEnded(progress)) {
         report(progress);
         return;
       }
       show(threadId, progress);
-      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      await pause(POLL_MS);
     }
-  } catch {
-    // The window asks again as soon as the chat says that it is still moving.
   } finally {
     watched.delete(threadId);
     show(threadId, null);
