@@ -12,7 +12,13 @@ const STATES: BillingStates = {
   reports: { "claude-api": "ready", "openai-api": "ready" },
   modal: "ready",
   colab: "ready",
-  mail: { state: "ready", accounts: ["owner@example.com"], inboxOnly: false, readAt: `${TODAY}T20:00:00.000Z` },
+  mail: {
+    state: "ready",
+    accounts: ["owner@example.com"],
+    inboxOnly: false,
+    missed: false,
+    readAt: `${TODAY}T20:00:00.000Z`,
+  },
 };
 
 let count = 0;
@@ -157,6 +163,7 @@ describe("payments from receipts", () => {
       state: "failed",
       accounts: ["a@b.c"],
       inboxOnly: false,
+      missed: false,
       readAt: "2026-12-22T20:00:00.000Z",
     };
     const next = view({ mails }, { mail }, "2027-01-05");
@@ -167,8 +174,14 @@ describe("payments from receipts", () => {
     const inbox = view({ mails }, { mail: { ...mail, state: "ready", inboxOnly: true } });
     expect(inbox.totals).toMatchObject({ monthUsd: 108.25, allUsd: 108.25 });
     expect(inbox.months.map((month) => month.paidUsd).slice(0, 2)).not.toContain(0);
+    const missed = view({ mails: [] }, { mail: { ...mail, state: "ready", missed: true } });
+    expect(missed.totals).toMatchObject({ monthUsd: null, yearUsd: null });
+    expect(missed.receipts).toMatchObject({ missed: true });
     expect(inbox.receipts).toMatchObject({ inboxOnly: true, readAt: mail.readAt });
-    const none = view({}, { mail: { state: "not-set-up", accounts: [], inboxOnly: false, readAt: null } });
+    const none = view(
+      {},
+      { mail: { state: "not-set-up", accounts: [], inboxOnly: false, missed: false, readAt: null } },
+    );
     expect(none.totals).toMatchObject({ monthUsd: null, yearUsd: null, allUsd: null });
     expect(none.credits.map((credit) => credit.boughtUsd)).toEqual([null, null, null]);
   });
@@ -284,7 +297,10 @@ describe("plans", () => {
   });
 
   it("invents nothing when nothing is known", () => {
-    const overview = view({}, { mail: { state: "not-set-up", accounts: [], inboxOnly: false, readAt: null } });
+    const overview = view(
+      {},
+      { mail: { state: "not-set-up", accounts: [], inboxOnly: false, missed: false, readAt: null } },
+    );
     for (const plan of overview.plans)
       expect(plan).toMatchObject({ name: null, priceUsd: null, lastPaidUsd: null, nextDate: null, dateSource: null });
     expect(overview.payments).toEqual([]);
@@ -359,8 +375,11 @@ describe("plans", () => {
     const late = view({ mails: [paid] }, {}, "2027-01-03");
     expect(late.warnings).toEqual([{ kind: "no-receipt", provider: "claude", date: "2026-12-29" }]);
     expect(
-      view({ mails: [paid] }, { mail: { state: "failed", accounts: [], inboxOnly: false, readAt: null } }, "2027-01-03")
-        .warnings,
+      view(
+        { mails: [paid] },
+        { mail: { state: "failed", accounts: [], inboxOnly: false, missed: false, readAt: null } },
+        "2027-01-03",
+      ).warnings,
     ).toEqual([]);
   });
 
@@ -494,7 +513,7 @@ describe("API credits", () => {
     expect(creditOf(view({ mails: recent, reports }), "claude-api")).toMatchObject({ leftUsd: 22 });
     const closed = view(
       { mails: recent, reports },
-      { mail: { state: "failed", accounts: [], inboxOnly: false, readAt: null } },
+      { mail: { state: "failed", accounts: [], inboxOnly: false, missed: false, readAt: null } },
     );
     expect(creditOf(closed, "claude-api")).toMatchObject({ leftUsd: null });
     const over = { "claude-api": report({ "2026-12-05": 30 }) };
@@ -511,6 +530,7 @@ describe("API credits", () => {
       state: "failed",
       accounts: [],
       inboxOnly: false,
+      missed: false,
       readAt: "2026-12-10T20:00:00.000Z",
     };
     expect(creditOf(view({ mails, reports }, { mail }), "claude-api")).toMatchObject({

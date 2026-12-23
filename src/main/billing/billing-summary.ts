@@ -49,7 +49,7 @@ export interface BillingStates {
   reports: Record<BillingKeyProvider, BillingReportState>;
   modal: BillingReadState;
   colab: BillingReadState;
-  mail: { state: BillingMailState; accounts: string[]; inboxOnly: boolean; readAt: string | null };
+  mail: { state: BillingMailState; accounts: string[]; inboxOnly: boolean; missed: boolean; readAt: string | null };
 }
 
 function useValue(rows: readonly BillingUse[]): { usd: number; partial: boolean } | null {
@@ -181,8 +181,9 @@ export function billingOverview(
   const receipts = receiptPayments(file);
   const payments = billingPayments(file);
   const unread = openMails(file, receipts);
-  const receiptsReadAt = states.mail.inboxOnly ? null : states.mail.readAt;
-  const areReceiptsReady = states.mail.state === "ready" && !states.mail.inboxOnly;
+  const isPartialRead = states.mail.inboxOnly || states.mail.missed;
+  const receiptsReadAt = isPartialRead ? null : states.mail.readAt;
+  const areReceiptsReady = states.mail.state === "ready" && !isPartialRead;
   const histories = BILLING_PLAN_PROVIDERS.map((provider) => {
     const history = planHistory(file, provider, receipts, payments);
     return { facts: planFacts(file, provider, history, today), changes: planChanges(file, provider, history) };
@@ -225,6 +226,7 @@ export function billingOverview(
       state: states.mail.state,
       accounts: states.mail.accounts,
       inboxOnly: states.mail.inboxOnly,
+      missed: states.mail.missed,
       readAt: states.mail.readAt,
       unread: unread.slice(0, BILLING_LIMITS.mails).map(unreadMail),
     },

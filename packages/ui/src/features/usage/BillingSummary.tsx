@@ -95,13 +95,16 @@ export function BillingTotals(props: { overview: BillingOverview; refreshing: bo
   const receiptsNote = (): AppTextKey | null => {
     if (props.overview.receipts.state === "refused") return "billing.receipts.refused";
     if (props.overview.receipts.inboxOnly) return "billing.receipts.inboxOnly";
+    if (props.overview.receipts.missed) return "billing.receipts.missed";
     return props.overview.receipts.state === "not-set-up" && !billingPaidKnown(props.overview)
       ? "billing.receipts.start"
       : null;
   };
   const gmailLabel = (): AppTextKey => {
     if (props.overview.receipts.state === "refused") return "billing.receipts.fix";
-    return props.overview.receipts.inboxOnly ? "billing.receipts.open" : "billing.receipts.connect";
+    return props.overview.receipts.inboxOnly || props.overview.receipts.missed
+      ? "billing.receipts.open"
+      : "billing.receipts.connect";
   };
   return (
     <section class="usage-hero" aria-label={t("billing.total.label")}>

@@ -96,7 +96,7 @@ const EMPTY = (overview: BillingOverview): BillingOverview => ({
   ...overview,
   payments: [],
   warnings: [],
-  receipts: { state: "not-set-up", accounts: [], inboxOnly: false, readAt: null, unread: [] },
+  receipts: { state: "not-set-up", accounts: [], inboxOnly: false, missed: false, readAt: null, unread: [] },
   totals: {
     monthUsd: null,
     yearUsd: null,
@@ -527,6 +527,12 @@ it("says that payments can be missing when Gmail shows only the Inbox", async ()
   await openWith((overview) => ({ ...overview, receipts: { ...overview.receipts, inboxOnly: true } }));
   expect(region("What you pay").getByText(/^Gmail shows only the Inbox/u)).toBeTruthy();
   expect(region("Connections").getByText(/^Gmail shows only the Inbox/u)).toBeTruthy();
+});
+
+it("says that payments can be missing when Gmail did not give a mail", async () => {
+  await openWith((overview) => ({ ...overview, receipts: { ...overview.receipts, missed: true } }));
+  expect(region("What you pay").getByText(/^Gmail did not give some mails/u)).toBeTruthy();
+  expect(region("Connections").getByText(/^Gmail did not give some mails/u)).toBeTruthy();
 });
 
 it("shows what was paid when the tax of a purchase is not known", async () => {

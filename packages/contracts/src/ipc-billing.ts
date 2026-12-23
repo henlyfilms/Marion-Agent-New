@@ -195,6 +195,7 @@ interface BillingReceipts {
   state: BillingMailState;
   accounts: string[];
   inboxOnly: boolean;
+  missed: boolean;
   readAt: string | null;
   unread: BillingMail[];
 }

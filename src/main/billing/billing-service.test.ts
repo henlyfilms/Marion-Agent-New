@@ -33,6 +33,7 @@ let requests: { url: URL; headers: Headers }[];
 let searches: GmailSearch[];
 let inbox: Record<string, GmailMail[] | GmailFailure>;
 let inboxOnly: boolean;
+let isMissing: boolean;
 let olderMails: GmailMail[];
 let keys: Map<BillingKeyProvider, string>;
 let findMails: ((query: string) => GmailMail[]) | null;
@@ -79,6 +80,7 @@ async function open(use: unknown = { buckets: [], sources }) {
       accounts: () => Object.keys(inbox).map((id) => ({ id, address: `${id}@example.com`, inboxOnly })),
       search: (input) => {
         searches.push(input);
+        if (isMissing) input.onMissed?.(1);
         if (findMails) return Effect.succeed(findMails(input.query));
         const mails = input.query.includes(" before:") ? olderMails : (inbox[input.accountId] ?? []);
         if (mails instanceof GmailFailure) return Effect.fail(mails);
@@ -114,6 +116,7 @@ beforeEach(async () => {
   searches = [];
   inbox = {};
   inboxOnly = false;
+  isMissing = false;
   olderMails = [];
   findMails = null;
   waitFor = null;
@@ -280,6 +283,22 @@ describe("billing service", () => {
     searches = [];
     await refresh();
     expect(searches.every((search) => search.query.includes("after:"))).toBe(true);
+  });
+
+  it("says when Gmail did not give a mail, and reads the full mailbox again", async () => {
+    inbox = { one: [] };
+    isMissing = true;
+    const { refresh } = await open();
+    expect(await refresh()).toMatchObject({
+      receipts: { state: "ready", missed: true },
+      totals: { monthUsd: null, yearUsd: null },
+    });
+    now += 120_000;
+    searches = [];
+    isMissing = false;
+    inbox = { one: [receipt({})] };
+    expect(await refresh()).toMatchObject({ receipts: { missed: false }, totals: { allUsd: 108.25 } });
+    expect(searches.some((search) => search.query.includes("after:"))).toBe(false);
   });
 
   it("reads a mailbox with more than one page", async () => {

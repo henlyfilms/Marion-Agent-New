@@ -18,6 +18,7 @@ export interface GmailSearch {
   accountId: string;
   query: string;
   limit: number;
+  onMissed?: (mails: number) => void;
 }
 
 export interface GmailMailSource {

@@ -137,6 +137,8 @@ export const messages = defineMessages("billing", {
   "billing.receipts.refused": "Marion Agent cannot sign in to Gmail. Connect the account again to read new receipts.",
   "billing.receipts.inboxOnly":
     "Gmail shows only the Inbox, so payments can be missing. In the Gmail settings, show All Mail in IMAP.",
+  "billing.receipts.missed":
+    "Gmail did not give some mails, so payments can be missing. Marion Agent reads them again when you refresh.",
   "billing.receipts.failed": "Could not read Gmail now. The payments read before still show.",
   "billing.receipts.connect": "Connect Gmail",
   "billing.receipts.fix": "Fix Gmail",

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { EMPTY_GMAIL_STATUS, GMAIL_LIMITS, type GmailConnectorStatus } from "@marion/contracts/ipc";
 import { redactSecrets } from "@marion/logging";
 import { Effect } from "effect";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GatewayCredentialStore } from "../messaging-gateways/gateway-credential-store";
 import { type FakeGmailOptions, FakeGmailServer, type FakeMail } from "./fake-gmail-server";
 import type { GmailFailure } from "./gmail-failure";
@@ -370,8 +370,10 @@ describe("GmailService", () => {
       { ...receipt(5), fetch: "empty" },
     ];
     const { service, accountId, server } = await connected({ mails });
-    const found = await Effect.runPromise(service.search({ accountId, query: "x", limit: 10 }));
+    const onMissed = vi.fn();
+    const found = await Effect.runPromise(service.search({ accountId, query: "x", limit: 10, onMissed }));
     expect(found.map((mail) => mail.uid)).toEqual([4, 1]);
+    expect(onMissed).toHaveBeenCalledOnce();
     expect(found[0]?.from.address).toBe("billing@shop.com");
     const fetches = server.commands.filter((command) => command.startsWith("UID FETCH"));
     expect(fetches.map((command) => command.split(" ")[2])).toEqual(["5,4,3,2,1", "5", "3", "2"]);

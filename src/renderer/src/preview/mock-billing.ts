@@ -194,6 +194,7 @@ export function mockBilling(): MarionDesktopApi["billing"] {
         state: "ready",
         accounts: ["owner@example.com"],
         inboxOnly: false,
+        missed: false,
         readAt: new Date().toISOString(),
         unread,
       },

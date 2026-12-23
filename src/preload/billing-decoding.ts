@@ -230,6 +230,7 @@ export function decodeBillingOverview(value: unknown): BillingOverview {
       state: choice(BILLING_MAIL_STATES, receipts.state),
       accounts: list(receipts.accounts, BILLING_LIMITS.mails, (account) => text(account, BILLING_LIMITS.address)),
       inboxOnly: flag(receipts.inboxOnly),
+      missed: flag(receipts.missed),
       readAt: orNull(receipts.readAt, date),
       unread: list(receipts.unread, BILLING_LIMITS.mails, mail),
     },

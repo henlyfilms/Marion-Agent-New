@@ -69,6 +69,7 @@ export type MailEdit =
 interface MailCursor {
   at: string;
   inboxOnly: boolean;
+  missed: boolean;
   parser: number;
 }
 
@@ -267,7 +268,7 @@ export function decodeBillingFile(value: unknown): BillingFile | null {
       entries(value.mailCursors).flatMap(([id, entry]) => {
         const at = instant(entry.at);
         return at && typeof entry.parser === "number"
-          ? [[id, { at, inboxOnly: entry.inboxOnly === true, parser: entry.parser }]]
+          ? [[id, { at, inboxOnly: entry.inboxOnly === true, missed: entry.missed === true, parser: entry.parser }]]
           : [];
       }),
     ),

@@ -272,7 +272,10 @@ export class GmailService implements GmailMailSource {
       unread += unreadable;
       start += batch.length;
     }
-    if (unread > 0) logger.warn("Gmail did not give some mails of a search.", { mails: unread });
+    if (unread > 0) {
+      logger.warn("Gmail did not give some mails of a search.", { mails: unread });
+      input.onMissed?.(unread);
+    }
     return this.#owned(account, newestFirst(found));
   });
 

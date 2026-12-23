@@ -165,7 +165,7 @@ export class BillingService {
     const { mailCursors } = this.#options.store.get();
     const known = this.#options.mail.accounts();
     const accounts = known.map((account) => account.address);
-    if (known.length === 0) return { state: "not-set-up", accounts, inboxOnly: false, readAt: null };
+    if (known.length === 0) return { state: "not-set-up", accounts, inboxOnly: false, missed: false, readAt: null };
     const readAts = known.flatMap((account) => mailCursors[account.id]?.at ?? []).sort();
     const isRead = readAts.length === known.length;
     const { state } = this.#states.mail;
@@ -173,6 +173,7 @@ export class BillingService {
       state: state === "ready" && !isRead ? "unread" : state,
       accounts,
       inboxOnly: known.some((account) => mailCursors[account.id]?.inboxOnly),
+      missed: known.some((account) => mailCursors[account.id]?.missed),
       readAt: isRead ? (readAts[0] ?? null) : null,
     };
   }
@@ -289,13 +290,17 @@ export class BillingService {
   async #refreshMailbox(accountId: string): Promise<BillingMailState> {
     const startedAt = this.#readAt();
     const cursor = this.#options.store.get().mailCursors[accountId];
-    const isComplete = cursor?.parser === BILLING_MAIL_PARSER && !cursor.inboxOnly;
+    const isComplete = cursor?.parser === BILLING_MAIL_PARSER && !cursor.inboxOnly && !cursor.missed;
     const since = isComplete ? Date.parse(cursor.at) - MAIL_OVERLAP_MS : null;
     let inboxOnly = false;
+    let missed = false;
+    const onMissed = () => {
+      missed = true;
+    };
     try {
       const seen = new Map<string, MailFact | null>();
       for (const query of BILLING_MAIL_QUERIES) {
-        for (const mail of await this.#searchMails(accountId, query, since)) {
+        for (const mail of await this.#searchMails({ accountId, query, onMissed }, since)) {
           const id = billingMailId(mail);
           seen.set(id, clearerFact(seen.get(id) ?? null, readBillingMail(mail)));
         }
@@ -304,7 +309,10 @@ export class BillingService {
       await this.#save((file) => ({
         ...file,
         mails: withMails(file.mails, accountId, seen),
-        mailCursors: { ...file.mailCursors, [accountId]: { at: startedAt, inboxOnly, parser: BILLING_MAIL_PARSER } },
+        mailCursors: {
+          ...file.mailCursors,
+          [accountId]: { at: startedAt, inboxOnly, missed, parser: BILLING_MAIL_PARSER },
+        },
       }));
       return "ready";
     } catch (error) {
@@ -313,9 +321,9 @@ export class BillingService {
     }
   }
 
-  async #searchMails(accountId: string, query: string, since: number | null): Promise<GmailMail[]> {
+  async #searchMails(wanted: Omit<GmailSearch, "limit">, since: number | null): Promise<GmailMail[]> {
     const search = (range: string) =>
-      Effect.runPromise(this.#options.mail.search({ accountId, query: `${query}${range}`, limit: MAIL_PAGE }), {
+      Effect.runPromise(this.#options.mail.search({ ...wanted, query: `${wanted.query}${range}`, limit: MAIL_PAGE }), {
         signal: this.#stop.signal,
       });
     const seconds = (at: number) => Math.floor(at / 1000);
