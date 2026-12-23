@@ -3064,6 +3064,7 @@ export async function createApplicationServices({
   });
   billingToolHost = {
     allows: (agentId) => billing.isAgentAllowed(agentId),
+    allow: (agentId) => billing.allowAgent(agentId),
     read: () => billing.overview(true),
   };
   teardown.push(TEARDOWN_ORDER.agentLog, "the billing commands", () => {

@@ -1,8 +1,8 @@
 import type { BillingOverview } from "@marion/contracts/ipc";
-import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect, Result } from "effect";
 import { z } from "zod";
+import { ACCESS_REFUSED, type AccessAnswer } from "./bot-access";
 import { marionToolFailure, marionToolResult } from "./routine-tools";
 import { toolStep } from "./tool-operation";
 
@@ -23,6 +23,7 @@ export const BILLING_TOOL_NAMES: ReadonlySet<string> = new Set(BILLING_TOOL_DEFI
 
 export interface BillingToolHost {
   allows: (agentId: string) => boolean;
+  allow: (agentId: string) => Effect.Effect<unknown, unknown>;
   read: () => Effect.Effect<BillingOverview, { cause: unknown }>;
 }
 
@@ -33,16 +34,31 @@ export interface BillingToolCaller {
   askedByPerson: boolean;
 }
 
-function billingRefusal(billing: BillingToolHost, caller: BillingToolCaller): string | null {
+function billingRefusal(caller: BillingToolCaller): string | null {
   if (caller.fromMember) return "A team member's message cannot read billing.";
   if (caller.inChannel) return "Billing does not work in a channel. Tell the user to ask in this agent's own chat.";
-  if (!billing.allows(caller.agentId)) return sourceText("error.billing.notShared");
   return caller.askedByPerson
     ? null
     : "Billing is read only when the user asks for it in a message. Tell the user to ask in this agent's own chat.";
 }
 
+function toConnect({ receipts, credits }: BillingOverview): string[] {
+  const steps: string[] = [];
+  if (receipts.state === "not-set-up") steps.push("Gmail, for the receipts");
+  if (receipts.state === "refused") steps.push("Gmail again: Google refused the sign-in");
+  for (const { provider, report, leftUsd } of credits) {
+    if (report === "no-key") steps.push(`${provider}: an Admin key, for the API use`);
+    if (report === "refused") steps.push(`${provider}: a new Admin key, because the saved key was refused`);
+    if (report === "no-report" && leftUsd === null) steps.push(`${provider}: the credit balance, which the user types`);
+  }
+  return steps;
+}
+
+const CONNECT_NEXT =
+  "Tell the user what is missing or to check, and call marion.show_setting with usage.billing: its card opens Billing. When the user says that it is done, read billing again and tell them what changed. Never ask for a password or a key in the chat.";
+
 function billingView(overview: BillingOverview) {
+  const missing = toConnect(overview);
   return {
     today: overview.today,
     currency: "USD",
@@ -63,7 +79,10 @@ function billingView(overview: BillingOverview) {
     apiCredits: overview.credits,
     modal: overview.modal,
     colab: overview.colab,
+    toConnect: missing,
+    ...(missing.length > 0 || overview.receipts.unread.length > 0 ? { next: CONNECT_NEXT } : {}),
     receipts: {
+      gmailAccounts: overview.receipts.accounts.length,
       state: overview.receipts.state,
       readAt: overview.receipts.readAt,
       onlyInboxRead: overview.receipts.inboxOnly,
@@ -89,12 +108,17 @@ export const handleBillingTool = Effect.fn("BillingTools.handle")(function* (
   billing: BillingToolHost | null,
   caller: BillingToolCaller,
   redact: (text: string) => string,
+  askAccess: () => Effect.Effect<AccessAnswer>,
 ) {
   if (!BILLING_TOOL_NAMES.has(tool)) return null;
   if (!billing) return marionToolFailure("Billing is not available on this Marion Agent.");
-  const refusal = billingRefusal(billing, caller);
+  const refusal = billingRefusal(caller);
   if (refusal !== null) return marionToolFailure(refusal);
   yield* toolStep(() => readSchema.parse(args ?? {}));
+  if (!billing.allows(caller.agentId)) {
+    const answer = yield* askAccess();
+    if (answer !== "given") return marionToolFailure(ACCESS_REFUSED[answer]);
+  }
   const read = yield* Effect.result(billing.read());
   if (Result.isFailure(read)) {
     logger.warn("Could not read the billing for an agent.", toLogValue(read.failure.cause));

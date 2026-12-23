@@ -214,6 +214,10 @@ export class GmailService implements GmailMailSource {
     return this.status();
   });
 
+  readonly allowAgent = Effect.fn("GmailService.allowAgent")(function* (this: GmailService, agentId: string) {
+    return yield* this.setAgents({ agentIds: [...this.#options.store.get().agentIds, agentId] });
+  });
+
   readonly agentDeleted = Effect.fn("GmailService.agentDeleted")(function* (this: GmailService, agentId: string) {
     this.#deletedAgents.add(agentId);
     yield* this.#keepAgents((id) => id !== agentId);

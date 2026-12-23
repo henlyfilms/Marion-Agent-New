@@ -264,6 +264,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
       "A short explainer of Marion Agent credits: they pay for pictures, videos and voices that agents make, chats do not use them, each media model has its own price, and packs of credits can be bought.",
     words: "credits credit tokens token price prices cost costs pay balance buy pack packs media picture video free",
   },
+  "usage.billing": {
+    title: "Billing",
+    place: "Marion Agent > Usage > Billing",
+    about:
+      "The owner's plans, payments, API spend and credits, the accounts and keys that they come from, the mails to check, and the bots that can read them.",
+    words: "billing invoice receipt payment paid plan subscription renew spend api credits balance admin key connect",
+  },
   "agent.model": {
     title: "Agent model",
     place: AGENT,

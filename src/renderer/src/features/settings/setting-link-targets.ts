@@ -4,15 +4,17 @@ import type { AgentSettingLinkId } from "@marion/ui/features/conversation/agent-
 import { type SettingsTab, settingsTabShown } from "./settings-tabs";
 
 type CreditsSettingLinkId = "credits.explainer";
+type PageSettingLinkId = "usage.billing";
 
 export type AppSettingLinkId = Exclude<SettingLinkId, AgentSettingLinkId | CreditsSettingLinkId>;
+type RowSettingLinkId = Exclude<AppSettingLinkId, PageSettingLinkId>;
 
 export interface AppSettingLinkTarget {
   tab: SettingsTab;
   row: AppTextKey;
 }
 
-const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTarget> = {
+const TARGETS: Record<Exclude<RowSettingLinkId, "island.show">, AppSettingLinkTarget> = {
   "general.send-shortcut": { tab: "general", row: "settings.sendShortcut.title" },
   "general.sort-chats": { tab: "general", row: "sidebar.order.title" },
   "general.agent-steps": { tab: "general", row: "settings.showAgentSteps.title" },
@@ -54,7 +56,7 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
 };
 
 export function appSettingLinkTarget(
-  settingId: AppSettingLinkId,
+  settingId: RowSettingLinkId,
   platform: AppInfo["platform"] | undefined,
 ): AppSettingLinkTarget {
   if (settingId !== "island.show") return TARGETS[settingId];
@@ -67,9 +69,11 @@ export function appSettingLinkTarget(
 export function appSettingRowOpener(
   surface: () => { platform: AppInfo["platform"] | undefined; chatWindow: boolean },
   openRow: (tab: SettingsTab, row: AppTextKey) => void,
+  openBilling: () => void,
 ): (settingId: AppSettingLinkId) => (() => void) | undefined {
   return (settingId) => {
     const current = surface();
+    if (settingId === "usage.billing") return current.chatWindow ? undefined : openBilling;
     const target = appSettingLinkTarget(settingId, current.platform);
     return settingsTabShown(target.tab, current) ? () => openRow(target.tab, target.row) : undefined;
   };

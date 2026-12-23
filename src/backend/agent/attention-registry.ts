@@ -261,13 +261,15 @@ export function ownerKeepsDeciding(pending: {
   readonly needsPhone?: boolean | undefined;
   readonly payment?: boolean | undefined;
   readonly reconciliation?: boolean | undefined;
+  readonly dataAccess?: boolean | undefined;
 }): boolean {
   return (
     pending.media !== undefined ||
     pending.creditsHold !== undefined ||
     pending.needsPhone === true ||
     pending.payment === true ||
-    pending.reconciliation === true
+    pending.reconciliation === true ||
+    pending.dataAccess === true
   );
 }
 
@@ -286,6 +288,7 @@ interface PendingApproval {
   needsPhone?: boolean;
   payment?: boolean;
   reconciliation?: boolean;
+  dataAccess?: boolean;
 }
 
 export type ToolApprovalDecision = "accept" | "decline" | "cancel";
@@ -1457,6 +1460,7 @@ export class AttentionRegistry {
       readonly ownerOnly?: boolean;
       readonly payment?: boolean;
       readonly reconciliation?: boolean;
+      readonly dataAccess?: boolean;
     } = {},
   ) {
     return (yield* this.#awaitToolAnswer(client, request, approval, options)).decision;
@@ -1524,6 +1528,7 @@ export class AttentionRegistry {
       readonly media?: MediaApprovalOffer;
       readonly payment?: boolean;
       readonly reconciliation?: boolean;
+      readonly dataAccess?: boolean;
     },
   ) {
     if (request.signal?.aborted) return { decision: "cancel" } as const;
@@ -1560,6 +1565,7 @@ export class AttentionRegistry {
       ...(options.needsPhone ? { needsPhone: true } : {}),
       ...(options.payment ? { payment: true } : {}),
       ...(options.reconciliation ? { reconciliation: true } : {}),
+      ...(options.dataAccess ? { dataAccess: true } : {}),
     });
     return yield* Deferred.await(answer);
   }).bind(this);

@@ -11,7 +11,5 @@ export const messages = defineMessages("error.billing", {
     "This is not an OpenAI Admin key. An Admin key starts with sk-admin-. Make one in the OpenAI organization settings.",
   "error.billing.keyRefused": "The provider refused this key. Check that it can read usage and costs, then try again.",
   "error.billing.keyNotChecked": "Could not check this key now. Check your connection, then try again.",
-  "error.billing.notShared":
-    "This agent cannot read billing. The user can turn it on in Usage, Billing, under the bots that can read billing.",
   "error.billing.tooManyPayments": "The payment list is full. Delete old payments first.",
 });

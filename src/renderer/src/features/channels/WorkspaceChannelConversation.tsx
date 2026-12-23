@@ -18,6 +18,7 @@ import { appSettingRowOpener } from "../settings/setting-link-targets";
 import { useSettings } from "../settings/settings-context";
 import { isReaderAuthor } from "../team/reader-identity";
 import { usePresence } from "../team/team-context";
+import { useUsage } from "../usage/usage-context";
 import { useWindowPage } from "../window/window-page-context";
 import { ChannelErrorNotice } from "./ChannelConversationParts";
 import { createChannelConversation } from "./channel-conversation";
@@ -54,6 +55,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => O
     openAppSettings,
   } = useSettings();
   const { agentStatus, agentList, updateAgent, setAgentAvatar, userPausedAgentIds } = useAgents();
+  const usage = useUsage();
   const { approvals, pendingPrompts, usageLimits } = useTurns();
   const {
     browserTabs,
@@ -125,6 +127,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => O
       appSettingOpener={appSettingRowOpener(
         () => ({ platform: platform.appInfo()?.platform, chatWindow: platform.chatWindow !== null }),
         openAppSettingRow,
+        () => usage.openBilling(activeServer()?.id ?? "local"),
       )}
       agentStatus={shownAgentStatus()}
       agent={undefined}

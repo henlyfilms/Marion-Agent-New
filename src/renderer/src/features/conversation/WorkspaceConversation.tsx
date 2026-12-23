@@ -406,6 +406,7 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
         appSettingOpener={appSettingRowOpener(
           () => ({ platform: platform.appInfo()?.platform, chatWindow: platform.chatWindow !== null }),
           openAppSettingRow,
+          () => usage.openBilling(activeServer()?.id ?? "local"),
         )}
         onOpenMcpSignIn={(() => {
           const server = activeServer();

@@ -128,6 +128,7 @@ import type { AttachmentGateway } from "./attachment-gateway";
 import type { AttentionRegistry, CodexSubagentParent } from "./attention-registry";
 import { type AvatarImageDecoder, loadAvatarFile } from "./avatar-file";
 import { BILLING_TOOL_NAMES, type BillingToolHost, handleBillingTool } from "./billing-tool";
+import { type AccessAsk, BotAccessAsks } from "./bot-access";
 import {
   type AgentBrowserProfiles,
   agentBrowserProfileView,
@@ -557,6 +558,7 @@ export class MarionToolRouter {
   readonly #crm: () => CrmHandle | null;
   readonly #gmail: () => GmailToolHost | null;
   readonly #billing: () => BillingToolHost | null;
+  readonly #accessAsks = new BotAccessAsks();
   readonly #missions: () => MissionRunner | null;
   readonly #crmAgentVisibleToMembers: (agentId: string) => boolean;
   readonly #personCanAdminister: (personId: string) => boolean;
@@ -1353,7 +1355,7 @@ export class MarionToolRouter {
     params: DynamicToolCallParams,
     senderAgentId: string,
     reason: string,
-    reconciliation?: true,
+    keep?: { readonly reconciliation?: true; readonly dataAccess?: true },
   ) {
     return this.#attention.awaitToolApproval(
       client,
@@ -1370,7 +1372,7 @@ export class MarionToolRouter {
         grantRoot: null,
         permissions: null,
       },
-      { ownerOnly: true, ...(reconciliation ? { reconciliation } : {}) },
+      { ownerOnly: true, ...keep },
     );
   }
 
@@ -1963,6 +1965,15 @@ export class MarionToolRouter {
       if (crmResult) return crmResult;
     }
 
+    const askAccess = (data: AccessAsk["data"], reason: string, grant: AccessAsk["grant"]) =>
+      this.#accessAsks.ask({
+        agentId: senderAgentId,
+        turnId: params.turnId,
+        data,
+        card: () => this.#ownerApproval(client, request, params, senderAgentId, reason, { dataAccess: true }),
+        grant,
+      });
+
     if (GMAIL_TOOL_NAMES.has(params.tool)) {
       const gmailResult = yield* handleGmailTool(
         params.tool,
@@ -1978,6 +1989,19 @@ export class MarionToolRouter {
           },
         ),
         (text) => this.#hooks.redactMcpForAgent(text),
+        this.#askedByOwner(senderAgentId, params.turnId, executionThreadId)
+          ? () => {
+              const gmail = this.#gmail();
+              return askAccess(
+                "gmail",
+                sourceText("status.agent.allowGmail", {
+                  agent: this.#requireAgent(senderAgentId).name,
+                  accounts: (gmail?.status().accounts ?? []).map((account) => account.address).join(", "),
+                }),
+                () => gmail?.allowAgent(senderAgentId) ?? Effect.fail("closed"),
+              );
+            }
+          : null,
       );
       if (gmailResult) return gmailResult;
     }
@@ -1991,13 +2015,15 @@ export class MarionToolRouter {
           agentId: senderAgentId,
           fromMember: this.#fromRemoteMember(senderAgentId, params.turnId),
           inChannel: this.#channels.store.channelForThread(executionThreadId) !== null,
-          askedByPerson:
-            this.#requestedByPerson(senderAgentId, params.turnId, executionThreadId) &&
-            this.#mailbox
-              .findDeliveriesByTurn(senderAgentId, params.turnId)
-              .every(({ delivery }) => delivery.sender.kind === "user"),
+          askedByPerson: this.#askedByOwner(senderAgentId, params.turnId, executionThreadId),
         },
         (text) => this.#hooks.redactMcp(text),
+        () =>
+          askAccess(
+            "billing",
+            sourceText("status.agent.allowBilling", { agent: this.#requireAgent(senderAgentId).name }),
+            () => this.#billing()?.allow(senderAgentId) ?? Effect.fail("closed"),
+          ),
       );
       if (billingResult) return billingResult;
     }
@@ -2239,13 +2265,15 @@ export class MarionToolRouter {
         status: "shown",
         setting: shown,
         next:
-          setting === "credits.explainer"
-            ? "The card is in the chat. Its Open button shows a short explainer of Marion Agent credits, on the desktop app and the web client. In one or two sentences, answer the user's question about credits. Do not describe the card."
-            : SETTING_LINK_SCOPES[setting] !== "agent"
-              ? "The card is in the chat. On the Marion Agent desktop app, its Open button shows the row in Marion Agent Settings of the computer that shows the chat; the web client shows only where it is. In one or two sentences, tell the user what the setting does and what to choose there. Do not describe the card."
-              : this.#channels.store.channelForThread(executionThreadId)
-                ? "The card is in the channel. In a channel it has no Open button: the user opens the row in your agent settings from their own chat with you. In one or two sentences, tell the user what the setting does and what to choose there. Do not describe the card."
-                : "The card is in the chat. Its Open button shows the row in your agent settings in the side panel. In one or two sentences, tell the user what the setting does and what to choose there. Do not describe the card.",
+          setting === "usage.billing"
+            ? "The card is in the chat. On the Marion Agent desktop app, its Open button shows Usage > Billing. In one or two sentences, tell the user what to connect or check there, and to tell you when it is done; then call marion.billing_read again. Never ask for a key or a password in the chat. Do not describe the card."
+            : setting === "credits.explainer"
+              ? "The card is in the chat. Its Open button shows a short explainer of Marion Agent credits, on the desktop app and the web client. In one or two sentences, answer the user's question about credits. Do not describe the card."
+              : SETTING_LINK_SCOPES[setting] !== "agent"
+                ? "The card is in the chat. On the Marion Agent desktop app, its Open button shows the row in Marion Agent Settings of the computer that shows the chat; the web client shows only where it is. In one or two sentences, tell the user what the setting does and what to choose there. Do not describe the card."
+                : this.#channels.store.channelForThread(executionThreadId)
+                  ? "The card is in the channel. In a channel it has no Open button: the user opens the row in your agent settings from their own chat with you. In one or two sentences, tell the user what the setting does and what to choose there. Do not describe the card."
+                  : "The card is in the chat. Its Open button shows the row in your agent settings in the side panel. In one or two sentences, tell the user what the setting does and what to choose there. Do not describe the card.",
       });
     }
 
@@ -2312,7 +2340,7 @@ export class MarionToolRouter {
             }
           : {}),
         approve: (reason, reconciliation) =>
-          this.#ownerApproval(client, request, params, senderAgentId, reason, reconciliation),
+          this.#ownerApproval(client, request, params, senderAgentId, reason, reconciliation ? { reconciliation } : {}),
         continuationFolderAllowed: (folder) => {
           const current = this.#store.get(senderAgentId);
           if (!current) return false;
@@ -2847,6 +2875,13 @@ export class MarionToolRouter {
       (!this.#conversation.isExecutionThread(executionThreadId) ||
         (this.#tasks.isPersonThread(agentId, executionThreadId) &&
           !this.#channels.store.channelForThread(executionThreadId)))
+    );
+  }
+
+  #askedByOwner(agentId: string, turnId: string, threadId: string): boolean {
+    return (
+      this.#requestedByPerson(agentId, turnId, threadId) &&
+      this.#mailbox.findDeliveriesByTurn(agentId, turnId).every(({ delivery }) => delivery.sender.kind === "user")
     );
   }
 
