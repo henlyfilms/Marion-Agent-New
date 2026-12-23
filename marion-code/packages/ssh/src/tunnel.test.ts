@@ -350,7 +350,7 @@ describe("ssh tunnel scripts", () => {
           Effect.map((now) => port === LOCAL_PORT && now >= forwardListensAt),
         );
       const spawner = ChildProcessSpawner.make((command) =>
-        commandArgs(command).includes("-N")
+        commandArgs(command).includes("-L")
           ? Effect.gen(function* () {
               forwardListensAt = (yield* Clock.currentTimeMillis) + SSH_CONNECT_MS;
               yield* Deferred.succeed(tunnelSpawned, undefined);
@@ -430,7 +430,7 @@ describe("ssh tunnel scripts", () => {
       let forwards = 0;
       let connected = false;
       const spawner = ChildProcessSpawner.make((command) =>
-        commandArgs(command).includes("-N")
+        commandArgs(command).includes("-L")
           ? Effect.sync(() => ++forwards).pipe(
               Effect.flatMap((count) =>
                 Deferred.succeed(count === 1 ? tunnelSpawned : forwardReplaced, undefined),
@@ -507,7 +507,7 @@ describe("ssh tunnel scripts", () => {
       let staleRequests = 0;
       const spawner = ChildProcessSpawner.make((command) =>
         Effect.sync(() => {
-          if (!commandArgs(command).includes("-N"))
+          if (!commandArgs(command).includes("-L"))
             return makeSuccessfulProcess('{"remotePort":3773}\n');
           const first = ++forwards === 1;
           return ChildProcessSpawner.makeHandle({
@@ -580,7 +580,7 @@ describe("ssh tunnel scripts", () => {
               makeSuccessfulProcess(`hostname 127.0.0.1\nuser developer\nport ${configPort}\n`),
             );
           }
-          if (args.includes("-N")) {
+          if (args.includes("-L")) {
             const port = Number(args[args.indexOf("-p") + 1]);
             return Effect.succeed(makeRunningProcess(() => killedPorts.push(port)));
           }
@@ -628,7 +628,7 @@ describe("ssh tunnel scripts", () => {
       const tunnelSpawned = yield* Deferred.make<void>();
       let tunnelKilled = false;
       const spawner = ChildProcessSpawner.make((command) =>
-        commandArgs(command).includes("-N")
+        commandArgs(command).includes("-L")
           ? Deferred.succeed(tunnelSpawned, undefined).pipe(
               Effect.as(
                 makeRunningProcess(() => {
@@ -774,7 +774,7 @@ describe("ssh tunnel scripts", () => {
               }
               return makeSuccessfulProcess("");
             }
-            if (args.includes("-N")) {
+            if (args.includes("-L")) {
               const tunnel = makeRunningProcess(() => undefined);
               if (isTarget && ++tunnels === 1 && stalledStep === "local tunnel") {
                 return {

@@ -29,6 +29,15 @@ has three operations: `provision`, `prepare` and `disconnect`.
 
 A new version is installed only when no chat works on that server. Until then the old one keeps running.
 
+The tunnel holds a session on its standard input. It ends with the app, also after a crash.
+
+## Move a chat
+
+Not built yet. The base is the existing move to a linked environment (`peer/handoff/ThreadHandoff.ts`). It
+gets the native session of the provider, the attachments and the way back. Claude Code continues a session
+file that another computer wrote, when the file is in the folder for the new path (tested 2026-12-22 with
+2.1 on the Mac). The same test for Codex is open.
+
 ## Safety
 
 - The server listens on `127.0.0.1`. The only way in is SSH, or a device that the owner paired.

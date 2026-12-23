@@ -1598,6 +1598,8 @@ const waitForTunnelForward = Effect.fn("ssh/tunnel.waitForTunnelForward")(functi
   );
 });
 
+const HOLD_SESSION_COMMAND = "sh -c 'exec cat >/dev/null'";
+
 const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: {
   readonly homeDirectory?: string;
   readonly key: string;
@@ -1657,38 +1659,35 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
     "ServerAliveInterval=15",
     "-o",
     "ServerAliveCountMax=3",
-    "-n",
-    "-N",
+    "-T",
     "-L",
     `${input.localPort}:127.0.0.1:${input.remotePort}`,
     "--",
     hostSpec,
+    HOLD_SESSION_COMMAND,
   ];
   const { controlPath, scope } = input;
   // The master's own GatewayPorts would otherwise decide the bind address.
   const controlMasterForward = `127.0.0.1:${input.localPort}:127.0.0.1:${input.remotePort}`;
-  const { args, stdin } =
+  // A mux client with -N exits once the master takes the forward, and a direct one outlives a
+  // killed parent. A session held open on stdin ends exactly when this process does.
+  const args =
     controlPath === null
-      ? { args: directArgs, stdin: { stream: Stream.empty, endOnDone: true } }
-      : {
-          // A mux client with -N exits once the master takes the forward, so hold a session
-          // open on stdin to keep a process whose exit means the tunnel is gone.
-          args: [
-            ...baseSshArgs(input.resolvedTarget, { batchMode: "yes" }),
-            ...controlMasterArgs(controlPath),
-            "-o",
-            "ExitOnForwardFailure=yes",
-            "-o",
-            "ControlMaster=no",
-            "-T",
-            "-L",
-            controlMasterForward,
-            "--",
-            hostSpec,
-            "sh -c 'exec cat >/dev/null'",
-          ],
-          stdin: "pipe" as const,
-        };
+      ? directArgs
+      : [
+          ...baseSshArgs(input.resolvedTarget, { batchMode: "yes" }),
+          ...controlMasterArgs(controlPath),
+          "-o",
+          "ExitOnForwardFailure=yes",
+          "-o",
+          "ControlMaster=no",
+          "-T",
+          "-L",
+          controlMasterForward,
+          "--",
+          hostSpec,
+          HOLD_SESSION_COMMAND,
+        ];
   const sshCommand = yield* resolveSshCommand;
   const tunnelCommand = [sshCommand, ...args];
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -1727,7 +1726,7 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
       ChildProcess.make(sshCommand, args, {
         env: childEnvironment,
         extendEnv: true,
-        stdin,
+        stdin: "pipe",
       }),
     )
     .pipe(
