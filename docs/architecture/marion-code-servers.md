@@ -67,7 +67,8 @@ A test fails when a new table is in neither list.
    transaction is the commit point.
 5. The first copy becomes read-only (`departed`) and names the other computer.
 
-Before step 3, an error, a cancel or a restart opens the chat where it was. After step 3, only the other
+Before step 3, an error, a cancel or a restart opens the chat where it was. If that computer does not answer,
+the broker keeps asking it. After step 3, only the other
 computer's answer decides: the broker asks again until it gets one, also after a restart. Commit and cancel
 give the same answer when they are repeated. A computer that stopped in step 4 takes the half-placed files
 back when it starts.
