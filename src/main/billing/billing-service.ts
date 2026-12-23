@@ -22,6 +22,7 @@ import {
   billingDayDistance,
   isFarBillingDate,
 } from "@marion/contracts/ipc";
+import { isOneOf } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect, Schema } from "effect";
@@ -39,7 +40,7 @@ import {
   type MailFact,
   readBillingMail,
 } from "./billing-mails";
-import { MAIL_PAYMENT_PREFIX, receiptPayments, uncoveredPayments } from "./billing-payments";
+import { coveringReceipts, MAIL_PAYMENT_PREFIX, receiptPayments, uncoveredPayments } from "./billing-payments";
 import { readingChange } from "./billing-plans";
 import {
   mergeColabDays,
@@ -75,7 +76,7 @@ class BillingFailure extends Schema.TaggedError<BillingFailure>()("BillingFailur
 }) {}
 
 interface BillingMailPort {
-  accounts: () => readonly { id: string; address: string }[];
+  accounts: () => readonly { id: string; address: string; inboxOnly?: boolean }[];
   search: (input: GmailSearch) => Effect.Effect<GmailMail[], GmailFailure>;
 }
 
@@ -164,13 +165,14 @@ export class BillingService {
     const { mailCursors } = this.#options.store.get();
     const known = this.#options.mail.accounts();
     const accounts = known.map((account) => account.address);
-    if (known.length === 0) return { state: "not-set-up", accounts, readAt: null };
+    if (known.length === 0) return { state: "not-set-up", accounts, inboxOnly: false, readAt: null };
     const readAts = known.flatMap((account) => mailCursors[account.id]?.at ?? []).sort();
     const isRead = readAts.length === known.length;
     const { state } = this.#states.mail;
     return {
       state: state === "ready" && !isRead ? "unread" : state,
       accounts,
+      inboxOnly: known.some((account) => mailCursors[account.id]?.inboxOnly),
       readAt: isRead ? (readAts[0] ?? null) : null,
     };
   }
@@ -251,9 +253,11 @@ export class BillingService {
     return this.#save((file) => {
       const before = file.readings[provider];
       const change = readingChange(file, provider, name, this.#today());
+      const isRenamed = before != null && before.name !== null && before.name !== name;
       const reading: PlanReading = {
         readAt: this.#readAt(),
         name,
+        nameSince: isRenamed ? this.#today() : (before?.nameSince ?? null),
         dates: change === null ? (before?.dates ?? null) : null,
       };
       return {
@@ -285,7 +289,9 @@ export class BillingService {
   async #refreshMailbox(accountId: string): Promise<BillingMailState> {
     const startedAt = this.#readAt();
     const cursor = this.#options.store.get().mailCursors[accountId];
-    const since = cursor?.parser === BILLING_MAIL_PARSER ? Date.parse(cursor.at) - MAIL_OVERLAP_MS : null;
+    const isComplete = cursor?.parser === BILLING_MAIL_PARSER && !cursor.inboxOnly;
+    const since = isComplete ? Date.parse(cursor.at) - MAIL_OVERLAP_MS : null;
+    let inboxOnly = false;
     try {
       const seen = new Map<string, MailFact | null>();
       for (const query of BILLING_MAIL_QUERIES) {
@@ -293,11 +299,12 @@ export class BillingService {
           const id = billingMailId(mail);
           seen.set(id, clearerFact(seen.get(id) ?? null, readBillingMail(mail)));
         }
+        inboxOnly ||= this.#options.mail.accounts().some((account) => account.id === accountId && account.inboxOnly);
       }
       await this.#save((file) => ({
         ...file,
         mails: withMails(file.mails, accountId, seen),
-        mailCursors: { ...file.mailCursors, [accountId]: { at: startedAt, parser: BILLING_MAIL_PARSER } },
+        mailCursors: { ...file.mailCursors, [accountId]: { at: startedAt, inboxOnly, parser: BILLING_MAIL_PARSER } },
       }));
       return "ready";
     } catch (error) {
@@ -545,7 +552,7 @@ export class BillingService {
       this.#refuseFuture(input.date);
       const { id, service, date, amountUsd, note } = input;
       if (id.startsWith(MAIL_PAYMENT_PREFIX))
-        return withMailEdits(file, mailIdsOf(file, id), { kind: "payment", service, date, amountUsd, note });
+        return withReceiptEdit(file, id, { kind: "payment", service, date, amountUsd, note });
       if (!file.payments.some((payment) => payment.id === id)) throw new Error(sourceText("error.billing.paymentGone"));
       return {
         ...file,
@@ -559,7 +566,7 @@ export class BillingService {
 
   readonly removePayment = Effect.fn("Billing.removePayment")(function* (this: BillingService, id: string) {
     yield* this.#options.store.update((file) => {
-      if (id.startsWith(MAIL_PAYMENT_PREFIX)) return withMailEdits(file, mailIdsOf(file, id), { kind: "removed" });
+      if (id.startsWith(MAIL_PAYMENT_PREFIX)) return withReceiptEdit(file, id, { kind: "removed" });
       return file.payments.some((payment) => payment.id === id)
         ? { ...file, payments: file.payments.filter((payment) => payment.id !== id) }
         : file;
@@ -608,12 +615,13 @@ export class BillingService {
     const { provider, balanceUsd } = input;
     yield* this.#options.store.update((file) => {
       const { [provider]: _previous, ...others } = file.balances;
+      const at = this.#readAt();
+      const report = provider === "gemini-api" ? undefined : file.reports[provider];
+      const dayUsd = report?.days[at.slice(0, 10)] ?? null;
       return {
         ...file,
         balances:
-          balanceUsd === null
-            ? others
-            : { ...others, [provider]: { usd: balanceUsd, on: this.#today(), at: this.#readAt() } },
+          balanceUsd === null ? others : { ...others, [provider]: { usd: balanceUsd, dayUsd, on: this.#today(), at } },
       };
     });
     return this.read();
@@ -658,14 +666,24 @@ function withMails(
 }
 
 function isRefusedMailbox(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "reason" in error && error.reason === "refused";
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "reason" in error &&
+    isOneOf(["refused", "no-password"], error.reason)
+  );
 }
 
-function mailIdsOf(file: BillingFile, paymentId: string): string[] {
+function withReceiptEdit(file: BillingFile, paymentId: string, edit: MailEdit): BillingFile {
   const id = paymentId.slice(MAIL_PAYMENT_PREFIX.length);
-  const receipt = receiptPayments(file).find((entry) => entry.id === id);
+  const receipts = receiptPayments(file);
+  const receipt = receipts.find((entry) => entry.id === id);
   if (!receipt) throw new Error(sourceText("error.billing.paymentGone"));
-  return receipt.mailIds;
+  const covering = coveringReceipts(file.payments, receipts);
+  return {
+    ...withMailEdits(file, receipt.mailIds, edit),
+    payments: file.payments.filter((own) => covering.get(own) !== receipt),
+  };
 }
 
 function withMailEdits(file: BillingFile, ids: readonly string[], edit: MailEdit): BillingFile {

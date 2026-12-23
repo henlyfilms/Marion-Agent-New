@@ -58,6 +58,7 @@ interface PlanDates {
 export interface PlanReading {
   readAt: string;
   name: string | null;
+  nameSince?: string | null;
   dates: PlanDates | null;
 }
 
@@ -67,6 +68,7 @@ export type MailEdit =
 
 interface MailCursor {
   at: string;
+  inboxOnly: boolean;
   parser: number;
 }
 
@@ -78,6 +80,7 @@ export interface CostReport {
 
 export interface TypedBalance {
   usd: number;
+  dayUsd: number | null;
   on: string;
   at: string;
 }
@@ -263,7 +266,9 @@ export function decodeBillingFile(value: unknown): BillingFile | null {
     mailCursors: Object.fromEntries(
       entries(value.mailCursors).flatMap(([id, entry]) => {
         const at = instant(entry.at);
-        return at && typeof entry.parser === "number" ? [[id, { at, parser: entry.parser }]] : [];
+        return at && typeof entry.parser === "number"
+          ? [[id, { at, inboxOnly: entry.inboxOnly === true, parser: entry.parser }]]
+          : [];
       }),
     ),
     changes: records(value.changes).flatMap((entry): BillingPlanChange[] => {
@@ -295,7 +300,7 @@ export function decodeBillingFile(value: unknown): BillingFile | null {
       const usd = money(entry.usd);
       const on = day(entry.on);
       const at = instant(entry.at);
-      return usd === null || on === null || at === null ? null : { usd, on, at };
+      return usd === null || on === null || at === null ? null : { usd, dayUsd: signedMoney(entry.dayUsd), on, at };
     }),
     agentIds: Array.isArray(value.agentIds)
       ? value.agentIds.flatMap((id) => text(id, INPUT_LIMITS.identifier) ?? []).slice(0, BILLING_LIMITS.agents)
@@ -311,7 +316,12 @@ export function decodeBillingFile(value: unknown): BillingFile | null {
     readings: perKey(BILLING_PLAN_PROVIDERS, value.readings, (entry) => {
       const readAt = instant(entry.readAt);
       if (!readAt) return null;
-      return { readAt, name: text(entry.name, BILLING_LIMITS.name), dates: planDates(entry, readAt) };
+      return {
+        readAt,
+        name: text(entry.name, BILLING_LIMITS.name),
+        nameSince: day(entry.nameSince),
+        dates: planDates(entry, readAt),
+      };
     }),
     modal: {
       readAt: instant(modal.readAt),

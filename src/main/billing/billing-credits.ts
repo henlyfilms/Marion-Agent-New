@@ -7,10 +7,12 @@ import {
   sumBillingAmounts,
 } from "@marion/contracts/ipc";
 import { daysAfter, localDay } from "./billing-days";
+import type { MailFact } from "./billing-mails";
 import type { KnownPayment } from "./billing-payments";
 import type { BillingFile, CostReport, TypedBalance } from "./billing-store";
 
 const CREDIT_LIFE_DAYS = 365;
+const LATE_RECEIPT_MS = 60 * 60_000;
 
 function reportOf(file: BillingFile, provider: BillingApiProvider): CostReport | null {
   return provider === "gemini-api" ? null : (file.reports[provider] ?? null);
@@ -25,9 +27,13 @@ export function reportedUse(report: CostReport, isWanted: (day: string) => boole
   return Math.max(0, cents(used));
 }
 
-function creditOf(payment: BillingPayment): number {
-  const tax = payment.taxUsd ?? 0;
-  return payment.amountUsd < 0 ? payment.amountUsd + tax : payment.amountUsd - tax;
+function creditsOf(payments: readonly BillingPayment[]): number | null {
+  if (payments.some((payment) => payment.taxUsd === null)) return null;
+  return sumBillingAmounts(payments.map(({ amountUsd, taxUsd }) => creditOf(amountUsd, taxUsd ?? 0)));
+}
+
+function creditOf(amountUsd: number, taxUsd: number): number {
+  return amountUsd < 0 ? amountUsd + taxUsd : amountUsd - taxUsd;
 }
 
 function isAfterBalance(payment: KnownPayment, balance: TypedBalance): boolean {
@@ -35,62 +41,110 @@ function isAfterBalance(payment: KnownPayment, balance: TypedBalance): boolean {
   return Date.parse(payment.at) > Date.parse(balance.at) && payment.date >= balance.on;
 }
 
+function isMaybeInBalance(payment: KnownPayment, balance: TypedBalance): boolean {
+  return payment.at !== null && Date.parse(payment.at) <= Date.parse(balance.at) + LATE_RECEIPT_MS;
+}
+
+function firstCreditDay(payments: readonly KnownPayment[]): string | null {
+  return (
+    payments.map(({ date, at }) => (at !== null && at.slice(0, 10) < date ? at.slice(0, 10) : date)).sort()[0] ?? null
+  );
+}
+
+export interface ReadCredit extends BillingApiCredit {
+  isCurrent: boolean;
+}
+
+const NOTHING_LEFT = {
+  leftUsd: null,
+  leftSource: null,
+  leftReadOn: null,
+  leftFollowsUse: false,
+  isCurrent: false,
+} as const;
+
 export function apiCredit(
   file: BillingFile,
   provider: BillingApiProvider,
   payments: readonly KnownPayment[],
+  unread: readonly MailFact[],
   state: BillingReportState,
   receiptsReadAt: string | null,
   today: string,
-): BillingApiCredit {
+): ReadCredit {
   const report = reportOf(file, provider);
   const balance = file.balances[provider] ?? null;
   const own = payments.filter((payment) => payment.service === provider);
-  const bought = sumBillingAmounts(own.map(creditOf));
-  const firstDay = own.map((payment) => payment.date).sort()[0] ?? null;
+  const open = unread.filter((mail) => mail.service === provider || mail.service === null);
+  const bought = creditsOf(own);
   const month = today.slice(0, 7);
   const allUse = report ? reportedUse(report) : null;
+  const isUnread = own.length === 0 && receiptsReadAt === null;
   const base = {
     provider,
     report: state,
     readAt: report?.readAt ?? null,
-    boughtUsd: own.length === 0 && receiptsReadAt === null ? null : bought,
+    boughtUsd: isUnread ? null : bought,
+    paidUsd: isUnread ? null : sumBillingAmounts(own.map((payment) => payment.amountUsd)),
     monthUsedUsd: report && report.since <= `${month}-01` ? reportedUse(report, (day) => day.startsWith(month)) : null,
+    usedUsd: allUse,
   };
-  if (balance) {
-    const typedDay = balance.at.slice(0, 10);
-    const added = sumBillingAmounts(own.filter((payment) => isAfterBalance(payment, balance)).map(creditOf));
-    const follows = report !== null && report.since <= daysAfter(typedDay, 1);
-    const leftUsd = cents(balance.usd + added - (follows ? reportedUse(report, (day) => day > typedDay) : 0));
-    const spent = cents(bought - leftUsd);
-    return {
-      ...base,
-      usedUsd: allUse ?? (own.length > 0 && receiptsReadAt !== null && spent >= 0 ? spent : null),
-      leftUsd,
-      leftSource: "typed",
-      leftReadOn: balance.on,
-      leftFollowsUse: follows,
-    };
-  }
+  if (balance) return { ...base, ...typedCredit(balance, own, open, bought, report, receiptsReadAt) };
   const known = report && receiptsReadAt !== null ? [report.readAt, receiptsReadAt].map(Date.parse) : null;
   const until = known === null ? null : Math.min(...known);
-  if (report === null || until === null || firstDay === null) return { ...base, ...NOTHING_LEFT, usedUsd: allUse };
+  const firstDay = firstCreditDay(own);
+  if (report === null || until === null || firstDay === null || bought === null || open.length > 0)
+    return { ...base, ...NOTHING_LEFT };
   const untilDay = new Date(until).toISOString().slice(0, 10);
   const leftUsd = cents(bought - reportedUse(report, (day) => day <= untilDay));
-  const isWhole = report.since <= firstDay && firstDay >= daysAfter(today, -CREDIT_LIFE_DAYS) && leftUsd >= 0;
-  if (!isWhole) return { ...base, ...NOTHING_LEFT, usedUsd: allUse };
+  const isWhole =
+    report.since <= firstDay &&
+    firstDay >= daysAfter(today, -CREDIT_LIFE_DAYS) &&
+    reportedUse(report, (day) => day < firstDay) === 0 &&
+    leftUsd >= 0;
+  if (!isWhole) return { ...base, ...NOTHING_LEFT };
   return {
     ...base,
-    usedUsd: allUse,
     leftUsd,
     leftSource: "calculated",
     leftReadOn: localDay(until),
     leftFollowsUse: true,
+    isCurrent: true,
   };
 }
 
-const NOTHING_LEFT = { leftUsd: null, leftSource: null, leftReadOn: null, leftFollowsUse: false } as const;
+function typedCredit(
+  balance: TypedBalance,
+  own: readonly KnownPayment[],
+  open: readonly MailFact[],
+  bought: number | null,
+  report: CostReport | null,
+  receiptsReadAt: string | null,
+): Pick<ReadCredit, "usedUsd" | "leftUsd" | "leftSource" | "leftReadOn" | "leftFollowsUse" | "isCurrent"> {
+  const typedDay = balance.at.slice(0, 10);
+  const after = own.filter((payment) => isAfterBalance(payment, balance));
+  const added = creditsOf(after);
+  const isClear =
+    !after.some((payment) => isMaybeInBalance(payment, balance)) &&
+    !open.some((mail) => Date.parse(mail.at) > Date.parse(balance.at));
+  const isSameDayUse = report !== null && cents(report.days[typedDay] ?? 0) === cents(balance.dayUsd ?? 0);
+  const typed = { leftSource: "typed", leftReadOn: balance.on } as const;
+  const allUse = report ? reportedUse(report) : null;
+  if (added === null || !isClear)
+    return { ...typed, usedUsd: allUse, leftUsd: balance.usd, leftFollowsUse: false, isCurrent: false };
+  const follows = isSameDayUse && report.since <= typedDay;
+  const leftUsd = cents(balance.usd + added - (follows ? reportedUse(report, (day) => day > typedDay) : 0));
+  const spent = bought === null ? null : cents(bought - leftUsd);
+  const isSpentKnown = spent !== null && spent >= 0 && own.length > 0 && receiptsReadAt !== null && open.length === 0;
+  return {
+    ...typed,
+    usedUsd: allUse ?? (isSpentKnown ? spent : null),
+    leftUsd,
+    leftFollowsUse: follows,
+    isCurrent: true,
+  };
+}
 
-export function isLowCredit(credit: BillingApiCredit): credit is BillingApiCredit & { leftUsd: number } {
-  return credit.leftUsd !== null && credit.leftUsd < BILLING_LIMITS.lowCreditUsd;
+export function isLowCredit(credit: ReadCredit): credit is ReadCredit & { leftUsd: number } {
+  return credit.isCurrent && credit.leftUsd !== null && credit.leftUsd < BILLING_LIMITS.lowCreditUsd;
 }

@@ -96,7 +96,7 @@ const EMPTY = (overview: BillingOverview): BillingOverview => ({
   ...overview,
   payments: [],
   warnings: [],
-  receipts: { state: "not-set-up", accounts: [], readAt: null, unread: [] },
+  receipts: { state: "not-set-up", accounts: [], inboxOnly: false, readAt: null, unread: [] },
   totals: {
     monthUsd: null,
     yearUsd: null,
@@ -121,7 +121,7 @@ const MAIL: BillingMail = {
 it("asks for Gmail and shows no amount when nothing was read", async () => {
   await openWith((overview) => ({
     ...EMPTY(overview),
-    credits: overview.credits.map((credit) => ({ ...credit, boughtUsd: null, usedUsd: null })),
+    credits: overview.credits.map((credit) => ({ ...credit, boughtUsd: null, paidUsd: null, usedUsd: null })),
   }));
   const totals = region("What you pay");
   expect(totals.queryByText("$0.00")).toBeNull();
@@ -257,6 +257,7 @@ it("says each warning in words", async () => {
     { kind: "changed", provider: "claude", date: "2026-09-11", change: "price", from: "$20.00", to: "$21.25" },
     { kind: "changed", provider: "chatgpt", date: "2026-09-12", change: "cancelled", from: null, to: null },
     { kind: "changed", provider: "chatgpt", date: "2026-09-13", change: "cancelled", from: "Plus", to: null },
+    { kind: "changed", provider: "google", date: "2026-09-14", change: "started", from: null, to: "AI Pro" },
   ];
   await openWith((overview) => ({ ...overview, warnings }));
   expect(
@@ -274,6 +275,7 @@ it("says each warning in words", async () => {
     "The Claude price changed from $20.00 to $21.25 on Sep 11, 2026.",
     "ChatGPT was cancelled on Sep 12, 2026.",
     "ChatGPT Plus was cancelled on Sep 13, 2026.",
+    "Google AI Pro started on Sep 14, 2026.",
   ]);
 });
 
@@ -519,4 +521,18 @@ it("reads billing only while the billing view shows", async () => {
   read.mockClear();
   await pass();
   expect(read).not.toHaveBeenCalled();
+});
+
+it("says that payments can be missing when Gmail shows only the Inbox", async () => {
+  await openWith((overview) => ({ ...overview, receipts: { ...overview.receipts, inboxOnly: true } }));
+  expect(region("What you pay").getByText(/^Gmail shows only the Inbox/u)).toBeTruthy();
+  expect(region("Connections").getByText(/^Gmail shows only the Inbox/u)).toBeTruthy();
+});
+
+it("shows what was paid when the tax of a purchase is not known", async () => {
+  await openWith((overview) => ({
+    ...overview,
+    credits: overview.credits.map((credit) => ({ ...credit, boughtUsd: null, paidUsd: 15, usedUsd: null })),
+  }));
+  expect(region("API credits").getAllByText("Paid $15.00, tax not known · Used: not known")).toHaveLength(3);
 });

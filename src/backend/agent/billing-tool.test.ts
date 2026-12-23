@@ -12,6 +12,7 @@ const overview: BillingOverview = {
   receipts: {
     state: "ready",
     accounts: ["owner@example.com"],
+    inboxOnly: false,
     readAt: null,
     unread: [
       {

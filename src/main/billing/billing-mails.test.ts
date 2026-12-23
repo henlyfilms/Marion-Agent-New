@@ -359,6 +359,163 @@ Amount paid\t$171.10`;
     expect(read({ subject, text })).toMatchObject({ kind: "cancelled", nextDate: "2027-01-09", plan: null });
   });
 
+  it.each([
+    [
+      "a reminder",
+      PLAY,
+      "Your Google Play subscription payment reminder",
+      "Google AI Pro (annual)\nOrder number: GPA.1111-2222\nTotal: $199.99/year\nYou'll be charged on Jan 8, 2027.",
+    ],
+    [
+      "a new price",
+      PLAY,
+      "Your subscription price is changing",
+      "Order number: GPA.1111-2222\nGoogle AI Pro\t$19.99/month\nNew total: $24.99/month",
+    ],
+    ["a plan on hold", PLAY, "Your subscription is on hold", "Google AI Pro\nOrder number: GPA.1\nTotal: $19.99"],
+    [
+      "an earlier charge in a renewal mail",
+      STRIPE,
+      "Your annual subscription renews soon",
+      "Claude Pro\nOn January 9, 2026 you were charged $200.00.",
+    ],
+    [
+      "an earlier charge in a mail about changes",
+      OPENAI,
+      "Changes to your ChatGPT subscription",
+      "Last month you were charged $20.00. From January your price is $25.00.",
+    ],
+    [
+      "an earlier charge in a mail about a low balance",
+      OPENAI,
+      "Your OpenAI API credit balance is low",
+      "Your balance is $2.10. Last time you were charged $10.00 on Dec 1.",
+    ],
+    [
+      "a refund that was asked for",
+      STRIPE,
+      "We received your refund request",
+      "Claude Pro\nRefund amount\t$21.65\nWe will review it.",
+    ],
+    [
+      "a refund that was denied",
+      PLAY,
+      "Your refund request update",
+      "Google AI Pro\nRefund amount: $19.99\nThis purchase is not eligible for a refund.",
+    ],
+    [
+      "a payment that was stopped",
+      STRIPE,
+      "Your payment was canceled",
+      "Claude Pro\nTotal\t$20.00\nYou were not charged.",
+    ],
+    ["an old cancel", STRIPE, "Come back to Claude", "You canceled your Claude Pro plan last month."],
+  ])("does not count %s in a mail that is no receipt", (_name, sender, subject, text) => {
+    expect(read({ sender, subject, text })).toBeNull();
+  });
+
+  it.each([
+    [
+      OPENAI,
+      "Your OpenAI API account has been funded",
+      "We charged $15.00 to your credit card and your credits will be available shortly.",
+      { kind: "payment", amountUsd: 15 },
+    ],
+    [
+      OPENAI,
+      "Your OpenAI API account has been funded",
+      "This is a confirmation that we have just\ncharged $15.00 to the card that ends in 4242.",
+      { kind: "payment", amountUsd: 15 },
+    ],
+    [
+      OPENAI,
+      "Your OpenAI API account has been funded",
+      "Your credits are ready.",
+      { kind: "problem", problem: "amount", amountUsd: null },
+    ],
+    [
+      OPENAI,
+      "Your refund from OpenAI",
+      "Your refund of $21.65 for ChatGPT Plus is on its way and will take 5-10 business days.",
+      { kind: "problem", problem: "unproven", amountUsd: -21.65 },
+    ],
+    [
+      PLAY,
+      "Your Google Play refund",
+      "A refund of $19.99 for Google AI Pro will be issued to your card.",
+      { kind: "problem", problem: "unproven", amountUsd: -19.99 },
+    ],
+    [
+      PLAY,
+      "Your Google Play order has been canceled",
+      "Order number: GPA.1111-2222\nGoogle AI Pro\t$19.99\nTotal\t$19.99",
+      { kind: "problem", problem: "unproven", amountUsd: -19.99 },
+    ],
+    [
+      PLAY,
+      "Your Google Play Order Receipt",
+      "Order number: GPA.1111-2222\nClaude Pro (Claude by Anthropic)\t$21.65/month\nTotal: $21.65/month",
+      { kind: "problem", problem: "service", service: "claude", amountUsd: 21.65 },
+    ],
+    [
+      STRIPE,
+      "Your receipt from Anthropic #1111-2222",
+      "Workspace\nQty 1\t$25.00\nAmount paid\t$25.00\nQuestions about your Max plan?",
+      { kind: "problem", problem: "service", amountUsd: 25 },
+    ],
+  ])("keeps a real amount from %s with the subject %s", (sender, subject, text, expected) => {
+    expect(read({ sender, subject, text })).toMatchObject(expected);
+  });
+
+  it("books a refund on its own day, with only the tax that the amounts prove", () => {
+    const subject = "Your refund from Anthropic, PBC #2345-6789";
+    const text = "$20.00\nPaid December 30, 2026\nClaude Pro\nTax\t$1.65\nAmount refunded\t$20.00";
+    const receivedAt = "2027-01-05T20:00:00.000Z";
+    expect(read({ subject, text, receivedAt })).toMatchObject({ kind: "refund", date: "2027-01-05", taxUsd: null });
+    const dated = "Refunded on January 4, 2027\nPaid December 30, 2026\nClaude Pro\nAmount refunded\t$20.00";
+    expect(read({ subject, text: dated, receivedAt })).toMatchObject({ date: "2027-01-04", amountUsd: -20 });
+  });
+
+  it("reads a column of labels next to a column of amounts, and asks when they do not match", () => {
+    const paid = { kind: "payment", amountUsd: 21.65, taxUsd: 1.65 };
+    expect(
+      read({ text: "Subtotal\nTax\nTotal\nAmount paid\n$20.00\n$1.65\n$21.65\n$21.65\nClaude Pro" }),
+    ).toMatchObject(paid);
+    expect(
+      read({ text: "Subtotal\nTax\nTotal\nAmount paid\t$20.00\n$1.65\n$21.65\n$21.65\nClaude Pro" }),
+    ).toMatchObject(paid);
+    expect(
+      read({ text: "Subtotal\nTax\nTotal\nAmount paid\n$20.00\n$20.00\n$1.65\n$21.65\n$21.65\nClaude Pro" }),
+    ).toMatchObject({ kind: "problem", problem: "amount" });
+  });
+
+  it("takes no regular price from a free or reduced month", () => {
+    const free = CLAUDE_PLAN.replaceAll("$108.25", "$0.00").replace(
+      "Subtotal",
+      "Free month (100% off)\t-$100.00\nSubtotal",
+    );
+    expect(read({ text: free })).toMatchObject({ kind: "payment", amountUsd: 0, full: false });
+    const reduced = CLAUDE_PLAN.replace("Subtotal", "Launch\t-$50.00\nSubtotal");
+    expect(read({ text: reduced })).toMatchObject({ amountUsd: 108.25, full: false });
+  });
+
+  it("does not call the tax zero when the price includes it", () => {
+    const text = "Claude Pro\nSubtotal\t$20.00\nTotal\t$20.00\nAmount paid\t$20.00";
+    expect(read({ text })).toMatchObject({ taxUsd: 0 });
+    expect(read({ text: `${text}\nIncludes VAT of $3.33` })).toMatchObject({ taxUsd: 3.33 });
+    expect(read({ text: `${text}\nPrices include tax` })).toMatchObject({ taxUsd: null });
+  });
+
+  it("reads a cancel that was taken back, and a storage plan by its size first", () => {
+    const text = "Your Claude Pro subscription continues.";
+    expect(read({ subject: "Your cancellation has been reversed", text })).toMatchObject({ kind: "resumed" });
+    const order = "Order number: GPA.1111-2222\n2 TB (Google One)\t$9.99/month\nTotal: $9.99/month";
+    expect(read({ sender: PLAY, subject: "Your Google Play Order Receipt", text: order })).toMatchObject({
+      kind: "payment",
+      plan: "Google One 2 TB",
+    });
+  });
+
   it("notices a cancel with its end date, and a restart", () => {
     expect(
       read({

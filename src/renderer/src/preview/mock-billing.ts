@@ -38,6 +38,7 @@ function mockCredit(change: Partial<BillingApiCredit> & Pick<BillingApiCredit, "
     report: "ready",
     readAt: null,
     boughtUsd: 0,
+    paidUsd: 0,
     usedUsd: null,
     monthUsedUsd: null,
     leftUsd: null,
@@ -131,6 +132,7 @@ export function mockBilling(): MarionDesktopApi["billing"] {
       provider: "claude-api",
       readAt: new Date().toISOString(),
       boughtUsd: 25,
+      paidUsd: 25,
       usedUsd: 21.4,
       monthUsedUsd: 6.2,
       leftUsd: 3.6,
@@ -141,6 +143,7 @@ export function mockBilling(): MarionDesktopApi["billing"] {
       provider: "openai-api",
       report: "no-key",
       boughtUsd: 10,
+      paidUsd: 10,
       leftUsd: 7.15,
       leftSource: "typed",
       leftReadOn: day(-6),
@@ -187,7 +190,13 @@ export function mockBilling(): MarionDesktopApi["billing"] {
         unitsPerHour: 2.17,
         monthUnits: 50.99,
       },
-      receipts: { state: "ready", accounts: ["owner@example.com"], readAt: new Date().toISOString(), unread },
+      receipts: {
+        state: "ready",
+        accounts: ["owner@example.com"],
+        inboxOnly: false,
+        readAt: new Date().toISOString(),
+        unread,
+      },
       payments: listed,
       months: [0, -1, -2, -3].map((offset) => {
         const entry = addBillingMonths(`${month}-01`, offset).slice(0, 7);

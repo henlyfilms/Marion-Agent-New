@@ -22,7 +22,8 @@ function BillingReceiptsRow(props: {
   const { t, format } = useText();
   const receipts = () => props.overview.receipts;
   const note = (): AppTextKey | null => {
-    const state = receipts().state;
+    const { state, inboxOnly } = receipts();
+    if (state === "ready" && inboxOnly) return "billing.receipts.inboxOnly";
     return state === "ready" || (state === "unread" && props.refreshing) ? null : RECEIPT_NOTES[state];
   };
   const openLabel = (): AppTextKey => {

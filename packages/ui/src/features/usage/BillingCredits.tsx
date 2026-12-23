@@ -57,6 +57,13 @@ function BillingCreditRow(props: {
       date: billingDate(props.credit.leftReadOn, text),
     });
   };
+  const bought = () => {
+    const { boughtUsd, paidUsd } = props.credit;
+    if (boughtUsd !== null) return t("billing.credits.bought", { amount: usageCost(boughtUsd, text) });
+    return paidUsd === null
+      ? t("billing.credits.boughtUnknown")
+      : t("billing.credits.paid", { amount: usageCost(paidUsd, text) });
+  };
   const saved = () => props.credit.report !== "no-key";
   return (
     <li class="billing-row">
@@ -67,10 +74,7 @@ function BillingCreditRow(props: {
         </p>
         <p class="billing-row-line">
           {t("billing.credits.boughtUsed", {
-            bought:
-              props.credit.boughtUsd === null
-                ? t("billing.credits.boughtUnknown")
-                : t("billing.credits.bought", { amount: usageCost(props.credit.boughtUsd, text) }),
+            bought: bought(),
             used:
               props.credit.usedUsd === null
                 ? t("billing.credits.usedUnknown")

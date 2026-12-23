@@ -66,6 +66,7 @@ function billingView(overview: BillingOverview) {
     receipts: {
       state: overview.receipts.state,
       readAt: overview.receipts.readAt,
+      onlyInboxRead: overview.receipts.inboxOnly,
       mailsToCheck: overview.receipts.unread.length,
     },
     months: overview.months.slice(0, 13),

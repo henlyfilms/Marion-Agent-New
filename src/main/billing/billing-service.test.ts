@@ -32,6 +32,7 @@ let answer: (url: URL) => Response;
 let requests: { url: URL; headers: Headers }[];
 let searches: GmailSearch[];
 let inbox: Record<string, GmailMail[] | GmailFailure>;
+let inboxOnly: boolean;
 let olderMails: GmailMail[];
 let keys: Map<BillingKeyProvider, string>;
 let findMails: ((query: string) => GmailMail[]) | null;
@@ -75,7 +76,7 @@ async function open(use: unknown = { buckets: [], sources }) {
     },
     accountPlan: (provider) => (planTypes[provider] === null ? null : { planType: planTypes[provider] }),
     mail: {
-      accounts: () => Object.keys(inbox).map((id) => ({ id, address: `${id}@example.com` })),
+      accounts: () => Object.keys(inbox).map((id) => ({ id, address: `${id}@example.com`, inboxOnly })),
       search: (input) => {
         searches.push(input);
         if (findMails) return Effect.succeed(findMails(input.query));
@@ -112,6 +113,7 @@ beforeEach(async () => {
   requests = [];
   searches = [];
   inbox = {};
+  inboxOnly = false;
   olderMails = [];
   findMails = null;
   waitFor = null;
@@ -256,6 +258,30 @@ describe("billing service", () => {
     expect(service.read()).toMatchObject({ receipts: { state: "not-set-up" }, totals: { allUsd: 113.25 } });
   });
 
+  it("asks for the repair when the saved Gmail password cannot be read", async () => {
+    inbox = { one: new GmailFailure({ reason: "no-password", message: "no" }) };
+    const { refresh } = await open();
+    expect((await refresh()).receipts.state).toBe("refused");
+  });
+
+  it("reads the full mailbox again after Gmail showed only the Inbox", async () => {
+    inbox = { one: [receipt({})] };
+    inboxOnly = true;
+    const { refresh } = await open();
+    const partial = await refresh();
+    expect(partial.receipts).toMatchObject({ state: "ready", inboxOnly: true });
+    expect(partial.totals.allUsd).toBe(108.25);
+    now += 120_000;
+    searches = [];
+    inboxOnly = false;
+    expect((await refresh()).receipts.inboxOnly).toBe(false);
+    expect(searches.some((search) => search.query.includes("after:"))).toBe(false);
+    now += 120_000;
+    searches = [];
+    await refresh();
+    expect(searches.every((search) => search.query.includes("after:"))).toBe(true);
+  });
+
   it("reads a mailbox with more than one page", async () => {
     const mail = { subject: "Sign in", text: "code", receivedAt: "2026-06-01T00:00:00.000Z" };
     inbox = { one: Array.from({ length: 1_000 }, (_, index) => receipt({ ...mail, messageId: `<${index}>` })) };
@@ -388,6 +414,21 @@ describe("billing service", () => {
     await expect(runCauseEffect(service.editPayment({ id: "mail:none", ...input }))).rejects.toThrow("no longer");
   });
 
+  it("changes or removes a payment together with the typed one that it covers", async () => {
+    const { refresh, service } = await open();
+    const payments = [{ date: "2026-12-09", amountUsd: 100, note: "" }];
+    await runCauseEffect(service.addPayments({ service: "claude", source: "typed", payments }));
+    inbox = { one: [receipt({})] };
+    const [payment] = (await refresh()).payments;
+    if (!payment) throw new Error("The receipt is missing.");
+    const { id } = payment;
+    const change = { id, service: "claude", date: "2026-12-01", amountUsd: 40, note: "" } as const;
+    expect((await runCauseEffect(service.editPayment(change))).totals.allUsd).toBe(40);
+    expect((await runCauseEffect(service.removePayment(id))).payments).toEqual([]);
+    const again = await runCauseEffect(service.addPayments({ service: "claude", source: "typed", payments }));
+    expect(again.totals.allUsd).toBe(100);
+  });
+
   it("reads the official Claude costs with the key, in spans of 31 days", async () => {
     answer = claudeCosts;
     const { refresh, service } = await open();
@@ -446,7 +487,23 @@ describe("billing service", () => {
         : claudeCosts(url);
     const { service } = await open();
     const overview = await runCauseEffect(service.saveKey({ provider: "claude-api", key: CLAUDE_KEY }));
-    expect(overview.credits[0]).toMatchObject({ report: "ready", usedUsd: 4 });
+    expect(overview.credits[0]).toMatchObject({
+      report: "ready",
+      usedUsd: 4,
+      readAt: "2026-12-22T00:00:00.000Z",
+    });
+  });
+
+  it("takes the new name of the account only from the day that it changes", async () => {
+    const { refresh, store } = await open();
+    await refresh();
+    expect(store.get().readings.chatgpt?.nameSince).toBeNull();
+    planTypes.chatgpt = "plus";
+    now += 86_400_000;
+    await refresh();
+    now += 86_400_000;
+    await refresh();
+    expect(store.get().readings.chatgpt).toMatchObject({ name: "Plus", nameSince: "2026-12-23" });
   });
 
   it("notices a plan that changes in the account", async () => {

@@ -1,5 +1,6 @@
 import {
   BILLING_API_PROVIDERS,
+  BILLING_PLAN_PROVIDERS,
   type BillingPayment,
   type BillingService,
   billingDayDistance,
@@ -12,6 +13,7 @@ const SAME_PAYMENT_DAYS = 2;
 const OWN_PAYMENT_DAYS = 3;
 const TYPED_LEAST_SHARE = 0.7;
 const TYPED_MOST_SHARE = 1.35;
+const API_TAX_MOST_SHARE = 1.13;
 
 export interface ReceiptPayment {
   id: string;
@@ -23,6 +25,7 @@ export interface ReceiptPayment {
   taxUsd: number | null;
   priceUsd: number;
   note: string;
+  references: string[];
   plan: string | null;
   interval: MailFact["interval"];
   periodStart: string | null;
@@ -45,7 +48,6 @@ function isWithoutTax(mail: MailFact, whole: MailFact): boolean {
   return (
     mail.kind === "payment" &&
     mail.references.length === 0 &&
-    isOneOf(BILLING_API_PROVIDERS, mail.service) &&
     Math.round((mail.amountUsd + whole.taxUsd) * 100) === Math.round(whole.amountUsd * 100)
   );
 }
@@ -56,10 +58,12 @@ function isSamePayment(group: Group, mail: MailFact): boolean {
   const isSameAmount = group.mails.some((known) => known.amountUsd === mail.amountUsd);
   if (!isSameAmount && !group.mails.some((known) => isWithoutTax(known, mail) || isWithoutTax(mail, known)))
     return false;
+  const isNear = billingDayDistance(first.date, mail.date) <= SAME_PAYMENT_DAYS;
   if (group.mails.some((known) => known.references.some((reference) => mail.references.includes(reference))))
+    return isNear || mail.kind !== "refund";
+  if (!isNear || group.mails.some((known) => mailShape(known) === mailShape(mail))) return false;
+  if (isOneOf(BILLING_PLAN_PROVIDERS, mail.service) && group.mails.every((known) => known.from !== mail.from))
     return true;
-  if (billingDayDistance(first.date, mail.date) > SAME_PAYMENT_DAYS) return false;
-  if (group.mails.some((known) => mailShape(known) === mailShape(mail))) return false;
   return mail.references.length === 0 || group.mails.some((known) => known.references.length === 0);
 }
 
@@ -74,6 +78,7 @@ function receiptOf(mail: MailFact, service: BillingService, amountUsd: number): 
     taxUsd: mail.taxUsd,
     priceUsd: mail.priceUsd ?? amountUsd,
     note: mail.plan ?? "",
+    references: mail.references,
     plan: mail.plan,
     interval: mail.interval,
     periodStart: mail.periodStart,
@@ -92,6 +97,7 @@ function joined(known: ReceiptPayment, next: ReceiptPayment): ReceiptPayment {
     priceUsd,
     taxUsd: known.taxUsd ?? next.taxUsd,
     note: known.note || next.note,
+    references: [...new Set([...known.references, ...next.references])],
     plan: known.plan ?? next.plan,
     interval: known.interval ?? next.interval,
     periodStart: known.periodStart ?? next.periodStart,
@@ -172,6 +178,13 @@ function coversOwn(receipt: ReceiptPayment, own: SavedPayment): boolean {
   if (billingDayDistance(receipt.date, own.date) > OWN_PAYMENT_DAYS) return false;
   if (receipt.service !== own.service) return own.service === "other" && receipt.amountUsd === own.amountUsd;
   if (receipt.amountUsd === own.amountUsd) return true;
+  if (isOneOf(BILLING_API_PROVIDERS, own.service)) {
+    const { amountUsd, taxUsd } = receipt;
+    if (own.source !== "typed" || own.amountUsd <= 0) return false;
+    return taxUsd === null
+      ? amountUsd > own.amountUsd && amountUsd <= own.amountUsd * API_TAX_MOST_SHARE
+      : Math.round((own.amountUsd + taxUsd) * 100) === Math.round(amountUsd * 100);
+  }
   return (
     own.source === "typed" &&
     own.service !== "other" &&
@@ -181,12 +194,12 @@ function coversOwn(receipt: ReceiptPayment, own: SavedPayment): boolean {
   );
 }
 
-export function uncoveredPayments(
+export function coveringReceipts(
   payments: readonly SavedPayment[],
   receipts: readonly ReceiptPayment[],
-): SavedPayment[] {
+): Map<SavedPayment, ReceiptPayment> {
   const left = [...receipts];
-  const isCovered = new Set<SavedPayment>();
+  const covering = new Map<SavedPayment, ReceiptPayment>();
   const exact = payments.toSorted(
     (a, b) =>
       Number(a.service === "other") - Number(b.service === "other") ||
@@ -204,9 +217,17 @@ export function uncoveredPayments(
       )[0];
     if (!match) continue;
     left.splice(left.indexOf(match), 1);
-    isCovered.add(own);
+    covering.set(own, match);
   }
-  return payments.filter((own) => !isCovered.has(own));
+  return covering;
+}
+
+export function uncoveredPayments(
+  payments: readonly SavedPayment[],
+  receipts: readonly ReceiptPayment[],
+): SavedPayment[] {
+  const covering = coveringReceipts(payments, receipts);
+  return payments.filter((own) => !covering.has(own));
 }
 
 function isExact(own: SavedPayment, receipts: readonly ReceiptPayment[]): boolean {

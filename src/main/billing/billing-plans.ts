@@ -9,7 +9,7 @@ import {
   type BillingWarning,
   billingDayDistance,
 } from "@marion/contracts/ipc";
-import { daysAfter, localDay } from "./billing-days";
+import { daysAfter } from "./billing-days";
 import type { MailFact } from "./billing-mails";
 import type { ReceiptPayment } from "./billing-payments";
 import type { BillingFile } from "./billing-store";
@@ -18,6 +18,7 @@ const LATE_PAYMENT_DAYS = 3;
 const EARLY_RENEWAL_DAYS = 2;
 const SAME_CHANGE_DAYS = 35;
 const USED_TIME_GAP_DAYS = 5;
+const SWITCH_NOTICE_DAYS = 2;
 const SAME_PRICE_USD = 0.01;
 const FREE_PLAN = "Free";
 
@@ -45,24 +46,36 @@ function withFullPrices(receipts: readonly ReceiptPayment[]): ReceiptPayment[] {
   });
 }
 
+function isSwitchNotice(notice: MailFact, receipts: readonly ReceiptPayment[]): boolean {
+  if (notice.plan === null || notice.kind !== "cancelled") return false;
+  const named = receipts.filter((receipt) => receipt.plan !== null);
+  const current = named.findLast((receipt) => receipt.at <= notice.at);
+  const next = named.find(
+    (receipt) => receipt.at > notice.at && billingDayDistance(receipt.date, notice.date) <= SWITCH_NOTICE_DAYS,
+  );
+  return [current, next].some((receipt) => receipt !== undefined && !isSamePlan(receipt.plan, notice.plan));
+}
+
 export function planHistory(
   file: BillingFile,
   provider: BillingPlanProvider,
   receipts: readonly ReceiptPayment[],
   payments: readonly BillingPayment[],
 ): PlanHistory {
+  const bought = withFullPrices(
+    receipts
+      .filter((receipt) => receipt.service === provider && isPlanReceipt(receipt))
+      .toSorted((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at)),
+  );
   return {
-    receipts: withFullPrices(
-      receipts
-        .filter((receipt) => receipt.service === provider && isPlanReceipt(receipt))
-        .toSorted((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at)),
-    ),
+    receipts: bought,
     notices: file.mails
       .filter(
         (mail) =>
           mail.service === provider &&
           (mail.kind === "cancelled" || mail.kind === "resumed") &&
-          file.mailEdits[mail.id] === undefined,
+          file.mailEdits[mail.id] === undefined &&
+          !isSwitchNotice(mail, bought),
       )
       .toSorted((a, b) => a.at.localeCompare(b.at)),
     payments: payments.filter((payment) => payment.service === provider && payment.amountUsd > 0),
@@ -88,9 +101,11 @@ export function planFacts(
   const reading = file.readings[provider] ?? null;
   const last = receipts.at(-1) ?? null;
   const named = receipts.findLast((receipt) => receipt.plan !== null) ?? null;
-  const readOn = reading ? localDay(Date.parse(reading.readAt)) : null;
   const readName = reading?.name ?? null;
-  const isReadNewest = readName !== null && (named === null || (readOn ?? "") >= named.date);
+  const nameSince = reading?.nameSince ?? null;
+  const isPeriodOver = named !== null && named.nextDate !== null && named.nextDate < today;
+  const isReadNewest =
+    readName !== null && (named === null || (nameSince === null ? isPeriodOver : nameSince >= named.date));
   const detectedName = isReadNewest
     ? moreExact(readName, isSamePlan(readName, named?.plan ?? null) ? (named?.plan ?? null) : null)
     : moreExact(named?.plan ?? null, isSamePlan(readName, named?.plan ?? null) ? readName : null);

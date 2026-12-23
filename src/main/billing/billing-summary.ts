@@ -18,6 +18,7 @@ import {
 } from "@marion/contracts/ipc";
 import { apiCredit, isLowCredit, reportedUse } from "./billing-credits";
 import { localDay } from "./billing-days";
+import type { MailFact } from "./billing-mails";
 import { billingPayments, type KnownPayment, type ReceiptPayment, receiptPayments } from "./billing-payments";
 import { type PlanFacts, planChanges, planFacts, planHistory, planWarnings } from "./billing-plans";
 import type { BillingFile } from "./billing-store";
@@ -48,7 +49,7 @@ export interface BillingStates {
   reports: Record<BillingKeyProvider, BillingReportState>;
   modal: BillingReadState;
   colab: BillingReadState;
-  mail: { state: BillingMailState; accounts: string[]; readAt: string | null };
+  mail: { state: BillingMailState; accounts: string[]; inboxOnly: boolean; readAt: string | null };
 }
 
 function useValue(rows: readonly BillingUse[]): { usd: number; partial: boolean } | null {
@@ -136,7 +137,11 @@ function billingMonths(
   return months.slice(0, Math.max(1, last + 1));
 }
 
-function unreadMails(file: BillingFile, receipts: readonly ReceiptPayment[]): BillingMail[] {
+function isMaybeSameOrder(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === 0 || b.length === 0 || a.some((reference) => b.includes(reference));
+}
+
+function openMails(file: BillingFile, receipts: readonly ReceiptPayment[]): MailFact[] {
   return file.mails
     .filter(
       (mail) =>
@@ -146,21 +151,24 @@ function unreadMails(file: BillingFile, receipts: readonly ReceiptPayment[]): Bi
           (receipt) =>
             receipt.amountUsd === mail.amountUsd &&
             billingDayDistance(receipt.date, mail.date) <= SAME_MAIL_DAYS &&
-            (mail.service === null || mail.service === receipt.service),
+            (mail.service === null || mail.service === receipt.service) &&
+            isMaybeSameOrder(mail.references, receipt.references),
         ),
     )
-    .toSorted((a, b) => b.at.localeCompare(a.at))
-    .slice(0, BILLING_LIMITS.mails)
-    .map((mail) => ({
-      id: mail.id,
-      account: mail.account,
-      from: mail.from,
-      subject: mail.subject,
-      date: mail.date,
-      problem: mail.problem ?? "amount",
-      service: mail.service,
-      amountUsd: mail.amountUsd,
-    }));
+    .toSorted((a, b) => b.at.localeCompare(a.at));
+}
+
+function unreadMail(mail: MailFact): BillingMail {
+  return {
+    id: mail.id,
+    account: mail.account,
+    from: mail.from,
+    subject: mail.subject,
+    date: mail.date,
+    problem: mail.problem ?? "amount",
+    service: mail.service,
+    amountUsd: mail.amountUsd,
+  };
 }
 
 export function billingOverview(
@@ -172,22 +180,25 @@ export function billingOverview(
   const month = today.slice(0, 7);
   const receipts = receiptPayments(file);
   const payments = billingPayments(file);
-  const receiptsReadAt = states.mail.readAt;
-  const areReceiptsReady = states.mail.state === "ready";
+  const unread = openMails(file, receipts);
+  const receiptsReadAt = states.mail.inboxOnly ? null : states.mail.readAt;
+  const areReceiptsReady = states.mail.state === "ready" && !states.mail.inboxOnly;
   const histories = BILLING_PLAN_PROVIDERS.map((provider) => {
     const history = planHistory(file, provider, receipts, payments);
     return { facts: planFacts(file, provider, history, today), changes: planChanges(file, provider, history) };
   });
-  const credits = BILLING_API_PROVIDERS.map((provider) =>
+  const readCredits = BILLING_API_PROVIDERS.map((provider) =>
     apiCredit(
       file,
       provider,
       payments,
+      unread,
       provider === "gemini-api" ? "no-report" : states.reports[provider],
       receiptsReadAt,
       today,
     ),
   );
+  const credits = readCredits.map(({ isCurrent: _isCurrent, ...credit }) => credit);
   const known = credits.flatMap((credit) => credit.leftUsd ?? []);
   const modalMonth = file.modal.months[month] ?? null;
   const inMonth = use && use.readProviders.length > 0 ? use.rows.filter((row) => row.day.startsWith(month)) : null;
@@ -213,8 +224,9 @@ export function billingOverview(
     receipts: {
       state: states.mail.state,
       accounts: states.mail.accounts,
-      readAt: receiptsReadAt,
-      unread: unreadMails(file, receipts),
+      inboxOnly: states.mail.inboxOnly,
+      readAt: states.mail.readAt,
+      unread: unread.slice(0, BILLING_LIMITS.mails).map(unreadMail),
     },
     payments: payments.slice(0, BILLING_LIMITS.payments).map(({ at: _at, ...payment }) => payment),
     months: billingMonths(file, payments, receiptsReadAt, today),
@@ -227,7 +239,7 @@ export function billingOverview(
       creditMissing: credits.flatMap((credit) => (credit.leftUsd === null ? [credit.provider] : [])),
     },
     warnings: [
-      ...credits
+      ...readCredits
         .filter(isLowCredit)
         .map(({ provider, leftUsd }) => ({ kind: "low-credit" as const, provider, leftUsd })),
       ...histories.flatMap(({ facts, changes }) => planWarnings(facts, changes, areReceiptsReady, today)),

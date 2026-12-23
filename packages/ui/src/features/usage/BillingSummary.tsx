@@ -94,9 +94,14 @@ export function BillingTotals(props: { overview: BillingOverview; refreshing: bo
   const paid = (amount: number | null) => (amount === null ? t("usage.noValue") : usageCost(amount, text));
   const receiptsNote = (): AppTextKey | null => {
     if (props.overview.receipts.state === "refused") return "billing.receipts.refused";
+    if (props.overview.receipts.inboxOnly) return "billing.receipts.inboxOnly";
     return props.overview.receipts.state === "not-set-up" && !billingPaidKnown(props.overview)
       ? "billing.receipts.start"
       : null;
+  };
+  const gmailLabel = (): AppTextKey => {
+    if (props.overview.receipts.state === "refused") return "billing.receipts.fix";
+    return props.overview.receipts.inboxOnly ? "billing.receipts.open" : "billing.receipts.connect";
   };
   return (
     <section class="usage-hero" aria-label={t("billing.total.label")}>
@@ -129,7 +134,7 @@ export function BillingTotals(props: { overview: BillingOverview; refreshing: bo
             <Show when={props.links.openGmail}>
               {(open) => (
                 <Button size="sm" type="button" onClick={() => open()()}>
-                  {t(props.overview.receipts.state === "refused" ? "billing.receipts.fix" : "billing.receipts.connect")}
+                  {t(gmailLabel())}
                 </Button>
               )}
             </Show>
@@ -146,15 +151,16 @@ function changeText(change: BillingPlanChange, text: Pick<TextValue, "t" | "form
   const service = t(billingServiceLabels[change.provider]);
   const date = billingDate(change.date, text);
   const { from, to } = change;
+  const own = (plan: string) => (change.provider === "google" ? plan.replace(/^AI /u, "") : plan);
   switch (change.change) {
     case "started":
       return to === null
         ? t("billing.warning.started", { service, date })
-        : t("billing.warning.startedPlan", { service, plan: to, date });
+        : t("billing.warning.startedPlan", { service, plan: own(to), date });
     case "cancelled":
       return from === null
         ? t("billing.warning.cancelled", { service, date })
-        : t("billing.warning.cancelledPlan", { service, plan: from, date });
+        : t("billing.warning.cancelledPlan", { service, plan: own(from), date });
     case "plan":
       if (to === null) return t("billing.warning.plan", { service, date });
       return from === null

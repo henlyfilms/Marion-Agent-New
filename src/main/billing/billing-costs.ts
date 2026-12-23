@@ -28,6 +28,7 @@ export function isAdminKey(provider: BillingKeyProvider, key: string): boolean {
 
 interface CostRead {
   days: Map<string, number>;
+  firstDay: string;
   readAt: number | null;
   unread: (readonly [start: string, end: string])[];
 }
@@ -47,14 +48,15 @@ export async function readCosts(
   const read: CostRead =
     provider === "claude-api"
       ? await readClaudeCosts(key, from, end, at, fetch)
-      : { days: await readOpenaiCosts(key, from, end, fetch), readAt: at, unread: [] };
+      : { days: await readOpenaiCosts(key, from, end, fetch), firstDay: from, readAt: at, unread: [] };
   if (read.readAt === null) return known ?? null;
   const kept = Object.entries(known?.days ?? {}).filter(
     ([day]) => day < from || read.unread.some(([start, until]) => day >= start && day < until),
   );
+  const gaps = read.unread.filter(([start]) => start > read.firstDay);
   return {
-    readAt: new Date(Math.min(read.readAt, at)).toISOString(),
-    since,
+    readAt: new Date(Math.min(read.readAt, at, ...gaps.map(([start]) => Date.parse(start)))).toISOString(),
+    since: known ? since : read.firstDay,
     days: Object.fromEntries([
       ...kept,
       ...[...read.days].map(([day, usd]) => [day, Math.round(usd * 1e6) / 1e6] as const),
@@ -122,20 +124,21 @@ async function readClaudeCosts(
   at: number,
   fetch: CostFetch,
 ): Promise<CostRead> {
-  const read: CostRead = { days: new Map(), readAt: null, unread: [] };
+  const read: CostRead = { days: new Map(), firstDay: from, readAt: null, unread: [] };
   for (let start = from; start < end; start = daysAfter(start, CLAUDE_SPAN_DAYS)) {
     const isLast = billingDayDistance(start, end) <= CLAUDE_SPAN_DAYS;
     const until = isLast ? end : daysAfter(start, CLAUDE_SPAN_DAYS);
     const wholeDays = daysAfter(end, -1);
     const span = await readClaudeSpan(key, start, until, at, fetch).catch((error: unknown) => {
-      if (error instanceof CostRangeRefused && isLast && start < wholeDays)
-        return readClaudeSpan(key, start, wholeDays, at, fetch);
-      throw error;
+      if (!(error instanceof CostRangeRefused && isLast && start < wholeDays)) throw error;
+      read.unread.push([wholeDays, until]);
+      return readClaudeSpan(key, start, wholeDays, at, fetch);
     });
     if (span.readAt === null) {
       read.unread.push([start, until]);
       continue;
     }
+    if (read.readAt === null) read.firstDay = start;
     read.readAt = Math.max(read.readAt ?? span.readAt, span.readAt);
     for (const [day, usd] of span.days) read.days.set(day, usd);
   }

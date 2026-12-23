@@ -122,6 +122,7 @@ export interface BillingApiCredit {
   report: BillingReportState;
   readAt: string | null;
   boughtUsd: number | null;
+  paidUsd: number | null;
   usedUsd: number | null;
   monthUsedUsd: number | null;
   leftUsd: number | null;
@@ -193,6 +194,7 @@ interface BillingTotals {
 interface BillingReceipts {
   state: BillingMailState;
   accounts: string[];
+  inboxOnly: boolean;
   readAt: string | null;
   unread: BillingMail[];
 }
