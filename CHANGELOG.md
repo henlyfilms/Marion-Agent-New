@@ -6,6 +6,15 @@ All notable changes to Marion Agent are recorded here. The project follows
 
 ## [Unreleased]
 
+## [0.90.1] - 2026-12-23
+
+### Fixed
+
+- Start Gemini and its chats again after 3 seconds when Google's service hangs. Before, they could wait a
+  minute or more. Marion Agent stops the try that hangs and starts a new one, up to five times.
+- Send a message after 5 seconds at most when a provider is slow to tell how much of your plan is used.
+  Before, the message could wait up to 30 seconds.
+
 ## [0.90.0] - 2026-12-23
 
 ### Added
