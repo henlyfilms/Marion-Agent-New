@@ -100,8 +100,16 @@ const tokenOnlyFlag = Flag.Boolean("token-only").pipe(
   Flag.withDefault(false),
 );
 
+const sshOwnerFlag = Flag.Boolean("ssh-owner").pipe(
+  Flag.withDescription(
+    "Issue it to the computer that manages this server through SSH, which may also move chats.",
+  ),
+  Flag.withDefault(false),
+);
+
 const pairingCreateCommand = Command.make("create", {
   ...authLocationFlags,
+  sshOwner: sshOwnerFlag,
   scopes: authScopesFlag(AuthStandardClientScopes),
   ttl: ttlFlag,
   label: labelFlag,
@@ -116,7 +124,7 @@ const pairingCreateCommand = Command.make("create", {
         Effect.gen(function* () {
           const issued = yield* environmentAuth.createPairingLink({
             scopes: flags.scopes,
-            subject: "one-time-token",
+            subject: flags.sshOwner ? EnvironmentAuth.SSH_OWNER_SUBJECT : "one-time-token",
             ...(Option.isSome(flags.ttl) ? { ttl: flags.ttl.value } : {}),
             ...(Option.isSome(flags.label) ? { label: flags.label.value } : {}),
           });

@@ -3,6 +3,7 @@ import * as NodeHttp from "node:http";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeSqlite from "node:sqlite";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -714,6 +715,38 @@ describe("auth scope options", () => {
         assert.lengthOf(listed, 1);
         assert.deepEqual(listed[0]?.scopes, issued.scopes);
       }),
+  );
+});
+
+describe("auth pairing create --ssh-owner", () => {
+  it.effect("marks only a code that was asked for that way", () =>
+    Effect.gen(function* () {
+      const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mc-cli-ssh-owner-test-"));
+      const command = ["auth", "pairing", "create", "--base-dir", baseDir, "--json"];
+      const create = (...more: ReadonlyArray<string>) =>
+        captureStdout(runCli([...command, ...more])).pipe(
+          Effect.map(
+            (output) =>
+              JSON.parse(output) as { readonly id: string; readonly scopes: ReadonlyArray<string> },
+          ),
+        );
+      const plain = yield* create();
+      const owner = yield* create("--ssh-owner");
+      const database = new NodeSqlite.DatabaseSync(
+        NodePath.join(baseDir, "userdata", "statev2.sqlite"),
+        { readOnly: true },
+      );
+      const subjects = new Map(
+        database
+          .prepare("SELECT id, subject FROM auth_pairing_links")
+          .all()
+          .map(({ id, subject }) => [id, subject]),
+      );
+      database.close();
+      assert.equal(subjects.get(plain.id), "one-time-token");
+      assert.equal(subjects.get(owner.id), "ssh-owner");
+      assert.include(owner.scopes, "access:write");
+    }),
   );
 });
 

@@ -380,6 +380,36 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
       }).pipe(Effect.provide(layerEnvironmentAuth({ mode: "web", host: "192.168.1.50" }))),
     );
 
+    it.effect("only a code made on this computer signs in as its owner through SSH", () =>
+      Effect.gen(function* () {
+        const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
+        const sessions = yield* SessionStore.SessionStore;
+        const key = makeDpopKey();
+        const signIn = (credential: string) =>
+          serverAuth.exchangeBootstrapCredentialForAccessToken(
+            credential,
+            undefined,
+            requestMetadata,
+            { proofKeyThumbprint: key.thumbprint },
+          );
+        const local = yield* serverAuth.createPairingLink({
+          subject: EnvironmentAuth.SSH_OWNER_SUBJECT,
+        });
+        const owner = yield* signIn(local.credential);
+        expect((yield* sessions.verify(owner.access_token)).subject).toBe("ssh-owner");
+        const renewed = yield* serverAuth.renewAccessToken(
+          owner.access_token,
+          key.thumbprint,
+          Effect.void,
+        );
+        expect((yield* sessions.verify(renewed.access_token)).subject).toBe("ssh-owner");
+
+        const asked = { label: "ssh-owner", subject: EnvironmentAuth.SSH_OWNER_SUBJECT };
+        const phone = yield* signIn((yield* serverAuth.issuePairingCredential(asked)).credential);
+        expect((yield* sessions.verify(phone.access_token)).subject).toBe("one-time-token");
+      }).pipe(Effect.provide(layerEnvironmentAuth({ mode: "web", host: "192.168.1.50" }))),
+    );
+
     it.effect("a pairing code bound to a device key pairs only that device, renewably", () =>
       Effect.gen(function* () {
         const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
