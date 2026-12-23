@@ -50,6 +50,7 @@ import {
 
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { isElectron } from "~/env";
+import { isMarionAgentEmbedded } from "~/lib/marionAgentHostBridge";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -337,7 +338,7 @@ function useFleetGraph() {
     };
   });
   const graph = buildFleetGraph({
-    clientLabel: isElectron ? gt`This device` : gt`This browser`,
+    clientLabel: isElectron || isMarionAgentEmbedded() ? gt`This device` : gt`This browser`,
     environments: inputs,
     connectMachines: machines
       .filter((machine) => machine.connectOnly)
