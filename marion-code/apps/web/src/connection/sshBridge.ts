@@ -54,6 +54,9 @@ export type SshBridge = Pick<
     readonly status: (threadId: ThreadId) => Promise<ChatMoveProgress | null>;
     readonly cancel: (moveId: string) => Promise<ChatMoveProgress>;
     readonly openHere: (moveId: string) => Promise<ChatMoveProgress>;
+    /** Moves that ended while no window was there to say so. */
+    readonly ended: () => Promise<ReadonlyArray<ChatMoveProgress>>;
+    readonly told: (moveId: string) => Promise<void>;
   };
   /** Keeps replies on this Mac for a computer that does not answer. */
   readonly waitingMessages?: {
@@ -114,6 +117,7 @@ const decodeTarget = Schema.decodeUnknownSync(DesktopSshEnvironmentTargetSchema)
 const decodeBootstrap = Schema.decodeUnknownSync(DesktopSshEnvironmentBootstrapSchema);
 const decodePreview = Schema.decodeUnknownSync(ChatMovePreview);
 const decodeProgress = Schema.decodeUnknownSync(ChatMoveProgress);
+const decodeEnded = Schema.decodeUnknownSync(Schema.Array(ChatMoveProgress));
 const decodeLastProgress = Schema.decodeUnknownSync(Schema.NullOr(ChatMoveProgress));
 const decodeServerProgress = Schema.decodeUnknownSync(Schema.NullOr(ServerProgress));
 const decodeWaiting = Schema.decodeUnknownSync(Schema.Array(WaitingMessage));
@@ -144,6 +148,10 @@ const hostSshBridge: SshBridge = {
     status: async (threadId) => decodeLastProgress(await askHost("move/status", { threadId })),
     cancel: async (moveId) => decodeProgress(await askHost("move/cancel", { moveId })),
     openHere: async (moveId) => decodeProgress(await askHost("move/open-here", { moveId })),
+    ended: async () => decodeEnded(await askHost("move/ended", {})),
+    told: async (moveId) => {
+      await askHost("move/told", { moveId });
+    },
   },
   waitingMessages: {
     list: async () => decodeWaiting(await askHost("waiting/list", {})),

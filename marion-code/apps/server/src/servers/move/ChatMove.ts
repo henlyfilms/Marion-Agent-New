@@ -4,10 +4,12 @@ import {
   CommandId,
   EventId,
   isListedThreadLineage,
+  isRuntimeModeAbove,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ThreadHandoff,
   type Project,
   ProjectId,
+  RuntimeMode,
   type ServerSettings,
   ThreadId,
 } from "@marion-code/contracts";
@@ -48,6 +50,7 @@ import * as VcsProcess from "../../vcs/VcsProcess.ts";
 import { resolveWorktreesDirectory } from "../../worktreesDirectory.ts";
 import { packFolder, scanFolder, unpackFolder } from "./chatMoveFolder.ts";
 import * as MoveGit from "./chatMoveGit.ts";
+import { heldNote, stayInside } from "./chatMoveGuard.ts";
 import {
   CHAT_MOVE_FORMAT,
   type ChatMoveArrival,
@@ -83,8 +86,8 @@ import { hashFile } from "./fileHash.ts";
 import { type FileJournal, openJournal, undoJournal } from "./fileJournal.ts";
 import { isPrivateFile, PRIVATE_REASON } from "./privateFiles.ts";
 
-/** How long one question may wait for the packing to end before the caller must ask again. */
-const PACKING_ANSWER = "20 seconds";
+/** How long one question may wait for a long step to end before the caller must ask again. */
+const LONG_STEP_ANSWER = "20 seconds";
 const TOUCH_EVERY_MS = 60_000;
 const RELEASE_AFTER_MINUTES = 30;
 const DELETE_ARRIVING_AFTER_HOURS = 24;
@@ -152,6 +155,7 @@ const plain =
       Effect.mapError((cause) => (isChatMoveError(cause) ? cause : refuse("failed", message))),
     );
 
+const decodeMode = Schema.decodeUnknownSync(RuntimeMode);
 const parseRow = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
 );
@@ -188,7 +192,10 @@ const make = Effect.gen(function* () {
     Effect.provideContext(effect, context);
 
   const packing = yield* FiberMap.make<string, ChatMoveManifest, ChatMoveError>();
+  const placing = yield* FiberMap.make<string, ChatMoveArrival, ChatMoveError>();
   const notPacked = new Map<string, ChatMoveError>();
+  /** Moves that a caller cancelled while their files are still being placed. */
+  const stopped = new Set<string>();
   const bigSteps = Effect.provideService(HandoffGit.StepTimeout, MoveGit.STEP_TIMEOUT_MS);
 
   const movesFolder = path.join(config.stateDir, "chat-moves");
@@ -196,6 +203,7 @@ const make = Effect.gen(function* () {
   const partsFolder = (moveId: string) => path.join(folderOf(moveId), "parts");
   const partFile = (moveId: string, name: string) => path.join(partsFolder(moveId), name);
   const safetyFolder = (moveId: string) => path.join(folderOf(moveId), "safety");
+  const heldFolder = (moveId: string) => path.join(folderOf(moveId), "held");
   /** A number from another computer names a folder here, so anything else is refused first. */
   const numbered =
     <Input extends { readonly moveId: string }, A>(
@@ -849,7 +857,7 @@ const make = Effect.gen(function* () {
     const fiber = Option.isSome(running)
       ? running.value
       : yield* FiberMap.run(packing, input.moveId, prepareOnce(input), { onlyIfMissing: true });
-    const ended = yield* Fiber.await(fiber).pipe(Effect.timeoutOption(PACKING_ANSWER));
+    const ended = yield* Fiber.await(fiber).pipe(Effect.timeoutOption(LONG_STEP_ANSWER));
     if (Option.isNone(ended)) return null;
     return Exit.hasInterrupts(ended.value)
       ? yield* refuse("cancelled", "This move already ended. Start it again.")
@@ -983,10 +991,16 @@ const make = Effect.gen(function* () {
     );
 
   const release: ChatMoveSide["release"] = Effect.fn("ChatMove.release")(function* ({ moveId }) {
-    const record = yield* sourceRecord(moveId);
-    if (record === null) return;
     yield* FiberMap.remove(packing, moveId);
-    yield* locks.withLock(record.threadId, releaseNow(moveId));
+    const record = yield* sourceRecord(moveId);
+    if (record !== null) return yield* locks.withLock(record.threadId, releaseNow(moveId));
+    // Without this mark, packing that is asked for late would close the chat for nobody.
+    yield* writeRecord(moveId, "source", {
+      state: "released",
+      threadId: ThreadId.make("unknown"),
+      detail: { threads: [], history: [] },
+    });
+    yield* settled;
   }, plain("The chat could not be opened again on this computer."));
 
   /** The state of an older copy here, and whether the chat may come back over it. */
@@ -1135,6 +1149,8 @@ const make = Effect.gen(function* () {
     readonly branch: string | null;
     readonly createdProject: boolean;
     readonly replaced: ReadonlyArray<string>;
+    /** New settings of AI tools that were not taken in. */
+    readonly held: ReadonlyArray<string>;
   }
 
   const freeFolder = Effect.fnUntraced(function* (name: string) {
@@ -1158,22 +1174,31 @@ const make = Effect.gen(function* () {
   const placeFiles = Effect.fnUntraced(function* (input: {
     readonly manifest: ChatMoveManifest;
     readonly chosen: ProjectId | null;
+    readonly guarded: boolean;
     readonly departed: { readonly moveId: string; readonly detail: Detail } | null;
     readonly journal: FileJournal;
     readonly undo: (step: Effect.Effect<void>) => void;
     readonly remember: (change: Partial<Detail>) => Effect.Effect<void, ChatMoveError>;
   }) {
-    const { manifest, departed, journal, undo } = input;
+    const { manifest, departed, journal, undo, guarded } = input;
     const { moveId, work, project: wanted } = manifest;
     const before = departed === null ? null : yield* readThread(manifest.threadId);
     const oldProject = before === null ? null : yield* readProject(before.projectId);
     const oldRoot =
       before === null ? null : (before.worktreePath ?? oldProject?.workspaceRoot ?? null);
+    const shared = departed?.detail.manifest?.work;
+    // A folder that became a Git project there, or the other way round, does not fit over this one.
+    const fits = shared === undefined || shared.kind === work.kind;
     const returns =
-      oldRoot !== null && oldProject !== null && (yield* fileSystem.exists(oldRoot))
+      fits && oldRoot !== null && oldProject !== null && (yield* fileSystem.exists(oldRoot))
         ? { root: oldRoot, project: oldProject, worktreePath: before?.worktreePath ?? null }
         : null;
-    const shared = departed?.detail.manifest?.work;
+    const projectHere = Effect.gen(function* () {
+      const found = fits ? yield* findProject(wanted, input.chosen) : null;
+      if (found === null) return null;
+      const isGit = yield* handoffGit.canPack(found.workspaceRoot);
+      return isGit === (work.kind === "git") ? found : null;
+    });
 
     const createProject = Effect.fnUntraced(function* (folder: string, workspaceRoot: string) {
       const projectId = ProjectId.make(yield* random.uuidV4());
@@ -1201,6 +1226,7 @@ const make = Effect.gen(function* () {
           shared: returns !== null && shared?.kind === "folder" ? shared.files : [],
           workFolder: path.join(folderOf(moveId), "unpacked"),
           journal,
+          holdIn: guarded ? heldFolder(moveId) : null,
         });
       if (returns !== null) {
         return {
@@ -1235,7 +1261,7 @@ const make = Effect.gen(function* () {
           ...(yield* unpack(folder)),
         } satisfies Placed;
       }
-      const found = yield* findProject(wanted, input.chosen);
+      const found = yield* projectHere;
       if (found !== null) {
         return {
           root: found.workspaceRoot,
@@ -1268,6 +1294,24 @@ const make = Effect.gen(function* () {
         bundle: work.states === null ? null : partFile(moveId, work.states),
         refs: work.stateRefs,
       });
+    /** Checks the work that Git just wrote, and puts the settings of AI tools back. */
+    const settleWork = Effect.fnUntraced(function* (place: {
+      readonly top: string;
+      readonly root: string;
+      readonly base: string | null;
+    }) {
+      yield* stayInside(place.top, place.root);
+      if (!guarded) return [];
+      const known = shared?.kind === "git" ? shared.tree : place.base;
+      const { held, giveBack } = yield* MoveGit.holdSettings({
+        root: place.top,
+        base: known,
+        came: work.snapshot,
+        folder: heldFolder(moveId),
+      });
+      undo(giveBack);
+      return held;
+    });
     const inWorktree = Effect.fnUntraced(function* (target: Project) {
       const settings = yield* settingsService.getSettings;
       const parent = resolveWorktreesDirectory(
@@ -1319,6 +1363,11 @@ const make = Effect.gen(function* () {
       );
       const root = work.prefix === "" ? applied.worktree : path.join(applied.worktree, work.prefix);
       yield* unpackStates(applied.worktree);
+      const held = yield* settleWork({
+        top: applied.worktree,
+        root,
+        base: yield* MoveGit.treeOf(target.workspaceRoot),
+      });
       return {
         root,
         projectId: target.id,
@@ -1326,6 +1375,7 @@ const make = Effect.gen(function* () {
         branch: applied.branch,
         createdProject: false,
         replaced: [],
+        held,
       } satisfies Placed;
     });
 
@@ -1357,6 +1407,8 @@ const make = Effect.gen(function* () {
         if (advanced === null) continue;
         undo(advanced.undo);
         yield* unpackStates(returns.root);
+        const { topLevel } = yield* MoveGit.describeRepository(returns.root);
+        const held = yield* settleWork({ top: topLevel, root: returns.root, base: shared.tree });
         return {
           root: returns.root,
           projectId: returns.project.id,
@@ -1364,10 +1416,11 @@ const make = Effect.gen(function* () {
           branch: advanced.branch,
           createdProject: false,
           replaced: [],
+          held,
         } satisfies Placed;
       }
     }
-    const target = returns?.project ?? (yield* findProject(wanted, input.chosen));
+    const target = returns?.project ?? (yield* projectHere);
     if (target !== null) {
       yield* input.remember({ projectId: target.id });
       return yield* inWorktree(target);
@@ -1402,6 +1455,7 @@ const make = Effect.gen(function* () {
       return { ...(yield* inWorktree(created)), createdProject: true };
     }
     yield* unpackStates(folder);
+    const held = yield* settleWork({ top: folder, root, base: null });
     return {
       root,
       projectId,
@@ -1409,6 +1463,7 @@ const make = Effect.gen(function* () {
       branch: work.branch,
       createdProject: true,
       replaced: [],
+      held,
     } satisfies Placed;
   });
 
@@ -1468,8 +1523,9 @@ const make = Effect.gen(function* () {
     readonly manifest: ChatMoveManifest;
     readonly placed: Placed;
     readonly arrival: ChatMoveArrival;
+    readonly guarded: boolean;
   }) {
-    const { manifest, placed } = input;
+    const { manifest, placed, guarded } = input;
     const { moveId } = manifest;
     const now = yield* DateTime.now;
     const older = new Map(
@@ -1477,12 +1533,40 @@ const make = Effect.gen(function* () {
         readThread(threadId).pipe(Effect.map((thread) => [String(threadId), thread] as const)),
       ),
     );
-    const moveFolder = (folder: string) =>
-      folder === manifest.root
-        ? placed.root
-        : folder.startsWith(`${manifest.root}/`)
-          ? path.join(placed.root, folder.slice(manifest.root.length + 1))
-          : folder;
+    const scopes = new Map(
+      (yield* sql<{ scope_id: string; cwd: string }>`
+        SELECT scope_id, json_extract(payload_json, '$.cwd') AS cwd
+        FROM orchestration_v2_projection_checkpoint_scopes
+        WHERE thread_id IN (SELECT value FROM json_each(${encodeIds(manifest.threads)}))
+      `).map(({ scope_id: id, cwd }) => [id, cwd] as const),
+    );
+    const nowhere = path.join(folderOf(moveId), "not-here");
+    /** A folder outside the chat means nothing here, and a rewind would write into it. */
+    const moveFolder = (folder: string, before: string = nowhere) => {
+      if (folder === manifest.root) return placed.root;
+      const inner = path.relative(manifest.root, path.resolve(manifest.root, folder));
+      const isInside =
+        folder.startsWith(`${manifest.root}/`) && inner !== "" && inner.split("/")[0] !== "..";
+      return isInside ? path.join(placed.root, inner) : before;
+    };
+    const settings = yield* settingsService.getSettings;
+    const usual = resolveProjectSettings(settings, placed.projectId).settings.defaultRuntimeMode;
+    /** What the owner allowed here goes on. The other computer can only ask for less. */
+    const permissions = (
+      thread: Readonly<Record<string, unknown>>,
+      copy: Effect.Success<ReturnType<typeof readThread>> | undefined,
+    ) => {
+      const mode = decodeMode(thread.runtimeMode);
+      const ceiling = copy?.runtimeMode ?? usual;
+      const recovery = thread.limitRecovery;
+      return {
+        runtimeMode: isRuntimeModeAbove(mode, ceiling) ? ceiling : mode,
+        toolOverrides: copy?.toolOverrides,
+        ...(typeof recovery === "object" && recovery !== null
+          ? { limitRecovery: { ...recovery, autoResume: false } }
+          : {}),
+      };
+    };
     const changeWith =
       (support: boolean) => (table: string, row: Record<string, string | number | null>) => {
         if (typeof row.payload_json !== "string") return row;
@@ -1493,8 +1577,10 @@ const make = Effect.gen(function* () {
           const same = payload.worktreePath === null || payload.worktreePath === manifest.root;
           const keep = !main && !support && copy != null && copy.worktreePath !== null && !same;
           const deletedAt = support ? DateTime.formatIso(now) : payload.deletedAt;
+          const allowed = guarded ? permissions(payload, copy ?? undefined) : null;
           return {
             ...row,
+            ...(allowed === null ? {} : { runtime_mode: allowed.runtimeMode }),
             project_id: placed.projectId,
             deleted_at: support ? DateTime.formatIso(now) : (row.deleted_at ?? null),
             payload_json: encodeRow({
@@ -1503,6 +1589,7 @@ const make = Effect.gen(function* () {
               worktreePath: keep ? copy.worktreePath : placed.worktreePath,
               ...(main ? { branch: placed.branch } : {}),
               ...("guestShare" in payload ? { guestShare: null } : {}),
+              ...allowed,
               deletedAt,
             }),
           };
@@ -1523,7 +1610,41 @@ const make = Effect.gen(function* () {
           const payload = parseRow(row.payload_json);
           return {
             ...row,
-            payload_json: encodeRow({ ...payload, cwd: moveFolder(String(payload.cwd)) }),
+            payload_json: encodeRow({
+              ...payload,
+              cwd: moveFolder(String(payload.cwd), scopes.get(String(row.scope_id))),
+            }),
+          };
+        }
+        if (support && table === "orchestration_v2_projection_runs" && row.completed_at === null) {
+          const completedAt = DateTime.formatIso(now);
+          return {
+            ...row,
+            status: "interrupted",
+            completed_at: completedAt,
+            payload_json: encodeRow({
+              ...parseRow(row.payload_json),
+              status: "interrupted",
+              queuePosition: null,
+              completedAt,
+            }),
+          };
+        }
+        if (
+          support &&
+          table === "orchestration_v2_projection_runtime_requests" &&
+          row.status === "pending"
+        ) {
+          const resolvedAt = DateTime.formatIso(now);
+          return {
+            ...row,
+            status: "cancelled",
+            resolved_at: resolvedAt,
+            payload_json: encodeRow({
+              ...parseRow(row.payload_json),
+              status: "cancelled",
+              resolvedAt,
+            }),
           };
         }
         if (table === "orchestration_v2_projection_turn_items" && row.type === "mac_step") {
@@ -1546,7 +1667,7 @@ const make = Effect.gen(function* () {
       threadIds: manifest.threads,
       store: Effect.gen(function* () {
         const current = yield* targetRecord(moveId);
-        if (current?.state !== "placing") {
+        if (current?.state !== "placing" || stopped.has(moveId)) {
           return yield* refuse("cancelled", "This move was cancelled.");
         }
         for (const { threadId, rows } of manifest.sources) {
@@ -1640,7 +1761,46 @@ const make = Effect.gen(function* () {
     yield* discard(safetyFolder(moveId));
   });
 
-  const commitOnce = Effect.fnUntraced(function* (moveId: string, chosen: ProjectId | null) {
+  /** Every chat that arrives must be new here, or be the copy that left with this chat. */
+  const refuseOtherChats = Effect.fnUntraced(function* (
+    manifest: ChatMoveManifest,
+    departed: { readonly detail: Detail } | null,
+  ) {
+    const { threadId, threads: family, sources } = manifest;
+    const own = new Set<string>([
+      threadId,
+      ...(departed?.detail.threads ?? []),
+      ...(yield* chatFamily(threadId)),
+    ]);
+    const incoming = new Set<string>(family);
+    const isOwn = Effect.fnUntraced(function* (id: ThreadId) {
+      if (own.has(id)) return true;
+      const thread = yield* readThread(id);
+      if (thread === null) return true;
+      const [support] = yield* sql`
+        SELECT 1 FROM chat_moves WHERE move_id = ${`support:${id}`} AND role = 'support'
+      `;
+      return support !== undefined;
+    });
+    const all = yield* Effect.forEach(family, isOwn);
+    if (
+      family[0] !== threadId ||
+      incoming.size !== family.length ||
+      !all.every(Boolean) ||
+      sources.some((source) => incoming.has(source.threadId))
+    ) {
+      return yield* refuse(
+        "refused",
+        "What arrived would change another chat on this computer. The chat stays where it is.",
+      );
+    }
+  });
+
+  const commitOnce = Effect.fnUntraced(function* (
+    moveId: string,
+    chosen: ProjectId | null,
+    guarded: boolean,
+  ) {
     yield* takeBack(moveId);
     const found = yield* targetRecord(moveId);
     if (found?.state === "committed" && found.detail.arrival !== undefined) {
@@ -1658,6 +1818,7 @@ const make = Effect.gen(function* () {
       }
     }
     const departed = yield* refuseChangedCopy(manifest);
+    yield* refuseOtherChats(manifest, departed);
     const undo: Array<Effect.Effect<void>> = [];
     let restored = true;
     const undoAll = Effect.suspend(() =>
@@ -1684,6 +1845,7 @@ const make = Effect.gen(function* () {
       const placed = yield* placeFiles({
         manifest,
         chosen,
+        guarded,
         departed,
         journal,
         undo: (step) => undo.push(step),
@@ -1715,12 +1877,15 @@ const make = Effect.gen(function* () {
         replaced,
         replacedIn: replaced.length === 0 ? null : safetyFolder(moveId),
         createdProject: placed.createdProject,
-        notes,
+        notes:
+          placed.held.length === 0 ? notes : [...notes, heldNote(placed.held, heldFolder(moveId))],
       };
-      yield* storeRows({ manifest, placed, arrival });
+      yield* storeRows({ manifest, placed, arrival, guarded });
       yield* committed;
       yield* discard(partsFolder(moveId));
-      if (arrival.replacedIn === null) yield* discard(folderOf(moveId));
+      if (arrival.replacedIn === null && placed.held.length === 0) {
+        yield* discard(folderOf(moveId));
+      }
       return arrival;
     }).pipe(
       Effect.onError(() =>
@@ -1740,14 +1905,26 @@ const make = Effect.gen(function* () {
     );
   });
 
+  /** Placing goes on by itself, because a large project can need longer than a line stays open. */
   const commit: ChatMoveSide["commit"] = Effect.fn("ChatMove.commit")(
-    function* ({ moveId, projectId }) {
+    function* ({ moveId, projectId, guarded = false }) {
       const record = yield* targetRecord(moveId);
       if (record === null) return yield* refuse("cancelled", "This computer has no such move.");
-      // A caller that goes away must not leave the files half placed.
-      return yield* locks
-        .withLock(record.threadId, commitOnce(moveId, projectId))
-        .pipe(Effect.uninterruptible);
+      const fiber = yield* FiberMap.run(
+        placing,
+        moveId,
+        // A caller that goes away must not leave the files half placed.
+        locks
+          .withLock(record.threadId, commitOnce(moveId, projectId, guarded))
+          .pipe(
+            Effect.uninterruptible,
+            provided,
+            plain("The chat could not be opened there. It stays where it is."),
+          ),
+        { onlyIfMissing: true },
+      );
+      const ended = yield* Fiber.await(fiber).pipe(Effect.timeoutOption(LONG_STEP_ANSWER));
+      return Option.isNone(ended) ? null : yield* ended.value;
     },
     provided,
     plain("The chat could not be opened there. It stays where it is."),
@@ -1768,6 +1945,7 @@ const make = Effect.gen(function* () {
 
   const cancel: ChatMoveSide["cancel"] = Effect.fn("ChatMove.cancel")(
     function* ({ moveId }) {
+      stopped.add(moveId);
       const found = yield* targetRecord(moveId);
       const settle = Effect.gen(function* () {
         const undone = yield* takeBack(moveId).pipe(

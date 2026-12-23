@@ -71,6 +71,8 @@ export const ChatMoveProgress = Schema.Struct({
   waiting: Schema.Boolean,
   /** True while the owner may open the chat on this Mac without the answer of the other computer. */
   canOpenHere: Schema.optionalKey(Schema.Boolean),
+  /** True for a move that ended and that no window showed to the owner yet. */
+  untold: Schema.optionalKey(Schema.Boolean),
   sentBytes: Schema.Number,
   totalBytes: Schema.Number,
   left: Schema.Array(ChatMoveLeft),

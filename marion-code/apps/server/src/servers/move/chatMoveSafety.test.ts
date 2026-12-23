@@ -20,6 +20,7 @@ import * as HandoffGit from "../../peer/handoff/HandoffGit.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import { makeVcsDriverShape } from "../../vcs/GitVcsDriver.ts";
 import {
+  commitOn,
   addExchange,
   addProject,
   CHAT,
@@ -140,7 +141,7 @@ live(
     const moveId = "move-0000-power";
     yield* send(moveId, mac, laptop, yield* packFor(moveId, mac, laptop));
     yield* mac.move.seal({ moveId });
-    const arrival = yield* laptop.move.commit({ moveId, projectId: null });
+    const arrival = yield* commitOn(laptop, { moveId, projectId: null });
     yield* setState(mac, moveId, "source", "ready");
     yield* sqlOn(mac, (sql) => sql`UPDATE chat_moves SET updated_at = '2000-01-01T00:00:00.000Z'`);
     yield* mac.restart;
@@ -160,7 +161,7 @@ live(
     const moveId = "move-0000-opened";
     yield* send(moveId, mac, laptop, yield* packFor(moveId, mac, laptop));
     yield* mac.move.seal({ moveId });
-    const arrival = yield* laptop.move.commit({ moveId, projectId: null });
+    const arrival = yield* commitOn(laptop, { moveId, projectId: null });
     yield* mac.move.release({ moveId });
     assert.isNull(yield* handoffOf(mac));
     yield* addExchange(mac, { thread: CHAT, ordinal: 2, nativeId: NATIVE, cwd: root });
@@ -199,7 +200,7 @@ live(
     yield* mac.move.seal({ moveId });
     assert.isTrue(mac.synced.has(here));
     laptop.synced.clear();
-    const arrival = yield* laptop.move.commit({ moveId, projectId: null });
+    const arrival = yield* commitOn(laptop, { moveId, projectId: null });
     assert.isTrue(laptop.synced.has(there));
     const { path } = yield* files;
     const placed = path.join(
@@ -458,7 +459,7 @@ live(
       assert.include(String(yield* Effect.flip(command)), "is moving to laptop");
     }
     yield* mac.move.seal({ moveId });
-    const arrival = yield* laptop.move.commit({ moveId, projectId: null });
+    const arrival = yield* commitOn(laptop, { moveId, projectId: null });
     const at = "2026-01-01T00:00:00.000Z";
     yield* sqlOn(
       mac,
@@ -584,7 +585,7 @@ live(
     assert.equal((yield* project)._tag, "None");
 
     yield* cutOff;
-    const arrival = yield* laptop.move.commit({ moveId, projectId: null });
+    const arrival = yield* commitOn(laptop, { moveId, projectId: null });
     assert.equal(yield* fileSystem.readFileString(mine), "mine");
     assert.equal(yield* fileSystem.readFileString(path.join(arrival.root, "plan.md")), "v1");
   }),

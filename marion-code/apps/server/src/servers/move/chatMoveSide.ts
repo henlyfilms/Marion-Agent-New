@@ -88,8 +88,14 @@ export const CHAT_MOVE_ACTIONS = {
   },
   begin: { input: Schema.Struct({ manifest: ChatMoveManifest }), output: Schema.Null },
   commit: {
-    input: Schema.Struct({ moveId: ChatMoveId, projectId: Schema.NullOr(ProjectId) }),
-    output: ChatMoveArrival,
+    input: Schema.Struct({
+      moveId: ChatMoveId,
+      projectId: Schema.NullOr(ProjectId),
+      /** True for a chat that does not come from the Mac: it may not bring new permissions along. */
+      guarded: Schema.optionalKey(Schema.Boolean),
+    }),
+    /** Null while the computer still places the files; ask again. */
+    output: Schema.NullOr(ChatMoveArrival),
   },
   status: { input: MoveInput, output: ChatMoveStatus },
   cancel: { input: MoveInput, output: ChatMoveStatus },
@@ -116,7 +122,7 @@ export interface ChatMoveSide {
     name: string,
     body: Stream.Stream<Uint8Array, E>,
   ) => Result<void>;
-  readonly commit: (input: Input<"commit">) => Result<ChatMoveArrival>;
+  readonly commit: (input: Input<"commit">) => Result<ChatMoveArrival | null>;
   readonly status: (input: Input<"status">) => Result<ChatMoveStatus>;
   readonly cancel: (input: Input<"cancel">) => Result<ChatMoveStatus>;
 }

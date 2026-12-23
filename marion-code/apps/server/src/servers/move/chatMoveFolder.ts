@@ -4,6 +4,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
+import { isAgentSetting, isInGitStore, makesGitStore } from "./chatMoveGuard.ts";
 import { ChatMoveError, type ChatMoveFolderFile } from "./chatMovePackage.ts";
 import { hashFile } from "./fileHash.ts";
 import type { FileJournal } from "./fileJournal.ts";
@@ -34,14 +35,15 @@ export const scanFolder = Effect.fn("chatMove.scanFolder")(function* (root: stri
   const pending = [""];
   for (let folder = pending.pop(); folder !== undefined; folder = pending.pop()) {
     const names = (yield* fileSystem.readDirectory(path.join(root, folder))).toSorted();
-    if (folder !== "" && names.includes(".git")) {
+    const isStore = ["HEAD", "objects", "refs"].every((name) => names.includes(name));
+    if (folder !== "" && (isStore || names.includes(".git"))) {
       left.push({ what: folder, why: "It is a Git project of its own." });
       continue;
     }
     for (const name of names) {
       const relative = folder === "" ? name : `${folder}/${name}`;
       const full = path.join(root, relative);
-      if (SYSTEM_FILES.has(name) || name === ".git") continue;
+      if (SYSTEM_FILES.has(name) || isInGitStore(name)) continue;
       if (isPrivateFile(relative)) {
         left.push({ what: relative, why: PRIVATE_REASON });
         continue;
@@ -131,6 +133,8 @@ export const unpackFolder = Effect.fn("chatMove.unpackFolder")(function* (input:
   readonly shared: ReadonlyArray<ChatMoveFolderFile>;
   readonly workFolder: string;
   readonly journal: FileJournal;
+  /** Where new settings of AI tools go instead of into `root`; null takes them in. */
+  readonly holdIn: string | null;
 }) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -138,6 +142,20 @@ export const unpackFolder = Effect.fn("chatMove.unpackFolder")(function* (input:
   const root = yield* fileSystem.realPath(input.root);
   const shared = new Map(input.shared.map((file) => [file.path, file.sha256]));
   const replaced: Array<string> = [];
+  const held: Array<string> = [];
+  if (
+    input.files.some((file) => isInGitStore(file.path)) ||
+    (yield* makesGitStore(
+      root,
+      input.files.map((file) => file.path),
+    ))
+  ) {
+    return yield* new ChatMoveError({
+      reason: "refused",
+      message:
+        "The files of this chat hold a part of a Git project, which could run commands here. The chat stays where it is.",
+    });
+  }
   const hashHere = (file: string) =>
     fileSystem
       .exists(file)
@@ -171,6 +189,13 @@ export const unpackFolder = Effect.fn("chatMove.unpackFolder")(function* (input:
     }
     const here = yield* hashHere(target);
     if (here === file.sha256 || shared.get(file.path) === file.sha256) continue;
+    if (input.holdIn !== null && isAgentSetting(file.path)) {
+      const kept = path.join(input.holdIn, file.path);
+      yield* fileSystem.makeDirectory(path.dirname(kept), { recursive: true });
+      yield* fileSystem.copyFile(source, kept);
+      held.push(file.path);
+      continue;
+    }
     yield* fileSystem.makeDirectory(path.dirname(target), { recursive: true });
     const parent = yield* fileSystem.realPath(path.dirname(target));
     if (parent !== root && !isInside(path, root, parent)) {
@@ -184,12 +209,12 @@ export const unpackFolder = Effect.fn("chatMove.unpackFolder")(function* (input:
   }
   const arrived = new Set(input.files.map((file) => file.path));
   for (const [name, sha256] of shared) {
-    if (arrived.has(name)) continue;
+    if (arrived.has(name) || (input.holdIn !== null && isAgentSetting(name))) continue;
     const target = path.resolve(root, name);
     if (isInside(path, root, target) && (yield* hashHere(target)) === sha256) {
       yield* input.journal.remove(target);
     }
   }
   yield* fileSystem.remove(input.workFolder, { recursive: true, force: true }).pipe(Effect.ignore);
-  return { replaced };
+  return { replaced, held };
 });

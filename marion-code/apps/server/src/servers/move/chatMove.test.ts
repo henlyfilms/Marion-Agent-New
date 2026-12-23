@@ -20,6 +20,7 @@ import * as ServerConfig from "../../config.ts";
 import * as EventSink from "../../orchestration-v2/EventSink.ts";
 import * as ThreadManagementService from "../../orchestration-v2/ThreadManagementService.ts";
 import {
+  commitOn,
   addExchange,
   addProject,
   CHAT,
@@ -384,7 +385,7 @@ live(
     assert.equal((yield* laptop.move.cancel({ moveId })).state, "cancelled");
     yield* mac.move.release({ moveId });
     assert.isNull(yield* handoffOf(mac));
-    const late = yield* laptop.move.commit({ moveId, projectId: null }).pipe(Effect.flip);
+    const late = yield* commitOn(laptop, { moveId, projectId: null }).pipe(Effect.flip);
     assert.equal(late.reason, "cancelled");
     assert.equal((yield* move("move-0000-retry", mac, laptop)).arrival.threadId, threadId);
   }),
@@ -417,12 +418,12 @@ live(
     const manifest = yield* packFor(moveId, mac, laptop);
     yield* send(moveId, mac, laptop, manifest);
     yield* mac.move.seal({ moveId });
-    const arrival = yield* laptop.move.commit({ moveId, projectId: null });
+    const arrival = yield* commitOn(laptop, { moveId, projectId: null });
     yield* Effect.all([mac.restart, laptop.restart]);
     assert.equal(yield* handoffOf(mac), "departing");
     const status = yield* laptop.move.status({ moveId });
     assert.deepEqual(status, { state: "committed", arrival });
-    assert.deepEqual(yield* laptop.move.commit({ moveId, projectId: null }), arrival);
+    assert.deepEqual(yield* commitOn(laptop, { moveId, projectId: null }), arrival);
     assert.equal((yield* laptop.move.cancel({ moveId })).state, "committed");
     yield* mac.move.finish({ moveId, arrival });
     yield* mac.move.finish({ moveId, arrival });
@@ -445,11 +446,11 @@ live(
     const manifest = yield* packFor(moveId, laptop, mac);
     yield* send(moveId, laptop, mac, manifest);
     yield* laptop.move.seal({ moveId });
-    const program = yield* mac.move.commit({ moveId, projectId: null }).pipe(Effect.flip);
+    const program = yield* commitOn(mac, { moveId, projectId: null }).pipe(Effect.flip);
     assert.equal(program.reason, "both-changed");
     yield* fileSystem.writeFileString(session, "turn 1\n");
     yield* addExchange(mac, { thread: CHAT, ordinal: 2, nativeId: NATIVE, cwd: root });
-    const messages = yield* mac.move.commit({ moveId, projectId: null }).pipe(Effect.flip);
+    const messages = yield* commitOn(mac, { moveId, projectId: null }).pipe(Effect.flip);
     assert.equal(messages.reason, "both-changed");
     assert.equal(yield* handoffOf(mac), "departed");
     yield* mac.move.cancel({ moveId });
@@ -472,9 +473,9 @@ live(
     yield* makeGitChat(other);
     const manifest = yield* packFor("move-0000-two", other, laptop);
     yield* send("move-0000-two", other, laptop, manifest);
-    const open = yield* laptop.move
-      .commit({ moveId: "move-0000-two", projectId: null })
-      .pipe(Effect.flip);
+    const open = yield* commitOn(laptop, { moveId: "move-0000-two", projectId: null }).pipe(
+      Effect.flip,
+    );
     assert.equal(open.reason, "both-changed");
 
     yield* createThread(mac, { id: "busy", projectId: "demo" });
@@ -589,7 +590,7 @@ live(
     const moveId = "move-0000-undo";
     const manifest = yield* packFor(moveId, mac, laptop);
     yield* send(moveId, mac, laptop, manifest);
-    const failed = yield* laptop.move.commit({ moveId, projectId: null }).pipe(Effect.flip);
+    const failed = yield* commitOn(laptop, { moveId, projectId: null }).pipe(Effect.flip);
     assert.equal(failed.reason, "failed");
     assert.isEmpty(yield* fileSystem.readDirectory(path.join(laptop.root, "base", "projects")));
     const sessions = path.join(laptop.home, ".claude", "projects");
@@ -600,7 +601,7 @@ live(
       assert.isEmpty(left.filter((name) => name.endsWith(".jsonl")));
     }
     yield* laptop.run(Effect.flatMap(SqlClient.SqlClient, (sql) => sql`DROP TRIGGER refuse_moves`));
-    yield* laptop.move.commit({ moveId, projectId: null });
+    yield* commitOn(laptop, { moveId, projectId: null });
     assert.isNull(yield* handoffOf(laptop));
   }),
 );

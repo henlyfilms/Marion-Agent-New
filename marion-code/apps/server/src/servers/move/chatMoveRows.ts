@@ -10,6 +10,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { BUILD_MIGRATION_HEAD } from "../../persistence/databaseMigrationHead.ts";
 import { ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION } from "../../orchestration-v2/ProjectionStore.ts";
+import { ChatMoveError } from "./chatMovePackage.ts";
 
 type Row = Record<string, string | number | null>;
 
@@ -182,6 +183,35 @@ export const writeChatRows = Effect.fn("chatMove.writeRows")(function* (
 
 export type ChangeRow = (table: string, row: Row) => Row | null;
 
+const decodePayload = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
+);
+
+const ENDED_RUNS = new Set(["completed", "failed", "cancelled", "interrupted", "rolled_back"]);
+
+/** Work that still goes on belongs to the computer that does it. Here it could start by itself. */
+const isEnded = (table: string, status: unknown) => {
+  if (table === "orchestration_v2_projection_runs") return ENDED_RUNS.has(String(status));
+  return table !== "orchestration_v2_projection_runtime_requests" || status !== "pending";
+};
+
+/** The columns say whose row it is, but a reader believes the payload, so both must agree. */
+const agrees = (table: string, row: Row, payload: Readonly<Record<string, unknown>>) => {
+  switch (table) {
+    case "orchestration_v2_projection_threads":
+      return payload.id === row.thread_id;
+    case "orchestration_v2_projection_provider_threads":
+      return (payload.appThreadId ?? null) === row.thread_id;
+    case "orchestration_v2_projection_context_transfers":
+      return (
+        payload.sourceThreadId === row.source_thread_id &&
+        payload.targetThreadId === row.target_thread_id
+      );
+    default:
+      return payload.threadId === undefined || payload.threadId === row.thread_id;
+  }
+};
+
 /**
  * Replaces the stored state of `replace` with the rows in `file`. Runs inside the caller's
  * transaction, so a reader sees the chat before or after the move and nothing between.
@@ -191,6 +221,13 @@ export const replaceChatRows = Effect.fn("chatMove.replaceRows")(function* (inpu
   readonly replace: ReadonlyArray<ThreadId>;
   readonly change: ChangeRow;
 }) {
+  const ids = new Set<unknown>(input.replace);
+  const refuse = () =>
+    new ChatMoveError({
+      reason: "refused",
+      message:
+        "What arrived does not belong to this chat alone, or it is not finished. The chat stays where it is.",
+    });
   const sql = yield* SqlClient.SqlClient;
   const fileSystem = yield* FileSystem.FileSystem;
   const known = new Map(MOVED_TABLES.map((moved) => [moved.table, moved]));
@@ -198,6 +235,36 @@ export const replaceChatRows = Effect.fn("chatMove.replaceRows")(function* (inpu
     if (moved.shared === true || moved.owner === "transfer") continue;
     yield* sql`DELETE FROM ${sql(moved.table)} WHERE ${matchOf(sql, moved, input.replace)}`;
   }
+  const exists = (threadId: Row[string] | undefined) =>
+    sql`SELECT 1 FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId ?? null}`.pipe(
+      Effect.map((rows) => rows.length > 0),
+    );
+  /** False for a row that changes another chat of this computer, which stays as it is here. */
+  const belongs = Effect.fnUntraced(function* (moved: MovedTable, row: Row) {
+    if (moved.owner === "transfer") {
+      if (!ids.has(row.source_thread_id) && !ids.has(row.target_thread_id)) return yield* refuse();
+      const [here] = yield* sql<{ readonly source: string; readonly target: string }>`
+        SELECT source_thread_id AS source, target_thread_id AS target
+        FROM orchestration_v2_projection_context_transfers
+        WHERE context_transfer_id = ${row.context_transfer_id ?? null}
+      `;
+      if (
+        here !== undefined &&
+        (here.source !== row.source_thread_id || here.target !== row.target_thread_id)
+      ) {
+        return yield* refuse();
+      }
+      return ids.has(row.target_thread_id) || !(yield* exists(row.target_thread_id));
+    }
+    if (ids.has(row.thread_id)) return true;
+    if (moved.owner !== "provider-thread" || row.thread_id !== null) return yield* refuse();
+    const owners = yield* sql`
+      SELECT 1 FROM orchestration_v2_projection_nodes
+      WHERE node_id = ${row.owner_node_id ?? null}
+        AND thread_id IN (SELECT value FROM json_each(${encodeIds(input.replace)}))
+    `;
+    return owners.length > 0 ? true : yield* refuse();
+  });
   yield* fileSystem.stream(input.file).pipe(
     Stream.decodeText(),
     Stream.splitLines,
@@ -206,9 +273,20 @@ export const replaceChatRows = Effect.fn("chatMove.replaceRows")(function* (inpu
       Effect.gen(function* () {
         const { t: table, r } = decodeLine(line);
         const moved = known.get(table);
-        if (moved === undefined) return;
+        if (moved === undefined || !(yield* belongs(moved, r))) return;
+        if (
+          typeof r.payload_json === "string" &&
+          !agrees(table, r, decodePayload(r.payload_json))
+        ) {
+          return yield* refuse();
+        }
         const row = input.change(table, r);
         if (row === null) return;
+        const statuses =
+          typeof row.payload_json === "string" && "status" in row
+            ? [row.status, decodePayload(row.payload_json).status]
+            : [];
+        if (!statuses.every((status) => isEnded(table, status))) return yield* refuse();
         const values = sql.insert(row);
         yield* moved.shared === true
           ? sql`INSERT OR IGNORE INTO ${sql(table)} ${values}`

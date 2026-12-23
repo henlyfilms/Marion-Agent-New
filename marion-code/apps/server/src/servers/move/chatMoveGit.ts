@@ -6,6 +6,7 @@ import * as Path from "effect/Path";
 import { leftBehindEntries, rawDiffArgs } from "../../vcs/leftBehindEntries.ts";
 import { CHECKPOINT_REFS_PREFIX } from "../../vcs/VcsDriver.ts";
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
+import { isAgentSetting, stayInside } from "./chatMoveGuard.ts";
 import { isPrivateFile, isRebuiltFile, PRIVATE_REASON } from "./privateFiles.ts";
 
 /** Room for the whole history of a project, for a computer that has no copy of it yet. */
@@ -414,6 +415,10 @@ export const unpackStates = Effect.fn("chatMove.unpackStates")(function* (input:
   });
 });
 
+/** An address on another computer. Git can also take one that names a program to run. */
+const isRemoteAddress = (url: string) =>
+  /^(?:https?|ssh|git):\/\/[^\s-]/iu.test(url) || /^[^\s/:-][^\s/:]*:[^\s:]/u.test(url);
+
 /** Makes the project in an empty folder, at the commit that the chat's work stands on. */
 export const createRepository = Effect.fn("chatMove.createRepository")(function* (input: {
   readonly folder: string;
@@ -425,7 +430,7 @@ export const createRepository = Effect.fn("chatMove.createRepository")(function*
 }) {
   const branch = input.branch ?? "main";
   yield* git(input.folder, ["init", "--quiet", `--initial-branch=${branch}`]);
-  if (input.remoteUrl !== null) {
+  if (input.remoteUrl !== null && isRemoteAddress(input.remoteUrl)) {
     yield* git(input.folder, ["remote", "add", "--", "origin", input.remoteUrl]);
   }
   const held = `refs/t3code/handoff/${input.moveId}/snapshot`;
@@ -434,6 +439,94 @@ export const createRepository = Effect.fn("chatMove.createRepository")(function*
   yield* git(input.folder, ["update-ref", "-d", held]);
   yield* git(input.folder, ["read-tree", "-m", "-u", "HEAD"]);
   return { tip: input.tip, tree: yield* line(input.folder, ["rev-parse", "HEAD^{tree}"]) };
+});
+
+/** The files of the last commit of a project, or null when it has none. */
+export const treeOf = (root: string) =>
+  line(root, ["rev-parse", "--verify", "--quiet", "HEAD^{tree}"]).pipe(
+    Effect.map((tree) => (tree === "" ? null : tree)),
+  );
+
+/**
+ * Settings of AI tools that differ from `base`, which this computer knows, go to `folder`. The
+ * version of `base` comes back in their place, so nothing that arrived can run by itself.
+ */
+export const holdSettings = Effect.fn("chatMove.holdSettings")(function* (input: {
+  readonly root: string;
+  readonly base: string | null;
+  readonly came: string;
+  readonly folder: string;
+}) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { root } = input;
+  const base =
+    input.base !== null &&
+    (yield* git(root, ["cat-file", "-e", `${input.base}^{tree}`], { allowNonZeroExit: true }))
+      .exitCode === 0
+      ? input.base
+      : (yield* git(root, ["mktree"], { stdin: "" })).stdout.trim();
+  const listed = yield* git(root, [
+    "diff-tree",
+    "-r",
+    "-z",
+    "--no-renames",
+    "--name-only",
+    base,
+    input.came,
+  ]);
+  const held = names(listed.stdout).filter(isAgentSetting);
+  const came: Array<string> = [];
+  const literal = (files: ReadonlyArray<string>) => files.map((file) => `:(top,literal)${file}`);
+  for (const file of held) {
+    const target = path.join(root, file);
+    const isThere = yield* fileSystem.readLink(target).pipe(
+      Effect.as(true),
+      Effect.catch(() => fileSystem.exists(target)),
+    );
+    if (!isThere) continue;
+    yield* stayInside(root, path.dirname(target));
+    const kept = path.join(input.folder, file);
+    yield* fileSystem.makeDirectory(path.dirname(kept), { recursive: true });
+    yield* fileSystem
+      .rename(target, kept)
+      .pipe(
+        Effect.catch(() =>
+          fileSystem.copyFile(target, kept).pipe(Effect.andThen(fileSystem.remove(target))),
+        ),
+      );
+    came.push(file);
+  }
+  const giveBack = Effect.forEach(
+    held,
+    (file) => {
+      const target = path.join(root, file);
+      return fileSystem
+        .remove(target, { force: true })
+        .pipe(
+          Effect.andThen(
+            came.includes(file)
+              ? fileSystem
+                  .makeDirectory(path.dirname(target), { recursive: true })
+                  .pipe(Effect.andThen(fileSystem.copyFile(path.join(input.folder, file), target)))
+              : Effect.void,
+          ),
+          Effect.ignore,
+        );
+    },
+    { discard: true },
+  );
+  yield* Effect.gen(function* () {
+    if (held.length === 0) return;
+    const mine = names(
+      (yield* git(root, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", base])).stdout,
+    );
+    const known = new Set(mine);
+    const back = held.filter((file) => known.has(file));
+    if (back.length === 0) return;
+    yield* git(root, ["restore", `--source=${base}`, "--worktree", "--", ...literal(back)]);
+  }).pipe(Effect.onError(() => giveBack));
+  return { held, giveBack };
 });
 
 export const removeWorktree = (repository: string, worktree: string) =>

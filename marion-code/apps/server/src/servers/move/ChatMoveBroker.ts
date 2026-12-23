@@ -31,7 +31,7 @@ import { flushCommits } from "../../persistence/durable.ts";
 import * as MarionServers from "../MarionServers.ts";
 import * as ChatMove from "./ChatMove.ts";
 import { type ChatMoveConnection, makeRemoteSide, openConnection } from "./chatMoveHttp.ts";
-import { ChatMoveArrival, ChatMoveError } from "./chatMovePackage.ts";
+import { ChatMoveArrival, ChatMoveError, type ChatMoveManifest } from "./chatMovePackage.ts";
 import type {
   ChatMoveCheck,
   ChatMoveDestination,
@@ -60,6 +60,9 @@ export class ChatMoveBroker extends Context.Service<
     readonly cancel: (moveId: string) => Effect.Effect<ChatMoveProgress, ChatMoveError>;
     /** Opens the chat on this Mac although the other computer does not say if it has it. */
     readonly openHere: (moveId: string) => Effect.Effect<ChatMoveProgress, ChatMoveError>;
+    /** Moves that ended while no window was there to tell the owner. */
+    readonly ended: () => Effect.Effect<ReadonlyArray<ChatMoveProgress>, ChatMoveError>;
+    readonly told: (moveId: string) => Effect.Effect<void, ChatMoveError>;
     /** Goes on with the moves that a restart cut off. */
     readonly start: () => Effect.Effect<void>;
   }
@@ -71,10 +74,15 @@ const Move = Schema.Struct({
   projectId: Schema.NullOr(ProjectId),
   progress: ChatMoveProgress,
   arrival: Schema.NullOr(ChatMoveArrival),
+  /** The owner opened the chat on this Mac without the answer of the other computer. */
+  opensHere: Schema.optionalKey(Schema.Boolean),
+  /** A window showed how this move ended. */
+  told: Schema.optionalKey(Schema.Boolean),
 });
 type Move = typeof Move.Type;
 
 const decodeMove = Schema.decodeUnknownEffect(Schema.fromJsonString(Move));
+const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const encodeMove = Schema.encodeEffect(Schema.fromJsonString(Move));
 
 const refuse = (reason: ChatMoveError["reason"], message: string) =>
@@ -85,6 +93,8 @@ const WAITS_FOR_ANSWER = new Set<ChatMovePhase>(["committing", "undoing"]);
 const CAN_CANCEL = new Set<ChatMovePhase>(["preparing", "sending"]);
 
 /** Only for a chat that was on this Mac. A chat on another computer opens when that one answers. */
+const isUntold = ({ progress, told }: Move) => ENDED.has(progress.phase) && told !== true;
+
 const canOpenHere = ({ from, progress }: Move) =>
   from === null && progress.waiting && WAITS_FOR_ANSWER.has(progress.phase);
 
@@ -145,6 +155,18 @@ const refusal = (check: ChatMoveCheck, there: ChatMoveDestination): ChatMovePrev
     : null;
 };
 
+/** The owner saw the check, so the package may not name another chat or another project. */
+const isWhatWasAsked = (moveId: string, check: ChatMoveCheck, manifest: ChatMoveManifest) => {
+  const { title: _before, ...project } = check.project;
+  const { title: _now, ...sent } = manifest.project;
+  return (
+    manifest.moveId === moveId &&
+    manifest.threadId === check.threadId &&
+    manifest.work.kind === sent.kind &&
+    encodeJson(sent) === encodeJson(project)
+  );
+};
+
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const random = yield* SecureRandom.SecureRandom;
@@ -154,6 +176,7 @@ const make = Effect.gen(function* () {
   );
   const sides = yield* ChatMoveSides;
   const running = yield* FiberMap.make<string>();
+  const late = yield* FiberMap.make<string>();
   const moves = new Map<string, Move>();
   const claimed = new Set<ThreadId>();
   const stopping = new Set<string>();
@@ -194,10 +217,12 @@ const make = Effect.gen(function* () {
     moveId: string,
     change: Partial<ChatMoveProgress>,
     arrival?: ChatMoveArrival,
+    more: Partial<Pick<Move, "opensHere">> = {},
   ) {
     const before = moves.get(moveId)!;
     const move: Move = {
       ...before,
+      ...more,
       arrival: arrival ?? before.arrival,
       progress: { ...before.progress, waiting: false, ...change },
     };
@@ -329,18 +354,41 @@ const make = Effect.gen(function* () {
           ? {}
           : { error: { reason: "unreachable", message: withoutAnswer } }),
     });
+    // The other computer may still place the files, so it must hear that nobody waits for it.
+    if (there === null) {
+      yield* FiberMap.run(
+        late,
+        moveId,
+        whole(sideOf(move.to).cancel({ moveId })).pipe(
+          Effect.retry({ schedule: waits, while: ({ reason }) => reason === "unreachable" }),
+          Effect.ignore,
+        ),
+      );
+    }
   });
+
+  const openWithoutAnswer = (moveId: string) => {
+    const { toLabel } = moves.get(moveId)!.progress;
+    return openAgain(
+      moveId,
+      `${toLabel} did not answer, so the chat opened on this Mac. If ${toLabel} opened it too, both copies stay. Marion never mixes them.`,
+    );
+  };
 
   /** From here only the other computer's answer decides where the chat is. */
   const commit = Effect.fnUntraced(function* (moveId: string) {
     const move = moves.get(moveId)!;
-    const landed = yield* untilAnswered(
-      moveId,
-      Effect.andThen(
-        sideOf(move.from).seal({ moveId }),
-        sideOf(move.to).commit({ moveId, projectId: move.projectId }),
-      ),
-    ).pipe(Effect.result);
+    const landed = yield* Effect.gen(function* () {
+      yield* untilAnswered(moveId, sideOf(move.from).seal({ moveId }));
+      const ask = sideOf(move.to).commit({
+        moveId,
+        projectId: move.projectId,
+        guarded: move.from !== null,
+      });
+      let arrival = yield* untilAnswered(moveId, ask);
+      while (arrival === null) arrival = yield* untilAnswered(moveId, ask);
+      return arrival;
+    }).pipe(Effect.result);
     if (landed._tag === "Success") return yield* finish(moveId, landed.success);
     const { reason, message } = landed.failure;
     yield* enter(moveId, { phase: "undoing", error: { reason, message } });
@@ -382,6 +430,9 @@ const make = Effect.gen(function* () {
     const prepare = from.prepare({ moveId, threadId, to: there.place, known: there.known });
     let manifest = yield* prepareAgain(prepare);
     while (manifest === null) manifest = yield* prepareAgain(prepare);
+    if (!isWhatWasAsked(moveId, check, manifest)) {
+      return yield* refuse("refused", "Another chat came than the one that was asked for.");
+    }
     const known = new Set(check.left.map(({ what }) => what));
     yield* enter(moveId, {
       phase: "sending",
@@ -516,25 +567,46 @@ const make = Effect.gen(function* () {
         Effect.map((move) =>
           move === null
             ? null
-            : { ...move.progress, ...(canOpenHere(move) ? { canOpenHere: true } : {}) },
+            : {
+                ...move.progress,
+                ...(canOpenHere(move) ? { canOpenHere: true } : {}),
+                ...(isUntold(move) ? { untold: true } : {}),
+              },
         ),
       ),
     ),
+    ended: Effect.fn("ChatMoveBroker.ended")(function* () {
+      const rows = yield* sql<{ detail_json: string }>`
+        SELECT detail_json FROM chat_moves
+        WHERE role = 'broker' AND state IN ('done', 'failed')
+          AND json_extract(detail_json, '$.told') IS NOT 1
+        ORDER BY updated_at DESC, rowid DESC LIMIT 20
+      `;
+      const untold = yield* Effect.forEach(rows, (row) => decodeMove(row.detail_json));
+      return untold.toReversed().map(({ progress }) => ({ ...progress, untold: true }));
+    }, stored),
+    told: Effect.fn("ChatMoveBroker.told")(function* (moveId) {
+      const [row] = yield* sql<{ detail_json: string }>`
+        SELECT detail_json FROM chat_moves WHERE role = 'broker' AND move_id = ${moveId}
+      `;
+      if (row === undefined) return;
+      const move = moves.get(moveId) ?? (yield* decodeMove(row.detail_json));
+      if (!isUntold(move)) return;
+      const next = { ...move, told: true };
+      if (moves.has(moveId)) moves.set(moveId, next);
+      yield* sql`
+        UPDATE chat_moves SET detail_json = ${yield* encodeMove(next)}
+        WHERE role = 'broker' AND move_id = ${moveId}
+      `;
+    }, stored),
     openHere: Effect.fn("ChatMoveBroker.openHere")(function* (moveId) {
       const move = moves.get(moveId);
       if (move === undefined || !canOpenHere(move)) {
         return yield* refuse("refused", "The chat does not wait for another computer now.");
       }
-      const { toLabel } = move.progress;
       yield* FiberMap.remove(running, moveId);
-      yield* enter(moveId, { phase: "undoing" });
-      yield* launch(
-        moveId,
-        openAgain(
-          moveId,
-          `${toLabel} did not answer, so the chat opened on this Mac. If ${toLabel} opened it too, both copies stay. Marion never mixes them.`,
-        ),
-      );
+      yield* enter(moveId, { phase: "undoing" }, undefined, { opensHere: true });
+      yield* launch(moveId, openWithoutAnswer(moveId));
       return moves.get(moveId)!.progress;
     }, Effect.uninterruptible),
     cancel: Effect.fn("ChatMoveBroker.cancel")(function* (moveId) {
@@ -567,7 +639,8 @@ const make = Effect.gen(function* () {
             return yield* launch(moveId, finish(moveId, move.arrival));
           }
           if (phase === "preparing" || phase === "sending") {
-            yield* enter(moveId, {
+            // The disk keeps the old phase: it says that the other computer was never asked to open it.
+            yield* show(moveId, {
               phase: "undoing",
               error: {
                 reason: "cancelled",
@@ -576,7 +649,10 @@ const make = Effect.gen(function* () {
             });
             return yield* launch(moveId, openAgain(moveId));
           }
-          return yield* launch(moveId, undo(moveId));
+          return yield* launch(
+            moveId,
+            move.opensHere === true ? openWithoutAnswer(moveId) : undo(moveId),
+          );
         });
         const rows = yield* sql<{ move_id: string; detail_json: string }>`
           SELECT move_id, detail_json FROM chat_moves

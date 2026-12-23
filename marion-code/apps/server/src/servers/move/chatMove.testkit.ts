@@ -630,11 +630,26 @@ export const packFor = Effect.fn(function* (moveId: string, from: TestServer, to
   return yield* packChat(from, { moveId, threadId, to: label(to), known: there.known });
 });
 
+/** Asks a computer to open a chat until it is done. */
+export const commitOn = Effect.fn("test.commit")(function* (
+  server: TestServer,
+  input: Parameters<ChatMove.ChatMove["Service"]["commit"]>[0],
+) {
+  for (;;) {
+    const arrival = yield* server.move.commit(input);
+    if (arrival !== null) return arrival;
+  }
+});
+
 export const move = Effect.fn(function* (moveId: string, from: TestServer, to: TestServer) {
   const manifest = yield* packFor(moveId, from, to);
   yield* send(moveId, from, to, manifest);
   yield* from.move.seal({ moveId });
-  const arrival = yield* to.move.commit({ moveId, projectId: null });
+  const arrival = yield* commitOn(to, {
+    moveId,
+    projectId: null,
+    guarded: from.name !== "mac",
+  });
   yield* from.move.finish({ moveId, arrival });
   return { manifest, arrival };
 });
