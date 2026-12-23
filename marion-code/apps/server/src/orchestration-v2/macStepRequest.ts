@@ -76,6 +76,7 @@ export function macStepNotice(
   }
   const { result } = answer;
   const succeeded = result.outcome === "finished" && result.exitCode === 0;
+  const stopped = result.outcome === "stopped";
   const output =
     result.output === ""
       ? result.outputCut
@@ -86,8 +87,8 @@ export function macStepNotice(
     text: `The step on the Mac ${howItEnded(result)}.\n\nCommand:\n${command}\n\n${output}`,
     notification: {
       source,
-      outcome: succeeded ? "completed" : "failed",
-      summary: succeeded ? "Mac step done" : "Mac step failed",
+      outcome: succeeded ? "completed" : stopped ? "cancelled" : "failed",
+      summary: succeeded ? "Mac step done" : stopped ? "Mac step stopped" : "Mac step failed",
     },
   };
 }

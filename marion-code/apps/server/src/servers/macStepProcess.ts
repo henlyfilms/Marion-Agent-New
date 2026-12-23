@@ -69,9 +69,32 @@ const signalGroup = (pid: number, signal: NodeJS.Signals) =>
     }
   });
 
+/** Waits for the word `done`. The end of its input without that word means that this server is gone. */
+const GUARD = `read -r word && [ "$word" = done ] && exit
+kill -s TERM -- "-$1"
+sleep 3
+kill -s KILL -- "-$1"`;
+
+/**
+ * A process of its own that ends the group of `pid` if this server goes away before `done`, also
+ * after a crash or a forced stop, when nothing here can run any more.
+ */
+export const guardProcessGroup = (pid: number): { readonly done: () => void } => {
+  const guard = NodeChildProcess.spawn("/bin/sh", ["-c", GUARD, "marion-mac-step", String(pid)], {
+    cwd: "/",
+    detached: true,
+    stdio: ["pipe", "ignore", "ignore"],
+    env: { PATH: SYSTEM_PATH },
+  });
+  guard.on("error", () => undefined);
+  guard.stdin.on("error", () => undefined);
+  guard.unref();
+  return { done: () => guard.stdin.end("done\n") };
+};
+
 /**
  * Runs `command` once in the owner's login shell and ends everything that it started: when it
- * finishes, at the time limit, on `stop`, and when this server closes.
+ * finishes, at the time limit, on `stop`, and when this server closes or crashes.
  */
 export const runMacStep = Effect.fn("macStep.run")(function* (
   step: { readonly command: string; readonly folder: string | null },
@@ -111,16 +134,17 @@ export const runMacStep = Effect.fn("macStep.run")(function* (
         PATH: SYSTEM_PATH,
       },
     });
+    const guard = child.pid === undefined ? undefined : guardProcessGroup(child.pid);
     child.stdout.on("data", output.add);
     child.stderr.on("data", output.add);
     child.once("spawn", () => Deferred.doneUnsafe(started, Effect.succeed(child.pid ?? 0)));
     child.once("error", (error) => Deferred.doneUnsafe(started, Effect.fail(error.message)));
     child.once("exit", (code) => Deferred.doneUnsafe(exited, Effect.succeed(code)));
     child.once("close", () => Deferred.doneUnsafe(closed, Effect.void));
-    return child;
+    return { child, guard };
   });
 
-  const end = Effect.fnUntraced(function* (child: NodeChildProcess.ChildProcess) {
+  const end = Effect.fnUntraced(function* ({ child, guard }: Effect.Success<typeof spawnShell>) {
     const { pid } = child;
     if (pid === undefined) return;
     if (!(yield* Deferred.isDone(exited))) {
@@ -128,6 +152,7 @@ export const runMacStep = Effect.fn("macStep.run")(function* (
       yield* Deferred.await(exited).pipe(Effect.timeoutOption("3 seconds"));
     }
     yield* signalGroup(pid, "SIGKILL");
+    guard?.done();
     yield* Deferred.await(closed).pipe(Effect.timeoutOption("1 second"));
     child.stdout?.destroy();
     child.stderr?.destroy();

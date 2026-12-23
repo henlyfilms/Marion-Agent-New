@@ -124,13 +124,13 @@ Only a background service that is not on macOS offers the tool, and only to the 
    "unknown".
 5. The command runs in the owner's login shell, in the home folder if the request names no folder. It gets a
    short list of variables and nothing else from the environment of the server. The limit is 10 minutes. At
-   the limit, on Stop and when Marion closes, the full process group ends.
+   the limit, on Stop and when Marion closes, the full process group ends. A small guard process
+   (`guardProcessGroup`) ends it also when the Mac's server crashes or is killed.
 6. The window sends the result (exit code and the last 8000 characters) to the other computer until that
    computer has it. There it becomes a message that continues the chat.
 
 Limits:
 
 - A process that leaves its process group, such as an app that `open` starts, stays open after the step.
-- If the Mac's server is killed while a step runs, the command can continue without the time limit.
 - A result for a chat that is closed or moved in the meantime is not kept.
 - The sidebar does not mark a chat that waits for a Mac step.
