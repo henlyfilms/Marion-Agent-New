@@ -42,7 +42,7 @@ import { type CliCodeLogin, type CliCodePrompt, pasteCodeLoginSupported, startCl
 import type { ProviderAccountStore, StoredProviderAccount, StoredProviderAccountPool } from "./provider-account-store";
 import { ProviderProcessFailed, waitForSignInProcess, waitForSuccessfulProcess } from "./provider-status";
 import { providerLabel } from "./thread-items";
-import { UsageReadGate } from "./usage-read-gate";
+import { UsageReadGate, usageRetryPolicy } from "./usage-read-gate";
 
 const logger = createMarionLogger("provider-accounts");
 
@@ -262,7 +262,7 @@ export class ProviderAccounts {
     if (added) this.#added.add(account.id);
     else {
       this.#usage.delete(account.id);
-      this.#usageGate(account.id).reset();
+      this.#usageGate(account.provider, account.id).reset();
     }
     if (code) {
       this.#codeResults.delete(account.id);
@@ -664,7 +664,7 @@ export class ProviderAccounts {
       if (!account) return;
       yield* this.#interrupt(account.id);
       this.#usage.delete(account.id);
-      this.#usageGate(account.id).reset();
+      this.#usageGate(account.provider, account.id).reset();
       yield* this.#startCheck(account);
     });
   }
@@ -735,7 +735,7 @@ export class ProviderAccounts {
         continue;
       }
       if (state !== "connected") continue;
-      const limit = yield* this.#usageGate(account.id)
+      const limit = yield* this.#usageGate(account.provider, account.id)
         .run({
           read: this.#readUsage(account, model),
           kept,
@@ -770,7 +770,7 @@ export class ProviderAccounts {
   ) {
     const client = this.#host.agentClient(provider, accountId);
     if (client)
-      return yield* this.#usageGate(accountId).unlessWaiting({
+      return yield* this.#usageGate(provider, accountId).unlessWaiting({
         read: this.#host.readUsage(client, model, reservation),
         waiting: (): AccountUsage => ({ limits: [] }),
       });
@@ -940,7 +940,7 @@ export class ProviderAccounts {
         Date.now(),
       );
       this.#usage.set(account.id, { limit, resetCredits: this.#host.resetCredits(client) });
-      this.#usageGate(account.id).succeeded();
+      this.#usageGate(account.provider, account.id).succeeded();
       return limit;
     });
   }
@@ -1057,10 +1057,10 @@ export class ProviderAccounts {
     this.#models.delete(accountId);
   }
 
-  #usageGate(accountId: string): UsageReadGate {
+  #usageGate(provider: AgentProviderId, accountId: string): UsageReadGate {
     let gate = this.#usageGates.get(accountId);
     if (!gate) {
-      gate = new UsageReadGate();
+      gate = new UsageReadGate(usageRetryPolicy(provider));
       this.#usageGates.set(accountId, gate);
     }
     return gate;

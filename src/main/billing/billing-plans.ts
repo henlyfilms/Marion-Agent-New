@@ -22,7 +22,7 @@ const SWITCH_NOTICE_DAYS = 2;
 const SAME_PRICE_USD = 0.01;
 const FREE_PLAN = "Free";
 
-export type PlanFacts = Omit<BillingPlan, "state" | "periodValueUsd" | "periodValuePartial">;
+export type PlanFacts = Omit<BillingPlan, "state" | "periodValueUsd" | "periodValueSince" | "periodValuePartial">;
 
 interface PlanHistory {
   receipts: ReceiptPayment[];

@@ -178,6 +178,7 @@ it("shows what each plan cost, its date and where the date comes from", async ()
   expect(chatgpt.queryByText(/a month$/u)).toBeNull();
   const google = row("Plans", "Google AI");
   expect(google.getByText("Plan not known")).toBeVisible();
+  expect(google.getByText(/\$507\.40 of use at API prices since/u)).toBeVisible();
   fireEvent.click(google.getByRole("button", { name: "Sign in to Google AI" }));
   expect(opened.providers).toHaveBeenCalledOnce();
 });

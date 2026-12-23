@@ -60,6 +60,7 @@ const probeWith = Effect.fn("probeWith")(function* (input: {
   readonly script: string;
   readonly version?: string | null;
   readonly signedIn?: boolean;
+  readonly tryStartsMs?: readonly number[];
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -83,6 +84,7 @@ const probeWith = Effect.fn("probeWith")(function* (input: {
       executablePath,
       version: input.version === undefined ? "1.5.22" : input.version,
     }),
+    tryStartsMs: input.tryStartsMs ?? [0],
   });
   return yield* usage.probe;
 });
@@ -226,4 +228,20 @@ describe("Antigravity usage limits", () => {
       }).pipe(Effect.scoped),
     );
   });
+
+  it.live("asks again in a new process while the first one hangs or fails", () =>
+    Effect.gen(function* () {
+      if (yield* HostProcess.isWindows) return;
+      const limits = yield* probeWith({
+        tryStartsMs: [0, 100, 200],
+        script: [
+          `if mkdir "$HOME/first" 2>/dev/null; then exec sleep 60; fi`,
+          `if mkdir "$HOME/second" 2>/dev/null; then echo 'Error: network unreachable' >&2; exit 1; fi`,
+          `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`,
+        ].join("\n"),
+      });
+      expect(limits.unavailable).toBeUndefined();
+      expect(limits.windows).toHaveLength(3);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
 });

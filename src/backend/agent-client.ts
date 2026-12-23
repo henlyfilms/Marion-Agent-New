@@ -9,7 +9,14 @@ import type { Effect } from "effect";
 import type { McpToolArguments } from "./mcp-probe";
 import type { RelayedMcpToolOutcome } from "./mcp-stdio-relay";
 import type { SpawnTarget } from "./process-confinement";
-import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder, RpcError } from "./protocol";
+import type {
+  AccountRateLimitsReadResult,
+  AppServerNotification,
+  AppServerRequest,
+  RequestId,
+  ResponseDecoder,
+  RpcError,
+} from "./protocol";
 import type { ProviderClientOperationError } from "./provider-client-effects";
 import type { ReadProviderHistory } from "./provider-history";
 
@@ -85,6 +92,9 @@ export interface AgentClient {
     configId: string,
     value: AgentSessionSettingValue,
   ): Effect.Effect<AgentSessionSettingsSnapshot, ProviderClientOperationError>;
+  usageWithoutSession?(
+    model: string | null,
+  ): Effect.Effect<AccountRateLimitsReadResult, ProviderClientOperationError> | null;
   readUsageText?(model: string, prompt: string): Effect.Effect<string | null, ProviderClientOperationError>;
   request<T>(
     method: string,

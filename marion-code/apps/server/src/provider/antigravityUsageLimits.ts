@@ -8,6 +8,7 @@ import * as HostProcess from "@marion-code/shared/HostProcess";
 import { compareSemverVersions } from "@marion-code/shared/semver";
 import { resolveSpawnCommand } from "@marion-code/shared/shell";
 import { sortUsageWindows } from "@marion-code/shared/usageLimits";
+import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -32,6 +33,9 @@ import type { AntigravityInstallationError } from "./AntigravityInstallation.ts"
 
 /** The first release with `agy usage`. */
 const ANTIGRAVITY_USAGE_MIN_VERSION = "1.5.22";
+
+const USAGE_READ_TIMEOUT = "30 seconds";
+const USAGE_TRY_STARTS_MS: readonly number[] = [0, 3_000, 6_000, 10_000];
 
 const UPDATE_MESSAGE = `Update Antigravity to ${ANTIGRAVITY_USAGE_MIN_VERSION} or newer to see limits.`;
 const SIGN_IN_MESSAGE = "Sign in with Google to see Antigravity limits.";
@@ -113,6 +117,35 @@ function antigravityUsageOutputToLimits(
       });
 }
 
+class UsageTryFailed extends Data.TaggedError("UsageTryFailed")<{
+  readonly limits: ServerProviderUsageLimits;
+}> {}
+
+function usageAnswer(
+  stdout: string,
+  stderr: string,
+  exitCode: number,
+  checkedAt: string,
+): ServerProviderUsageLimits {
+  if (exitCode === 0) return antigravityUsageOutputToLimits(stdout, checkedAt);
+  if (/please sign in/i.test(stderr)) {
+    return makeUnavailableUsageLimits({
+      checkedAt,
+      reason: "unsupported",
+      message: SIGN_IN_MESSAGE,
+    });
+  }
+  // An unversioned custom or PATH executable has no known version until it rejects the subcommand.
+  if (/unexpected argument "usage"/.test(stderr)) {
+    return makeUnavailableUsageLimits({
+      checkedAt,
+      reason: "unsupported",
+      message: UPDATE_MESSAGE,
+    });
+  }
+  return makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed", message: FAILED_MESSAGE });
+}
+
 export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(function* (input: {
   readonly profileDirectory: string;
   readonly authMethod: AntigravitySettings["authMethod"];
@@ -123,6 +156,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     AntigravityInstallationError,
     Scope.Scope
   >;
+  readonly tryStartsMs?: readonly number[];
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -185,44 +219,40 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     const resolved = yield* resolveSpawnCommand(executable.executablePath, ["usage", "--json"], {
       env,
     });
-    const child = yield* spawner.spawn(
-      ChildProcess.make(resolved.command, resolved.args, {
-        cwd: usageHome,
-        env,
-        extendEnv: false,
-        shell: resolved.shell,
-        stdin: "ignore",
-      }),
-    );
-    const [stdout, stderr, exitCode] = yield* Effect.all(
-      [
-        collectUint8StreamText({ stream: child.stdout, maxBytes: 256 * 1024 }),
-        collectUint8StreamText({ stream: child.stderr, maxBytes: 16 * 1024 }),
-        child.exitCode,
-      ],
-      { concurrency: "unbounded" },
-    );
-    if (Number(exitCode) === 0) return antigravityUsageOutputToLimits(stdout.text, checkedAt);
-    if (/please sign in/i.test(stderr.text)) {
-      return makeUnavailableUsageLimits({
-        checkedAt,
-        reason: "unsupported",
-        message: SIGN_IN_MESSAGE,
-      });
-    }
-    // An unversioned custom or PATH executable has no known version until it rejects the subcommand.
-    if (/unexpected argument "usage"/.test(stderr.text)) {
-      return makeUnavailableUsageLimits({
-        checkedAt,
-        reason: "unsupported",
-        message: UPDATE_MESSAGE,
-      });
-    }
-    return yield* Effect.logWarning("Antigravity usage read failed.", {
-      exitCode: Number(exitCode),
+    const askForUsage = Effect.gen(function* () {
+      const child = yield* spawner.spawn(
+        ChildProcess.make(resolved.command, resolved.args, {
+          cwd: usageHome,
+          env,
+          extendEnv: false,
+          shell: resolved.shell,
+          stdin: "ignore",
+        }),
+      );
+      const [stdout, stderr, exitCode] = yield* Effect.all(
+        [
+          collectUint8StreamText({ stream: child.stdout, maxBytes: 256 * 1024 }),
+          collectUint8StreamText({ stream: child.stderr, maxBytes: 16 * 1024 }),
+          child.exitCode,
+        ],
+        { concurrency: "unbounded" },
+      );
+      return usageAnswer(stdout.text, stderr.text, Number(exitCode), checkedAt);
     }).pipe(
-      Effect.as(
-        makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed", message: FAILED_MESSAGE }),
+      Effect.scoped,
+      Effect.flatMap((limits) =>
+        limits.unavailable?.reason === "probeFailed"
+          ? Effect.fail(new UsageTryFailed({ limits }))
+          : Effect.succeed(limits),
+      ),
+    );
+    return yield* Effect.raceAll(
+      (input.tryStartsMs ?? USAGE_TRY_STARTS_MS).map((startMs) =>
+        askForUsage.pipe(Effect.delay(startMs)),
+      ),
+    ).pipe(
+      Effect.catchTag("UsageTryFailed", ({ limits }) =>
+        Effect.logWarning("Antigravity usage read failed.").pipe(Effect.as(limits)),
       ),
     );
   });
@@ -230,7 +260,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   return {
     probe: read.pipe(
       Effect.scoped,
-      Effect.timeout("30 seconds"),
+      Effect.timeout(USAGE_READ_TIMEOUT),
       Effect.catch(() =>
         Effect.map(DateTime.now, (now) =>
           makeUnavailableUsageLimits({

@@ -65,11 +65,11 @@ function BillingPlanRow(props: {
             {(day) => <span>{t("billing.state.readOn", { date: billingDate(day(), text) })}</span>}
           </Show>
         </p>
-        <Show when={props.plan.periodValueUsd !== null && props.plan.periodStart !== null}>
+        <Show when={props.plan.periodValueUsd !== null && props.plan.periodValueSince !== null}>
           <p class="billing-row-line">
             {t(props.plan.periodValuePartial ? "billing.plans.valueAtLeast" : "billing.plans.value", {
               value: usageCost(props.plan.periodValueUsd, text),
-              date: billingDate(props.plan.periodStart ?? props.today, text),
+              date: billingDate(props.plan.periodValueSince ?? props.today, text),
             })}
           </p>
         </Show>

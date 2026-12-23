@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { MailFact } from "./billing-mails";
 import { receiptPayments } from "./billing-payments";
 import { type BillingFile, emptyBillingFile, type SavedPayment } from "./billing-store";
-import { type BillingStates, billingOverview } from "./billing-summary";
+import { type BillingStates, billingOverview, type MachineUse } from "./billing-summary";
 
 const TODAY = "2026-12-22";
 const STATES: BillingStates = {
@@ -71,6 +71,40 @@ const planOf = (overview: BillingOverview, provider: string) =>
   overview.plans.find((plan) => plan.provider === provider);
 const creditOf = (overview: BillingOverview, provider: string) =>
   overview.credits.find((credit) => credit.provider === provider);
+
+describe("the use of a plan", () => {
+  const use: MachineUse = {
+    since: "2026-12-01",
+    rows: [
+      { day: "2026-12-06", provider: "google", kind: "plan", usd: 26.19, unpriced: "none" },
+      { day: "2026-12-22", provider: "google", kind: "plan", usd: 112.59, unpriced: "none" },
+      { day: "2026-12-05", provider: "claude", kind: "plan", usd: 226, unpriced: "none" },
+      { day: "2026-12-21", provider: "claude", kind: "plan", usd: 50, unpriced: "none" },
+    ],
+    readProviders: ["claude", "google"],
+    partialProviders: [],
+    missingProviders: [],
+  };
+  const overview = billingOverview(
+    { ...emptyBillingFile(), mails: [fact({ nextDate: "2027-01-09" })] },
+    STATES,
+    use,
+    TODAY,
+  );
+
+  it("counts from the start of the month while the billing date is not known", () => {
+    expect(planOf(overview, "google")).toMatchObject({
+      periodStart: null,
+      periodValueUsd: 138.78,
+      periodValueSince: "2026-12-01",
+    });
+  });
+
+  it("counts from the last payment, and shows nothing for use that was not read", () => {
+    expect(planOf(overview, "claude")).toMatchObject({ periodValueUsd: 50, periodValueSince: "2026-12-09" });
+    expect(planOf(overview, "chatgpt")).toMatchObject({ periodValueUsd: null, periodValueSince: null });
+  });
+});
 
 describe("payments from receipts", () => {
   it("counts one payment that arrives in two mails one time, and two equal payments two times", () => {

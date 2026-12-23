@@ -290,11 +290,14 @@ try {
   const hungReads = () => protocol().filter((entry) => entry.usage === "hang");
   await writeFile(hangUsage, "");
   const readsBefore = hungReads().length;
+  const readingSince = Date.now();
   const slow = await firstMessage("quota read hangs");
   tookLessThan("quota read hangs", QUOTA_WAIT_LIMIT_MS);
   await nextMessage("quota read still hangs", slow);
   tookLessThan("quota read still hangs", NO_WAIT_LIMIT_MS);
-  assert.equal(hungReads().length - readsBefore, 1, "one reading runs at a time");
+  const tries = hungReads().length - readsBefore;
+  const oneReading = 1 + Math.floor((Date.now() - readingSince) / 3_000);
+  assert.ok(tries >= 1 && tries <= oneReading, `one reading runs at a time: ${tries} tries, not over ${oneReading}`);
   await rm(hangUsage);
   await waitFor("the late reading to end", () => hungReads().every((entry) => !running(entry.pid)));
 

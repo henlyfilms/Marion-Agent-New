@@ -29,6 +29,9 @@ process.env.HOME = home;
 process.env.GEMINI_HOME = geminiHome;
 process.env.MARION_ANTIGRAVITY_PATH = fakeAgy;
 process.env.FAKE_AGY_LOG = logPath;
+const realNow = Date.now.bind(Date);
+let skewMs = 0;
+Date.now = () => realNow() + skewMs;
 const hoursFromNow = (hours: number) => Math.floor(Date.now() / 3_600_000 + hours) * 3_600_000;
 const PRO_SESSION_RESET = hoursFromNow(2);
 const PRO_WEEK_RESET = hoursFromNow(72);
@@ -75,6 +78,9 @@ globalThis.fetch = Object.assign(
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
+const { ConversationRuntime } = await import("../src/backend/agent/conversation-runtime");
+const { ProviderRuntime } = await import("../src/backend/agent/provider-runtime");
+const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { MarionDatabase } = await import("../src/backend/marion-database");
 
@@ -166,12 +172,14 @@ const report: {
     rail: AccountUsageLimit | null;
     agent: AccountUsageLimit | null;
     emptyReport: AccountUsageLimit | null;
-    failedRead: AccountUsageLimit | null;
+    failedRead: string;
+    railAfterFailure: AccountUsageLimit | null;
     textAnswer: AccountUsageLimit | null;
     usageRuns: { argv: string[]; answer: string; wsl: string | null; cwd: string }[];
     googleRequests: string[];
     prompts: number;
   };
+  idle?: Awaited<ReturnType<typeof idleReadings>>;
   passed: boolean;
   error?: string;
 } = { cases: [], passed: false };
@@ -319,6 +327,59 @@ async function send(agentId: string, turn: Turn, label: string): Promise<void> {
   assert.equal(status, "completed", `${label}: ${mailbox.getDelivery(deliveryId)?.delivery.error ?? status}`);
 }
 
+async function idleReadings() {
+  const profile = join(root, "idle-profile");
+  const idleStore = new AgentStore(profile, home, new MarionDatabase(profile));
+  const providers = new ProviderRuntime({
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
+    conversation: new ConversationRuntime(
+      idleStore,
+      () => undefined,
+      () => idleStore.list(),
+    ),
+    hooks: {
+      bindClient: () => undefined,
+      onProvidersReady: () => Effect.void,
+      onProviderLost: () => undefined,
+      onClientStopped: () => Effect.void,
+      isStopping: () => false,
+      isProviderBusy: () => false,
+      isAgentBusy: () => false,
+      isProviderAssigned: () => true,
+      onAgentClientLost: () => Effect.void,
+      sharedRoot: () => join(root, "idle-shared"),
+      onProviderResumed: () => undefined,
+      onProviderActivated: () => Effect.void,
+      captureConfigRevision: () => 0,
+    },
+    emit: () => undefined,
+    emitError: () => undefined,
+    requestTimeoutMs: 5_000,
+    longStartTimeoutMs: 10_000,
+    preferredProvider: "antigravity",
+    clientFactory: null,
+    bundledExecutables: {},
+    credentials: NO_PROVIDER_CREDENTIALS,
+    redactMcp: (text) => text,
+  });
+  const read = async (answer: string) => {
+    process.env.FAKE_AGY_USAGE_ANSWER = answer;
+    const usage = await runCauseEffect(providers.usage(undefined, undefined, Date.now()));
+    return usage.limits.find((limit) => limit.id === "antigravity") ?? null;
+  };
+  try {
+    await runCauseEffect(providers.start());
+    await runCauseEffect(providers.releaseSharedProcess("antigravity"));
+    const startsBefore = protocol().filter((entry) => entry.start).length;
+    const failed = await read("fail");
+    skewMs += 11_000;
+    const afterRefresh = await read("report");
+    return { failed, afterRefresh, starts: protocol().filter((entry) => entry.start).length - startsBefore };
+  } finally {
+    for (const client of await runCauseEffect(providers.dispose())) await runCauseEffect(client.stop());
+  }
+}
+
 const idle = (agentId: string) =>
   agents
     .listQueue(agentId)
@@ -377,7 +438,13 @@ try {
   const rail = gemini(await runCauseEffect(agents.getUsage()));
   const agentLimit = await agentReading("report");
   const emptyReport = await agentReading("empty");
-  const failedRead = await agentReading("fail");
+  const failedRead = await agentReading("fail").then(
+    () => "answered",
+    () => "failed",
+  );
+  const railAfterFailure = gemini(await runCauseEffect(agents.getShownUsage(true)));
+  report.idle = await idleReadings();
+  skewMs += 6 * 60_000;
   const textAnswer = await agentReading("text");
   const runsBeforeRepeat = protocol().filter((entry) => entry.usage).length;
   await agentReading("text");
@@ -389,6 +456,7 @@ try {
     agent: agentLimit,
     emptyReport,
     failedRead,
+    railAfterFailure,
     textAnswer,
     usageRuns: protocol().flatMap((entry) =>
       entry.usage
@@ -433,7 +501,8 @@ try {
     "the agent's reading is the group of its model",
   );
   assert.equal(emptyReport, null, "a report with no buckets shows no usage");
-  assert.equal(failedRead, null, "a failed usage command shows no usage");
+  assert.equal(failedRead, "failed", "a failed usage command is an error, not an empty report");
+  assert.deepEqual(railAfterFailure, rail, "a failed usage command keeps the last reading");
   assert.equal(textAnswer, null, "an answer that is not a usage report shows no usage");
   assert.equal(repeatedRuns, 0, "a CLI that gave no usage report is not asked again");
   assert.ok(report.planUsage.usageRuns.length >= 5, "each reading runs the usage command");
@@ -467,6 +536,10 @@ try {
   assert.equal(analytics.totals.turns, 5, "Analytics count every turn.");
   assert.equal(analytics.totals.missingUsageTurns, 0, "Every turn has usage.");
   assert.equal(analytics.totals.processedTokens, sent, "Analytics count every turn's tokens once.");
+
+  assert.equal(report.idle.failed?.readFailed, true, "Gemini stays in the list when its first reading fails");
+  assert.deepEqual(report.idle.afterRefresh, rail, "a refresh after a failure reads the usage again");
+  assert.equal(report.idle.starts, 0, "reading the usage of an idle Gemini starts no session");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

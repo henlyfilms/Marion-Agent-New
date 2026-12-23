@@ -524,6 +524,10 @@ export interface AcpProviderOptions {
     model: string | null,
     runCli: AcpCliRunner,
   ): Effect.Effect<AccountRateLimitsReadResult, ProviderClientOperationError>;
+  readUsageWithoutSession?(
+    model: string | null,
+    runCli: AcpCliRunner,
+  ): Effect.Effect<AccountRateLimitsReadResult, ProviderClientOperationError>;
   steer?(
     connection: ClientSideConnection,
     message: { sessionId: string; messageId: string | null; blocks: ContentBlock[] },
@@ -682,6 +686,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       effortCategories: options.flavor.effortCategories,
       stillStarting: options.flavor.stillStarting,
     });
+  }
+
+  readonly #runCli: AcpCliRunner = (argv, options) =>
+    this.#transport.run(argv, options.timeoutMs, options.cwd, options.env);
+
+  usageWithoutSession(
+    model: string | null,
+  ): Effect.Effect<AccountRateLimitsReadResult, ProviderClientOperationError> | null {
+    return this.options.readUsageWithoutSession?.(model, this.#runCli) ?? null;
   }
 
   guardSpawn(guard: SpawnGuard): void {
@@ -1297,9 +1310,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         {
           const readRateLimits = this.options.readRateLimits;
           const response = readRateLimits
-            ? yield* readRateLimits(this.#requireConnection(), this.#requestedModel(params), (argv, options) =>
-                this.#transport.run(argv, options.timeoutMs, options.cwd, options.env),
-              ).pipe(
+            ? yield* readRateLimits(this.#requireConnection(), this.#requestedModel(params), this.#runCli).pipe(
                 Effect.timeoutOrElse({
                   duration: timeoutMs ?? this.#requestTimeoutMs,
                   orElse: () =>

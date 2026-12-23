@@ -102,6 +102,7 @@ export interface BillingPlan {
   dateReadOn: string | null;
   renews: boolean;
   periodValueUsd: number | null;
+  periodValueSince: string | null;
   periodValuePartial: boolean;
   detectedName: string | null;
   choice: BillingPlanChoice | null;

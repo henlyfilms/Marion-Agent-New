@@ -61,20 +61,22 @@ function useValue(rows: readonly BillingUse[]): { usd: number; partial: boolean 
 }
 
 function planWithValue(facts: PlanFacts, state: BillingReadState, today: string, use: MachineUse | null): BillingPlan {
-  const { provider, periodStart: from } = facts;
+  const { provider } = facts;
+  const from = facts.periodStart ?? `${today.slice(0, 7)}-01`;
   const value =
-    from === null || from > today || !use?.readProviders.includes(provider) || from < use.since
+    from > today || !use?.readProviders.includes(provider) || from < use.since
       ? null
       : useValue(use.rows.filter((row) => row.provider === provider && row.kind === "plan" && row.day >= from));
   return {
     ...facts,
     state,
     periodValueUsd: value?.usd ?? null,
+    periodValueSince: value === null ? null : from,
     periodValuePartial:
       value !== null &&
       (value.partial ||
         use?.partialProviders.includes(provider) === true ||
-        (from !== null && billingDayDistance(from, today) > USE_HISTORY_DAYS)),
+        billingDayDistance(from, today) > USE_HISTORY_DAYS),
   };
 }
 

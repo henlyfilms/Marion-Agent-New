@@ -152,7 +152,7 @@ import {
 import { hasZeroRealtimeLimit } from "./realtime-limit";
 import { providerForAgent, providerLabel } from "./thread-items";
 import { type UsageBilling, usageBillingMode } from "./usage-billing";
-import { UsageReadGate } from "./usage-read-gate";
+import { UsageReadGate, usageRetryPolicy } from "./usage-read-gate";
 import {
   checkAgentFolders,
   codexWritableRoots,
@@ -1337,7 +1337,10 @@ export class ProviderRuntime implements ProviderPort {
     read: Effect.Effect<AccountUsage, E, R>,
   ): Effect.Effect<AccountUsage, E, R> {
     const key = releasedUsageKey(provider, model);
-    const paced = this.#releasedUsage.get(key) ?? { gate: new UsageReadGate(), usage: { limits: [] } };
+    const paced = this.#releasedUsage.get(key) ?? {
+      gate: new UsageReadGate(usageRetryPolicy(provider)),
+      usage: { limits: [] },
+    };
     this.#releasedUsage.set(key, paced);
     return paced.gate.run({
       read: read.pipe(
@@ -1359,6 +1362,11 @@ export class ProviderRuntime implements ProviderPort {
     model: string | undefined,
     reservation = false,
   ) {
+    if (requireProviderDriver(provider).readsUsageWithoutSession) {
+      const client = yield* providerStep(() => this.#newClient(provider, cli));
+      const read = client.usageWithoutSession?.(model ?? null);
+      if (read) return normalizeAccountUsage(yield* read.pipe(toProviderOperationFailed), undefined, reservation);
+    }
     return yield* Effect.acquireUseRelease(
       this.#authenticateClient(provider, cli, { interruptibleStart: true }),
       ({ client }) => this.#refreshUsage(client, model, false, reservation),
@@ -1563,7 +1571,7 @@ export class ProviderRuntime implements ProviderPort {
   #usageGate(provider: AgentProvider): UsageReadGate {
     let gate = this.#usageGates.get(provider);
     if (!gate) {
-      gate = new UsageReadGate();
+      gate = new UsageReadGate(usageRetryPolicy(provider));
       this.#usageGates.set(provider, gate);
     }
     return gate;
@@ -3488,6 +3496,21 @@ export class ProviderRuntime implements ProviderPort {
     yield* providerStep(() => client.notify("initialized"));
   });
 
+  #newClient(
+    provider: AgentProvider,
+    cli: AgentCliInfo,
+    confinement?: ProcessConfinement,
+    accountEnvironment?: Readonly<Record<string, string>>,
+  ): AgentClient {
+    if (this.#clientFactory) return this.#clientFactory(provider, cli, confinement, accountEnvironment);
+    return requireProviderDriver(provider).createClient(
+      cli,
+      this.#requestTimeoutMs,
+      accountEnvironment ? { ...this.#credentials, accountEnvironment } : this.#credentials,
+      confinement,
+    );
+  }
+
   readonly #authenticateClient = Effect.fn("ProviderRuntime.authenticateClient")(
     function* (
       this: ProviderRuntime,
@@ -3511,16 +3534,7 @@ export class ProviderRuntime implements ProviderPort {
       let transferred = false;
       let abandoned = false;
       return yield* Effect.acquireUseRelease(
-        providerStep(() =>
-          this.#clientFactory
-            ? this.#clientFactory(provider, cli, confinement, accountEnvironment)
-            : driver.createClient(
-                cli,
-                this.#requestTimeoutMs,
-                accountEnvironment ? { ...this.#credentials, accountEnvironment } : this.#credentials,
-                confinement,
-              ),
-        ),
+        providerStep(() => this.#newClient(provider, cli, confinement, accountEnvironment)),
         (client) =>
           Effect.gen({ self: this }, function* () {
             yield* providerStep(() => {

@@ -112,6 +112,7 @@ function plan(value: unknown): BillingPlan {
     dateReadOn: orNull(row.dateReadOn, date),
     renews: flag(row.renews),
     periodValueUsd: orNull(row.periodValueUsd, amount),
+    periodValueSince: orNull(row.periodValueSince, date),
     periodValuePartial: flag(row.periodValuePartial),
     detectedName: orNull(row.detectedName, planName),
     choice: orNull(row.choice, planChoice),

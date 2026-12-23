@@ -1055,18 +1055,24 @@ The ACP server reports no plan usage, so the driver's `readRateLimits`
 (`src/backend/antigravity-usage.ts`) runs the CLI's own `/usage` command in a separate process:
 `antigravity --gemini-dir=<home> --app-data-dir=antigravity-acp --mode plan --print /usage
 --output-format json`. It has the same folder flags, environment (`ANTIGRAVITY_ENV`, the account's
-`GEMINI_HOME`) and confinement as the ACP server of that client, runs in the discovery folder, and
-stops after 12 s. It does not get `--sandbox`, because a confined process cannot start a second
-macOS sandbox. The answer is one JSON line,
+`GEMINI_HOME`) and confinement as the ACP server of that client, and runs in the
+discovery folder. Google's service sometimes hangs on one call, so a read starts a new process after
+0, 3, 6 and 10 s, takes the first answer and stops after 22 s. An idle Gemini is read the same way,
+with no ACP session (`readsUsageWithoutSession`). It does not get `--sandbox`, because a confined
+process cannot start a second macOS sandbox.
+The answer is one JSON line,
 `{ command: { data: { groups: [{ name, buckets: [{ window, remaining_fraction, reset_time, disabled }] }] } } }`.
 Each group with a bucket that is not disabled becomes a usage group: the shortest window is
 `primary` (`5h` is 300 minutes) and the most used longer window is `secondary` (`weekly` is 10080
 minutes). The group name without words such as "models" names its models
 (`usageQuotaForModel`). The ring shows the group of the requested model, else the most used group
-whose name starts with "Gemini", else the most used group. A saved Gemini API key, a failed or
-timed-out command, or a report with no bucket gives no reading, so the row shows no usage and no
-error. An answer that is not a usage report (an older CLI) stops the reads of that CLI version
-until Marion Agent starts again, because such a CLI can send `/usage` to the model as a prompt.
+whose name starts with "Gemini", else the most used group. A saved Gemini API key, a missing
+sign-in, or a report with no bucket gives no reading, so the row shows no usage and no error. A
+failed or timed-out read is an error: the row keeps the last reading, or says that the limits could
+not be read. Marion Agent reads again after 1 to 5 minutes, or at once when the user refreshes
+(`usageRetryPolicy`). An answer that is not a usage report from a CLI before 1.5.22 stops the reads
+of that CLI version until Marion Agent starts again, because such a CLI can send `/usage` to the
+model as a prompt.
 The log keeps only the exit code and whether the command timed out, never its output. A plan limit
 of Gemini keeps the reset time that its message names (`providerResetDelayMs`).
 Marion Agent does not call Google's internal Code Assist API (`cloudcode-pa`, `daily-cloudcode-pa`,

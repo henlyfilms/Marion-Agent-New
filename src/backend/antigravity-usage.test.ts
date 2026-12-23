@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { reportedUsageWindows } from "@marion/team-client/plan-limits";
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AcpCliRunner } from "./acp-client";
 import { normalizeAccountUsage, quotaWindows } from "./agent/account-usage";
@@ -154,8 +154,10 @@ describe("readAntigravityUsage", () => {
     };
 
     const cli = { executable: "/fake/antigravity", version: "1.5.20-fail" };
-    const failed = await Effect.runPromise(readAntigravityUsage(failingCli, { cli, tokenFile, cwd: dir, model: null }));
-    expect(failed.rateLimits).toBeNull();
+    const failed = await Effect.runPromiseExit(
+      readAntigravityUsage(failingCli, { cli, tokenFile, cwd: dir, model: null, tryStartsMs: [0] }),
+    );
+    expect(Exit.isFailure(failed)).toBe(true);
     expect(failedHome).toBeTruthy();
     expect(existsSync(failedHome ?? "")).toBe(false);
 
@@ -171,6 +173,67 @@ describe("readAntigravityUsage", () => {
       readAntigravityUsage(recoveredCli, { cli, tokenFile, cwd: dir, model: null }),
     );
     expect(recovered.rateLimits?.limitId).toBe("antigravity");
+  });
+
+  it("asks again in a new process while Google hangs, and stops the process that hangs", async () => {
+    const dir = await makeTempDir();
+    const tokenFile = join(dir, "antigravity-oauth-token");
+    await writeFile(tokenFile, '{"token":{"refresh_token":"tok"}}', "utf8");
+    const homes: string[] = [];
+    let stopped = 0;
+    const slowCli: AcpCliRunner = (_argv, options) =>
+      Effect.suspend(() => {
+        homes.push(options.env?.HOME ?? "");
+        if (homes.length === 1)
+          return Effect.never.pipe(
+            Effect.onInterrupt(() =>
+              Effect.sync(() => {
+                stopped += 1;
+              }),
+            ),
+          );
+        if (homes.length === 2)
+          return Effect.fail(new ProviderClientOperationError({ cause: new Error("503 from Google") }));
+        return Effect.succeed(SAMPLE_REPORT);
+      });
+
+    const read = await Effect.runPromise(
+      readAntigravityUsage(slowCli, {
+        cli: { executable: "/fake/antigravity", version: "1.6.3-slow" },
+        tokenFile,
+        cwd: dir,
+        model: null,
+        tryStartsMs: [0, 20, 40],
+      }),
+    );
+
+    expect(read.rateLimits?.limitId).toBe("antigravity");
+    expect(new Set(homes).size).toBe(3);
+    expect(stopped).toBe(1);
+    expect(homes.filter((home) => existsSync(home))).toEqual([]);
+  });
+
+  it("keeps asking a CLI that has the usage command after an answer with no report", async () => {
+    const dir = await makeTempDir();
+    const tokenFile = join(dir, "antigravity-oauth-token");
+    await writeFile(tokenFile, '{"token":{"refresh_token":"tok"}}', "utf8");
+    const read = (version: string, answer: string) =>
+      Effect.runPromiseExit(
+        readAntigravityUsage(() => Effect.succeed(answer), {
+          cli: { executable: "/fake/antigravity", version },
+          tokenFile,
+          cwd: dir,
+          model: null,
+          tryStartsMs: [0],
+        }),
+      );
+    const limitOf = (exit: Awaited<ReturnType<typeof read>>) =>
+      Exit.isSuccess(exit) ? (exit.value.rateLimits?.limitId ?? null) : "failed";
+
+    expect(limitOf(await read("1.6.3", '{"status":"ERROR","error":"unavailable"}'))).toBe("failed");
+    expect(limitOf(await read("1.6.3", SAMPLE_REPORT))).toBe("antigravity");
+    expect(limitOf(await read("1.5.4", "Unknown command: /usage"))).toBeNull();
+    expect(limitOf(await read("1.5.4", SAMPLE_REPORT))).toBeNull();
   });
 
   it("blocks browser launches in the background usage poll and opens nothing when sign-in is needed", async () => {

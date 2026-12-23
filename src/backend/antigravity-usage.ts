@@ -9,17 +9,19 @@ import {
 } from "@marion/contracts/ipc";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
-import { Effect, Option, Result, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import type { AcpCliRunner } from "./acp-client";
 import { ANTIGRAVITY_TOKEN_FILE } from "./antigravity-token-import";
 import { browserSuppressionEnv } from "./browser-launch-guard";
-import type { AgentCliInfo } from "./cli";
+import { type AgentCliInfo, antigravityHasUsageCommand } from "./cli";
 import { isMissingFileError } from "./file-errors";
 import type { AccountRateLimitsReadResult } from "./protocol";
+import { type ProviderClientOperationError, providerFailure } from "./provider-client-effects";
 
 const logger = createMarionLogger("antigravity-usage");
 
-const ANTIGRAVITY_USAGE_TIMEOUT_MS = 12_000;
+const ANTIGRAVITY_USAGE_TIMEOUT_MS = 22_000;
+const ANTIGRAVITY_USAGE_TRY_STARTS_MS: readonly number[] = [0, 3_000, 6_000, 10_000];
 const ANTIGRAVITY_USAGE_ARGS = ["--mode", "plan", "--print", "/usage", "--output-format", "json"] as const;
 const ANTIGRAVITY_CLI_APP_DATA = "antigravity-cli";
 const AUTH_REQUIRED_OUTPUT = /authentication required|not authenticated|sign in to antigravity/iu;
@@ -61,7 +63,13 @@ export interface AntigravityUsageRequest {
   readonly tokenFile: string;
   readonly cwd: string;
   readonly model: string | null;
+  readonly tryStartsMs?: readonly number[];
 }
+
+type UsageAnswer =
+  | { readonly kind: "report"; readonly groups: readonly unknown[] }
+  | { readonly kind: "signed-out" }
+  | { readonly kind: "no-usage-command" };
 
 export const readAntigravityUsage = Effect.fn("Antigravity.readUsage")(function* (
   runCli: AcpCliRunner,
@@ -72,41 +80,58 @@ export const readAntigravityUsage = Effect.fn("Antigravity.readUsage")(function*
   const token = yield* readTokenFile(request.tokenFile);
   if (token === null) return NO_USAGE;
 
-  const staged = yield* Effect.result(stageUsageHome(token));
-  if (Result.isFailure(staged)) {
-    logger.warn("Marion Agent could not stage the Gemini usage folder.", { cause: String(staged.failure) });
-    return NO_USAGE;
-  }
-  const tempHome = staged.success;
-  const output = yield* Effect.result(
-    runCli(ANTIGRAVITY_USAGE_ARGS, {
-      timeoutMs: ANTIGRAVITY_USAGE_TIMEOUT_MS,
-      cwd: request.cwd,
-      env: {
-        HOME: tempHome,
-        USERPROFILE: tempHome,
-        ...browserSuppressionEnv(request.cli.launchPath ?? process.env.PATH),
-      },
-    }),
-  ).pipe(Effect.ensuring(Effect.promise(() => rm(tempHome, { recursive: true, force: true }).catch(() => undefined))));
-
-  if (Result.isFailure(output)) {
-    logger.warn("Gemini did not give its plan usage.", usageFailureFields(output.failure.cause));
-    return NO_USAGE;
-  }
-  const groups = usageReportGroups(output.success);
-  if (Option.isNone(groups)) {
-    if (AUTH_REQUIRED_OUTPUT.test(output.success)) {
+  const tryStartsMs = request.tryStartsMs ?? ANTIGRAVITY_USAGE_TRY_STARTS_MS;
+  const answer = yield* Effect.raceAll(
+    tryStartsMs.map((startMs) =>
+      askForUsage(runCli, request, token, ANTIGRAVITY_USAGE_TIMEOUT_MS - startMs).pipe(Effect.delay(startMs)),
+    ),
+  );
+  switch (answer.kind) {
+    case "report":
+      return antigravityRateLimits(answer.groups, request.model);
+    case "signed-out":
       logger.warn("Gemini asked to sign in before reporting plan usage. Marion Agent did not open a browser.");
       return NO_USAGE;
-    }
-    cliWithoutUsageCommand.add(cliKey);
-    logger.warn("Gemini gave no plan usage report. Marion Agent stops asking this CLI version.", {
-      version: request.cli.version,
-    });
-    return NO_USAGE;
+    case "no-usage-command":
+      cliWithoutUsageCommand.add(cliKey);
+      logger.warn("Gemini gave no plan usage report. Marion Agent stops asking this CLI version.", {
+        version: request.cli.version,
+      });
+      return NO_USAGE;
   }
-  return antigravityRateLimits(groups.value, request.model);
+});
+
+const askForUsage = Effect.fn("Antigravity.askForUsage")(function* (
+  runCli: AcpCliRunner,
+  request: AntigravityUsageRequest,
+  token: string,
+  timeoutMs: number,
+): Effect.fn.Return<UsageAnswer, ProviderClientOperationError> {
+  const output = yield* Effect.acquireUseRelease(
+    stageUsageHome(token).pipe(Effect.mapError(providerFailure)),
+    (tempHome) =>
+      runCli(ANTIGRAVITY_USAGE_ARGS, {
+        timeoutMs,
+        cwd: request.cwd,
+        env: {
+          HOME: tempHome,
+          USERPROFILE: tempHome,
+          ...browserSuppressionEnv(request.cli.launchPath ?? process.env.PATH),
+        },
+      }),
+    (tempHome) => Effect.promise(() => rm(tempHome, { recursive: true, force: true }).catch(() => undefined)),
+  ).pipe(
+    Effect.mapError((failure) => {
+      logger.warn("Gemini did not give its plan usage.", usageFailureFields(failure.cause));
+      return providerFailure(new Error("Gemini did not give its plan usage."));
+    }),
+  );
+  const groups = usageReportGroups(output);
+  if (Option.isSome(groups)) return { kind: "report", groups: groups.value };
+  if (AUTH_REQUIRED_OUTPUT.test(output)) return { kind: "signed-out" };
+  if (!antigravityHasUsageCommand(request.cli.version)) return { kind: "no-usage-command" };
+  logger.warn("Gemini answered the plan usage request with no report.");
+  return yield* Effect.fail(providerFailure(new Error("Gemini gave no plan usage report.")));
 });
 
 function readTokenFile(path: string): Effect.Effect<string | null> {

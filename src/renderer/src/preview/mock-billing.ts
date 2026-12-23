@@ -26,6 +26,7 @@ function mockPlan(change: Partial<BillingPlan> & Pick<BillingPlan, "provider">):
     dateReadOn: null,
     renews: true,
     periodValueUsd: null,
+    periodValueSince: change.periodStart ?? null,
     periodValuePartial: false,
     detectedName: change.name ?? null,
     choice: null,
@@ -125,7 +126,7 @@ export function mockBilling(): MarionDesktopApi["billing"] {
       renews: false,
       periodValueUsd: 412.08,
     }),
-    mockPlan({ provider: "google", state: "signed-out" }),
+    mockPlan({ provider: "google", state: "signed-out", periodValueUsd: 507.4, periodValueSince: `${month}-01` }),
   ];
   let credits: BillingApiCredit[] = [
     mockCredit({

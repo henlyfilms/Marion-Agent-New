@@ -709,6 +709,10 @@ describe("billing readers", () => {
     const failed = await (
       await open({ buckets: [], sources: [{ fingerprint: { provider: "claude" }, status: "failed" }, sources[1]] })
     ).refresh();
-    expect(failed.plans.map((plan) => plan.periodValueUsd)).toEqual([null, null, null]);
+    expect(failed.plans.map(({ provider, periodValueUsd }) => [provider, periodValueUsd])).toEqual([
+      ["claude", null],
+      ["chatgpt", 0],
+      ["google", null],
+    ]);
   });
 });

@@ -75,6 +75,7 @@ function billingView(overview: BillingOverview) {
       nextDateFrom: plan.dateSource,
       renews: plan.nextDate === null ? null : plan.renews,
       useValueAtApiPricesUsd: plan.periodValueUsd,
+      useValueSince: plan.periodValueSince,
     })),
     apiCredits: overview.credits,
     modal: overview.modal,

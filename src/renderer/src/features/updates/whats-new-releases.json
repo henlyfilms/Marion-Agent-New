@@ -1,5 +1,26 @@
 [
   {
+    "version": "0.90.2",
+    "date": "2026-12-23",
+    "notices": [],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "See in Billing how much you used a plan since the first day of the month when its billing date is not known. This is new for Google AI."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "See the plan usage of Gemini again in the Overview and in Limits. Before, Gemini disappeared from Usage when Google's service did not answer one time.",
+          "Press refresh to read the limits of Gemini again after a failed read. Before, the button could do nothing for up to an hour.",
+          "See the plan usage of Gemini in Marion Code more often when Google's service is slow."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.90.1",
     "date": "2026-12-23",
     "notices": [],
