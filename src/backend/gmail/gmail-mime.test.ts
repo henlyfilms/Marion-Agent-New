@@ -76,6 +76,59 @@ describe("htmlToText", () => {
     ).toBe("Paid\n5 < 6 ok");
   });
 
+  it.each([
+    ["<p>Total $20<sup>00</sup></p>", "Total $20.00"],
+    ['US$1,234<span style="vertical-align:super"> 50 </span>/mo', "US$1,234.50 /mo"],
+    ["<sup>$</sup>19<sup>99</sup>", "$19.99"],
+    ["EUR 20<sup>00<p>next", "EUR 20.00\nnext"],
+    ["$20<sup>.00</sup>", "$20.00"],
+    ["$20.00<sup>12</sup>", "$20.00 12"],
+    ["$20<sup>1</sup> and $20<sub>00</sub>", "$20 1 and $20 00"],
+    ["Room 20<sup>12</sup>", "Room 20 12"],
+    ["Note<sup>1</sup>20.00", "Note1 20.00"],
+    ["December 5<sup>th</sup>, 2026", "December 5th, 2026"],
+  ])("keeps raised digits apart: %s", (html, text) => {
+    expect(htmlToText(html)).toBe(text);
+  });
+
+  it.each([
+    ["<table><tr><td>Total</td><td width=>$20.00</td></tr></table>", "Total\t$20.00"],
+    ["<p>Total <a href= >$20.00</a> paid</p>", "Total $20.00 paid"],
+    ["<td style=>$20.00</td><p>next</p>", "$20.00\nnext"],
+  ])("reads the text after an empty attribute: %s", (html, text) => {
+    expect(htmlToText(html)).toBe(text);
+  });
+
+  it.each([
+    ['<span style="display:block">Total $20</span><span style="display:block">12 seats</span>', "Total $20\n12 seats"],
+    ['Paid $20<b style="display:flex">12 seats</b>3', "Paid $20\n12 seats\n3"],
+    ['$20.00<span style="display:inline-block">15</span>4', "$20.00 15 4"],
+    ['<i style="display:table-cell">Qty 1</i><i style="display:table-cell">20.00</i>', "Qty 1\t20.00"],
+    ['<div style="display:flex"><span>Qty 1</span><span>20.00</span></div>', "Qty 1 20.00"],
+    ['<i style="float:left">Qty 1</i><i style="float:right">20.00</i>', "Qty 1 20.00"],
+    ["<label>Qty 1</label><label>20.00</label><button>5</button><button>6</button>", "Qty 1 20.00 5 6"],
+    ["<select><option>1<option>20</select><legend>3</legend>4<details><summary>5</summary>6", "1\n20\n3\n4\n5\n6"],
+    ['$20.00<img alt="x">12', "$20.00 12"],
+    ['$<label>20</label><span style="display:inline-block">.00</span>', "$20.00"],
+    ['1<img style="display:none">2', "12"],
+  ])("keeps numbers apart that a browser shows apart: %s", (html, text) => {
+    expect(htmlToText(html)).toBe(text);
+  });
+
+  it.each([
+    ["Total&nbsp20.00 &pound20.00 &yen500 &nbspUSD 5", "Total 20.00 £20.00 ¥500 USD 5"],
+    ["&ZeroWidthSpace;$5&hairsp;6&numsp;7&plus;", "$5 6 7+"],
+    ["&notit; &AMP5 &COPY;2026", "¬it; &5 ©2026"],
+    ["&euro20 &unknown; &NBSP;", "&euro20 &unknown; &NBSP;"],
+  ])("reads entities as a browser does: %s", (html, text) => {
+    expect(htmlToText(html)).toBe(text);
+  });
+
+  it("ends an open link at the next link", () => {
+    expect(htmlToText('<a style="display:none">x<a href="y">Total $5</a><p>End $6')).toBe("Total $5\nEnd $6");
+    expect(htmlToText("<a hidden>x<table><tr><td><a>secret</a></td></tr></table></a>z")).toBe("z");
+  });
+
   it("reads hostile markup in linear time and keeps the text limit", () => {
     const started = performance.now();
     for (const piece of [
@@ -162,6 +215,39 @@ describe("readMail", () => {
     expect(readMail(Buffer.concat([Buffer.from(head), Buffer.from([0xe9])])).text).toBe("é");
   });
 
+  it("takes the HTML of a later mixed part before a plain stub", () => {
+    const part = (boundary: string, lines: readonly string[]) => [`--${boundary}`, ...lines];
+    const mail = crlf([
+      "Content-Type: multipart/alternative; boundary=a",
+      "",
+      ...part("a", ["Content-Type: text/plain", "", "Please view this mail in an HTML reader."]),
+      ...part("a", ["Content-Type: multipart/mixed; boundary=b", ""]),
+      ...part("b", ["Content-Type: text/html", "", "<p>Total $20.00</p>"]),
+      ...part("b", ["Content-Type: application/pdf", "", "x"]),
+      ...part("b", ["Content-Type: text/html", "", "<p>Tax $2.00</p>"]),
+      "--b--",
+      "--a--",
+    ]);
+    expect(readMail(mail).text).toBe("Total $20.00\nTax $2.00");
+  });
+
+  it.each([
+    ["boundary*0=ab;\r\n boundary*1=cd"],
+    ["boundary*1*=%64; boundary*0*=us-ascii'en'%61bc"],
+    ["boundary*=us-ascii''%61bcd"],
+  ])("reads a boundary in parts: %s", (parameters) => {
+    const lines = [`Content-Type: multipart/mixed; ${parameters}`, "", "--abcd", "", "Total $20", "--abcd--"];
+    expect(readMail(crlf(lines)).text).toBe("Total $20");
+  });
+
+  it("reads base64 in padded pieces, and an encoding with a comment", () => {
+    const pieces = ["Total", " $20", ".00"].map((text) => Buffer.from(text).toString("base64"));
+    for (const body of [crlf(pieces), pieces.join("")])
+      expect(readMail(`Content-Transfer-Encoding: base64\r\n\r\n${body}`).text).toBe("Total $20.00");
+    const quoted = "Content-Transfer-Encoding: Quoted-Printable (soft)\r\n\r\nTotal =2420";
+    expect(readMail(quoted).text).toBe("Total $20");
+  });
+
   it("knows if the cut part is the text or only the attachment", () => {
     const start = [
       "From: a@b.com",
@@ -195,6 +281,28 @@ describe("readMail", () => {
       oneSender: true,
       from: { address: "billing@stripe.com", name: "Stripe" },
     });
+  });
+
+  it.each([
+    ["Acme, Inc. <b@acme.com>", "b@acme.com"],
+    ['"X" <b@acme.com> (Acme)', "b@acme.com"],
+    ['"a@b.com, X" <b@acme.com>', "b@acme.com"],
+    ["b@acme.com (Acme, Inc.)", "b@acme.com"],
+  ])("sees one sender in %s", (from, address) => {
+    expect(readMail(`From: ${from}\r\n\r\nx`)).toMatchObject({ oneSender: true, from: { address } });
+  });
+
+  it.each([
+    "a@b.com, Acme <b@acme.com>",
+    "Acme <b@acme.com>, a@b.com",
+    "Acme <b@acme.com> (a@b.com)",
+    "(a <a@b.com>) <b@acme.com>",
+    'a\\"b <a@b.com> "<b@acme.com>',
+    "<@b.com:b@acme.com>",
+    "G: <b@acme.com>;",
+    `<b@acme.com>${" ".repeat(4_000)}, <a@b.com>`,
+  ])("does not trust an unclear sender: %s", (from) => {
+    expect(readMail(`From: ${from}\r\n\r\nx`).oneSender).toBe(false);
   });
 
   it("sees more than one sender", () => {

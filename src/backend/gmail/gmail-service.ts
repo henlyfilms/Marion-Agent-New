@@ -9,7 +9,7 @@ import {
   gmailAddress,
 } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
-import { registerSecretValue } from "@marion/logging";
+import { createMarionLogger, registerSecretValue } from "@marion/logging";
 import { Effect, Exit, Result, Semaphore } from "effect";
 import type { GatewayCredentialPort } from "../messaging-gateways/messaging-gateways";
 import { GmailFailure } from "./gmail-failure";
@@ -18,16 +18,19 @@ import {
   connectToGmail,
   GMAIL_FETCH_BATCH,
   type GmailConnect,
-  type GmailDetail,
   GmailSession,
   type GmailSignIn,
   type GmailTimeouts,
+  gmailQuery,
   newestFirst,
   type SessionMail,
 } from "./gmail-session";
 
+const logger = createMarionLogger("gmail");
 const SEARCH_LIMIT = 1_000;
 const IDLE_MS = 30_000;
+const QUICK_MS = 60_000;
+const STEP_MS = 300_000;
 const SAME_STATE_MS = 60_000;
 const APP_PASSWORD = /^[a-z0-9]{16}$/iu;
 const PASTED_SPACES = /[\s\u200b-\u200f\u2060\ufeff]+/gu;
@@ -45,7 +48,7 @@ export interface GmailServiceOptions {
   credentials: GatewayCredentialPort;
   agentExists: (agentId: string) => boolean;
   connect?: GmailConnect;
-  timeouts?: GmailTimeouts;
+  timeouts?: GmailTimeouts & { quickMs?: number; stepMs?: number };
   idleMs?: number;
 }
 
@@ -53,6 +56,22 @@ interface ParkedSession {
   session: GmailSession;
   timer: NodeJS.Timeout;
   parkedAt: number;
+}
+
+interface SessionUse {
+  newSignIn?: boolean;
+  sameStateMs?: number;
+}
+
+function withinTime(milliseconds: number) {
+  return <A>(operation: Effect.Effect<A, GmailFailure>): Effect.Effect<A, GmailFailure> =>
+    operation.pipe(
+      Effect.timeoutOrElse({
+        duration: milliseconds,
+        orElse: () =>
+          Effect.fail(new GmailFailure({ reason: "slow", message: sourceText("error.connector.gmailSlow") })),
+      }),
+    );
 }
 
 function invalid(message: string): GmailFailure {
@@ -123,7 +142,7 @@ export class GmailService implements GmailMailSource {
     if (address === null) return yield* invalid(sourceText("error.connector.gmailAddressInvalid"));
     if (!APP_PASSWORD.test(appPassword)) return yield* invalid(sourceText("error.connector.gmailPasswordInvalid"));
     yield* this.#roomFor(address);
-    const session = yield* this.#openSession({ address, appPassword });
+    const session = yield* this.#openSession({ address, appPassword }).pipe(withinTime(this.#quickMs()));
     const { inboxOnly } = session;
     this.#end(session);
     yield* this.#changes.withPermit(
@@ -176,10 +195,12 @@ export class GmailService implements GmailMailSource {
 
   readonly check = Effect.fn("GmailService.check")(function* (this: GmailService, accountId: string) {
     const account = yield* this.#account(accountId);
-    this.#drop(accountId);
-    const checked = yield* Effect.result(this.#withSession(account, () => Effect.void));
-    if (Result.isSuccess(checked)) yield* this.#noteState(accountId, "connected", { sameStateMs: 0 });
-    else yield* this.#noteFailure(accountId, checked.failure, 0);
+    const checked = yield* Effect.result(
+      this.#withSession(account, () => Effect.void, { newSignIn: true, sameStateMs: 0 }).pipe(
+        withinTime(this.#quickMs()),
+      ),
+    );
+    if (Result.isFailure(checked) && checked.failure.reason === "slow") return yield* checked.failure;
     return this.status();
   });
 
@@ -211,11 +232,13 @@ export class GmailService implements GmailMailSource {
 
   readonly search = (input: GmailSearch): Effect.Effect<GmailMail[], GmailFailure> => this.#search(input, "full");
 
-  readonly preview = (input: GmailSearch): Effect.Effect<GmailMail[], GmailFailure> => this.#search(input, "preview");
+  readonly preview = (input: GmailSearch): Effect.Effect<GmailMail[], GmailFailure> =>
+    this.#search(input, "preview").pipe(withinTime(this.#quickMs()));
 
   readonly read = Effect.fn("GmailService.read")(function* (this: GmailService, accountId: string, uid: number) {
     const account = yield* this.#account(accountId);
-    const mails = yield* this.#withSession(account, (session) => session.read([uid]));
+    const { mails, unreadable } = yield* this.#readMails(account, [uid], "full").pipe(withinTime(this.#quickMs()));
+    if (unreadable > 0) return yield* invalid(sourceText("error.connector.gmailMailUnreadable"));
     return this.#owned(account, mails)[0] ?? null;
   });
 
@@ -232,20 +255,46 @@ export class GmailService implements GmailMailSource {
   readonly #search = Effect.fn("GmailService.search")(function* (
     this: GmailService,
     input: GmailSearch,
-    detail: GmailDetail,
+    detail: "full" | "preview",
   ) {
     const account = yield* this.#account(input.accountId);
     const limit = Math.min(SEARCH_LIMIT, Math.floor(input.limit));
-    if (input.query.trim() === "" || !(limit >= 1))
-      return yield* invalid(sourceText("error.connector.gmailQueryInvalid"));
-    const uids = yield* this.#withSession(account, (session) => session.find(input.query, limit));
-    const mails: SessionMail[] = [];
-    for (let start = 0; start < uids.length; start += GMAIL_FETCH_BATCH) {
-      yield* Effect.yieldNow;
-      const batch = uids.slice(start, start + GMAIL_FETCH_BATCH);
-      mails.push(...(yield* this.#withSession(account, (session) => session.read(batch, detail))));
+    const query = gmailQuery(input.query);
+    if (query === "" || !(limit >= 1)) return yield* invalid(sourceText("error.connector.gmailQueryInvalid"));
+    const uids = yield* this.#withSession(account, (session) => session.find(query, limit));
+    const found: SessionMail[] = [];
+    let start = 0;
+    let unread = 0;
+    while (start < uids.length && found.length < limit) {
+      const batch = uids.slice(start, start + Math.min(GMAIL_FETCH_BATCH, limit - found.length));
+      const { mails, unreadable } = yield* this.#readMails(account, batch, detail);
+      found.push(...mails);
+      unread += unreadable;
+      start += batch.length;
     }
-    return this.#owned(account, newestFirst(mails));
+    if (unread > 0) logger.warn("Gmail did not give some mails of a search.", { mails: unread });
+    return this.#owned(account, newestFirst(found));
+  });
+
+  readonly #readMails = Effect.fn("GmailService.readMails")(function* (
+    this: GmailService,
+    account: GmailAccount,
+    uids: readonly number[],
+    detail: "full" | "preview",
+  ) {
+    yield* Effect.yieldNow;
+    const batch = yield* this.#withSession(account, (session) => session.read(uids, detail));
+    const mails: SessionMail[] = [];
+    for (const { mail, complete } of batch.mails) {
+      if (complete || detail === "preview") {
+        mails.push(mail);
+        continue;
+      }
+      yield* Effect.yieldNow;
+      const whole = yield* this.#withSession(account, (session) => session.read([mail.uid], "whole"));
+      mails.push(whole.mails[0]?.mail ?? mail);
+    }
+    return { mails, unreadable: batch.unreadable.length };
   });
 
   #owned(account: GmailAccount, mails: readonly SessionMail[]): GmailMail[] {
@@ -331,6 +380,10 @@ export class GmailService implements GmailMailSource {
     return this.#options.idleMs ?? IDLE_MS;
   }
 
+  #quickMs(): number {
+    return this.#options.timeouts?.quickMs ?? QUICK_MS;
+  }
+
   #end(session: GmailSession): void {
     session.close();
     this.#sessions.delete(session);
@@ -342,8 +395,7 @@ export class GmailService implements GmailMailSource {
   }
 
   #park(account: GmailAccount, session: GmailSession, appPassword: string): void {
-    const current = this.#options.credentials.get(account.id)?.[PASSWORD_FIELD];
-    if (this.#disposed || current !== appPassword) {
+    if (this.#disposed || this.#password(account.id) !== appPassword) {
       this.#end(session);
       return;
     }
@@ -355,38 +407,63 @@ export class GmailService implements GmailMailSource {
   #withSession<A>(
     account: GmailAccount,
     use: (session: GmailSession) => Effect.Effect<A, GmailFailure>,
+    options: SessionUse = {},
   ): Effect.Effect<A, GmailFailure> {
-    let current: { session: GmailSession; appPassword: string } | null = null;
-    const start = (session: GmailSession, appPassword: string) => {
-      current = { session, appPassword };
-      this.#running.set(account.id, session);
-    };
-    const operation = Effect.gen({ self: this }, function* () {
+    return this.#lock(account.id)
+      .withPermit(this.#attempt(account, use, options, true))
+      .pipe(withinTime(this.#options.timeouts?.stepMs ?? STEP_MS));
+  }
+
+  #attempt<A>(
+    account: GmailAccount,
+    use: (session: GmailSession) => Effect.Effect<A, GmailFailure>,
+    options: SessionUse,
+    mayRepeat: boolean,
+  ): Effect.Effect<A, GmailFailure> {
+    return Effect.gen({ self: this }, function* () {
       yield* this.#account(account.id);
-      const appPassword = this.#options.credentials.get(account.id)?.[PASSWORD_FIELD];
-      if (!appPassword) return yield* passwordUnreadable();
+      const appPassword = this.#password(account.id);
+      if (options.newSignIn) this.#drop(account.id);
       const parked = this.#take(account.id);
-      if (parked) start(parked, appPassword);
-      const session =
-        parked ??
-        (yield* this.#openSession({ address: account.address, appPassword }, (opened) => start(opened, appPassword)));
-      const result = yield* use(session);
-      return { result, inboxOnly: session.inboxOnly };
-    }).pipe(
-      Effect.onExit((exit) =>
-        Effect.sync(() => {
-          this.#running.delete(account.id);
-          if (current === null) return;
-          if (Exit.isSuccess(exit)) this.#park(account, current.session, current.appPassword);
-          else this.#end(current.session);
-        }),
-      ),
-      Effect.mapError((failure) => (this.#known(account.id) ? failure : gone())),
-      Effect.tap(({ inboxOnly }) => this.#noteState(account.id, "connected", { inboxOnly })),
-      Effect.tapError((failure) => this.#noteFailure(account.id, failure)),
-      Effect.map(({ result }) => result),
-    );
-    return this.#lock(account.id).withPermit(operation);
+      let wasDropped = false;
+      let current = parked;
+      const start = (session: GmailSession) => {
+        current = session;
+        this.#running.set(account.id, session);
+      };
+      const used = yield* Effect.gen({ self: this }, function* () {
+        if (!appPassword) return yield* passwordUnreadable();
+        if (parked) start(parked);
+        const session = parked ?? (yield* this.#openSession({ address: account.address, appPassword }, start));
+        return { result: yield* use(session), inboxOnly: session.inboxOnly };
+      }).pipe(
+        Effect.onExit((exit) =>
+          Effect.sync(() => {
+            this.#running.delete(account.id);
+            if (current === null) return;
+            wasDropped = parked !== null && !parked.usable;
+            if (Exit.isSuccess(exit) && appPassword) this.#park(account, current, appPassword);
+            else this.#end(current);
+          }),
+        ),
+        Effect.result,
+      );
+      const { sameStateMs } = options;
+      if (Result.isSuccess(used)) {
+        const { result, inboxOnly } = used.success;
+        yield* this.#noteState(account.id, "connected", { inboxOnly, sameStateMs });
+        return result;
+      }
+      const isOldPassword = this.#password(account.id) !== appPassword;
+      if (mayRepeat && (wasDropped || isOldPassword)) return yield* this.#attempt(account, use, options, false);
+      if (!this.#known(account.id)) return yield* gone();
+      if (!isOldPassword) yield* this.#noteFailure(account.id, used.failure, sameStateMs);
+      return yield* used.failure;
+    });
+  }
+
+  #password(accountId: string): string | undefined {
+    return this.#options.credentials.get(accountId)?.[PASSWORD_FIELD];
   }
 
   #noteFailure(accountId: string, failure: GmailFailure, sameStateMs?: number): Effect.Effect<void> {

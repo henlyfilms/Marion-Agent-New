@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { backoffDelay, GATEWAY_BACKOFF, retryAfterMs } from "./gateway-timing";
 import { imapQuote } from "./imap-client";
-import { mailAuthServer, mailSenderVerified, resultsAboveSender } from "./mail-auth";
+import { dmarcPassed, mailAuthServer, mailSenderVerified, resultsAboveSender } from "./mail-auth";
 import { mailAddress, mailText } from "./mail-text";
 import { GATEWAY_TEXT_LIMITS, splitGatewayText } from "./message-split";
 
@@ -198,6 +198,16 @@ describe("mailSenderVerified", () => {
     expect(verified(`${passes}; dmarc=fail (p=NONE) header.from=example.test`)).toBe(false);
   });
 
+  it.each([`evil.${server}`, `${server}.evil.test`, `x${server}`])("refuses results from the server %s", (name) => {
+    expect(
+      mailSenderVerified(
+        header([`Authentication-Results: ${name}; dmarc=pass header.from=example.test`]),
+        from,
+        server,
+      ),
+    ).toBe(false);
+  });
+
   it("accepts a quoted envelope address of the same domain", () => {
     expect(
       mailSenderVerified(
@@ -214,6 +224,23 @@ describe("mailSenderVerified", () => {
     expect(resultsAboveSender(`From: ${from}\r\n${results}\r\n`)).toBe(false);
     expect(resultsAboveSender(`Subject: Hi\r\n${results}\r\nFrom: ${from}`)).toBe(false);
     expect(resultsAboveSender(header([]))).toBe(false);
+  });
+
+  it("takes only a DMARC pass of the same or a parent domain for Gmail", () => {
+    const passed = (results: string, address = "ada@mail.example.test") =>
+      dmarcPassed(header([`Authentication-Results: ${server}; ${results}`]), address, server);
+    expect(passed("dmarc=pass header.from=mail.example.test")).toBe(true);
+    expect(passed("dmarc=pass (p=REJECT) header.from=example.test")).toBe(true);
+    for (const results of [
+      "dkim=pass header.i=@mail.example.test; spf=pass smtp.mailfrom=x@mail.example.test",
+      "dkim=pass header.i=@mail.example.test; dmarc=none header.from=mail.example.test",
+      "dmarc=pass header.from=x.mail.example.test",
+      "dmarc=pass header.from=ample.test",
+      "dmarc=pass header.from=test",
+      "dmarc=pass",
+      "dmarc=pass header.from=example.test; dmarc=fail header.from=example.test",
+    ])
+      expect(passed(results)).toBe(false);
   });
 
   it("uses the configured server name, or mx.google.com for Gmail", () => {

@@ -34,14 +34,18 @@ function isPlanReceipt(receipt: ReceiptPayment): boolean {
   return receipt.amountUsd >= 0 && (receipt.plan !== null || receipt.nextDate !== null);
 }
 
+function paidUntil(receipt: ReceiptPayment): string {
+  return receipt.nextDate ?? addBillingMonths(receipt.date, receipt.interval === "year" ? 12 : 1);
+}
+
 function withFullPrices(receipts: readonly ReceiptPayment[]): ReceiptPayment[] {
   return receipts.map((receipt, index) => {
     const before = receipts.slice(0, index).findLast((known) => known.plan !== null);
-    const paidUntil = before && (before.nextDate ?? addBillingMonths(before.date, before.interval === "year" ? 12 : 1));
+    const until = before && paidUntil(before);
     const isSwitch =
-      paidUntil !== undefined &&
+      until !== undefined &&
       !isSamePlan(before?.plan ?? null, receipt.plan) &&
-      receipt.date < daysAfter(paidUntil, -EARLY_RENEWAL_DAYS);
+      receipt.date < daysAfter(until, -EARLY_RENEWAL_DAYS);
     return isSwitch && receipt.full ? { ...receipt, full: false } : receipt;
   });
 }
@@ -50,6 +54,7 @@ function isSwitchNotice(notice: MailFact, receipts: readonly ReceiptPayment[]): 
   if (notice.plan === null || notice.kind !== "cancelled") return false;
   const named = receipts.filter((receipt) => receipt.plan !== null);
   const current = named.findLast((receipt) => receipt.at <= notice.at);
+  if (notice.nextDate !== null && current?.nextDate === notice.nextDate) return false;
   const next = named.find(
     (receipt) => receipt.at > notice.at && billingDayDistance(receipt.date, notice.date) <= SWITCH_NOTICE_DAYS,
   );
@@ -103,7 +108,7 @@ export function planFacts(
   const named = receipts.findLast((receipt) => receipt.plan !== null) ?? null;
   const readName = reading?.name ?? null;
   const nameSince = reading?.nameSince ?? null;
-  const isPeriodOver = named !== null && named.nextDate !== null && named.nextDate < today;
+  const isPeriodOver = named !== null && paidUntil(named) < today;
   const isReadNewest =
     readName !== null && (named === null || (nameSince === null ? isPeriodOver : nameSince >= named.date));
   const detectedName = isReadNewest

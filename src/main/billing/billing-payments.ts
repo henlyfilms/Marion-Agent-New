@@ -52,7 +52,18 @@ function isWithoutTax(mail: MailFact, whole: MailFact): boolean {
   );
 }
 
-function isSamePayment(group: Group, mail: MailFact): boolean {
+function isNextRefund(group: Group, mail: MailFact, groups: readonly Group[]): boolean {
+  if (!group.mails.some((known) => mailShape(known) === mailShape(mail))) return false;
+  const related = groups.filter(({ payment }) =>
+    payment.references.some((reference) => mail.references.includes(reference)),
+  );
+  const paid = related.filter(({ payment }) => payment.amountUsd > 0);
+  if (paid.length === 0) return true;
+  const rest = related.reduce((sum, { payment }) => sum + payment.amountUsd, mail.amountUsd ?? 0);
+  return Math.round(rest * 100) >= 0;
+}
+
+function isSamePayment(group: Group, mail: MailFact, groups: readonly Group[]): boolean {
   const [first] = group.mails;
   if (!first || first.kind !== mail.kind || first.service !== mail.service) return false;
   const isSameAmount = group.mails.some((known) => known.amountUsd === mail.amountUsd);
@@ -60,7 +71,7 @@ function isSamePayment(group: Group, mail: MailFact): boolean {
     return false;
   const isNear = billingDayDistance(first.date, mail.date) <= SAME_PAYMENT_DAYS;
   if (group.mails.some((known) => known.references.some((reference) => mail.references.includes(reference))))
-    return isNear || mail.kind !== "refund";
+    return isNear || mail.kind !== "refund" || !isNextRefund(group, mail, groups);
   if (!isNear || group.mails.some((known) => mailShape(known) === mailShape(mail))) return false;
   if (isOneOf(BILLING_PLAN_PROVIDERS, mail.service) && group.mails.every((known) => known.from !== mail.from))
     return true;
@@ -159,7 +170,7 @@ export function receiptPayments(file: Pick<BillingFile, "mails" | "mailEdits">):
     if (mail.kind === "problem" || mail.kind === "cancelled" || mail.kind === "resumed") continue;
     if (mail.service === null || mail.amountUsd === null) continue;
     const payment = receiptOf(mail, mail.service, mail.amountUsd);
-    const group = groups.find((known) => isSamePayment(known, mail));
+    const group = groups.find((known) => isSamePayment(known, mail, groups));
     if (group) {
       group.mails.push(mail);
       group.payment = joined(group.payment, payment);

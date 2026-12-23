@@ -61,22 +61,42 @@ function aligned(domain: string, fromDomain: string): boolean {
   );
 }
 
-export function mailSenderVerified(headerText: string, fromAddress: string, authServer: string): boolean {
+interface PassedCheck {
+  method: string;
+  property: (name: string) => string;
+}
+
+function passedChecks(headerText: string, authServer: string): PassedCheck[] {
   const top = authenticationResults(headerText)[0];
-  if (top === undefined || DMARC_FAIL.test(top)) return false;
+  if (top === undefined || DMARC_FAIL.test(top)) return [];
   const [identity = [], ...results] = resultWords(top) ?? [];
   const server = identity[0]?.toLowerCase() ?? "";
-  if (server === "" || server !== authServer.trim().toLowerCase()) return false;
-  const fromDomain = domainOf(fromAddress);
-  if (fromDomain === "") return false;
-  return results.some((words) => {
-    const [method, verdict] = (words[0] ?? "").toLowerCase().split("=");
-    if (verdict !== "pass") return false;
+  if (server === "" || server !== authServer.trim().toLowerCase()) return [];
+  return results.flatMap((words) => {
+    const [method = "", verdict] = (words[0] ?? "").toLowerCase().split("=");
+    if (verdict !== "pass") return [];
     const property = (name: string) =>
       words
         .slice(1)
         .find((word) => word.toLowerCase().startsWith(`${name}=`))
         ?.slice(name.length + 1) ?? "";
+    return [{ method, property }];
+  });
+}
+
+export function dmarcPassed(headerText: string, fromAddress: string, authServer: string): boolean {
+  const fromDomain = domainOf(fromAddress);
+  return passedChecks(headerText, authServer).some(({ method, property }) => {
+    if (method !== "dmarc") return false;
+    const checked = domainOf(property("header.from"));
+    return checked.includes(".") && (checked === fromDomain || fromDomain.endsWith(`.${checked}`));
+  });
+}
+
+export function mailSenderVerified(headerText: string, fromAddress: string, authServer: string): boolean {
+  const fromDomain = domainOf(fromAddress);
+  if (fromDomain === "") return false;
+  return passedChecks(headerText, authServer).some(({ method, property }) => {
     if (method === "dmarc") return domainOf(property("header.from")) === fromDomain;
     if (method === "dkim") return aligned(domainOf(property("header.d") || property("header.i")), fromDomain);
     if (method === "spf") return aligned(domainOf(property("smtp.mailfrom")), fromDomain);

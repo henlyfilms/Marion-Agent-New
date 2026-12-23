@@ -494,6 +494,22 @@ describe("billing service", () => {
     });
   });
 
+  it("does not claim costs for a time that the provider gave no data for", async () => {
+    answer = (url) => {
+      const isEarly = (url.searchParams.get("starting_at") ?? "") < "2026-05-01";
+      return isEarly
+        ? Response.json({ data: [], has_more: false, next_page: null, data_refreshed_at: null })
+        : claudeCosts(url);
+    };
+    const { refresh, service, store } = await open();
+    await runCauseEffect(service.saveKey({ provider: "claude-api", key: CLAUDE_KEY }));
+    const since = store.get().reports["claude-api"]?.since;
+    expect(since).toBe("2026-05-05");
+    now += 120_000;
+    await refresh();
+    expect(store.get().reports["claude-api"]?.since).toBe(since);
+  });
+
   it("takes the new name of the account only from the day that it changes", async () => {
     const { refresh, store } = await open();
     await refresh();

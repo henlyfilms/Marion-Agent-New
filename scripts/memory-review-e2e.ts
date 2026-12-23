@@ -670,7 +670,16 @@ try {
     await send(fourth.id, "Remember that I like plums.");
     await runCauseEffect(service.clearAgentContext(fourth.id));
     await reviewed(13);
+    const deleted: string[] = [];
+    service.on("agentDeleted", (agentId) => {
+      assert.ok(!store.list().some((agent) => agent.id === agentId), "The event comes after the delete.");
+      deleted.push(agentId);
+    });
+    service.once("agentDeleting", () => {
+      throw new Error("The archive cannot be read.");
+    });
     await runCauseEffect(service.deleteAgent(fourth.id));
+    assert.deepEqual(deleted, [fourth.id], "The event comes also when the archive fails.");
     await new Promise((done) => setTimeout(done, 3_500));
     assert.ok(!store.list().some((agent) => agent.id === fourth.id), "The agent is gone.");
     assert.equal(errorsFor(fourth.id, since).length, 0, "No error shows.");

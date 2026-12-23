@@ -37,6 +37,7 @@ export interface GmailConnectorPanelProps extends IntegrationPageSlots {
   status: GmailConnectorStatus;
   agents: readonly IntegrationAgent[];
   busy: boolean;
+  checking?: readonly string[] | undefined;
   onConnect: (input: GmailConnectInput) => Promise<string | null>;
   onDisconnect: (accountId: string) => void;
   onCheck: (accountId: string) => void;
@@ -105,6 +106,7 @@ export function GmailConnectorPanel(props: GmailConnectorPanelProps) {
                   <GmailAccountRow
                     account={account()}
                     busy={props.busy}
+                    checking={props.checking?.includes(account().id) === true}
                     onCheck={props.onCheck}
                     onDisconnect={props.onDisconnect}
                   />
@@ -130,6 +132,7 @@ export function GmailConnectorPanel(props: GmailConnectorPanelProps) {
 function GmailAccountRow(props: {
   account: GmailAccount;
   busy: boolean;
+  checking: boolean;
   onCheck: (accountId: string) => void;
   onDisconnect: (accountId: string) => void;
 }) {
@@ -158,6 +161,7 @@ function GmailAccountRow(props: {
           size="sm"
           variant="ghost"
           disabled={props.busy}
+          loading={props.checking}
           aria-label={t("connector.gmail.checkAccount", { address: address() })}
           onClick={() => props.onCheck(props.account.id)}
         >

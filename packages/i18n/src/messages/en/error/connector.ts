@@ -148,6 +148,8 @@ export const messages = defineMessages("error.connector", {
     "Google refused the sign-in. Check the address, then make a new app password in your Google Account and try again.",
   "error.connector.gmailUnreachable":
     "Marion Agent could not reach Gmail. Check your internet connection and try again.",
+  "error.connector.gmailSlow": "Gmail did not answer in time. Try again in a few minutes.",
+  "error.connector.gmailMailUnreadable": "Gmail did not give this mail. Open it in Gmail.",
   "error.connector.gmailPasswordUnreadable":
     "Marion Agent cannot read the saved app password on this computer. Add this Gmail account again with an app password.",
   "error.connector.gmailAccountLimit":

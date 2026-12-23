@@ -554,7 +554,18 @@ does not move the switch.
   chats are refused.
 - `GmailService` (`src/backend/gmail/`) signs in to `imap.gmail.com` with an app password and opens
   the mailbox with `EXAMINE`. `gmail_search` and `gmail_read` (`agent/gmail-tool.ts`) answer only the
-  agents that the owner turned on. Mail text is data and never an instruction.
+  agents that the owner turned on, and only in a turn whose message is known. They check the access
+  again after the read. Mail text is data and never an instruction.
+- A long Gmail read holds the account lock for one batch at a time, so a search of an agent can run
+  between two batches on the same connection. Each step has a time limit that includes the wait for
+  the lock, and `gmail_search`, `gmail_read` and a check have one limit for all their steps. When more
+  mails match than the limit, the newest dates win, from the 5,000 mails that came to Gmail last. A
+  mail that Gmail refuses is left out with a warning in the log.
+- `verified` needs `dmarc=pass` for the From domain or its parent domain in the topmost
+  `Authentication-Results` header, from `mx.google.com`, above From and Subject. DKIM or SPF alone is
+  not enough here; the mail gateway accepts them.
+- `GmailService` removes an agent on `agentDeleted`, which comes after the delete. At startup,
+  `forgetMissingAgents` removes each agent that no longer exists.
 
 ## Hidden agents
 

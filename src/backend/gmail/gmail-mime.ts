@@ -8,6 +8,14 @@ const MAX_FIELD_CHARACTERS = 4_000;
 const MAX_BOUNDARY_CHARACTERS = 200;
 const ENCODED_WORD = /=\?([^?\s]{1,64})\?([bBqQ])\?([^?\r\n]{0,1024})\?=/gu;
 const ASCII_TEXT = /^\p{ASCII}*$/u;
+const BASE64_CHUNK = /[^=]+=*/gu;
+const BASE64_PADDING_INSIDE = /=[^=\s]|=\s+[^=\s]/u;
+const HEX_ESCAPE = /%([0-9A-Fa-f]{2})/gu;
+const EXTENDED_PREFIX = /^[^']*'[^']*'/u;
+const MAX_PARAMETER_PARTS = 50;
+const ONE_ADDRESS = /^[^\s@<>,;:()\\"]+@[^\s@<>,;:()\\"]+$/u;
+const ONE_COMMENT = /^\s*(?:\([^()<>@\\,;]*\)\s*)?$/u;
+const QUOTED_TEXT = /"(?:[^"\\]|\\.)*"/gu;
 const HEX_BYTE = /^[0-9A-Fa-f]{2}$/u;
 const HTML_SHARE_OF_PLAIN = 0.25;
 const READ_CHARACTERS = GMAIL_LIMITS.text + 4;
@@ -94,9 +102,14 @@ function quotedPrintable(text: string): Uint8Array {
   return bytes.subarray(0, length);
 }
 
+function base64(body: string): Uint8Array {
+  if (!BASE64_PADDING_INSIDE.test(body)) return Buffer.from(body, "base64");
+  return Buffer.concat(Array.from(body.matchAll(BASE64_CHUNK), ([chunk]) => Buffer.from(chunk, "base64")));
+}
+
 function decodeBody(body: string, encoding: string, charset: string): string {
-  const kind = encoding.trim().toLowerCase();
-  if (kind === "base64") return decodeCharset(Buffer.from(body, "base64"), charset);
+  const kind = withoutComments(encoding).text.trim().split(/[\s;]/u)[0]?.toLowerCase() ?? "";
+  if (kind === "base64") return decodeCharset(base64(body), charset);
   if (kind === "quoted-printable") return decodeCharset(quotedPrintable(body), charset);
   return decodeCharset(Buffer.from(body, "latin1"), charset);
 }
@@ -125,6 +138,7 @@ export function decodeMailWords(value: string): string {
 
 class HeaderFields {
   readonly #values = new Map<string, string[]>();
+  readonly #cut = new Set<string>();
 
   constructor(text: string) {
     for (const line of text.replace(/\r?\n[ \t]/gu, " ").split(/\r?\n/u)) {
@@ -132,6 +146,7 @@ class HeaderFields {
       if (colon <= 0) continue;
       const name = line.slice(0, colon).trim().toLowerCase();
       const value = line.slice(colon + 1, colon + 1 + MAX_FIELD_CHARACTERS).trim();
+      if (line.length > colon + 1 + MAX_FIELD_CHARACTERS) this.#cut.add(name);
       const values = this.#values.get(name);
       if (values) values.push(value);
       else this.#values.set(name, [value]);
@@ -142,8 +157,8 @@ class HeaderFields {
     return this.#values.get(name)?.[0] ?? "";
   }
 
-  count(name: string): number {
-    return this.#values.get(name)?.length ?? 0;
+  isWholeAndSingle(name: string): boolean {
+    return this.#values.get(name)?.length === 1 && !this.#cut.has(name);
   }
 }
 
@@ -158,19 +173,41 @@ function outsideQuotes(text: string, wanted: string, from = 0): number {
   return -1;
 }
 
-function parameter(header: string, wanted: string): string {
+function headerParameters(header: string): ReadonlyMap<string, string> {
+  const parameters = new Map<string, string>();
   let at = outsideQuotes(header, ";");
   while (at >= 0) {
     const next = outsideQuotes(header, ";", at + 1);
     const field = header.slice(at + 1, next < 0 ? undefined : next);
     const equals = field.indexOf("=");
-    if (equals > 0 && field.slice(0, equals).trim().toLowerCase() === wanted) {
+    const name = field.slice(0, Math.max(0, equals)).trim().toLowerCase();
+    if (name !== "" && !parameters.has(name)) {
       const value = field.slice(equals + 1).trim();
-      return value.startsWith('"') ? value.slice(1, value.endsWith('"') ? -1 : undefined) : value;
+      parameters.set(name, value.startsWith('"') ? value.slice(1, value.endsWith('"') ? -1 : undefined) : value);
     }
     at = next;
   }
-  return "";
+  return parameters;
+}
+
+function parameter(header: string, wanted: string): string {
+  const parameters = headerParameters(header);
+  const whole = parameters.get(wanted);
+  if (whole !== undefined) return whole;
+  const encoded = (value: string, first: boolean) =>
+    (first ? value.replace(EXTENDED_PREFIX, "") : value).replace(HEX_ESCAPE, (_escape, hex: string) =>
+      String.fromCharCode(Number.parseInt(hex, 16)),
+    );
+  const extended = parameters.get(`${wanted}*`);
+  if (extended !== undefined) return encoded(extended, true);
+  let joined = "";
+  for (let part = 0; part < MAX_PARAMETER_PARTS; part += 1) {
+    const plain = parameters.get(`${wanted}*${part}`);
+    const escaped = parameters.get(`${wanted}*${part}*`);
+    if (plain === undefined && escaped === undefined) break;
+    joined += plain ?? encoded(escaped ?? "", part === 0);
+  }
+  return joined;
 }
 
 function withoutComments(header: string): { text: string; comment: string } {
@@ -180,14 +217,24 @@ function withoutComments(header: string): { text: string; comment: string } {
   return { text: `${header.slice(0, start)} ${header.slice(end + 1)}`, comment: header.slice(start + 1, end) };
 }
 
+function hasOneSender(written: string, address: string): boolean {
+  const bare = written.replace(QUOTED_TEXT, "");
+  if (/["\\]/u.test(bare) || !ONE_ADDRESS.test(address)) return false;
+  const open = bare.indexOf("<");
+  if (open < 0) return !/[,;<>]/u.test(bare);
+  const close = bare.indexOf(">", open);
+  const name = bare.slice(0, open);
+  if (close < 0 || name.includes(">") || (/[,;]/u.test(name) && name.includes("@"))) return false;
+  return ONE_COMMENT.test(bare.slice(close + 1));
+}
+
 function mailSender(written: string): { from: { address: string; name: string }; alone: boolean } {
   const { text, comment } = withoutComments(written);
   const header = outsideQuotes(written, "<") < 0 ? text : written;
   const open = outsideQuotes(header, "<");
-  const comma = outsideQuotes(header, ",");
   if (open < 0) {
     const address = cleanMailText(header).trim().toLowerCase();
-    return { from: { address, name: decodeMailWords(comment) || address }, alone: comma < 0 };
+    return { from: { address, name: decodeMailWords(comment) || address }, alone: hasOneSender(header, address) };
   }
   const close = header.indexOf(">", open);
   const address = cleanMailText(header.slice(open + 1, close < 0 ? undefined : close))
@@ -197,8 +244,7 @@ function mailSender(written: string): { from: { address: string; name: string };
   const name = decodeMailWords(
     label.startsWith('"') && label.endsWith('"') ? label.slice(1, -1).replaceAll('\\"', '"') : label,
   );
-  const alone = comma < 0 && (close < 0 || header.slice(close + 1).trim() === "");
-  return { from: { address, name: name || address }, alone };
+  return { from: { address, name: name || address }, alone: hasOneSender(written, address) };
 }
 
 function headerEnd(source: string, start: number, end: number): { header: number; body: number } | null {
@@ -253,8 +299,12 @@ function plainText(text: string): string {
     .trim();
 }
 
+function prefersHtml(part: PartText): boolean {
+  return part.html.length > 0 && part.html.length >= part.plain.length * HTML_SHARE_OF_PLAIN;
+}
+
 function chosenText(part: PartText): string {
-  return part.html.length > 0 && part.html.length >= part.plain.length * HTML_SHARE_OF_PLAIN ? part.html : part.plain;
+  return prefersHtml(part) ? part.html : part.plain;
 }
 
 const NO_TEXT: PartText = { plain: "", html: "" };
@@ -301,8 +351,9 @@ function multipartText(reading: Reading, contentType: string, type: string, part
     };
   const [only, ...others] = texts.filter((text) => text.plain !== "" || text.html !== "");
   if (others.length === 0) return only ?? NO_TEXT;
-  const joined = [only ?? NO_TEXT, ...others].map(chosenText).join("\n");
-  return { plain: joined, html: "" };
+  const joined = [only ?? NO_TEXT, ...others];
+  const text = joined.map(chosenText).join("\n");
+  return joined.some(prefersHtml) ? { plain: "", html: text } : { plain: text, html: "" };
 }
 
 export function readMail(raw: Buffer | string, options: { truncated?: boolean } = {}): MailContent {
@@ -318,7 +369,7 @@ export function readMail(raw: Buffer | string, options: { truncated?: boolean } 
     messageId: headers.get("message-id"),
     subject: decodeMailWords(headers.get("subject")),
     from: sender.from,
-    oneSender: sender.alone && headers.count("from") === 1,
+    oneSender: sender.alone && headers.isWholeAndSingle("from"),
     date: headers.get("date"),
     text: cutMailText(text, GMAIL_LIMITS.text),
     cut: text.length > GMAIL_LIMITS.text,

@@ -77,13 +77,15 @@ const FUTURE_CHARGE =
 const WILL_CHARGE = /\b(?:will be|you'll be|be|is|gets?) (?:charged|billed)\b(?! \$)|\brenews? (?:at|for)\b/iu;
 const PLANNED_CHARGE = /\b(?:will|you'll|going to|about to|to be) (?:be )?(?:charged?|billed?)\b/iu;
 const NOT_PAID_SUBJECT =
-  /\b(?:reminder|upcoming|chang(?:es?|ing)|on hold|low|renews?|will|expir(?:es?|ing)|ending|price|estimated?)\b/iu;
+  /\b(?:reminder|upcoming|chang(?:es?|ing)|on hold|low|renews?|will|expir(?:es?|ing)|ending(?! (?:in|with) \S*\d)|price|estimated?)\b/iu;
+const STRONG_SUBJECT =
+  /\breceipt\b|\bpayment received\b|\breceived your payment\b|\bthank(?:s| you) for your (?:payment|order|purchase)\b|\bpaid\b/iu;
 const CANCELLED_ORDER = /\b(?:orders?|payments?|purchases?)\b/iu;
 const NOT_CANCELLED_ORDER = /\b(?:polic(?:y|ies)|terms|if|how to|receipt)\b/iu;
 const NOT_CHARGED = /\bnot (?:been |be )?(?:charged|billed)\b/iu;
 const REFUND_SUBJECT = /\brefund(?:ed)?\b/iu;
 const REFUND_DONE =
-  /\b(?:(?:amount|total|you were|was|were|been|we|we've) refunded|refunded (?:on|to|you)|(?:issued|processed|sent|completed) (?:you )?(?:(?:a|an|your|the) )?(?:(?:full|partial) )?refund|refund receipt)\b|\brefund\b[^.\n]{0,80}\b(?:was|has been|have been) (?:issued|processed|completed|sent)\b|(?:^|\n)refunded\b/iu;
+  /\b(?:(?:amount|total|you were|was|were|been|we|we've) refunded|refunded (?:on|you)|(?:issued|processed|sent|completed) (?:you )?(?:(?:a|an|your|the) )?(?:(?:full|partial) )?refund|refund receipt)\b|\brefund\b[^.\n]{0,80}\b(?:was|has been|have been) (?:issued|processed|completed|sent)\b|^refunded\b(?! to\b)/iu;
 const REFUND_DENIED =
   /\b(?:not eligible|ineligible|denied|declined|rejected)\b|\b(?:cannot|can't|unable to|won't|will not|not able to|could not|couldn't)\b[^.\n]{0,30}\brefund/iu;
 const REFUND_ASKED =
@@ -210,6 +212,7 @@ function plainText(text: string): string {
   return text.replace(/[‘’]/gu, "'").replace(/\s+/gu, " ").trim();
 }
 
+const WRAPPED_LENGTH = 400;
 const SENTENCE_START = /^[\p{L}\p{N}', ()-]*\p{Ll},?$/u;
 
 function mailLines(text: string): string[] {
@@ -222,7 +225,12 @@ function mailLines(text: string): string[] {
       isOpen = false;
       continue;
     }
-    const isWrapped = isOpen && before !== undefined && /^\p{Ll}/u.test(line) && SENTENCE_START.test(before);
+    const isWrapped =
+      isOpen &&
+      before !== undefined &&
+      before.length < WRAPPED_LENGTH &&
+      /^\p{Ll}/u.test(line) &&
+      SENTENCE_START.test(before);
     if (before !== undefined && (SPLIT_ITEM.test(before) || isWrapped)) lines[lines.length - 1] = `${before} ${line}`;
     else lines.push(line);
     isOpen = !source.trim().includes("\t");
@@ -320,9 +328,13 @@ function headerAmount(lines: readonly string[]): Money[] {
   return lines.flatMap((line, index) => {
     const amounts = moneyIn(line);
     const value = amounts[0];
-    if (!value || amounts.length !== 1 || line.length > 24) return [];
-    return lines.slice(index + 1, index + 3).some((next) => /^(?:date )?paid\b/iu.test(next)) ? [value] : [];
+    return value && amounts.length === 1 && isHeaderAmount(lines, index) ? [value] : [];
   });
+}
+
+function isHeaderAmount(lines: readonly string[], index: number): boolean {
+  if ((lines[index] ?? "").length > 24) return false;
+  return lines.slice(index + 1, index + 3).some((next) => /^(?:date )?paid\b/iu.test(next));
 }
 
 function oneAmount(amounts: readonly Money[]): number | "foreign" | "mixed" | null {
@@ -413,7 +425,7 @@ function serviceIn(merchant: Merchant, source: string): ServiceMatch | null {
     : null;
 }
 
-const ITEM_LINES_BEFORE = 3;
+const ITEM_LINES_BEFORE = 5;
 
 interface Item {
   text: string;
@@ -429,7 +441,13 @@ function itemsOf(lines: readonly string[]): Item[] {
     if (!isLabel && amount === undefined) return;
     const text = lines.slice(Math.max(first, index - ITEM_LINES_BEFORE), index + 1).join("\n");
     first = index + 1;
-    if (!isLabel && amount !== undefined && /\p{L}{2}/u.test(text) && !UNUSED_TIME.test(text))
+    if (
+      !isLabel &&
+      amount !== undefined &&
+      !isHeaderAmount(lines, index) &&
+      /\p{L}{2}/u.test(text) &&
+      !UNUSED_TIME.test(text)
+    )
       items.push({ text, usd: amount.usd });
   });
   return items;
@@ -591,7 +609,7 @@ interface Paid {
 
 function refunded(subject: string, sentences: readonly string[], isCancelledOrder: boolean): Paid | null {
   const text = sentences.join("\n");
-  const isDone = REFUND_DONE.test(text);
+  const isDone = sentences.some((sentence) => isMet(REFUND_DONE, sentence));
   if (!isDone && (REFUND_DENIED.test(text) || REFUND_ASKED.test(text))) return null;
   if (isCancelledOrder && !isDone && NOT_CHARGED.test(text)) return null;
   const amounts = (label: RegExp) =>
@@ -607,29 +625,35 @@ function refunded(subject: string, sentences: readonly string[], isCancelledOrde
 
 function paidIn(subject: string, sentences: readonly string[], hasPaidDay: boolean): Paid | null {
   if (FAILED_PAYMENT.test(subject) || FAILED_SUBJECT.test(subject)) return null;
-  if (NOT_PAID_SUBJECT.test(subject) && !/\breceipt\b/iu.test(subject)) return null;
-  const isPaidSubject = PAID_SUBJECT.test(subject);
-  if (!isPaidSubject && sentences.some((sentence) => PLANNED_CHARGE.test(sentence))) return null;
+  const sure = labelled(sentences, SURE_PAID_LABEL, DUE_LABEL);
+  const isOtherSubject = NOT_PAID_SUBJECT.test(subject) && !STRONG_SUBJECT.test(subject);
+  if (isOtherSubject && sure.length === 0) return null;
+  const isPaidSubject = PAID_SUBJECT.test(subject) && !isOtherSubject;
+  const isPlanned =
+    isOtherSubject ||
+    (!isPaidSubject && !hasPaidDay && sure.length === 0 && sentences.some((sentence) => PLANNED_CHARGE.test(sentence)));
   const sum = oneAmount(labelled(sentences, TOTAL_LABEL, DUE_LABEL));
   const total = typeof sum === "number" ? sum : null;
   const isDue = labelled(sentences, DUE_LABEL).some((amount) => amount.usd === null || amount.usd > 0);
   const paid = oneAmount(labelled(sentences, PAID_LABEL, DUE_LABEL)) ?? oneAmount(headerAmount(sentences));
   if (paid !== null) {
     if (typeof paid === "number" && (paid < 0 || (paid === 0 && isDue))) return null;
-    const isLabelled = labelled(sentences, SURE_PAID_LABEL, DUE_LABEL).length > 0;
-    return { read: paid, total, proven: isPaidSubject || hasPaidDay || isLabelled };
+    return { read: paid, total, proven: !isPlanned && (isPaidSubject || hasPaidDay || sure.length > 0) };
   }
   if (isDue && !hasPaidDay) return null;
   if (sentences.some((sentence) => isMet(FAILED_PAYMENT, sentence))) return null;
-  const proven = hasPaidDay || isPaidSubject || sentences.some((sentence) => isMet(PAID_TEXT, sentence));
+  const isProvenText = sentences.some((sentence) => isMet(PAID_TEXT, sentence));
+  const proven = !isPlanned && (hasPaidDay || isPaidSubject || isProvenText);
   if (total !== null && (total < 0 || (total === 0 && !proven))) return null;
   if (sum === null) return UNREAD_SUBJECT.test(subject) ? { read: null, total, proven } : null;
   return proven || BILL_SUBJECT.test(subject) ? { read: sum, total, proven } : null;
 }
 
-function isDiscounted(lines: readonly string[]): boolean {
+function isDiscounted(source: readonly string[]): boolean {
+  const total = source.findLastIndex((line) => TOTAL_LABEL.test(line) || SURE_PAID_LABEL.test(line));
+  const lines = total === -1 ? source : source.slice(0, total);
   return lines.some((line, index) => {
-    const amounts = moneyIn(line);
+    const amounts = moneyIn(line).filter((amount) => amount.usd !== 0);
     if (amounts.length === 0) return false;
     if (DISCOUNT.test(line)) return true;
     return amounts.some((amount) => (amount.usd ?? 0) < 0) && !APPLIED.test(`${lines[index - 1] ?? ""}\n${line}`);
@@ -674,7 +698,11 @@ export function readBillingMail(mail: GmailMail): MailFact | null {
   const notice = isRefund ? undefined : noticeOf(mail, merchant, subject, sentences, paid, fact);
   if (notice !== undefined) return notice;
   if (paid === null) return null;
-  if (!RECEIPT_SUBJECT.test(subject) && !/\breceipt\b|\border (?:number|id)\b|\binvoice number\b/iu.test(text))
+  if (
+    !paid.proven &&
+    !RECEIPT_SUBJECT.test(subject) &&
+    !/\breceipt\b|\border (?:number|id)\b|\binvoice number\b/iu.test(text)
+  )
     return null;
 
   const items = itemsOf(lines);
@@ -725,6 +753,11 @@ export function readBillingMail(mail: GmailMail): MailFact | null {
   return problem === null ? known : { ...known, kind: "problem", problem };
 }
 
+function isAboutNotice(sentence: string): boolean {
+  if (/\bcancell?|\b(?:reactivated|resumed|restored|continues|welcome back)\b/iu.test(sentence)) return true;
+  return !/[.!?]$/u.test(sentence) && moneyIn(sentence).length === 0;
+}
+
 function noticeOf(
   mail: GmailMail,
   merchant: Merchant,
@@ -751,7 +784,7 @@ function noticeOf(
     ...fact,
     kind: isCancel ? "cancelled" : "resumed",
     service,
-    plan: planIn(service, `${subject}\n${text}`),
+    plan: planIn(service, [subject, ...sentences.filter(isAboutNotice)].join("\n")),
     nextDate: end !== null && end >= fact.date ? end : null,
   };
 }

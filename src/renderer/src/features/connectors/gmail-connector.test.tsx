@@ -91,7 +91,8 @@ const accountsAtLimit = (state: GmailAccount["state"]): GmailAccount[] =>
 
 it.each(["refused", "no-password"] as const)("lets the owner repair a %s account at the limit", async (state) => {
   open({ status: async () => ({ ...EMPTY_GMAIL_STATUS, accounts: accountsAtLimit(state) }) });
-  expect(await screen.findByLabelText("App password")).toBeVisible();
+  expect(await screen.findByText("a0@gmail.com")).toBeVisible();
+  expect(input("App password")).toBeVisible();
 });
 
 it("hides the form at the limit when each account works, and shows an Inbox-only account", async () => {
@@ -101,6 +102,33 @@ it("hides the form at the limit when each account works, and shows an Inbox-only
   open({ status: async () => ({ ...EMPTY_GMAIL_STATUS, accounts }) });
   expect(await screen.findAllByText(/Only the Inbox is read/u)).toHaveLength(1);
   expect(screen.queryByLabelText("App password")).toBeNull();
+});
+
+it("can check and disconnect other accounts while one check runs", async () => {
+  const answers: (() => void)[] = [];
+  const mock = createMockGmailConnector();
+  const check = vi.fn(async (input: { accountId: string }) => {
+    await new Promise<void>((resolve) => answers.push(resolve));
+    return mock.check(input);
+  });
+  open({ ...mock, check });
+  await addAccount("ada@gmail.com");
+  await screen.findByText("ada@gmail.com");
+  await waitFor(() => expect(input("App password").value).toBe(""));
+  await addAccount("bo@gmail.com");
+  const checkButton = (name: string) => screen.findByRole("button", { name: `Check ${name}@gmail.com again` });
+  fireEvent.click(await checkButton("ada"));
+  await waitFor(async () => expect(await checkButton("ada")).toHaveAttribute("aria-busy", "true"));
+  fireEvent.click(await checkButton("bo"));
+  await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
+  const disconnect = screen.getByRole("button", { name: "Disconnect ada@gmail.com" });
+  expect(disconnect).toBeEnabled();
+  fireEvent.click(disconnect);
+  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Disconnect" }));
+  await waitFor(() => expect(screen.queryByText("ada@gmail.com")).toBeNull());
+  for (const answer of answers) answer();
+  await waitFor(async () => expect(await checkButton("bo")).not.toHaveAttribute("aria-busy"));
+  expect(screen.queryByText("ada@gmail.com")).toBeNull();
 });
 
 it("disconnects only after a confirmation", async () => {

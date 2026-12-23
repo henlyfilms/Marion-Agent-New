@@ -166,7 +166,7 @@ import {
   visualReplyMessageId,
 } from "./delivery-content";
 import type { DrainScheduler } from "./drain-scheduler";
-import { GMAIL_TOOL_NAMES, type GmailToolHost, gmailCaller, handleGmailTool } from "./gmail-tool";
+import { GMAIL_TOOL_NAMES, type GmailToolHost, gmailAppAnswer, gmailCaller, handleGmailTool } from "./gmail-tool";
 import { HistoryTools, historyCursorThread, isHistoryBrowse, MAIN_CHAT_TASK_ID } from "./history-tools";
 import { type ImageFitter, READ_IMAGE_MAX_FILE_BYTES, readImageToolSchema } from "./image-reader";
 import { handleLearningTool, type LearningToolHost } from "./learning-tools";
@@ -2160,14 +2160,8 @@ export class MarionToolRouter {
           next: `${name} is already connected on this server, so no card shows. Do not ask the user to connect it again. ${name} has no tools of its own: it shares the logins that the user gave Marion Agent. On a sign-in page in the Marion Agent browser, call marion_browser.list_logins for the tab and sign in with a login that fits, with submit_secret and its loginId; search your tools for list_logins when it is not in your tool list. When no login fits, tell the user to add that login in ${name} to the items that they share with Marion Agent.`,
         });
       }
-      if (args.app === "gmail" && (this.#gmail()?.status().accounts.length ?? 0) > 0)
-        return marionToolResult({
-          status: "connected",
-          app: args.app,
-          next: this.#gmail()?.allows(senderAgentId)
-            ? "Gmail is already connected and you can use it, so no card shows. Search it with marion.gmail_search."
-            : "Gmail is already connected, but you have no access to it, so no card shows. Tell the user to turn on this agent in Marketplace > Apps > Gmail > Bots that can use Gmail.",
-        });
+      const gmailApp = args.app === "gmail" ? gmailAppAnswer(this.#gmail(), senderAgentId) : null;
+      if (gmailApp?.status === "connected") return marionToolResult({ app: args.app, ...gmailApp });
       const appId = args.app;
       const suggestCard = () =>
         this.#postSystemCard(senderAgentId, executionThreadId, params.turnId, {
@@ -2192,11 +2186,10 @@ export class MarionToolRouter {
         status: "suggested",
         app: args.app,
         next:
-          args.app === "gmail"
-            ? "The card is in the chat. Tell the user to connect Gmail with it, then to turn on this agent there under Bots that can use Gmail. End your answer."
-            : args.app === "github"
-              ? "The card is in the chat. When you can do the task now another way, such as with gh, git, or public pages, do it, and tell the user in one sentence that connecting GitHub in Marketplace > Apps > GitHub also signs in gh and git. Otherwise end your answer: tell the user to connect GitHub there."
-              : "The card is in the chat. When you can do the task now another way, such as with web search, the shell, or the browser, do it, and mention the card in one sentence. Otherwise end your answer: tell the user to connect the app with the card or in Marketplace, on the Apps tab, so that every agent can use it directly; you have no tools for it until then.",
+          gmailApp?.next ??
+          (args.app === "github"
+            ? "The card is in the chat. When you can do the task now another way, such as with gh, git, or public pages, do it, and tell the user in one sentence that connecting GitHub in Marketplace > Apps > GitHub also signs in gh and git. Otherwise end your answer: tell the user to connect GitHub there."
+            : "The card is in the chat. When you can do the task now another way, such as with web search, the shell, or the browser, do it, and mention the card in one sentence. Otherwise end your answer: tell the user to connect the app with the card or in Marketplace, on the Apps tab, so that every agent can use it directly; you have no tools for it until then."),
       });
     }
 

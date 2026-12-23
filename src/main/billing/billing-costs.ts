@@ -42,7 +42,6 @@ export async function readCosts(
 ): Promise<CostReport | null> {
   const today = new Date(at).toISOString().slice(0, 10);
   const oldest = provider === "claude-api" ? claudeFirstDay(today) : daysAfter(today, -OPENAI_HISTORY_DAYS);
-  const since = known && known.since < oldest ? known.since : oldest;
   const from = known ? later(oldest, daysAfter(known.readAt.slice(0, 10), -REREAD_DAYS)) : oldest;
   const end = daysAfter(today, 1);
   const read: CostRead =
@@ -56,7 +55,7 @@ export async function readCosts(
   const gaps = read.unread.filter(([start]) => start > read.firstDay);
   return {
     readAt: new Date(Math.min(read.readAt, at, ...gaps.map(([start]) => Date.parse(start)))).toISOString(),
-    since: known ? since : read.firstDay,
+    since: known?.since ?? read.firstDay,
     days: Object.fromEntries([
       ...kept,
       ...[...read.days].map(([day, usd]) => [day, Math.round(usd * 1e6) / 1e6] as const),

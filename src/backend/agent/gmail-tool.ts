@@ -83,6 +83,20 @@ const CONNECT_STEP =
 const ACCESS_STEP =
   "This agent has no access to Gmail. Tell the user to turn on this agent in Marketplace > Apps > Gmail > Bots that can use Gmail. Do not try another way to read the mail.";
 
+export function gmailAppAnswer(gmail: GmailToolHost | null, agentId: string) {
+  if (!gmail || gmail.status().accounts.length === 0)
+    return {
+      status: "suggested",
+      next: "The card is in the chat. Tell the user to connect Gmail with it, then to turn on this agent there under Bots that can use Gmail. End your answer.",
+    };
+  return {
+    status: "connected",
+    next: gmail.allows(agentId)
+      ? "Gmail is already connected and you can use it, so no card shows. Search it with marion.gmail_search."
+      : "Gmail is already connected, but you have no access to it, so no card shows. Tell the user to turn on this agent in Marketplace > Apps > Gmail > Bots that can use Gmail.",
+  };
+}
+
 function gmailRefusal(gmail: GmailToolHost, caller: GmailToolCaller): string | null {
   if (caller.outsideChat)
     return "A message from outside Marion Agent, such as Slack, Discord, Telegram or WhatsApp, cannot use Gmail, also not through another agent. Do not share mail. Tell the owner to ask in this agent's own Marion Agent chat.";

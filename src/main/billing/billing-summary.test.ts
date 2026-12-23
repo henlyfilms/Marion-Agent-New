@@ -222,6 +222,13 @@ describe("payments from receipts", () => {
     expect(view({ mails }).totals.allUsd).toBe(-10);
     const copies = [fact({ ...refund, date: "2026-12-10" }), fact({ ...refund, date: "2026-12-11" })];
     expect(view({ mails: copies }).totals.allUsd).toBe(-5);
+    const paid = fact({ amountUsd: 21.65, references: ["R-1"], date: "2026-12-09" });
+    const whole = { ...refund, amountUsd: -21.65 };
+    const sent = fact({ ...whole, date: "2026-12-10" });
+    const done = fact({ ...whole, date: "2026-12-15", subject: "Your refund has been completed" });
+    expect(view({ mails: [paid, sent, done] }).totals.allUsd).toBe(0);
+    expect(view({ mails: [paid, sent, fact({ ...whole, date: "2026-12-15" })] }).totals.allUsd).toBe(0);
+    expect(view({ mails: [paid, ...mails] }).totals.allUsd).toBe(11.65);
   });
 
   it("covers a typed API purchase only when the tax explains the difference", () => {
@@ -422,6 +429,17 @@ describe("plan notices and names", () => {
     expect(planOf(view({ mails: [fact(PRO), fact(MAX), real] }), "claude")?.renews).toBe(at < "2026-12-15T20:00");
   });
 
+  it("believes a cancel that ends with the paid period", () => {
+    const cancel = fact({
+      kind: "cancelled",
+      amountUsd: null,
+      plan: "Pro",
+      date: "2026-12-20",
+      nextDate: MAX.nextDate,
+    });
+    expect(planOf(view({ mails: [fact(MAX), cancel] }), "claude")).toMatchObject({ renews: false });
+  });
+
   it("takes the plan of a new receipt before an old name of the account", () => {
     const reading = { readAt: `${TODAY}T18:00:00.000Z`, name: "Pro", dates: null };
     const named = (nameSince: string | null, today = TODAY) =>
@@ -433,6 +451,9 @@ describe("plan notices and names", () => {
     expect(named("2026-12-10")).toBe("Max 5x");
     expect(named("2026-12-20")).toBe("Pro");
     expect(named(null, "2027-01-20")).toBe("Pro");
+    const old = fact({ service: "google", plan: "AI Pro", amountUsd: 19.99, date: "2026-03-05" });
+    const readings = { google: { ...reading, name: "Free" } };
+    expect(planOf(view({ mails: [old], readings }), "google")).toMatchObject({ name: "Free", priceUsd: 0 });
   });
 });
 
@@ -508,6 +529,17 @@ describe("API credits", () => {
     const pending = view({ mails: [paid, open], reports: { "claude-api": report({ "2026-12-12": 22 }) } });
     expect(creditOf(pending, "claude-api")).toMatchObject({ leftUsd: null, boughtUsd: 25 });
     expect(pending.warnings).toEqual([]);
+    const later = bought("claude-api", 25, 0, "2026-12-15");
+    const reports = { "claude-api": { ...report({ "2026-12-05": 20 }), readAt: "2026-12-08T00:00:00.000Z" } };
+    const early = view({ mails: [paid, later], reports });
+    expect(creditOf(early, "claude-api")).toMatchObject({ leftUsd: 5, boughtUsd: 50 });
+    expect(
+      view({
+        mails: [paid, later],
+        reports: { "claude-api": { ...reports["claude-api"], days: { "2026-12-05": 24 } } },
+      }).warnings,
+    ).toEqual([]);
+    expect(creditOf(view({ mails: [later], reports }), "claude-api")).toMatchObject({ leftUsd: null });
     expect(left([paid], { "2026-06-01": 5 })).toMatchObject({ leftUsd: null, usedUsd: 5 });
     expect(left([{ ...paid, taxUsd: null }], {})).toMatchObject({ leftUsd: null, boughtUsd: null, paidUsd: 27.06 });
   });

@@ -21,6 +21,7 @@ const TABLE_RANKS: ReadonlyMap<string, number> = new Map([
   ["table", TABLE],
 ]);
 const SCOPE_EDGES = new Set(["td", "th", "table", "caption"]);
+const FORMATTING_EDGES = new Set(["td", "th", "caption"]);
 const ITEM_SIBLINGS: ReadonlyMap<string, readonly string[]> = new Map([
   ["li", ["li"]],
   ["dd", ["dd", "dt"]],
@@ -29,9 +30,13 @@ const ITEM_SIBLINGS: ReadonlyMap<string, readonly string[]> = new Map([
 const PASSED_BY_ITEMS = new Set(["address", "div", "p"]);
 const MAX_LOOK_BACK = 256;
 
-interface OpenElement {
+export type Shape = "block" | "cell" | "space" | "super" | "sub";
+
+export interface OpenElement {
   name: string;
   hidden: boolean;
+  shape: Shape | null;
+  holdsItems: boolean;
 }
 
 export class OpenElements {
@@ -42,32 +47,50 @@ export class OpenElements {
     return this.#hidden > 0;
   }
 
-  start(name: string, hidden: boolean): void {
-    if (ENDS_PARAGRAPH.has(name)) this.#endParagraph();
+  get holdsItems(): boolean {
+    return this.#open.at(-1)?.holdsItems === true;
+  }
+
+  start(element: OpenElement): boolean {
+    const { name, hidden } = element;
+    const endsParagraph = ENDS_PARAGRAPH.has(name) && this.#endParagraph();
+    if (name === "a") this.#endLink();
     const siblings = ITEM_SIBLINGS.get(name);
     if (siblings) this.#endItem(siblings);
     const rank = tableRank(name);
-    if (rank > 0 && rank < TABLE && !this.#toTableLevel(rank)) return;
-    if (VOID_ELEMENTS.has(name)) return;
-    this.#open.push({ name, hidden });
+    if (rank > 0 && rank < TABLE && !this.#toTableLevel(rank)) return endsParagraph;
+    if (VOID_ELEMENTS.has(name)) return endsParagraph;
+    this.#open.push(element);
     if (hidden) this.#hidden += 1;
+    return endsParagraph;
   }
 
-  end(name: string): boolean {
-    if (name === "body" || name === "html") return false;
+  end(name: string): OpenElement | null {
+    if (name === "body" || name === "html") return null;
     const rank = tableRank(name);
     const at = this.#find(
       (open) => open === name,
       rank > 0 ? (open) => tableRank(open) > rank : endsAcrossBlocks(name) ? isScopeEdge : isSpecial,
     );
-    const hidden = this.#open[at]?.hidden === true;
+    const ended = this.#open[at] ?? null;
     if (FORMATTING_ELEMENTS.has(name)) this.#remove(at);
     else this.#cut(at);
-    return hidden;
+    return ended;
   }
 
-  #endParagraph(): void {
-    this.#cut(this.#find((open) => open === "p", isScopeEdge));
+  #endParagraph(): boolean {
+    const at = this.#find((open) => open === "p", isScopeEdge);
+    this.#cut(at);
+    return at >= 0;
+  }
+
+  #endLink(): void {
+    this.#remove(
+      this.#find(
+        (open) => open === "a",
+        (open) => FORMATTING_EDGES.has(open),
+      ),
+    );
   }
 
   #endItem(siblings: readonly string[]): void {

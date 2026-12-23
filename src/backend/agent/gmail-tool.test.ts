@@ -8,7 +8,7 @@ import { GmailFailure } from "../gmail/gmail-failure";
 import type { GmailMail } from "../gmail/gmail-mail";
 import { MailboxStore } from "../mailbox-store";
 import { MarionDatabase } from "../marion-database";
-import { type GmailToolCaller, type GmailToolHost, gmailCaller, handleGmailTool } from "./gmail-tool";
+import { type GmailToolCaller, type GmailToolHost, gmailAppAnswer, gmailCaller, handleGmailTool } from "./gmail-tool";
 import { OUTSIDE_CHAT_ROUTINE_PREFIX, OUTSIDE_CHAT_TOOLS } from "./outside-chat";
 
 type EnqueueInput = Parameters<MailboxStore["enqueue"]>[0];
@@ -91,6 +91,16 @@ describe("Gmail tools", () => {
     }
     expect(gmail.preview).not.toHaveBeenCalled();
     expect(gmail.read).not.toHaveBeenCalled();
+  });
+
+  it("tells an agent the next step for the Gmail app", () => {
+    const empty = host({ status: () => ({ accounts: [], agentIds: [] }) });
+    const suggested = gmailAppAnswer(empty, "agent-a");
+    expect(suggested.status).toBe("suggested");
+    expect(suggested.next).toContain("turn on this agent");
+    expect(suggested.next).not.toContain("every agent");
+    expect(gmailAppAnswer(host(), "agent-a")).toMatchObject({ status: "connected" });
+    expect(gmailAppAnswer(host(), "agent-b").next).toContain("no access");
   });
 
   it("stays closed in a chat outside Marion Agent", () => {

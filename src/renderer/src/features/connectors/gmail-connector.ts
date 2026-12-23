@@ -13,6 +13,7 @@ export function createGmailConnector(
 ): ConnectorController {
   const [status, setStatus] = createSignal<GmailConnectorStatus>(EMPTY_GMAIL_STATUS);
   const [read, setRead] = createSignal(false);
+  const [checking, setChecking] = createSignal<readonly string[]>([]);
   const [statusError, setStatusError] = createSignal<string | null>(null);
   const actions = createConnectorActions("connector.gmail.actionFailed");
   let statuses = 0;
@@ -48,6 +49,23 @@ export function createGmailConnector(
   onCleanup(unsubscribe);
 
   const run = (action: () => Promise<GmailConnectorStatus>) => actions.run(action, { done: show });
+
+  let checks: readonly string[] = [];
+  const showChecks = (next: readonly string[]) => {
+    checks = next;
+    setChecking(next);
+  };
+  const check = async (accountId: string) => {
+    if (checks.includes(accountId)) return;
+    showChecks([...checks, accountId]);
+    try {
+      const next = await port().check({ accountId });
+      if (!actions.disposed()) show(next);
+    } catch (error) {
+      if (!actions.disposed() && latest.accounts.some((account) => account.id === accountId)) actions.report(error);
+    }
+    if (!actions.disposed()) showChecks(checks.filter((id) => id !== accountId));
+  };
 
   const connect = async (input: GmailConnectInput): Promise<string | null> => {
     try {
@@ -97,13 +115,16 @@ export function createGmailConnector(
         get busy() {
           return actions.busy();
         },
+        get checking() {
+          return checking();
+        },
         get statusError() {
           return statusError();
         },
         onRetry: reload,
         onConnect: connect,
         onDisconnect: (accountId) => run(() => port().disconnect({ accountId })),
-        onCheck: (accountId) => run(() => port().check({ accountId })),
+        onCheck: (accountId) => void check(accountId),
         onAgentAccess: (agentId, allowed) => void setAgentAccess(agentId, allowed),
         onOpenUrl: (url) => void port().openUrl(url).catch(actions.report),
       },

@@ -41,6 +41,10 @@ function isAfterBalance(payment: KnownPayment, balance: TypedBalance): boolean {
   return Date.parse(payment.at) > Date.parse(balance.at) && payment.date >= balance.on;
 }
 
+function isAfter(payment: KnownPayment, until: number): boolean {
+  return payment.at === null ? payment.date > localDay(until) : Date.parse(payment.at) > until;
+}
+
 function isMaybeInBalance(payment: KnownPayment, balance: TypedBalance): boolean {
   return payment.at !== null && Date.parse(payment.at) <= Date.parse(balance.at) + LATE_RECEIPT_MS;
 }
@@ -92,11 +96,13 @@ export function apiCredit(
   if (balance) return { ...base, ...typedCredit(balance, own, open, bought, report, receiptsReadAt) };
   const known = report && receiptsReadAt !== null ? [report.readAt, receiptsReadAt].map(Date.parse) : null;
   const until = known === null ? null : Math.min(...known);
-  const firstDay = firstCreditDay(own);
-  if (report === null || until === null || firstDay === null || bought === null || open.length > 0)
+  const counted = until === null ? [] : own.filter((payment) => !isAfter(payment, until));
+  const firstDay = firstCreditDay(counted);
+  const countedUsd = creditsOf(counted);
+  if (report === null || until === null || firstDay === null || countedUsd === null || open.length > 0)
     return { ...base, ...NOTHING_LEFT };
   const untilDay = new Date(until).toISOString().slice(0, 10);
-  const leftUsd = cents(bought - reportedUse(report, (day) => day <= untilDay));
+  const leftUsd = cents(countedUsd - reportedUse(report, (day) => day <= untilDay));
   const isWhole =
     report.since <= firstDay &&
     firstDay >= daysAfter(today, -CREDIT_LIFE_DAYS) &&
@@ -109,7 +115,7 @@ export function apiCredit(
     leftSource: "calculated",
     leftReadOn: localDay(until),
     leftFollowsUse: true,
-    isCurrent: true,
+    isCurrent: counted.length === own.length,
   };
 }
 

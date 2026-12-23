@@ -516,6 +516,79 @@ Amount paid\t$171.10`;
     });
   });
 
+  it.each([
+    [
+      STRIPE,
+      "Your invoice from Anthropic, PBC #ABCD1234-0004",
+      "Paid December 9, 2026\nClaude Pro\t$21.65\nAmount paid\t$21.65\nYou will be charged automatically each month.",
+    ],
+    [
+      OPENAI,
+      "ChatGPT - Your new plan",
+      "Order date: Dec 9, 2026\nChatGPT Plus\t$21.65\nTotal\t$21.65\nYour card will be charged each month.",
+    ],
+    [
+      PLAY,
+      "Your Google One order",
+      "Order date: Dec 9, 2026\nGoogle AI Pro\t$21.65/month\nTotal: $21.65/month\nYou'll be charged automatically.",
+    ],
+    [STRIPE, "Payment received: Visa ending in 4242", "Claude Pro\nAmount paid\t$21.65"],
+    [STRIPE, "Thank you for your payment with the card ending in 4242", "Claude Pro\nAmount paid\t$21.65"],
+    [STRIPE, "Invoice paid for your plan change", "Claude Pro\nAmount paid\t$21.65"],
+    [
+      STRIPE,
+      "Your receipt from Anthropic",
+      "Receipt from Anthropic, PBC\n$21.65\nPaid December 9, 2026\nMax plan - 5x\nPayment method\tVisa 4242",
+    ],
+    [
+      STRIPE,
+      "Your receipt from Anthropic",
+      "Claude Pro\nBilled monthly\nDec 9, 2026 – Jan 9, 2027\nQty 1\n$21.65\nAmount paid\t$21.65",
+    ],
+  ])("counts a real payment from %s with the subject %s", (sender, subject, text) => {
+    expect(read({ sender, subject, text })).toMatchObject({ kind: "payment", problem: null, amountUsd: 21.65 });
+  });
+
+  it("asks when a mail about a change also says that something was paid", () => {
+    const text = "Claude Pro\nAmount paid\t$21.65";
+    expect(read({ subject: "Your subscription price is changing", text })).toMatchObject({ problem: "unproven" });
+    const planned = "Claude Pro\nTotal\t$21.65\nYou will be charged on January 9.";
+    expect(read({ subject: "Your invoice from Anthropic", text: planned })).toMatchObject({ problem: "unproven" });
+  });
+
+  it.each([
+    [
+      "We received your refund request",
+      "Claude Pro\nRefund amount\t$21.65\nWe will review it. If approved, the money is refunded to your card.",
+    ],
+    [
+      "Your refund request update",
+      "Claude Pro\nRefund amount: $19.99\nThis purchase is not eligible for a refund. Approved requests are refunded to the original payment method.",
+    ],
+    [
+      "Your refund request update",
+      "Claude Pro\nRefund amount: $5.00\nWe will review it. If it was refunded, we tell you.",
+    ],
+  ])("does not take a rule about refunds as a refund: %s", (subject, text) => {
+    expect(read({ subject, text })).toBeNull();
+  });
+
+  it("keeps the regular price with an empty discount and an offer below the total", () => {
+    const text = CLAUDE_PLAN.replace("Subtotal", "Discount\t$0.00\nSubtotal");
+    expect(read({ text: `${text}\nSwitch to annual billing and get 17% off: $200.00 per year` })).toMatchObject({
+      full: true,
+      amountUsd: 108.25,
+    });
+  });
+
+  it("takes the plan of a cancel from the cancel, not from an offer", () => {
+    const text = "You can use it until January 9, 2027. Want to stay with us for less? Claude Pro is $20 a month.";
+    expect(read({ subject: "Your Claude subscription has been canceled", text })).toMatchObject({
+      kind: "cancelled",
+      plan: null,
+    });
+  });
+
   it("notices a cancel with its end date, and a restart", () => {
     expect(
       read({

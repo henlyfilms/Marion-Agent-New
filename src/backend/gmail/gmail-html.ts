@@ -1,5 +1,5 @@
 import { GMAIL_LIMITS } from "@marion/contracts/ipc";
-import { BLOCK_ELEMENTS, OpenElements } from "./gmail-html-tree";
+import { BLOCK_ELEMENTS, OpenElements, type Shape } from "./gmail-html-tree";
 
 const LATIN_NAMES =
   "nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml";
@@ -9,6 +9,12 @@ const NAMED_ENTITIES: ReadonlyMap<string, string> = new Map([
   ["lt", "<"],
   ["gt", ">"],
   ["quot", '"'],
+  ["AMP", "&"],
+  ["LT", "<"],
+  ["GT", ">"],
+  ["QUOT", '"'],
+  ["COPY", "©"],
+  ["REG", "®"],
   ["apos", "'"],
   ["euro", "€"],
   ["ndash", "–"],
@@ -30,7 +36,14 @@ const NAMED_ENTITIES: ReadonlyMap<string, string> = new Map([
   ["check", "✓"],
   ["ensp", " "],
   ["emsp", " "],
+  ["emsp13", " "],
+  ["emsp14", " "],
   ["thinsp", " "],
+  ["hairsp", " "],
+  ["numsp", " "],
+  ["puncsp", " "],
+  ["MediumSpace", " "],
+  ["NonBreakingSpace", " "],
   ["Tab", " "],
   ["NewLine", " "],
   ["dollar", "$"],
@@ -43,13 +56,25 @@ const NAMED_ENTITIES: ReadonlyMap<string, string> = new Map([
   ["sol", "/"],
   ["lpar", "("],
   ["rpar", ")"],
+  ["plus", "+"],
+  ["equals", "="],
+  ["ast", "*"],
+  ["lowbar", "_"],
+  ["dash", "-"],
+  ["hyphen", "-"],
+  ["excl", "!"],
+  ["quest", "?"],
+  ["semi", ";"],
+  ["ZeroWidthSpace", ""],
+  ["NoBreak", ""],
   ["zwnj", ""],
   ["zwj", ""],
   ["lrm", ""],
   ["rlm", ""],
 ]);
 const ENTITY = /&(?:#[xX]([0-9a-fA-F]{1,8})|#([0-9]{1,8})|([A-Za-z][A-Za-z0-9]{1,15}))(;?)/gu;
-const WITHOUT_SEMICOLON = new Set(["nbsp", "amp", "lt", "gt", "quot", "copy", "reg"]);
+const WITHOUT_SEMICOLON = new Set([...LATIN_NAMES.split(" "), ..."amp lt gt quot AMP LT GT QUOT COPY REG".split(" ")]);
+const LONGEST_WITHOUT_SEMICOLON = 6;
 const INVISIBLE = /\p{Default_Ignorable_Code_Point}+/gu;
 const SPACES = /[\s\p{Cc}]+/gu;
 const WINDOWS_1252 = new TextDecoder("windows-1252");
@@ -74,10 +99,19 @@ function decodeEntities(text: string): string {
     (whole: string, hex: string | undefined, decimal: string | undefined, name: string | undefined, end: string) => {
       if (hex !== undefined) return codePointText(Number.parseInt(hex, 16));
       if (decimal !== undefined) return codePointText(Number(decimal));
-      if (name === undefined || (end === "" && !WITHOUT_SEMICOLON.has(name))) return whole;
-      return NAMED_ENTITIES.get(name) ?? whole;
+      if (name === undefined) return whole;
+      const known = end === "" ? undefined : NAMED_ENTITIES.get(name);
+      return known ?? leadingEntity(name + end) ?? whole;
     },
   );
+}
+
+function leadingEntity(text: string): string | null {
+  for (let length = Math.min(LONGEST_WITHOUT_SEMICOLON, text.length); length > 1; length -= 1) {
+    const name = text.slice(0, length);
+    if (WITHOUT_SEMICOLON.has(name)) return `${NAMED_ENTITIES.get(name) ?? ""}${text.slice(length)}`;
+  }
+  return null;
 }
 
 export function cleanMailText(text: string): string {
@@ -94,8 +128,32 @@ interface Tag {
   name: string;
   closing: boolean;
   hidden: boolean;
+  shape: Shape | null;
+  holdsItems: boolean;
   end: number;
 }
+
+type TagStyle = Pick<Tag, "hidden" | "shape" | "holdsItems">;
+
+const NO_STYLE: TagStyle = { hidden: false, shape: null, holdsItems: false };
+const TABLE_ELEMENTS = new Set(["table", "tr", "td", "th"]);
+const ELEMENT_SHAPES: ReadonlyMap<string, Shape> = new Map([
+  ["details", "block"],
+  ["legend", "block"],
+  ["optgroup", "block"],
+  ["option", "block"],
+  ["select", "block"],
+  ["summary", "block"],
+  ["button", "space"],
+  ["img", "space"],
+  ["input", "space"],
+  ["label", "space"],
+  ["sup", "super"],
+  ["sub", "sub"],
+]);
+const BLOCK_DISPLAY =
+  /^(?:block|flex|grid|flow-root|list-item|table(?:-row|-row-group|-caption)?|-webkit-(?:box|flex))$/u;
+const ITEM_DISPLAY = /^(?:inline-)?(?:flex|grid)$/u;
 
 function cssText(text: string): string {
   return text
@@ -121,8 +179,31 @@ function styleRules(style: string): ReadonlyMap<string, string> {
   return rules;
 }
 
-function hiddenStyle(style: string): boolean {
+function styleShape(rules: ReadonlyMap<string, string>): Shape | null {
+  const display = rules.get("display") ?? "";
+  if (BLOCK_DISPLAY.test(display)) return "block";
+  if (display === "table-cell") return "cell";
+  if (display.startsWith("inline-") || /^(?:left|right)$/u.test(rules.get("float") ?? "")) return "space";
+  const align = rules.get("vertical-align");
+  if (align === "super" || align === "top" || align === "text-top") return "super";
+  return align === "sub" ? "sub" : null;
+}
+
+function tagStyle(style: string): TagStyle {
   const rules = styleRules(style);
+  return {
+    hidden: hiddenStyle(rules),
+    shape: styleShape(rules),
+    holdsItems: ITEM_DISPLAY.test(rules.get("display") ?? ""),
+  };
+}
+
+function tagShape(name: string, styled: Shape | null): Shape | null {
+  if (TABLE_ELEMENTS.has(name)) return null;
+  return BLOCK_ELEMENTS.has(name) ? "block" : (styled ?? ELEMENT_SHAPES.get(name) ?? null);
+}
+
+function hiddenStyle(rules: ReadonlyMap<string, string>): boolean {
   const isZero = (property: string) => Number.parseFloat(rules.get(property) ?? "") === 0;
   const visibility = rules.get("visibility");
   return (
@@ -146,11 +227,14 @@ function readTag(html: string, start: number): Tag | null {
   while (at < html.length && !isSpace(html[at]) && html[at] !== ">" && html[at] !== "/") at += 1;
   const name = html.slice(nameStart, Math.min(at, nameStart + 32)).toLowerCase();
   let hidden = false;
-  let styled = false;
+  let style: TagStyle | null = null;
   while (at < html.length) {
     while (isSpace(html[at]) || html[at] === "/") at += 1;
     if (at >= html.length) return null;
-    if (html[at] === ">") return { name, closing, hidden, end: at + 1 };
+    if (html[at] === ">") {
+      const { shape, holdsItems, ...rest } = style ?? NO_STYLE;
+      return { name, closing, hidden: hidden || rest.hidden, shape: tagShape(name, shape), holdsItems, end: at + 1 };
+    }
     const attributeStart = at;
     if (html[at] === "=") at += 1;
     while (at < html.length && !isSpace(html[at]) && html[at] !== "=" && html[at] !== ">" && html[at] !== "/") at += 1;
@@ -162,19 +246,16 @@ function readTag(html: string, start: number): Tag | null {
     }
     at += 1;
     while (isSpace(html[at])) at += 1;
-    const quote = html[at];
+    const quote = html[at] === '"' || html[at] === "'" ? html[at] : undefined;
     let valueStart = at;
-    if (quote === '"' || quote === "'") {
+    if (quote !== undefined) {
       valueStart = at + 1;
       at = html.indexOf(quote, valueStart);
       if (at < 0) return null;
     } else while (at < html.length && !isSpace(html[at]) && html[at] !== ">") at += 1;
-    if (attribute === "style" && !styled) {
-      styled = true;
-      if (hiddenStyle(decodeEntities(html.slice(valueStart, at)))) hidden = true;
-    }
+    if (attribute === "style") style ??= tagStyle(decodeEntities(html.slice(valueStart, at)));
     if (attribute === "hidden") hidden = true;
-    if (html[at] === quote) at += 1;
+    if (quote !== undefined) at += 1;
   }
   return null;
 }
@@ -190,6 +271,14 @@ function afterDroppedContent(html: string, from: number, name: string): number {
 
 type Break = "" | " " | "\t" | "\n";
 
+const LAST_DIGIT = /\d$/u;
+const FIRST_DIGIT = /^\d/u;
+const CENTS = /^\d{2}$/u;
+const WHOLE_AMOUNT = /(?:\p{Sc}|\b(?:USD|EUR|GBP|CAD|AUD|NZD|SGD|INR|CHF)) ?(?:\d{1,3}(?:,\d{3})+|\d+)$/u;
+const AMOUNT_CHARACTERS = 40;
+const CONTINUES = /(?:\p{Sc}|[.,])$/u;
+const CONTINUATION = /^[.,]/u;
+
 interface TableRow {
   tableStart: number;
   rowStart: number;
@@ -200,6 +289,9 @@ class MailTextLayout {
   readonly #tables: TableRow[] = [];
   readonly #page: TableRow = { tableStart: 0, rowStart: 0 };
   #break: Break = "";
+  #raised: { at: number; cents: boolean } | null = null;
+  #afterRaised = false;
+  #apart = false;
   length = 0;
 
   #row(): TableRow {
@@ -213,7 +305,12 @@ class MailTextLayout {
       if (clean !== "" && this.#break === "") this.#break = " ";
       return;
     }
-    if (clean.startsWith(" ") && this.#break === "") this.#break = " ";
+    if (this.#break === "\n" || this.#break === "\t") this.lower();
+    const joins = this.#afterRaised && this.#endsWithDigit() && FIRST_DIGIT.test(clean);
+    const apart = this.#apart && !CONTINUES.test(this.#pieces.at(-1) ?? "") && !CONTINUATION.test(clean);
+    if ((joins || apart || clean.startsWith(" ")) && this.#break === "") this.#break = " ";
+    this.#afterRaised = false;
+    this.#apart = false;
     if (this.length > 0 && this.#break !== "") {
       this.#pieces.push(this.#break);
       this.length += 1;
@@ -225,6 +322,48 @@ class MailTextLayout {
 
   block(): void {
     if (this.#break !== "\t") this.#break = "\n";
+  }
+
+  space(): void {
+    this.#apart = true;
+  }
+
+  openStyledCell(): void {
+    if (this.#break !== "\n") this.#break = "\t";
+  }
+
+  closeStyledCell(): void {
+    if (this.#break !== "\n") this.#break = " ";
+  }
+
+  raise(cents: boolean): void {
+    if (this.#raised === null && this.#break === "" && this.#endsWithDigit())
+      this.#raised = { at: this.#pieces.length, cents };
+  }
+
+  lower(): void {
+    const raised = this.#raised;
+    this.#raised = null;
+    this.#afterRaised = true;
+    if (raised === null) return;
+    const written = this.#pieces.slice(raised.at).join("");
+    const text = written.trim();
+    if (!FIRST_DIGIT.test(text)) return;
+    const isCents = raised.cents && CENTS.test(text) && WHOLE_AMOUNT.test(this.#endBefore(raised.at));
+    const joined = `${isCents ? "." : " "}${text}`;
+    this.#pieces.splice(raised.at, this.#pieces.length, joined);
+    this.length += joined.length - written.length;
+  }
+
+  #endsWithDigit(): boolean {
+    return LAST_DIGIT.test(this.#pieces.at(-1) ?? "");
+  }
+
+  #endBefore(at: number): string {
+    let end = "";
+    for (let index = at - 1; index >= 0 && end.length < AMOUNT_CHARACTERS; index -= 1)
+      end = (this.#pieces[index] ?? "").slice(-AMOUNT_CHARACTERS) + end;
+    return end;
   }
 
   openTable(): void {
@@ -256,6 +395,7 @@ class MailTextLayout {
   }
 
   text(): string {
+    this.lower();
     return this.#pieces.join("");
   }
 }
@@ -269,7 +409,19 @@ function layOut(layout: MailTextLayout, tag: Tag): void {
     else layout.openRow();
   } else if (tag.name === "td" || tag.name === "th") {
     if (!tag.closing) layout.openCell();
-  } else if (BLOCK_ELEMENTS.has(tag.name)) layout.block();
+  } else layOutShape(layout, tag.shape, tag.closing);
+}
+
+function layOutShape(layout: MailTextLayout, shape: Shape | null, closing: boolean): void {
+  if (shape === "block") layout.block();
+  else if (shape === "space") layout.space();
+  else if (shape === "cell") {
+    if (closing) layout.closeStyledCell();
+    else layout.openStyledCell();
+  } else if (shape !== null) {
+    if (closing) layout.lower();
+    else layout.raise(shape === "super");
+  }
 }
 
 export function htmlToText(html: string, limit: number = GMAIL_LIMITS.text): string {
@@ -302,8 +454,16 @@ export function htmlToText(html: string, limit: number = GMAIL_LIMITS.text): str
       if (at < 0) break;
       continue;
     }
-    if (!tag.closing) elements.start(tag.name, tag.hidden);
-    const unseen = tag.closing ? elements.end(tag.name) : tag.hidden;
+    let unseen = tag.hidden;
+    if (tag.closing) {
+      const ended = elements.end(tag.name);
+      unseen = ended?.hidden === true;
+      tag.shape = ended?.shape ?? (BLOCK_ELEMENTS.has(tag.name) ? "block" : null);
+    } else {
+      if (tag.shape === null && elements.holdsItems) tag.shape = "space";
+      const wasHidden = elements.hidden;
+      if (elements.start(tag) && !wasHidden) layout.block();
+    }
     if (!unseen && !elements.hidden) layOut(layout, tag);
   }
   return cutMailText(layout.text(), limit).trimEnd();
