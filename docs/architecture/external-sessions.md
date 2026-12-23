@@ -9,12 +9,14 @@ chat.
 - `src/backend/external-sessions/external-sessions.ts`: the service. It joins the lists, reads one
   session, and opens a session in its own app. It only reads.
 - `claude-external-sessions.ts`, `codex-external-sessions.ts`, `antigravity-external-sessions.ts`: one
-  reader for each app. They hide archived sessions, helper sessions, and sessions that Marion Agent or
-  Marion Code started.
+  reader for each app. They list each session with no limit, mark archived sessions, and give a helper
+  session the id of its parent (`parentId`). They hide sessions that Marion Agent or Marion Code started.
 - `claude-transcript.ts`, `codex-transcript.ts`, `antigravity-transcript.ts`: change the records of one
   app into messages. `transcript-builder.ts` joins steps, keeps the task list, and cuts long text.
 - `open-session-files.ts`: finds the sessions that a running app holds open (`lsof`).
 - `src/main/marion-code/desktop-session-continuer.ts`: continues a session in Marion Code.
+- `src/main/marion-code/desktop-session-overrides.ts`: keeps the names, archive marks and deletes of the
+  owner. It never changes the files of the other app.
 - `packages/ui/src/features/sessions/ExternalSessions.tsx` and `ExternalTranscript.tsx`: the view in
   Marion Agent. `src/renderer/src/features/sessions/external-sessions-controller.ts` holds its state.
 - `marion-code/apps/web/src/components/desktopSessions/`: the view in Marion Code. It asks Marion Agent
@@ -39,6 +41,21 @@ The view reads the newest 100 messages. "Show earlier messages" doubles that num
 
 Chats on claude.ai and chatgpt.com stay in the cloud. Marion Agent does not read them, and does not
 use the cookies or tokens of another app.
+
+## The list in Marion Code
+
+The sidebar shows the sessions with the threads (`components/sidebar/useSidebarDesktopSessions.ts`). A
+session is one row: a session row, or its thread after the owner opens it. `desktopSessionOfThread` joins
+the two, also for thread ids that end in `:2` and for `import:` ids.
+
+- The sort menu (`SidebarSortMenu.tsx`) has two switches: desktop app threads (on) and terminal threads
+  (off). It also has the place of these rows: in the thread list, or in their own group.
+- A row sorts by its last message, in steps of 10 minutes, so rows do not move at each message. An opened
+  thread keeps that time in `unsettledAt`.
+- Helper sessions show below their parent. They open as a page to read, not as a thread.
+- Archived rows show in the Archived group. An answer in an archived chat puts it back in the list.
+- Delete only hides the session in Marion Code. Undo shows it again, with its thread.
+- The list asks for changes every 15 seconds while the sidebar shows.
 
 ## How a reply goes
 

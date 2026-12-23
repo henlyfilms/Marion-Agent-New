@@ -1,5 +1,9 @@
 ### Added
 
+- See every chat of the Claude, ChatGPT and Antigravity apps on this Mac in the Marion Code sidebar, with
+  archived chats and helper chats. Rename, archive or delete them there; the other app does not change.
+- Show or hide desktop app threads and terminal threads in the new sort menu of the sidebar, and put them
+  in the thread list or in their own group.
 - See who uses a chat of the Claude or ChatGPT app. While the other app has the chat, your reply waits in
   the queue. **Make a copy** continues in a separate chat, and **Take over** closes the chat in Claude.
 - Pause and resume the messages that wait for a bot. **Send now** sends one of them and keeps the others

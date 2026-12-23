@@ -89,7 +89,7 @@ it("keeps the model list open, saves a choice once, and can go back to the defau
   expect(saves).toEqual([{ providers: { codex: { model: "gpt-6-luna" } } }]);
 
   await openModelList();
-  await choose("GPT-6.2 Sol");
-  await vi.waitFor(() => expect(trigger).toHaveTextContent("GPT-6.2 Sol"));
+  await choose("GPT-6.3 Astra");
+  await vi.waitFor(() => expect(trigger).toHaveTextContent("GPT-6.3 Astra"));
   expect(saves).toHaveLength(2);
 });
