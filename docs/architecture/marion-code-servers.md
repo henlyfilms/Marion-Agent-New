@@ -28,6 +28,14 @@ has three operations: `provision`, `prepare` and `disconnect`.
    pairing token. It never replaces a server that it did not start.
 
 A new version is installed only when no chat works on that server. Until then the old one keeps running.
+Messages that only wait in a queue do not block an update.
+
+An update never puts chats at risk (`packages/ssh/src/install.ts`):
+
+- Each file of the bundle has a checksum. A copy that does not match is removed before anything changes.
+- The database and settings are copied to `before-update` while the old version is stopped.
+- If the new version does not answer, or systemd gives up on it, the old version and that copy come back.
+  Settings shows that the last update did not start.
 
 The tunnel holds a session on its standard input. It ends with the app, also after a crash.
 
@@ -97,8 +105,9 @@ The relay to phones skips it, and an open window loads the chat again.
 
 ## When the server does not answer
 
-The chat waits and says so. New messages stay in the queue on the Mac and go out in order when the server
-answers. Marion Agent never starts the same message on two computers.
+The chat waits and says so. New messages stay in the queue on the Mac, also after a restart and with their
+attachments, and go out in order when the server answers. The owner can edit or remove a message that
+waits. Marion Agent never starts the same message on two computers.
 
 ## Steps that need a Mac
 

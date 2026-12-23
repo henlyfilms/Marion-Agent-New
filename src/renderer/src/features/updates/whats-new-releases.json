@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.89.0",
+    "date": "2026-12-22",
+    "notices": [
+      "To use your laptop, open Marion Code, Settings, Environments. Then sign in to Claude and Codex there with one click."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Run Marion Code chats on another computer, so your Mac keeps its memory free. Marion Agent installs what it needs there and keeps it up to date.",
+          "Move a chat to another computer and back at any time. Pick the computer under the message box. Messages, files and uncommitted changes go along.",
+          "Write a reply while the other computer is off. It waits, also after a restart, and goes out once when the computer is back.",
+          "Let a chat on another computer ask for a step that needs your Mac. You see the full command, and it runs only after you click Allow once."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.88.1",
     "date": "2026-12-22",
     "notices": [],
