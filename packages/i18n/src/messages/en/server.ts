@@ -11,6 +11,8 @@ export const messages = defineMessages("server", {
   "server.computers.open": "Open",
   "server.computers.empty": "No other computer is connected to this Mac with SSH.",
   "server.computers.thisMac": "This Mac",
+  "server.computers.thisMacInText": "this Mac",
+  "server.computers.selected": "Bots on {name}",
   "server.computers.phone.title": "iPhone without this Mac",
   "server.computers.phone.description":
     "Scan this code once with your iPhone. It opens the bots on {name} directly, also while this Mac is closed.",
@@ -39,6 +41,10 @@ export const messages = defineMessages("server", {
     "These routines lose their links, web addresses or result places until it comes back: {names}.",
   "server.move.plan.folders": "It cannot use these folders of {place}: {names}.",
   "server.move.plan.sites": "Website sign-ins, connected apps and control of the screen stay on {place}.",
+  "server.move.plan.others": "It and the bots on {place} cannot write to each other until it is back.",
+  "server.move.step.held": "The move of {name} stopped half way. It continues when the other computer is back.",
+  "server.move.keepHere": "Keep it here",
+  "server.move.keepHereFailed": "{name} could not start here again. Try again.",
   "server.move.restoreTitle": "Restore {name} on this Mac?",
   "server.move.restoreDescription":
     "{from} is not reachable. This Mac has a safety copy from {time}. Anything newer stays on {from} and is kept there.",

@@ -300,6 +300,11 @@ export class MoveStation {
     return this.#store.get().away;
   }
 
+  held(): AwayBot[] {
+    const { moves, away } = this.#store.get();
+    return away.filter(({ agentId }) => moves.some((move) => move.agentId === agentId && move.step === "released"));
+  }
+
   restored(): string[] {
     return this.#store.get().restored;
   }

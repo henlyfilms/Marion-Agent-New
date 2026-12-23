@@ -62,6 +62,7 @@ export function SidebarNav() {
         }}
         class="agent-list-content"
       >
+        {props.listStart}
         <Show when={listFiltered() && noChatShows() && (props.showPeople === false || shownPeople().length === 0)}>
           <div class="sidebar-filter-empty">
             <p class="empty-search">{t("sidebar.filter.noMatch")}</p>

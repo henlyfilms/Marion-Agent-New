@@ -72,7 +72,7 @@ import { useChannels } from "../channels/channels-context";
 import { useConversation } from "../conversation/conversation-context";
 import { useMarionCode } from "../marion-code/marion-code-context";
 import { RunsOnMenu } from "../servers/bot-move";
-import { OtherComputerBots } from "../servers/OtherComputerBots";
+import { OtherComputerBots, SelectedComputer } from "../servers/OtherComputerBots";
 import { useServers } from "../servers/servers-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { collectWaitingOnYou, formatWaitingBadgeCount } from "../tasks/waiting-on-you";
@@ -1056,6 +1056,9 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
 
       <div class="simple-sidebar-list">
         <div class="simple-sidebar-scroll" ref={(element) => (scrollElement = element)}>
+          <Show when={!props.collapsed()}>
+            <SelectedComputer />
+          </Show>
           <Show when={pinnedAgents().length + pinnedChannels().length > 0}>
             <section class="simple-pinned-group" aria-label={t("sidebar.pinned.label")}>
               <div

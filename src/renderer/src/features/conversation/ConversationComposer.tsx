@@ -88,6 +88,7 @@ import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
 import { useCustomProviders } from "../custom-providers/custom-providers-context";
 import { MissionComposerCard } from "../missions/MissionComposerCard";
+import { useServers } from "../servers/servers-context";
 import { createModelDefaults } from "../settings/model-defaults-view";
 import { voicePort } from "../settings/voice-port";
 import { speechReading } from "../speech/speech-playback";
@@ -334,6 +335,8 @@ export function ConversationComposer() {
     return target && `${target.serverId}:${target.agentId}`;
   };
   const controller = useConversationController();
+  const { computers, activeServerId } = useServers();
+  const otherComputerName = () => computers().computers.find(({ id }) => id === activeServerId())?.name;
   const feedbackFix = () => {
     const target = currentConversationTarget(props);
     if (!target || channel) return undefined;
@@ -1204,6 +1207,7 @@ export function ConversationComposer() {
                   class="simple-effort-select"
                   triggerClass="simple-effort-trigger"
                   value={builderLocation()}
+                  computerName={otherComputerName()}
                   onChange={(location) => void changeBuilderLocation(location)}
                 />
               </div>

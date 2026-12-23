@@ -36,7 +36,7 @@ export interface WaitingMessage {
   problem: string | null;
 }
 
-export const BOT_MOVE_STEPS = ["waiting", "packing", "sending", "checking", "arriving", "failed"] as const;
+export const BOT_MOVE_STEPS = ["waiting", "packing", "sending", "checking", "arriving", "failed", "held"] as const;
 export type BotMoveStep = (typeof BOT_MOVE_STEPS)[number];
 
 export interface BotMove {

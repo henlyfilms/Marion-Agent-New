@@ -43,7 +43,14 @@ export class BotMoves {
   }
 
   moves(): BotMove[] {
-    return [...this.#active.values(), ...this.#problems.values()];
+    const held = this.#options.station
+      .held()
+      .filter(({ agentId }) => !this.#active.has(agentId))
+      .map(({ agentId, name }): BotMove => ({ agentId, name, to: LOCAL_SERVER_ID, step: "held", problem: null }));
+    const problems = [...this.#problems.values()].filter(
+      ({ agentId }) => !held.some((move) => move.agentId === agentId),
+    );
+    return [...this.#active.values(), ...held, ...problems];
   }
 
   awayCopies(): AwayCopy[] {
@@ -112,8 +119,10 @@ export class BotMoves {
   }
 
   async keepHere(agentId: string): Promise<void> {
-    await this.#options.station.keepHere(agentId);
-    this.dismiss(agentId);
+    if (this.#active.has(agentId)) throw new Error(sourceText("error.agent.moveLost"));
+    await this.#serial(() => this.#options.station.keepHere(agentId));
+    this.#problems.delete(agentId);
+    this.#options.changed();
   }
 
   settle(place: MovePlace): Promise<void> {

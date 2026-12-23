@@ -95,3 +95,20 @@
 .computer-bots-move-problem {
   color: var(--marion-danger-text);
 }
+
+.selected-computer {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--marion-space-1-5);
+  padding: var(--marion-space-1) var(--marion-space-2);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  font-weight: var(--marion-weight-semibold);
+}
+
+.selected-computer svg {
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
+  flex: none;
+}

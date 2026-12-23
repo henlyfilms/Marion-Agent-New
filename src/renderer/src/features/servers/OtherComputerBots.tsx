@@ -6,10 +6,11 @@ import {
   decodeComputerBot,
   LOCAL_SERVER_ID,
 } from "@marion/contracts/ipc";
-import { Button, ChevronRight, X } from "@marion/ui";
+import { Button, ChevronRight, Laptop, X } from "@marion/ui";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
 import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { actionToast } from "../../action-toast";
 import { useBotMove } from "./bot-move";
 import { useServerSelection } from "./server-selection";
 import { useServers } from "./servers-context";
@@ -32,8 +33,15 @@ const GROUP_STATE = {
 } as const satisfies Record<ComputerLinkState, string | null>;
 
 function MoveRow(props: { move: BotMove }) {
-  const { t } = useText();
+  const { t, errorMessage } = useText();
   const { applyOverview } = useServers();
+  const keepHere = async () => {
+    try {
+      applyOverview(await serversPort().computers.keepBotHere(props.move.agentId));
+    } catch (error) {
+      actionToast.error(errorMessage(error, t("server.move.keepHereFailed", { name: props.move.name })));
+    }
+  };
   const { placeName } = useBotMove();
   const words = () => ({ name: props.move.name, place: placeName(props.move.to) });
   return (
@@ -44,6 +52,11 @@ function MoveRow(props: { move: BotMove }) {
           {(problem) => <span class="computer-bots-move-problem">{problem()}</span>}
         </Show>
       </div>
+      <Show when={props.move.step === "held"}>
+        <Button type="button" variant="outline" size="sm" onClick={() => void keepHere()}>
+          {t("server.move.keepHere")}
+        </Button>
+      </Show>
       <Show when={props.move.step === "failed"}>
         <Button
           type="button"
@@ -122,6 +135,22 @@ function ComputerBots(props: { group: ComputerGroup; onOpen: () => void }) {
         </div>
       </Show>
     </section>
+  );
+}
+
+export function SelectedComputer() {
+  const { t } = useText();
+  const { computers, activeServerId } = useServers();
+  const name = () => computers().computers.find(({ id }) => id === activeServerId())?.name;
+  return (
+    <Show when={name()}>
+      {(shown) => (
+        <p class="selected-computer">
+          <Laptop aria-hidden="true" />
+          <span class="computer-bots-name">{t("server.computers.selected", { name: shown() })}</span>
+        </p>
+      )}
+    </Show>
   );
 }
 

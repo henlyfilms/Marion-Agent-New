@@ -22,7 +22,7 @@ import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { useConversation } from "../conversation/conversation-context";
 import { RunsOnMenu } from "../servers/bot-move";
-import { OtherComputerBots } from "../servers/OtherComputerBots";
+import { OtherComputerBots, SelectedComputer } from "../servers/OtherComputerBots";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
@@ -191,6 +191,11 @@ export function WorkspaceSidebar() {
         onForward: chatHistory.goForward,
       }}
       topbarDetail={<DevWorktreeLabel />}
+      listStart={
+        <Show when={!layout.leftPanelCompact()}>
+          <SelectedComputer />
+        </Show>
+      }
       agents={agentList()}
       activeAgentId={activeAgentId()}
       showPeople={false}

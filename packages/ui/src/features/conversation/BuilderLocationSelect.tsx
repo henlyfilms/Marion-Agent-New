@@ -14,6 +14,7 @@ interface BuilderLocationOption {
 
 export interface BuilderLocationSelectProps {
   value: BuilderLocation;
+  computerName?: string | undefined;
   onChange: (location: BuilderLocation) => void;
   disabled?: boolean | undefined;
   class?: string | undefined;
@@ -31,7 +32,11 @@ function LocationIcon(props: { location: BuilderLocation }) {
 export function BuilderLocationSelect(props: BuilderLocationSelectProps) {
   const { t } = useText();
   const options = (): BuilderLocationOption[] => [
-    { id: "local", name: t("chat.builderLocation.local"), detail: t("chat.builderLocation.localDetail") },
+    {
+      id: "local",
+      name: props.computerName ?? t("chat.builderLocation.local"),
+      detail: t("chat.builderLocation.localDetail"),
+    },
     { id: "cloud", name: t("chat.builderLocation.cloud"), detail: t("chat.builderLocation.cloudDetail") },
   ];
   const selected = () => options().find((option) => option.id === props.value) ?? options()[0];

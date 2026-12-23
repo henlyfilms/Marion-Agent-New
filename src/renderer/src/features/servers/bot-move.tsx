@@ -36,7 +36,10 @@ const BotMove = createSimpleContext({
       { id: LOCAL_SERVER_ID, name: t("server.computers.thisMac"), online: true },
       ...computers().computers.map(({ id, name, state }) => ({ id, name, online: state === "online" })),
     ]);
-    const placeName = (id: string) => places().find((place) => place.id === id)?.name ?? id;
+    const placeName = (id: string) =>
+      id === LOCAL_SERVER_ID
+        ? t("server.computers.thisMacInText")
+        : (places().find((place) => place.id === id)?.name ?? id);
 
     async function askMove(bot: { id: string; name: string }, from: string, to: string): Promise<void> {
       const asked: MoveQuestion = { kind: "move", agentId: bot.id, name: bot.name, from, to, plan: null };
@@ -160,6 +163,7 @@ function StaysBehind(props: { question: MoveQuestion; plan: BotMovePlan }) {
       ...(routines.length > 0 ? [t("server.move.plan.routines", { names: names(routines) })] : []),
       ...(folders.length > 0 ? [t("server.move.plan.folders", { place: from(), names: names(folders) })] : []),
       t("server.move.plan.sites", { place: from() }),
+      t("server.move.plan.others", { place: from() }),
     ];
   };
   return (

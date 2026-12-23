@@ -38,6 +38,7 @@ export interface ServersPort {
     | "moveBot"
     | "restoreBot"
     | "dismissMove"
+    | "keepBotHere"
     | "dismissMessage"
     | "answerMacStep"
     | "stopMacStep"
