@@ -55,6 +55,7 @@ import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinkRequests from "./PeerLinkRequests.ts";
+import * as MacSteps from "../servers/MacSteps.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import {
   descriptorOf,
@@ -164,6 +165,7 @@ const makeLaptopWith = (
     const layerHere = McpHttpServer.layerOrchestratorToolkit.pipe(
       Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
       Layer.provideMerge(PeerLinkRequests.layer),
+      Layer.provide(Layer.mock(MacSteps.MacSteps)({})),
       Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
       Layer.provide(
         Layer.merge(Layer.mock(RemoteDelegation.RemoteDelegation)({}), HandoffTestkit.layerUnused),

@@ -525,6 +525,7 @@ function itemIsProminent(item: OrchestrationV2TurnItem): boolean {
     item.type === "secret_request" ||
     item.type === "feedback_request" ||
     item.type === "handoff_request" ||
+    item.type === "mac_step" ||
     item.type === "link_request"
   );
 }
@@ -650,6 +651,7 @@ function itemIcon(item: OrchestrationV2TurnItem): ThreadFeedActivity["icon"] {
     case "feedback_request":
       return "message";
     case "handoff_request":
+    case "mac_step":
       return "computer";
     case "link_request":
       return "globe";
@@ -733,6 +735,8 @@ function itemSummary(
       return resolve(msg("Feedback for the Marion Code team"));
     case "handoff_request":
       return resolve(msg("Move this thread"));
+    case "mac_step":
+      return resolve(msg("Step on your Mac"));
     case "link_request":
       return resolve(msg`Link ${{ target: linkRequestTargetName(item, resolve) }}`);
     case "dynamic_tool": {
@@ -809,6 +813,7 @@ function itemPreview(item: OrchestrationV2TurnItem, resolve: M): string | null {
       return item.targetThreadId;
     case "secret_request":
     case "link_request":
+    case "mac_step":
       return item.reason || null;
     case "feedback_request":
       return item.preview.subject;

@@ -97,6 +97,7 @@ import * as KeyedLock from "@marion-code/shared/KeyedLock";
 import { threadToolOverridesEqual } from "@marion-code/shared/agentTools";
 import { modelSelectionsEqual } from "@marion-code/shared/model";
 import { expandAssistantCitationsForProvider } from "@marion-code/shared/assistantCitations";
+import { macStepNotice, openMacStep } from "./macStepRequest.ts";
 import { modelSwitchSince } from "./modelSwitch.ts";
 import {
   contextBoundaryOrdinal,
@@ -814,6 +815,8 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
       return command.parentThreadId;
     case "secret_request.record":
     case "link_request.record":
+    case "mac_step.request":
+    case "mac_step.answer":
     case "feedback_request.record":
     case "handoff_request.record":
       return command.threadId;
@@ -6363,7 +6366,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
     if (command.type === "thread.archive" || command.type === "thread.settle") {
-      yield* closePendingLinkRequests({ command, events, threadId: command.threadId, now });
+      yield* closePendingUserCards({ command, events, threadId: command.threadId, now });
     }
 
     if (liveSessions.length > 0) {
@@ -12665,12 +12668,133 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
+  /** Shows the card of a step that an agent wants to run on the owner's Mac. */
+  const dispatchMacStepRequest = Effect.fn("orchestrationV2.dispatch.macStepRequest")(function* (
+    command: Extract<OrchestrationV2InternalCommand, { readonly type: "mac_step.request" }>,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+  ) {
+    const projection = yield* projectionStore
+      .getRunCardRecords(command.threadId, command.runId, command.nodeId, "mac_step")
+      .pipe(mapDispatchError(command));
+    if (projection.turnItems.some((item) => item.id === command.turnItemId)) return;
+    const run = projection.runs.find((candidate) => candidate.id === command.runId);
+    if (
+      run === undefined ||
+      run.rootNodeId !== command.nodeId ||
+      !isActiveRun(run) ||
+      (yield* stopReachedRun(command, command.threadId, run.id))
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: `Run ${command.runId} is not active.`,
+      });
+    }
+    const now = yield* DateTime.now;
+    yield* emit(
+      events,
+      command,
+    )({
+      type: "turn-item.updated",
+      threadId: command.threadId,
+      runId: run.id,
+      nodeId: command.nodeId,
+      providerInstanceId: run.providerInstanceId,
+      occurredAt: now,
+      payload: {
+        id: command.turnItemId,
+        threadId: command.threadId,
+        runId: run.id,
+        nodeId: command.nodeId,
+        providerThreadId: run.providerThreadId,
+        providerTurnId: providerTurnForRun(projection, run)?.id ?? null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: yield* nextTurnItemOrdinal(projection),
+        status: "waiting",
+        title: "Run a step on the Mac",
+        startedAt: now,
+        completedAt: null,
+        updatedAt: now,
+        type: "mac_step",
+        environmentId: command.environmentId,
+        command: command.command,
+        folder: command.folder,
+        reason: command.reason,
+        stepStatus: "waiting",
+      },
+    });
+  });
+
+  /** Closes the card of a Mac step with the owner's answer, and tells the agent. */
+  const dispatchMacStepAnswer = Effect.fn("orchestrationV2.dispatch.macStepAnswer")(function* (
+    command: Extract<OrchestrationV2InternalCommand, { readonly type: "mac_step.answer" }>,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
+  ) {
+    const records = yield* projectionStore
+      .getThreadRecords(command.threadId, ["runs", "turnItems"], {
+        turnItemTypes: ["mac_step"],
+        messageRoles: [],
+      })
+      .pipe(mapDispatchError(command));
+    const step = openMacStep(records, command.turnItemId, command.environmentId);
+    if (step === undefined) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: `Mac step ${command.turnItemId} is not open.`,
+      });
+    }
+    const now = yield* DateTime.now;
+    const { answer } = command;
+    const ran = answer.type === "ran";
+    yield* emit(
+      events,
+      command,
+    )({
+      type: "turn-item.updated",
+      threadId: command.threadId,
+      ...(step.runId === null ? {} : { runId: step.runId }),
+      ...(step.nodeId === null ? {} : { nodeId: step.nodeId }),
+      occurredAt: now,
+      payload: {
+        ...step,
+        status: ran ? "completed" : "cancelled",
+        stepStatus: answer.type,
+        ...(ran ? { stepResult: answer.result } : {}),
+        completedAt: now,
+        updatedAt: now,
+      },
+    });
+    const { text, notification } = macStepNotice(step.command, answer);
+    yield* dispatchMessage(
+      {
+        type: "message.dispatch",
+        commandId: command.commandId,
+        threadId: command.threadId,
+        messageId: MessageId.make(`message:mac-step:${step.id}`),
+        text,
+        notification: {
+          ...notification,
+          ...(step.runId === null ? {} : { sourceRunId: step.runId }),
+        },
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "agent",
+        creationSource: "server",
+      },
+      events,
+      effects,
+    );
+  });
+
   /**
-   * Closes the link cards still waiting for the user. Their agent stopped
+   * Closes the link and Mac step cards still waiting for the user. Their agent stopped
    * waiting long ago, so nobody is woken: stopping, settling or archiving the
    * thread means the user is done with it.
    */
-  const closePendingLinkRequests = Effect.fn("orchestrationV2.closePendingLinkRequests")(
+  const closePendingUserCards = Effect.fn("orchestrationV2.closePendingUserCards")(
     function* (input: {
       readonly command: OrchestrationV2ServerCommand;
       readonly events: Ref.Ref<Array<OrchestrationV2DomainEvent>>;
@@ -12679,13 +12803,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }) {
       const { turnItems } = yield* projectionStore
         .getThreadRecords(input.threadId, ["turnItems"], {
-          turnItemTypes: ["link_request"],
+          turnItemTypes: ["link_request", "mac_step"],
           turnItemStatuses: ["waiting"],
           messageRoles: [],
         })
         .pipe(mapDispatchError(input.command));
       for (const item of turnItems) {
-        if (item.type !== "link_request" || item.linkStatus !== "pending") continue;
+        const closed =
+          item.type === "link_request"
+            ? { ...item, linkStatus: "cancelled" as const }
+            : item.type === "mac_step"
+              ? { ...item, stepStatus: "cancelled" as const }
+              : undefined;
+        if (closed === undefined) continue;
         yield* emit(
           input.events,
           input.command,
@@ -12696,9 +12826,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ...(item.nodeId === null ? {} : { nodeId: item.nodeId }),
           occurredAt: input.now,
           payload: {
-            ...item,
+            ...closed,
             status: "cancelled",
-            linkStatus: "cancelled",
             completedAt: input.now,
             updatedAt: input.now,
           },
@@ -14997,7 +15126,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         now: input.now,
       });
     }
-    yield* closePendingLinkRequests({ ...input, threadId: thread.id });
+    yield* closePendingUserCards({ ...input, threadId: thread.id });
   });
 
   const dispatchInterruptUnresponsive = Effect.fn("Orchestrator.dispatchInterruptUnresponsive")(
@@ -18120,6 +18249,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "handoff_request.record":
         yield* dispatchHandoffRequestRecord(command, events);
+        break;
+      case "mac_step.request":
+        yield* dispatchMacStepRequest(command, events);
+        break;
+      case "mac_step.answer":
+        yield* dispatchMacStepAnswer(command, events, effects);
         break;
       case "link_request.record":
         yield* dispatchLinkRequestRecord(command, events, effects);

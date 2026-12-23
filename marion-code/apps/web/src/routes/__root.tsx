@@ -20,6 +20,7 @@ import { CommandPalette } from "../components/CommandPalette";
 import { CustomSnoozeDialogHost, UseInAnotherAppDialogHost } from "../components/LazyRootDialogs";
 import { AddProjectToMachineDialogHost } from "../components/AddProjectToMachineDialog";
 import { ChatMoveDialogHost } from "../components/chat/ChatMoveDialog";
+import { MacStepsHost } from "../components/MacStepsHost";
 import { WaitingMessagesHost } from "../components/WaitingMessagesHost";
 import { ThreadHandoffDialogHost } from "../components/chat/ThreadHandoffDialog";
 import { ThreadGroupDialogHost } from "../components/ThreadGroupDialog";
@@ -208,6 +209,7 @@ function RootRouteBranch() {
       <ThreadHandoffDialogHost />
       <ChatMoveDialogHost />
       <WaitingMessagesHost />
+      <MacStepsHost />
       <ThreadWorkspaceDialogHost />
       <ProjectCloneToastCoordinator />
       <ConnectDeviceApprovalCoordinator />

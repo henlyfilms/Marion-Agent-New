@@ -1,4 +1,4 @@
-import type { AgentFeedbackMode } from "@marion-code/contracts";
+import type { AgentFeedbackMode, MacStepsSetting } from "@marion-code/contracts";
 
 import type { ProviderAdapterV2RuntimePolicy } from "./ProviderAdapter.ts";
 
@@ -8,6 +8,12 @@ const AGENT_FEEDBACK_INSTRUCTIONS = {
   "on-request": "Use `mc_feedback` only when the user asks you to send Marion Code feedback.",
   auto: "`mc_feedback` reports are wanted and cheap. Send one, then continue, when a Marion Code tool or `t3` command fails or gives a wrong result, the user corrects how you use Marion Code, or a Marion Code capability you looked for is missing. Once per problem; also when the user asks. Only about Marion Code, never the user's code or other tools.",
 } satisfies Record<AgentFeedbackMode, string>;
+
+const MAC_STEPS_INSTRUCTIONS = {
+  ask: "This computer is not a Mac. For a step that needs the user's Mac, call `mac_step`.",
+  without:
+    "This computer is not a Mac and no Mac is available. Skip steps that need one and say which.",
+} satisfies Record<MacStepsSetting, string>;
 
 /** Session-invariant; harnesses with a native system-prompt append can carry it once per session. */
 export const PULL_REQUEST_LINKING_INSTRUCTIONS = `<pull_request_linking>
@@ -19,6 +25,7 @@ If available, call link_issue for each issue you take on or file, even via CLI; 
 export function buildRuntimeInstructions(runtime: {
   readonly harness: string;
   readonly agentFeedback?: AgentFeedbackMode;
+  readonly macSteps?: MacStepsSetting | undefined;
   readonly model?: string | undefined;
   readonly modelName?: string | undefined;
   readonly reasoningEffort?: string | undefined;
@@ -44,7 +51,9 @@ export function buildRuntimeInstructions(runtime: {
     runtime.pullRequestLinking === false
       ? runtimeInfo
       : `${runtimeInfo}\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`;
-  return [linked + feedback, ...(workspace === "" ? [] : [workspace])].join("\n\n");
+  const macSteps =
+    runtime.macSteps === undefined ? "" : `\n${MAC_STEPS_INSTRUCTIONS[runtime.macSteps]}`;
+  return [linked + feedback + macSteps, ...(workspace === "" ? [] : [workspace])].join("\n\n");
 }
 
 function toSingleLine(value: string): string {

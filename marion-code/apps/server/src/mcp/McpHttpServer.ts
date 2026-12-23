@@ -36,6 +36,7 @@ import * as PendingUploadOwners from "../assets/PendingUploadOwners.ts";
 import { parseBearerToken } from "../auth/EnvironmentAuth.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerConfig from "../config.ts";
+import { macStepsSetting } from "../orchestration-v2/macStepRequest.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as DeviceService from "../device/DeviceService.ts";
 import * as HtmlRender from "../htmlRender/HtmlRender.ts";
@@ -333,17 +334,21 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const runtimeModeCeiling = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
   const settingsFlags = serverSettings.getSettings.pipe(
-    Effect.map((settings) => ({
-      linkedEnvironments: settings.linkedEnvironmentsEnabled,
-      agentFeedback: settings.agentFeedback.mode,
-      workflows: settings.workflowsEnabled,
-      threadGroups: settings.threadGroupsEnabled,
-    })),
+    Effect.flatMap((settings) =>
+      Effect.map(macStepsSetting(settings), (macSteps) => ({
+        linkedEnvironments: settings.linkedEnvironmentsEnabled,
+        agentFeedback: settings.agentFeedback.mode,
+        workflows: settings.workflowsEnabled,
+        threadGroups: settings.threadGroupsEnabled,
+        macSteps: macSteps === "ask",
+      })),
+    ),
     Effect.orElseSucceed(() => ({
       linkedEnvironments: false,
       agentFeedback: "off" as const,
       workflows: false,
       threadGroups: false,
+      macSteps: false,
     })),
   );
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
@@ -422,7 +427,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     );
     if (asked === undefined) return invalidModeLimit;
     const limited = McpInvocationContext.withRuntimeModeCeiling(asked, runtimeModeCeiling);
-    const { linkedEnvironments, agentFeedback, workflows, threadGroups } = yield* settingsFlags;
+    const { linkedEnvironments, ...flags } = yield* settingsFlags;
     if (limited.client?.linked === true && !linkedEnvironments) return linkedEnvironmentsOff;
     const origin = Option.getOrUndefined(Option.map(requestUrl(request), (url) => url.origin));
     // A hung forge CLI must not hold the request past the client's connect timeout, and an
@@ -440,9 +445,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     return {
       ...limited,
       linkedEnvironments,
-      agentFeedback,
-      workflows,
-      threadGroups,
+      ...flags,
       origin,
       ...(forge === undefined ? {} : { forge }),
       ...(toolExposure === undefined ? {} : { toolExposure }),

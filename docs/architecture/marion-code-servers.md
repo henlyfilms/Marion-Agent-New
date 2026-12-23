@@ -102,7 +102,35 @@ answers. Marion Agent never starts the same message on two computers.
 
 ## Steps that need a Mac
 
-Setting, with a warning for the second value:
+A chat on another computer can ask for one shell command on the Mac. Each computer that the Mac reaches
+through SSH has the setting "Steps that need this Mac", in its own server settings (`macSteps`):
 
-- **Ask the Mac or wait** (default): the step runs on the Mac when it is open, and waits when it is not.
-- **Do without**: the agent gets the answer that this tool is not available.
+- **Ask the Mac or wait** (default): the agent has the tool `mac_step`. If the Mac is closed, the request
+  waits.
+- **Do without**, with a warning: the tool is not there, and the agent knows that no Mac is available.
+
+Only a background service that is not on macOS offers the tool, and only to the agent of the chat itself.
+
+1. `mac_step` returns at once. The request is a turn item of the chat on that computer (`MacSteps`), so it
+   stays after a restart. Stop, settle, archive, rollback, delete and a move of the chat close it.
+2. The card shows the full command, the folder and the reason. It marks characters that do not show or that
+   change the order of the text. It keeps the first text that it showed: if the other computer changes the
+   text later, "Allow once" goes off.
+3. "Allow once" first asks the other computer if the request is still open. Then the window sends the text
+   that it showed to the Mac's own server (`servers/step/*`, guarded by `refuseCaller`). The other computer
+   cannot start a step, and a phone or a different website cannot allow one.
+4. The Mac's server writes the decision to a file (`DecidedMacSteps`) before it starts the command, and the
+   file stays. A decided request never starts again. If Marion closes while a step runs, the result is
+   "unknown".
+5. The command runs in the owner's login shell, in the home folder if the request names no folder. It gets a
+   short list of variables and nothing else from the environment of the server. The limit is 10 minutes. At
+   the limit, on Stop and when Marion closes, the full process group ends.
+6. The window sends the result (exit code and the last 8000 characters) to the other computer until that
+   computer has it. There it becomes a message that continues the chat.
+
+Limits:
+
+- A process that leaves its process group, such as an app that `open` starts, stays open after the step.
+- If the Mac's server is killed while a step runs, the command can continue without the time limit.
+- A result for a chat that is closed or moved in the meantime is not kept.
+- The sidebar does not mark a chat that waits for a Mac step.

@@ -71,6 +71,7 @@ import * as PeerLinks from "./PeerLinks.ts";
 import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./PeerLinks.testkit.ts";
 import * as RemoteDelegation from "./RemoteDelegation.ts";
 import * as PeerLinkRequests from "./PeerLinkRequests.ts";
+import * as MacSteps from "../servers/MacSteps.ts";
 import * as ThreadImportService from "../orchestration-v2/ThreadImportService.ts";
 
 // The laptop's agent delegates a task to the box through a link. The box is
@@ -678,7 +679,10 @@ const boxToolkitLayer = (thread: BoxThread) => {
     Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
     Layer.provide(
       Layer.merge(
-        Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
+        Layer.merge(
+          Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
+          Layer.mock(MacSteps.MacSteps)({}),
+        ),
         Layer.merge(
           Layer.mock(ThreadImportService.ThreadImportService)({}),
           HandoffTestkit.layerUnused,
@@ -849,7 +853,12 @@ const makeLaptop = (
         ),
       ),
       Layer.provide(Layer.succeedContext(linking)),
-      Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
+      Layer.provide(
+        Layer.merge(
+          Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
+          Layer.mock(MacSteps.MacSteps)({}),
+        ),
+      ),
       Layer.provide(
         Layer.merge(
           Layer.mock(ThreadImportService.ThreadImportService)({}),

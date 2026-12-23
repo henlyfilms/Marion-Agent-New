@@ -9,11 +9,14 @@ import {
   ChatMovePreview,
   ChatMoveProgress,
   type ChatMoveRequest,
+  DecidedMacStep,
   DesktopDiscoveredSshHostSchema,
   DesktopSshEnvironmentBootstrapSchema,
   DesktopSshEnvironmentTargetSchema,
   type DesktopBridge,
   type DesktopSshEnvironmentTarget,
+  type MacStepDecision,
+  type MacStepRef,
   type MessageId,
   type ThreadId,
   WaitingMessage,
@@ -54,6 +57,13 @@ export type SshBridge = Pick<
     readonly list: () => Promise<ReadonlyArray<WaitingMessage>>;
     readonly save: (message: WaitingMessage) => Promise<void>;
     readonly remove: (messageId: MessageId) => Promise<void>;
+  };
+  /** Runs a step of a chat on another computer on this Mac, after the owner allowed it. */
+  readonly macSteps?: {
+    readonly list: () => Promise<ReadonlyArray<DecidedMacStep>>;
+    readonly decide: (decision: MacStepDecision) => Promise<DecidedMacStep>;
+    readonly stop: (step: MacStepRef) => Promise<void>;
+    readonly reported: (step: MacStepRef) => Promise<void>;
   };
 };
 
@@ -97,6 +107,8 @@ const decodeProgress = Schema.decodeUnknownSync(ChatMoveProgress);
 const decodeLastProgress = Schema.decodeUnknownSync(Schema.NullOr(ChatMoveProgress));
 const decodeWaiting = Schema.decodeUnknownSync(Schema.Array(WaitingMessage));
 const encodeWaiting = Schema.encodeSync(WaitingMessage);
+const decodeMacStep = Schema.decodeUnknownSync(DecidedMacStep);
+const decodeMacSteps = Schema.decodeUnknownSync(Schema.Array(DecidedMacStep));
 const decodeCatalog = Schema.decodeUnknownSync(Schema.NullOr(Schema.String));
 
 /** The Marion Code server on this Mac starts SSH for the window inside Marion Agent. */
@@ -127,6 +139,16 @@ const hostSshBridge: SshBridge = {
     },
     remove: async (messageId) => {
       await askHost("waiting/remove", { messageId });
+    },
+  },
+  macSteps: {
+    list: async () => decodeMacSteps(await askHost("step/list", {})),
+    decide: async (decision) => decodeMacStep(await askHost("step/decide", decision)),
+    stop: async ({ environmentId, turnItemId }) => {
+      await askHost("step/stop", { environmentId, turnItemId });
+    },
+    reported: async ({ environmentId, turnItemId }) => {
+      await askHost("step/reported", { environmentId, turnItemId });
     },
   },
   fetchSshEnvironmentDescriptor: (httpBaseUrl) =>

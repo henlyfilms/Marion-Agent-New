@@ -762,6 +762,29 @@ export function summarizeMarionCodeToolCalls(
           );
       break;
     }
+    case "mac-step": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Asked for ${{ count }} step on the Mac`,
+                other: part`Asked for ${{ count }} steps on the Mac`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to ask for ${{ count }} step on the Mac`,
+                other: part`Tried to ask for ${{ count }} steps on the Mac`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "environment-unlink": {
       const count = countEntities(entityIds("environmentId"));
       label = done

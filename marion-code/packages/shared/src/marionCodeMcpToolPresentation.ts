@@ -53,6 +53,7 @@ export type MarionCodeMcpToolSummaryAction =
   | "environment-read"
   | "environment-links"
   | "environment-link"
+  | "mac-step"
   | "environment-unlink"
   | "environment-update"
   | "theme-read"
@@ -448,6 +449,7 @@ const MARION_CODE_MCP_TOOLS: Readonly<Record<string, MarionCodeMcpToolDefinition
     ["Ask to link", "Asking to link", "Asked to link", "an environment"],
     "environment-link",
   ),
+  mac_step: tool(["Ask for", "Asking for", "Asked for", "a step on the Mac"], "mac-step"),
   mc_environment_unlink: tool(
     ["Forget", "Forgetting", "Forgot", "a linked environment"],
     "environment-unlink",

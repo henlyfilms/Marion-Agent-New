@@ -50,6 +50,13 @@ import {
 } from "./baseSchemas.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
+import {
+  MacStepAnswer,
+  MacStepCommand,
+  MacStepFolder,
+  MacStepReason,
+  MacStepResult,
+} from "./macStep.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
 import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
@@ -2086,6 +2093,27 @@ const OrchestrationV2LinkRequestFields = {
   failure: Schema.optional(Schema.String),
 } as const;
 
+/** `waiting` for the owner; `ran` also when the command failed. */
+export const OrchestrationV2MacStepStatus = Schema.Literals([
+  "waiting",
+  "ran",
+  "declined",
+  "cancelled",
+]);
+export type OrchestrationV2MacStepStatus = typeof OrchestrationV2MacStepStatus.Type;
+
+/** An agent on another computer asked to run a command on the owner's Mac. */
+const OrchestrationV2MacStepFields = {
+  type: Schema.Literal("mac_step"),
+  /** The computer that asked: the request ends when its chat moves. */
+  environmentId: EnvironmentId,
+  command: MacStepCommand,
+  folder: Schema.NullOr(MacStepFolder),
+  reason: MacStepReason,
+  stepStatus: OrchestrationV2MacStepStatus,
+  stepResult: Schema.optionalKey(MacStepResult),
+} as const;
+
 export const OrchestrationV2HandoffRequestStatus = Schema.Literals([
   "pending",
   "accepted",
@@ -2340,6 +2368,10 @@ export const OrchestrationV2TurnItem = Schema.Union([
   Schema.Struct({
     ...OrchestrationV2TurnItemBaseFields,
     ...OrchestrationV2LinkRequestFields,
+  }),
+  Schema.Struct({
+    ...OrchestrationV2TurnItemBaseFields,
+    ...OrchestrationV2MacStepFields,
   }),
   Schema.Struct({
     ...OrchestrationV2TurnItemBaseFields,
@@ -3393,6 +3425,10 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
   Schema.Struct({
     ...OrchestrationV2TurnItemJsonBaseFields,
     ...OrchestrationV2LinkRequestFields,
+  }),
+  Schema.Struct({
+    ...OrchestrationV2TurnItemJsonBaseFields,
+    ...OrchestrationV2MacStepFields,
   }),
   Schema.Struct({
     ...OrchestrationV2TurnItemJsonBaseFields,
@@ -4567,6 +4603,28 @@ const OrchestrationV2InternalCommand = Schema.Union([
         notification: OrchestrationV2Notification,
       }),
     ),
+  }),
+  /** Internal: only the server that holds the chat records what an agent asked. */
+  Schema.Struct({
+    type: Schema.Literal("mac_step.request"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    runId: RunId,
+    nodeId: NodeId,
+    turnItemId: TurnItemId,
+    environmentId: EnvironmentId,
+    command: MacStepCommand,
+    folder: Schema.NullOr(MacStepFolder),
+    reason: MacStepReason,
+  }),
+  /** Closes the card and tells the agent, in one commit. It cannot change what was asked. */
+  Schema.Struct({
+    type: Schema.Literal("mac_step.answer"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    turnItemId: TurnItemId,
+    environmentId: EnvironmentId,
+    answer: MacStepAnswer,
   }),
 ]);
 export type OrchestrationV2InternalCommand = typeof OrchestrationV2InternalCommand.Type;

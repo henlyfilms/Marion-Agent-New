@@ -1,6 +1,7 @@
 import type { OrchestrationV2HistoricalMessage } from "@marion-code/contracts";
 import {
   type AgentFeedbackMode,
+  type MacStepsSetting,
   ChatAttachment,
   CheckpointId,
   MessageId,
@@ -591,6 +592,8 @@ export interface ProviderAdapterV2EnsureThreadInput {
 
 export interface ProviderAdapterV2TurnInput {
   readonly agentFeedback?: AgentFeedbackMode;
+  /** Set only on a computer without macOS that a Mac installed. */
+  readonly macSteps?: MacStepsSetting;
   readonly appThread: OrchestrationV2AppThread;
   readonly threadId: ThreadId;
   readonly runId: RunId;

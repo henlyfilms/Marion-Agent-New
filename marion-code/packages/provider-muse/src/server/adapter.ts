@@ -2223,6 +2223,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
                         agentFeedback: hasMarionCodeMcp
                           ? (turnInput.agentFeedback ?? "off")
                           : "off",
+                        macSteps: hasMarionCodeMcp ? turnInput.macSteps : undefined,
                         harness: "Muse Code",
                         model: session.model ?? undefined,
                         reasoningEffort: effort,

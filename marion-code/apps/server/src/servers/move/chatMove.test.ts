@@ -3,11 +3,14 @@ import { assert, it } from "@effect/vitest";
 import {
   CommandId,
   EnvironmentId,
+  EventId,
   MessageId,
   type OrchestrationV2ThreadProjection,
   RunId,
   ThreadId,
+  TurnItemId,
 } from "@marion-code/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -147,6 +150,64 @@ const content = (chat: OrchestrationV2ThreadProjection) => {
 
 const handoffOf = (server: TestServer) =>
   readChat(server, CHAT).pipe(Effect.map(({ thread }) => thread.handoff?.state ?? null));
+
+live(
+  "closes a step that waits for the Mac when the chat moves",
+  Effect.gen(function* () {
+    const mac = yield* makeTestServer("mac");
+    const laptop = yield* makeTestServer("laptop");
+    yield* makeGitChat(laptop);
+    const run = (yield* readChat(laptop, CHAT)).runs[0]!;
+    const now = yield* DateTime.now;
+    yield* laptop.run(
+      Effect.flatMap(EventSink.EventSinkV2, (sink) =>
+        sink.write({
+          commandId: CommandId.make("ask-mac"),
+          events: [
+            {
+              id: EventId.make("event:ask-mac"),
+              type: "turn-item.updated",
+              threadId,
+              runId: run.id,
+              occurredAt: now,
+              payload: {
+                id: TurnItemId.make("ask-mac"),
+                threadId,
+                runId: run.id,
+                nodeId: run.rootNodeId,
+                providerThreadId: null,
+                providerTurnId: null,
+                nativeItemRef: null,
+                parentItemId: null,
+                ordinal: 99,
+                status: "waiting",
+                title: null,
+                startedAt: now,
+                completedAt: null,
+                updatedAt: now,
+                type: "mac_step",
+                environmentId: EnvironmentId.make("laptop"),
+                command: "xcodebuild",
+                folder: null,
+                reason: "It needs Xcode.",
+                stepStatus: "waiting",
+              },
+            },
+          ],
+        }),
+      ),
+    );
+    const stepOn = (server: TestServer) =>
+      readChat(server, CHAT).pipe(
+        Effect.map(({ turnItems }) => turnItems.find(({ type }) => type === "mac_step")),
+      );
+    const closed = { status: "cancelled", stepStatus: "cancelled", command: "xcodebuild" } as const;
+    yield* move("move-0000-step", laptop, mac);
+    assert.deepInclude(yield* stepOn(mac), closed);
+    yield* move("move-0000-back", mac, laptop);
+    assert.deepInclude(yield* stepOn(laptop), closed);
+  }),
+);
 
 live(
   "moves a chat with its files, memory and saved states there and back",

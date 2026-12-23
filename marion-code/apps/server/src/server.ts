@@ -215,6 +215,8 @@ import * as GuestHttp from "./guest/http.ts";
 import * as LinkThreadHttp from "./peer/linkThreadHttp.ts";
 import * as ObservedSessionsHttp from "./project/observedSessionsHttp.ts";
 import * as MarionServers from "./servers/MarionServers.ts";
+import * as MacSteps from "./servers/MacSteps.ts";
+import * as MacStepsHttp from "./servers/macStepsHttp.ts";
 import * as MarionServersHttp from "./servers/marionServersHttp.ts";
 import * as ChatMove from "./servers/move/ChatMove.ts";
 import * as WaitingMessagesHttp from "./servers/waitingMessagesHttp.ts";
@@ -965,6 +967,7 @@ const layerMakeRoutes = Layer.mergeAll(
     ChatMoveHttp.layer,
     ChatMoveBrokerHttp.layer,
     WaitingMessagesHttp.layer,
+    MacStepsHttp.layer,
     DeviceHubProxy.layer,
     ServerBrowserStream.routeLayer,
     PreviewTunnel.routeLayer,
@@ -1012,7 +1015,7 @@ const layerMakeRoutes = Layer.mergeAll(
   // delegate_task to a linked environment, from /mcp and the follower above.
   Layer.provide(RemoteDelegation.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
   // Links agents ask for: shown in a thread from /mcp, answered over WebSocket.
-  Layer.provide(PeerLinkRequests.layer),
+  Layer.provide(Layer.merge(PeerLinkRequests.layer, MacSteps.layer)),
   // Moving a thread to a linked environment, from Settings, menus and agents,
   // and applying one moved here (mc_thread_import).
   Layer.provide(

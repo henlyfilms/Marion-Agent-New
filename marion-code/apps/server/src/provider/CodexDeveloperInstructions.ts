@@ -1,4 +1,4 @@
-import type { AgentFeedbackMode } from "@marion-code/contracts";
+import type { AgentFeedbackMode, MacStepsSetting } from "@marion-code/contracts";
 import type { V2TurnStartParams__AdditionalContextEntry } from "effect-codex-app-server/schema";
 import { buildRuntimeInstructions } from "@marion-code/provider-core/server/runtimeInstructions";
 
@@ -33,6 +33,7 @@ const toolInstructions = (tools: MarionCodeToolAvailability): string =>
 
 export interface CodexRuntimeInfo {
   readonly agentFeedback?: AgentFeedbackMode;
+  readonly macSteps?: MacStepsSetting | undefined;
   readonly model: string;
   readonly modelName?: string | undefined;
   readonly reasoningEffort?: string | undefined;

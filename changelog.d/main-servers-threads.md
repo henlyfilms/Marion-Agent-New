@@ -7,3 +7,5 @@
 - Move a chat to another computer and back at any time. Pick the computer under the message box. The
   messages, project files, uncommitted changes, attachments and the memory of Claude or Codex go along.
   Marion Code lists what stays behind, such as files with passwords, before it moves the chat.
+- Let a chat on another computer ask for a step that only works on a Mac. You see the full command in the
+  chat, and it runs on your Mac only after you click "Allow once".
