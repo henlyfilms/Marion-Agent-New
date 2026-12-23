@@ -354,7 +354,8 @@ const make = Effect.gen(function* () {
         ],
       };
     }),
-    begin: Effect.fn("ChatMoveBroker.begin")(function* ({ threadId, from, to, projectId }) {
+    begin: Effect.fn("ChatMoveBroker.begin")(function* (request) {
+      const { threadId, from, to, projectId } = request;
       if (claimed.has(threadId)) {
         return yield* refuse("busy", "This chat is already being moved.");
       }
@@ -374,7 +375,7 @@ const make = Effect.gen(function* () {
             moveId,
             threadId,
             title: "",
-            toLabel: to?.alias ?? "",
+            toLabel: request.toLabel ?? to?.alias ?? "",
             phase: "preparing",
             waiting: false,
             sentBytes: 0,

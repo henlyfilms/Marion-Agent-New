@@ -29,6 +29,8 @@ export const ChatMoveRequest = Schema.Struct({
   to: ChatMoveEnd,
   /** The project there that the chat joins; null finds the same project or makes it. */
   projectId: Schema.NullOr(ProjectId),
+  /** What the window calls the other computer, until that computer answers with its name. */
+  toLabel: Schema.optionalKey(Schema.String),
 });
 export type ChatMoveRequest = typeof ChatMoveRequest.Type;
 

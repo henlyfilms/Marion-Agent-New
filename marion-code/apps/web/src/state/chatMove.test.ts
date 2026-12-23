@@ -8,7 +8,8 @@ const mocks = vi.hoisted(() => ({
   cancel: vi.fn(),
   toast: vi.fn(),
 }));
-vi.mock("../connection/sshBridge", () => ({
+vi.mock("../connection/sshBridge", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../connection/sshBridge")>()),
   getSshBridge: () => ({
     chatMoves: {
       check: mocks.check,

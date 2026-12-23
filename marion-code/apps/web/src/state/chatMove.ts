@@ -122,12 +122,11 @@ export async function requestChatMove(input: {
 }): Promise<void> {
   const moves = getSshBridge()?.chatMoves;
   if (moves === undefined || appAtomRegistry.get(chatMovesAtom).has(input.threadId)) return;
-  const { toLabel, ...request } = input;
   show(input.threadId, {
     moveId: "",
     threadId: input.threadId,
     title: "",
-    toLabel,
+    toLabel: input.toLabel,
     phase: "preparing",
     waiting: false,
     sentBytes: 0,
@@ -137,15 +136,15 @@ export async function requestChatMove(input: {
     arrival: null,
   });
   try {
-    const preview = await moves.check(request);
+    const preview = await moves.check(input);
     if (preview.blocked !== null) {
       show(input.threadId, null);
       reportFailure(preview.blocked.message);
     } else if (preview.left.length > 0) {
       show(input.threadId, null);
-      appAtomRegistry.set(chatMoveQuestionAtom, { request, preview });
+      appAtomRegistry.set(chatMoveQuestionAtom, { request: input, preview });
     } else {
-      await startChatMove(request);
+      await startChatMove(input);
     }
   } catch (error) {
     show(input.threadId, null);
