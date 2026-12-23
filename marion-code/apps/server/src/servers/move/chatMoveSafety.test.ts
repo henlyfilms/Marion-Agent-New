@@ -43,7 +43,6 @@ import {
   STATE_REF,
   type TestServer,
   threadId,
-  writeSession,
 } from "./chatMove.testkit.ts";
 import { claudeProjectFolder } from "./chatMoveSessions.ts";
 import { openJournal, undoJournal } from "./fileJournal.ts";
