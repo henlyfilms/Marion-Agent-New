@@ -158,11 +158,21 @@ describe("SharedSettings", () => {
   it("removes the entries everywhere when the owner empties the list, also while the computer is off", async () => {
     await settings.share("laptop", laptop.call);
     mac.memories = [];
-    await settings.changedHere();
+    await settings.changedHere(app.universalMemories.channel);
     const restarted = new SharedSettings(join(folder, "shared.json"), mac.call);
     await restarted.load();
     await restarted.share("laptop", laptop.call);
     expect([mac.texts, laptop.texts]).toEqual([[], []]);
+  });
+
+  it("brings lost entries back although another setting reported a change", async () => {
+    await settings.share("laptop", laptop.call);
+    const texts = laptop.texts;
+    expect(laptop.memories.length).toBeGreaterThan(1);
+    mac.memories = [];
+    await settings.changedHere(IPC_ENDPOINTS.profile.changed.channel);
+    await settings.share("laptop", laptop.call);
+    expect([mac.texts, laptop.texts]).toEqual([texts, texts]);
   });
 
   it("leaves the color palette of each computer alone", async () => {

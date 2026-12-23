@@ -78,6 +78,7 @@ export interface AwayBot {
   fingerprint: string;
   contentMark: string | null;
   left: boolean;
+  keepsKeys: boolean;
   autoApprove: boolean | null;
   channels: ChannelPlace[];
   workflows: WorkflowPlace[];
@@ -221,6 +222,7 @@ export function decodeAway(value: unknown): AwayBot | null {
     fingerprint: value.fingerprint,
     contentMark: typeof value.contentMark === "string" ? value.contentMark : null,
     left: value.left === true,
+    keepsKeys: value.keepsKeys === true,
     autoApprove: typeof value.autoApprove === "boolean" ? value.autoApprove : null,
     channels: value.channels.map(decodeChannel).filter((place) => place !== null),
     workflows: value.workflows.map(decodeWorkflow).filter((place) => place !== null),
@@ -479,6 +481,7 @@ export class MoveStation {
         fingerprint: manifest.fingerprint,
         contentMark: null,
         left: true,
+        keepsKeys: false,
         autoApprove: belongings.autoApprove,
         channels: service.channelPlaces(agentId),
         workflows: workflowPlaces(this.#options.connection(), agentId),
@@ -562,10 +565,11 @@ export class MoveStation {
     });
   }
 
-  deleteCopy(agentId: string): Promise<void> {
+  deleteCopy(agentId: string, computerId?: string): Promise<void> {
     return this.#serial(async () => {
       if (this.#move(agentId)) throw new Error(sourceText("error.agent.moveLost"));
       const bot = this.away().find((entry) => entry.agentId === agentId);
+      if (computerId !== undefined && bot?.computerId !== computerId) return;
       if (bot && !this.#listed(agentId))
         await this.#options
           .giveBelongings({ id: agentId, name: bot.name }, { keys: [], complete: true, autoApprove: null })
@@ -596,6 +600,7 @@ export class MoveStation {
       const previous = `${away}.previous`;
       const older = (await exists(away)) && (await losesWork(away, fresh));
       await removeTree(previous);
+      if (older) await this.#keepAside(agentId, away);
       if (await exists(away)) await rename(away, previous);
       await rename(fresh, away);
       await this.#update((state) => {
@@ -610,13 +615,13 @@ export class MoveStation {
             ...made,
             fingerprint: manifest.fingerprint,
             left: known?.left ?? false,
+            keepsKeys: older || (known?.keepsKeys ?? false),
             autoApprove: known?.autoApprove ?? null,
             channels: known?.channels ?? [],
             workflows: known?.workflows ?? [],
           }),
         };
       });
-      if (older) await this.#keepAside(agentId, previous);
       await this.#remove(previous);
     });
   }
@@ -625,7 +630,11 @@ export class MoveStation {
     return this.#serial(async () => {
       const bot = this.away().find((entry) => entry.agentId === agentId);
       if (!bot || this.#listed(agentId)) return;
-      await this.#options.giveBelongings({ id: agentId, name: bot.name }, { ...belongings, autoApprove: null });
+      const complete = belongings.complete && !bot.keepsKeys;
+      await this.#options.giveBelongings(
+        { id: agentId, name: bot.name },
+        { keys: belongings.keys, complete, autoApprove: null },
+      );
       if (bot.autoApprove !== belongings.autoApprove)
         await this.#update((state) => ({
           ...state,
@@ -720,7 +729,9 @@ export class MoveStation {
     }
     service.adoptMovedLearning(agentId, join(folder, ROWS_FILE));
     await this.#takeHome(agentId);
-    const keysHere = await this.#options.giveBelongings(this.#agent(agentId), belongings).then(
+    const keepsKeys = older || this.away().some((entry) => entry.agentId === agentId && entry.keepsKeys);
+    const given = { ...belongings, complete: belongings.complete && !keepsKeys };
+    const keysHere = await this.#options.giveBelongings(this.#agent(agentId), given).then(
       () => belongings.complete || restored,
       (error: unknown) => {
         logger.error("The keys of a moved bot could not be saved.", toLogValue(error));

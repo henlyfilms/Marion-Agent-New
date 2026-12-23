@@ -568,8 +568,7 @@ async function asideNotes(owner: Computer): Promise<string[]> {
   return kept;
 }
 
-function addMessage(owner: Computer, id: string): void {
-  const thread = `marion-thread-${AGENT}`;
+function addMessage(owner: Computer, id: string, thread = `marion-thread-${AGENT}`): void {
   const sequence = addEvent(owner.database.connection, id, "thread", thread);
   insert(owner.database.connection, "projection_thread_messages", {
     thread_id: thread,
@@ -595,9 +594,11 @@ it.each(["copy", "move"])("keeps the newer safety copy when the laptop went back
   db.exec("DELETE FROM projection_thread_messages WHERE message_id = 'newest'");
   await writeFile(join(laptop.workspace(), "notes.md"), "version 1");
   addEvent(db, "other work", "thread", `marion-thread-${AGENT}`);
-  if (way === "copy") await moves.copyFrom(laptop.place("laptop"));
+  laptop.keys.keys = [];
+  if (way === "copy") for (let pass = 0; pass < 2; pass += 1) await moves.copyFrom(laptop.place("laptop"));
   else await moves.move(AGENT, "local");
   expect(await asideNotes(mac)).toEqual(["version 2"]);
+  expect(mac.keys.keys).toEqual([{ name: "SOME_KEY", value: "secret" }]);
 });
 
 it("copies changed files and keys although the chat did not change", async () => {
@@ -663,4 +664,24 @@ it("never removes the keys here after the other computer could not save them", a
   await moves.copyFrom(laptop.place("laptop"));
   await moves.move(AGENT, "local");
   expect(mac.keys.keys).toEqual([{ name: "SOME_KEY", value: "secret" }]);
+});
+
+it("makes no extra copy when the owner deletes a chat of the bot", async () => {
+  const { mac, laptop } = await setup();
+  const moves = conductor(mac, laptop);
+  await moves.move(AGENT, "laptop");
+  const db = laptop.database.connection;
+  db.exec(`INSERT INTO projection_threads SELECT 'side', agent_id, title, NULL, created_at, updated_at, last_event_sequence
+    FROM projection_threads WHERE thread_id = 'marion-thread-${AGENT}'`);
+  addMessage(laptop, "side message", "side");
+  await moves.copyFrom(laptop.place("laptop"));
+  db.exec("DELETE FROM projection_threads WHERE thread_id = 'side'");
+  const event = addEvent(db, "deleted", "agent-threads", AGENT);
+  db.prepare("UPDATE orchestration_events SET event_type = ?, payload_json = ? WHERE sequence = ?").run(
+    "agent-thread.deleted",
+    JSON.stringify({ threadIds: ["side"] }),
+    event,
+  );
+  await moves.copyFrom(laptop.place("laptop"));
+  expect(await asideNotes(mac)).toEqual([]);
 });

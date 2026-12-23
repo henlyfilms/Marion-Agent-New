@@ -112,6 +112,7 @@ interface RunningComputer {
   connections: number;
   stopped: boolean;
   lookSoon: NodeJS.Timeout | null;
+  copySoon: boolean;
 }
 
 function decodeBots(value: unknown): ComputerBot[] {
@@ -318,26 +319,26 @@ export class ComputersService {
     for (const computer of this.#running.values()) this.#lookAfter(computer);
   }
 
-  #lookAfter(computer: RunningComputer): void {
+  #lookAfter(computer: RunningComputer, copy = true): void {
     const moves = this.#moves;
     if (!moves || computer.link.state !== "online") return;
     this.#macSteps.refresh(computer.stored.id);
     this.#shareSettings(computer);
     const place = this.#place(computer);
-    void this.#lookAfterBots(computer, moves, place).catch((error: unknown) =>
+    void this.#lookAfterBots(computer, moves, place, copy).catch((error: unknown) =>
       logger.warn("The bots of another computer could not be checked.", toLogValue(error)),
     );
   }
 
-  async #lookAfterBots(computer: RunningComputer, moves: BotMoves, place: MovePlace): Promise<void> {
+  async #lookAfterBots(computer: RunningComputer, moves: BotMoves, place: MovePlace, copy: boolean): Promise<void> {
     if (computer.botsUnread) await this.#readBots(computer);
     try {
-      if (!(await moves.settle(place))) this.#lookSoon(computer, LOOK_AGAIN_MS);
+      if (!(await moves.settle(place))) this.#lookSoon(computer, LOOK_AGAIN_MS, false);
       await this.#handOverArrived();
     } finally {
       await this.#outbox.flush(computer.stored.id, (payload) => computer.link.call(SEND_MESSAGE, payload));
     }
-    await moves.copyFrom(place);
+    if (copy) await moves.copyFrom(place);
     await this.#updateWhenIdle(computer, moves);
   }
 
@@ -365,7 +366,7 @@ export class ComputersService {
   settingsChangedHere(channel: string): void {
     if (!changesSharedSettings(channel)) return;
     void this.#settings
-      .changedHere()
+      .changedHere(channel)
       .catch((error: unknown) => logger.warn("A change of the settings could not be noted.", toLogValue(error)));
     this.settingsChanged(channel);
   }
@@ -496,12 +497,9 @@ export class ComputersService {
   async #deleteBot(computer: RunningComputer, payload: PhoneValue): Promise<PhoneValue> {
     const answer = await computer.link.call(DELETE_AGENT, payload);
     const agentId = isDynamicRecord(payload) ? payload.payload : null;
-    const copied = this.#moves
-      ?.awayCopies()
-      .some((copy) => copy.agentId === agentId && copy.computerId === computer.stored.id);
-    if (typeof agentId === "string" && copied)
+    if (typeof agentId === "string")
       await this.#moves
-        ?.deleteCopy(agentId)
+        ?.deleteCopy(agentId, computer.stored.id)
         .catch((error: unknown) => logger.warn("The copy of a deleted bot stays for now.", toLogValue(error)));
     return answer;
   }
@@ -565,6 +563,7 @@ export class ComputersService {
       connections: 0,
       stopped: false,
       lookSoon: null,
+      copySoon: false,
       link: new ComputerLink({
         name: stored.name,
         endpoint: () => this.#endpoint(computer),
@@ -634,7 +633,7 @@ export class ComputersService {
     } catch (error) {
       computer.botsUnread = true;
       logger.warn("The bots of another computer could not be read.", toLogValue(error));
-      if (computer.link.state === "online") this.#lookSoon(computer, LOOK_AGAIN_MS);
+      if (computer.link.state === "online") this.#lookSoon(computer, LOOK_AGAIN_MS, false);
     }
   }
 
@@ -656,11 +655,14 @@ export class ComputersService {
     );
   }
 
-  #lookSoon(computer: RunningComputer, afterMs: number): void {
+  #lookSoon(computer: RunningComputer, afterMs: number, copy: boolean): void {
+    computer.copySoon ||= copy;
     if (computer.lookSoon) return;
     computer.lookSoon = setTimeout(() => {
+      const copies = computer.copySoon;
       computer.lookSoon = null;
-      this.#lookAfter(computer);
+      computer.copySoon = false;
+      this.#lookAfter(computer, copies);
     }, afterMs);
     computer.lookSoon.unref();
   }
@@ -683,7 +685,7 @@ export class ComputersService {
       isDynamicRecord(scoped.event) &&
       scoped.event.type === "turn-completed"
     )
-      this.#lookSoon(computer, COPY_AFTER_ANSWER_MS);
+      this.#lookSoon(computer, COPY_AFTER_ANSWER_MS, true);
     if (
       channel === IPC_ENDPOINTS.agent.scopedEvent.channel &&
       isDynamicRecord(scoped) &&

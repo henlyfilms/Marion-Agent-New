@@ -30,6 +30,7 @@ interface SharedItem {
 }
 
 interface SharedList {
+  changed: string;
   key: string;
   read: (call: SettingsCall) => Promise<SharedItem[]>;
   add: (call: SettingsCall, item: SharedItem) => Promise<unknown>;
@@ -95,6 +96,7 @@ const VALUES: readonly SharedValue[] = [
 const LISTS: readonly SharedList[] = [
   {
     key: "universal-memories",
+    changed: app.universalMemories.channel,
     read: async (call) => {
       const { memories } = record(await call(app.getUniversalMemories.channel, null));
       return (Array.isArray(memories) ? memories : []).flatMap((memory) =>
@@ -114,6 +116,7 @@ const LISTS: readonly SharedList[] = [
   },
   {
     key: "universal-skills",
+    changed: app.universalSkills.channel,
     read: async (call) => {
       const { skillIds } = record(await call(app.getUniversalSkills.channel, null));
       return (Array.isArray(skillIds) ? skillIds : [])
@@ -275,14 +278,18 @@ export class SharedSettings {
     return runCauseEffect(this.#store.load());
   }
 
-  async changedHere(): Promise<void> {
-    if (Object.keys(this.#store.get().computers).length === 0) return;
-    const lists = await Promise.all(
-      LISTS.map(async ({ key, read }) => ({ key, size: (await read(this.#here)).length })),
+  async changedHere(channel: string): Promise<void> {
+    const list = LISTS.find(({ changed }) => changed === channel);
+    if (!list || Object.keys(this.#store.get().computers).length === 0) return;
+    const { key } = list;
+    const empty = (await list.read(this.#here)).length === 0;
+    if (empty === this.#store.get().emptied.includes(key)) return;
+    await runCauseEffect(
+      this.#store.update((stored) => ({
+        ...stored,
+        emptied: [...stored.emptied.filter((other) => other !== key), ...(empty ? [key] : [])],
+      })),
     );
-    const emptied = lists.filter(({ size }) => size === 0).map(({ key }) => key);
-    if (JSON.stringify(emptied) === JSON.stringify(this.#store.get().emptied)) return;
-    await runCauseEffect(this.#store.update((stored) => ({ ...stored, emptied })));
   }
 
   async share(computerId: string, there: SettingsCall): Promise<void> {

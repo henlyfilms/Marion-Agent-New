@@ -68,8 +68,8 @@ export class BotMoves {
     return this.#active.has(agentId) || this.#options.station.held().some((bot) => bot.agentId === agentId);
   }
 
-  deleteCopy(agentId: string): Promise<void> {
-    return this.#serial(() => this.#options.station.deleteCopy(agentId));
+  deleteCopy(agentId: string, computerId?: string): Promise<void> {
+    return this.#serial(() => this.#options.station.deleteCopy(agentId, computerId));
   }
 
   dismiss(agentId: string): void {

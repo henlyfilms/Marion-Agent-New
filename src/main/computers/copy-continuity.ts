@@ -21,6 +21,9 @@ function lostMessages(older: string, newer: string): number {
         .prepare(
           `SELECT count(*) AS total FROM (
              SELECT thread_id, message_id FROM main.projection_thread_messages WHERE author = 'user'
+               AND thread_id NOT IN (
+                 SELECT gone.value FROM newer.orchestration_events AS event, json_each(event.payload_json, '$.threadIds') AS gone
+                 WHERE event.event_type = 'agent-thread.deleted')
              EXCEPT SELECT thread_id, message_id FROM newer.projection_thread_messages
              EXCEPT SELECT thread_id, message_id FROM newer.projection_deleted_thread_messages)`,
         )
