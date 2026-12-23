@@ -84,6 +84,13 @@ function isEffortOption(option: SessionConfigOption, categories: readonly string
   );
 }
 
+export class SessionOpenStalledError extends Error {
+  constructor(label: string) {
+    super(`${label} did not open the session in time.`);
+    this.name = "SessionOpenStalledError";
+  }
+}
+
 export class AcpConfiguration {
   readonly #unconfirmedSets = new WeakMap<AcpConfigurationState, Set<string>>();
   readonly #modelConfigMissing = new WeakSet<ClientSideConnection>();
@@ -110,12 +117,21 @@ export class AcpConfiguration {
   readonly discoverModels = Effect.fn("AcpConfiguration.discoverModels")(function* (
     this: AcpConfiguration,
     timeoutMs?: number,
+    openLimitMs: number | null = null,
   ): Effect.fn.Return<AcpModel[], ProviderClientOperationError> {
     const requestTimeoutMs = timeoutMs ?? this.options.requestTimeoutMs;
     const connection = yield* providerSync(() => this.options.connection());
     const deadline = Date.now() + requestTimeoutMs - MODEL_DISCOVERY_RETURN_MS;
+    const opened = this.#openProbe(connection, deadline);
     const sweep = Effect.acquireUseRelease(
-      this.#openProbe(connection, deadline),
+      openLimitMs === null
+        ? opened
+        : opened.pipe(
+            Effect.timeoutOrElse({
+              duration: openLimitMs,
+              orElse: () => Effect.fail(providerFailure(new SessionOpenStalledError(this.options.label()))),
+            }),
+          ),
       (probe) =>
         this.#modelReasoningEffortsEffect(
           connection,

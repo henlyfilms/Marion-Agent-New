@@ -25,6 +25,7 @@ const SLOW_USAGE_MS = 6_000;
 const QUOTA_WAIT_LIMIT_MS = 9_000;
 const NO_WAIT_LIMIT_MS = 4_000;
 const SLOW_OPEN_MS = 9_000;
+const PROVIDER_START_LIMIT_MS = 12_000;
 const BUSY_LIMIT_MS = 25_000;
 
 process.env.HOME = home;
@@ -260,7 +261,29 @@ async function checkStall({ label, method, plan, limitMs, send }: StallCheck): P
 }
 
 try {
+  await writeFile(hangSession, JSON.stringify(["hang", "hang", 0]));
+  const startOfGemini = Date.now();
   await runCauseEffect(agents.initialize());
+  await waitFor(
+    "Gemini to start",
+    () => agents.getStatus().providers?.find(({ id }) => id === "antigravity")?.state === "available",
+    PROVIDER_START_LIMIT_MS,
+  );
+  report.elapsedMs["Gemini itself hangs"] = Date.now() - startOfGemini;
+  tookLessThan("Gemini itself hangs", PROVIDER_START_LIMIT_MS);
+  const starts = protocol()
+    .filter((entry) => entry.stalled ?? entry.opened)
+    .slice(0, 3);
+  assert.deepEqual(
+    starts.map((entry) => (entry.stalled ? "hang" : "open")),
+    ["hang", "hang", "open"],
+    "Gemini starts again in a new process after each hang",
+  );
+  assert.equal(new Set(starts.map((entry) => entry.pid)).size, starts.length, "each start has a new process");
+  assert.ok(
+    starts.every((entry) => !entry.stalled || !running(entry.pid)),
+    "the stalled processes of the start ended",
+  );
   await firstMessage("normal start");
   tookLessThan("normal start", NO_WAIT_LIMIT_MS);
 

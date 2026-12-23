@@ -38,6 +38,7 @@ import {
   type AcpModel,
   currentModelFromSessionSetup,
   modelsFromSessionSetup,
+  SessionOpenStalledError,
 } from "./acp-configuration";
 import { AcpConnection, type AcpConnectionOptions } from "./acp-connection";
 import type { AcpCustomEndpoint, AcpFlavor, AcpMcpServerFailure, AcpReplyEvent, AcpRetryCause } from "./acp-flavor";
@@ -864,6 +865,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return this.#transport.running;
   }
 
+  get startOpenLimitsMs(): readonly number[] {
+    return this.#flavor.sessionOpenLimitsMs ?? [];
+  }
+
   start(): void {
     if (this.running) return;
     this.#scope = Scope.makeUnsafe();
@@ -1271,7 +1276,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (!this.running) return yield* providerFailure(new Error("ACP client is not running."));
     switch (method) {
       case "initialize":
-        yield* this.#ensureInitializedEffect(timeoutMs);
+        yield* this.#ensureInitializedEffect(
+          timeoutMs,
+          isRecord(params) && typeof params.openLimitMs === "number" ? params.openLimitMs : null,
+        );
         return yield* providerSync(() => decoder({}));
       case "account/read": {
         if (!this.#signedIn) return yield* providerSync(() => decoder({ account: null, requiresOpenaiAuth: false }));
@@ -1470,18 +1478,21 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#serverRequests.reject(id, error);
   }
 
-  readonly #ensureInitializedEffect: (timeoutMs?: number) => Effect.Effect<void, ProviderClientOperationError> =
-    Effect.fn("AcpAgentClient.ensureInitialized")(function* (
-      this: AcpAgentClient,
-      timeoutMs?: number,
-    ): Effect.fn.Return<void, ProviderClientOperationError> {
-      if (this.#initialized) return yield* Deferred.await(this.#initialized);
-      const initialized = Deferred.makeUnsafe<void, ProviderClientOperationError>();
-      this.#initialized = initialized;
-      const exit = yield* Effect.exit(this.#initialize(timeoutMs ?? this.#requestTimeoutMs));
-      yield* Deferred.done(initialized, exit);
-      return yield* exit;
-    }, Effect.uninterruptible);
+  readonly #ensureInitializedEffect: (
+    timeoutMs?: number,
+    openLimitMs?: number | null,
+  ) => Effect.Effect<void, ProviderClientOperationError> = Effect.fn("AcpAgentClient.ensureInitialized")(function* (
+    this: AcpAgentClient,
+    timeoutMs?: number,
+    openLimitMs?: number | null,
+  ): Effect.fn.Return<void, ProviderClientOperationError> {
+    if (this.#initialized) return yield* Deferred.await(this.#initialized);
+    const initialized = Deferred.makeUnsafe<void, ProviderClientOperationError>();
+    this.#initialized = initialized;
+    const exit = yield* Effect.exit(this.#initialize(timeoutMs ?? this.#requestTimeoutMs, openLimitMs ?? null));
+    yield* Deferred.done(initialized, exit);
+    return yield* exit;
+  }, Effect.uninterruptible);
 
   readonly #readProviderAccountEffect = Effect.fn("AcpAgentClient.readProviderAccount")(function* (
     this: AcpAgentClient,
@@ -1510,9 +1521,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #discoverModels = Effect.fn("AcpAgentClient.discoverModels")(function* (
     this: AcpAgentClient,
     timeoutMs?: number,
+    openLimitMs: number | null = null,
   ): Effect.fn.Return<AcpModel[], ProviderClientOperationError> {
     const [listed, additional] = yield* Effect.all(
-      [this.#configuration.discoverModels(timeoutMs), this.options.additionalModels?.() ?? Effect.succeed([])],
+      [
+        this.#configuration.discoverModels(timeoutMs, openLimitMs),
+        this.options.additionalModels?.() ?? Effect.succeed([]),
+      ],
       { concurrency: "unbounded" },
     );
     if (listed.length === 0) return listed;
@@ -1525,6 +1540,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #initialize = Effect.fn("AcpAgentClient.initialize")(function* (
     this: AcpAgentClient,
     timeoutMs: number,
+    openLimitMs: number | null,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     const connection = yield* providerSync(() => this.#requireConnection());
     const startTimeout = this.#startTimeout(timeoutMs);
@@ -1537,7 +1553,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           (this.options.authenticate?.(connection, initialization) ?? Effect.void).pipe(startTimeout),
         ),
       );
-      this.#models = providerResult(yield* Effect.result(this.#discoverModels(timeoutMs)));
+      this.#models = providerResult(yield* Effect.result(this.#discoverModels(timeoutMs, openLimitMs)));
       if (this.#models.length === 0 && this.options.noModelsWhenSignedOut) {
         this.#signedIn = false;
         return;
@@ -5271,13 +5287,6 @@ class SessionModelsNotLoadedError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "SessionModelsNotLoadedError";
-  }
-}
-
-class SessionOpenStalledError extends Error {
-  constructor(label: string) {
-    super(`${label} did not open the session in time.`);
-    this.name = "SessionOpenStalledError";
   }
 }
 

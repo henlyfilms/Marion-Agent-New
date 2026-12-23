@@ -1647,7 +1647,8 @@ hang for 60 seconds or more, while a process that starts next to it is ready in 
 2026, 10 to 50 % of the starts hung. So `sessionOpenLimitsMs` in the Gemini flavor stops a process after 3
 seconds, then after 4, 5, 6 and 8, and opens the session again in a new process. The last try has no limit, so
 a session that is only slow still opens. Of 2,198 session starts in December 2026, 99 % took less than 3
-seconds. A prompt has no such
+seconds. The process that starts Gemini in
+the app and lists its models has the same limits (`ProviderRuntime.#initializeProviderClient`). A prompt has no such
 limit, because Marion Agent never sends a message twice.
 `scripts/antigravity-slow-google-e2e.ts` checks both waits with a fake CLI.
 

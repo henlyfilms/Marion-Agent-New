@@ -48,6 +48,7 @@ import { createMarionLogger, redactText } from "@marion/logging";
 import { classifyUserError } from "@marion/user-errors";
 import { classifyFailure } from "@marion/user-errors/failure-cause";
 import { Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
+import { SessionOpenStalledError } from "./../acp-configuration";
 import { isOpenCodeInternalFailure, isOpenCodeStarting, OPENCODE_INTERNAL_FAILURE } from "./../acp-flavor-opencode";
 import { devinSignInPageRelayed, googleSignInByMarion, startAcpAuthentication } from "./../acp-sign-in";
 import {
@@ -3448,20 +3449,42 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   readonly #initializeProviderClient = Effect.fn("ProviderRuntime.initializeProviderClient")(function* (
+    this: ProviderRuntime,
     client: AgentClient,
     startTimeoutMs?: number,
+    abandoned: () => boolean = () => false,
   ) {
-    yield* client
-      .request(
-        "initialize",
-        {
-          clientInfo: { name: "marion", title: "Marion Agent", version: "0.1.0" },
-          capabilities: { experimentalApi: true, mcpServerOpenaiFormElicitation: true },
-        },
-        decodeRecordResponse,
-        startTimeoutMs,
-      )
-      .pipe(toProviderOperationFailed);
+    const initialize = (openLimitMs?: number) =>
+      client
+        .request(
+          "initialize",
+          {
+            clientInfo: { name: "marion", title: "Marion Agent", version: "0.1.0" },
+            capabilities: { experimentalApi: true, mcpServerOpenaiFormElicitation: true },
+            ...(openLimitMs === undefined ? {} : { openLimitMs }),
+          },
+          decodeRecordResponse,
+          startTimeoutMs,
+        )
+        .pipe(toProviderOperationFailed);
+    let ready = false;
+    for (const limitMs of client.startOpenLimitsMs ?? []) {
+      const attempt = yield* Effect.result(initialize(limitMs));
+      if (Result.isSuccess(attempt)) {
+        ready = true;
+        break;
+      }
+      const stalled = attempt.failure.cause instanceof SessionOpenStalledError;
+      if (!stalled || !client.running || this.#hooks.isStopping()) return yield* attempt.failure;
+      logger.warn("A provider did not open its first session in time. It starts again in a new process.", {
+        provider: client.provider,
+        limitMs,
+      });
+      yield* client.stop().pipe(toProviderOperationFailed);
+      if (abandoned() || this.#hooks.isStopping()) return yield* attempt.failure;
+      yield* providerStep(() => client.start());
+    }
+    if (!ready) yield* initialize();
     yield* providerStep(() => client.notify("initialized"));
   });
 
@@ -3486,6 +3509,7 @@ export class ProviderRuntime implements ProviderPort {
     ) {
       const driver = requireProviderDriver(provider);
       let transferred = false;
+      let abandoned = false;
       return yield* Effect.acquireUseRelease(
         providerStep(() =>
           this.#clientFactory
@@ -3506,7 +3530,7 @@ export class ProviderRuntime implements ProviderPort {
             });
             const startedAt = performance.now();
             const durationMs = () => Math.round(performance.now() - startedAt);
-            const initialize = this.#initializeProviderClient(client, startTimeoutMs);
+            const initialize = this.#initializeProviderClient(client, startTimeoutMs, () => abandoned);
             const start = interruptibleStart
               ? Effect.forkIn(Effect.exit(initialize), this.#scope).pipe(
                   Effect.flatMap((fiber) => Effect.interruptible(Fiber.join(fiber))),
@@ -3541,7 +3565,12 @@ export class ProviderRuntime implements ProviderPort {
             transferred = true;
             return { client, account };
           }),
-        (client) => (transferred ? Effect.void : client.stop().pipe(Effect.catch(() => Effect.void))),
+        (client) =>
+          Effect.suspend(() => {
+            if (transferred) return Effect.void;
+            abandoned = true;
+            return client.stop().pipe(Effect.catch(() => Effect.void));
+          }),
       );
     },
     Effect.mapError((failure) => new ProviderOperationFailed({ cause: this.#withExitDetail(failure.cause) })),

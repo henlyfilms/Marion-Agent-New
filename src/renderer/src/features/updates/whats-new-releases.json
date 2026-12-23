@@ -7,7 +7,7 @@
       {
         "type": "fixed",
         "items": [
-          "Open a Gemini chat again after 3 seconds when Google's service hangs. Before, a new chat could wait a minute or more.",
+          "Start Gemini and its chats again after 3 seconds when Google's service hangs. Before, they could wait a minute or more.",
           "Send a message after 5 seconds at most when a provider is slow to tell how much of your plan is used. Before, it could wait up to 30 seconds."
         ]
       }

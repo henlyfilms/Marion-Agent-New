@@ -43,6 +43,7 @@ export interface AgentClient {
   readonly userInputNote?: boolean;
   readonly modelAddressVariable?: string;
   readonly running: boolean;
+  readonly startOpenLimitsMs?: readonly number[];
   readonly readHistory?: ReadProviderHistory;
   readonly deferredMcpTools?: (externalThreadId: string) => boolean;
   readonly mcpToolsFixedAtStart?: (externalThreadId: string) => boolean;
