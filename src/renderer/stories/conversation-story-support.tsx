@@ -97,10 +97,10 @@ export function StoryAppProviders(props: ParentProps) {
             <SettingsProvider>
               <LayoutProvider>
                 <UpdatesProvider>
-                  <CustomProvidersProvider>
-                    <CustomAgentsProvider>
-                      <ProviderDetectionProvider>
-                        <ServersProvider>
+                  <ServersProvider>
+                    <CustomProvidersProvider>
+                      <CustomAgentsProvider>
+                        <ProviderDetectionProvider>
                           <DynamicIslandProvider>
                             <ServerSettingsProvider>
                               <ServerSwitchProvider>
@@ -116,10 +116,10 @@ export function StoryAppProviders(props: ParentProps) {
                               </ServerSwitchProvider>
                             </ServerSettingsProvider>
                           </DynamicIslandProvider>
-                        </ServersProvider>
-                      </ProviderDetectionProvider>
-                    </CustomAgentsProvider>
-                  </CustomProvidersProvider>
+                        </ProviderDetectionProvider>
+                      </CustomAgentsProvider>
+                    </CustomProvidersProvider>
+                  </ServersProvider>
                 </UpdatesProvider>
               </LayoutProvider>
             </SettingsProvider>
