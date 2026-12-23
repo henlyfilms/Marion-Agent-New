@@ -33,10 +33,57 @@ The tunnel holds a session on its standard input. It ends with the app, also aft
 
 ## Move a chat
 
-Not built yet. The base is the existing move to a linked environment (`peer/handoff/ThreadHandoff.ts`). It
-gets the native session of the provider, the attachments and the way back. Claude Code continues a session
-file that another computer wrote, when the file is in the folder for the new path (tested 2026-12-22 with
-2.1 on the Mac). The same test for Codex is open.
+A chat moves whole and keeps its id. The code is in `apps/server/src/servers/move/`.
+
+| Part | Role |
+| --- | --- |
+| `ChatMove.ts` | One computer's side: packs a chat, takes one in, and settles its own part after a restart. |
+| `chatMoveHttp.ts` | The routes `/api/marion-agent/chat-move/*` on each server, and the client for them. They need `access:write`. |
+| `ChatMoveBroker.ts` | The Mac leads each move, also one between two servers. The Mac always connects, so no server needs a way to the Mac. |
+| `chatMoveBrokerHttp.ts` | `/api/marion-agent/servers/move/*`: check, start, status and cancel. Only the window in Marion Agent may call them. |
+| `state/chatMove.ts`, `useChatComputers.ts` (web) | The picker in the composer of a started chat, the question, the progress and the errors. |
+
+What goes along: all stored rows of the chat and of its helper chats, the older messages of the chat that it
+was branched from, the attachments, the session files of Claude and Codex, the saved states (checkpoints), and
+the project files. The unit is the stored rows, not the event log, because the server deletes old events
+after about a day. `MOVED_TABLES` and `TABLES_THAT_STAY` in `chatMoveRows.ts` name each table with a chat id.
+A test fails when a new table is in neither list.
+
+- Git projects travel as a bundle with the commits that the other computer does not have, and with the
+  uncommitted and new files. A project that is already there gets a new worktree for the chat.
+- A folder without Git travels as an archive: at most 500 MB and 20,000 files.
+- On the way back, the original folder goes forward in place if it is still as the chat left it. If it is
+  not, a Git project gets a new worktree, and a plain folder keeps the older files in
+  `<userdata>/chat-moves/<move>/safety`. The window then says where they are.
+- These stay and the window lists them first: files with keys or passwords (`privateFiles.ts`), files that Git
+  ignores (not the folders that a project builds again), links, and schedules of the chat. Sign-ins never move.
+
+### One live copy
+
+1. The first computer refuses a chat that works, then closes it (`departing`) and packs it.
+2. The parts go over with a size and a SHA-256 for each.
+3. The first computer seals the move. From here it does not open the chat again by itself.
+4. The other computer puts the files in place and stores the rows in one database transaction. This
+   transaction is the commit point.
+5. The first copy becomes read-only (`departed`) and names the other computer.
+
+Before step 3, an error, a cancel or a restart opens the chat where it was. After step 3, only the other
+computer's answer decides: the broker asks again until it gets one, also after a restart. Commit and cancel
+give the same answer when they are repeated. A computer that stopped in step 4 takes the half-placed files
+back when it starts.
+
+A return replaces the old copy only if that copy did not change since it left, in Marion or in the session file
+of the provider. If both changed, Marion refuses and mixes nothing. Both computers must have the same table
+layout; the installer keeps them on the same version.
+
+Nothing starts on the other computer because a chat arrives. It gets one `thread.created` event for each chat.
+The relay to phones skips it, and an open window loads the chat again.
+
+### Limits
+
+- Chats that belong to the Claude or ChatGPT desktop app stay on the Mac, because that app needs them.
+- A phone cannot start a move yet.
+- Between steps 3 and 5 the chat stays closed while the other computer does not answer.
 
 ## Safety
 
