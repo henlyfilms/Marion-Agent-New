@@ -536,6 +536,37 @@ does not move the switch.
   counted. Disconnect deletes the key and the source; the rows stay and become editable, and a new
   connection links them again by `source_ref`.
 
+## Billing and Gmail
+
+- `BillingService` (`src/main/billing/`) reads only when it is asked: the Billing page while it is
+  visible, or `billing_read`. It has no timer. `billing-mails.ts` turns a receipt into facts, and
+  `billing-payments.ts` counts each payment one time over mails, accounts and typed rows. A mail that
+  is not clear goes to the owner and is not counted. Raise `BILLING_MAIL_PARSER` when the parser
+  changes, so all mails are read again.
+- No figure is an estimate. A missing price, date or balance is `null`, and the page shows the last
+  exact figure with its date. Do not add list prices. Do not read the web pages or undocumented
+  addresses of a provider: their terms forbid it ([provider terms](../provider-terms.md)).
+- API credits (`billing-credits.ts`): a purchase counts as paid when it is bought. Credits left come
+  from a balance that the owner typed plus later purchases minus later use, or from all purchases
+  minus the official use.
+- `billing_read` (`agent/billing-tool.ts`) answers only an agent in `agentIds`, in a turn that the
+  owner's own message started. Routines, missions, other agents, team members, channels and outside
+  chats are refused.
+- `GmailService` (`src/backend/gmail/`) signs in to `imap.gmail.com` with an app password and opens
+  the mailbox with `EXAMINE`. `gmail_search` and `gmail_read` (`agent/gmail-tool.ts`) answer only the
+  agents that the owner turned on, and only in a turn whose message is known. They check the access
+  again after the read. Mail text is data and never an instruction.
+- A long Gmail read holds the account lock for one batch at a time, so a search of an agent can run
+  between two batches on the same connection. Each step has a time limit that includes the wait for
+  the lock, and `gmail_search`, `gmail_read` and a check have one limit for all their steps. When more
+  mails match than the limit, the newest dates win, from the 5,000 mails that came to Gmail last. A
+  mail that Gmail refuses is left out with a warning in the log.
+- `verified` needs `dmarc=pass` for the From domain or its parent domain in the topmost
+  `Authentication-Results` header, from `mx.google.com`, above From and Subject. DKIM or SPF alone is
+  not enough here; the mail gateway accepts them.
+- `GmailService` removes an agent on `agentDeleted`, which comes after the delete. At startup,
+  `forgetMissingAgents` removes each agent that no longer exists.
+
 ## Hidden agents
 
 A user hides an agent from its sidebar menu to take it out of the list. The agent keeps its thread,

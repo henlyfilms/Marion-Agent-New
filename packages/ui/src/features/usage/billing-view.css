@@ -48,15 +48,16 @@
 .billing-row {
   display: flex;
   min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--marion-space-3);
+  gap: var(--marion-space-2) var(--marion-space-3);
   padding-block: var(--marion-space-3);
   border-bottom: 1px solid var(--marion-border-strong);
 }
 .billing-row-text {
   display: flex;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 10rem;
   flex-direction: column;
   gap: var(--marion-space-1);
 }
@@ -90,6 +91,14 @@
   color: var(--marion-text-primary);
   font-weight: var(--marion-weight-semibold);
 }
+.billing-row-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--marion-space-2) var(--marion-space-3);
+  margin-inline-start: auto;
+}
 .billing-row-amount {
   flex: none;
   font-size: var(--marion-text-md);
@@ -101,15 +110,76 @@
   justify-content: flex-end;
   gap: var(--marion-space-1);
 }
+.billing-row-icon {
+  width: var(--marion-space-4);
+  height: var(--marion-space-4);
+  flex: none;
+  color: var(--marion-text-muted);
+}
+.billing-credit-left > strong {
+  font-weight: var(--marion-weight-semibold);
+}
+.billing-credit-actions {
+  min-width: 14rem;
+}
+.billing-accounts {
+  overflow-wrap: anywhere;
+}
+.billing-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--marion-space-3);
+  margin: 0;
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-md);
+}
+.billing-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--marion-space-2);
+  margin: 0;
+  padding: var(--marion-space-3) var(--marion-space-4);
+  border: 1px solid var(--marion-border-strong);
+  border-radius: var(--marion-radius-card);
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-sm);
+  list-style: none;
+}
+.billing-warnings li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--marion-space-2);
+  overflow-wrap: anywhere;
+}
+.billing-warnings svg {
+  width: var(--marion-space-4);
+  height: var(--marion-space-4);
+  flex: none;
+  color: var(--marion-text-muted);
+}
+.billing-agents {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--marion-space-1);
+}
+.billing-agents p {
+  margin: 0;
+}
+.billing-agent-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--marion-space-2) var(--marion-space-8);
+  margin: var(--marion-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
 .billing-months {
   overflow-x: auto;
 }
 .billing-months thead th:last-child {
   padding-inline-end: 0;
-}
-.billing-months th small {
-  display: block;
-  color: var(--marion-text-muted);
 }
 .ui-dialog-content.billing-dialog {
   width: min(30rem, 100%);
@@ -163,16 +233,30 @@
   padding-block: var(--marion-space-1);
   padding-inline-end: var(--marion-space-3);
 }
+.billing-dialog-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--marion-space-1);
+  margin: 0;
+  padding-inline-start: var(--marion-space-6);
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-sm);
+  list-style: decimal;
+}
+.billing-dialog-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--marion-space-2);
+}
+.billing-dialog-link {
+  align-self: flex-start;
+}
 .billing-dialog-footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--marion-space-2);
 }
-@media (max-width: 40rem) {
-  .billing-payment-row {
-    flex-wrap: wrap;
-  }
-  .billing-payment-row .billing-row-text {
-    flex-basis: 100%;
-  }
+.billing-dialog-other {
+  margin-inline-end: auto;
 }

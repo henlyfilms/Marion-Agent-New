@@ -158,3 +158,4 @@ export const TelegramConnected = connector("telegram");
 export const OnePasswordConnected = connector("onepassword");
 
 export const BitwardenConnected = connector("bitwarden");
+export const GmailConnected = connector("gmail");

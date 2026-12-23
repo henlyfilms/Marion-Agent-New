@@ -1,18 +1,27 @@
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
+  BILLING_API_PROVIDERS,
+  BILLING_CHANGE_KINDS,
+  BILLING_CREDIT_SOURCES,
   BILLING_INTERVALS,
   BILLING_LIMITS,
-  BILLING_PAYMENT_STATES,
+  BILLING_MAIL_PROBLEMS,
+  BILLING_MAIL_STATES,
+  BILLING_PAYMENT_SOURCES,
   BILLING_PLAN_PROVIDERS,
   BILLING_READ_STATES,
+  BILLING_REPORT_STATES,
   BILLING_SERVICES,
   BILLING_SOURCES,
   BILLING_VALUE_STATES,
+  type BillingApiCredit,
+  type BillingMail,
   type BillingMonth,
   type BillingOverview,
   type BillingPayment,
   type BillingPlan,
   type BillingPlanChoice,
-  type BillingSum,
+  type BillingWarning,
 } from "@marion/contracts/ipc";
 import {
   type DynamicRecord,
@@ -80,46 +89,105 @@ function planChoice(value: unknown): BillingPlanChoice {
   };
 }
 
+const identifier = (value: unknown) => text(value, BILLING_LIMITS.id);
+const planProvider = (value: unknown) => choice(BILLING_PLAN_PROVIDERS, value);
+const apiProvider = (value: unknown) => choice(BILLING_API_PROVIDERS, value);
+const service = (value: unknown) => choice(BILLING_SERVICES, value);
+const source = (value: unknown) => choice(BILLING_SOURCES, value);
+
 function plan(value: unknown): BillingPlan {
   const row = record(value);
-  const detected = record(row.detected);
   return {
-    provider: choice(BILLING_PLAN_PROVIDERS, row.provider),
+    provider: planProvider(row.provider),
     state: choice(BILLING_READ_STATES, row.state),
-    readAt: orNull(row.readAt, date),
     name: orNull(row.name, planName),
+    nameSource: orNull(row.nameSource, source),
     priceUsd: orNull(row.priceUsd, amount),
-    priceSource: orNull(row.priceSource, (source) => choice(["list", "user"], source)),
     interval: choice(BILLING_INTERVALS, row.interval),
+    lastPaidUsd: orNull(row.lastPaidUsd, amount),
+    lastPaidDate: orNull(row.lastPaidDate, date),
     periodStart: orNull(row.periodStart, date),
     nextDate: orNull(row.nextDate, date),
-    dateSource: orNull(row.dateSource, (source) => choice(BILLING_SOURCES, source)),
+    dateSource: orNull(row.dateSource, source),
+    dateReadOn: orNull(row.dateReadOn, date),
     renews: flag(row.renews),
     periodValueUsd: orNull(row.periodValueUsd, amount),
     periodValuePartial: flag(row.periodValuePartial),
-    detected: { name: orNull(detected.name, planName), priceUsd: orNull(detected.priceUsd, amount) },
+    detectedName: orNull(row.detectedName, planName),
     choice: orNull(row.choice, planChoice),
   };
+}
+
+function credit(value: unknown): BillingApiCredit {
+  const row = record(value);
+  return {
+    provider: apiProvider(row.provider),
+    report: choice(BILLING_REPORT_STATES, row.report),
+    readAt: orNull(row.readAt, date),
+    boughtUsd: orNull(row.boughtUsd, signedAmount),
+    paidUsd: orNull(row.paidUsd, signedAmount),
+    usedUsd: orNull(row.usedUsd, amount),
+    monthUsedUsd: orNull(row.monthUsedUsd, amount),
+    leftUsd: orNull(row.leftUsd, signedAmount),
+    leftSource: orNull(row.leftSource, (value) => choice(BILLING_CREDIT_SOURCES, value)),
+    leftReadOn: orNull(row.leftReadOn, date),
+    leftFollowsUse: flag(row.leftFollowsUse),
+  };
+}
+
+function mail(value: unknown): BillingMail {
+  const row = record(value);
+  return {
+    id: identifier(row.id),
+    account: text(row.account, BILLING_LIMITS.address),
+    from: text(row.from, BILLING_LIMITS.address),
+    subject: text(row.subject, BILLING_LIMITS.subject),
+    date: date(row.date),
+    problem: choice(BILLING_MAIL_PROBLEMS, row.problem),
+    service: orNull(row.service, service),
+    amountUsd: orNull(row.amountUsd, signedAmount),
+  };
+}
+
+function warning(value: unknown): BillingWarning {
+  const row = record(value);
+  switch (row.kind) {
+    case "low-credit":
+      return { kind: row.kind, provider: apiProvider(row.provider), leftUsd: signedAmount(row.leftUsd) };
+    case "renews-soon":
+      return {
+        kind: row.kind,
+        provider: planProvider(row.provider),
+        date: date(row.date),
+        amountUsd: orNull(row.amountUsd, amount),
+      };
+    case "ends-soon":
+    case "no-receipt":
+      return { kind: row.kind, provider: planProvider(row.provider), date: date(row.date) };
+    case "changed":
+      return {
+        kind: row.kind,
+        provider: planProvider(row.provider),
+        date: date(row.date),
+        change: choice(BILLING_CHANGE_KINDS, row.change),
+        from: orNull(row.from, planName),
+        to: orNull(row.to, planName),
+      };
+    default:
+      return invalid();
+  }
 }
 
 function payment(value: unknown): BillingPayment {
   const row = record(value);
   return {
-    id: text(row.id, BILLING_LIMITS.id),
-    service: choice(BILLING_SERVICES, row.service),
+    id: identifier(row.id),
+    service: service(row.service),
     date: date(row.date),
-    amountUsd: orNull(row.amountUsd, signedAmount),
+    amountUsd: signedAmount(row.amountUsd),
+    taxUsd: orNull(row.taxUsd, signedAmount),
     note: text(row.note, BILLING_LIMITS.note),
-    state: choice(BILLING_PAYMENT_STATES, row.state),
-  };
-}
-
-function sum(value: unknown): BillingSum {
-  const row = record(value);
-  return {
-    confirmedUsd: signedAmount(row.confirmedUsd),
-    estimatedUsd: amount(row.estimatedUsd),
-    unknownPayments: amount(row.unknownPayments),
+    source: choice(BILLING_PAYMENT_SOURCES, row.source),
   };
 }
 
@@ -127,7 +195,8 @@ function month(value: unknown): BillingMonth {
   const row = record(value);
   return {
     month: date(row.month),
-    ...sum(row),
+    paidUsd: orNull(row.paidUsd, signedAmount),
+    apiUsedUsd: orNull(row.apiUsedUsd, amount),
     modalUsedUsd: orNull(row.modalUsedUsd, amount),
     colabUnits: orNull(row.colabUnits, amount),
   };
@@ -138,9 +207,11 @@ export function decodeBillingOverview(value: unknown): BillingOverview {
   const modal = record(overview.modal);
   const colab = record(overview.colab);
   const totals = record(overview.totals);
+  const receipts = record(overview.receipts);
   return {
     today: date(overview.today),
     plans: list(overview.plans, BILLING_PLAN_PROVIDERS.length, plan),
+    credits: list(overview.credits, BILLING_API_PROVIDERS.length, credit),
     modal: {
       state: choice(BILLING_READ_STATES, modal.state),
       readAt: orNull(modal.readAt, date),
@@ -154,17 +225,30 @@ export function decodeBillingOverview(value: unknown): BillingOverview {
       balanceUnits: orNull(colab.balanceUnits, amount),
       unitsPerHour: orNull(colab.unitsPerHour, amount),
       monthUnits: amount(colab.monthUnits),
-      monthListUsd: amount(colab.monthListUsd),
+    },
+    receipts: {
+      state: choice(BILLING_MAIL_STATES, receipts.state),
+      accounts: list(receipts.accounts, BILLING_LIMITS.mails, (account) => text(account, BILLING_LIMITS.address)),
+      inboxOnly: flag(receipts.inboxOnly),
+      missed: flag(receipts.missed),
+      readAt: orNull(receipts.readAt, date),
+      unread: list(receipts.unread, BILLING_LIMITS.mails, mail),
     },
     payments: list(overview.payments, BILLING_LIMITS.payments, payment),
     months: list(overview.months, BILLING_LIMITS.months, month),
-    totals: { month: sum(totals.month), year: sum(totals.year), all: sum(totals.all) },
+    totals: {
+      monthUsd: orNull(totals.monthUsd, signedAmount),
+      yearUsd: orNull(totals.yearUsd, signedAmount),
+      allUsd: orNull(totals.allUsd, signedAmount),
+      since: orNull(totals.since, date),
+      creditLeftUsd: orNull(totals.creditLeftUsd, signedAmount),
+      creditMissing: list(totals.creditMissing, BILLING_API_PROVIDERS.length, apiProvider),
+    },
+    warnings: list(overview.warnings, BILLING_LIMITS.warnings, warning),
+    agentIds: list(overview.agentIds, BILLING_LIMITS.agents, (agentId) => text(agentId, INPUT_LIMITS.identifier)),
     valueState: choice(BILLING_VALUE_STATES, overview.valueState),
     monthPlanValueUsd: orNull(overview.monthPlanValueUsd, amount),
-    monthApiUseUsd: orNull(overview.monthApiUseUsd, amount),
     monthValuePartial: flag(overview.monthValuePartial),
-    valueMissing: list(overview.valueMissing, BILLING_PLAN_PROVIDERS.length, (provider) =>
-      choice(BILLING_PLAN_PROVIDERS, provider),
-    ),
+    valueMissing: list(overview.valueMissing, BILLING_PLAN_PROVIDERS.length, planProvider),
   };
 }

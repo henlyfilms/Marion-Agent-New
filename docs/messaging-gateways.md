@@ -82,7 +82,8 @@ The From line of a mail can be false. Marion Agent reads the topmost `Authentica
 which the owner's own mail server adds. Its server name (authserv-id) must be the one in the mail
 setup ("Mail server name", `mx.google.com` for Gmail when empty, else the IMAP host). The header must
 show `dmarc=pass` for the From domain, or `dkim=pass` or `spf=pass` for a domain that matches the From
-domain or one of its subdomains. Without that, the sender shows as blocked with the reason, and no
+domain or one of its subdomains. A header with `dmarc=fail` never counts, also when DKIM or SPF passes.
+Without that, the sender shows as blocked with the reason, and no
 turn starts. A server that adds no such header, or uses another name, blocks every sender until the
 name is right.
 

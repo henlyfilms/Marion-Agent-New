@@ -1,13 +1,25 @@
 export const BILLING_PLAN_PROVIDERS = ["claude", "chatgpt", "google"] as const;
 export type BillingPlanProvider = (typeof BILLING_PLAN_PROVIDERS)[number];
 
-export const BILLING_SERVICES = [...BILLING_PLAN_PROVIDERS, "colab", "modal", "other"] as const;
+export const BILLING_API_PROVIDERS = ["claude-api", "openai-api", "gemini-api"] as const;
+export type BillingApiProvider = (typeof BILLING_API_PROVIDERS)[number];
+
+export const BILLING_KEY_PROVIDERS = ["claude-api", "openai-api"] as const;
+export type BillingKeyProvider = (typeof BILLING_KEY_PROVIDERS)[number];
+
+export const BILLING_SERVICES = [
+  ...BILLING_PLAN_PROVIDERS,
+  ...BILLING_API_PROVIDERS,
+  "colab",
+  "modal",
+  "other",
+] as const;
 export type BillingService = (typeof BILLING_SERVICES)[number];
 
 export const BILLING_INTERVALS = ["month", "year"] as const;
 export type BillingInterval = (typeof BILLING_INTERVALS)[number];
 
-export const BILLING_SOURCES = ["provider", "estimated", "user"] as const;
+export const BILLING_SOURCES = ["receipt", "provider", "user"] as const;
 export type BillingSource = (typeof BILLING_SOURCES)[number];
 
 export const BILLING_READ_STATES = ["ready", "not-set-up", "signed-out", "failed", "unread"] as const;
@@ -16,14 +28,34 @@ export type BillingReadState = (typeof BILLING_READ_STATES)[number];
 export const BILLING_VALUE_STATES = ["ready", "not-allowed", "failed", "unread"] as const;
 export type BillingValueState = (typeof BILLING_VALUE_STATES)[number];
 
-export const BILLING_PAYMENT_STATES = ["confirmed", "estimated", "unknown"] as const;
-export type BillingPaymentState = (typeof BILLING_PAYMENT_STATES)[number];
-
-export const BILLING_PAYMENT_SOURCES = ["typed", "confirmed", "pasted"] as const;
+export const BILLING_PAYMENT_SOURCES = ["receipt", "pasted", "typed"] as const;
 export type BillingPaymentSource = (typeof BILLING_PAYMENT_SOURCES)[number];
 
+export const BILLING_MAIL_STATES = ["not-set-up", "ready", "refused", "failed", "unread"] as const;
+export type BillingMailState = (typeof BILLING_MAIL_STATES)[number];
+
+export const BILLING_REPORT_STATES = [
+  "no-report",
+  "no-key",
+  "no-data",
+  "ready",
+  "refused",
+  "failed",
+  "unread",
+] as const;
+export type BillingReportState = (typeof BILLING_REPORT_STATES)[number];
+
+export const BILLING_MAIL_PROBLEMS = ["amount", "currency", "service", "sender", "unproven"] as const;
+export type BillingMailProblem = (typeof BILLING_MAIL_PROBLEMS)[number];
+
+export const BILLING_CHANGE_KINDS = ["started", "plan", "price", "cancelled"] as const;
+type BillingChangeKind = (typeof BILLING_CHANGE_KINDS)[number];
+
+export const BILLING_CREDIT_SOURCES = ["typed", "calculated"] as const;
+type BillingCreditSource = (typeof BILLING_CREDIT_SOURCES)[number];
+
 export const BILLING_LIMITS = {
-  payments: 2_000,
+  payments: 5_000,
   paymentsPerRequest: 500,
   amountUsd: 1_000_000,
   name: 80,
@@ -31,33 +63,23 @@ export const BILLING_LIMITS = {
   id: 100,
   months: 600,
   pastedText: 200_000,
+  key: 400,
+  subject: 200,
+  address: 254,
+  messageId: 1_000,
+  mails: 200,
+  agents: 500,
+  warnings: 50,
+  lowCreditUsd: 5,
+  soonDays: 7,
+  changeDays: 30,
 } as const;
 
-export const BILLING_LIST_PRICES: Readonly<
-  Record<BillingPlanProvider, readonly { readonly name: string; readonly priceUsd: number }[]>
-> = {
-  claude: [
-    { name: "Pro", priceUsd: 20 },
-    { name: "Max 5x", priceUsd: 100 },
-    { name: "Max 20x", priceUsd: 200 },
-  ],
-  chatgpt: [
-    { name: "Go", priceUsd: 8 },
-    { name: "Plus", priceUsd: 20 },
-    { name: "Pro 5x", priceUsd: 100 },
-    { name: "Pro 20x", priceUsd: 200 },
-  ],
-  google: [
-    { name: "AI Plus", priceUsd: 7.99 },
-    { name: "AI Pro", priceUsd: 19.99 },
-    { name: "AI Ultra 5x", priceUsd: 100 },
-    { name: "AI Ultra 20x", priceUsd: 200 },
-  ],
+export const BILLING_PLAN_NAMES: Readonly<Record<BillingPlanProvider, readonly string[]>> = {
+  claude: ["Pro", "Max 5x", "Max 20x"],
+  chatgpt: ["Go", "Plus", "Pro 5x", "Pro 20x"],
+  google: ["AI Plus", "AI Pro", "AI Ultra 5x", "AI Ultra 20x"],
 };
-
-export function billingListPrice(provider: BillingPlanProvider, name: string | null): number | null {
-  return BILLING_LIST_PRICES[provider].find((plan) => plan.name === name)?.priceUsd ?? null;
-}
 
 export interface BillingPlanChoice {
   name: string | null;
@@ -68,18 +90,20 @@ export interface BillingPlanChoice {
 export interface BillingPlan {
   provider: BillingPlanProvider;
   state: BillingReadState;
-  readAt: string | null;
   name: string | null;
+  nameSource: BillingSource | null;
   priceUsd: number | null;
-  priceSource: "list" | "user" | null;
   interval: BillingInterval;
+  lastPaidUsd: number | null;
+  lastPaidDate: string | null;
   periodStart: string | null;
   nextDate: string | null;
   dateSource: BillingSource | null;
+  dateReadOn: string | null;
   renews: boolean;
   periodValueUsd: number | null;
   periodValuePartial: boolean;
-  detected: { name: string | null; priceUsd: number | null };
+  detectedName: string | null;
   choice: BillingPlanChoice | null;
 }
 
@@ -87,12 +111,54 @@ export interface BillingPayment {
   id: string;
   service: BillingService;
   date: string;
-  amountUsd: number | null;
+  amountUsd: number;
+  taxUsd: number | null;
   note: string;
-  state: BillingPaymentState;
+  source: BillingPaymentSource;
 }
 
-export interface BillingModal {
+export interface BillingApiCredit {
+  provider: BillingApiProvider;
+  report: BillingReportState;
+  readAt: string | null;
+  boughtUsd: number | null;
+  paidUsd: number | null;
+  usedUsd: number | null;
+  monthUsedUsd: number | null;
+  leftUsd: number | null;
+  leftSource: BillingCreditSource | null;
+  leftReadOn: string | null;
+  leftFollowsUse: boolean;
+}
+
+export interface BillingMail {
+  id: string;
+  account: string;
+  from: string;
+  subject: string;
+  date: string;
+  problem: BillingMailProblem;
+  service: BillingService | null;
+  amountUsd: number | null;
+}
+
+export interface BillingPlanChange {
+  kind: "changed";
+  provider: BillingPlanProvider;
+  date: string;
+  change: BillingChangeKind;
+  from: string | null;
+  to: string | null;
+}
+
+export type BillingWarning =
+  | { kind: "low-credit"; provider: BillingApiProvider; leftUsd: number }
+  | { kind: "renews-soon"; provider: BillingPlanProvider; date: string; amountUsd: number | null }
+  | { kind: "ends-soon"; provider: BillingPlanProvider; date: string }
+  | { kind: "no-receipt"; provider: BillingPlanProvider; date: string }
+  | BillingPlanChange;
+
+interface BillingModal {
   state: BillingReadState;
   readAt: string | null;
   usedUsd: number | null;
@@ -100,43 +166,56 @@ export interface BillingModal {
   billedUsd: number | null;
 }
 
-export interface BillingColab {
+interface BillingColab {
   state: BillingReadState;
   readAt: string | null;
   balanceUnits: number | null;
   unitsPerHour: number | null;
   monthUnits: number;
-  monthListUsd: number;
 }
 
 export interface BillingMonth {
   month: string;
-  confirmedUsd: number;
-  estimatedUsd: number;
-  unknownPayments: number;
+  paidUsd: number | null;
+  apiUsedUsd: number | null;
   modalUsedUsd: number | null;
   colabUnits: number | null;
 }
 
-export interface BillingSum {
-  confirmedUsd: number;
-  estimatedUsd: number;
-  unknownPayments: number;
+interface BillingTotals {
+  monthUsd: number | null;
+  yearUsd: number | null;
+  allUsd: number | null;
+  since: string | null;
+  creditLeftUsd: number | null;
+  creditMissing: BillingApiProvider[];
+}
+
+interface BillingReceipts {
+  state: BillingMailState;
+  accounts: string[];
+  inboxOnly: boolean;
+  missed: boolean;
+  readAt: string | null;
+  unread: BillingMail[];
 }
 
 export interface BillingOverview {
   today: string;
   plans: BillingPlan[];
+  credits: BillingApiCredit[];
   modal: BillingModal;
   colab: BillingColab;
+  receipts: BillingReceipts;
   payments: BillingPayment[];
   months: BillingMonth[];
-  totals: { month: BillingSum; year: BillingSum; all: BillingSum };
+  totals: BillingTotals;
+  warnings: BillingWarning[];
+  agentIds: string[];
   valueState: BillingValueState;
   monthPlanValueUsd: number | null;
   monthValuePartial: boolean;
   valueMissing: BillingPlanProvider[];
-  monthApiUseUsd: number | null;
 }
 
 export interface BillingOverviewInput {
@@ -156,8 +235,9 @@ export interface BillingPaymentInput {
 
 export interface BillingAddPaymentsInput {
   service: BillingService;
-  source: BillingPaymentSource;
+  source: "typed" | "pasted";
   payments: BillingPaymentInput[];
+  mailId?: string;
 }
 
 export interface BillingEditPaymentInput extends BillingPaymentInput {
@@ -167,6 +247,24 @@ export interface BillingEditPaymentInput extends BillingPaymentInput {
 
 export interface BillingPaymentReference {
   id: string;
+}
+
+export interface BillingMailReference {
+  id: string;
+}
+
+export interface BillingKeyInput {
+  provider: BillingKeyProvider;
+  key: string | null;
+}
+
+export interface BillingBalanceInput {
+  provider: BillingApiProvider;
+  balanceUsd: number | null;
+}
+
+export interface BillingAgentsInput {
+  agentIds: string[];
 }
 
 const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/u;
@@ -200,33 +298,10 @@ export function billingDayDistance(a: string, b: string): number {
   return Math.round(Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000);
 }
 
-export function billingPeriodAt(
-  anchor: string,
-  interval: BillingInterval,
-  today: string,
-): { start: string; next: string } {
-  const step = interval === "year" ? 12 : 1;
-  const [anchorYear = 0, anchorMonth = 1] = anchor.split("-").map(Number);
-  const [year = 0, month = 1] = today.split("-").map(Number);
-  let count = Math.floor((year * 12 + month - (anchorYear * 12 + anchorMonth)) / step);
-  if (addBillingMonths(anchor, count * step) > today) count -= 1;
-  return { start: addBillingMonths(anchor, count * step), next: addBillingMonths(anchor, (count + 1) * step) };
-}
-
 export function isFarBillingDate(nextDate: string, interval: BillingInterval, today: string): boolean {
-  return nextDate > billingPeriodAt(nextDate, interval, today).next;
+  return nextDate > addBillingMonths(today, interval === "year" ? 12 : 1);
 }
 
-export function sumBillingPayments(payments: readonly BillingPayment[]): BillingSum {
-  const sum: BillingSum = { confirmedUsd: 0, estimatedUsd: 0, unknownPayments: 0 };
-  for (const payment of payments) {
-    if (payment.amountUsd === null) sum.unknownPayments += 1;
-    else if (payment.state === "confirmed") sum.confirmedUsd += payment.amountUsd;
-    else sum.estimatedUsd += payment.amountUsd;
-  }
-  return { ...sum, confirmedUsd: roundCents(sum.confirmedUsd), estimatedUsd: roundCents(sum.estimatedUsd) };
-}
-
-function roundCents(value: number): number {
-  return Math.round(value * 100) / 100;
+export function sumBillingAmounts(amounts: readonly number[]): number {
+  return amounts.reduce((sum, amount) => sum + Math.round(amount * 100), 0) / 100;
 }

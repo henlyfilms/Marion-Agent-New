@@ -1331,7 +1331,7 @@ export class CrmWrite {
           label: payment.label,
           amountMinor: part.amountMinor,
           dueOn: part.dueOn,
-          planOn,
+          ...(planOn === undefined ? {} : { planOn }),
           paidAt: null,
           method: payment.method,
         }).number,

@@ -1,0 +1,34 @@
+.gmail-connector-form,
+.gmail-connector-steps {
+  display: grid;
+  gap: var(--marion-space-3);
+}
+
+.gmail-connector-steps {
+  gap: var(--marion-space-2);
+  margin: 0;
+  padding-inline-start: var(--marion-space-4);
+  list-style: decimal;
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
+}
+
+.gmail-connector-steps > li::marker {
+  color: var(--marion-text-muted);
+}
+
+.gmail-connector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--marion-space-2);
+  align-items: center;
+}
+
+.gmail-connector-account .ui-item-title {
+  overflow-wrap: anywhere;
+}
+
+.gmail-connector-account .ui-item-description {
+  white-space: normal;
+}

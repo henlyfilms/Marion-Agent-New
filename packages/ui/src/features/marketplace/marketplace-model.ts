@@ -80,6 +80,7 @@ const CONNECTOR_SETUP = {
   bitwarden: "vault",
   protonpass: "vault",
   github: "account",
+  gmail: "account",
 } as const satisfies Record<ConnectorId, AppSetup>;
 
 const FLOW_SETUP = {

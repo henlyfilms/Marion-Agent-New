@@ -1,17 +1,8 @@
-import { BILLING_LIMITS, type BillingInterval, type BillingPlanProvider } from "@marion/contracts/ipc";
+import { BILLING_LIMITS, type BillingPlanProvider } from "@marion/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
-import type { ColabDay, ModalMonth, PlanReading } from "./billing-store";
+import { localDay } from "./billing-days";
+import type { ColabDay, ModalMonth } from "./billing-store";
 import type { BillingUse, MachineUse } from "./billing-summary";
-
-export function localDay(at: number): string {
-  const date = new Date(at);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-function dayOf(value: unknown): string | null {
-  const at = typeof value === "string" ? Date.parse(value) : Number.NaN;
-  return Number.isFinite(at) ? localDay(at) : null;
-}
 
 function record(value: unknown): DynamicRecord | null {
   return isDynamicRecord(value) ? value : null;
@@ -25,125 +16,36 @@ function planLabel(value: string): string {
   return value.trim().slice(0, BILLING_LIMITS.name);
 }
 
-interface ListedPlan {
-  name: string;
-  priceUsd: number | null;
-}
-
-const CHATGPT_PLANS: Readonly<Record<string, ListedPlan>> = {
-  free: { name: "Free", priceUsd: 0 },
-  go: { name: "Go", priceUsd: 8 },
-  plus: { name: "Plus", priceUsd: 20 },
-  prolite: { name: "Pro 5x", priceUsd: 100 },
-  pro: { name: "Pro 20x", priceUsd: 200 },
-  team: { name: "Business", priceUsd: null },
-  business: { name: "Business", priceUsd: null },
-  enterprise: { name: "Enterprise", priceUsd: null },
-  edu: { name: "Edu", priceUsd: null },
+const CHATGPT_PLANS: Readonly<Record<string, string>> = {
+  free: "Free",
+  go: "Go",
+  plus: "Plus",
+  prolite: "Pro 5x",
+  pro: "Pro 20x",
+  team: "Business",
+  business: "Business",
+  enterprise: "Enterprise",
+  edu: "Edu",
 };
 
-function chatgptPlan(type: string | null): ListedPlan | null {
-  if (type === null) return null;
-  return CHATGPT_PLANS[type.toLowerCase()] ?? { name: planLabel(type), priceUsd: null };
+export function readChatgptPlan(type: string | null): string | null {
+  if (type === null || type.trim() === "" || type === "unknown") return null;
+  return CHATGPT_PLANS[type.toLowerCase()] ?? planLabel(type);
 }
 
-export interface ChatgptSignIn {
-  accessToken: string;
-  accountId: string;
-  earlier: { start: string; name: string | null; priceUsd: number | null } | null;
-}
-
-export function readChatgptSignIn(value: unknown): ChatgptSignIn | null {
-  const tokens = record(record(value)?.tokens);
-  const accessToken = string(tokens?.access_token);
-  const accountId = string(tokens?.account_id);
-  if (!accessToken || !accountId) return null;
-  const claims = record(tokenClaims(string(tokens?.id_token))?.["https://api.openai.com/auth"]);
-  const start = dayOf(claims?.chatgpt_subscription_active_start);
-  const plan = chatgptPlan(string(claims?.chatgpt_plan_type));
-  return {
-    accessToken,
-    accountId,
-    earlier: start === null ? null : { start, name: plan?.name ?? null, priceUsd: plan?.priceUsd ?? null },
-  };
-}
-
-function tokenClaims(token: string | null): DynamicRecord | null {
-  const body = token?.split(".")[1];
-  if (!body) return null;
-  try {
-    return record(JSON.parse(Buffer.from(body, "base64url").toString("utf8")));
-  } catch {
-    return null;
-  }
-}
-
-export function readChatgptSubscription(value: unknown, readAt: string): PlanReading | null {
-  const answer = record(value);
-  const plan = chatgptPlan(string(answer?.plan_type));
-  if (!answer || !plan) return null;
-  const interval: BillingInterval = /year|annual/iu.test(string(answer.billing_period) ?? "") ? "year" : "month";
-  const periodStart = dayOf(answer.active_start);
-  const nextDate = dayOf(answer.active_until);
-  const inUsd = (string(answer.billing_currency) ?? "USD").toUpperCase() === "USD";
-  return {
-    readAt,
-    name: plan.name,
-    priceUsd: interval === "month" && inUsd ? plan.priceUsd : null,
-    interval,
-    firstDate: null,
-    periodStart,
-    nextDate,
-    exact: periodStart !== null && nextDate !== null,
-    renews: answer.will_renew !== false,
-  };
-}
-
-export function readClaudePlan(value: unknown, readAt: string): PlanReading | null {
+export function readClaudePlan(value: unknown): string | null {
   const account = record(record(value)?.oauthAccount);
   const type = string(account?.organizationType);
   if (!account || !type) return null;
+  if (type === "claude_free") return "Free";
+  if (type === "claude_pro") return "Pro";
+  if (type !== "claude_max") return planLabel(type.replace(/^claude_/u, "").replaceAll("_", " "));
   const tier = string(account.organizationRateLimitTier) ?? "";
-  const plan = claudePlan(type, tier);
-  return {
-    readAt,
-    name: plan.name,
-    priceUsd: plan.priceUsd,
-    interval: "month",
-    firstDate: plan.priceUsd === 0 ? null : dayOf(account.subscriptionCreatedAt),
-    periodStart: null,
-    nextDate: null,
-    exact: false,
-    renews: true,
-  };
+  return tier.includes("20x") ? "Max 20x" : tier.includes("5x") ? "Max 5x" : "Max";
 }
 
-function claudePlan(type: string, tier: string): ListedPlan {
-  if (type === "claude_free") return { name: "Free", priceUsd: 0 };
-  if (type === "claude_pro") return { name: "Pro", priceUsd: 20 };
-  if (type === "claude_max") {
-    if (tier.includes("20x")) return { name: "Max 20x", priceUsd: 200 };
-    if (tier.includes("5x")) return { name: "Max 5x", priceUsd: 100 };
-    return { name: "Max", priceUsd: null };
-  }
-  return { name: planLabel(type.replace(/^claude_/u, "").replaceAll("_", " ")), priceUsd: null };
-}
-
-export function readGooglePlan(planType: string | null, readAt: string): PlanReading {
-  const name = planLabel(planType ?? "") || null;
-  const lower = name?.toLowerCase() ?? "";
-  const priceUsd = /\bplus\b/u.test(lower) ? 7.99 : /\bpro\b/u.test(lower) ? 19.99 : /\bfree\b/u.test(lower) ? 0 : null;
-  return {
-    readAt,
-    name,
-    priceUsd,
-    interval: "month",
-    firstDate: null,
-    periodStart: null,
-    nextDate: null,
-    exact: false,
-    renews: true,
-  };
+export function readGooglePlan(type: string | null): string | null {
+  return planLabel((type ?? "").replace(/^google\s+(?=ai\b)/iu, "")) || null;
 }
 
 export function readModalMonth(output: string, final: boolean): ModalMonth | null {

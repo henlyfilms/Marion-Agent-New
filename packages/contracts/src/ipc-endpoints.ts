@@ -197,7 +197,11 @@ import type {
 } from "./ipc-attachments";
 import type {
   BillingAddPaymentsInput,
+  BillingAgentsInput,
+  BillingBalanceInput,
   BillingEditPaymentInput,
+  BillingKeyInput,
+  BillingMailReference,
   BillingOverview,
   BillingOverviewInput,
   BillingPaymentReference,
@@ -369,6 +373,7 @@ import type {
 } from "./ipc-external-sessions";
 import type { GitHubConnectorRepositories, GitHubConnectorStatus } from "./ipc-github-connector";
 import type { GithubSkillSource } from "./ipc-github-skills";
+import type { GmailAccountReference, GmailAgentsInput, GmailConnectInput, GmailConnectorStatus } from "./ipc-gmail";
 import type { ApplyHermesImportInput, HermesImportPreview } from "./ipc-hermes-import";
 import type { HiddenAgentsSnapshot, SetAgentHiddenInput } from "./ipc-hidden-agents";
 import type { HostAnalytics, HostAnalyticsInput } from "./ipc-host-analytics";
@@ -1014,6 +1019,10 @@ export const IPC_ENDPOINTS = {
     addPayments: request<BillingAddPaymentsInput, BillingOverview>()("billing:add-payments"),
     editPayment: request<BillingEditPaymentInput, BillingOverview>()("billing:edit-payment"),
     removePayment: request<BillingPaymentReference, BillingOverview>()("billing:remove-payment"),
+    ignoreMail: request<BillingMailReference, BillingOverview>()("billing:ignore-mail"),
+    saveKey: request<BillingKeyInput, BillingOverview>()("billing:save-key"),
+    saveBalance: request<BillingBalanceInput, BillingOverview>()("billing:save-balance"),
+    setAgents: request<BillingAgentsInput, BillingOverview>()("billing:set-agents"),
   },
   marionStats: {
     importStats: request<undefined, MarionStatsImportResult | null>()("marion-stats:import"),
@@ -1286,6 +1295,14 @@ export const IPC_ENDPOINTS = {
       "onepassword-connector:host-connect-with-token",
     ),
     hostDisconnect: scopedQuery<OnePasswordConnectorStatus, "required">()("onepassword-connector:host-disconnect"),
+  },
+  gmailConnector: {
+    status: request<undefined, GmailConnectorStatus>()("gmail-connector:status"),
+    connect: request<GmailConnectInput, GmailConnectorStatus>()("gmail-connector:connect"),
+    disconnect: request<GmailAccountReference, GmailConnectorStatus>()("gmail-connector:disconnect"),
+    check: request<GmailAccountReference, GmailConnectorStatus>()("gmail-connector:check"),
+    setAgents: request<GmailAgentsInput, GmailConnectorStatus>()("gmail-connector:set-agents"),
+    changed: event<GmailConnectorStatus>()("gmail-connector:changed"),
   },
   sessions: {
     list: request<undefined, SessionList>()("sessions:list"),
@@ -1818,6 +1835,7 @@ export const IPC_GROUP_PATHS = {
   githubConnector: "githubConnector",
   onePasswordConnector: "onePasswordConnector",
   bitwardenConnector: "bitwardenConnector",
+  gmailConnector: "gmailConnector",
   passwordManagers: "passwordManagers",
   linkAccount: "linkAccount",
   vault: "vault",

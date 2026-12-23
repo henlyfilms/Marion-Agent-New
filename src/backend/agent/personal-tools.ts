@@ -77,7 +77,7 @@ export const coderRequestSchema = z.strictObject({
     .min(1)
     .max(INPUT_LIMITS.path)
     .describe(
-      "An absolute path, or the name of one of your folders. For a folder outside your workspace and folders, the owner gets a card to give it to you.",
+      "An absolute path, or the name of one of your folders. For any other folder, the owner gets a card to give it to you.",
     ),
   model: z
     .string()
@@ -195,7 +195,7 @@ const startCloudSessionToolSchema = z.strictObject({
     .max(INPUT_LIMITS.path)
     .optional()
     .describe(
-      "Optional. A local clone of the repository in your folders. Leave it out to let Marion Agent use its own fresh GitHub checkout.",
+      "Optional. A local clone of the repository in your folders. Omit it for a fresh GitHub checkout by Marion Agent.",
     ),
 });
 

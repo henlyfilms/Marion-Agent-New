@@ -1,7 +1,7 @@
 import type { SkillCategory } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import type { JSX } from "@solidjs/web";
-import { BitwardenTile, GitHubTile, OnePasswordTile, ProtonPassTile } from "../settings/brand-marks";
+import { BitwardenTile, GitHubTile, GmailTile, OnePasswordTile, ProtonPassTile } from "../settings/brand-marks";
 import type { ConnectorId } from "./connectors";
 
 export interface ConnectorListing {
@@ -35,5 +35,11 @@ export const CONNECTOR_LISTINGS: Readonly<Record<ConnectorId, ConnectorListing>>
     tagline: "marketplace.app.protonPassTagline",
     category: "productivity",
     Mark: () => <ProtonPassTile />,
+  },
+  gmail: {
+    title: "connector.gmail.title",
+    tagline: "marketplace.app.gmailTagline",
+    category: "productivity",
+    Mark: () => <GmailTile />,
   },
 };

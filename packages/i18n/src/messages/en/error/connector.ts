@@ -141,4 +141,20 @@ export const messages = defineMessages("error.connector", {
   "error.connector.phoneAlertKind.approval": "An approval is waiting",
   "error.connector.phoneAlertKind.blocked": "Work is blocked and needs you",
   "error.connector.phoneAlertKind.done": "Work is done",
+  "error.connector.gmailAddressInvalid": "This is not a full Gmail address. Type it like name@gmail.com.",
+  "error.connector.gmailPasswordInvalid":
+    "An app password has 16 letters. Copy it again from App passwords in your Google Account. Your normal Google password does not work here.",
+  "error.connector.gmailRefused":
+    "Google refused the sign-in. Check the address, then make a new app password in your Google Account and try again.",
+  "error.connector.gmailUnreachable":
+    "Marion Agent could not reach Gmail. Check your internet connection and try again.",
+  "error.connector.gmailSlow": "Gmail did not answer in time. Try again in a few minutes.",
+  "error.connector.gmailMailUnreadable": "Gmail did not give this mail. Open it in Gmail.",
+  "error.connector.gmailPasswordUnreadable":
+    "Marion Agent cannot read the saved app password on this computer. Add this Gmail account again with an app password.",
+  "error.connector.gmailAccountLimit":
+    "You can connect up to {limit} Gmail accounts. Disconnect one first, then try again.",
+  "error.connector.gmailSaveFailed": "Marion Agent could not save the Gmail connection on this computer. Try again.",
+  "error.connector.gmailAccountGone": "This Gmail account is not connected now. Connect it again in Marketplace.",
+  "error.connector.gmailQueryInvalid": "The Gmail search is empty. Type what to search for.",
 });

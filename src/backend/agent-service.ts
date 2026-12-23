@@ -239,6 +239,7 @@ import {
 import { AutoCompactionLedger } from "./agent/auto-compaction-ledger";
 import type { AvatarImageDecoder } from "./agent/avatar-file";
 import { backgroundModel, withBackgroundEffort } from "./agent/background-model";
+import type { BillingToolHost } from "./agent/billing-tool";
 import { BootRecovery } from "./agent/boot-recovery";
 import { sameAgentCompaction } from "./agent/bot-compaction";
 import type { AgentBrowserProfiles } from "./agent/browser-profile-tool";
@@ -271,6 +272,7 @@ import { effectiveFailoverPolicy } from "./agent/failover-policy";
 import type { FailureContext, FailureSignal } from "./agent/failure-signal";
 import { FeedbackWithdrawal } from "./agent/feedback-withdrawal";
 import { type FinishCheckInput, FinishCheckResult, finishCheckPrompt } from "./agent/finish-check";
+import type { GmailToolHost } from "./agent/gmail-tool";
 import {
   handoffSummaryPrompt,
   handoffSummarySourceCharacters,
@@ -542,6 +544,7 @@ export interface ActiveWorkSource {
 
 interface AgentServiceEvents {
   agentDeleting: [snapshot: DeletingAgentSnapshot];
+  agentDeleted: [agentId: string];
   failure: [failure: FailureSignal];
   event: [event: AgentEvent, memberId?: string];
   toolUsage: [usage: ToolUsageSignal];
@@ -593,6 +596,8 @@ export interface AgentServiceOptions {
   clientBrowser?: ClientBrowser | null;
   crm?: (() => CrmHandle | null) | undefined;
   crmAgentVisibleToMembers?: ((agentId: string) => boolean) | undefined;
+  gmail?: (() => GmailToolHost | null) | undefined;
+  billing?: (() => BillingToolHost | null) | undefined;
   personCanAdminister?: ((personId: string) => boolean) | undefined;
   mcpServerOwners?: McpServerOwnerHooks | undefined;
   sidebarLayout?: AgentSidebar | null;
@@ -1469,6 +1474,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       browser: this.#browser,
       routines: this.#routines,
       messagingThread: (threadId) => this.#outsideChat(threadId),
+      messagingRequestTurn: (agentId, turnId) => this.#mailbox.turnServesExternalChat(agentId, turnId),
       ...(approvalAutomation === undefined ? {} : { approvalAutomation }),
       workspaceSandboxed: (agentId) => {
         const agent = store.get(agentId);
@@ -2457,6 +2463,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.clientBrowser === undefined ? {} : { clientBrowser: options.clientBrowser }),
       fromChrome: (deliveryId) => this.#fromChrome.has(deliveryId),
       ...(options.crm === undefined ? {} : { crm: options.crm }),
+      ...(options.gmail === undefined ? {} : { gmail: options.gmail }),
+      ...(options.billing === undefined ? {} : { billing: options.billing }),
       missions: () => this.#missions,
       ...(options.crmAgentVisibleToMembers === undefined
         ? {}
@@ -6433,6 +6441,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#planContinuation.cancel(agentId);
     }).pipe(
       Effect.andThen(this.#removal.delete(agentId)),
+      Effect.tap(() => Effect.sync(() => this.emit("agentDeleted", agentId))),
       Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "deleteAgent", cause: failure.cause })),
     );
   }

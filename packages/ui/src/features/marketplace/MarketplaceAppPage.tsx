@@ -596,6 +596,10 @@ const CONNECTOR_LINKS: Readonly<Record<ConnectorId, readonly ConnectorLink[]>> =
   ],
   bitwarden: [{ label: "plugin.link.website", url: "https://bitwarden.com" }],
   protonpass: [{ label: "plugin.link.website", url: "https://proton.me/pass" }],
+  gmail: [
+    { label: "plugin.link.website", url: "https://mail.google.com" },
+    { label: "plugin.link.privacyPolicy", url: "https://policies.google.com/privacy" },
+  ],
 };
 
 const CONNECTOR_DEVELOPER = {
@@ -603,6 +607,7 @@ const CONNECTOR_DEVELOPER = {
   onepassword: "connector.onePassword.title",
   bitwarden: "connector.bitwarden.title",
   protonpass: "connector.protonPass.title",
+  gmail: "connector.gmail.developer",
 } as const satisfies Record<ConnectorId, AppTextKey>;
 
 function ConnectorInformation(props: { scope: MarketplaceScope; app: ConnectorApp; detail: ConnectorDetail }) {

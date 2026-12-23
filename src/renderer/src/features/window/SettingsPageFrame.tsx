@@ -5,6 +5,12 @@ import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createSignal, onSettled, Show } from "solid-js";
 
+const OPEN_DIALOG = ".ui-dialog-content[data-expanded]";
+
+function hasDialogAbove(page: HTMLElement): boolean {
+  return [...document.querySelectorAll(OPEN_DIALOG)].some((dialog) => !dialog.contains(page));
+}
+
 export function SettingsPageFrame(props: {
   heading: JSX.Element;
   children?: JSX.Element;
@@ -47,6 +53,7 @@ export function SettingsPageFrame(props: {
       if (event.defaultPrevented && !target?.closest(".settings-modal-nav")) return;
       const layer = target?.closest("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]");
       if (layer && !layer.contains(root)) return;
+      if (hasDialogAbove(root)) return;
       if (target && !root.contains(target) && target.closest("input, textarea, select, [contenteditable]")) return;
       event.preventDefault();
       props.onEscape();

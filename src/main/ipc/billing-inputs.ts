@@ -1,11 +1,17 @@
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
+  BILLING_API_PROVIDERS,
   BILLING_INTERVALS,
+  BILLING_KEY_PROVIDERS,
   BILLING_LIMITS,
-  BILLING_PAYMENT_SOURCES,
   BILLING_PLAN_PROVIDERS,
   BILLING_SERVICES,
   type BillingAddPaymentsInput,
+  type BillingAgentsInput,
+  type BillingBalanceInput,
   type BillingEditPaymentInput,
+  type BillingKeyInput,
+  type BillingMailReference,
   type BillingOverviewInput,
   type BillingPaymentInput,
   type BillingPaymentReference,
@@ -71,8 +77,11 @@ export function parseBillingAddPaymentsInput(value: unknown): BillingAddPayments
     input.payments.length > BILLING_LIMITS.paymentsPerRequest
   )
     throw new Error("The billing payments are invalid.");
-  if (!isOneOf(BILLING_PAYMENT_SOURCES, input.source)) throw new Error("The billing payment source is invalid.");
-  return { service: input.service, source: input.source, payments: input.payments.map(billingPayment) };
+  if (!isOneOf(["typed", "pasted"], input.source)) throw new Error("The billing payment source is invalid.");
+  const added = { service: input.service, source: input.source, payments: input.payments.map(billingPayment) };
+  return input.mailId === undefined
+    ? added
+    : { ...added, mailId: requireString(input.mailId, "mailId", BILLING_LIMITS.id) };
 }
 
 export function parseBillingEditPaymentInput(value: unknown): BillingEditPaymentInput {
@@ -83,4 +92,35 @@ export function parseBillingEditPaymentInput(value: unknown): BillingEditPayment
 
 export function parseBillingPaymentReference(value: unknown): BillingPaymentReference {
   return { id: requireString(request(value).id, "id", BILLING_LIMITS.id) };
+}
+
+export function parseBillingMailReference(value: unknown): BillingMailReference {
+  return { id: requireString(request(value).id, "id", BILLING_LIMITS.id) };
+}
+
+export function parseBillingKeyInput(value: unknown): BillingKeyInput {
+  const input = request(value);
+  if (!isOneOf(BILLING_KEY_PROVIDERS, input.provider)) throw new Error("The billing provider is invalid.");
+  if (input.key === null) return { provider: input.provider, key: null };
+  if (typeof input.key !== "string" || input.key.length > BILLING_LIMITS.key || input.key.trim() === "")
+    throw new Error("The billing key is invalid.");
+  return { provider: input.provider, key: input.key.trim() };
+}
+
+export function parseBillingBalanceInput(value: unknown): BillingBalanceInput {
+  const input = request(value);
+  if (!isOneOf(BILLING_API_PROVIDERS, input.provider)) throw new Error("The billing provider is invalid.");
+  return {
+    provider: input.provider,
+    balanceUsd: input.balanceUsd === null ? null : billingAmount(input.balanceUsd),
+  };
+}
+
+export function parseBillingAgentsInput(value: unknown): BillingAgentsInput {
+  const { agentIds } = request(value);
+  if (!Array.isArray(agentIds) || agentIds.length > BILLING_LIMITS.agents)
+    throw new Error("The billing bots are invalid.");
+  return {
+    agentIds: [...new Set(agentIds.map((agentId) => requireString(agentId, "agentId", INPUT_LIMITS.identifier)))],
+  };
 }

@@ -127,6 +127,7 @@ import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./approva
 import type { AttachmentGateway } from "./attachment-gateway";
 import type { AttentionRegistry, CodexSubagentParent } from "./attention-registry";
 import { type AvatarImageDecoder, loadAvatarFile } from "./avatar-file";
+import { BILLING_TOOL_NAMES, type BillingToolHost, handleBillingTool } from "./billing-tool";
 import {
   type AgentBrowserProfiles,
   agentBrowserProfileView,
@@ -165,6 +166,7 @@ import {
   visualReplyMessageId,
 } from "./delivery-content";
 import type { DrainScheduler } from "./drain-scheduler";
+import { GMAIL_TOOL_NAMES, type GmailToolHost, gmailAppAnswer, gmailCaller, handleGmailTool } from "./gmail-tool";
 import { HistoryTools, historyCursorThread, isHistoryBrowse, MAIN_CHAT_TASK_ID } from "./history-tools";
 import { type ImageFitter, READ_IMAGE_MAX_FILE_BYTES, readImageToolSchema } from "./image-reader";
 import { handleLearningTool, type LearningToolHost } from "./learning-tools";
@@ -491,6 +493,8 @@ export interface MarionToolRouterOptions {
   passwordManagerConnected?: ((manager: PasswordManagerId) => boolean) | undefined;
   browserProfiles?: (() => AgentBrowserProfiles | null) | undefined;
   crm?: (() => CrmHandle | null) | undefined;
+  gmail?: (() => GmailToolHost | null) | undefined;
+  billing?: (() => BillingToolHost | null) | undefined;
   missions?: (() => MissionRunner | null) | undefined;
   crmAgentVisibleToMembers?: ((agentId: string) => boolean) | undefined;
   personCanAdminister?: ((personId: string) => boolean) | undefined;
@@ -551,6 +555,8 @@ export class MarionToolRouter {
   readonly #routineRunTurns = new Map<string, RoutineRunTurn>();
   readonly #browserProfiles: () => AgentBrowserProfiles | null;
   readonly #crm: () => CrmHandle | null;
+  readonly #gmail: () => GmailToolHost | null;
+  readonly #billing: () => BillingToolHost | null;
   readonly #missions: () => MissionRunner | null;
   readonly #crmAgentVisibleToMembers: (agentId: string) => boolean;
   readonly #personCanAdminister: (personId: string) => boolean;
@@ -619,6 +625,8 @@ export class MarionToolRouter {
     this.#passwordManagerConnected = options.passwordManagerConnected ?? (() => false);
     this.#browserProfiles = options.browserProfiles ?? (() => null);
     this.#crm = options.crm ?? (() => null);
+    this.#gmail = options.gmail ?? (() => null);
+    this.#billing = options.billing ?? (() => null);
     this.#missions = options.missions ?? (() => null);
     this.#crmAgentVisibleToMembers = options.crmAgentVisibleToMembers ?? (() => true);
     this.#personCanAdminister = options.personCanAdminister ?? (() => true);
@@ -1019,7 +1027,11 @@ export class MarionToolRouter {
               tool === "web_search";
             const correctable = (cause: unknown) =>
               correctableTool ||
-              ((WORKFLOW_TOOL_NAMES.has(tool) || CRM_TOOL_NAMES.has(tool)) && cause instanceof z.ZodError);
+              ((WORKFLOW_TOOL_NAMES.has(tool) ||
+                CRM_TOOL_NAMES.has(tool) ||
+                GMAIL_TOOL_NAMES.has(tool) ||
+                BILLING_TOOL_NAMES.has(tool)) &&
+                cause instanceof z.ZodError);
             const response = this.#handleMarionTool(client, toolRequest, toolRequest.params).pipe(
               Effect.catch((failure) =>
                 correctable(failure.cause) ? correctableFailure(failure.cause) : Effect.fail(failure),
@@ -1037,6 +1049,8 @@ export class MarionToolRouter {
               tool === "web_search" ||
               tool === "ask_council" ||
               tool === "read_video" ||
+              GMAIL_TOOL_NAMES.has(tool) ||
+              BILLING_TOOL_NAMES.has(tool) ||
               LINUX_COMPUTER_TOOLS.has(tool)
             ) {
               if (toolRequest.signal?.aborted) return;
@@ -1949,6 +1963,45 @@ export class MarionToolRouter {
       if (crmResult) return crmResult;
     }
 
+    if (GMAIL_TOOL_NAMES.has(params.tool)) {
+      const gmailResult = yield* handleGmailTool(
+        params.tool,
+        params.arguments,
+        this.#gmail(),
+        gmailCaller(
+          { agentId: senderAgentId, turnId: params.turnId, threadId: executionThreadId },
+          {
+            mailbox: this.#mailbox,
+            remotePerson: (personId) => this.#channels.hooks.remotePerson?.(personId) ?? false,
+            inChannel: (threadId) => this.#channels.store.channelForThread(threadId) !== null,
+            outsideThread: (threadId) => this.#tasks.outsideChat(threadId),
+          },
+        ),
+        (text) => this.#hooks.redactMcpForAgent(text),
+      );
+      if (gmailResult) return gmailResult;
+    }
+
+    if (BILLING_TOOL_NAMES.has(params.tool)) {
+      const billingResult = yield* handleBillingTool(
+        params.tool,
+        params.arguments,
+        this.#billing(),
+        {
+          agentId: senderAgentId,
+          fromMember: this.#fromRemoteMember(senderAgentId, params.turnId),
+          inChannel: this.#channels.store.channelForThread(executionThreadId) !== null,
+          askedByPerson:
+            this.#requestedByPerson(senderAgentId, params.turnId, executionThreadId) &&
+            this.#mailbox
+              .findDeliveriesByTurn(senderAgentId, params.turnId)
+              .every(({ delivery }) => delivery.sender.kind === "user"),
+        },
+        (text) => this.#hooks.redactMcp(text),
+      );
+      if (billingResult) return billingResult;
+    }
+
     if (params.tool === WORKFLOW_ANSWER_TOOL)
       return yield* handleWorkflowAnswerTool(
         params.arguments,
@@ -2107,6 +2160,8 @@ export class MarionToolRouter {
           next: `${name} is already connected on this server, so no card shows. Do not ask the user to connect it again. ${name} has no tools of its own: it shares the logins that the user gave Marion Agent. On a sign-in page in the Marion Agent browser, call marion_browser.list_logins for the tab and sign in with a login that fits, with submit_secret and its loginId; search your tools for list_logins when it is not in your tool list. When no login fits, tell the user to add that login in ${name} to the items that they share with Marion Agent.`,
         });
       }
+      const gmailApp = args.app === "gmail" ? gmailAppAnswer(this.#gmail(), senderAgentId) : null;
+      if (gmailApp?.status === "connected") return marionToolResult({ app: args.app, ...gmailApp });
       const appId = args.app;
       const suggestCard = () =>
         this.#postSystemCard(senderAgentId, executionThreadId, params.turnId, {
@@ -2131,9 +2186,10 @@ export class MarionToolRouter {
         status: "suggested",
         app: args.app,
         next:
-          args.app === "github"
+          gmailApp?.next ??
+          (args.app === "github"
             ? "The card is in the chat. When you can do the task now another way, such as with gh, git, or public pages, do it, and tell the user in one sentence that connecting GitHub in Marketplace > Apps > GitHub also signs in gh and git. Otherwise end your answer: tell the user to connect GitHub there."
-            : "The card is in the chat. When you can do the task now another way, such as with web search, the shell, or the browser, do it, and mention the card in one sentence. Otherwise end your answer: tell the user to connect the app with the card or in Marketplace, on the Apps tab, so that every agent can use it directly; you have no tools for it until then.",
+            : "The card is in the chat. When you can do the task now another way, such as with web search, the shell, or the browser, do it, and mention the card in one sentence. Otherwise end your answer: tell the user to connect the app with the card or in Marketplace, on the Apps tab, so that every agent can use it directly; you have no tools for it until then."),
       });
     }
 

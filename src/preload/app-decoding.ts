@@ -40,6 +40,7 @@ import {
   type FullAccessPreference,
   type GitHubConnectorRepositories,
   type GitHubConnectorStatus,
+  type GmailConnectorStatus,
   IDLE_RESTART_TARGETS,
   type IdleRestart,
   isAgentMemoryLimit,
@@ -92,6 +93,7 @@ import {
   type ProviderDetectionSettings,
   parseGitHubConnectorRepositories,
   parseGitHubConnectorStatus,
+  parseGmailConnectorStatus,
   parseLinkAccountStatus,
   parseOnePasswordConnectorStatus,
   QUIT_GUARDS,
@@ -632,6 +634,12 @@ export function decodeLinkAccountStatus(value: unknown): LinkAccountStatus {
 export function decodeOnePasswordConnectorStatus(value: unknown): OnePasswordConnectorStatus {
   const status = parseOnePasswordConnectorStatus(value);
   if (!status) throw new Error("Invalid 1Password connector response.");
+  return status;
+}
+
+export function decodeGmailConnectorStatus(value: unknown): GmailConnectorStatus {
+  const status = parseGmailConnectorStatus(value);
+  if (!status) throw new Error("Invalid Gmail connector response.");
   return status;
 }
 

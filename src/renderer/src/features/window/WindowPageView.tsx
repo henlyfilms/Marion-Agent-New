@@ -1,3 +1,4 @@
+import { LOCAL_SERVER_ID } from "@marion/contracts/ipc";
 import { useText } from "@marion/ui/text";
 import { createSignal, Loading, Match, Show, Switch } from "solid-js";
 import { AgentUsagePanel, CrmPage, LibraryPanel, StatsPage, WorkflowsPage } from "../../lazy-views";
@@ -5,8 +6,10 @@ import { SkillsMarketplace } from "../../WorkspaceOverlays";
 import { useAuth } from "../account/account-context";
 import { useOptionalMarionCode } from "../marion-code/marion-code-context";
 import { SchedulePanel } from "../schedule/SchedulePanel";
+import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { SessionsPanel } from "../sessions/SessionsPanel";
+import { useSettings } from "../settings/settings-context";
 import { usePlanLimitRows } from "../usage/plan-limit-rows";
 import { UsageMachine } from "../usage/UsageMachine";
 import { useUsage } from "../usage/usage-context";
@@ -23,6 +26,8 @@ export function WindowPageView(props: { view: ShownWindowView }) {
   const { servers, activeServer } = useServers();
   const limitActions = useUsageLimitActions(planLimitRows, () => refreshPlanLimits());
   const marionCode = useOptionalMarionCode();
+  const { setPendingPluginSlug, setPendingPluginConnect, setSkillsMarketplaceOpen } = useSettings();
+  const { openServerSettings } = useServerSettings();
   const [refreshingLimits, setRefreshingLimits] = createSignal(false);
   const [limitsError, setLimitsError] = createSignal<string | null>(null);
   const refreshPlanLimits = () => {
@@ -77,6 +82,13 @@ export function WindowPageView(props: { view: ShownWindowView }) {
                 }
                 environments={servers().map((server) => ({ id: server.id, name: server.name }))}
                 onEnvironment={(id) => usage.openUsage(id, null)}
+                covered={marionCode?.open() === true}
+                onOpenApp={(appId) => {
+                  setPendingPluginConnect(false);
+                  setPendingPluginSlug(appId);
+                  setSkillsMarketplaceOpen(true);
+                }}
+                onOpenProviders={() => openServerSettings(LOCAL_SERVER_ID, null, "providers")}
                 onSetPrices={marionCode ? (model) => marionCode.openMarionCodeUsagePrices(model) : undefined}
               />
             </Loading>

@@ -2,7 +2,11 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { BillingService } from "../billing/billing-service";
 import {
   parseBillingAddPaymentsInput,
+  parseBillingAgentsInput,
+  parseBillingBalanceInput,
   parseBillingEditPaymentInput,
+  parseBillingKeyInput,
+  parseBillingMailReference,
   parseBillingOverviewInput,
   parseBillingPaymentReference,
   parseBillingPlanInput,
@@ -19,6 +23,10 @@ export function billingIpcHandlers(billing: BillingService): Pick<IpcGroupHandle
       removePayment: payloadHandler(parseBillingPaymentReference, (input) =>
         runCauseEffect(billing.removePayment(input.id)),
       ),
+      ignoreMail: payloadHandler(parseBillingMailReference, (input) => runCauseEffect(billing.ignoreMail(input.id))),
+      saveKey: payloadHandler(parseBillingKeyInput, (input) => runCauseEffect(billing.saveKey(input))),
+      saveBalance: payloadHandler(parseBillingBalanceInput, (input) => runCauseEffect(billing.saveBalance(input))),
+      setAgents: payloadHandler(parseBillingAgentsInput, (input) => runCauseEffect(billing.setAgents(input.agentIds))),
     },
   };
 }

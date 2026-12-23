@@ -253,6 +253,7 @@ import { type MockCrmSeed, mockCrm } from "./mock-crm";
 import { createMockEvents } from "./mock-events";
 import { createMockExternalSessions } from "./mock-external-sessions";
 import { createMockGitHubConnector } from "./mock-github-connector";
+import { createMockGmailConnector } from "./mock-gmail-connector";
 import { createMockHostPersonality } from "./mock-host-personality";
 import { createMockHostTimezone } from "./mock-host-timezone";
 import { createMockHostTurnLimits } from "./mock-host-turn-limits";
@@ -2104,6 +2105,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     githubConnector: createMockGitHubConnector(),
     linkAccount: createMockLinkAccount(),
     onePasswordConnector: createMockOnePasswordConnector(),
+    gmailConnector: createMockGmailConnector(),
     bitwardenConnector: createMockBitwardenConnector(),
     passwordManagers: createMockPasswordManagers(),
     vault: createMockVault(),

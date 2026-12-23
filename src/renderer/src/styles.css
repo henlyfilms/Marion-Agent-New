@@ -82,6 +82,7 @@
 @import "@marion/ui/features/settings/provider-settings-page.css";
 @import "@marion/ui/features/settings/github-connector.css";
 @import "@marion/ui/features/settings/onepassword-connector.css";
+@import "@marion/ui/features/settings/gmail-connector.css";
 @import "@marion/ui/features/settings/profile.css";
 @import "./features/computer-use/computer-use.css";
 @import "./features/servers/server-settings-modal.css";

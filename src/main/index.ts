@@ -94,6 +94,7 @@ import { dynamicIslandIpcHandlers } from "./ipc/dynamic-island-handlers";
 import { eventsIpcHandlers } from "./ipc/events-handlers";
 import { externalSessionsIpcHandlers } from "./ipc/external-sessions-handlers";
 import { githubConnectorIpcHandlers } from "./ipc/github-connector-handlers";
+import { gmailConnectorIpcHandlers } from "./ipc/gmail-connector-handlers";
 import { hostAdminIpcHandlers } from "./ipc/host-admin-handlers";
 import { instanceTransferIpcHandlers } from "./ipc/instance-transfer-handlers";
 import { learningIpcHandlers } from "./ipc/learning-handlers";
@@ -514,6 +515,7 @@ const {
   forwardLinkAccountStatus,
   forwardOnePasswordConnectorStatus,
   forwardBitwardenConnectorStatus,
+  forwardGmailConnectorStatus,
   forwardPasswordManagerStatus,
   forwardVaultState,
 } = createRendererForwarders({
@@ -804,6 +806,7 @@ function registerIpcHandlers({
   linkAccount,
   onePasswordConnector,
   bitwardenConnector,
+  gmail,
   passwordManagers,
   vault,
   externalSessions,
@@ -936,6 +939,7 @@ function registerIpcHandlers({
     ...linkAccountIpcHandlers({ linkAccount }),
     ...onePasswordConnectorIpcHandlers({ onePasswordConnector }),
     ...bitwardenConnectorIpcHandlers({ bitwardenConnector }),
+    ...gmailConnectorIpcHandlers({ gmail }),
     ...passwordManagersIpcHandlers({ passwordManagers, openExternal: openLink }),
     ...vaultIpcHandlers({ vault, getMainWindow: getDialogParent, translate: language.translate }),
     ...routineFeedIpcHandlers({ routineFeed }),
@@ -1448,6 +1452,7 @@ if (!hasSingleInstanceLock) {
       built.linkAccount.onChanged(forwardLinkAccountStatus);
       built.onePasswordConnector.onChanged(forwardOnePasswordConnectorStatus);
       built.bitwardenConnector.onChanged(forwardBitwardenConnectorStatus);
+      built.gmail.onChanged(forwardGmailConnectorStatus);
       built.passwordManagers.onChanged(forwardPasswordManagerStatus);
       built.vault.onChanged(forwardVaultState);
       updater.on("status", forwardUpdateStatus);
