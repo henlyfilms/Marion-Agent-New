@@ -255,6 +255,8 @@ export const make = Effect.fn("NativeSessionHolds.make")(function* (processes: H
     const projects = path.join(configDirectory, "projects");
     if (!(yield* fs.exists(projects))) return false;
     for (const project of yield* fs.readDirectory(projects)) {
+      // Finder keeps a .DS_Store file between the folders.
+      if ((yield* fs.stat(path.join(projects, project))).type !== "Directory") continue;
       if (yield* helperWroteAfter(path.join(projects, project, sessionId, "subagents"), sinceMs)) {
         return true;
       }

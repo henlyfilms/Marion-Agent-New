@@ -11,6 +11,7 @@ export interface SourceTranscript {
   earlier: boolean;
   turnStartedAt: number | null;
   origins: Readonly<Record<string, string>>;
+  model?: string | null;
 }
 
 export interface ExternalSessionSource {

@@ -53,3 +53,14 @@ describe("the task list of a Claude session", () => {
     expect(tasks(transcript)).toEqual([["Ship", "active"]]);
   });
 });
+
+describe("the model of a Claude session", () => {
+  it("is the last one that gave a real answer", () => {
+    const transcript = new ClaudeTranscript();
+    expect(transcript.model).toBeNull();
+    const text = { type: "text", text: "Hello" };
+    for (const model of ["claude-opus-5-6", "claude-haiku-5-5", "<synthetic>"])
+      transcript.add(record("assistant", text, { message: { model, content: [text] } }));
+    expect(transcript.model).toBe("claude-haiku-5-5");
+  });
+});

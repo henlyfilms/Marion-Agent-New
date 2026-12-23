@@ -152,7 +152,8 @@ export class ClaudeExternalSessions implements ExternalSessionSource {
       const { lines, whole } = await readTailLines(path, bytes);
       const transcript = new ClaudeTranscript({ helper: session.parentId !== null });
       for (const line of lines) transcript.add(line);
-      result = transcript.builder.finish(limit, whole, session.status !== "idle");
+      const finished = transcript.builder.finish(limit, whole, session.status !== "idle");
+      result = { ...finished, model: transcript.model };
       if (whole || result.messages.length >= limit) break;
     }
     return result;
