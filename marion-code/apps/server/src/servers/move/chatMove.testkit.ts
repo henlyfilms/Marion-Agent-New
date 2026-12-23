@@ -605,6 +605,18 @@ export const makeGitChat = Effect.fn(function* (mac: TestServer) {
   return { root, session };
 });
 
+export const makeFolderChat = Effect.fn(function* (server: TestServer) {
+  const { fileSystem, path } = yield* files;
+  const root = path.join(server.root, "notes");
+  yield* fileSystem.makeDirectory(root);
+  yield* fileSystem.writeFileString(path.join(root, "plan.md"), "v1");
+  yield* addProject(server, "notes", root);
+  yield* createThread(server, { id: CHAT, projectId: "notes" });
+  yield* addExchange(server, { thread: CHAT, ordinal: 1, nativeId: NATIVE, cwd: root });
+  const session = yield* writeSession(server, root, "turn 1\n");
+  return { root, session };
+});
+
 export const label = (server: TestServer) => ({
   environmentId: EnvironmentId.make(server.name),
   label: server.name,

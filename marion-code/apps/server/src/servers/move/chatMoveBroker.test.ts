@@ -629,3 +629,97 @@ live(
     assert.isNull(yield* handoffOf(mac));
   }),
 );
+
+live(
+  "opens the chat again soon, however often Marion closes before the laptop was asked",
+  Effect.gen(function* () {
+    const mac = yield* makeTestServer("mac");
+    const laptop = yield* makeTestServer("laptop");
+    yield* addChat(mac);
+    let hold = true;
+    const broker = yield* makeBroker(mac, () =>
+      breakable(laptop, (action, done) =>
+        hold && action === "writePart" && !done ? Effect.never : hold ? Effect.void : Effect.never,
+      ),
+    );
+    yield* broker.service.begin({ threadId, from: null, to: LAPTOP, projectId: null });
+    yield* until(broker, ({ phase }) => phase === "sending");
+    hold = false;
+    for (let restart = 0; restart < 2; restart++) {
+      yield* broker.stop;
+      yield* mac.restart;
+      yield* broker.open;
+      yield* until(broker, ({ phase }) => phase === "undoing");
+      const [row] = yield* mac.run(
+        Effect.flatMap(
+          SqlClient.SqlClient,
+          (sql) => sql<{ state: string }>`SELECT state FROM chat_moves WHERE role = 'broker'`,
+        ),
+      );
+      assert.equal(row?.state, "sending");
+    }
+  }),
+);
+
+live(
+  "waits for a laptop that needs long, and tells once how a move ended",
+  Effect.gen(function* () {
+    const mac = yield* makeTestServer("mac");
+    const laptop = yield* makeTestServer("laptop");
+    yield* addChat(mac);
+    let asked = 0;
+    const broker = yield* makeBroker(mac, () => {
+      const side = breakable(laptop, () => Effect.void);
+      return {
+        ...side,
+        commit: (input) =>
+          Effect.suspend(() => (++asked < 3 ? Effect.succeed(null) : side.commit(input))),
+      };
+    });
+    const done = yield* move(broker, null, LAPTOP);
+    assert.equal(done.phase, "done");
+    assert.equal(asked, 3);
+    assert.isTrue(done.untold);
+    yield* broker.stop;
+    yield* broker.open;
+    const [told, ...more] = yield* broker.service.ended();
+    assert.lengthOf(more, 0);
+    assert.equal(told?.moveId, done.moveId);
+    assert.isTrue(told?.untold);
+    yield* broker.service.told(done.moveId);
+    assert.lengthOf(yield* broker.service.ended(), 0);
+    assert.isUndefined((yield* broker.service.status(threadId))?.untold);
+  }),
+);
+
+live(
+  "refuses a chat that was not asked for",
+  Effect.gen(function* () {
+    const mac = yield* makeTestServer("mac");
+    const laptop = yield* makeTestServer("laptop");
+    yield* addChat(laptop);
+    const broker = yield* makeBroker(mac, () => {
+      const side = breakable(laptop, () => Effect.void);
+      return {
+        ...side,
+        prepare: (input) =>
+          side
+            .prepare(input)
+            .pipe(
+              Effect.map((sent) =>
+                sent === null
+                  ? null
+                  : {
+                      ...sent,
+                      project: { ...sent.project, repositoryKey: "github.com/other/one" },
+                    },
+              ),
+            ),
+      };
+    });
+    const refused = yield* move(broker, LAPTOP, null);
+    assert.equal(refused.phase, "failed");
+    assert.include(refused.error?.message, "Another chat");
+    assert.isNull(yield* handoffOf(laptop));
+  }),
+);
