@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
+import { LATEST_SCHEMA_VERSION } from "../marion-database-schema";
 import { isRecord } from "../protocol";
 
 const MAILBOX_ROW = "__mailbox__";
@@ -94,6 +95,7 @@ const HOME_TABLES: readonly MovedTable[] = [
   },
   { name: "routine_result_destinations", key: ["routine_id"], rows: `routine_id IN (${ROUTINES})` },
   { name: "crm_agent_access", key: ["agent_id"], rows: "agent_id = :agent" },
+  { name: "projection_routine_webhooks", key: ["routine_id"], rows: `routine_id IN (${ROUTINES})` },
 ];
 
 const ARCHIVED_TABLES: readonly Pick<MovedTable, "name" | "rows">[] = [
@@ -104,7 +106,6 @@ const ARCHIVED_TABLES: readonly Pick<MovedTable, "name" | "rows">[] = [
     name: "orchestration_command_receipts",
     rows: `command_id IN (SELECT command_id FROM orchestration_events WHERE ${EVENTS})`,
   },
-  { name: "projection_routine_webhooks", rows: `routine_id IN (${ROUTINES})` },
   { name: "projection_webhook_receipts", rows: `owner_kind = 'agent' AND routine_id IN (${ROUTINES})` },
   { name: "routine_result_deliveries", rows: "agent_id = :agent" },
   { name: "projection_queue_state", rows: "agent_id = :agent" },
@@ -135,7 +136,11 @@ export const STAYING_TABLES: readonly string[] = [
   "workflow_steps",
 ];
 
-const PACKED_TABLES = [...MOVED_TABLES, ...HOME_TABLES, ...ARCHIVED_TABLES];
+export const PACKED_TABLES: readonly Pick<MovedTable, "name" | "rows">[] = [
+  ...MOVED_TABLES,
+  ...HOME_TABLES,
+  ...ARCHIVED_TABLES,
+];
 
 const SEQUENCE_COLUMNS = new Set(["last_event_sequence"]);
 
@@ -210,7 +215,12 @@ export function agentFingerprint(db: DatabaseSync, agentId: string): string {
   return JSON.stringify([row?.agent ?? null, row?.event ?? 0, agentRowCounts(db, agentId)]);
 }
 
-export function packAgentRows(db: DatabaseSync, agentId: string, packPath: string): RowCounts {
+export function packAgentRows(
+  db: DatabaseSync,
+  agentId: string,
+  packPath: string,
+  schemaVersion = LATEST_SCHEMA_VERSION,
+): RowCounts {
   db.prepare("ATTACH DATABASE ? AS pack").run(packPath);
   try {
     return withTransaction(db, () => {
@@ -223,6 +233,8 @@ export function packAgentRows(db: DatabaseSync, agentId: string, packPath: strin
         ).run(agentId);
         counts[name] = count(db, `SELECT count(*) AS total FROM pack.${name}`);
       }
+      db.exec("CREATE TABLE pack.move_schema (version INTEGER NOT NULL)");
+      db.prepare("INSERT INTO pack.move_schema VALUES (?)").run(schemaVersion);
       db.exec("CREATE TABLE pack.move_idempotency (key TEXT PRIMARY KEY, message_id TEXT NOT NULL)");
       db.prepare(
         `INSERT INTO pack.move_idempotency
@@ -417,9 +429,11 @@ export function restoreHomeRows(db: DatabaseSync, packPath: string): string[] {
         const usable = HOME_CONDITIONS[table.name] ?? "true";
         const sameKey = table.key.map((column) => `stored.${column} IS packed.${column}`).join(" AND ");
         db.exec(`INSERT INTO main.${table.name} (${columns.join(", ")})
-          SELECT ${columns.map((column) => `packed.${column}`).join(", ")} FROM pack.${table.name} AS packed
+          SELECT ${columns.map((column) => (column === "url" ? "NULL" : `packed.${column}`)).join(", ")} FROM pack.${table.name} AS packed
           WHERE ${usable} AND NOT EXISTS (SELECT 1 FROM main.${table.name} AS stored WHERE ${sameKey})`);
       }
+      db.exec(`DELETE FROM main.projection_webhook_route_revocations
+        WHERE route_id IN (SELECT route_id FROM main.projection_routine_webhooks)`);
     });
   } finally {
     db.exec("DETACH DATABASE pack");
@@ -430,6 +444,7 @@ export function restoreHomeRows(db: DatabaseSync, packPath: string): string[] {
 const ROUTINE_HERE = "packed.routine_id IN (SELECT routine_id FROM main.projection_agent_routines)";
 
 const HOME_CONDITIONS: Readonly<Record<string, string>> = {
+  projection_routine_webhooks: ROUTINE_HERE,
   routine_flow_links: `${ROUTINE_HERE}
     AND packed.from_agent_id IN (SELECT agent_id FROM main.projection_agents)
     AND packed.to_agent_id IN (SELECT agent_id FROM main.projection_agents)`,

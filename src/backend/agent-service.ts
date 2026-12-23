@@ -2384,6 +2384,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             yield* lifecycleStep("clear agent channel contexts", () => this.channels.store.clearAgentContexts(agentId));
           }).pipe(Effect.mapError((failure) => new AgentRemovalFailed({ cause: failure.cause }))),
         cancelMemoryReview: (agentId) => this.#memoryReview.cancel(agentId),
+        builderRuns: (agentId) =>
+          (this.#personalTools?.coder.running() ?? []).some((builder) => builder.agentId === agentId),
         stopAgentProcess: (agentId) =>
           Effect.gen({ self: this }, function* () {
             yield* this.#providers
@@ -6460,6 +6462,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#removal.holdForMove(agentId);
   }
 
+  holdAgentForCopy(agentId: string): void {
+    this.#removal.holdForCopy(agentId);
+  }
+
   keepAgentStillForMove(agentId: string): void {
     this.#removal.keepStillForMove(agentId);
   }
@@ -6511,6 +6517,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const agent = this.#store.get(agentId);
     if (!agent) throw new Error(sourceText("error.agent.unknown", { id: agentId }));
     return agent;
+  }
+
+  flushMovedAgent(): void {
+    for (const db of [this.#store.database.connection, this.#learningConnection()])
+      db.exec("PRAGMA checkpoint_fullfsync = ON; PRAGMA wal_checkpoint(FULL)");
+  }
+
+  movedAgentSettled(agentId: string): void {
+    this.#routines.stateChanged(agentId);
   }
 
   adoptMovedLearning(agentId: string, packPath: string): void {

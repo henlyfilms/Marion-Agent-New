@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { realFiles } from "../../backend/real-files";
+import { removeTree } from "../../backend/remove-tree";
 import {
   copyTree,
   EMPTY_FOLDER,
@@ -17,7 +18,7 @@ import { MOVES_FOLDER } from "./move-station";
 import { REMOTE_HOME } from "./remote-script";
 import { runSsh, SSH, shellCommand, sshArguments } from "./ssh";
 
-const { mkdir, rename, rm } = realFiles.promises;
+const { mkdir, rename } = realFiles.promises;
 
 const REMOTE_MOVES = `$HOME/${REMOTE_HOME}/userdata/${MOVES_FOLDER}`;
 const TRANSFER_TIMEOUT_MS = 6 * 60 * 60_000;
@@ -41,10 +42,15 @@ export async function sendPackage(host: string, folder: string, agentId: string)
   const script = `set -eu
 umask 077
 TARGET="${target}"
-rm -rf "$TARGET.partial"
+drop() {
+  if rm -rf "$1" 2>/dev/null; then return 0; fi
+  chmod -R u+rwX "$1"
+  rm -rf "$1"
+}
+drop "$TARGET.partial"
 mkdir -p "$TARGET.partial"
 tar -xzpf - -C "$TARGET.partial"
-rm -rf "$TARGET"
+drop "$TARGET"
 mv "$TARGET.partial" "$TARGET"`;
   const tar = spawn("/usr/bin/tar", ["--no-xattrs", "-czf", "-", "-C", folder, "."], {
     env: { ...process.env, COPYFILE_DISABLE: "1" },
@@ -104,10 +110,10 @@ export async function fetchPackage({ host, agentId, target, previous }: FetchOpt
     }
     await fetchFiles(host, source, wanted, staged);
     await mkdir(join(staged, FILES_FOLDER), { recursive: true, mode: 0o700 });
-    await rm(target, { recursive: true, force: true });
+    await removeTree(target);
     await rename(staged, target);
   } finally {
-    await rm(staged, { recursive: true, force: true });
+    await removeTree(staged);
   }
 }
 

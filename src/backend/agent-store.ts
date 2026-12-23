@@ -98,6 +98,7 @@ import { type MarionDatabase, type ProviderSession, stableThreadId } from "./mar
 import { isPathInside } from "./path-containment";
 import { isRecord } from "./protocol";
 import { realFiles } from "./real-files";
+import { removeTree } from "./remove-tree";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 
 type StoredAgent = AgentSummary & { access: AgentAccess; computerUse: boolean; roleMode: AgentRoleMode };
@@ -175,38 +176,6 @@ const logger = createMarionLogger("agent-store");
 
 const { rm } = realFiles.promises;
 
-const AGENT_FILES_REMOVAL = { recursive: true, force: true, maxRetries: 10, retryDelay: 150 } as const;
-
-const OWNER_FULL_ACCESS = 0o700;
-
-async function removeAgentFiles(path: string): Promise<void> {
-  try {
-    await rm(path, AGENT_FILES_REMOVAL);
-  } catch (error) {
-    if (process.platform === "win32" || !isPermissionRefusal(error)) throw error;
-    await grantOwnerFolderAccess(path).catch(() => {
-      throw error;
-    });
-    await rm(path, AGENT_FILES_REMOVAL);
-  }
-}
-
-function isPermissionRefusal(error: unknown): boolean {
-  return error instanceof Error && "code" in error && (error.code === "EACCES" || error.code === "EPERM");
-}
-
-async function grantOwnerFolderAccess(path: string): Promise<void> {
-  const entry = await realFiles.promises.lstat(path).catch((error: unknown) => {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
-    throw error;
-  });
-  if (!entry?.isDirectory()) return;
-  if ((entry.mode & OWNER_FULL_ACCESS) !== OWNER_FULL_ACCESS)
-    await realFiles.promises.chmod(path, entry.mode | OWNER_FULL_ACCESS);
-  for (const child of await realFiles.promises.readdir(path, { withFileTypes: true }))
-    if (child.isDirectory()) await grantOwnerFolderAccess(join(path, child.name));
-}
-
 const HELD_COPIED_FOLDER_WAITS_MS: readonly number[] = [10, 50, 100, 250, 500, 1000, 1000, 2000, 2000, 3000];
 
 export class AgentStore {
@@ -226,6 +195,7 @@ export class AgentStore {
   readonly #creationQueue = Semaphore.makeUnsafe(1);
 
   readonly #agentDefaults: () => AgentDefaults;
+  #livesElsewhere: (agentId: string) => boolean = () => false;
 
   constructor(
     userDataPath: string,
@@ -356,6 +326,10 @@ export class AgentStore {
   workspaceRoot(id: string): string {
     validateAgentId(id);
     return join(this.#agentsRoot, id);
+  }
+
+  refuseMovedAgents(livesElsewhere: (agentId: string) => boolean): void {
+    this.#livesElsewhere = livesElsewhere;
   }
 
   forgetAdopted(id: string): void {
@@ -1159,7 +1133,7 @@ export class AgentStore {
         join(this.#agentsRoot, id),
         `${join(this.#agentsRoot, id)}.marion-stage`,
       ]) {
-        yield* storedIO(() => removeAgentFiles(path));
+        yield* storedIO(() => removeTree(path));
       }
       yield* storedIO(() => rm(this.#duplicationMarkerPath(id), { force: true }));
       const legacyPaths = [join(this.#legacyAgentsRoot, id)];
@@ -1167,7 +1141,7 @@ export class AgentStore {
       if (legacyId !== null) {
         legacyPaths.push(join(this.#avatarsRoot, legacyId), join(this.#legacyAgentsRoot, legacyId));
       }
-      for (const path of legacyPaths) yield* storedIO(() => removeAgentFiles(path));
+      for (const path of legacyPaths) yield* storedIO(() => removeTree(path));
       const remaining = this.#state.agents.filter((candidate) => candidate.id !== id);
       this.#database.hardDeleteAgent(`agents:hard-delete:${randomUUID()}`, id, agent?.threadId ?? null, remaining);
       this.#state.agents = remaining;
@@ -1198,6 +1172,9 @@ export class AgentStore {
       yield* storedIO(() => mkdir(existing.workspacePath, { recursive: true, mode: 0o700 }));
       return { ...existing };
     }
+    yield* storedSync(() => {
+      if (this.#livesElsewhere(id)) throw new Error(sourceText("error.agent.movedAway"));
+    });
     return yield* this.#creationQueue.withPermit(this.#getOrCreate(id, name, title));
   }).bind(this);
 

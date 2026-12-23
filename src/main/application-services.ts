@@ -2879,6 +2879,9 @@ export async function createApplicationServices({
     }),
     service: {
       holdAgentForMove: (agentId) => service.holdAgentForMove(agentId),
+      holdAgentForCopy: (agentId) => service.holdAgentForCopy(agentId),
+      flushMovedAgent: () => service.flushMovedAgent(),
+      movedAgentSettled: (agentId) => service.movedAgentSettled(agentId),
       keepAgentStillForMove: (agentId) => service.keepAgentStillForMove(agentId),
       releaseAgentFromMove: (agentId) => service.releaseAgentFromMove(agentId),
       agentMoveFingerprint: (agentId) => service.agentMoveFingerprint(agentId),
@@ -2905,6 +2908,7 @@ export async function createApplicationServices({
     changed: () => computers.stationChanged(),
   });
   await moveStation.load();
+  store.refuseMovedAgents((agentId) => moveStation.livesElsewhere(agentId));
   computers.useStation(moveStation);
   void computers
     .start()

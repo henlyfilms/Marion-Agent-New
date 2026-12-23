@@ -120,6 +120,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.waitBeforeDeleteHistory": "Wait for the active turn and queue to finish before deleting the history.",
   "error.agent.compactContextUnavailable": "This agent cannot compact its context now.",
   "error.agent.moveBusy": "{name} is still working. Move it when it is done.",
+  "error.agent.moveBuilder": "A Builder of {name} is still working. Move it when the Builder is done.",
+  "error.agent.movedAway": "This bot lives on another computer now. Open it there to send a message.",
   "error.agent.moveChanged": "{name} changed during the move. Nothing was moved. Try again.",
   "error.agent.moveRunning": "{name} is already moving to another computer.",
   "error.agent.moveLost": "This move was stopped. The bot stays where it was.",

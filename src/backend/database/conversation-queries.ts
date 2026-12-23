@@ -23,7 +23,8 @@ import {
   SKILL_EVENT_ITEM_TYPE_PREFIX,
 } from "@marion/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
-import { COLLAPSE_WHITESPACE_FUNCTION, type DatabaseCore, LOWERCASE_FUNCTION } from "./database-core";
+import type { DatabaseCore } from "./database-core";
+import { COLLAPSE_WHITESPACE_FUNCTION, LOWERCASE_FUNCTION } from "./database-functions";
 import {
   databaseRow,
   databaseRows,

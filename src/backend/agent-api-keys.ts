@@ -60,6 +60,10 @@ export class AgentApiKeys {
     this.#link = link;
   }
 
+  readable(): boolean {
+    return this.#vault === null || this.#vault.ready();
+  }
+
   readonly save = Effect.fn("AgentApiKeys.save")(function* (
     this: AgentApiKeys,
     agent: VaultAgent,

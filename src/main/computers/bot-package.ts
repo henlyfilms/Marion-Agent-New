@@ -10,9 +10,10 @@ import { writeJsonFileAtomically } from "../../backend/atomic-json-file";
 import { databaseRows, requiredStringColumn } from "../../backend/database/database-rows";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { realFiles } from "../../backend/real-files";
+import { removeTree } from "../../backend/remove-tree";
 
 const { createReadStream } = realFiles;
-const { lstat, mkdir, readdir, readFile, readlink, rename, rm, stat } = realFiles.promises;
+const { lstat, mkdir, open, readdir, readFile, readlink, rename, stat } = realFiles.promises;
 
 const run = promisify(execFile);
 
@@ -44,6 +45,8 @@ export interface BotManifest {
   agentId: string;
   name: string;
   schemaVersion: number;
+  hop: number;
+  rowsDigest: string;
   packedAt: string;
   fingerprint: string;
   userData: string;
@@ -73,6 +76,8 @@ export async function readManifest(folder: string): Promise<BotManifest> {
     typeof value.agentId !== "string" ||
     typeof value.name !== "string" ||
     typeof value.schemaVersion !== "number" ||
+    typeof value.hop !== "number" ||
+    typeof value.rowsDigest !== "string" ||
     typeof value.packedAt !== "string" ||
     typeof value.fingerprint !== "string" ||
     typeof value.userData !== "string" ||
@@ -82,7 +87,8 @@ export async function readManifest(folder: string): Promise<BotManifest> {
     !value.files.every(isPackedFile)
   )
     throw new Error("The copy of this bot is not complete.");
-  const { moveId, agentId, name, schemaVersion, packedAt, fingerprint, userData, marionRoot, files } = value;
+  const { moveId, agentId, name, schemaVersion, hop, rowsDigest, packedAt, fingerprint, userData, marionRoot, files } =
+    value;
   const rows = Object.fromEntries(Object.entries(value.rows).map(([table, total]) => [table, Number(total)]));
   return {
     version: 1,
@@ -90,6 +96,8 @@ export async function readManifest(folder: string): Promise<BotManifest> {
     agentId,
     name,
     schemaVersion,
+    hop,
+    rowsDigest,
     packedAt,
     fingerprint,
     userData,
@@ -119,7 +127,7 @@ export async function copyTree(from: string, to: string): Promise<void> {
   });
 }
 
-async function digestFile(path: string): Promise<string> {
+export async function digestFile(path: string): Promise<string> {
   const hash = createHash("sha256");
   await pipeline(createReadStream(path), hash);
   return hash.digest("hex");
@@ -242,47 +250,134 @@ async function codexTranscripts(homes: readonly string[], ids: readonly string[]
   return found;
 }
 
+const WORKSPACE = "workspace";
+
 const SESSION_FOLDERS = ["provider-handoffs", "provider-toolsets", "provider-work-steps"] as const;
 
-export async function packFiles(folder: string, agentId: string, home: BotHome): Promise<void> {
-  const { messageIds, generatedIds, sessions } = packedNames(join(folder, ROWS_FILE));
-  const files = join(folder, FILES_FOLDER);
-  await mkdir(files, { recursive: true, mode: 0o700 });
+export interface LiveFiles {
+  from: string;
+  to: string;
+}
+
+export async function liveFiles(rows: string, agentId: string, home: BotHome): Promise<LiveFiles[]> {
+  const { messageIds, generatedIds, sessions } = packedNames(rows);
   const transfers = join(home.marionRoot, "Shared", "Transfers");
-  const copies: Array<[from: string, to: string]> = [
-    [join(home.marionRoot, "Agents", agentId), "workspace"],
-    [join(home.marionRoot, "Bots", agentId), "legacy"],
-    [join(home.userData, "avatars", "agents", agentId), "avatar"],
-    ...messageIds.map((id): [string, string] => [join(transfers, id), join("transfers", id)]),
-    ...generatedIds.map((id): [string, string] => [join(transfers, "generated", id), join("generated", id)]),
-    ...sessions.flatMap(
-      ({ id, externalId }): Array<[string, string]> => [
-        ...SESSION_FOLDERS.map((name): [string, string] => [
-          join(home.userData, name, sessionDigest(externalId)),
-          join("sessions", name, sessionDigest(externalId)),
-        ]),
-        [
-          join(home.userData, "provider-work-steps", "v2", sessionDigest(id)),
-          join("sessions", "provider-work-steps", "v2", sessionDigest(id)),
-        ],
-      ],
-    ),
+  const copies: LiveFiles[] = [
+    { from: join(home.marionRoot, "Agents", agentId), to: WORKSPACE },
+    { from: join(home.marionRoot, "Bots", agentId), to: "legacy" },
+    { from: join(home.userData, "avatars", "agents", agentId), to: "avatar" },
+    ...messageIds.map((id) => ({ from: join(transfers, id), to: join("transfers", id) })),
+    ...generatedIds.map((id) => ({ from: join(transfers, "generated", id), to: join("generated", id) })),
+    ...sessions.flatMap(({ id, externalId }) => [
+      ...SESSION_FOLDERS.map((name) => ({
+        from: join(home.userData, name, sessionDigest(externalId)),
+        to: join("sessions", name, sessionDigest(externalId)),
+      })),
+      {
+        from: join(home.userData, "provider-work-steps", "v2", sessionDigest(id)),
+        to: join("sessions", "provider-work-steps", "v2", sessionDigest(id)),
+      },
+    ]),
   ];
   const idsOf = (provider: string) =>
     sessions.filter((session) => session.provider === provider).map((session) => session.externalId);
-  for (const [name, path] of await claudeTranscripts(home.claudeHomes, new Set(idsOf("claude"))))
-    copies.push([path, join("claude", name)]);
-  for (const [name, path] of await codexTranscripts(home.codexHomes, idsOf("codex")))
-    copies.push([path, join("codex", name)]);
-  for (const [from, to] of copies) if (await exists(from)) await copyTree(from, join(files, to));
+  for (const [name, from] of await claudeTranscripts(home.claudeHomes, new Set(idsOf("claude"))))
+    copies.push({ from, to: join("claude", name) });
+  for (const [name, from] of await codexTranscripts(home.codexHomes, idsOf("codex")))
+    copies.push({ from, to: join("codex", name) });
+  const present: LiveFiles[] = [];
+  for (const copy of copies) if (await exists(copy.from)) present.push(copy);
+  return present;
+}
+
+export async function packFiles(folder: string, live: readonly LiveFiles[]): Promise<void> {
+  const files = join(folder, FILES_FOLDER);
+  await mkdir(files, { recursive: true, mode: 0o700 });
+  for (const { from, to } of live) await copyTree(from, join(files, to));
+}
+
+interface FileMark {
+  path: string;
+  mark: string;
+  size: number;
+}
+
+async function marks(root: string): Promise<FileMark[]> {
+  const info = await lstat(root).catch(() => null);
+  if (info === null) return [];
+  const entries = info.isDirectory() ? await readdir(root, { recursive: true, withFileTypes: true }) : [];
+  const paths = info.isDirectory() ? entries.map((entry) => join(entry.parentPath, entry.name)) : [root];
+  const found: FileMark[] = [];
+  for (const path of paths) {
+    const entry = await lstat(path).catch(() => null);
+    if (entry === null) continue;
+    const name = relative(root, path);
+    if (entry.isDirectory()) found.push({ path: name, mark: "folder", size: 0 });
+    else if (entry.isSymbolicLink()) found.push({ path: name, mark: await readlink(path).catch(() => ""), size: 0 });
+    else if (entry.isFile()) found.push({ path: name, mark: `${entry.size}:${entry.mtimeMs}`, size: entry.size });
+  }
+  return found;
+}
+
+export async function sizeOf(live: readonly LiveFiles[]): Promise<number> {
+  let total = 0;
+  for (const { from } of live) for (const { size } of await marks(from)) total += size;
+  return total;
+}
+
+export async function changedSince(folder: string, live: readonly LiveFiles[]): Promise<string | null> {
+  for (const { from, to } of live) {
+    const packed = join(folder, FILES_FOLDER, to);
+    const copied = new Map((await marks(packed)).map((file) => [file.path, file.mark]));
+    for (const { path, mark } of await marks(from)) {
+      const known = copied.get(path);
+      if (known !== mark && !(await sameContent(join(from, path), join(packed, path)))) return join(to, path);
+      copied.delete(path);
+    }
+    const [missing] = copied.keys();
+    if (missing !== undefined) return join(to, missing);
+  }
+  return null;
+}
+
+async function sameContent(left: string, right: string): Promise<boolean> {
+  const [one, other] = await Promise.all([left, right].map((path) => lstat(path).catch(() => null)));
+  if (!one?.isFile() || !other?.isFile() || one.size !== other.size) return false;
+  const [first, second] = await Promise.all([digestFile(left), digestFile(right)]);
+  return first === second;
+}
+
+const FLUSHED_AT_ONCE = 32;
+
+export async function flushFolder(path: string): Promise<void> {
+  const handle = await open(path, "r").catch(() => null);
+  if (handle === null) return;
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+export async function flushTree(root: string): Promise<void> {
+  const info = await lstat(root).catch(() => null);
+  if (info === null) return;
+  const paths = [root, dirname(root)];
+  if (info.isDirectory())
+    for (const entry of await readdir(root, { recursive: true, withFileTypes: true }))
+      if (entry.isFile() || entry.isDirectory()) paths.push(join(entry.parentPath, entry.name));
+  for (let index = 0; index < paths.length; index += FLUSHED_AT_ONCE)
+    await Promise.all(paths.slice(index, index + FLUSHED_AT_ONCE).map(flushFolder));
 }
 
 async function place(from: string, to: string, replace: "keep" | "replace"): Promise<void> {
   if (replace === "keep" && (await exists(to))) return;
   const staged = `${to}.move-${randomUUID()}`;
   await copyTree(from, staged);
-  await rm(to, { recursive: true, force: true });
+  await flushTree(staged);
+  await removeTree(to);
   await rename(staged, to);
+  await flushFolder(dirname(to));
 }
 
 async function placeEach(from: string, to: string, replace: "keep" | "replace"): Promise<void> {
@@ -290,6 +385,13 @@ async function placeEach(from: string, to: string, replace: "keep" | "replace"):
     if (!SAFE_NAME.test(name)) throw new Error("The copy of this bot holds a file name that is not allowed.");
     await place(join(from, name), join(to, name), replace);
   }
+}
+
+export async function putWorkspaceAside(agentId: string, home: BotHome, setAside: string): Promise<void> {
+  const workspace = join(home.marionRoot, "Agents", agentId);
+  if (!(await exists(workspace)) || (await readdir(workspace)).length === 0) return;
+  await mkdir(setAside, { recursive: true, mode: 0o700 });
+  await rename(workspace, join(setAside, `${agentId}-${randomUUID()}`));
 }
 
 export interface PlaceOptions {
@@ -303,11 +405,14 @@ export async function placeFiles(folder: string, agentId: string, options: Place
   const { home, claudeHome, codexHome, setAside } = options;
   const files = join(folder, FILES_FOLDER);
   const workspace = join(home.marionRoot, "Agents", agentId);
-  if ((await exists(workspace)) && (await readdir(workspace)).length > 0) {
-    await mkdir(setAside, { recursive: true, mode: 0o700 });
-    await rename(workspace, join(setAside, `${agentId}-${randomUUID()}`));
+  const placed =
+    (await exists(join(files, WORKSPACE))) &&
+    (await exists(workspace)) &&
+    (await changedSince(folder, [{ from: workspace, to: WORKSPACE }])) === null;
+  if (!placed) {
+    await putWorkspaceAside(agentId, home, setAside);
+    if (await exists(join(files, WORKSPACE))) await place(join(files, WORKSPACE), workspace, "replace");
   }
-  if (await exists(join(files, "workspace"))) await place(join(files, "workspace"), workspace, "replace");
   if (await exists(join(files, "legacy")))
     await place(join(files, "legacy"), join(home.marionRoot, "Bots", agentId), "keep");
   if (await exists(join(files, "avatar")))

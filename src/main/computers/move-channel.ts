@@ -25,6 +25,7 @@ export interface StationApi {
   cancel(request: MoveRequest): Promise<void>;
   dropOutgoing(agentId: string): Promise<void>;
   setAside(agentId: string): Promise<void>;
+  belongings(agentId: string): Promise<BotBelongings>;
 }
 
 export function localStation(station: MoveStation): StationApi {
@@ -42,6 +43,7 @@ export function localStation(station: MoveStation): StationApi {
     cancel: (request) => station.cancel(request),
     dropOutgoing: (agentId) => station.dropOutgoing(agentId),
     setAside: (agentId) => station.setAside(agentId),
+    belongings: (agentId) => station.belongings(agentId),
   };
 }
 
@@ -69,7 +71,7 @@ function decodeSurvey(value: unknown): BotSurvey {
 export function remoteStation(call: (channel: string, payload: PhoneValue) => Promise<PhoneValue>): StationApi {
   const send = (operation: string, payload: Record<string, PhoneValue> = {}) =>
     call(MOVE_CHANNEL, { operation, ...payload });
-  const wire = ({ agentId, moveId }: MoveRequest) => ({ agentId, moveId });
+  const wire = ({ agentId, moveId, computerId }: MoveRequest) => ({ agentId, moveId, computerId });
   return {
     report: async () => decodeStationReport(await send("report")),
     survey: async (agentId) => decodeSurvey(await send("survey", { agentId })),
@@ -80,10 +82,10 @@ export function remoteStation(call: (channel: string, payload: PhoneValue) => Pr
       await send("receive", wire(request));
     },
     release: async (request) => decodeBelongings(await send("release", wire(request))),
-    adopt: async (request, { keys, autoApprove }) => {
+    adopt: async (request, { keys, complete, autoApprove }) => {
       await send("adopt", {
         ...wire(request),
-        belongings: { autoApprove, keys: keys.map(({ name, value }) => ({ name, value })) },
+        belongings: { autoApprove, complete, keys: keys.map(({ name, value }) => ({ name, value })) },
       });
     },
     finish: async (request) => {
@@ -101,20 +103,22 @@ export function remoteStation(call: (channel: string, payload: PhoneValue) => Pr
     setAside: async (agentId) => {
       await send("setAside", { agentId });
     },
+    belongings: async (agentId) => decodeBelongings(await send("belongings", { agentId })),
   };
 }
 
 export function moveChannel(station: StationApi): PhoneLocalChannel {
   return async (payload) => {
     if (!isDynamicRecord(payload)) throw new Error("A move needs an operation.");
-    const { operation, agentId, moveId } = payload;
+    const { operation, agentId, moveId, computerId } = payload;
     if (operation === "report") return station.report();
     if (typeof agentId !== "string") throw new Error("A move needs a bot.");
     if (operation === "survey") return station.survey(agentId);
     if (operation === "dropOutgoing") return station.dropOutgoing(agentId);
     if (operation === "setAside") return station.setAside(agentId);
-    if (typeof moveId !== "string") throw new Error("A move needs an id.");
-    const request = { agentId, moveId };
+    if (operation === "belongings") return station.belongings(agentId);
+    if (typeof moveId !== "string" || typeof computerId !== "string") throw new Error("A move needs an id.");
+    const request = { agentId, moveId, computerId };
     switch (operation) {
       case "pack":
         return station.pack(request, payload.purpose === "copy" ? "copy" : "move");

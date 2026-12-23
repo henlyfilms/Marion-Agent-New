@@ -29,6 +29,7 @@ export interface AgentRemovalHooks {
   currentClient(provider: AgentProvider): AgentClient | null;
   usageLimitHolds(agentId: string): boolean;
   settleModelMoves(agentId: string): Effect.Effect<void>;
+  builderRuns(agentId: string): boolean;
 }
 
 export interface AgentRemovalOptions {
@@ -57,7 +58,7 @@ const WORK_SETTLE_WAIT_MS = 30_000;
 export class AgentRemoval {
   readonly #deleting = new Set<string>();
   readonly #heldFolders = new Set<string>();
-  readonly #moving = new Map<string, () => void>();
+  readonly #held = new Map<string, { reason: "moving" | "copying"; release: () => void }>();
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
   readonly #conversation: ConversationRuntime;
@@ -104,10 +105,44 @@ export class AgentRemoval {
   }
 
   holdForMove(agentId: string): void {
-    if (this.#moving.has(agentId)) return;
+    if (this.#held.get(agentId)?.reason === "moving") return;
+    this.#assertStill(agentId);
+    if (this.#hooks.builderRuns(agentId))
+      throw new Error(sourceText("error.agent.moveBuilder", { name: this.#store.get(agentId)?.name ?? agentId }));
+    this.keepStillForMove(agentId);
+  }
+
+  holdForCopy(agentId: string): void {
+    if (this.#held.has(agentId)) return;
+    this.#assertStill(agentId);
+    this.#deleting.add(agentId);
+    this.#held.set(agentId, { reason: "copying", release: () => undefined });
+  }
+
+  keepStillForMove(agentId: string): void {
+    if (this.#held.get(agentId)?.reason === "moving") return;
+    this.#deleting.add(agentId);
+    this.#held.set(agentId, {
+      reason: "moving",
+      release: this.#mailbox.blockAgentDeliveries(agentId, "moving"),
+    });
+  }
+
+  releaseFromMove(agentId: string): void {
+    const held = this.#held.get(agentId);
+    if (!held) return;
+    this.#held.delete(agentId);
+    this.#deleting.delete(agentId);
+    held.release();
+    this.#routines.arm();
+    if (this.#store.list().some((candidate) => candidate.id === agentId)) this.#drain.scheduleDrain(agentId);
+  }
+
+  #assertStill(agentId: string): void {
     const agent = this.#store.list().find((entry) => entry.id === agentId);
     if (!agent) throw new Error(sourceText("error.agent.unknown", { id: agentId }));
-    if (this.#deleting.has(agentId)) throw new Error(sourceText("error.agent.deletionBusy"));
+    if (this.#deleting.has(agentId) && !this.#held.has(agentId))
+      throw new Error(sourceText("error.agent.deletionBusy"));
     if (
       this.#mailbox.hasStartedDelivery(agentId) ||
       this.#drain.taskFor(agentId) ||
@@ -115,23 +150,6 @@ export class AgentRemoval {
       this.#compaction.heldThreads(agentId).length > 0
     )
       throw new Error(sourceText("error.agent.moveBusy", { name: agent.name }));
-    this.keepStillForMove(agentId);
-  }
-
-  keepStillForMove(agentId: string): void {
-    if (this.#moving.has(agentId)) return;
-    this.#deleting.add(agentId);
-    this.#moving.set(agentId, this.#mailbox.blockAgentDeliveries(agentId, "moving"));
-  }
-
-  releaseFromMove(agentId: string): void {
-    const releaseDeliveries = this.#moving.get(agentId);
-    if (!releaseDeliveries) return;
-    this.#moving.delete(agentId);
-    this.#deleting.delete(agentId);
-    releaseDeliveries();
-    this.#routines.arm();
-    if (this.#store.list().some((candidate) => candidate.id === agentId)) this.#drain.scheduleDrain(agentId);
   }
 
   readonly removeMoved = Effect.fn("AgentRemoval.removeMoved")(function* (this: AgentRemoval, agentId: string) {

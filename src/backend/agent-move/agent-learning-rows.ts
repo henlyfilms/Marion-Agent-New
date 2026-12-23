@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { databaseRow, requiredNumberColumn } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
+import { LEARNING_SCHEMA_VERSION } from "../learning/learning-database";
 
 const PROPOSALS = "SELECT proposal_id FROM main.learning_proposals WHERE scope = ?1";
 
@@ -10,7 +11,7 @@ interface LearningTable {
   rows: string;
 }
 
-const LEARNING_TABLES: readonly LearningTable[] = [
+export const LEARNING_TABLES: readonly LearningTable[] = [
   { name: "learning_proposals", key: ["proposal_id"], rows: "scope = ?1" },
   { name: "learning_revisions", key: ["revision_id"], rows: `proposal_id IN (${PROPOSALS})` },
   { name: "learning_edit_checks", key: ["proposal_id"], rows: `proposal_id IN (${PROPOSALS})` },
@@ -46,6 +47,8 @@ export function packLearningRows(db: DatabaseSync, agentId: string, packPath: st
       db.exec(`CREATE TABLE pack.${name} AS SELECT * FROM main.${name} WHERE 0`);
       db.prepare(`INSERT INTO pack.${name} SELECT * FROM main.${name} WHERE ${rows}`).run(agentId);
     }
+    db.exec("CREATE TABLE pack.move_learning_schema (version INTEGER NOT NULL)");
+    db.prepare("INSERT INTO pack.move_learning_schema VALUES (?)").run(LEARNING_SCHEMA_VERSION);
   });
 }
 
