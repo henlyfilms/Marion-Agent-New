@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.91.0",
+    "date": "2026-12-23",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "See in Billing what you paid for Claude, ChatGPT and Gemini this month, this year and in total. The amounts come from the subscriptions and expenses that you keep in Marion Life, so you do not need Gmail.",
+          "Type /billing claude, /billing chatgpt or /billing gemini in a chat to open the payment history of that account.",
+          "Filter the payments in Billing by account and see the sums of that account.",
+          "See in Billing how much API use this Mac had this month, at API prices."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": ["Gmail is now optional in Billing. Marion Life comes first."]
+      }
+    ]
+  },
+  {
     "version": "0.90.2",
     "date": "2026-12-23",
     "notices": [],
