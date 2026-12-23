@@ -361,9 +361,18 @@ export class ComputersService {
   call(id: string, channel: string, payload: PhoneValue): Promise<PhoneValue> {
     const computer = this.#running.get(id);
     if (!computer) return Promise.reject(new Error(sourceText("error.connector.computerUnknown")));
-    if (channel === SEND_MESSAGE)
-      return this.#outbox.send(id, payload, (message) => computer.link.call(SEND_MESSAGE, message));
+    if (channel === SEND_MESSAGE) return this.#sendMessage(computer, payload);
     return computer.link.call(channel, payload);
+  }
+
+  async #sendMessage(computer: RunningComputer, payload: PhoneValue): Promise<PhoneValue> {
+    const send = (message: PhoneValue) => computer.link.call(SEND_MESSAGE, message);
+    const receipt = await this.#outbox.send(computer.stored.id, payload, send);
+    if (computer.link.state === "online" && this.#outbox.waiting(computer.stored.id).length > 0)
+      void this.#outbox
+        .flush(computer.stored.id, send)
+        .catch((error: unknown) => logger.warn("The waiting messages could not be sent.", toLogValue(error)));
+    return receipt;
   }
 
   file(id: string, request: LinkedFileRequest): Promise<LinkedFile> {

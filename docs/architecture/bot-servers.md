@@ -48,34 +48,83 @@ call and sends it to the selected computer. `computers.event` brings the events 
 The sidebar shows the bots of the other computers as a short list that the main process keeps, also when
 the other computer is off. A press on one selects its computer and opens the bot.
 
+## Messages for a computer that is away
+
+A message to a computer that is not reachable goes to `computers-outbox-v1.json` on the Mac
+(`src/main/computers/outbox.ts`). It goes out in order when the link is back, with the same
+`clientMessageId`, so a message whose answer got lost is not doubled. A refused message stays with its
+reason until the owner removes it. After a restore on the Mac, the waiting messages go to the bot there.
+
+The Mac sends a ping every 10 seconds. After 25 seconds without a byte it ends the link and connects again.
+
+## Files
+
+- Attachments to a bot go through the link as bytes, never as a path of the Mac.
+- Open and Save fetch a file with SSH into a folder of opened files on the Mac (`linked-file.ts`).
+- Calls that need a window or a folder on the other computer are refused with a clear text
+  (`needsOwnWindow` in `computer-routing.ts`).
+
 ## Move of a bot
 
 A move copies the rows and files of a bot with the same ids. The "Instance transfer" archive is not used:
 it makes new ids and drops queues, reactions and secrets.
 
-Rules that protect the data:
+| Part | Place | Job |
+| --- | --- | --- |
+| Rows | `src/backend/agent-move/` | Packs, checks and adopts the rows of one bot. `MOVED_TABLES` lists each table |
+| Package | `src/main/computers/bot-package.ts` | Workspace, session files and a manifest with a hash for each file |
+| Station | `src/main/computers/move-station.ts` | The steps on one computer. Both computers have the same station |
+| Conductor | `src/main/computers/bot-moves.ts` | Only the Mac has it. It calls the two stations in order |
 
-1. The bot must be idle, with no open request to another bot. Its deliveries and routines are blocked
-   first, so nothing changes during the copy. New messages wait in the queue and move with the bot.
-2. Both computers must have the same database version.
-3. The files go to a staging folder on the target. Each file and each table has a hash or a count in the
-   manifest, and the target checks all of them before it changes anything.
-4. The target checks each primary key and each unique key first. It stops when one exists. It never uses
-   `INSERT OR IGNORE`, because that hides a loss.
-5. All rows go in with one transaction. `orchestration_events.sequence` gets new numbers, and the columns
-   that hold such a number get the same new numbers.
-6. `AgentStore` and `MailboxStore` keep their state in memory and delete rows that they do not know. So
-   the target writes the rows before these stores load, at the start of the app.
-7. The source keeps the bot as a safety copy that cannot run. It changes the bot to a safety copy only
-   after the target has reported a complete import. Until then the source stays the owner.
-8. A journal on both sides names the step. After a power cut the source asks the target which side has the
-   bot, so there are never two running copies and never none.
+The folders are in `bot-moves/` in the user data: `outgoing`, `incoming`, `away` (safety copies), `home`
+(places in channels and the learned state that wait for the bot) and `set-aside` (old copies, never
+deleted by the app). `state-v1.json` names each open move and each safety copy.
+
+1. **Report**: both computers must have the same database version, and only one may have the bot.
+2. **Pack** (source): the bot must be idle. Its deliveries and routines stop first. New messages wait in the
+   queue and move with it. A fingerprint of its rows goes into the manifest.
+3. **Transfer**: `tar` through SSH, into a folder with the ending `.partial` that gets its name at the end.
+4. **Receive** (target): checks the hash of each file, the count of each table and each unique key, before it
+   changes anything.
+5. **Release** (source): the point of no return. If the fingerprint changed, the move stops here and the
+   bot goes on at the source.
+6. **Adopt** (target): files first, then all rows in one transaction, then the live stores.
+   `orchestration_events.sequence` gets new numbers.
+7. **Finish** (source) and **settle** (target): the package at the source becomes the safety copy.
+
+A move that stops before step 5 is cancelled, and nothing changed. After step 5 each side knows its step.
+When the link is back, the conductor reads both and completes the move. A bot in this state does not run on
+either side. The owner can press "Keep it here".
+
+**Safety copies**: for each bot on the other computer the Mac keeps a copy. It gets a new one 15 seconds
+after a finished answer, when the link comes online, and every 10 minutes. The new copy is complete and
+checked before it replaces the earlier one.
+
+**Restore** starts the safety copy on the Mac. It works only when the other computer is not reachable. When
+that computer is back, its bot is packed into `set-aside` there before anything else, so its later work is
+kept, but it does not run.
 
 What stays on its computer: channels, workflows, CRM data, connections, provider sign-ins and shared
-tables. The move lists each reference that stops working before it starts.
+tables. The dialog lists each reference that stops working before the move starts.
 
 Secrets are encrypted with the key of one computer. The source decrypts them, the SSH connection carries
 them, and the target encrypts them again. They are never in a log or in the manifest.
+
+## The same settings everywhere
+
+`src/main/computers/shared-settings.ts` keeps these settings equal: the profile, language, look, model
+defaults, Full access, and the memories and skills for all bots. The Mac remembers the last shared state of
+each computer, so it knows which side changed.
+
+- A change on one side goes to the other. When both changed, the Mac wins. For Full access, "off" wins.
+- A computer that is not set up yet only receives. So a new or repaired computer cannot empty the Mac.
+- If a list that had entries is suddenly empty on one side, it is filled again.
+
+## iPhone without the Mac
+
+The other computer serves its own phone page through its own Tailscale name. Settings > Computers >
+"iPhone without this Mac" shows its code. Its Home Screen name has the name of the computer. The phone
+shows the bots of that computer, also while the Mac is closed.
 
 ## Steps that need the Mac
 

@@ -155,6 +155,12 @@ You can also configure your own servers. Those addresses depend on your settings
 - **Video reading and browser previews** can download yt-dlp from GitHub and a headless Chrome
   build from `storage.googleapis.com`. The source site and its media hosts receive the video or
   page request. The preview can load resources the page references.
+- **Your other computers for bots**, only after you add one in Settings > Computers. The Mac connects to it
+  with your own SSH settings. Bots that you move there, a safety copy of each one, your messages, files,
+  profile and settings go through this connection. To set the computer up, the Mac downloads the Linux
+  build of Electron from `github.com`, and Linux can download missing system packages from its own package
+  servers. That computer then makes the same connections as this app for its bots. Its phone page is
+  reachable only in your own Tailscale network.
 - **Remote development** connects to the team server, SSH host, service or relay you select.
   Marion Code connection checks can query `1.1.1.1` for the selected host's DNS records.
   Device sessions with Expo can use `api.expo.dev`. Hosted approval pages use the configured

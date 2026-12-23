@@ -82,38 +82,32 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
               <SettingsProvider>
                 <LayoutProvider>
                   <UpdatesProvider>
-                    <CustomProvidersProvider>
-                      <CustomAgentsProvider>
-                        <ProviderDetectionProvider>
-                          <ServersProvider>
-                            <DynamicIslandProvider>
-                              <ServerSettingsProvider>
-                                <ServerSwitchProvider>
-                                  <AnsweredPromptsProvider>
-                                    <UiErrorsProvider>
-                                      <UsageProvider>
-                                        <WindowPageProvider>
-                                          <MarionCodeProvider>
-                                            <AgentReadTrackingProvider>
-                                              <Show when={!props.chatWindow}>
-                                                <AppBootstrap />
-                                              </Show>
-                                              <ServerScopeBoundary stableConversation={stableConversation}>
-                                                {props.children}
-                                              </ServerScopeBoundary>
-                                            </AgentReadTrackingProvider>
-                                          </MarionCodeProvider>
-                                        </WindowPageProvider>
-                                      </UsageProvider>
-                                    </UiErrorsProvider>
-                                  </AnsweredPromptsProvider>
-                                </ServerSwitchProvider>
-                              </ServerSettingsProvider>
-                            </DynamicIslandProvider>
-                          </ServersProvider>
-                        </ProviderDetectionProvider>
-                      </CustomAgentsProvider>
-                    </CustomProvidersProvider>
+                    <ServersProvider>
+                      <DynamicIslandProvider>
+                        <ServerSettingsProvider>
+                          <ServerSwitchProvider>
+                            <AnsweredPromptsProvider>
+                              <UiErrorsProvider>
+                                <UsageProvider>
+                                  <WindowPageProvider>
+                                    <MarionCodeProvider>
+                                      <AgentReadTrackingProvider>
+                                        <Show when={!props.chatWindow}>
+                                          <AppBootstrap />
+                                        </Show>
+                                        <ServerScopeBoundary stableConversation={stableConversation}>
+                                          {props.children}
+                                        </ServerScopeBoundary>
+                                      </AgentReadTrackingProvider>
+                                    </MarionCodeProvider>
+                                  </WindowPageProvider>
+                                </UsageProvider>
+                              </UiErrorsProvider>
+                            </AnsweredPromptsProvider>
+                          </ServerSwitchProvider>
+                        </ServerSettingsProvider>
+                      </DynamicIslandProvider>
+                    </ServersProvider>
                   </UpdatesProvider>
                 </LayoutProvider>
               </SettingsProvider>
@@ -159,46 +153,52 @@ function ScopedProviders(props: ParentProps<ScopedConversationProps>): JSX.Eleme
     ...createServerConversationState(keepSidePanelFiles),
   };
   return (
-    <ConversationControllerProvider controller={conversationController}>
-      <PresenceProvider>
-        <AgentsProvider>
-          <ScopedHiddenProviders>
-            <ChannelsProvider>
-              <ProvidersProvider>
-                <TurnsProvider>
-                  <AgentTasksProvider>
-                    <AgentThreadsProvider>
-                      <ConversationProvider>
-                        <BrowserTabsProvider>
-                          <SidebarProvider>
-                            <NavigationProvider>
-                              <ServerSelectionProvider>
-                                <BotMoveProvider>
-                                  <AgentActionsProvider>
-                                    <ServerScopeProvider>
-                                      <AgentEventBridge />
-                                      <Show when={!platform.chatWindow}>
-                                        <DynamicIslandBridge />
-                                        <ServerBrowserWindowBridge />
-                                      </Show>
-                                      <BotMoveDialog />
-                                      {props.children}
-                                    </ServerScopeProvider>
-                                  </AgentActionsProvider>
-                                </BotMoveProvider>
-                              </ServerSelectionProvider>
-                            </NavigationProvider>
-                          </SidebarProvider>
-                        </BrowserTabsProvider>
-                      </ConversationProvider>
-                    </AgentThreadsProvider>
-                  </AgentTasksProvider>
-                </TurnsProvider>
-              </ProvidersProvider>
-            </ChannelsProvider>
-          </ScopedHiddenProviders>
-        </AgentsProvider>
-      </PresenceProvider>
-    </ConversationControllerProvider>
+    <CustomProvidersProvider>
+      <CustomAgentsProvider>
+        <ProviderDetectionProvider>
+          <ConversationControllerProvider controller={conversationController}>
+            <PresenceProvider>
+              <AgentsProvider>
+                <ScopedHiddenProviders>
+                  <ChannelsProvider>
+                    <ProvidersProvider>
+                      <TurnsProvider>
+                        <AgentTasksProvider>
+                          <AgentThreadsProvider>
+                            <ConversationProvider>
+                              <BrowserTabsProvider>
+                                <SidebarProvider>
+                                  <NavigationProvider>
+                                    <ServerSelectionProvider>
+                                      <BotMoveProvider>
+                                        <AgentActionsProvider>
+                                          <ServerScopeProvider>
+                                            <AgentEventBridge />
+                                            <Show when={!platform.chatWindow}>
+                                              <DynamicIslandBridge />
+                                              <ServerBrowserWindowBridge />
+                                            </Show>
+                                            <BotMoveDialog />
+                                            {props.children}
+                                          </ServerScopeProvider>
+                                        </AgentActionsProvider>
+                                      </BotMoveProvider>
+                                    </ServerSelectionProvider>
+                                  </NavigationProvider>
+                                </SidebarProvider>
+                              </BrowserTabsProvider>
+                            </ConversationProvider>
+                          </AgentThreadsProvider>
+                        </AgentTasksProvider>
+                      </TurnsProvider>
+                    </ProvidersProvider>
+                  </ChannelsProvider>
+                </ScopedHiddenProviders>
+              </AgentsProvider>
+            </PresenceProvider>
+          </ConversationControllerProvider>
+        </ProviderDetectionProvider>
+      </CustomAgentsProvider>
+    </CustomProvidersProvider>
   );
 }

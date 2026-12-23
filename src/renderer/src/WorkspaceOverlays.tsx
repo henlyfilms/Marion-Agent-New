@@ -501,7 +501,7 @@ function AppSettings(props: AccountProps) {
         liveVoiceAccount={liveVoiceAccount()}
         onConnectCodex={() => {
           setAppSettingsOpen(false);
-          openServerSettings(LOCAL_SERVER_ID, null, "providers");
+          openServerSettings(activeServer()?.id ?? LOCAL_SERVER_ID, null, "providers");
         }}
         onTestNotification={sendTestNotification}
         onOpenNotificationSettings={openNotificationSettings}
@@ -509,7 +509,9 @@ function AppSettings(props: AccountProps) {
         notificationFocusRequest={notificationFocusRequest()}
         restoreFocusTarget={appSettingsRestoreTarget()}
         openTab={appSettingsTab()}
-        onOpenAgentsAndData={() => openServerSettings(LOCAL_SERVER_ID, appSettingsRestoreTarget())}
+        onOpenAgentsAndData={() =>
+          openServerSettings(activeServer()?.id ?? LOCAL_SERVER_ID, appSettingsRestoreTarget())
+        }
       />
     </Loading>
   );

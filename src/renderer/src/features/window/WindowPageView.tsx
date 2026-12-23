@@ -90,7 +90,7 @@ export function WindowPageView(props: { view: ShownWindowView }) {
                   setPendingPluginSlug(appId);
                   setSkillsMarketplaceOpen(true);
                 }}
-                onOpenProviders={() => openServerSettings(LOCAL_SERVER_ID, null, "providers")}
+                onOpenProviders={() => openServerSettings(activeServer()?.id ?? LOCAL_SERVER_ID, null, "providers")}
                 onSetPrices={marionCode ? (model) => marionCode.openMarionCodeUsagePrices(model) : undefined}
               />
             </Loading>

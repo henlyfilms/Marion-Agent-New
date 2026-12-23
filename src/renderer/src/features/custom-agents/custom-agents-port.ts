@@ -1,13 +1,12 @@
-import {
-  type CheckCustomAgentInput,
-  type CustomAgentCheckResult,
-  type CustomAgentResult,
-  type CustomAgentSummary,
-  type CustomAgentUsage,
-  type DeleteCustomAgentInput,
-  LOCAL_SERVER_ID,
-  type MarionDesktopApi,
-  type SaveCustomAgentInput,
+import type {
+  CheckCustomAgentInput,
+  CustomAgentCheckResult,
+  CustomAgentResult,
+  CustomAgentSummary,
+  CustomAgentUsage,
+  DeleteCustomAgentInput,
+  MarionDesktopApi,
+  SaveCustomAgentInput,
 } from "@marion/contracts/ipc";
 
 interface CustomAgentsPort {
@@ -26,12 +25,12 @@ export interface CustomAgentsEndpointApi {
   usage?: (() => Promise<CustomAgentUsage[]>) | undefined;
 }
 
-export function localCustomAgentsApi(): CustomAgentsEndpointApi {
+export function desktopCustomAgentsApi(serverId: string): CustomAgentsEndpointApi {
   const api = () => customAgentsPort().customAgents;
   return {
-    list: () => api().list(LOCAL_SERVER_ID),
-    save: (input) => api().save(input, LOCAL_SERVER_ID),
-    delete: (input) => api().delete(input, LOCAL_SERVER_ID),
+    list: () => api().list(serverId),
+    save: (input) => api().save(input, serverId),
+    delete: (input) => api().delete(input, serverId),
     check: (input) => api().check(input),
     usage: () => api().usage(),
   };

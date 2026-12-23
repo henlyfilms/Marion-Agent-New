@@ -6,7 +6,7 @@ export type ProviderSignInMethod = "browser" | "relay" | "code" | "use-app" | "a
 
 export type ProviderCodeLoginMethod = Extract<ProviderSignInMethod, "relay" | "code" | "address">;
 
-export type ProviderConnectPlace = { kind: "computer"; platform: string | undefined };
+export type ProviderConnectPlace = { kind: "computer"; platform: string | undefined } | { kind: "other-computer" };
 
 export interface ProviderConnectRoute {
   connect: ProviderSignInMethod | null;
@@ -20,6 +20,8 @@ export function providerConnectRoute(
   place: ProviderConnectPlace | null,
 ): ProviderConnectRoute {
   if (!place) return NO_ROUTE;
+  if (place.kind === "other-computer")
+    return { connect: localCodeSignInProviders("linux").includes(provider) ? "code" : null, alternative: null };
   const address = place.platform !== undefined && browserAddressPasteSupported(provider, place.platform);
   return {
     connect: "browser",

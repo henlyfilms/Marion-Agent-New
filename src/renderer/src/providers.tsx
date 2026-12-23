@@ -32,7 +32,9 @@ const Providers = createSimpleContext({
   name: "Providers",
   init: () => {
     const { agentStatus, setAgentStatus } = useAgents();
-    const { activeServer } = useServers();
+    const { activeServer, activeServerId } = useServers();
+    const serverId = untrack(activeServerId);
+    const onThisComputer = serverId === LOCAL_SERVER_ID;
     const auth = useAuth();
     const { appInfo } = usePlatform();
     const [refreshingProviders, setRefreshingProviders] = createSignal(false);
@@ -156,10 +158,11 @@ const Providers = createSimpleContext({
       };
       return {
         connect: async (provider, accountId) => {
+          if (!onThisComputer) return connection.connectAccountWithCode(provider, accountId);
           await providersPort().connectProviderAccount({ provider, accountId });
         },
         connectWithCode: async (provider, accountId) => connection.connectAccountWithCode(provider, accountId),
-        pasteCodeSignIn: pasteCodeSignInSupported(appInfo()?.platform ?? ""),
+        pasteCodeSignIn: !onThisComputer || pasteCodeSignInSupported(appInfo()?.platform ?? ""),
         connectKey: (provider, accountId, key) =>
           apply(providersPort().connectProviderAccountKey({ provider, accountId, key })),
         cancel: async (provider, accountId) => {
@@ -241,12 +244,12 @@ const Providers = createSimpleContext({
       applyStatus: applyAgentStatus,
       target: () => ({
         start: (provider) => providersPort().startProviderCodeLogin(provider),
-        submit: (provider, code) => providerAdmin().submitCodeLogin({ provider, code }, LOCAL_SERVER_ID),
+        submit: (provider, code) => providerAdmin().submitCodeLogin({ provider, code }, serverId),
         cancel: (provider) => providersPort().cancelProviderCodeLogin(provider),
-        pasteAddress: (provider, address) => providerAdmin().pasteRelaySignIn({ provider, address }, LOCAL_SERVER_ID),
-        accountCode: accountCode(LOCAL_SERVER_ID),
+        pasteAddress: (provider, address) => providerAdmin().pasteRelaySignIn({ provider, address }, serverId),
+        accountCode: accountCode(serverId),
       }),
-      place: () => ({ kind: "computer", platform: appInfo()?.platform }),
+      place: () => (onThisComputer ? { kind: "computer", platform: appInfo()?.platform } : { kind: "other-computer" }),
       connectInBrowser: connectProvider,
       connectInMainlandChina: connectProviderInMainlandChina,
       openVerificationUrl: (url) => void appPort().openUrl(url),

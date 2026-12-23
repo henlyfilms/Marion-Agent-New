@@ -78,8 +78,9 @@ tool or command output.
 
 - Workspaces, conversations, attachments, browser data, memories and skills stay on the owner's own
   computers: the Mac, and each other computer of the owner that they add as a server over Tailscale or
-  SSH. Servers are planned, not built (owner decision, 2026-12-22): first Marion Code sessions, then
-  whole bots. Never send this data to any other place.
+  SSH. Marion Code sessions and whole bots can run there
+  ([docs/architecture/bot-servers.md](docs/architecture/bot-servers.md)). Never send this data to any
+  other place.
 - The SQLite database is the source of truth. Agents keep their workspace, thread, and identity
   across provider switches and restarts. Do not reset an agent to simplify state.
 - `PRIVACY.md` lists each outbound connection. Do not add one that the owner did not ask for, and add

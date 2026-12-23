@@ -1,12 +1,14 @@
-import { onSettled } from "solid-js";
+import { onSettled, untrack } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
-import { localCustomAgentsApi } from "./custom-agents-port";
+import { useServers } from "../servers/servers-context";
+import { desktopCustomAgentsApi } from "./custom-agents-port";
 import { createCustomAgentsStore } from "./stores/custom-agents-store";
 
 const CustomAgents = createSimpleContext({
   name: "Custom agents",
   init: () => {
-    const store = createCustomAgentsStore(localCustomAgentsApi);
+    const serverId = untrack(useServers().activeServerId);
+    const store = createCustomAgentsStore(() => desktopCustomAgentsApi(serverId));
     onSettled(() => {
       void store.refreshCustomAgents().catch(() => undefined);
     });
