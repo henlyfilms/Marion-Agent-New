@@ -106,6 +106,8 @@ export function QueuedRunsControl({
   readonly workspaceMissing?: boolean;
   /** Another app has the chat open, so nothing can start now. */
   readonly heldElsewhere?: boolean;
+  /** Messages kept on this Mac for a computer that is away; the banner acts on them. */
+  readonly waitingMessages?: ReadonlyArray<{ readonly messageId: MessageId }>;
   readonly editBlockedReason: string | null;
   readonly onEditQueuedRun: (request: EditQueuedRunRequest) => void;
   readonly onCancelEdit: () => void;
@@ -312,6 +314,9 @@ export function QueuedRunsControl({
                   replaceComposerContextReferences(item.text, (reference) => reference.label),
                 ),
               );
+          const waits =
+            item.pending &&
+            props.waitingMessages?.some((message) => message.messageId === item.key) === true;
           const isEditing = item.runId !== null && item.runId === props.editingRunId;
           // The server decides on the agent's text, and a goal command can stop the turn.
           const sentText = { text: item.message?.text ?? item.text, attachments: item.attachments };
@@ -335,7 +340,9 @@ export function QueuedRunsControl({
                 onOpenThread={props.onOpenThread}
                 onImageExpand={props.onImageExpand}
               >
-                {canSendRun(item.startsOwnTurn, item.stopBlocksPromotion) && !isEditing ? (
+                {!waits &&
+                canSendRun(item.startsOwnTurn, item.stopBlocksPromotion) &&
+                !isEditing ? (
                   <>
                     <SharedTooltipTrigger
                       render={<span className="flex shrink-0" />}
@@ -389,10 +396,10 @@ export function QueuedRunsControl({
                 {item.pending ? (
                   <span className="flex items-center gap-1 px-1">
                     <Clock3Icon aria-hidden className="size-3" />
-                    <T>Saving</T>
+                    {waits ? <T>Waiting</T> : <T>Saving</T>}
                   </span>
                 ) : null}
-                {isEditing ? (
+                {waits ? null : isEditing ? (
                   <>
                     <span className="px-1 text-foreground">
                       <T>Editing in the composer</T>

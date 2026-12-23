@@ -22,6 +22,7 @@ import * as Option from "effect/Option";
 import { getSshBridge } from "../../connection/sshBridge";
 import { cn } from "../../lib/utils";
 import { formatDesktopSshTarget } from "./EnvironmentRow";
+import { useServerPreparation } from "./useServerPreparation";
 import { Input } from "../ui/input";
 import { CommandShortcut } from "../ui/command";
 import {
@@ -132,6 +133,8 @@ export function AddEnvironmentDialog({
   const [sshHostSuggestionsOpen, setSshHostSuggestionsOpen] = useState(false);
   const highlightedSshHostRef = useRef<DesktopDiscoveredSshHost | undefined>(undefined);
   const [isAddingSavedBackend, setIsAddingSavedBackend] = useState(false);
+  const [preparingTarget, setPreparingTarget] = useState<DesktopSshEnvironmentTarget | null>(null);
+  const preparation = useServerPreparation(preparingTarget);
   const savedBackendSessionRef = useRef(0);
   const isSshDiscoveryActive = sshBridge !== undefined && open && savedBackendMode === "ssh";
   const desktopSshHosts = useEnvironmentQuery(
@@ -179,11 +182,13 @@ export function AddEnvironmentDialog({
     setIsAddingSavedBackend(true);
     onErrorChange(null);
     const expected = routeTarget ?? prefill;
+    setPreparingTarget(target);
     const result = await connectSshEnvironment({
       target,
       label: "",
       ...(expected ? { expectedEnvironmentId: expected.environmentId } : {}),
     });
+    setPreparingTarget(null);
     if (result._tag === "Failure") {
       if (session === savedBackendSessionRef.current && !isAtomCommandInterrupted(result)) {
         pipe(squashAtomCommandFailure(result), formatDesktopSshConnectionError, onErrorChange);
@@ -202,7 +207,7 @@ export function AddEnvironmentDialog({
       title: routeTarget ? gt`Route added` : gt`Environment connected`,
       description: routeTarget
         ? gt`${{ environment: routeTarget.label }} can now be reached over SSH ${{ host: target.alias }}.`
-        : gt`${{ host: target.alias }} is ready over an SSH-managed tunnel.`,
+        : gt`${{ host: target.alias }} is ready for chats.`,
     });
     setIsAddingSavedBackend(false);
   };
@@ -639,6 +644,11 @@ export function AddEnvironmentDialog({
             />
           </label>
         </div>
+        {preparation ? (
+          <p role="status" className="text-xs text-muted-foreground">
+            {preparation}
+          </p>
+        ) : null}
         {error || discoveredSshHostsError ? (
           <Alert variant="error">
             <AlertDescription>{error ?? discoveredSshHostsError}</AlertDescription>

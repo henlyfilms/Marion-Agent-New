@@ -23,6 +23,7 @@ start() {
 }
 case "$1" in
   is-active) [ -f "$STATE" ] && kill -0 "$(cat "$STATE")" 2>/dev/null ;;
+  is-failed) [ -f "$STATE" ] && ! kill -0 "$(cat "$STATE")" 2>/dev/null ;;
   stop) stop ;;
   start) start ;;
   restart) stop; start ;;
@@ -171,10 +172,15 @@ describe("server activation", () => {
     await install(first);
     const db = database();
     db.exec("CREATE TABLE orchestration_v2_projection_runs (status TEXT)");
-    db.exec("INSERT INTO orchestration_v2_projection_runs VALUES ('completed'), ('queued')");
-    db.close();
-    assert.deepEqual(pick(await install(version("b", 11, 200))), active("busy", first));
+    db.exec("INSERT INTO orchestration_v2_projection_runs VALUES ('running'), ('queued')");
+    const second = version("b", 11, 200);
+    assert.deepEqual(pick(await install(second)), active("busy", first));
     assert.equal(restarts(), 1);
+    db.exec(
+      "UPDATE orchestration_v2_projection_runs SET status = 'failed' WHERE status = 'running'",
+    );
+    db.close();
+    assert.deepEqual(pick(await install(second)), active("ready", second));
   });
 
   it("refuses a damaged copy and keeps the server", { timeout: 60_000 }, async () => {
@@ -188,6 +194,9 @@ describe("server activation", () => {
     );
     const result = NodeChildProcess.spawnSync("sh", ["-s"], { env: environment(), input: script });
     assert.notEqual(result.status, 0);
+    assert.isFalse(
+      NodeFs.existsSync(NodePath.join(home, ".marion-server/versions/.staging-damaged")),
+    );
     assert.equal(
       NodeFs.readlinkSync(NodePath.join(home, ".marion-server/current")),
       `versions/${first.bundle.id}`,

@@ -45,6 +45,8 @@ export type SshBridge = Pick<
 > & {
   /** Carries a sign-in page's answer on `localhost:port` to that computer. */
   readonly carrySignInReturn?: (target: DesktopSshEnvironmentTarget, port: number) => Promise<void>;
+  /** How far the Mac is with preparing that computer; null when it did not start. */
+  readonly serverProgress?: (target: DesktopSshEnvironmentTarget) => Promise<ServerProgress | null>;
   /** Moves a chat between this Mac and the computers it reaches through SSH. */
   readonly chatMoves?: {
     readonly check: (request: ChatMoveRequest) => Promise<ChatMovePreview>;
@@ -66,6 +68,13 @@ export type SshBridge = Pick<
     readonly reported: (step: MacStepRef) => Promise<void>;
   };
 };
+
+const ServerProgress = Schema.Struct({
+  stage: Schema.Literals(["checking", "copying", "starting", "connecting", "connected", "failed"]),
+  update: Schema.Literals(["ready", "busy", "newer", "failed"]),
+  staysOn: Schema.Boolean,
+});
+export type ServerProgress = typeof ServerProgress.Type;
 
 const SERVERS_ROUTE = "/api/marion-agent/servers";
 
@@ -105,6 +114,7 @@ const decodeBootstrap = Schema.decodeUnknownSync(DesktopSshEnvironmentBootstrapS
 const decodePreview = Schema.decodeUnknownSync(ChatMovePreview);
 const decodeProgress = Schema.decodeUnknownSync(ChatMoveProgress);
 const decodeLastProgress = Schema.decodeUnknownSync(Schema.NullOr(ChatMoveProgress));
+const decodeServerProgress = Schema.decodeUnknownSync(Schema.NullOr(ServerProgress));
 const decodeWaiting = Schema.decodeUnknownSync(Schema.Array(WaitingMessage));
 const encodeWaiting = Schema.encodeSync(WaitingMessage);
 const decodeMacStep = Schema.decodeUnknownSync(DecidedMacStep);
@@ -126,6 +136,7 @@ const hostSshBridge: SshBridge = {
   carrySignInReturn: async (target, port) => {
     await askHost("sign-in-return", { target, port });
   },
+  serverProgress: async (target) => decodeServerProgress(await askHost("progress", { target })),
   chatMoves: {
     check: async (request) => decodePreview(await askHost("move/check", request)),
     start: async (request) => decodeProgress(await askHost("move/start", request)),

@@ -138,4 +138,29 @@ describe("AddEnvironmentDialog", () => {
 
     await expectDefaultModeAfterReopen();
   });
+
+  it("says what happens while the computer is prepared", async () => {
+    let finish = () => {};
+    mocks.connectSshEnvironment.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(AsyncResult.success(undefined));
+        }),
+    );
+    using _bridge = stubGlobal("desktopBridge", {
+      serverProgress: async () => ({ stage: "copying", update: "ready", staysOn: true }),
+    });
+    await using _screen = await render(<Owner />);
+
+    await openDialogOnSsh();
+    await userEvent.fill(page.getByPlaceholder("Search hosts or type devbox"), "devbox");
+    await userEvent.click(
+      page.getByRole("dialog").getByRole("button", { name: "Add environment" }),
+    );
+    await expect.element(page.getByText("Checking that computer…")).toBeInTheDocument();
+    await expect.element(page.getByText(/^Copying Marion Code/)).toBeInTheDocument();
+
+    finish();
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  });
 });

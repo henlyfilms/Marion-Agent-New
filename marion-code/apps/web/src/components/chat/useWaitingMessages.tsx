@@ -107,7 +107,9 @@ export function useWaitingMessagesBannerItem(input: {
         : gt`${{ machine }} did not take your message`,
     description:
       refused === undefined
-        ? gt`Marion sends it by itself as soon as that computer answers.`
+        ? waiting.length === 1
+          ? gt`Marion sends it by itself when that computer answers.`
+          : gt`Marion sends them by itself when that computer answers.`
         : (refused.refusal ?? undefined),
     actions: canTake ? (
       <>

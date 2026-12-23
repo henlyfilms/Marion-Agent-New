@@ -113,16 +113,29 @@ INSTALLED=false
 printf '{"system":"%s","processor":"%s","musl":%s,"node":"%s","tools":%s,"service":%s,"installed":%s}\\n' "$(uname -s)" "$(uname -m)" "$MUSL" "$NODE_VERSION" "$TOOLS" "$SERVICE" "$INSTALLED"
 `;
 
+/** Copies that a lost connection left behind; each takes about 200 MB. */
+const ABANDONED_COPIES = '-maxdepth 1 -name ".staging-*" -mmin +60';
+
 const unpackCommand = (staging: string) => {
-  const folder = `"$HOME/${MARION_SERVER_HOME}/versions/${staging}"`;
+  const versions = `"$HOME/${MARION_SERVER_HOME}/versions"`;
+  const folder = `${versions}/${staging}`;
   return [
     "sh",
     "-c",
-    shellSingleQuote(`set -eu; umask 077; mkdir -p ${folder}; tar -xzf - -C ${folder}`),
+    shellSingleQuote(
+      [
+        "set -eu",
+        "umask 077",
+        `mkdir -p ${versions}`,
+        `find ${versions} ${ABANDONED_COPIES} -exec rm -rf {} + || true`,
+        `mkdir -p ${folder}`,
+        `tar -xzf - -C ${folder} || { rm -rf ${folder}; exit 1; }`,
+      ].join("; "),
+    ),
   ];
 };
 
-/** Exit 0 when a chat works on this server, or when that cannot be told. */
+/** Exit 0 when a chat works on this server, or when that cannot be told. Queued messages are saved and can wait. */
 const BUSY_SCRIPT = `const fs = require("node:fs");
 const file = process.argv[2];
 if (!fs.existsSync(file)) process.exit(1);
@@ -130,7 +143,7 @@ try {
   const { DatabaseSync } = require("node:sqlite");
   const db = new DatabaseSync(file, { readOnly: true });
   const known = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'orchestration_v2_projection_runs'").get();
-  const row = known && db.prepare("SELECT 1 FROM orchestration_v2_projection_runs WHERE status NOT IN ('completed', 'failed', 'cancelled', 'interrupted', 'rolled_back') LIMIT 1").get();
+  const row = known && db.prepare("SELECT 1 FROM orchestration_v2_projection_runs WHERE status NOT IN ('queued', 'completed', 'failed', 'cancelled', 'interrupted', 'rolled_back') LIMIT 1").get();
   db.close();
   process.exit(row ? 0 : 1);
 } catch {
@@ -159,6 +172,12 @@ UNIT_DIR="$HOME/.config/systemd/user"
 UNIT_FILE="$UNIT_DIR/${MARION_SERVER_UNIT}"
 
 service() { systemctl --user "$@" "${MARION_SERVER_UNIT}" >&2; }
+
+refuse_copy() {
+  rm -rf "$STAGING"
+  printf '%s\\n' "$1" >&2
+  exit 1
+}
 
 carry_database() {
   mkdir -p "$3" || return 1
@@ -192,7 +211,7 @@ wait_for_server() {
   WAITED=0
   until node -e 'const {pid,port}=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));process.kill(pid,0);fetch("http://127.0.0.1:"+port+"/.well-known/t3/environment").then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))' "$ROOT/userdata/server-runtime.json" >/dev/null 2>&1; do
     WAITED=$((WAITED + 1))
-    if [ "$WAITED" -ge ${startSeconds} ]; then return 1; fi
+    if [ "$WAITED" -ge ${startSeconds} ] || systemctl --user is-failed --quiet "${MARION_SERVER_UNIT}"; then return 1; fi
     sleep 1
   done
 }
@@ -262,8 +281,8 @@ activate() {
     flock -w 240 9 || { printf 'Another installation still runs on this computer.\\n' >&2; exit 1; }
   fi
   if [ ! -f "$VERSIONS/$ID/.complete" ]; then
-    (cd "$STAGING" && sha256sum --quiet -c checksums.txt packages.sha256) >&2
-    node "$STAGING/dist/bin.mjs" --version </dev/null >/dev/null 2>&1 || { printf 'The copied server does not start.\\n' >&2; exit 1; }
+    (cd "$STAGING" && sha256sum --quiet -c checksums.txt packages.sha256) >&2 || refuse_copy 'The files did not arrive intact.'
+    node "$STAGING/dist/bin.mjs" --version </dev/null >/dev/null 2>&1 || refuse_copy 'The copied server does not start.'
     : >"$STAGING/.complete"
     sync
     rm -rf "$VERSIONS/$ID"
@@ -271,7 +290,7 @@ activate() {
   fi
   rm -rf "$STAGING"
   if [ ! -f "$VERSIONS/$ID/release" ]; then echo "${bundle.schema} ${bundle.builtAt}" >"$VERSIONS/$ID/release"; fi
-  find "$VERSIONS" -maxdepth 1 -name '.staging-*' -mmin +1440 -exec rm -rf {} + || true
+  find "$VERSIONS" ${ABANDONED_COPIES} -exec rm -rf {} + || true
 
   ACTIVE="$(basename "$(readlink "$ROOT/current" 2>/dev/null || true)")"
   if [ -n "$ACTIVE" ] && [ ! -f "$VERSIONS/$ACTIVE/.complete" ]; then ACTIVE=""; fi
