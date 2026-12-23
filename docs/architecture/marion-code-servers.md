@@ -90,8 +90,12 @@ give the same answer when they are repeated. A computer that stopped in step 4 t
 the new project and the new folder back when it starts. If a file cannot be put back, its older version stays
 in the safety folder and the error names that folder.
 
-After a restart of the Mac in steps 1 to 3, the broker first asks the other computer if it has the chat. Only
-after a "no" does the first copy open again. So the chat stays closed while that computer does not answer.
+The broker writes to the disk that it asks for the commit before it asks. So after a restart in steps 1 and 2,
+the other computer cannot have the chat: the broker asks for at most 30 seconds, then opens the first copy.
+
+If the other computer never answers after that point, the owner can click "Open here" (`openHere`), for a chat
+that was on this Mac. The broker asks one last time. A "yes" ends the move as usual. Without an answer, the
+chat opens on this Mac and the message says that the other computer can also have an open copy.
 
 SQLite does not wait for the disk at each commit (`synchronous = NORMAL`), so a power loss can undo the last
 ones. `flushCommits` in `persistence/durable.ts` waits for the disk at the few steps that decide where the chat
@@ -125,7 +129,8 @@ that computer.
 
 - Chats that belong to the Claude or ChatGPT desktop app stay on the Mac, because that app needs them.
 - A phone cannot start a move yet.
-- Between steps 3 and 5 the chat stays closed while the other computer does not answer.
+- Between steps 3 and 5 the chat stays closed while the other computer does not answer, until the owner
+  clicks "Open here".
 
 ## Safety
 

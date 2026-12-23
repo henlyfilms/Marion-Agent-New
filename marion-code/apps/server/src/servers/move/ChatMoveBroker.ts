@@ -20,6 +20,7 @@ import * as Fiber from "effect/Fiber";
 import * as FiberMap from "effect/FiberMap";
 import { HttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
@@ -57,6 +58,8 @@ export class ChatMoveBroker extends Context.Service<
     /** The last move of this chat, or null. */
     readonly status: (threadId: ThreadId) => Effect.Effect<ChatMoveProgress | null, ChatMoveError>;
     readonly cancel: (moveId: string) => Effect.Effect<ChatMoveProgress, ChatMoveError>;
+    /** Opens the chat on this Mac although the other computer does not say if it has it. */
+    readonly openHere: (moveId: string) => Effect.Effect<ChatMoveProgress, ChatMoveError>;
     /** Goes on with the moves that a restart cut off. */
     readonly start: () => Effect.Effect<void>;
   }
@@ -78,7 +81,12 @@ const refuse = (reason: ChatMoveError["reason"], message: string) =>
   new ChatMoveError({ reason, message });
 
 const ENDED = new Set<ChatMovePhase>(["done", "failed", "cancelled"]);
+const WAITS_FOR_ANSWER = new Set<ChatMovePhase>(["committing", "undoing"]);
 const CAN_CANCEL = new Set<ChatMovePhase>(["preparing", "sending"]);
+
+/** Only for a chat that was on this Mac. A chat on another computer opens when that one answers. */
+const canOpenHere = ({ from, progress }: Move) =>
+  from === null && progress.waiting && WAITS_FOR_ANSWER.has(progress.phase);
 
 const stored = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, ChatMoveError, R> =>
   effect.pipe(
@@ -95,6 +103,9 @@ const whole = <A>(effect: Effect.Effect<A, ChatMoveError>) =>
       ),
     ),
   );
+
+/** How long a computer that may be off for good can hold up a chat that it was never given. */
+const LAST_QUESTION = Duration.seconds(30);
 
 const waits = Schedule.exponential("1 second", 2).pipe(
   Schedule.modifyDelay(({ duration }) =>
@@ -160,9 +171,11 @@ const make = Effect.gen(function* () {
         detail_json = excluded.detail_json,
         updated_at = excluded.updated_at
     `;
-    if (phase !== "preparing" && phase !== "sending") {
-      yield* flushCommits().pipe(
-        Effect.provideContext(disk),
+    const flushed = flushCommits().pipe(Effect.provideContext(disk));
+    // The other computer may open the chat only after this Mac surely remembers that it asked.
+    if (phase === "committing") yield* flushed;
+    else if (phase !== "preparing" && phase !== "sending") {
+      yield* flushed.pipe(
         Effect.catch((cause) => Effect.logWarning("chat-move.not-settled", { cause })),
       );
     }
@@ -291,6 +304,33 @@ const make = Effect.gen(function* () {
     yield* enter(moveId, { phase: "failed", ...keptOlder(moves.get(moveId)!.progress, there) });
   });
 
+  /**
+   * Opens the chat on this Mac after a short wait for the other computer, which may have it. Used
+   * when that computer was not asked to open the chat, or when the owner does not want to wait.
+   */
+  const openAgain = Effect.fnUntraced(function* (moveId: string, withoutAnswer?: string) {
+    const move = moves.get(moveId)!;
+    const there = yield* whole(sideOf(move.to).cancel({ moveId })).pipe(
+      aFewTimes,
+      Effect.timeoutOption(LAST_QUESTION),
+      Effect.orElseSucceed(() => Option.none<ChatMoveStatus>()),
+      Effect.map(Option.getOrNull),
+    );
+    if (there?.state === "committed" && there.arrival !== null) {
+      return yield* finish(moveId, there.arrival);
+    }
+    yield* untilDone(moveId, sideOf(move.from).release({ moveId }));
+    const { progress } = moves.get(moveId)!;
+    yield* enter(moveId, {
+      phase: "failed",
+      ...(there !== null
+        ? keptOlder(progress, there)
+        : withoutAnswer === undefined
+          ? {}
+          : { error: { reason: "unreachable", message: withoutAnswer } }),
+    });
+  });
+
   /** From here only the other computer's answer decides where the chat is. */
   const commit = Effect.fnUntraced(function* (moveId: string) {
     const move = moves.get(moveId)!;
@@ -379,7 +419,11 @@ const make = Effect.gen(function* () {
       return yield* giveBack(moveId, { phase: "failed", error: { reason, message } });
     }
     if (stopping.has(moveId)) return;
-    yield* enter(moveId, { phase: "committing" });
+    const asked = yield* enter(moveId, { phase: "committing" }).pipe(Effect.result);
+    if (asked._tag === "Failure") {
+      const { reason, message } = asked.failure;
+      return yield* giveBack(moveId, { phase: "failed", error: { reason, message } });
+    }
     yield* commit(moveId);
   });
 
@@ -468,8 +512,31 @@ const make = Effect.gen(function* () {
       }).pipe(Effect.onError(() => Effect.sync(() => claimed.delete(threadId))));
     }),
     status: Effect.fn("ChatMoveBroker.status")((threadId) =>
-      latest(threadId).pipe(Effect.map((move) => move?.progress ?? null)),
+      latest(threadId).pipe(
+        Effect.map((move) =>
+          move === null
+            ? null
+            : { ...move.progress, ...(canOpenHere(move) ? { canOpenHere: true } : {}) },
+        ),
+      ),
     ),
+    openHere: Effect.fn("ChatMoveBroker.openHere")(function* (moveId) {
+      const move = moves.get(moveId);
+      if (move === undefined || !canOpenHere(move)) {
+        return yield* refuse("refused", "The chat does not wait for another computer now.");
+      }
+      const { toLabel } = move.progress;
+      yield* FiberMap.remove(running, moveId);
+      yield* enter(moveId, { phase: "undoing" });
+      yield* launch(
+        moveId,
+        openAgain(
+          moveId,
+          `${toLabel} did not answer, so the chat opened on this Mac. If ${toLabel} opened it too, both copies stay. Marion never mixes them.`,
+        ),
+      );
+      return moves.get(moveId)!.progress;
+    }, Effect.uninterruptible),
     cancel: Effect.fn("ChatMoveBroker.cancel")(function* (moveId) {
       const move = moves.get(moveId);
       if (move === undefined || ENDED.has(move.progress.phase)) {
@@ -507,6 +574,7 @@ const make = Effect.gen(function* () {
                 message: "Marion closed before the chat had left. It stays where it was.",
               },
             });
+            return yield* launch(moveId, openAgain(moveId));
           }
           return yield* launch(moveId, undo(moveId));
         });

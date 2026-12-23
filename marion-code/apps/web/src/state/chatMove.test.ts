@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   start: vi.fn(),
   status: vi.fn(),
   cancel: vi.fn(),
+  openHere: vi.fn(),
   toast: vi.fn(),
 }));
 vi.mock("../connection/sshBridge", async (importOriginal) => ({
@@ -16,6 +17,7 @@ vi.mock("../connection/sshBridge", async (importOriginal) => ({
       start: mocks.start,
       status: mocks.status,
       cancel: mocks.cancel,
+      openHere: mocks.openHere,
     },
   }),
 }));
@@ -25,7 +27,13 @@ vi.mock("../components/ui/toast", () => ({
 }));
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { chatMoveQuestionAtom, chatMovesAtom, requestChatMove, watchChatMove } from "./chatMove";
+import {
+  chatMoveQuestionAtom,
+  chatMovesAtom,
+  openChatHere,
+  requestChatMove,
+  watchChatMove,
+} from "./chatMove";
 
 const threadId = ThreadId.make("chat");
 const progress = (change: Partial<ChatMoveProgress>): ChatMoveProgress => ({
@@ -131,5 +139,17 @@ it("says at the end what it only found out on the way", async () => {
       type: "info",
       description: "Some older versions of files: They are too large.",
     }),
+  );
+});
+
+it("opens the chat here on request, and says why when that is not possible", async () => {
+  mocks.openHere.mockResolvedValueOnce(progress({ phase: "undoing" }));
+  await openChatHere("move");
+  expect(mocks.openHere).toHaveBeenCalledWith("move");
+  expect(mocks.toast).not.toHaveBeenCalled();
+  mocks.openHere.mockRejectedValueOnce(new Error("It has the answer now."));
+  await openChatHere("move");
+  expect(mocks.toast).toHaveBeenCalledWith(
+    expect.objectContaining({ description: "It has the answer now." }),
   );
 });

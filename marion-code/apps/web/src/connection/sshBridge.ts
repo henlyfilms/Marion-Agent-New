@@ -53,6 +53,7 @@ export type SshBridge = Pick<
     readonly start: (request: ChatMoveRequest) => Promise<ChatMoveProgress>;
     readonly status: (threadId: ThreadId) => Promise<ChatMoveProgress | null>;
     readonly cancel: (moveId: string) => Promise<ChatMoveProgress>;
+    readonly openHere: (moveId: string) => Promise<ChatMoveProgress>;
   };
   /** Keeps replies on this Mac for a computer that does not answer. */
   readonly waitingMessages?: {
@@ -142,6 +143,7 @@ const hostSshBridge: SshBridge = {
     start: async (request) => decodeProgress(await askHost("move/start", request)),
     status: async (threadId) => decodeLastProgress(await askHost("move/status", { threadId })),
     cancel: async (moveId) => decodeProgress(await askHost("move/cancel", { moveId })),
+    openHere: async (moveId) => decodeProgress(await askHost("move/open-here", { moveId })),
   },
   waitingMessages: {
     list: async () => decodeWaiting(await askHost("waiting/list", {})),

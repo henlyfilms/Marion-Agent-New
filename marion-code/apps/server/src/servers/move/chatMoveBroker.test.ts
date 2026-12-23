@@ -344,6 +344,100 @@ live(
 );
 
 live(
+  "opens the chat here after a restart while the other computer is away, when it was only sending",
+  Effect.gen(function* () {
+    const mac = yield* makeTestServer("mac");
+    const laptop = yield* makeTestServer("laptop");
+    yield* addChat(mac);
+    let away = false;
+    const reached = yield* Deferred.make<void>();
+    const broker = yield* makeBroker(mac, () =>
+      breakable(laptop, (action) =>
+        away
+          ? Effect.fail(lost)
+          : action === "writePart"
+            ? Deferred.succeed(reached, undefined).pipe(Effect.andThen(Effect.never))
+            : Effect.void,
+      ),
+    );
+    yield* broker.service.begin({ threadId, from: null, to: LAPTOP, projectId: null });
+    yield* Deferred.await(reached);
+    yield* broker.stop;
+    yield* mac.restart;
+    away = true;
+    yield* broker.open;
+    const cut = yield* ended(broker);
+    assert.equal(cut.phase, "failed");
+    assert.match(cut.error?.message ?? "", /It stays where it was/u);
+    assert.isNull(yield* handoffOf(mac));
+  }),
+);
+
+live(
+  "lets the owner open the chat here when the other computer never answers",
+  Effect.gen(function* () {
+    const mac = yield* makeTestServer("mac");
+    const laptop = yield* makeTestServer("laptop");
+    yield* addChat(mac);
+    const before = yield* messagesOf(mac);
+    let away = false;
+    const broker = yield* makeBroker(mac, () =>
+      breakable(laptop, (action, done) => {
+        if (action === "commit" && !done) away = true;
+        return away ? Effect.fail(lost) : Effect.void;
+      }),
+    );
+    const wait = Effect.gen(function* () {
+      const { moveId } = yield* broker.service.begin({
+        threadId,
+        from: null,
+        to: LAPTOP,
+        projectId: null,
+      });
+      return { moveId, waiting: yield* until(broker, ({ waiting }) => waiting) };
+    });
+    const first = yield* wait;
+    assert.isTrue(first.waiting.canOpenHere);
+    yield* broker.service.openHere(first.moveId);
+    const opened = yield* ended(broker);
+    assert.equal(opened.phase, "failed");
+    assert.match(opened.error?.message ?? "", /both copies stay/u);
+    assert.isNull(yield* handoffOf(mac));
+    assert.deepEqual(yield* messagesOf(mac), before);
+    const late = yield* broker.service.openHere(first.moveId).pipe(Effect.flip);
+    assert.equal(late.reason, "refused");
+  }),
+);
+
+live(
+  "does not open a second copy when the other computer answers that it has the chat",
+  Effect.gen(function* () {
+    const mac = yield* makeTestServer("mac");
+    const laptop = yield* makeTestServer("laptop");
+    yield* addChat(mac);
+    let away = false;
+    const broker = yield* makeBroker(mac, () =>
+      breakable(laptop, (action, done) => {
+        if (action === "commit" && done) away = true;
+        return away ? Effect.fail(lost) : Effect.void;
+      }),
+    );
+    const { moveId } = yield* broker.service.begin({
+      threadId,
+      from: null,
+      to: LAPTOP,
+      projectId: null,
+    });
+    yield* until(broker, ({ waiting }) => waiting);
+    away = false;
+    yield* broker.service.openHere(moveId);
+    assert.equal((yield* ended(broker)).phase, "done");
+    assert.equal((yield* handoffOf(mac))?.state, "departed");
+    assert.isNull(yield* handoffOf(laptop));
+  }),
+);
+
+live(
   "finds the chat on the other computer when a power loss took the last steps from this one",
   Effect.gen(function* () {
     const mac = yield* makeTestServer("mac");

@@ -172,16 +172,22 @@ export async function requestChatMove(input: {
   }
 }
 
+const reportProblem = (title: string, error: unknown) =>
+  toastManager.add(stackedThreadToast({ type: "error", title, description: messageOf(error) }));
+
 export async function cancelChatMove(moveId: string): Promise<void> {
   try {
     await getSshBridge()?.chatMoves?.cancel(moveId);
   } catch (error) {
-    toastManager.add(
-      stackedThreadToast({
-        type: "error",
-        title: m(msg("Could not cancel the move")),
-        description: messageOf(error),
-      }),
-    );
+    reportProblem(m(msg("Could not cancel the move")), error);
+  }
+}
+
+/** For a computer that never answers. It may have opened the chat too, so the owner decides. */
+export async function openChatHere(moveId: string): Promise<void> {
+  try {
+    await getSshBridge()?.chatMoves?.openHere(moveId);
+  } catch (error) {
+    reportProblem(m(msg("Could not open the chat here")), error);
   }
 }

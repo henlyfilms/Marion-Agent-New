@@ -65,6 +65,9 @@ export const layer = Layer.unwrap(
       route("cancel", Schema.Struct({ moveId: ChatMoveId }), ChatMoveProgress, ({ moveId }) =>
         broker.cancel(moveId),
       ),
+      route("open-here", Schema.Struct({ moveId: ChatMoveId }), ChatMoveProgress, ({ moveId }) =>
+        broker.openHere(moveId),
+      ),
     ),
   ),
 );

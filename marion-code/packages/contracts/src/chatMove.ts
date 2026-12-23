@@ -69,6 +69,8 @@ export const ChatMoveProgress = Schema.Struct({
   phase: ChatMovePhase,
   /** True while a computer does not answer and Marion tries again. */
   waiting: Schema.Boolean,
+  /** True while the owner may open the chat on this Mac without the answer of the other computer. */
+  canOpenHere: Schema.optionalKey(Schema.Boolean),
   sentBytes: Schema.Number,
   totalBytes: Schema.Number,
   left: Schema.Array(ChatMoveLeft),
