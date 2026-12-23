@@ -307,6 +307,7 @@ const make = Effect.gen(function* () {
       yield* giveBack(moves.get(moveId)!);
       return yield* enter(moveId, { phase: "failed", error: { reason, message } });
     }
+    if (moves.get(moveId)!.progress.phase === "cancelled") return;
     yield* enter(moveId, { phase: "committing" });
     yield* commit(moveId);
   });
