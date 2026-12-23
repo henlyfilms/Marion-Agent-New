@@ -90,6 +90,7 @@ const SEND_MESSAGE = IPC_ENDPOINTS.agent.sendMessage.channel;
 const DELETE_AGENT = IPC_ENDPOINTS.agent.deleteAgent.channel;
 const SAFETY_COPY_INTERVAL_MS = 10 * 60_000;
 const COPY_AFTER_ANSWER_MS = 15_000;
+const LOOK_AGAIN_MS = 5_000;
 const SHARE_SETTINGS_AFTER_MS = 1_000;
 
 interface RunningComputer {
@@ -103,7 +104,7 @@ interface RunningComputer {
   update: ComputerUpdate;
   updating: boolean;
   stopped: boolean;
-  copySoon: NodeJS.Timeout | null;
+  lookSoon: NodeJS.Timeout | null;
 }
 
 function decodeBots(value: unknown): ComputerBot[] {
@@ -320,7 +321,7 @@ export class ComputersService {
 
   async #lookAfterBots(computer: RunningComputer, moves: BotMoves, place: MovePlace): Promise<void> {
     try {
-      await moves.settle(place);
+      if (!(await moves.settle(place))) this.#lookSoon(computer, LOOK_AGAIN_MS);
       await this.#handOverArrived();
     } finally {
       await this.#outbox.flush(computer.stored.id, (payload) => computer.link.call(SEND_MESSAGE, payload));
@@ -516,7 +517,7 @@ export class ComputersService {
       update: "current",
       updating: false,
       stopped: false,
-      copySoon: null,
+      lookSoon: null,
       link: new ComputerLink({
         name: stored.name,
         endpoint: () => this.#endpoint(computer),
@@ -603,13 +604,13 @@ export class ComputersService {
     );
   }
 
-  #copySoon(computer: RunningComputer): void {
-    if (computer.copySoon) return;
-    computer.copySoon = setTimeout(() => {
-      computer.copySoon = null;
+  #lookSoon(computer: RunningComputer, afterMs: number): void {
+    if (computer.lookSoon) return;
+    computer.lookSoon = setTimeout(() => {
+      computer.lookSoon = null;
       this.#lookAfter(computer);
-    }, COPY_AFTER_ANSWER_MS);
-    computer.copySoon.unref();
+    }, afterMs);
+    computer.lookSoon.unref();
   }
 
   #received(computer: RunningComputer, channel: string, args: readonly PhoneValue[]): void {
@@ -630,7 +631,7 @@ export class ComputersService {
       isDynamicRecord(scoped.event) &&
       scoped.event.type === "turn-completed"
     )
-      this.#copySoon(computer);
+      this.#lookSoon(computer, COPY_AFTER_ANSWER_MS);
     if (
       channel === IPC_ENDPOINTS.agent.scopedEvent.channel &&
       isDynamicRecord(scoped) &&
@@ -680,8 +681,8 @@ export class ComputersService {
 
   #stopOne(computer: RunningComputer): void {
     computer.stopped = true;
-    if (computer.copySoon) clearTimeout(computer.copySoon);
-    computer.copySoon = null;
+    if (computer.lookSoon) clearTimeout(computer.lookSoon);
+    computer.lookSoon = null;
     computer.link.stop();
     computer.tunnel?.close();
     computer.tunnel = null;

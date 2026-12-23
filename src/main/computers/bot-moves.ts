@@ -142,9 +142,9 @@ export class BotMoves {
     this.#options.changed();
   }
 
-  settle(place: MovePlace): Promise<void> {
+  settle(place: MovePlace): Promise<boolean> {
     return this.#serial(async () => {
-      if (!place.online()) return;
+      if (!place.online()) return true;
       await this.#options.station.resume();
       const here = this.#options.here();
       const [own, other] = await Promise.all([here.station.report(), place.station.report()]);
@@ -163,7 +163,7 @@ export class BotMoves {
           (error: unknown) => logger.warn("A stopped move waits.", toLogValue(error)),
         );
       }
-      await this.#putOldCopiesAside(place);
+      return this.#putOldCopiesAside(place);
     });
   }
 
@@ -330,7 +330,8 @@ export class BotMoves {
     await source.place.station.cancel(request);
   }
 
-  async #putOldCopiesAside(place: MovePlace): Promise<void> {
+  async #putOldCopiesAside(place: MovePlace): Promise<boolean> {
+    let done = true;
     const here = this.#options.here();
     const [own, other] = await Promise.all([here.station.report(), place.station.report()]);
     for (const bot of other.bots) {
@@ -342,15 +343,22 @@ export class BotMoves {
       const old = mine && mine.hop < bot.hop ? here : bot.hop < newest && (mine || elsewhere) ? place : null;
       if (old === null) continue;
       logger.warn("An older copy of a bot is put aside.", { computer: old.host === null ? "this" : "other" });
-      await this.#putAside(old, { agentId, moveId: randomUUID(), computerId: place.id }).catch((error: unknown) =>
-        logger.warn("An older copy of a bot could not be put aside yet.", toLogValue(error)),
-      );
+      await this.#putAside(old, { agentId, moveId: randomUUID(), computerId: place.id }).catch((error: unknown) => {
+        done = false;
+        logger.warn("An older copy of a bot could not be put aside yet.", toLogValue(error));
+      });
     }
+    return done;
   }
 
   async #putAside({ host, station }: MovePlace, request: MoveRequest): Promise<void> {
-    await station.pack(request, "move");
-    await station.release(request);
+    try {
+      await station.pack(request, "move");
+      await station.release(request);
+    } catch (error) {
+      await station.cancel(request);
+      throw error;
+    }
     await station.finish(request);
     await (host === null ? this.#options.station.keepOldCopy(request.agentId) : station.setAside(request.agentId));
   }

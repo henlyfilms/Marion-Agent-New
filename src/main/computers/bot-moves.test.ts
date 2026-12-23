@@ -543,7 +543,12 @@ it("puts the older of two copies aside when a computer comes back from an old ba
   await mkdir(mac.workspace(), { recursive: true });
   await writeFile(join(mac.workspace(), "old.md"), "old");
   await mac.restart();
-  await conductor(mac, laptop).settle(laptop.place("laptop"));
+  const moves = conductor(mac, laptop);
+  await chmod(join(mac.workspace(), "old.md"), 0o000);
+  expect(await moves.settle(laptop.place("laptop"))).toBe(false);
+  expect((await mac.station.report()).moves).toEqual([]);
+  await chmod(join(mac.workspace(), "old.md"), 0o600);
+  expect(await moves.settle(laptop.place("laptop"))).toBe(true);
   expect(free(mac, laptop)).toEqual([laptop]);
   await expectWhole(laptop, "version 2");
   expect(await readdir(join(mac.userData, "bot-moves", "set-aside"))).toHaveLength(1);

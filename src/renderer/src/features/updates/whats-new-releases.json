@@ -3,7 +3,7 @@
     "version": "0.90.0",
     "date": "2026-12-23",
     "notices": [
-      "To use another computer for your bots, open Settings, Computers, and press Add next to it. Then sign in to Claude and ChatGPT there once: select the computer and open Settings, AI providers.",
+      "To use another computer for your bots, open Settings, Computers, and press Add next to it. After you move the first bot there, open it and sign in once on the Providers page, if needed.",
       "To use the bots of that computer on your iPhone while the Mac is closed, press Show code in Settings, Computers, and scan it once."
     ],
     "groups": [
