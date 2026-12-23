@@ -758,8 +758,9 @@ export class RoutineStore {
     );
   }
 
-  skipMissed(now = new Date(), held?: RoutineHoldWindow): void {
+  skipMissed(now = new Date(), held?: RoutineHoldWindow, ownerId?: string): void {
     for (const routine of this.#allActive()) {
+      if (ownerId !== undefined && routine.ownerId !== ownerId) continue;
       const { missedPolicy, trigger } = routine;
       const due = Date.parse(trigger.nextRunAt);
       if (held && due >= held.since.getTime() && due <= held.until.getTime()) continue;

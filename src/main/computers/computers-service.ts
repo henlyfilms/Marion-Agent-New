@@ -105,6 +105,7 @@ interface RunningComputer {
   problem: string | null;
   reloads: number;
   botsRead: boolean;
+  botsUnread: boolean;
   staysOn: boolean;
   update: ComputerUpdate;
   updating: boolean;
@@ -157,7 +158,7 @@ export class ComputersService {
     this.#outbox = new Outbox(
       options.outboxPath,
       () => this.#publish(),
-      (agentId) => this.#moves?.waits(agentId) ?? false,
+      (agentId) => this.#moves?.holds(agentId) ?? false,
     );
     this.#settings = new SharedSettings(options.sharedSettingsPath, options.settingsHere);
     this.#macSteps = new MacSteps({
@@ -329,6 +330,7 @@ export class ComputersService {
   }
 
   async #lookAfterBots(computer: RunningComputer, moves: BotMoves, place: MovePlace): Promise<void> {
+    if (computer.botsUnread) await this.#readBots(computer);
     try {
       if (!(await moves.settle(place))) this.#lookSoon(computer, LOOK_AGAIN_MS);
       await this.#handOverArrived();
@@ -494,7 +496,10 @@ export class ComputersService {
   async #deleteBot(computer: RunningComputer, payload: PhoneValue): Promise<PhoneValue> {
     const answer = await computer.link.call(DELETE_AGENT, payload);
     const agentId = isDynamicRecord(payload) ? payload.payload : null;
-    if (typeof agentId === "string")
+    const copied = this.#moves
+      ?.awayCopies()
+      .some((copy) => copy.agentId === agentId && copy.computerId === computer.stored.id);
+    if (typeof agentId === "string" && copied)
       await this.#moves
         ?.deleteCopy(agentId)
         .catch((error: unknown) => logger.warn("The copy of a deleted bot stays for now.", toLogValue(error)));
@@ -553,6 +558,7 @@ export class ComputersService {
       problem: null,
       reloads: 0,
       botsRead: false,
+      botsUnread: false,
       staysOn: true,
       update: "current",
       updating: false,
@@ -623,9 +629,12 @@ export class ComputersService {
       });
       await this.#botsChanged(computer, decodeBots(agents));
       computer.botsRead = true;
+      computer.botsUnread = false;
       this.#publish();
     } catch (error) {
+      computer.botsUnread = true;
       logger.warn("The bots of another computer could not be read.", toLogValue(error));
+      if (computer.link.state === "online") this.#lookSoon(computer, LOOK_AGAIN_MS);
     }
   }
 

@@ -11,7 +11,7 @@ import {
   packAgentRows,
   unpackAgentRows,
 } from "../../backend/agent-move/agent-rows";
-import { addBot, addEvent } from "../../backend/agent-move/agent-rows-fixture";
+import { addBot, addEvent, insert, TIME } from "../../backend/agent-move/agent-rows-fixture";
 import { MarionDatabase } from "../../backend/marion-database";
 import { removeTree } from "../../backend/remove-tree";
 import { BotMoves, type MovePlace } from "./bot-moves";
@@ -64,6 +64,7 @@ class Computer {
   readonly keys: BotBelongings = { keys: [], complete: true, autoApprove: null };
   roster: MovableBot[] = [];
   online = true;
+  vaultBroken = false;
   station: MoveStation;
 
   constructor(
@@ -134,12 +135,15 @@ class Computer {
       keepAgentStillForMove: (id) => void this.held.add(id),
       releaseAgentFromMove: (id) => void this.held.delete(id),
       agentMoveFingerprint: (id) => agentFingerprint(db, id),
+      agentMoveMark: () => "",
       packAgentForMove: (id, pack) => packAgentRows(db, id, pack),
-      checkMovedAgent: (id, pack, paths) => checkAgentRows(db, id, pack, { paths, adopt: () => undefined }),
-      adoptMovedAgent: ({ agentId, packPath, paths, profile }) => {
+      checkMovedAgent: (id, pack, paths, restored = false) =>
+        checkAgentRows(db, id, pack, { paths, restored, adopt: () => undefined }),
+      adoptMovedAgent: ({ agentId, packPath, paths, profile, leftAt }) => {
         trips(this.name, "adoptMovedAgent", "before");
         unpackAgentRows(db, agentId, packPath, {
           paths,
+          restored: leftAt === null,
           adopt: ({ agentJson }) => {
             const agent = JSON.parse(profile(agentJson));
             db.prepare(
@@ -172,6 +176,7 @@ class Computer {
       hasBrowserProfile: () => false,
       belongings: async () => this.keys,
       giveBelongings: async (_agent, { keys, complete }) => {
+        if (this.vaultBroken) throw new Error("no vault");
         if (complete) this.keys.keys = keys;
       },
       changed: () => undefined,
@@ -552,4 +557,110 @@ it("puts the older of two copies aside when a computer comes back from an old ba
   expect(free(mac, laptop)).toEqual([laptop]);
   await expectWhole(laptop, "version 2");
   expect(await readdir(join(mac.userData, "bot-moves", "set-aside"))).toHaveLength(1);
+});
+
+async function asideNotes(owner: Computer): Promise<string[]> {
+  const aside = join(owner.userData, "bot-moves", "set-aside");
+  const kept: string[] = [];
+  for (const name of (await exists(aside)) ? await readdir(aside) : [])
+    if (await exists(join(aside, name, "manifest.json")))
+      kept.push(await readFile(join(aside, name, "files", "workspace", "notes.md"), "utf8"));
+  return kept;
+}
+
+function addMessage(owner: Computer, id: string): void {
+  const thread = `marion-thread-${AGENT}`;
+  const sequence = addEvent(owner.database.connection, id, "thread", thread);
+  insert(owner.database.connection, "projection_thread_messages", {
+    thread_id: thread,
+    message_id: id,
+    author: "user",
+    status: "completed",
+    item_type: "message",
+    created_at: TIME,
+    ordinal: 9,
+    message_json: "{}",
+    last_event_sequence: sequence,
+  });
+}
+
+it.each(["copy", "move"])("keeps the newer safety copy when the laptop went back to an old state: %s", async (way) => {
+  const { mac, laptop } = await setup();
+  const moves = conductor(mac, laptop);
+  await moves.move(AGENT, "laptop");
+  await addNote(laptop, "version 2");
+  addMessage(laptop, "newest");
+  await moves.copyFrom(laptop.place("laptop"));
+  const db = laptop.database.connection;
+  db.exec("DELETE FROM projection_thread_messages WHERE message_id = 'newest'");
+  await writeFile(join(laptop.workspace(), "notes.md"), "version 1");
+  addEvent(db, "other work", "thread", `marion-thread-${AGENT}`);
+  if (way === "copy") await moves.copyFrom(laptop.place("laptop"));
+  else await moves.move(AGENT, "local");
+  expect(await asideNotes(mac)).toEqual(["version 2"]);
+});
+
+it("copies changed files and keys although the chat did not change", async () => {
+  const { mac, laptop } = await setup();
+  const moves = conductor(mac, laptop);
+  await moves.move(AGENT, "laptop");
+  await moves.copyFrom(laptop.place("laptop"));
+  laptop.keys.keys = [...laptop.keys.keys, { name: "NEW_KEY", value: "new" }];
+  await moves.copyFrom(laptop.place("laptop"));
+  expect(mac.keys.keys).toHaveLength(2);
+  await writeFile(join(laptop.workspace(), "notes.md"), "version 3");
+  await moves.copyFrom(laptop.place("laptop"));
+  laptop.online = false;
+  await moves.restore(AGENT);
+  expect(await readFile(join(mac.workspace(), "notes.md"), "utf8")).toBe("version 3");
+  expect(await asideNotes(mac)).toEqual([]);
+});
+
+it("restores a bot although the database has old broken rows, also of this bot", async () => {
+  const { mac, laptop } = await setup();
+  await conductor(mac, laptop).move(AGENT, "laptop");
+  for (const { database } of [mac, laptop]) {
+    database.connection.exec("PRAGMA foreign_keys = OFF");
+    database.connection.exec(
+      "INSERT INTO projection_deleted_thread_messages (thread_id, message_id, deleted_at) VALUES ('gone', 'm', '')",
+    );
+  }
+  laptop.database.connection.exec("DELETE FROM projection_provider_sessions");
+  for (const { database } of [mac, laptop]) database.connection.exec("PRAGMA foreign_keys = ON");
+  await conductor(mac, laptop).copyFrom(laptop.place("laptop"));
+  await expect(conductor(mac, laptop).move(AGENT, "local")).rejects.toThrow();
+  laptop.online = false;
+  await conductor(mac, laptop).restore(AGENT);
+  await expectWhole(mac, "version 1");
+  expect(mac.database.connection.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+});
+
+it("uses the safety copy when a package that arrived cannot be used", async () => {
+  const { mac, laptop } = await setup();
+  await conductor(mac, laptop).move(AGENT, "laptop");
+  const request = { agentId: AGENT, moveId: "home", computerId: "laptop" };
+  await laptop.station.pack(request, "move");
+  await copyTree(laptop.station.folder("outgoing", AGENT), mac.station.folder("incoming", AGENT));
+  await mac.station.receive(request);
+  await laptop.station.release(request);
+  await writeFile(join(mac.station.folder("incoming", AGENT), "rows.db"), "broken");
+  laptop.online = false;
+  await conductor(mac, laptop).restore(AGENT);
+  await expectWhole(mac, "version 1");
+  laptop.online = true;
+  for (let round = 0; round < 2; round += 1) await conductor(mac, laptop).settle(laptop.place("laptop"));
+  expect(free(mac, laptop)).toEqual([mac]);
+  expect((await laptop.station.report()).moves).toEqual([]);
+});
+
+it("never removes the keys here after the other computer could not save them", async () => {
+  const { mac, laptop } = await setup();
+  const moves = conductor(mac, laptop);
+  laptop.vaultBroken = true;
+  await moves.move(AGENT, "laptop");
+  laptop.vaultBroken = false;
+  laptop.keys.keys = [];
+  await moves.copyFrom(laptop.place("laptop"));
+  await moves.move(AGENT, "local");
+  expect(mac.keys.keys).toEqual([{ name: "SOME_KEY", value: "secret" }]);
 });

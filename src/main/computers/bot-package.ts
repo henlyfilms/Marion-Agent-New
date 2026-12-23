@@ -302,7 +302,7 @@ interface FileMark {
   size: number;
 }
 
-async function marks(root: string): Promise<FileMark[]> {
+export async function fileMarks(root: string): Promise<FileMark[]> {
   const info = await lstat(root).catch(() => null);
   if (info === null) return [];
   const entries = info.isDirectory() ? await readdir(root, { recursive: true, withFileTypes: true }) : [];
@@ -321,15 +321,15 @@ async function marks(root: string): Promise<FileMark[]> {
 
 export async function sizeOf(live: readonly LiveFiles[]): Promise<number> {
   let total = 0;
-  for (const { from } of live) for (const { size } of await marks(from)) total += size;
+  for (const { from } of live) for (const { size } of await fileMarks(from)) total += size;
   return total;
 }
 
 export async function changedSince(folder: string, live: readonly LiveFiles[]): Promise<string | null> {
   for (const { from, to } of live) {
     const packed = join(folder, FILES_FOLDER, to);
-    const copied = new Map((await marks(packed)).map((file) => [file.path, file.mark]));
-    for (const { path, mark } of await marks(from)) {
+    const copied = new Map((await fileMarks(packed)).map((file) => [file.path, file.mark]));
+    for (const { path, mark } of await fileMarks(from)) {
       const known = copied.get(path);
       if (known !== mark && !(await sameContent(join(from, path), join(packed, path)))) return join(to, path);
       copied.delete(path);

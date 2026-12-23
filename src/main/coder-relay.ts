@@ -361,6 +361,10 @@ export class CoderRelay implements CoderHost {
     return this.waiting.get(agentId, runId);
   }
 
+  waitsForQuota(agentId: string): boolean {
+    return this.waiting.has(agentId);
+  }
+
   park(request: ParkedCoderRequest) {
     return this.waiting.park(request);
   }

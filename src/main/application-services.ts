@@ -2872,7 +2872,9 @@ export async function createApplicationServices({
         }),
       ),
     sendHere: (payload) =>
-      runCauseEffect(service.sendMessage(agentRequest(parseSendMessage)(payload).payload)).then(() => null),
+      runCauseEffect(
+        service.sendMessage(agentRequest(parseSendMessage)(payload).payload, person.conversationSender()),
+      ).then(() => null),
     openPage: openLink,
     prepare: (host, copying) => remoteInstaller.install(host, copying),
     changed: (overview) =>
@@ -2896,8 +2898,10 @@ export async function createApplicationServices({
       keepAgentStillForMove: (agentId) => service.keepAgentStillForMove(agentId),
       releaseAgentFromMove: (agentId) => service.releaseAgentFromMove(agentId),
       agentMoveFingerprint: (agentId) => service.agentMoveFingerprint(agentId),
+      agentMoveMark: (agentId) => service.agentMoveMark(agentId),
       packAgentForMove: (agentId, packPath) => service.packAgentForMove(agentId, packPath),
-      checkMovedAgent: (agentId, packPath, paths) => service.checkMovedAgent(agentId, packPath, paths),
+      checkMovedAgent: (agentId, packPath, paths, restored) =>
+        service.checkMovedAgent(agentId, packPath, paths, restored),
       adoptMovedLearning: (agentId, packPath) => service.adoptMovedLearning(agentId, packPath),
       adoptMovedAgent: (input) => service.adoptMovedAgent(input),
       removeMovedAgent: (agentId, packPath) => runCauseEffect(service.removeMovedAgent(agentId, packPath)),
@@ -2919,7 +2923,7 @@ export async function createApplicationServices({
     changed: () => computers.stationChanged(),
   });
   await moveStation.load();
-  store.refuseMovedAgents((agentId) => moveStation.livesElsewhere(agentId));
+  store.refuseMovedAgents((agentId) => moveStation.livesElsewhere(agentId), runsAsServer());
   computers.useStation(moveStation);
   void computers
     .start()

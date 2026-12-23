@@ -124,12 +124,20 @@ computer where it arrives.
 
 **Safety copies**: for each bot on the other computer the Mac keeps a copy. It gets a new one 15 seconds
 after a finished answer, when the link comes online, and every 10 minutes. The new copy is complete and
-checked before it replaces the earlier one. The keys of the bot come with it.
+checked before it replaces the earlier one. The keys of the bot come with it. A mark of the files, missions and
+learned state (`contentMark`) shows changes that no chat event shows.
+
+If the other computer went back to an older state, a new copy can miss work that the earlier one has. Then the
+earlier copy goes into `set-aside` instead of away (`copy-continuity.ts`). The same check runs when a bot comes
+home. The app on the other computer never makes a bot from an unknown id, so a waiting message cannot bring
+back a deleted bot as an empty one.
 
 **Restore** starts the safety copy on the Mac. It works when the other computer is not reachable, and when
 that computer is there but no longer has the bot. When the computer is back, its bot is packed into
 `set-aside` there before anything else, so its later work is kept, but it does not run. A copy from an older
-database version is brought to the newest version first (`agent-rows-upgrade.ts`).
+database version is brought to the newest version first (`agent-rows-upgrade.ts`). If a package that arrived
+during a stopped move cannot be used, Restore uses the safety copy. Routines that were due in the meantime
+follow their own setting for missed runs.
 
 A bot that the owner deletes in the Mac window takes its safety copy along. If a bot is gone from the other
 computer for another reason, the sidebar shows its copy with "Restore" and a button to delete the copy.

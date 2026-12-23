@@ -32,6 +32,17 @@ export const LEARNING_TABLES: readonly LearningTable[] = [
   { name: "learning_chat_messages", key: ["message_key"], rows: "agent_id = ?1" },
 ];
 
+export function learningMark(db: DatabaseSync, agentId: string): unknown[] {
+  const rows = (sql: string) => db.prepare(sql).all(agentId);
+  return [
+    rows("SELECT * FROM learning_proposals WHERE scope = ? ORDER BY proposal_id"),
+    rows("SELECT * FROM learning_review_state WHERE agent_id = ?"),
+    ...["learning_failures", "learning_turn_outcomes", "learning_chat_messages"].map((table) =>
+      rows(`SELECT count(*) AS total FROM ${table} WHERE agent_id = ?`),
+    ),
+  ];
+}
+
 function withPack<T>(db: DatabaseSync, packPath: string, work: () => T): T {
   db.prepare("ATTACH DATABASE ? AS pack").run(packPath);
   try {

@@ -159,6 +159,7 @@ export interface PathChange {
 
 export interface UnpackOptions {
   paths: readonly PathChange[];
+  restored?: boolean;
   adopt: (agent: PackedAgent) => void;
 }
 
@@ -213,6 +214,14 @@ export function agentFingerprint(db: DatabaseSync, agentId: string): string {
       .get(agentId),
   );
   return JSON.stringify([row?.agent ?? null, row?.event ?? 0, agentRowCounts(db, agentId)]);
+}
+
+export function agentMissionMark(db: DatabaseSync, agentId: string): unknown[] {
+  return db
+    .prepare(
+      "SELECT mission_id, state, mission_json, runtime_json FROM agent_missions WHERE agent_id = ? ORDER BY mission_id",
+    )
+    .all(agentId);
 }
 
 export function packAgentRows(
@@ -328,7 +337,22 @@ function insertEvents(db: DatabaseSync): void {
     WHERE NOT EXISTS (SELECT 1 FROM main.orchestration_command_receipts AS stored WHERE stored.command_id = packed.command_id)`);
 }
 
-function assertComplete(db: DatabaseSync, agentId: string): void {
+function brokenRows(db: DatabaseSync): Map<string, number> {
+  return new Map(
+    MOVED_TABLES.map(({ name }) => [name, db.prepare(`PRAGMA main.foreign_key_check('${name}')`).all().length]),
+  );
+}
+
+function dropLeftRows(db: DatabaseSync): void {
+  db.exec(`DELETE FROM main.projection_attachments
+    WHERE attachment_id IN (SELECT attachment_id FROM pack.projection_attachments)
+    AND (owner_kind <> 'mailbox-message' OR owner_id NOT IN (SELECT message_id FROM main.projection_deliveries))`);
+  db.exec(`DELETE FROM main.projection_mailbox_messages
+    WHERE message_id IN (SELECT message_id FROM pack.projection_mailbox_messages)
+    AND message_id NOT IN (SELECT message_id FROM main.projection_deliveries)`);
+}
+
+function assertComplete(db: DatabaseSync, agentId: string, brokenBefore: ReadonlyMap<string, number> | null): void {
   for (const { name, key } of MOVED_TABLES) {
     const missing = count(
       db,
@@ -340,9 +364,9 @@ function assertComplete(db: DatabaseSync, agentId: string): void {
   const packedEvents = count(db, "SELECT count(*) AS total FROM pack.orchestration_events");
   if (count(db, "SELECT count(*) AS total FROM temp.move_sequences") !== packedEvents)
     throw new Error("Not all events of this bot arrived.");
-  const broken = databaseRows(db.prepare("PRAGMA main.foreign_key_check").all());
-  const moved = new Set(MOVED_TABLES.map(({ name }) => name));
-  if (broken.some((row) => moved.has(String(row.table)))) throw new Error(`The data of ${agentId} is not complete.`);
+  if (brokenBefore === null) return;
+  for (const [name, total] of brokenRows(db))
+    if (total > (brokenBefore.get(name) ?? 0)) throw new Error(`The data of ${agentId} is not complete.`);
 }
 
 function packedAgent(db: DatabaseSync, agentId: string): PackedAgent {
@@ -363,6 +387,31 @@ function packedAgent(db: DatabaseSync, agentId: string): PackedAgent {
 class DryRunDone extends Error {}
 
 function unpack(db: DatabaseSync, agentId: string, packPath: string, options: UnpackOptions, dryRun: boolean): void {
+  let adopting = false;
+  const adopt = (agent: PackedAgent) => {
+    adopting = true;
+    options.adopt(agent);
+  };
+  try {
+    unpackOnce(db, agentId, packPath, { ...options, restored: false, adopt }, dryRun);
+  } catch (error) {
+    if (!options.restored || adopting) throw error;
+    db.exec("PRAGMA foreign_keys = OFF");
+    try {
+      unpackOnce(db, agentId, packPath, options, dryRun);
+    } finally {
+      db.exec("PRAGMA foreign_keys = ON");
+    }
+  }
+}
+
+function unpackOnce(
+  db: DatabaseSync,
+  agentId: string,
+  packPath: string,
+  options: UnpackOptions,
+  dryRun: boolean,
+): void {
   db.function(REBASE_FUNCTION, { deterministic: true }, (value) =>
     typeof value === "string" ? rebaseStoredPaths(value, options.paths) : value,
   );
@@ -370,6 +419,8 @@ function unpack(db: DatabaseSync, agentId: string, packPath: string, options: Un
   try {
     withTransaction(db, () => {
       const agent = packedAgent(db, agentId);
+      const brokenBefore = options.restored ? null : brokenRows(db);
+      dropLeftRows(db);
       insertEvents(db);
       for (const table of MOVED_TABLES) insertPacked(db, table);
       db.exec(`UPDATE main.agent_memory_selections SET
@@ -377,7 +428,7 @@ function unpack(db: DatabaseSync, agentId: string, packPath: string, options: Un
         FROM pack.agent_memory_selections AS packed
         WHERE packed.memory_id = main.agent_memory_selections.memory_id`);
       mergeQueueState(db, agentId, agent);
-      assertComplete(db, agentId);
+      assertComplete(db, agentId, brokenBefore);
       db.exec("DROP TABLE temp.move_sequences");
       if (dryRun) throw new DryRunDone();
       options.adopt(agent);

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PhoneValue } from "@marion/contracts/phone-wire";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ComputerOffline } from "./computer-link";
 import { Outbox } from "./outbox";
@@ -102,5 +103,24 @@ describe("Outbox", () => {
     });
     expect(outbox.waiting("laptop")).toMatchObject([{ text: "bad", problem: "This bot is gone." }]);
     expect(laptop.received).toEqual(["good"]);
+  });
+
+  it("keeps a message in its place while the bot moves, and lets messages to other bots pass", async () => {
+    laptop.online = false;
+    for (const entry of [message("one"), message("two"), message("other", "chief")])
+      await outbox.send("laptop", entry, laptop.send);
+    laptop.online = true;
+    const moving = async (payload: PhoneValue) => {
+      if (JSON.stringify(payload).includes("builder")) throw new Error(sourceText("error.backend.recipientMoving"));
+      return laptop.send(payload);
+    };
+    await outbox.flush("laptop", moving);
+    expect(laptop.received).toEqual(["other"]);
+    expect(outbox.waiting("laptop").map(({ text, problem }) => [text, problem])).toEqual([
+      ["one", null],
+      ["two", null],
+    ]);
+    await outbox.flush("laptop", laptop.send);
+    expect(laptop.received).toEqual(["other", "one", "two"]);
   });
 });

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { AgentSummary } from "@marion/contracts/ipc";
 import { revokeRoutineWebhooks } from "../webhook-route-store";
-import { type DatabaseCore, deleteReceiptsOf } from "./database-core";
+import { type DatabaseCore, deleteReceiptsOf, deleteThreadAttachments } from "./database-core";
 import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { cachedStatement } from "./statement-cache";
 
@@ -213,6 +213,7 @@ export class AgentRoster {
         db.prepare("DELETE FROM projection_deliveries WHERE recipient_agent_id = ?").run(agentId);
         db.prepare("DELETE FROM projection_queue_state WHERE agent_id = ?").run(agentId);
         if (threadId) {
+          deleteThreadAttachments(db, threadId);
           db.prepare("DELETE FROM projection_threads WHERE thread_id = ?").run(threadId);
         }
         return null;

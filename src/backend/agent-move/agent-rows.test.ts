@@ -153,3 +153,29 @@ it("changes only paths of files inside the moved folders", () => {
     '{"text":"/mac/Marion/a","files":[{"path":"/home/h/Marion/a"}]}',
   );
 });
+
+it("takes back a bot although rows of its files stayed here and changed on the other computer", async () => {
+  const here = await openDatabase("source");
+  const there = await openDatabase("target");
+  addBot(here, AGENT, THREAD, "/mac");
+  const options = { paths: [], adopt: () => undefined };
+  const go = join(root, "go.db");
+  packAgentRows(here, AGENT, go);
+  unpackAgentRows(there, AGENT, go, options);
+  insert(there, "projection_agents", {
+    agent_id: AGENT,
+    thread_id: THREAD,
+    model: "m",
+    updated_at: TIME,
+    sort_order: 0,
+    agent_json: JSON.stringify({ id: AGENT }),
+    last_event_sequence: 0,
+  });
+  here.exec("DELETE FROM projection_deliveries; DELETE FROM projection_threads; DELETE FROM projection_agent_memories");
+  expect(databaseRows(here.prepare("SELECT 1 FROM projection_attachments").all())).toHaveLength(1);
+  there.exec("UPDATE projection_attachments SET created_at = 'later'");
+  const back = join(root, "back.db");
+  packAgentRows(there, AGENT, back);
+  unpackAgentRows(here, AGENT, back, options);
+  expect(column(here, "SELECT created_at FROM projection_attachments", "created_at")).toBe("later");
+});

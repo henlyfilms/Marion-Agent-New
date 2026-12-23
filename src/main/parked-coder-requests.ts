@@ -61,6 +61,10 @@ export class ParkedCoderRequests {
     return row?.agentId === agentId ? row : undefined;
   }
 
+  has(agentId: string): boolean {
+    return Object.values(this.#store.get().requests).some((row) => row.agentId === agentId);
+  }
+
   park(request: ParkedCoderRequest): Effect.Effect<void, ToolOperationFailed> {
     return this.#store
       .update(({ requests }) => {

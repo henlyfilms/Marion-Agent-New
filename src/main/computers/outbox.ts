@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isPhoneValue, type PhoneValue } from "@marion/contracts/phone-wire";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { PreferenceStore } from "../preference-file";
 import { ComputerOffline } from "./computer-link";
@@ -67,6 +68,10 @@ function named(payload: PhoneValue): NamedSend | null {
   };
 }
 
+function isMoving(error: unknown): boolean {
+  return error instanceof Error && error.message === sourceText("error.backend.recipientMoving");
+}
+
 export class Outbox {
   readonly #store: PreferenceStore<StoredOutbox>;
   readonly #changed: () => void;
@@ -103,7 +108,7 @@ export class Outbox {
         await this.dismiss(message.id);
         return receipt;
       } catch (error) {
-        if (!(error instanceof ComputerOffline)) throw error;
+        if (!(error instanceof ComputerOffline) && !isMoving(error)) throw error;
       }
     }
     const { id, agentId, text } = message;
@@ -138,27 +143,33 @@ export class Outbox {
   }
 
   async #flush(computerId: string, send: Send): Promise<void> {
-    let entry = this.#next(computerId);
+    const moving = new Set<string>();
+    let entry = this.#next(computerId, moving);
     while (entry) {
-      if (!(await this.#deliver(entry, send))) return;
-      entry = this.#next(computerId);
+      const result = await this.#deliver(entry, send);
+      if (result === "offline") return;
+      if (result === "moving") moving.add(entry.agentId);
+      entry = this.#next(computerId, moving);
     }
   }
 
-  #next(computerId: string): WaitingSend | undefined {
-    return this.waiting(computerId).find((entry) => entry.problem === null && !this.#held(entry.agentId));
+  #next(computerId: string, moving: ReadonlySet<string>): WaitingSend | undefined {
+    return this.waiting(computerId).find(
+      (entry) => entry.problem === null && !moving.has(entry.agentId) && !this.#held(entry.agentId),
+    );
   }
 
-  async #deliver(entry: WaitingSend, send: Send): Promise<boolean> {
+  async #deliver(entry: WaitingSend, send: Send): Promise<"done" | "offline" | "moving"> {
     try {
       await send(phoneValue(JSON.parse(entry.request)));
       await this.dismiss(entry.id);
-      return true;
+      return "done";
     } catch (error) {
-      if (error instanceof ComputerOffline) return false;
+      if (error instanceof ComputerOffline) return "offline";
+      if (isMoving(error)) return "moving";
       const problem = error instanceof Error ? error.message : String(error);
       await this.#update((sends) => sends.map((other) => (other.id === entry.id ? { ...other, problem } : other)));
-      return true;
+      return "done";
     }
   }
 

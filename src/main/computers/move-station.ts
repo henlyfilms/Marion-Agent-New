@@ -42,6 +42,7 @@ import {
   sizeOf,
   writeManifest,
 } from "./bot-package";
+import { contentMark, losesWork } from "./copy-continuity";
 
 const { mkdir, readdir, rename, statfs } = realFiles.promises;
 
@@ -75,6 +76,7 @@ export interface AwayBot {
   name: string;
   syncedAt: string;
   fingerprint: string;
+  contentMark: string | null;
   left: boolean;
   autoApprove: boolean | null;
   channels: ChannelPlace[];
@@ -86,6 +88,7 @@ interface StationState {
   moves: StationMove[];
   away: AwayBot[];
   hops: Record<string, number>;
+  keysMissing: string[];
 }
 
 export interface BotKey {
@@ -136,6 +139,7 @@ export interface MovableBots
     | "keepAgentStillForMove"
     | "releaseAgentFromMove"
     | "agentMoveFingerprint"
+    | "agentMoveMark"
     | "packAgentForMove"
     | "checkMovedAgent"
     | "adoptMovedLearning"
@@ -215,6 +219,7 @@ export function decodeAway(value: unknown): AwayBot | null {
     name: value.name,
     syncedAt: value.syncedAt,
     fingerprint: value.fingerprint,
+    contentMark: typeof value.contentMark === "string" ? value.contentMark : null,
     left: value.left === true,
     autoApprove: typeof value.autoApprove === "boolean" ? value.autoApprove : null,
     channels: value.channels.map(decodeChannel).filter((place) => place !== null),
@@ -230,6 +235,9 @@ function decodeState(value: unknown): StationState | null {
     moves: value.moves.map(decodeMove).filter((move) => move !== null),
     away: value.away.map(decodeAway).filter((bot) => bot !== null),
     hops: decodeHops(value.hops),
+    keysMissing: Array.isArray(value.keysMissing)
+      ? value.keysMissing.filter((id): id is string => typeof id === "string")
+      : [],
   };
 }
 
@@ -286,7 +294,7 @@ export class MoveStation {
     this.#root = join(options.home().userData, MOVES_FOLDER);
     this.#store = new PreferenceStore({
       path: join(this.#root, STATE_FILE),
-      defaultValue: { version: 1, moves: [], away: [], hops: {} },
+      defaultValue: { version: 1, moves: [], away: [], hops: {}, keysMissing: [] },
       decode: decodeState,
     });
   }
@@ -348,6 +356,10 @@ export class MoveStation {
     return this.#listed(agentId) && !this.#move(agentId);
   }
 
+  moving(agentId: string): boolean {
+    return this.#move(agentId) !== undefined;
+  }
+
   held(): AwayBot[] {
     const { moves, away } = this.#store.get();
     return away.filter(({ agentId }) => moves.some((move) => move.agentId === agentId && move.step === "released"));
@@ -386,7 +398,14 @@ export class MoveStation {
   }
 
   belongings(agentId: string): Promise<BotBelongings> {
-    return this.#serial(() => this.#options.belongings(agentId));
+    return this.#serial(() => this.#belongings(agentId));
+  }
+
+  contentMark(agentId: string): Promise<string> {
+    return this.#serial(async () => {
+      this.#agent(agentId);
+      return contentMark(agentId, this.#options.home(), this.#options.service.agentMoveMark(agentId));
+    });
   }
 
   async pack(request: MoveRequest, purpose: "move" | "copy"): Promise<BotManifest> {
@@ -441,7 +460,7 @@ export class MoveStation {
       const move = this.#move(agentId);
       if (move?.moveId !== moveId) throw new Error(sourceText("error.agent.moveLost"));
       const agent = this.#agent(agentId);
-      const belongings = await this.#options.belongings(agentId);
+      const belongings = await this.#belongings(agentId);
       if (move.step === "released") return belongings;
       if (move.step !== "packed") throw new Error(sourceText("error.agent.moveLost"));
       const outgoing = this.folder("outgoing", agentId);
@@ -458,6 +477,7 @@ export class MoveStation {
         name: agent.name,
         syncedAt: manifest.packedAt,
         fingerprint: manifest.fingerprint,
+        contentMark: null,
         left: true,
         autoApprove: belongings.autoApprove,
         channels: service.channelPlaces(agentId),
@@ -530,11 +550,7 @@ export class MoveStation {
 
   setAside(agentId: string): Promise<void> {
     return this.#serial(async () => {
-      const away = this.folder("away", agentId);
-      if (await exists(away)) {
-        await mkdir(this.#aside(), { recursive: true, mode: 0o700 });
-        await rename(away, join(this.#aside(), `${agentId}-${randomUUID()}`));
-      }
+      await this.#keepAside(agentId, this.folder("away", agentId));
       await this.#dropAway(agentId);
     });
   }
@@ -549,6 +565,11 @@ export class MoveStation {
   deleteCopy(agentId: string): Promise<void> {
     return this.#serial(async () => {
       if (this.#move(agentId)) throw new Error(sourceText("error.agent.moveLost"));
+      const bot = this.away().find((entry) => entry.agentId === agentId);
+      if (bot && !this.#listed(agentId))
+        await this.#options
+          .giveBelongings({ id: agentId, name: bot.name }, { keys: [], complete: true, autoApprove: null })
+          .catch((error: unknown) => logger.warn("The keys of a deleted bot stay for now.", toLogValue(error)));
       await this.#dropAway(agentId);
     });
   }
@@ -559,7 +580,12 @@ export class MoveStation {
     });
   }
 
-  keepSafetyCopy(agentId: string, computerId: string, fresh: string, syncedAt: string): Promise<void> {
+  keepSafetyCopy(
+    agentId: string,
+    computerId: string,
+    fresh: string,
+    made: { syncedAt: string; contentMark: string | null },
+  ): Promise<void> {
     return this.#serial(async () => {
       const manifest = await readManifest(fresh);
       if (manifest.agentId !== agentId || (await this.#damaged(fresh, manifest)) !== null)
@@ -568,6 +594,7 @@ export class MoveStation {
       const away = this.folder("away", agentId);
       await mkdir(join(this.#root, "away"), { recursive: true, mode: 0o700 });
       const previous = `${away}.previous`;
+      const older = (await exists(away)) && (await losesWork(away, fresh));
       await removeTree(previous);
       if (await exists(away)) await rename(away, previous);
       await rename(fresh, away);
@@ -580,7 +607,7 @@ export class MoveStation {
             agentId,
             computerId,
             name: manifest.name,
-            syncedAt,
+            ...made,
             fingerprint: manifest.fingerprint,
             left: known?.left ?? false,
             autoApprove: known?.autoApprove ?? null,
@@ -589,6 +616,7 @@ export class MoveStation {
           }),
         };
       });
+      if (older) await this.#keepAside(agentId, previous);
       await this.#remove(previous);
     });
   }
@@ -614,8 +642,14 @@ export class MoveStation {
       const bot = this.away().find((entry) => entry.agentId === agentId);
       const computerId = arrived?.computerId ?? bot?.computerId;
       if (computerId === undefined) throw new Error(sourceText("error.agent.unknown", { id: agentId }));
-      if (!arrived) await this.#unpackSafetyCopy(agentId, moveId);
-      const move: StationMove = { agentId, moveId: arrived?.moveId ?? moveId, computerId, step: "restoring" };
+      const usable = arrived ? await this.#readyArrived(arrived, bot !== undefined) : false;
+      if (!usable) await this.#unpackSafetyCopy(agentId, moveId);
+      const move: StationMove = {
+        agentId,
+        moveId: arrived && usable ? arrived.moveId : moveId,
+        computerId,
+        step: "restoring",
+      };
       await this.#setMove(move);
       await this.#restore(move);
     });
@@ -653,11 +687,17 @@ export class MoveStation {
     return manifest;
   }
 
-  async #adopt({ agentId, moveId, computerId }: MoveRequest, belongings: BotBelongings): Promise<void> {
+  async #adopt(
+    { agentId, moveId, computerId }: MoveRequest,
+    belongings: BotBelongings,
+    restored = false,
+  ): Promise<void> {
     const { service } = this.#options;
     const home = this.#options.home();
     const folder = this.folder("incoming", agentId);
     const manifest = await readManifest(folder);
+    const away = this.folder("away", agentId);
+    const older = (await exists(away)) && (await losesWork(away, folder));
     const left = await this.#leftProfile(agentId);
     const profile = (agentJson: string) => this.#profileHere(agentJson, left);
     if (!this.#listed(agentId)) {
@@ -675,19 +715,26 @@ export class MoveStation {
         packPath: join(folder, ROWS_FILE),
         paths: movedPaths(manifest, home),
         profile,
+        leftAt: restored ? null : manifest.packedAt,
       });
     }
     service.adoptMovedLearning(agentId, join(folder, ROWS_FILE));
     await this.#takeHome(agentId);
-    await this.#options
-      .giveBelongings(this.#agent(agentId), belongings)
-      .catch((error: unknown) => logger.error("The keys of a moved bot could not be saved.", toLogValue(error)));
+    const keysHere = await this.#options.giveBelongings(this.#agent(agentId), belongings).then(
+      () => belongings.complete || restored,
+      (error: unknown) => {
+        logger.error("The keys of a moved bot could not be saved.", toLogValue(error));
+        return false;
+      },
+    );
     service.flushMovedAgent();
+    if (older) await this.#keepAside(agentId, away);
     await this.#update((state) => ({
       ...state,
       moves: withMove(state.moves, { agentId, moveId, computerId, step: "adopted" }),
       hops: { ...state.hops, [agentId]: Math.max(state.hops[agentId] ?? 0, manifest.hop) + 1 },
       away: state.away.filter((entry) => entry.agentId !== agentId),
+      keysMissing: [...state.keysMissing.filter((id) => id !== agentId), ...(keysHere ? [] : [agentId])],
     }));
     await this.#dropAway(agentId);
     service.movedAgentSettled(agentId);
@@ -731,7 +778,7 @@ export class MoveStation {
     const { agentId } = move;
     const autoApprove = this.away().find((bot) => bot.agentId === agentId)?.autoApprove ?? null;
     try {
-      await this.#adopt(move, { keys: [], complete: false, autoApprove });
+      await this.#adopt(move, { keys: [], complete: false, autoApprove }, true);
     } catch (error) {
       if (!this.#listed(agentId)) await this.#setMove({ ...move, step: "received" });
       throw error;
@@ -749,6 +796,25 @@ export class MoveStation {
     await this.#requireSpace(0);
     await removeTree(incoming);
     await copyTree(away, incoming);
+    await this.#readyIncoming(agentId, manifest, moveId);
+  }
+
+  async #readyArrived({ agentId, moveId }: MoveRequest, copied: boolean): Promise<boolean> {
+    const incoming = this.folder("incoming", agentId);
+    try {
+      await this.#readyIncoming(agentId, await readManifest(incoming), moveId);
+      return true;
+    } catch (error) {
+      if (!copied) throw error;
+      logger.warn("A package that arrived cannot be used. The safety copy is used.", toLogValue(error));
+      await this.#keepAside(agentId, incoming);
+      await this.#forgetMove({ agentId, moveId, computerId: "" });
+      return false;
+    }
+  }
+
+  async #readyIncoming(agentId: string, manifest: BotManifest, moveId: string): Promise<void> {
+    const incoming = this.folder("incoming", agentId);
     const rows = join(incoming, ROWS_FILE);
     await upgradePackedRows(rows, agentId);
     await writeManifest(incoming, {
@@ -757,8 +823,20 @@ export class MoveStation {
       schemaVersion: LATEST_SCHEMA_VERSION,
       rowsDigest: await digestFile(rows),
     });
-    this.#options.service.checkMovedAgent(agentId, rows, movedPaths(manifest, this.#options.home()));
+    this.#options.service.checkMovedAgent(agentId, rows, movedPaths(manifest, this.#options.home()), true);
     await flushTree(incoming);
+  }
+
+  async #belongings(agentId: string): Promise<BotBelongings> {
+    const belongings = await this.#options.belongings(agentId);
+    return this.#store.get().keysMissing.includes(agentId) ? { ...belongings, complete: false } : belongings;
+  }
+
+  async #keepAside(agentId: string, folder: string): Promise<void> {
+    if (!(await exists(folder))) return;
+    logger.warn("An earlier copy of a bot is kept aside.", { agentId });
+    await mkdir(this.#aside(), { recursive: true, mode: 0o700 });
+    await rename(folder, join(this.#aside(), `${agentId}-${randomUUID()}`));
   }
 
   async #damaged(folder: string, manifest: BotManifest): Promise<string | null> {

@@ -60,6 +60,10 @@ export class BotMoves {
     return station.away().map(({ agentId, name, syncedAt, computerId }) => ({ agentId, name, syncedAt, computerId }));
   }
 
+  holds(agentId: string): boolean {
+    return this.#active.has(agentId) || this.#options.station.moving(agentId);
+  }
+
   waits(agentId: string): boolean {
     return this.#active.has(agentId) || this.#options.station.held().some((bot) => bot.agentId === agentId);
   }
@@ -182,24 +186,32 @@ export class BotMoves {
       for (const bot of other.bots) {
         const { agentId } = bot;
         const copy = own.away.find((entry) => entry.agentId === agentId);
-        if (copy?.computerId === place.id && copy.fingerprint === bot.fingerprint) continue;
         if (bot.hop < (own.hops[agentId] ?? 0) || own.bots.some((entry) => entry.agentId === agentId)) continue;
         if ([...own.moves, ...other.moves].some((move) => move.agentId === agentId)) continue;
         await this.#copyOne(host, place, bot, copy).catch((error: unknown) =>
           logger.info("The safety copy of a bot waits.", toLogValue(error)),
         );
+        if (this.#options.station.away().some((entry) => entry.agentId === agentId && entry.computerId === place.id))
+          await place.station
+            .belongings(agentId)
+            .then((belongings) => this.#options.station.keepBelongings(agentId, belongings))
+            .catch((error: unknown) => logger.info("The keys of a bot wait.", toLogValue(error)));
       }
     });
   }
 
-  async #copyOne(host: string, place: MovePlace, { agentId }: ReportedBot, copy: AwayBot | undefined): Promise<void> {
+  async #copyOne(host: string, place: MovePlace, bot: ReportedBot, copy: AwayBot | undefined): Promise<void> {
     const { station } = this.#options;
+    const { agentId } = bot;
+    const contentMark = await place.station.contentMark(agentId);
+    if (copy?.computerId === place.id && copy.fingerprint === bot.fingerprint && copy.contentMark === contentMark)
+      return;
     const away = station.folder("away", agentId);
     const fresh = `${away}.fresh`;
-    const startedAt = new Date().toISOString();
+    const syncedAt = new Date().toISOString();
     const bring = async (previous: string | null) => {
       await this.#options.fetch({ host, agentId, target: fresh, previous });
-      await station.keepSafetyCopy(agentId, place.id, fresh, startedAt);
+      await station.keepSafetyCopy(agentId, place.id, fresh, { syncedAt, contentMark });
     };
     try {
       await place.station.pack({ agentId, moveId: randomUUID(), computerId: place.id }, "copy");
@@ -215,7 +227,6 @@ export class BotMoves {
         .dropOutgoing(agentId)
         .catch((error: unknown) => logger.info("A packed copy of a bot stays for now.", toLogValue(error)));
     }
-    await station.keepBelongings(agentId, await place.station.belongings(agentId));
   }
 
   async #run(request: MoveRequest, name: string, source: MovePlace, target: MovePlace): Promise<void> {

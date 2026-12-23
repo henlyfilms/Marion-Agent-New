@@ -323,6 +323,7 @@ export interface CoderRunReport {
 export interface CoderHost {
   continuation?(agentId: string, runId: string): CoderContinuation | undefined;
   parked?(agentId: string, runId: string): ParkedCoderRequest | undefined;
+  waitsForQuota?(agentId: string): boolean;
   park?(request: ParkedCoderRequest): Effect.Effect<void, ToolOperationFailed>;
   discardParked?(agentId: string, runId: string): Effect.Effect<void, ToolOperationFailed>;
   folderApproved(agentId: string, folder: string): boolean;

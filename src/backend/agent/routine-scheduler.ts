@@ -327,8 +327,8 @@ export class RoutineScheduler implements RoutineDueSource {
     return this.#routines.duplicate(sourceAgentId, targetAgentId, now);
   }
 
-  skipMissed(now: Date, held?: RoutineHoldWindow): void {
-    this.#routines.skipMissed(now, held);
+  skipMissed(now: Date, held?: RoutineHoldWindow, agentId?: string): void {
+    this.#routines.skipMissed(now, held, agentId);
   }
 
   nextNightRun(after: Date): Date | null {

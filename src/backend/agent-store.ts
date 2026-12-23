@@ -196,6 +196,7 @@ export class AgentStore {
 
   readonly #agentDefaults: () => AgentDefaults;
   #livesElsewhere: (agentId: string) => boolean = () => false;
+  #onlyKnown = false;
 
   constructor(
     userDataPath: string,
@@ -328,8 +329,9 @@ export class AgentStore {
     return join(this.#agentsRoot, id);
   }
 
-  refuseMovedAgents(livesElsewhere: (agentId: string) => boolean): void {
+  refuseMovedAgents(livesElsewhere: (agentId: string) => boolean, onlyKnown = false): void {
     this.#livesElsewhere = livesElsewhere;
+    this.#onlyKnown = onlyKnown;
   }
 
   forgetAdopted(id: string): void {
@@ -1174,6 +1176,7 @@ export class AgentStore {
     }
     yield* storedSync(() => {
       if (this.#livesElsewhere(id)) throw new Error(sourceText("error.agent.movedAway"));
+      if (this.#onlyKnown) throw new Error(sourceText("error.agent.unknown", { id }));
     });
     return yield* this.#creationQueue.withPermit(this.#getOrCreate(id, name, title));
   }).bind(this);

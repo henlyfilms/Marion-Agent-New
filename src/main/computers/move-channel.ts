@@ -26,6 +26,7 @@ export interface StationApi {
   dropOutgoing(agentId: string): Promise<void>;
   setAside(agentId: string): Promise<void>;
   belongings(agentId: string): Promise<BotBelongings>;
+  contentMark(agentId: string): Promise<string>;
 }
 
 export function localStation(station: MoveStation): StationApi {
@@ -44,6 +45,7 @@ export function localStation(station: MoveStation): StationApi {
     dropOutgoing: (agentId) => station.dropOutgoing(agentId),
     setAside: (agentId) => station.setAside(agentId),
     belongings: (agentId) => station.belongings(agentId),
+    contentMark: (agentId) => station.contentMark(agentId),
   };
 }
 
@@ -104,6 +106,11 @@ export function remoteStation(call: (channel: string, payload: PhoneValue) => Pr
       await send("setAside", { agentId });
     },
     belongings: async (agentId) => decodeBelongings(await send("belongings", { agentId })),
+    contentMark: async (agentId) => {
+      const mark = await send("contentMark", { agentId });
+      if (typeof mark !== "string") throw new Error("The other computer sent a mark that is not valid.");
+      return mark;
+    },
   };
 }
 
@@ -117,6 +124,7 @@ export function moveChannel(station: StationApi): PhoneLocalChannel {
     if (operation === "dropOutgoing") return station.dropOutgoing(agentId);
     if (operation === "setAside") return station.setAside(agentId);
     if (operation === "belongings") return station.belongings(agentId);
+    if (operation === "contentMark") return station.contentMark(agentId);
     if (typeof moveId !== "string" || typeof computerId !== "string") throw new Error("A move needs an id.");
     const request = { agentId, moveId, computerId };
     switch (operation) {

@@ -422,9 +422,15 @@ import {
   type HistoryThread,
   type ImportHistoryThreadInput,
 } from "./agent-history-transfer";
-import { forgetLearningRows, packLearningRows, unpackLearningRows } from "./agent-move/agent-learning-rows";
+import {
+  forgetLearningRows,
+  learningMark,
+  packLearningRows,
+  unpackLearningRows,
+} from "./agent-move/agent-learning-rows";
 import {
   agentFingerprint,
+  agentMissionMark,
   checkAgentRows,
   type PathChange,
   packAgentRows,
@@ -2385,7 +2391,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           }).pipe(Effect.mapError((failure) => new AgentRemovalFailed({ cause: failure.cause }))),
         cancelMemoryReview: (agentId) => this.#memoryReview.cancel(agentId),
         builderRuns: (agentId) =>
-          (this.#personalTools?.coder.running() ?? []).some((builder) => builder.agentId === agentId),
+          (this.#personalTools?.coder.running() ?? []).some((builder) => builder.agentId === agentId) ||
+          (this.#personalTools?.coder.waitsForQuota?.(agentId) ?? false),
         stopAgentProcess: (agentId) =>
           Effect.gen({ self: this }, function* () {
             yield* this.#providers
@@ -6478,14 +6485,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return agentFingerprint(this.#store.database.connection, agentId);
   }
 
+  agentMoveMark(agentId: string): string {
+    return JSON.stringify([
+      agentMissionMark(this.#store.database.connection, agentId),
+      learningMark(this.#learningConnection(), agentId),
+    ]);
+  }
+
   packAgentForMove(agentId: string, packPath: string): RowCounts {
     const counts = packAgentRows(this.#store.database.connection, agentId, packPath);
     packLearningRows(this.#learningConnection(), agentId, packPath);
     return counts;
   }
 
-  checkMovedAgent(agentId: string, packPath: string, paths: readonly PathChange[]): void {
-    checkAgentRows(this.#store.database.connection, agentId, packPath, { paths, adopt: () => undefined });
+  checkMovedAgent(agentId: string, packPath: string, paths: readonly PathChange[], restored = false): void {
+    checkAgentRows(this.#store.database.connection, agentId, packPath, { paths, restored, adopt: () => undefined });
   }
 
   adoptMovedAgent(input: {
@@ -6493,12 +6507,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     packPath: string;
     paths: readonly PathChange[];
     profile: (agentJson: string) => string;
+    leftAt: string | null;
   }): AgentSummary {
-    const { agentId, packPath, paths, profile } = input;
+    const { agentId, packPath, paths, profile, leftAt } = input;
     let adopted: AgentSummary | null = null;
     try {
       unpackAgentRows(this.#store.database.connection, agentId, packPath, {
         paths,
+        restored: leftAt === null,
         adopt: ({ agentJson }) => {
           adopted = this.#store.adoptAgent(profile(agentJson));
           this.#mailbox.restorePersistedState();
@@ -6509,6 +6525,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#mailbox.restorePersistedState();
       throw error;
     }
+    const now = new Date();
+    const onTheWay = leftAt === null ? undefined : { since: movedSince(leftAt, now), until: now };
+    this.#routines.skipMissed(now, onTheWay, agentId);
     this.#routines.arm();
     this.#emit({ type: "agents-changed", agents: this.listAgents() });
     this.#mailboxSync.emitQueue(agentId);
@@ -9612,6 +9631,11 @@ export class AgentLifecycleFailed extends Schema.TaggedError<AgentLifecycleFaile
 }) {}
 
 const POOL_READ_INTERVAL_MS = 4 * 60_000;
+const MOVED_CLOCK_DIFFERENCE_MS = 10 * 60_000;
+
+function movedSince(leftAt: string, now: Date): Date {
+  return new Date(Math.min(Date.parse(leftAt), now.getTime()) - MOVED_CLOCK_DIFFERENCE_MS);
+}
 const PROVIDER_ACCOUNT_REMOVAL_POLL_MS = 1_000;
 
 type ModelMove = "return" | "provider-error" | "next-turn" | "pool";
