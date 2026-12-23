@@ -396,7 +396,7 @@ export function SettingsModal(props: SettingsModalProps) {
         </Panel>
 
         <Panel value="computers">
-          <SettingsComputersTab />
+          <SettingsComputersTab selectMount={menuMount()} />
         </Panel>
 
         <Panel value="team">

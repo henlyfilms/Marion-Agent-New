@@ -30,6 +30,7 @@ import type { HomeSkill } from "../home-skills";
 import type { LivingFileText } from "../learning/living-files";
 import { PASSWORD_MANAGER_BRAND_NAMES } from "../password-vault";
 import { COMPUTER_USE_GUIDE_URI, piComputerUseGuideStep } from "../pi-mcp-names";
+import { macStepInstruction } from "./mac-step-tool";
 import { agentWorkspaceConfined, ownerFullAccess } from "./owner-full-access";
 import { ROUTINE_NO_UPDATE_MARKER, ROUTINE_NO_UPDATE_TOOL } from "./routine-quiet-runs";
 import type { PromptInstructionsFile } from "./workspace-instructions";
@@ -625,6 +626,7 @@ export function developerInstructions(
         ]
       : []),
     "Your files, commands, browser, and Computer Use run on the one computer that runs this Marion Agent. The user can chat from another computer or a phone; you cannot reach that device, and the chat is the same there, so never tell the user to open it on another device. For work on another computer, say that an agent on that computer's Marion Agent can do it.",
+    ...macStepInstruction(),
     ...(options.sideThread
       ? [
           "This conversation is a side thread. Your other threads can work in the same working directory at the same time and change the same files. Read a file again just before you change it. Do not run git commands that change the branch, the index, or the history, such as checkout, switch, reset, stash, rebase, or commit, unless the user asks for it in this thread.",

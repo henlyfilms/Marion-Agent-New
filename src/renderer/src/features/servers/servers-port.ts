@@ -39,6 +39,8 @@ export interface ServersPort {
     | "restoreBot"
     | "dismissMove"
     | "dismissMessage"
+    | "answerMacStep"
+    | "stopMacStep"
   >;
   events: MarionDesktopApi["events"];
   browser: Pick<MarionDesktopApi["browser"], "setVisible">;

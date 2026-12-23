@@ -356,6 +356,7 @@ export class QueueControls {
               followsUpOwnAnswer: this.#mailbox.followsUpOwnAnswer(context.delivery),
               taskReport: this.#drain.taskReport(context),
               taskReportWaiting: this.#drain.taskReportWaiting(context),
+              macStepAnswer: this.#drain.macStepAnswer(context),
               tags: this.#hooks.tagReferences(agent.id, publicThreadId),
               liveVoice: this.#hooks.liveVoiceRelayed(input.deliveryId),
               fromChrome: this.#hooks.fromChrome(input.deliveryId),

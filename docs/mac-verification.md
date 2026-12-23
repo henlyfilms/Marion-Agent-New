@@ -552,3 +552,14 @@ Never run `pmset schedule`, `pmset repeat` or `sudo` from a test. The owner runs
       Mac 5 minutes before the routine.
 - [ ] After the owner runs that command in Terminal, Check again says that this Mac wakes before the
       routine, and the Mac wakes at that time with the lid open and on power.
+
+## Steps on the Mac for bots on another computer
+
+- [ ] Ask a bot on the other computer for a step that needs macOS, such as `sw_vers`. The card shows in the
+      Mac window, also with a different computer selected. "Allow once" runs it, and the bot continues with
+      the result.
+- [ ] Close the app on the Mac, ask for a step, then open the app. The card appears after the link is ready.
+- [ ] Quit the app while `sleep 300` runs as a step. No `sleep` process stays, and the bot gets a result that
+      says that the end is not known.
+- [ ] Set "Do without" for the computer. In the next message, the bot says that no Mac is available.
+- [ ] Open the same card on the iPhone. It has no buttons.

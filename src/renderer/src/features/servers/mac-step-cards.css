@@ -1,0 +1,92 @@
+.mac-step-cards {
+  display: flex;
+  flex: none;
+  max-height: 60%;
+  flex-direction: column;
+  gap: var(--marion-space-2);
+  overflow-y: auto;
+  padding: var(--marion-space-3);
+  background: var(--marion-bg-canvas);
+  border-bottom: 1px solid var(--marion-border);
+  -webkit-app-region: no-drag;
+}
+
+.mac-step-card {
+  display: flex;
+  min-width: 0;
+  flex: none;
+  flex-direction: column;
+  gap: var(--marion-space-2);
+  padding: var(--marion-space-3);
+  border: 1px solid var(--marion-border);
+  border-radius: var(--marion-radius-card);
+  font-size: var(--marion-text-sm);
+}
+
+.mac-step-card p,
+.mac-step-details,
+.mac-step-details dd {
+  margin: 0;
+}
+
+.mac-step-title {
+  display: flex;
+  align-items: center;
+  gap: var(--marion-space-2);
+  overflow-wrap: anywhere;
+}
+
+.mac-step-title svg {
+  flex: none;
+  color: var(--marion-text-muted);
+}
+
+.mac-step-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: break-spaces;
+}
+
+.mac-step-exact {
+  unicode-bidi: bidi-override;
+}
+
+.mac-step-command {
+  display: block;
+  padding: var(--marion-space-2);
+  background: var(--marion-bg-surface-raised);
+  border-radius: var(--marion-radius-sm);
+  font-family: var(--marion-font-mono);
+}
+
+.mac-step-marker {
+  background: var(--marion-warning-soft);
+  color: var(--marion-warning-text);
+}
+
+.mac-step-details {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--marion-space-1) var(--marion-space-3);
+}
+
+.mac-step-details dt,
+.mac-step-footer p {
+  color: var(--marion-text-muted);
+}
+
+.mac-step-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--marion-space-2);
+}
+
+.mac-step-footer p {
+  flex: 1 1 50%;
+}
+
+.mac-step-error {
+  color: var(--marion-danger-text);
+}

@@ -1059,6 +1059,12 @@ function registerIpcHandlers({
     ...computersIpcHandlers(
       computers,
       remoteFileCalls({ computers, getMainWindow: getDialogParent, translate: language.translate }),
+      () =>
+        new Set(
+          [windowHolder.current, ...windows.getChatWindows()].flatMap((window) =>
+            window && !window.isDestroyed() ? [window.webContents.id] : [],
+          ),
+        ),
     ),
     ...missionIpcHandlers(() => service.missions),
     ...marionCodeIpcHandlers({ marionCode, getMainWindow: getDialogParent }),

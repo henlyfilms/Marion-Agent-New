@@ -99,6 +99,10 @@ export const messages = defineMessages("error.connector", {
   "error.connector.computerUnknown": "This computer is not in the list now. Add it again.",
   "error.connector.computerOffline": "{name} is not reachable. Check that it is on and has a connection.",
   "error.connector.computerHasBots": "Bots still live on this computer. Move them first, then remove the computer.",
+  "error.connector.macStepClosed": "This request is no longer open.",
+  "error.connector.macStepChanged": "The other computer changed this request after it was shown. It cannot run.",
+  "error.connector.macStepNotSaved":
+    "Marion Agent could not save your answer on this Mac. Nothing was started. Try again.",
   "error.connector.computerNotSupported":
     "Bots can run on Linux computers, also on Windows with WSL. This computer has a different system.",
   "error.connector.computerInstallFailed":

@@ -73,6 +73,7 @@ import type { BillingToolHost } from "../backend/agent/billing-tool";
 import { BUILDER_SKILLS_FOLDER } from "../backend/agent/builder-skills";
 import { builderEngineProviders, CODER_DEFAULTS } from "../backend/agent/coder-relay-rules";
 import { namesSameOllamaModel } from "../backend/agent/local-model-load";
+import { setMacStepHost } from "../backend/agent/mac-step-tool";
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
 import { QuotaFloorGuard } from "../backend/agent/quota-floor-guard";
@@ -217,8 +218,11 @@ import {
 } from "./computer-use-target-window";
 import { giveBelongings, readBelongings } from "./computers/bot-belongings";
 import { COMPUTERS_FILE, ComputersService } from "./computers/computers-service";
+import { MAC_STEPS_FOLDER } from "./computers/decided-mac-steps";
 import { LinkServer } from "./computers/link-server";
 import { linkedFileChannel } from "./computers/linked-file";
+import { MAC_STEP_ASKS_FILE, MacStepAsks } from "./computers/mac-step-asks";
+import { macStepChannel } from "./computers/mac-step-channel";
 import { localStation, moveChannel } from "./computers/move-channel";
 import { MoveStation } from "./computers/move-station";
 import { OUTBOX_FILE } from "./computers/outbox";
@@ -2845,6 +2849,7 @@ export async function createApplicationServices({
     path: join(app.getPath("userData"), COMPUTERS_FILE),
     openedFilesPath: openedFilesFolder,
     outboxPath: join(app.getPath("userData"), OUTBOX_FILE),
+    macStepsPath: join(app.getPath("userData"), MAC_STEPS_FOLDER),
     sendHere: (payload) =>
       runCauseEffect(service.sendMessage(agentRequest(parseSendMessage)(payload).payload)).then(() => null),
     prepare: (host, copying) => remoteInstaller.install(host, copying),
@@ -2897,9 +2902,29 @@ export async function createApplicationServices({
   powerMonitor.on("resume", wakeComputers);
   teardown.push(TEARDOWN_ORDER.computers, "the links to other computers", () => {
     powerMonitor.off("resume", wakeComputers);
-    computers.stop();
+    return computers.stop();
   });
-  const linkServer = runsAsServer()
+  const macStepAsks = runsAsServer()
+    ? new MacStepAsks({
+        path: join(app.getPath("userData"), MAC_STEP_ASKS_FILE),
+        chatOpen: (agentId, threadId) => service.isChatOpen(agentId, threadId),
+        deliver: (answer) => runCauseEffect(service.deliverMacStepAnswer(answer)),
+        changed: () => linkServer?.macStepsChanged(),
+      })
+    : null;
+  if (macStepAsks) {
+    await macStepAsks.load();
+    setMacStepHost(macStepAsks);
+    const closing = (work: Promise<void>) =>
+      void work.catch((error: unknown) =>
+        logger.warn("A request for a step on the Mac could not be closed.", toLogValue(error)),
+      );
+    service.on("chatStopped", (agentId, threadId) => closing(macStepAsks.closeChat(agentId, threadId)));
+    service.on("event", (event) => {
+      if (event.type === "agents-changed" || event.type === "agent-tasks-changed") closing(macStepAsks.closeEnded());
+    });
+  }
+  const linkServer: LinkServer | null = macStepAsks
     ? new LinkServer({
         userDataDirectory: app.getPath("userData"),
         rendererDirectory: resolve(__dirname, "../renderer"),
@@ -2910,6 +2935,7 @@ export async function createApplicationServices({
         phoneAccess,
         move: () => moveChannel(localStation(moveStation)),
         file: linkedFileChannel(service, mailbox),
+        macStep: macStepChannel(macStepAsks),
       })
     : null;
   setRendererMirror((window, channel, args) => {
@@ -2924,6 +2950,7 @@ export async function createApplicationServices({
   );
   teardown.push(TEARDOWN_ORDER.phoneAccess, "phone access", async () => {
     setRendererMirror(null);
+    setMacStepHost(null);
     await linkServer?.stop();
     await runCauseEffect(phoneAccess.dispose());
   });

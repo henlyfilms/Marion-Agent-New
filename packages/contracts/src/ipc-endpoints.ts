@@ -417,6 +417,7 @@ import type {
   SetLinuxComputerSettingsInput,
 } from "./ipc-linux-computer";
 import type { LocalMemorySnapshot, WorkloadSettings } from "./ipc-local-memory";
+import type { AnswerMacStepInput, MacStepRef, SetMacStepsInput } from "./ipc-mac-steps";
 import type { MachineAlertSettings, MachineMetrics } from "./ipc-machine-resources";
 import type { MarionCodePickFolderInput, MarionCodeStatus } from "./ipc-marion-code";
 import type { ApplyMarionImportInput, MarionImportPreview, MarionImportResult } from "./ipc-marion-import";
@@ -960,6 +961,9 @@ export const IPC_ENDPOINTS = {
     keepBotHere: request<string, ComputersOverview>()("computers:keep-bot-here"),
     dismissMessage: request<string, ComputersOverview>()("computers:dismiss-message"),
     dismissMove: request<string, ComputersOverview>()("computers:dismiss-move"),
+    setMacSteps: request<SetMacStepsInput, ComputersOverview>()("computers:set-mac-steps"),
+    answerMacStep: request<AnswerMacStepInput, ComputersOverview>()("computers:answer-mac-step"),
+    stopMacStep: request<MacStepRef, ComputersOverview>()("computers:stop-mac-step"),
     call: request<ComputerCallInput, PhoneValue>()("computers:call"),
     changed: event<ComputersOverview>()("computers:changed"),
     forwarded: event<ComputerEvent>()("computers:event"),
@@ -1816,6 +1820,8 @@ const DESKTOP_ONLY: ReadonlySet<string> = new Set([
   IPC_ENDPOINTS.vault.hostReveal.channel,
   IPC_ENDPOINTS.vault.reset.channel,
   IPC_ENDPOINTS.maintenance.exportData.channel,
+  IPC_ENDPOINTS.computers.answerMacStep.channel,
+  IPC_ENDPOINTS.computers.stopMacStep.channel,
 ]);
 
 export function isDesktopOnlyRequest(channel: string): boolean {

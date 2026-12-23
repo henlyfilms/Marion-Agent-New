@@ -37,6 +37,7 @@ import {
   organizeLibraryToolSchema,
 } from "./agent/library-folder-tools";
 import { LINUX_COMPUTER_TOOL_DEFINITIONS } from "./agent/linux-computer-tools";
+import { MAC_STEP_TOOL_DEFINITION } from "./agent/mac-step-tool";
 import { MCP_SERVER_TOOL_DEFINITIONS } from "./agent/mcp-tools";
 import { MEMORY_RECALL_TOOL_DEFINITIONS } from "./agent/memory-tool-inputs";
 import { PERSONAL_TOOL_DEFINITIONS } from "./agent/personal-tools";
@@ -290,6 +291,7 @@ export const MARION_TOOL_DEFINITIONS: readonly MarionToolDefinition[] = [
   ...CRM_TOOL_DEFINITIONS,
   ...GMAIL_TOOL_DEFINITIONS,
   ...BILLING_TOOL_DEFINITIONS,
+  MAC_STEP_TOOL_DEFINITION,
   ...MISSION_TOOL_DEFINITIONS,
   ...MCP_SERVER_TOOL_DEFINITIONS,
   {

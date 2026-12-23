@@ -45,6 +45,7 @@ const Servers = createSimpleContext({
       available: [],
       moves: [],
       copies: [],
+      macSteps: [],
     });
     const [activeServerId, setActiveServerId] = createSignal(LOCAL_SERVER_ID);
     const servers = createMemo((): ServerSummary[] => [

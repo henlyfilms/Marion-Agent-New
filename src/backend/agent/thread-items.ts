@@ -42,7 +42,7 @@ import {
   isUnreadableContentDiagnostic,
 } from "./provider-diagnostics";
 import { stepLabel } from "./step-labels";
-import { BUILTIN_TOOL_CATALOG } from "./tool-catalog";
+import { COMPLETE_TOOL_CATALOG } from "./tool-catalog";
 
 export function isNonActionableCodexWarning(message: string): boolean {
   return (
@@ -435,16 +435,16 @@ function acpBridgedTool(item: ThreadItem) {
   if (named === "marion_tool_call") {
     const input = server && tool ? getRecord(args, "Arguments") : args;
     const called = getString(input, "name") ?? getString(input, "tool");
-    return called ? BUILTIN_TOOL_CATALOG.find((entry) => entry.name === qualifiedToolName(called)) : undefined;
+    return called ? COMPLETE_TOOL_CATALOG.find((entry) => entry.name === qualifiedToolName(called)) : undefined;
   }
   return server && tool
-    ? BUILTIN_TOOL_CATALOG.find((entry) => entry.namespace === server && entry.tool === tool)
-    : BUILTIN_TOOL_CATALOG.find((entry) => `${entry.namespace}_${entry.tool}` === named);
+    ? COMPLETE_TOOL_CATALOG.find((entry) => entry.namespace === server && entry.tool === tool)
+    : COMPLETE_TOOL_CATALOG.find((entry) => `${entry.namespace}_${entry.tool}` === named);
 }
 
 function bridgedTool(item: ThreadItem) {
   const name = bridgedToolName(item);
-  return name ? BUILTIN_TOOL_CATALOG.find((entry) => entry.name === name) : acpBridgedTool(item);
+  return name ? COMPLETE_TOOL_CATALOG.find((entry) => entry.name === name) : acpBridgedTool(item);
 }
 
 const TOOL_RESULT_PROGRESS = sourceText("status.agent.toolResultReviewing");

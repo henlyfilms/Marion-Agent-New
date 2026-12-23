@@ -181,6 +181,7 @@ import {
   organizeLibraryToolSchema,
 } from "./library-folder-tools";
 import { handleLinuxComputerTool, LINUX_COMPUTER_TOOLS, type LinuxComputerToolsHost } from "./linux-computer-tools";
+import { handleMacStepTool, MAC_STEP_TOOL } from "./mac-step-tool";
 import type { MailboxSync } from "./mailbox-sync";
 import {
   type AgentMcpServers,
@@ -1032,7 +1033,8 @@ export class MarionToolRouter {
               ((WORKFLOW_TOOL_NAMES.has(tool) ||
                 CRM_TOOL_NAMES.has(tool) ||
                 GMAIL_TOOL_NAMES.has(tool) ||
-                BILLING_TOOL_NAMES.has(tool)) &&
+                BILLING_TOOL_NAMES.has(tool) ||
+                tool === MAC_STEP_TOOL) &&
                 cause instanceof z.ZodError);
             const response = this.#handleMarionTool(client, toolRequest, toolRequest.params).pipe(
               Effect.catch((failure) =>
@@ -1974,20 +1976,29 @@ export class MarionToolRouter {
         grant,
       });
 
+    const privateCaller = () =>
+      gmailCaller(
+        { agentId: senderAgentId, turnId: params.turnId, threadId: executionThreadId },
+        {
+          mailbox: this.#mailbox,
+          remotePerson: (personId) => this.#channels.hooks.remotePerson?.(personId) ?? false,
+          inChannel: (threadId) => this.#channels.store.channelForThread(threadId) !== null,
+          outsideThread: (threadId) => this.#tasks.outsideChat(threadId),
+        },
+      );
+
+    if (params.tool === MAC_STEP_TOOL)
+      return yield* handleMacStepTool(params.arguments, privateCaller(), {
+        agentName: this.#requireAgent(senderAgentId).name,
+        threadId: executionThreadId,
+      });
+
     if (GMAIL_TOOL_NAMES.has(params.tool)) {
       const gmailResult = yield* handleGmailTool(
         params.tool,
         params.arguments,
         this.#gmail(),
-        gmailCaller(
-          { agentId: senderAgentId, turnId: params.turnId, threadId: executionThreadId },
-          {
-            mailbox: this.#mailbox,
-            remotePerson: (personId) => this.#channels.hooks.remotePerson?.(personId) ?? false,
-            inChannel: (threadId) => this.#channels.store.channelForThread(threadId) !== null,
-            outsideThread: (threadId) => this.#tasks.outsideChat(threadId),
-          },
-        ),
+        privateCaller(),
         (text) => this.#hooks.redactMcpForAgent(text),
         this.#askedByOwner(senderAgentId, params.turnId, executionThreadId)
           ? () => {

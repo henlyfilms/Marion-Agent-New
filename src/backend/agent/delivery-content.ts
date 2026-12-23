@@ -19,6 +19,7 @@ import { wokenWaitsPromptText } from "../agent-waits/agent-waits";
 import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
 import type { DeliveryContext } from "../mailbox-store";
 import type { LiveVoiceRelayed } from "./live-voice";
+import { MAC_STEP_ANSWER_FRAMING } from "./mac-step-tool";
 import { isOutsideChatRoutine, outsideChatPrompt } from "./outside-chat";
 import { expandOwnerCommand } from "./owner-commands";
 import { quietRoutineRun, ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
@@ -123,6 +124,7 @@ export interface DeliveryPromptSources {
   followsUpOwnAnswer?: boolean;
   taskReport?: TaskReportState | null;
   taskReportWaiting?: readonly string[];
+  macStepAnswer?: boolean;
 }
 
 export interface SkippedRoutineRuns {
@@ -431,7 +433,9 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   }
   const voice = sources.liveVoice;
   if (delivery.sender.kind === "user" && voice && delivery.text === voice.shown) text = liveVoicePrompt(voice);
-  if (
+  if (sources.macStepAnswer) {
+    text = [MAC_STEP_ANSWER_FRAMING, USER_LANGUAGE_LINE, COLLABORATOR_SEPARATOR, displayText].join("\n");
+  } else if (
     delivery.sender.kind === "agent" &&
     delivery.sender.agentId === delivery.recipientAgentId &&
     context.senderTaskId

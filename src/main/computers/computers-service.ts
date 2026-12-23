@@ -3,6 +3,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import {
   type AddComputerInput,
+  type AnswerMacStepInput,
   type BotMovePlan,
   type ComputerBot,
   type ComputerEvent,
@@ -11,7 +12,11 @@ import {
   type ComputersOverview,
   decodeComputerBot,
   IPC_ENDPOINTS,
+  isMacStepsSetting,
   LOCAL_SERVER_ID,
+  type MacStepRef,
+  type MacStepsSetting,
+  type SetMacStepsInput,
 } from "@marion/contracts/ipc";
 import type { PhoneValue } from "@marion/contracts/phone-wire";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
@@ -22,6 +27,8 @@ import { PreferenceStore } from "../preference-file";
 import { BotMoves, type MovePlace } from "./bot-moves";
 import { ComputerLink, type LinkEndpoint, type LinkState } from "./computer-link";
 import { fetchLinkedFile, type LinkedFile, type LinkedFileRequest } from "./linked-file";
+import { MAC_STEP_CHANNEL, remoteMacStepAsks } from "./mac-step-channel";
+import { type MacStepPlace, MacSteps } from "./mac-steps";
 import { localStation, remoteStation } from "./move-channel";
 import type { MoveStation } from "./move-station";
 import { Outbox } from "./outbox";
@@ -37,6 +44,7 @@ interface StoredComputer {
   name: string;
   host: string;
   bots: ComputerBot[];
+  macSteps: MacStepsSetting;
 }
 
 interface StoredComputers {
@@ -56,6 +64,7 @@ export interface ComputersServiceOptions {
   forwarded: (event: ComputerEvent) => void;
   outboxPath: string;
   openedFilesPath: string;
+  macStepsPath: string;
   sendHere: (payload: PhoneValue) => Promise<PhoneValue>;
 }
 
@@ -83,7 +92,13 @@ function decodeStored(value: unknown): StoredComputers | null {
     if (!isDynamicRecord(entry)) return null;
     const { id, name, host } = entry;
     if (typeof id !== "string" || typeof name !== "string" || typeof host !== "string" || !isSshHost(host)) return null;
-    computers.push({ id, name, host, bots: decodeBots(entry.bots) });
+    computers.push({
+      id,
+      name,
+      host,
+      bots: decodeBots(entry.bots),
+      macSteps: isMacStepsSetting(entry.macSteps) ? entry.macSteps : "ask",
+    });
   }
   return { version: 1, computers };
 }
@@ -92,6 +107,7 @@ export class ComputersService {
   readonly #options: ComputersServiceOptions;
   readonly #store: PreferenceStore<StoredComputers>;
   readonly #outbox: Outbox;
+  readonly #macSteps: MacSteps;
   readonly #running = new Map<string, RunningComputer>();
   #hosts: string[] = [];
   #moves: BotMoves | null = null;
@@ -100,6 +116,11 @@ export class ComputersService {
   constructor(options: ComputersServiceOptions) {
     this.#options = options;
     this.#outbox = new Outbox(options.outboxPath, () => this.#publish());
+    this.#macSteps = new MacSteps({
+      folder: options.macStepsPath,
+      changed: () => this.#publish(),
+      place: (computerId) => this.#macStepPlace(computerId),
+    });
     this.#store = new PreferenceStore({
       path: options.path,
       defaultValue: { version: 1, computers: [] },
@@ -160,6 +181,29 @@ export class ComputersService {
     return this.overview();
   }
 
+  async setMacSteps({ computerId, setting }: SetMacStepsInput): Promise<ComputersOverview> {
+    const computer = this.#running.get(computerId);
+    if (!computer) throw new Error(sourceText("error.connector.computerUnknown"));
+    await this.#save(
+      this.#store
+        .get()
+        .computers.map((stored) => (stored.id === computerId ? { ...stored, macSteps: setting } : stored)),
+    );
+    computer.stored = { ...computer.stored, macSteps: setting };
+    this.#macSteps.refresh(computerId);
+    return this.#publish();
+  }
+
+  async answerMacStep(input: AnswerMacStepInput): Promise<ComputersOverview> {
+    await this.#macSteps.answer(input);
+    return this.overview();
+  }
+
+  stopMacStep({ id }: MacStepRef): ComputersOverview {
+    this.#macSteps.stop(id);
+    return this.overview();
+  }
+
   dismissMove(agentId: string): ComputersOverview {
     this.#moves?.dismiss(agentId);
     return this.overview();
@@ -180,6 +224,18 @@ export class ComputersService {
     };
   }
 
+  #macStepPlace(computerId: string): MacStepPlace | null {
+    const computer = this.#running.get(computerId);
+    if (!computer) return null;
+    return {
+      id: computerId,
+      name: computer.stored.name,
+      setting: computer.stored.macSteps,
+      asks: remoteMacStepAsks((channel, payload) => computer.link.call(channel, payload)),
+      online: () => computer.link.state === "online",
+    };
+  }
+
   #lookAfterAll(): void {
     for (const computer of this.#running.values()) this.#lookAfter(computer);
   }
@@ -187,6 +243,7 @@ export class ComputersService {
   #lookAfter(computer: RunningComputer): void {
     const moves = this.#moves;
     if (!moves || computer.link.state !== "online") return;
+    this.#macSteps.refresh(computer.stored.id);
     const place = this.#place(computer);
     void this.#outbox
       .flush(computer.stored.id, (payload) => computer.link.call(SEND_MESSAGE, payload))
@@ -216,6 +273,9 @@ export class ComputersService {
 
   async start(): Promise<void> {
     await Promise.all([runCauseEffect(this.#store.load()), this.#outbox.load()]);
+    await this.#macSteps
+      .load()
+      .catch((error: unknown) => logger.warn("The decided steps on this Mac could not be read.", toLogValue(error)));
     for (const stored of this.#store.get().computers) this.#run(stored);
   }
 
@@ -226,6 +286,7 @@ export class ComputersService {
       available: this.#hosts.filter((host) => ![...this.#running.values()].some(({ stored }) => stored.host === host)),
       moves: this.#moves?.moves() ?? [],
       copies: this.#moves?.awayCopies() ?? [],
+      macSteps: [...this.#running.values()].flatMap(({ stored }) => this.#macSteps.steps(stored)),
     };
   }
 
@@ -238,7 +299,13 @@ export class ComputersService {
     const host = input.host.trim();
     if (!isSshHost(host)) throw new Error(sourceText("error.connector.computerHostInvalid"));
     if ([...this.#running.values()].some((computer) => computer.stored.host === host)) return this.overview();
-    const stored: StoredComputer = { id: `computer-${randomUUID()}`, name: input.name.trim() || host, host, bots: [] };
+    const stored: StoredComputer = {
+      id: `computer-${randomUUID()}`,
+      name: input.name.trim() || host,
+      host,
+      bots: [],
+      macSteps: "ask",
+    };
     await this.#save([...this.#store.get().computers, stored]);
     this.#run(stored);
     return this.#publish();
@@ -250,6 +317,7 @@ export class ComputersService {
     if (computer.stored.bots.length > 0) throw new Error(sourceText("error.connector.computerHasBots"));
     await this.#save(this.#store.get().computers.filter((stored) => stored.id !== id));
     this.#running.delete(id);
+    this.#macSteps.forgetComputer(id);
     this.#stopOne(computer);
     return this.#publish();
   }
@@ -292,10 +360,11 @@ export class ComputersService {
     return null;
   }
 
-  stop(): void {
+  async stop(): Promise<void> {
     if (this.#safetyTimer) clearInterval(this.#safetyTimer);
     for (const computer of this.#running.values()) this.#stopOne(computer);
     this.#running.clear();
+    await this.#macSteps.dispose();
   }
 
   #run(stored: StoredComputer): void {
@@ -389,6 +458,10 @@ export class ComputersService {
   }
 
   #received(computer: RunningComputer, channel: string, args: readonly PhoneValue[]): void {
+    if (channel === MAC_STEP_CHANNEL) {
+      this.#macSteps.refresh(computer.stored.id);
+      return;
+    }
     const scoped = args[0];
     if (
       channel === IPC_ENDPOINTS.agent.scopedEvent.channel &&
@@ -411,14 +484,14 @@ export class ComputersService {
 
   #summary(computer: RunningComputer): ComputerSummary {
     const state: ComputerLinkState = computer.installing ? "installing" : computer.link.state;
-    const { id, name, host, bots } = computer.stored;
+    const { id, name, host, bots, macSteps } = computer.stored;
     const waiting = this.#outbox.waiting(id).map(({ id: messageId, agentId, text, problem }) => ({
       id: messageId,
       agentId,
       text,
       problem,
     }));
-    return { id, name, host, bots, waiting, state, problem: state === "online" ? null : computer.problem };
+    return { id, name, host, bots, waiting, macSteps, state, problem: state === "online" ? null : computer.problem };
   }
 
   #publish(): ComputersOverview {

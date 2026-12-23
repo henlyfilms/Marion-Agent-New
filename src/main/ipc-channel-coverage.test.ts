@@ -63,11 +63,23 @@ function decodeWrittenFromMain(value: unknown): Written | null {
 `;
 
 const FORWARDED_CHANNEL_ARGUMENTS: readonly string[] = [
-  "src/preload/index.ts: ipcRenderer.invoke(endpoint.channel)",
-  "src/preload/index.ts: ipcRenderer.on(endpoint.channel)",
-  "src/preload/index.ts: ipcRenderer.removeListener(endpoint.channel)",
+  "src/preload/index.ts: ipcRenderer.invoke(channel)",
+  "src/preload/index.ts: ipcRenderer.on(channel)",
+  "src/preload/index.ts: ipcRenderer.removeListener(channel)",
   "src/preload/index.ts: listen(endpoint)",
 ];
+
+const COMPUTER_ROUTING_REFERENCES: readonly string[] = [
+  "src/main/computers/computers-service.ts: IPC_ENDPOINTS.agent.getStatus",
+  "src/main/computers/computers-service.ts: IPC_ENDPOINTS.agent.listAgents",
+  "src/main/computers/computers-service.ts: IPC_ENDPOINTS.agent.scopedEvent",
+  "src/main/computers/computers-service.ts: IPC_ENDPOINTS.agent.sendMessage",
+  "src/main/computers/link-server.ts: IPC_ENDPOINTS.computers.call",
+  "src/preload/index.ts: IPC_ENDPOINTS.agent.scopedEvent",
+  "src/preload/index.ts: IPC_ENDPOINTS.computers.call",
+];
+
+const COMPUTER_ROUTING_CHANNELS: readonly string[] = ["computers.call", "computers.forwarded"];
 
 const mainCalls = collectCalls(mainSources, PRELOAD_ONLY_CALLEES);
 const preloadCalls = collectCalls(preloadSources, []);
@@ -99,7 +111,7 @@ describe("IPC channel coverage", () => {
       ...strayReferences(mainSources, mainCalls),
       ...strayReferences(preloadSources, preloadCalls),
       ...strayGroupReferences(preloadSources, preloadCalls),
-    ];
+    ].filter((reference) => !COMPUTER_ROUTING_REFERENCES.includes(reference));
 
     expect(stray).toEqual([]);
   });
@@ -110,7 +122,8 @@ describe("IPC channel coverage", () => {
     const mixed = preloadCalls
       .filter((call) => !PRELOAD_GROUP_CALLEES.includes(call.callee))
       .map(channelOf)
-      .filter((channel) => channel !== null && bridgedGroups.includes(channel.slice(0, channel.indexOf("."))));
+      .filter((channel) => channel !== null && bridgedGroups.includes(channel.slice(0, channel.indexOf("."))))
+      .filter((channel) => channel !== null && !COMPUTER_ROUTING_CHANNELS.includes(channel));
 
     expect(twice).toEqual([]);
     expect(mixed).toEqual([]);
