@@ -293,7 +293,7 @@ import { Button } from "../ui/button";
 import { closeOpenPopups } from "../ui/open-popups";
 import { Spinner } from "../ui/spinner";
 import { useManagedPolicy } from "../../state/managedPolicy";
-import { hasProviderSetup } from "./ProviderStatusBanner";
+import { hasProviderSetup, signInCandidate } from "./ProviderStatusBanner";
 import { type AppModelOption, getAppModelOptionsForInstance } from "../../modelSelection";
 import type { UnifiedSettings } from "@marion-code/contracts/settings";
 import { isVideoAttachment, type SessionPhase, type Thread } from "../../types";
@@ -1169,6 +1169,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         : undefined))
     : undefined;
   const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const signInFirst =
+    canManageProviders &&
+    noProviderAvailable &&
+    signInCandidate(providerInstanceEntries, []) !== null;
   // One object per open, so a late close from an earlier wizard cannot clear a newer one.
   const [addProviderRequest, setAddProviderRequest] = useState<{
     environmentId: EnvironmentId;
@@ -4482,7 +4486,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       theme={resolvedTheme}
                     />
                   ) : showProviderUnavailable ? (
-                    gt`Enable a provider in Settings`
+                    signInFirst ? (
+                      gt`Sign in to send a message`
+                    ) : (
+                      gt`Enable a provider in Settings`
+                    )
                   ) : prompt.length === 0 && offeredPromptSuggestion !== null ? (
                     <span dir="auto" className="block truncate text-start">
                       {offeredPromptSuggestion}
@@ -4685,7 +4693,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           : projectSelectionRequired
                             ? gt`Choose a project above to start a thread`
                             : showProviderUnavailable
-                              ? gt`Enable a provider in Settings to send a message`
+                              ? signInFirst
+                                ? gt`Sign in to send a message`
+                                : gt`Enable a provider in Settings to send a message`
                               : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
                     }
                     placeholderSuffix={

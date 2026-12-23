@@ -14,8 +14,11 @@ import {
   type RemoteServerInstallation,
   SshUnsupportedHostError,
 } from "@marion-code/ssh/install";
+import type { SshCommandError } from "@marion-code/ssh/errors";
+import { carrySignInReturn } from "@marion-code/ssh/signInReturn";
 import * as SshTunnel from "@marion-code/ssh/tunnel";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -57,6 +60,11 @@ export interface MarionServersShape {
   readonly disconnect: (
     target: DesktopSshEnvironmentTarget,
   ) => Effect.Effect<void, MarionServersError>;
+  /** Lets a sign-in page in this Mac's browser answer to a program that waits on `target`. */
+  readonly signInReturn: (
+    target: DesktopSshEnvironmentTarget,
+    port: number,
+  ) => Effect.Effect<void, MarionServersError>;
   readonly progress: (target: DesktopSshEnvironmentTarget) => Effect.Effect<ServerProgress | null>;
   readonly readCatalog: Effect.Effect<string | null, MarionServersError>;
   readonly writeCatalog: (
@@ -97,6 +105,8 @@ const make = Effect.gen(function* () {
   >();
   const progress = new Map<string, ServerProgress>();
   const locks = new Map<string, Semaphore.Semaphore>();
+  const scope = yield* Effect.scope;
+  const signInReturns = new Map<string, Deferred.Deferred<void, SshCommandError>>();
   const lockFor = Effect.fnUntraced(function* (key: string) {
     const known = locks.get(key);
     if (known !== undefined) return known;
@@ -154,6 +164,27 @@ const make = Effect.gen(function* () {
       function* (target) {
         yield* manager.disconnectEnvironment(target);
         progress.delete(targetConnectionKey(target));
+      },
+      Effect.mapError(toServersError),
+      Effect.provide(context),
+    ),
+    signInReturn: Effect.fn("MarionServers.signInReturn")(
+      function* (target, port) {
+        if (!installations.has(targetConnectionKey(target)))
+          return yield* new MarionServersError({
+            message: "That computer is not connected.",
+            problem: null,
+          });
+        const key = `${targetConnectionKey(target)}:${port}`;
+        const running = signInReturns.get(key);
+        if (running !== undefined) return yield* Deferred.await(running);
+        const ready = Deferred.makeUnsafe<void, SshCommandError>();
+        signInReturns.set(key, ready);
+        yield* carrySignInReturn(target, port, ready).pipe(
+          Effect.ensuring(Effect.sync(() => signInReturns.delete(key))),
+          Effect.forkIn(scope),
+        );
+        yield* Deferred.await(ready);
       },
       Effect.mapError(toServersError),
       Effect.provide(context),

@@ -10,6 +10,7 @@ import {
   getProviderStatusDismissalKey,
   isProviderStatusBannerDismissedForSession,
   shouldShowProviderStatusBanner,
+  signInCandidate,
   welcomeSetupFor,
 } from "./ProviderStatusBanner";
 
@@ -103,5 +104,30 @@ describe("welcomeSetupFor", () => {
     expect(welcomeSetupFor({ ...provider, ...missing })).toBe(null);
     expect(welcomeSetupFor({ ...provider, ...signedOut })).toBe(null);
     expect(welcomeSetupFor({ ...provider, setup: canSetUp })).toBe(null);
+  });
+});
+
+describe("sign in on a computer without a usable provider", () => {
+  const signedOut = (id: string): ServerProvider => ({
+    ...provider,
+    instanceId: ProviderInstanceId.make(id),
+    status: "error",
+    auth: { status: "unauthenticated" },
+    setup: { canInstall: true, canAuthenticate: true } as ServerProvider["setup"],
+  });
+  const entry = (snapshot: ServerProvider, enabled = true) => ({
+    instanceId: snapshot.instanceId,
+    enabled,
+    snapshot,
+  });
+
+  it("offers the wanted provider first, else the first signed-out one", () => {
+    const entries = [entry(signedOut("codex")), entry(signedOut("claude"))];
+    expect(signInCandidate(entries, [entries[1]!.instanceId])?.instanceId).toBe("claude");
+    expect(signInCandidate(entries, [null, undefined])?.instanceId).toBe("codex");
+  });
+
+  it("offers nothing for a disabled or signed-in provider", () => {
+    expect(signInCandidate([entry(signedOut("codex"), false), entry(provider)], [])).toBeNull();
   });
 });

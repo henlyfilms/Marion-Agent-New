@@ -10,6 +10,7 @@ import {
   DesktopSshEnvironmentBootstrapSchema,
   DesktopSshEnvironmentTargetSchema,
   type DesktopBridge,
+  type DesktopSshEnvironmentTarget,
 } from "@marion-code/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -32,7 +33,10 @@ export type SshBridge = Pick<
   | "fetchSshSessionState"
   | "getConnectionCatalog"
   | "setConnectionCatalog"
->;
+> & {
+  /** Carries a sign-in page's answer on `localhost:port` to that computer. */
+  readonly carrySignInReturn?: (target: DesktopSshEnvironmentTarget, port: number) => Promise<void>;
+};
 
 const SERVERS_ROUTE = "/api/marion-agent/servers";
 
@@ -82,6 +86,9 @@ const hostSshBridge: SshBridge = {
   },
   disconnectSshEnvironment: async (target) => {
     await askHost("disconnect", { target });
+  },
+  carrySignInReturn: async (target, port) => {
+    await askHost("sign-in-return", { target, port });
   },
   fetchSshEnvironmentDescriptor: (httpBaseUrl) =>
     runHttp(fetchRemoteEnvironmentDescriptor({ httpBaseUrl })),

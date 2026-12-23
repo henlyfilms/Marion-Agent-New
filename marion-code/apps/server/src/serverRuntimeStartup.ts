@@ -11,6 +11,7 @@ import {
   ProviderInstanceId,
   ThreadId,
 } from "@marion-code/contracts";
+import * as HostProcess from "@marion-code/shared/HostProcess";
 import { resolveProjectSettings } from "@marion-code/shared/projectSettings";
 import * as Cause from "effect/Cause";
 import * as Console from "effect/Console";
@@ -640,7 +641,11 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
         );
         if (serverConfig.startupPresentation === "headless") {
           yield* Effect.logDebug("startup phase: headless access info");
-          const output = yield* headlessServeOutput({ serviceManaged: launcher.managed });
+          const environment = yield* HostProcess.Environment;
+          const output = yield* headlessServeOutput({
+            serviceManaged:
+              launcher.managed || environment["MARION_CODE_BACKGROUND_SERVICE"] === "true",
+          });
           yield* runStartupPhase("headless.output", Console.log(output));
         } else {
           yield* Effect.logDebug("startup phase: browser open check");

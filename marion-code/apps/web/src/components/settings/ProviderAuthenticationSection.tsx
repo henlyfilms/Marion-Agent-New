@@ -14,7 +14,7 @@ import type {
   ServerProvider,
 } from "@marion-code/contracts";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
 import { CopyIcon } from "lucide-react";
 
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
@@ -29,7 +29,11 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { SettingsRow } from "./settingsLayout";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { readProviderAuthCallbackMode } from "./providerSignInRouting";
+import {
+  isSignInReturnError,
+  readProviderAuthCallbackMode,
+  signInPreparation,
+} from "./providerSignInRouting";
 
 const ProviderAuthTerminal = lazy(() => import("./ProviderAuthTerminal"));
 
@@ -59,6 +63,8 @@ export function ProviderAuthenticationSection({
   const [draft, setDraft] = useState({ id: "", values: {} as Record<string, string> });
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // This window started the sign-in, so it also opens the page.
+  const [startedHere, setStartedHere] = useState(false);
   const pendingRef = useRef(false);
   const terminalQueue = useRef<ProviderAuthRespondInput[]>([]);
   const terminalSending = useRef(false);
@@ -163,14 +169,33 @@ export function ProviderAuthenticationSection({
         pending?.close();
         return;
       }
+      await signInPreparation(environmentId, url)?.();
       if (pending) pending.location.href = url;
       else await ensureLocalApi().shell.openExternal(url);
       setError(null);
-    } catch {
+    } catch (cause) {
       pending?.close();
-      setError(gt`Could not open the sign-in page. Copy the link and open it in your browser.`);
+      setError(
+        isSignInReturnError(cause)
+          ? gt`Could not connect the sign-in to that computer. Finish or cancel any other sign-in that is open on this Mac, then try again.`
+          : gt`Could not open the sign-in page. Copy the link and open it in your browser.`,
+      );
     }
   }
+
+  const opensByItself =
+    startedHere &&
+    !disabled &&
+    auth?.phase === "waiting" &&
+    url != null &&
+    signInPreparation(environmentId, url) !== null;
+  const openBrowserNow = useEffectEvent(openBrowser);
+  // oxlint-disable-next-line marion-code/no-unreasoned-state-sync -- opens the sign-in page of another computer once its link arrives, so Sign in is the only click
+  useEffect(() => {
+    if (!opensByItself) return;
+    setStartedHere(false);
+    void openBrowserNow();
+  }, [opensByItself]);
 
   function updateDraft(name: string, value: string) {
     setDraft({ id: draftId, values: { ...values, [name]: value } });
@@ -262,6 +287,7 @@ export function ProviderAuthenticationSection({
                       });
                       void (async () => {
                         await copied;
+                        await signInPreparation(environmentId, url)?.();
                         if (interaction?.type === "browser" && interaction.requiresConsent)
                           await send({ type: "browser", action: "accept" });
                       })().catch(() => setError(gt`Could not copy the sign-in link.`));
@@ -308,7 +334,8 @@ export function ProviderAuthenticationSection({
                 size="sm"
                 variant="outline"
                 disabled={disabled || !provider.enabled || !provider.installed || !auth}
-                onClick={() =>
+                onClick={() => {
+                  setStartedHere(true);
                   void run(() =>
                     start({
                       environmentId,
@@ -320,8 +347,8 @@ export function ProviderAuthenticationSection({
                           : {}),
                       },
                     }),
-                  )
-                }
+                  );
+                }}
               >
                 {signedIn
                   ? gt`Change account`

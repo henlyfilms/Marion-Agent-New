@@ -118,6 +118,24 @@ export function welcomeSetupFor(status: ServerProvider): "install" | "signIn" | 
     : null;
 }
 
+/** What to sign in to when a computer has no usable provider: a wanted one first. */
+export function signInCandidate(
+  entries: ReadonlyArray<{
+    readonly instanceId: ProviderInstanceId;
+    readonly enabled: boolean;
+    readonly snapshot: ServerProvider;
+  }>,
+  wanted: ReadonlyArray<ProviderInstanceId | null | undefined>,
+): ServerProvider | null {
+  const signedOut = entries.filter(
+    ({ enabled, snapshot }) => enabled && welcomeSetupFor(snapshot) === "signIn",
+  );
+  const first = wanted
+    .map((id) => signedOut.find(({ instanceId }) => instanceId === id))
+    .find((entry) => entry !== undefined);
+  return (first ?? signedOut[0])?.snapshot ?? null;
+}
+
 /** Components pass `useMessages()` so the message follows a language switch. */
 export function getProviderStatusMessage(
   status: ServerProvider,

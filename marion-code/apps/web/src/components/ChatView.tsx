@@ -388,6 +388,7 @@ import {
 import {
   getProviderStatusDismissalKey,
   shouldShowProviderStatusBanner,
+  signInCandidate,
   useProviderStatusBannerDismissed,
 } from "./chat/ProviderStatusBanner";
 import {
@@ -2068,16 +2069,22 @@ export default function ChatView(props: ChatViewProps) {
     null,
     DismissedFallbackWindowSchema,
   );
+  const bannerProviderStatus =
+    activeProviderStatus ??
+    signInCandidate(providerInstanceEntries, [
+      activeThreadModelInstanceId,
+      activeProjectDefaultModelSelection?.instanceId,
+    ]);
   const providerStatusDismissalKey = getProviderStatusDismissalKey(
     providerEnvironmentId,
-    activeProviderStatus,
+    bannerProviderStatus,
   );
   const providerStatusDismissed = useProviderStatusBannerDismissed(providerStatusDismissalKey);
   const visibleProviderStatus = shouldShowProviderStatusBanner(
-    activeProviderStatus,
+    bannerProviderStatus,
     providerStatusDismissed,
   )
-    ? activeProviderStatus
+    ? bannerProviderStatus
     : null;
   const hasTimelineTopBanner = Boolean(timelineThreadError) || visibleProviderStatus !== null;
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;

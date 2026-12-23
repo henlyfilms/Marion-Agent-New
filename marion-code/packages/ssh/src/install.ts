@@ -180,6 +180,7 @@ StartLimitBurst=5
 Type=simple
 WorkingDirectory=%h
 Environment=MARION_CODE_TELEMETRY_ENABLED=false
+Environment=MARION_CODE_BACKGROUND_SERVICE=true
 Environment=MARION_CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD=false
 ExecStart="$(command -v node)" "%h/${MARION_SERVER_HOME}/current/dist/bin.mjs" serve --host 127.0.0.1 --port $(cat "$ROOT/port") --base-dir "%h/${MARION_SERVER_HOME}"
 KillMode=mixed

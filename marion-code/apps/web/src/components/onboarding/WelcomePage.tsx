@@ -108,6 +108,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { getProviderSummary } from "../settings/providerStatus";
 import { AddProviderInstanceDialog } from "../settings/AddProviderInstanceDialog";
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
+import { readProviderAuthCallbackMode } from "../settings/providerSignInRouting";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import {
@@ -382,11 +383,14 @@ export function WelcomePage({
 function WelcomeHeadline({
   readyCount,
   label,
+  codeless,
   action,
 }: {
   readonly readyCount: number;
   // Another computer's name; the primary computer needs none.
   readonly label: string | null;
+  // The browser answers that computer itself, so no code to paste.
+  readonly codeless: boolean;
   // Sits at the end of the headline, such as Set up all.
   readonly action: ReactNode;
 }) {
@@ -407,7 +411,7 @@ function WelcomeHeadline({
           label === null
             ? gt`Set up your agents.`
             : gt`Set up your agents on ${{ computer: label }}.`,
-          gt`Install, sign in, paste a code.`,
+          codeless ? gt`Install and sign in.` : gt`Install, sign in, paste a code.`,
         ];
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -717,6 +721,7 @@ function AgentsSection({
   return (
     <>
       <WelcomeHeadline
+        codeless={readProviderAuthCallbackMode(environmentId) === "server"}
         readyCount={readyCount}
         label={isPrimary ? null : label}
         action={

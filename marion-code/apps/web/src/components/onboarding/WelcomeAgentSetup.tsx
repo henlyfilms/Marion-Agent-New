@@ -17,7 +17,7 @@ import { vendorCliInstallCommand } from "@marion-code/shared/vendorCliInstall";
 import type { Atom } from "effect/reactivity";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { m } from "~/i18n/messages";
 import { isWebUrl } from "../../browser/webUrl";
@@ -46,7 +46,11 @@ import { waitForQuerySettled } from "../../state/waitForQuerySettled";
 import { CommandBlock } from "../CommandBlock";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ProviderAuthCredentialsForm } from "../settings/ProviderAuthenticationSection";
-import { readProviderAuthCallbackMode } from "../settings/providerSignInRouting";
+import {
+  isSignInReturnError,
+  readProviderAuthCallbackMode,
+  signInPreparation,
+} from "../settings/providerSignInRouting";
 import { Button, InlineButton } from "../ui/button";
 import { Input } from "../ui/input";
 
@@ -503,9 +507,11 @@ export function useWelcomeSetup({
 export type WelcomeSetup = ReturnType<typeof useWelcomeSetup>;
 
 /** Opens a sign-in page in the user's browser. Called straight from a click, so no popup blocker stops it. */
-function openSignInPage(url: string) {
+function openSignInPage(environmentId: EnvironmentId, url: string) {
   if (!isWebUrl(url)) return Promise.reject(new Error("Not a web address."));
-  return ensureLocalApi().shell.openExternal(url);
+  const prepare = signInPreparation(environmentId, url);
+  const open = () => ensureLocalApi().shell.openExternal(url);
+  return prepare === null ? open() : prepare().then(open);
 }
 
 const megabytes = (bytes: number) => Math.round(bytes / 1_000_000);
@@ -867,9 +873,15 @@ function StepBody({
   const openPage = (url: string) => {
     setError(null);
     setUnopenedUrl(null);
-    openSignInPage(url).then(
+    openSignInPage(environmentId, url).then(
       () => onMark("opened"),
-      () => {
+      (cause: unknown) => {
+        if (isSignInReturnError(cause)) {
+          setError(
+            gt`Could not connect the sign-in to that computer. Finish or cancel any other sign-in that is open on this Mac, then try again.`,
+          );
+          return;
+        }
         setError(unopenedMessage);
         setUnopenedUrl(url);
       },
@@ -889,6 +901,18 @@ function StepBody({
       );
     }
   };
+
+  const pageUrl = current && step.kind === "openPage" && !marks.opened ? step.url : null;
+  const openByItself =
+    pageUrl !== null && !disabled && signInPreparation(environmentId, pageUrl) !== null;
+  const openedByItself = useRef(false);
+  const openPageNow = useEffectEvent(openPage);
+  // oxlint-disable-next-line marion-code/no-unreasoned-state-sync -- opens the sign-in page of another computer once its link arrives, so Set up is the only click
+  useEffect(() => {
+    if (!openByItself || pageUrl === null || openedByItself.current) return;
+    openedByItself.current = true;
+    openPageNow(pageUrl);
+  }, [openByItself, pageUrl]);
 
   const otherWays = current ? (
     <OtherWaysToSignIn

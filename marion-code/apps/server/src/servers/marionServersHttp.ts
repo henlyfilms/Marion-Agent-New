@@ -18,6 +18,10 @@ const NO_STORE = { "cache-control": "no-store" };
 const CATALOG_LIMIT = 4 * 1024 * 1024;
 
 const TargetInput = Schema.Struct({ target: DesktopSshEnvironmentTargetSchema });
+const SignInReturnInput = Schema.Struct({
+  target: DesktopSshEnvironmentTargetSchema,
+  port: Schema.Int.check(Schema.isBetween({ minimum: 1024, maximum: 65_535 })),
+});
 const AliasInput = Schema.Struct({
   alias: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)),
 });
@@ -94,6 +98,9 @@ export const layer = Layer.unwrap(
       ),
       route("release", ClaimInput, ({ claim }) => servers.release(claim)),
       route("disconnect", TargetInput, ({ target }) => servers.disconnect(target)),
+      route("sign-in-return", SignInReturnInput, ({ target, port }) =>
+        servers.signInReturn(target, port),
+      ),
       route("progress", TargetInput, ({ target }) => servers.progress(target)),
       route("catalog/read", Schema.Struct({}), () => servers.readCatalog),
       route("catalog/write", CatalogInput, ({ catalog, claim }) =>

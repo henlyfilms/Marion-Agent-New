@@ -23,6 +23,10 @@
       "types": "./src/install.ts",
       "import": "./src/install.ts"
     },
+    "./signInReturn": {
+      "types": "./src/signInReturn.ts",
+      "import": "./src/signInReturn.ts"
+    },
     "./tunnel": {
       "types": "./src/tunnel.ts",
       "import": "./src/tunnel.ts"
