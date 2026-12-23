@@ -64,10 +64,9 @@ export function useDesktopThreadBanner(
       await action();
     } catch (failure) {
       reportDesktopSessionFailure(title, failure);
-    } finally {
-      setBusy(false);
-      followed.refresh();
     }
+    setBusy(false);
+    followed.refresh();
   };
   const makeCopy = () =>
     run(gt`Could not make a copy`, async () => {

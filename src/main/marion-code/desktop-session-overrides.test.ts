@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -39,5 +39,31 @@ describe("changes that only Marion sees", () => {
     const overrides = new DesktopSessionOverrides(path);
     await expect(overrides.update({ id: FIRST, hidden: true })).rejects.toThrow();
     expect(overrides.of(FIRST)).toBeUndefined();
+  });
+
+  it("keeps a damaged file apart, so the next change does not write over it", async () => {
+    await mkdir(join(folder, "data"));
+    await writeFile(path, '{"half');
+    const overrides = new DesktopSessionOverrides(path);
+    await overrides.load();
+    await overrides.update({ id: FIRST, hidden: true });
+    const [kept] = (await readdir(join(folder, "data"))).filter((name) => name.includes(".damaged-"));
+    expect(await readFile(join(folder, "data", kept ?? ""), "utf8")).toBe('{"half');
+    expect(JSON.parse(await readFile(path, "utf8"))).toEqual({ [FIRST]: { hidden: true } });
+  });
+
+  it("does not write over a file that it could not read", async () => {
+    await mkdir(join(folder, "data"));
+    await writeFile(path, JSON.stringify({ [FIRST]: { title: "My name" } }));
+    await chmod(path, 0o000);
+    const overrides = new DesktopSessionOverrides(path);
+    await overrides.load();
+    await expect(overrides.update({ id: SECOND, hidden: true })).rejects.toThrow();
+    await chmod(path, 0o600);
+    await overrides.update({ id: SECOND, hidden: true });
+    expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
+      [FIRST]: { title: "My name" },
+      [SECOND]: { hidden: true },
+    });
   });
 });

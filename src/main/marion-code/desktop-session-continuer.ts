@@ -42,6 +42,7 @@ const TITLE_LENGTH = 200;
 const ENTRY_LENGTH = 40_000;
 const STEP_LENGTH = 8_000;
 const THREAD_CHECK_MS = 15_000;
+const FOLLOWED_LIST_AGE_MS = 10_000;
 const CHECKED_THREADS = 100;
 const EFFORT = /^[a-z]{1,20}$/u;
 const APP_NAMES: Readonly<Record<ExternalSessionApp, string>> = {
@@ -170,7 +171,7 @@ function transcriptMessages({ session, transcript }: ExternalSessionSnapshot): {
 }
 
 function sameChat({ session }: ExternalSessionSnapshot, place: SessionPlace): boolean {
-  return place.native && SAME_CHAT_APPS.has(session.app);
+  return place.native && session.parentId === null && SAME_CHAT_APPS.has(session.app);
 }
 
 function isCopy(entry: DesktopContinuation | undefined): boolean {
@@ -298,7 +299,7 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
   }
 
   async thread(sessions: SnapshotSource, { id, follow }: ExternalSessionThreadInput): Promise<ExternalSessionThread> {
-    const snapshot = await sessions.snapshot(id);
+    const snapshot = await sessions.snapshot(id, follow ? FOLLOWED_LIST_AGE_MS : undefined);
     const place = await this.#place(snapshot);
     if (!sameChat(snapshot, place) || historyEntries(snapshot).entries.length === 0)
       return { thread: null, hold: "free" };
@@ -369,7 +370,7 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
     };
     const known = posted?.version === version ? posted.threadId : null;
     let opened = await send(known === null ? history.entries : []);
-    if (known !== null && opened !== null && opened.threadId !== known) opened = await send(history.entries);
+    if (known !== null && opened?.threadId !== known) opened = await send(history.entries);
     this.#posted.delete(session.id);
     if (opened === null) return null;
     if (opened.synced) this.#posted.set(session.id, { version, threadId: opened.threadId });
@@ -382,6 +383,7 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
 
   async copy(sessions: SnapshotSource, id: string): Promise<ExternalSessionContinueResult> {
     const snapshot = await sessions.snapshot(id);
+    if (snapshot.session.parentId !== null) throw this.#failure(snapshot.session.app);
     const place = await this.#place(snapshot);
     const messageId = randomUUID();
     const { threadId, workspaceRoot, copyId } = await this.#copy(await this.#connected(), snapshot, place, messageId);
@@ -396,6 +398,7 @@ export class DesktopSessionContinuer implements ExternalSessionContinuations {
   ): Promise<ExternalSessionContinueResult> {
     const snapshot = await sessions.snapshot(id);
     const { session } = snapshot;
+    if (session.parentId !== null) throw this.#failure(session.app);
     const place = await this.#place(snapshot);
     const connection = await this.#connected();
     const tried = [...this.#entries.values()].find(

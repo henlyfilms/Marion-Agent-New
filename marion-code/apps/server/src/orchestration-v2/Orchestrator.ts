@@ -8765,10 +8765,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       queueBehindRun === undefined &&
       startsOrQueuesRun &&
       sharesNativeSession(command.threadId) &&
-      (yield* desktopSessionGate.claim({
-        threadId: command.threadId,
-        providerThread: activeProviderThread,
-      })) !== "free";
+      // A reply that waits already goes first, also when the other app closed the chat just now.
+      (nextQueuedRun(projection) !== undefined ||
+        (yield* desktopSessionGate.claim({
+          threadId: command.threadId,
+          providerThread: activeProviderThread,
+        })) !== "free");
     const shouldQueue = (queueBehindRun !== undefined || heldByDesktopApp) && startsOrQueuesRun;
     // An explicit pick queued ahead reaches the thread only when its run starts. A goal or
     // restart command that stops the active run goes first, so nothing queued applies before it.

@@ -135,8 +135,8 @@ export class ExternalSessions {
     };
   }
 
-  async snapshot(id: string): Promise<ExternalSessionSnapshot> {
-    const session = await this.#session(id);
+  async snapshot(id: string, listAge = LIST_AGE_MS): Promise<ExternalSessionSnapshot> {
+    const session = await this.#session(id, listAge);
     const { transcript, version } = await this.#transcript(session, EXTERNAL_MESSAGE_LIMIT);
     return { session: this.#withOverride(session), transcript, version };
   }
@@ -158,9 +158,10 @@ export class ExternalSessions {
     });
   }
 
-  async #session(id: string): Promise<SourceSession> {
-    const refresh = this.#current();
+  async #session(id: string, listAge = LIST_AGE_MS): Promise<SourceSession> {
     const known = this.#lastSnapshot?.sessions.find((candidate) => candidate.id === id);
+    if (known && Date.now() - this.#snapshotAt < listAge) return known;
+    const refresh = this.#current();
     if (known) {
       refresh.catch(() => undefined);
       return known;

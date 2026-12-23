@@ -610,6 +610,9 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
         yield* observed.openDesktop(opened(native, { entries, follow: true })),
         { status: "gone" },
       );
+      assert.deepStrictEqual(yield* observed.openDesktop(opened(native, { entries: [] })), {
+        status: "gone",
+      });
       const again = yield* ready(observed.openDesktop(opened(native, { entries })));
       assert.equal(again.threadId, `${first.threadId}:2`);
       assert.equal(again.created, true);

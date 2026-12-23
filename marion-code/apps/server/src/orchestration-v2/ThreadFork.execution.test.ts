@@ -28,6 +28,7 @@ import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
+import * as DesktopSessionGate from "./desktopSessionGate.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
@@ -1168,6 +1169,72 @@ it.effect("a side chat of a desktop session also gets what the other app wrote l
     assert.notInclude(texts, "WRITTEN_BEFORE");
   }).pipe(Effect.provide(layerDesktopFork)),
 );
+
+it.effect("keeps the order of two replies when the other app closes the chat between them", () => {
+  let checks = 0;
+  const free = () => Effect.succeed("free" as const);
+  // The check before the second reply still finds the other app. Each later check does not.
+  const gate = {
+    claim: () => Effect.sync(() => ((checks += 1) <= 2 ? ("working" as const) : ("free" as const))),
+    peek: free,
+    takeOver: free,
+    refresh: () => Effect.succeed(0),
+  };
+  return Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const threadId = ThreadId.make("desktop-session:codex:two-replies");
+    yield* createParent(threadId);
+    yield* writeParentRun({
+      threadId,
+      runId: RunId.make("two-replies-earlier"),
+      ordinal: 1,
+      status: "completed",
+      text: "earlier",
+      stable: true,
+    });
+    const send = (name: string) =>
+      orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(`two-replies-${name}`),
+        threadId,
+        messageId: MessageId.make(`two-replies-${name}`),
+        text: name,
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "user",
+        creationSource: "web",
+      });
+    const states = orchestrator
+      .getThreadProjection(threadId)
+      .pipe(
+        Effect.map(({ messages, runs }) =>
+          runs
+            .slice(1)
+            .map((run) => [
+              messages.find((message) => message.runId === run.id && message.role === "user")?.text,
+              run.status === "queued",
+            ]),
+        ),
+      );
+    yield* send("first");
+    yield* send("second");
+    assert.deepEqual(yield* states, [
+      ["first", true],
+      ["second", true],
+    ]);
+    yield* orchestrator.resumeDesktopReplies;
+    assert.deepEqual(yield* states, [
+      ["first", false],
+      ["second", true],
+    ]);
+  }).pipe(
+    Effect.provide(
+      layerDesktopFork.pipe(
+        Layer.provide(Layer.succeed(DesktopSessionGate.DesktopSessionGate, gate)),
+      ),
+    ),
+  );
+});
 
 it.effect("merge-back rejects a second fork's context until the first is consumed", () =>
   Effect.gen(function* () {

@@ -1202,7 +1202,9 @@ const make = Effect.gen(function* () {
     "ObservedAgentSessions.openDesktop",
   )(function* (input) {
     const { threadId, exists } = yield* desktopThreadFor(input);
-    if (!exists && input.follow === true) return { status: "gone" } as const;
+    if (!exists && (input.follow === true || input.entries.length === 0)) {
+      return { status: "gone" } as const;
+    }
     if (!exists) yield* createDesktop(input, threadId);
     const synced =
       !exists ||

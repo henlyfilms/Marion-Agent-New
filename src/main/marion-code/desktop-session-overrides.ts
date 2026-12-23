@@ -16,6 +16,7 @@ function isMissingFile(error: unknown): boolean {
 export class DesktopSessionOverrides {
   readonly #path: string;
   readonly #entries = new Map<string, ExternalSessionOverride>();
+  #loading: Promise<void> | null = null;
   #writes: Promise<void> = Promise.resolve();
 
   constructor(path: string) {
@@ -23,21 +24,44 @@ export class DesktopSessionOverrides {
   }
 
   async load(): Promise<void> {
+    await this.#loaded().catch((error: unknown) => {
+      logger.warn("Could not read the changes to desktop app sessions.", toLogValue(error));
+    });
+  }
+
+  #loaded(): Promise<void> {
+    this.#loading ??= this.#load().catch((error: unknown) => {
+      this.#loading = null;
+      throw error;
+    });
+    return this.#loading;
+  }
+
+  async #load(): Promise<void> {
+    let text: string;
     try {
-      const saved = JSON.parse(await readFile(this.#path, "utf8"));
-      if (!isDynamicRecord(saved)) return;
+      text = await readFile(this.#path, "utf8");
+    } catch (error) {
+      if (isMissingFile(error)) return;
+      throw error;
+    }
+    try {
+      const saved = JSON.parse(text);
+      if (!isDynamicRecord(saved)) throw new Error("The file holds no list of changes.");
       for (const [id, entry] of Object.entries(saved)) {
         const input = isDynamicRecord(entry) ? { ...entry, id } : null;
         if (isExternalSessionUpdateInput(input)) this.#change(input);
       }
-    } catch (error) {
-      if (!isMissingFile(error)) logger.warn("Could not read the changes to desktop app sessions.", toLogValue(error));
+    } catch {
+      logger.warn("The file with the changes to desktop app sessions is damaged. Marion Agent keeps it apart.");
+      await rename(this.#path, `${this.#path}.damaged-${Date.now()}`);
     }
   }
 
   readonly of = (sessionId: string): ExternalSessionOverride | undefined => this.#entries.get(sessionId);
 
   async update(input: ExternalSessionUpdateInput): Promise<void> {
+    await this.#loaded();
     const before = this.#entries.get(input.id);
     this.#change(input);
     const after = this.#entries.get(input.id);

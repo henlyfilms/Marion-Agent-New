@@ -8,6 +8,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import * as ProcessRunner from "../processRunner.ts";
+import { hasPendingSchedule, SCHEDULE_MARKS } from "./claudeSchedules.ts";
 
 const RELEASE_TIMEOUT_MS = 8_000;
 const RELEASE_POLL = "100 millis";
@@ -15,7 +16,8 @@ const SETTLED_MS = 10_000;
 const LAST_WRITE_SLACK_MS = 3_000;
 const HELPER_QUIET_MS = 10 * 60_000;
 const BACKGROUND_COMMAND = "shell-snapshots";
-const SCHEDULING_TOOLS = ['"name":"CronCreate"', '"name":"ScheduleWakeup"'];
+const START_SLACK_MS = 5_000;
+const KEPT_SCHEDULES = 32;
 const RECORD_NAME = /^(\d+)\.json$/u;
 const DESKTOP_ENTRYPOINT = "claude-desktop";
 const OWN_ENTRYPOINT = /^marion/u;
@@ -29,9 +31,15 @@ const ClaudeSessionRecord = Schema.fromJsonString(
     statusUpdatedAt: Schema.optionalKey(Schema.Number),
     startedAt: Schema.optionalKey(Schema.Number),
     promptedAt: Schema.optionalKey(Schema.Number),
+    procStart: Schema.optionalKey(Schema.String),
   }),
 );
-export type ClaudeSessionRecord = typeof ClaudeSessionRecord.Type;
+type SavedRecord = typeof ClaudeSessionRecord.Type;
+
+export interface ClaudeSessionRecord extends SavedRecord {
+  /** The process with this pid is the one that wrote the record. Only then can it be closed. */
+  readonly verified: boolean;
+}
 
 const decodeRecord = Schema.decodeUnknownOption(ClaudeSessionRecord);
 
@@ -42,23 +50,55 @@ export type NativeSessionHold =
   | { readonly status: "working" }
   | { readonly status: "unknown" };
 
-const otherHolders = (records: ReadonlyArray<ClaudeSessionRecord>, sessionId: string) =>
+const otherHolders = <A extends SavedRecord>(records: ReadonlyArray<A>, sessionId: string) =>
   records.filter(
     (record) => record.sessionId === sessionId && !OWN_ENTRYPOINT.test(record.entrypoint ?? ""),
   );
 
 /** The Claude app starts a process for a chat on the screen before a message comes. */
-const isUnused = (record: ClaudeSessionRecord) =>
+const isUnused = (record: SavedRecord) =>
   record.startedAt !== undefined && record.promptedAt === undefined;
+
+const isSettled = (record: SavedRecord, nowMs: number) =>
+  isUnused(record) ||
+  (record.statusUpdatedAt !== undefined && nowMs - record.statusUpdatedAt >= SETTLED_MS);
+
+/** Reads `ps -o pid=,lstart=` into the start time of each process. */
+export function parseStartTimes(output: string): ReadonlyMap<number, string> {
+  return new Map(
+    output.split("\n").flatMap((line) => {
+      const match = /^\s*(\d+)\s+(\S.*?)\s*$/u.exec(line);
+      return match ? [[Number(match[1]), match[2]!.replace(/\s+/gu, " ")] as const] : [];
+    }),
+  );
+}
+
+/**
+ * Compares the records with the programs that have their pids now. After a crash, a record stays and
+ * another program can get its pid. That program started after the record, so the record is left out.
+ */
+export function checkRecords(
+  records: ReadonlyArray<SavedRecord>,
+  startTimes: ReadonlyMap<number, string> | null,
+): ReadonlyArray<ClaudeSessionRecord> {
+  return records.flatMap((record) => {
+    const started = startTimes?.get(record.pid);
+    if (started === undefined) return [{ ...record, verified: false }];
+    const startedMs = Date.parse(`${started} UTC`);
+    if (record.startedAt !== undefined && startedMs > record.startedAt + START_SLACK_MS) return [];
+    const verified = record.procStart?.replace(/\s+/gu, " ").trim() === started;
+    return [{ ...record, verified }];
+  });
+}
 
 /**
  * Idle processes of the Claude app that read a session before its last message from Marion Code.
  * The next message in such a process continues from the old end, and Claude forgets the newer part.
  */
-export function staleHolders(
-  records: ReadonlyArray<ClaudeSessionRecord>,
+export function staleHolders<A extends SavedRecord>(
+  records: ReadonlyArray<A>,
   lastWrites: ReadonlyMap<string, number>,
-): ReadonlyArray<ClaudeSessionRecord> {
+): ReadonlyArray<A> {
   return records.filter((record) => {
     const written = lastWrites.get(record.sessionId);
     return (
@@ -70,7 +110,7 @@ export function staleHolders(
   });
 }
 
-const isIdleInDesktop = (record: ClaudeSessionRecord) =>
+const isIdleInDesktop = (record: SavedRecord) =>
   record.entrypoint === DESKTOP_ENTRYPOINT && record.status === "idle";
 
 export function holdOfRecords(
@@ -82,13 +122,17 @@ export function holdOfRecords(
   const [holder] = holders;
   if (holder === undefined) return { status: "free" };
   if (holders.some((record) => record.status !== "idle")) return { status: "working" };
-  const settled =
-    isUnused(holder) ||
-    (holder.statusUpdatedAt !== undefined && nowMs - holder.statusUpdatedAt >= SETTLED_MS);
-  return holders.length === 1 && holder.entrypoint === DESKTOP_ENTRYPOINT && settled
+  return holders.length === 1 &&
+    holder.verified &&
+    holder.entrypoint === DESKTOP_ENTRYPOINT &&
+    isSettled(holder, nowMs)
     ? { status: "releasable", pid: holder.pid }
     : { status: "open" };
 }
+
+class ScheduleReadError extends Schema.TaggedError<ScheduleReadError>()("ScheduleReadError", {
+  code: Schema.NullOr(Schema.Number),
+}) {}
 
 export interface HoldProcesses {
   readonly alive: (pid: number) => boolean;
@@ -168,6 +212,31 @@ export const make = Effect.fn("NativeSessionHolds.make")(function* (processes: H
     return false;
   });
 
+  const schedules = new Map<string, { readonly stamp: string; readonly lines: string }>();
+
+  const scheduleLines = Effect.fnUntraced(function* (transcript: string) {
+    const { mtime, size } = yield* fs.stat(transcript);
+    const changed = Option.match(mtime, { onNone: () => "", onSome: (date) => date.getTime() });
+    const stamp = `${size} ${changed}`;
+    const known = schedules.get(transcript);
+    if (known?.stamp === stamp) return known.lines;
+    const found = yield* runner.run({
+      command: "grep",
+      args: ["-a", "-F", ...SCHEDULE_MARKS.flatMap((mark) => ["-e", mark]), "--", transcript],
+      timeout: "10 seconds",
+    });
+    if (found.code !== 0 && found.code !== 1) {
+      return yield* new ScheduleReadError({ code: found.code });
+    }
+    schedules.delete(transcript);
+    schedules.set(transcript, { stamp, lines: found.stdout });
+    for (const old of schedules.keys()) {
+      if (schedules.size <= KEPT_SCHEDULES) break;
+      schedules.delete(old);
+    }
+    return found.stdout;
+  });
+
   const keepsWorking = Effect.fnUntraced(function* (
     configDirectory: string,
     sessionId: string,
@@ -181,7 +250,8 @@ export const make = Effect.fn("NativeSessionHolds.make")(function* (processes: H
     if (table.code !== 0 || table.stdoutTruncated || hasBackgroundCommand(table.stdout, pid)) {
       return true;
     }
-    const sinceMs = (yield* Clock.currentTimeMillis) - HELPER_QUIET_MS;
+    const nowMs = yield* Clock.currentTimeMillis;
+    const sinceMs = nowMs - HELPER_QUIET_MS;
     const projects = path.join(configDirectory, "projects");
     if (!(yield* fs.exists(projects))) return false;
     for (const project of yield* fs.readDirectory(projects)) {
@@ -190,12 +260,7 @@ export const make = Effect.fn("NativeSessionHolds.make")(function* (processes: H
       }
       const transcript = path.join(projects, project, `${sessionId}.jsonl`);
       if (!(yield* fs.exists(transcript))) continue;
-      const scheduled = yield* runner.run({
-        command: "grep",
-        args: ["-q", "-F", ...SCHEDULING_TOOLS.flatMap((tool) => ["-e", tool]), "--", transcript],
-        timeout: "10 seconds",
-      });
-      if (scheduled.code !== 1) return true;
+      if (hasPendingSchedule(yield* scheduleLines(transcript), nowMs)) return true;
     }
     return false;
   });
@@ -220,9 +285,30 @@ export const make = Effect.fn("NativeSessionHolds.make")(function* (processes: H
     return records.includes(null) ? null : records.flatMap((record) => record ?? []);
   });
 
+  const check = Effect.fnUntraced(function* (records: ReadonlyArray<SavedRecord>) {
+    if (records.length === 0) return [];
+    const startTimes = yield* runner
+      .run({
+        command: "ps",
+        args: ["-o", "pid=,lstart=", "-p", records.map(({ pid }) => pid).join(",")],
+        env: { TZ: "UTC", LC_ALL: "C" },
+        timeout: "5 seconds",
+      })
+      .pipe(
+        Effect.map(({ stdout }) => parseStartTimes(stdout)),
+        Effect.orElseSucceed(() => null),
+      );
+    return checkRecords(records, startTimes);
+  });
+
+  const readHolders = Effect.fnUntraced(function* (configDirectory: string, sessionId: string) {
+    const records = yield* readRecords(configDirectory);
+    return records === null ? null : yield* check(otherHolders(records, sessionId));
+  });
+
   const read: NativeSessionHolds["Service"]["read"] = Effect.fn("NativeSessionHolds.read")(
     function* ({ configDirectory, sessionId }) {
-      const records = yield* readRecords(configDirectory).pipe(
+      const records = yield* readHolders(configDirectory, sessionId).pipe(
         Effect.catch((cause) =>
           Effect.logWarning("Could not read the open sessions of Claude.", { cause }).pipe(
             Effect.as(null),
@@ -265,11 +351,10 @@ export const make = Effect.fn("NativeSessionHolds.make")(function* (processes: H
     readonly configDirectory: string;
     readonly sessionId: string;
   }) {
-    const records = yield* readRecords(input.configDirectory).pipe(
+    const others = yield* readHolders(input.configDirectory, input.sessionId).pipe(
       Effect.orElseSucceed(() => null),
     );
-    if (records === null) return { status: "unknown" } as const;
-    const others = otherHolders(records, input.sessionId);
+    if (others === null) return { status: "unknown" } as const;
     return others.every((record) => isIdleInDesktop(record) && isUnused(record))
       ? ({ status: "free" } as const)
       : holdOfRecords(others, input.sessionId, yield* Clock.currentTimeMillis);
@@ -288,30 +373,34 @@ export const make = Effect.fn("NativeSessionHolds.make")(function* (processes: H
   const takeOver: NativeSessionHolds["Service"]["takeOver"] = Effect.fn(
     "NativeSessionHolds.takeOver",
   )(function* (input) {
-    const records = yield* readRecords(input.configDirectory).pipe(
+    const holders = yield* readHolders(input.configDirectory, input.sessionId).pipe(
       Effect.catch((cause) =>
         Effect.logWarning("Could not read the open sessions of Claude.", { cause }).pipe(
           Effect.as(null),
         ),
       ),
     );
-    if (records === null) return { status: "unknown" };
-    const holders = otherHolders(records, input.sessionId).map(({ pid }) => pid);
-    return (yield* stopAndWait(holders)) ? yield* readAfterStop(input) : { status: "open" };
+    if (holders === null) return { status: "unknown" };
+    const pids = holders.flatMap(({ pid, verified }) => (verified ? [pid] : []));
+    return (yield* stopAndWait(pids)) ? yield* readAfterStop(input) : { status: "open" };
+  });
+
+  const readRefreshable = Effect.fnUntraced(function* (configDirectory: string) {
+    const records =
+      (yield* readRecords(configDirectory).pipe(Effect.orElseSucceed(() => null))) ?? [];
+    const ownSessions = new Set(
+      records.flatMap((record) =>
+        OWN_ENTRYPOINT.test(record.entrypoint ?? "") ? [record.sessionId] : [],
+      ),
+    );
+    return records.filter(
+      (record) => isIdleInDesktop(record) && !ownSessions.has(record.sessionId),
+    );
   });
 
   const refresh: NativeSessionHolds["Service"]["refresh"] = Effect.fn("NativeSessionHolds.refresh")(
     function* ({ configDirectory, lastWrites }) {
-      const records = yield* readRecords(configDirectory).pipe(Effect.orElseSucceed(() => null));
-      if (records === null) return 0;
-      const ownSessions = new Set(
-        records.flatMap((record) =>
-          OWN_ENTRYPOINT.test(record.entrypoint ?? "") ? [record.sessionId] : [],
-        ),
-      );
-      const candidates = records.filter(
-        (record) => isIdleInDesktop(record) && !ownSessions.has(record.sessionId),
-      );
+      const candidates = yield* readRefreshable(configDirectory);
       if (candidates.length === 0) return 0;
       const writes = yield* lastWrites([...new Set(candidates.map(({ sessionId }) => sessionId))]);
       const now = yield* Clock.currentTimeMillis;
@@ -324,6 +413,14 @@ export const make = Effect.fn("NativeSessionHolds.make")(function* (processes: H
           Effect.orElseSucceed(() => true),
         );
         if (working) continue;
+        // The owner can write in the Claude app during the checks above, so read it again.
+        const latest = (yield* readRefreshable(configDirectory)).filter(
+          (record) => record.pid === pid && record.sessionId === sessionId,
+        );
+        const [holder] = yield* check(staleHolders(latest, finished));
+        if (holder?.verified !== true || !isSettled(holder, yield* Clock.currentTimeMillis)) {
+          continue;
+        }
         yield* processes.stop(pid);
         stopped += 1;
       }

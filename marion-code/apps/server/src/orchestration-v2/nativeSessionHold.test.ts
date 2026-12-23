@@ -1,15 +1,18 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProcessRunner from "../processRunner.ts";
+import { hasPendingSchedule } from "./claudeSchedules.ts";
 import * as NativeSessionHold from "./nativeSessionHold.ts";
 
 const SESSION = "00000000-0000-4000-8000-000000000001";
 const OTHER = "00000000-0000-4000-8000-000000000002";
+const STARTED = "Wed Dec 31 23:00:00 1969";
 
 const setup = Effect.fnUntraced(function* (
   records: ReadonlyArray<Record<string, unknown> & { readonly pid: number }>,
@@ -17,7 +20,8 @@ const setup = Effect.fnUntraced(function* (
     readonly ignoresStop?: boolean;
     readonly processTable?: string;
     readonly psFails?: boolean;
-    readonly scheduled?: boolean;
+    readonly schedule?: string;
+    readonly startTimes?: string;
     readonly onStop?: () => void;
   } = {},
 ) {
@@ -45,17 +49,22 @@ const setup = Effect.fnUntraced(function* (
     Effect.provideService(
       ProcessRunner.ProcessRunner,
       ProcessRunner.ProcessRunner.of({
-        run: ({ command }) => {
+        run: ({ args, command }) => {
           const isPs = command === "ps";
+          const asksStart = args.includes("pid=,lstart=");
+          const pids = (args.at(-1) ?? "").split(",");
+          const startTimes =
+            options.startTimes ?? pids.map((pid) => `${pid} ${STARTED}    `).join("\n");
           const code = isPs
-            ? options.psFails === true
+            ? options.psFails === true && !asksStart
               ? 1
               : 0
-            : options.scheduled === true
-              ? 0
-              : 1;
+            : options.schedule === undefined
+              ? 1
+              : 0;
+          const table = asksStart ? startTimes : (options.processTable ?? "");
           return Effect.succeed({
-            stdout: isPs ? (options.processTable ?? "") : "",
+            stdout: isPs ? table : (options.schedule ?? ""),
             stderr: "",
             code: ChildProcessSpawner.ExitCode(code),
             timedOut: false,
@@ -78,7 +87,25 @@ const desktop = (pid: number, status: string, sessionId = SESSION) => ({
   status,
   entrypoint: "claude-desktop",
   statusUpdatedAt: -60_000,
+  procStart: STARTED,
 });
+
+const line = (at: number, part: object, toolUseResult?: object) =>
+  JSON.stringify({
+    timestamp: DateTime.formatIso(DateTime.makeUnsafe(at)),
+    message: { content: [part] },
+    toolUseResult,
+  });
+const wakeUp = (at: number, id: string, scheduledFor: number) =>
+  [
+    line(at, { type: "tool_use", id, name: "ScheduleWakeup", input: {} }),
+    line(at, { type: "tool_result", tool_use_id: id }, { scheduledFor }),
+  ].join("\n");
+const cron = (at: number, id: string, result: object) =>
+  [
+    line(at, { type: "tool_use", id, name: "CronCreate", input: {} }),
+    line(at, { type: "tool_result", tool_use_id: id }, { id: `job-${id}`, ...result }),
+  ].join("\n");
 
 it.layer(NodeServices.layer)("NativeSessionHolds", (it) => {
   it.effect("closes only the idle desktop process of this session", () =>
@@ -156,7 +183,9 @@ it.layer(NodeServices.layer)("NativeSessionHolds", (it) => {
       assert.deepEqual(yield* helper.holds.release(helper.input), { status: "working" });
       assert.deepEqual(helper.stopped, []);
 
-      const timer = yield* setup([desktop(11, "idle")], { scheduled: true });
+      const timer = yield* setup([desktop(11, "idle")], {
+        schedule: wakeUp(-60_000, "a", 600_000),
+      });
       const folder = timer.path.join(timer.input.configDirectory, "projects", "one");
       yield* timer.fs.makeDirectory(folder, { recursive: true });
       yield* timer.fs.writeFileString(timer.path.join(folder, `${SESSION}.jsonl`), "{}");
@@ -246,4 +275,100 @@ it.layer(NodeServices.layer)("NativeSessionHolds", (it) => {
       });
     }).pipe(Effect.scoped),
   );
+
+  it.effect("never stops another program that got the pid after a crash", () =>
+    Effect.gen(function* () {
+      const reused = { startTimes: "11 Thu Jan  1 00:00:00 1970" };
+      const old = { ...desktop(11, "busy"), startedAt: -3_600_000 };
+      for (const record of [old, { ...old, status: "idle" }]) {
+        const { holds, input, stopped } = yield* setup([record], reused);
+        assert.deepEqual(yield* holds.release(input), { status: "free" });
+        assert.deepEqual(yield* holds.takeOver(input), { status: "free" });
+        yield* holds.refresh({
+          configDirectory: input.configDirectory,
+          lastWrites: () => Effect.succeed(new Map([[SESSION, -10_000]])),
+        });
+        assert.deepEqual(stopped, []);
+      }
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("waits, and stops nothing, when it cannot tell which program has the pid", () =>
+    Effect.gen(function* () {
+      const { procStart: _procStart, ...unsigned } = desktop(11, "idle");
+      for (const [record, options] of [
+        [unsigned, {}],
+        [desktop(11, "idle"), { startTimes: "" }],
+        [desktop(11, "idle"), { startTimes: "11 Wed Dec 31 22:00:00 1969" }],
+      ] as const) {
+        const { holds, input, stopped } = yield* setup([record], options);
+        assert.deepEqual(yield* holds.release(input), { status: "open" });
+        assert.deepEqual(yield* holds.takeOver(input), { status: "open" });
+        assert.deepEqual(stopped, []);
+      }
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("does not close a process that starts to work during the check", () =>
+    Effect.gen(function* () {
+      const stale = { ...desktop(11, "idle"), startedAt: -20_000, promptedAt: -30_000 };
+      for (const [change, expected] of [
+        [{}, [11]],
+        [{ status: "busy" }, []],
+        [{ statusUpdatedAt: -1_000 }, []],
+        [{ sessionId: OTHER }, []],
+      ] as const) {
+        const { fs, holds, input, path, stopped } = yield* setup([stale]);
+        yield* holds.refresh({
+          configDirectory: input.configDirectory,
+          lastWrites: () =>
+            fs
+              .writeFileString(
+                path.join(input.configDirectory, "sessions", "11.json"),
+                JSON.stringify({ ...stale, ...change }),
+              )
+              .pipe(Effect.orDie, Effect.as(new Map([[SESSION, -10_000]]))),
+        });
+        assert.deepEqual(stopped, [...expected]);
+      }
+    }).pipe(Effect.scoped),
+  );
+});
+
+it("counts only planned work that is still ahead", () => {
+  const now = Date.parse("2026-12-22T12:00:00Z");
+  const hour = 3_600_000;
+  const deleteJob = (id: string) =>
+    line(now, { type: "tool_use", id: "d", name: "CronDelete", input: { id: `job-${id}` } });
+  const pending = (...lines: ReadonlyArray<string>) => hasPendingSchedule(lines.join("\n"), now);
+  const once = { recurring: false, humanSchedule: "" };
+
+  assert.isFalse(pending(""));
+  assert.isFalse(pending(wakeUp(now - 2 * hour, "a", now - hour)));
+  assert.isTrue(pending(wakeUp(now - hour, "a", now + 60_000)));
+  assert.isFalse(pending(wakeUp(now - hour, "a", now + 60_000), wakeUp(now, "b", 0)));
+  assert.isTrue(pending(line(now, { type: "tool_use", id: "a", name: "ScheduleWakeup" })));
+
+  assert.isTrue(pending(cron(now - hour, "a", { ...once, nextFireAt: now + hour })));
+  assert.isFalse(pending(cron(now - 2 * hour, "a", { ...once, nextFireAt: now - hour })));
+  const daily = cron(now - 48 * hour, "a", { recurring: true, nextFireAt: now - 24 * hour });
+  assert.isTrue(pending(daily));
+  assert.isTrue(pending(daily, deleteJob("b")));
+  assert.isFalse(pending(daily, deleteJob("a")));
+  assert.isFalse(pending(cron(now - 9 * 24 * hour, "a", { recurring: true })));
+  assert.isTrue(pending(cron(now - hour, "a", once)));
+  const failed = (id: string) =>
+    line(now, { type: "tool_result", tool_use_id: id, is_error: true }, { error: "declined" });
+  assert.isFalse(
+    pending(line(now, { type: "tool_use", id: "a", name: "CronCreate" }), failed("a")),
+  );
+  assert.isTrue(pending(daily, deleteJob("a"), failed("d")));
+  assert.isTrue(
+    pending(
+      wakeUp(now, "a", now + hour),
+      line(now, { type: "tool_use", id: "b", name: "ScheduleWakeup" }),
+      failed("b"),
+    ),
+  );
+  assert.isTrue(pending('{"name":"CronCreate"'));
 });

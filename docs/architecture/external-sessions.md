@@ -77,6 +77,14 @@ without an error, so Marion Code writes only when no other program uses the sess
 | Working | The reply waits | The reply waits |
 | Not known | The reply waits | The reply waits |
 
+Marion Code closes a process only when it is sure which program it is. `checkRecords` compares the start time
+that Claude wrote in the session record (`procStart`) with the start time of the process that has this pid
+now. A record that a crash left behind does not count. When the start time cannot be compared, the reply
+waits and nothing is closed.
+
+An idle session also counts as working while it has a command in the background, a helper, or a wake-up or
+timer that is still ahead (`claudeSchedules.ts` reads these from the transcript).
+
 After a turn, Marion Code lets go of the session in about one second, so the other app can use it again.
 
 The Claude app starts a new process at once when the closed session is on its screen. That process read the
@@ -86,6 +94,10 @@ last reply (`refresh` in `nativeSessionHold.ts`) and closes them one time. The a
 again. The Claude app can show "Session was interrupted" for a moment, and shows the messages of Marion Code
 only after it loads the session again. When both programs get a message at the same time, the thread shows a
 notice (`overlapNotices`).
+
+A reply that waits for the other app goes on to wait after a restart of Marion Agent
+(`ProviderRuntimeRecoveryService.ts`). When the restart cuts a turn of Marion Code, the queue of that
+thread stops, as in each other thread, and the owner resumes it.
 
 When a resume fails, the turn fails. Marion Code never starts a new empty session in its place.
 
