@@ -173,6 +173,17 @@ it.layer(NodeServices.layer)("NativeSessionHolds", (it) => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("ignores a file between the project folders", () =>
+    Effect.gen(function* () {
+      const { fs, holds, input, path, stopped } = yield* setup([desktop(11, "idle")]);
+      const projects = path.join(input.configDirectory, "projects");
+      yield* fs.makeDirectory(projects);
+      yield* fs.writeFileString(path.join(projects, ".DS_Store"), "");
+      assert.deepEqual(yield* holds.release(input), { status: "free" });
+      assert.deepEqual(stopped, [11]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("never stops an idle session with a busy helper or a scheduled wake-up", () =>
     Effect.gen(function* () {
       const helper = yield* setup([desktop(11, "idle")]);

@@ -158,7 +158,7 @@ import {
   windowsOpenInBackground,
 } from "./main-window";
 import { ensureMacApplicationPresence, secondLaunchResponse } from "./main-window-state";
-import { allocateMarionCodePorts } from "./marion-code/marion-code-service";
+import { allocateMarionCodePorts, MARION_CODE_PORTS_FILE } from "./marion-code/marion-code-ports";
 import { recoverFromNewerDatabase } from "./newer-database-recovery";
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
 import { failureGroup, OutageMonitor } from "./outage-monitor";
@@ -1326,7 +1326,9 @@ if (!hasSingleInstanceLock) {
       }
       if (forcedStartFailure === "crash") process.crash();
       if (forcedStartFailure === "hang") await new Promise<never>(() => {});
-      const marionCodePorts = await allocateMarionCodePorts().catch((error: unknown) => {
+      const marionCodePorts = await allocateMarionCodePorts(
+        join(app.getPath("userData"), MARION_CODE_PORTS_FILE),
+      ).catch((error: unknown) => {
         logger.warn("Could not assign local ports for Marion Code.", toLogValue(error));
         return [];
       });

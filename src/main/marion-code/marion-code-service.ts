@@ -2,13 +2,13 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { accessSync, constants, existsSync } from "node:fs";
 import { mkdir, readlink, rm, symlink } from "node:fs/promises";
-import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { MarionCodeStatus } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, redactSecrets, toLogValue } from "@marion/logging";
 import { Effect, Schema } from "effect";
+import { reserveLoopbackPort } from "./marion-code-ports";
 import { MARION_CODE_PROTOCOL_VERSION } from "./marion-code-wire";
 
 const logger = createMarionLogger("marion-code");
@@ -156,31 +156,6 @@ export function nodeMarionCodeSpawner(runtimeBinary: string, extraEnv: NodeJS.Pr
       },
     };
   };
-}
-
-function allocateLoopbackPort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createServer();
-    server.unref();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (!address || typeof address === "string") {
-        server.close(() => reject(new Error("Could not reserve a local port for Marion Code.")));
-        return;
-      }
-      const { port } = address;
-      server.close((error) => {
-        if (error) reject(error);
-        else resolvePort(port);
-      });
-    });
-  });
-}
-
-export async function allocateMarionCodePorts(): Promise<number[]> {
-  const ports = await Promise.all([allocateLoopbackPort(), allocateLoopbackPort()]);
-  return [...new Set(ports)];
 }
 
 const LEGACY_VARIABLE_PREFIXES = ["T3CODE_", "T3_CODE_", "T3_"] as const;
@@ -529,7 +504,7 @@ export class MarionCodeService {
     let port: number;
     try {
       const assigned = this.#options.loopbackPorts;
-      const candidate = assigned ? assigned[this.#nextPort] : await allocateLoopbackPort();
+      const candidate = assigned ? assigned[this.#nextPort] : await reserveLoopbackPort();
       if (candidate === undefined) return this.#startFailed(sourceText("error.app.marionCodeNoPort"));
       port = candidate;
       if (assigned) this.#nextPort = (this.#nextPort + 1) % assigned.length;

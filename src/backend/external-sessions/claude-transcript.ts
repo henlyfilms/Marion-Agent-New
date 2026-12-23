@@ -21,6 +21,7 @@ const HIDDEN_TOOLS = new Set([
 ]);
 export const OWN_ENTRYPOINTS = /^marion/u;
 const OWN_ORIGIN = "marion";
+const NO_MODEL = "<synthetic>";
 const HOST_BLOCK = /<(system-reminder|marion_[a-z_]+)(?:\s[^>]*)?>[\s\S]*?<\/\1>/gu;
 
 type StepShape = Pick<ExternalSessionStep, "kind" | "title"> & { detail?: string | null };
@@ -30,9 +31,14 @@ export class ClaudeTranscript {
   readonly #helper: boolean;
   readonly #tasks = new Map<string, { text: string; state: ReturnType<typeof planState> }>();
   readonly #tools = new Map<string, string>();
+  #model: string | null = null;
 
   constructor({ helper = false }: { helper?: boolean } = {}) {
     this.#helper = helper;
+  }
+
+  get model(): string | null {
+    return this.#model;
   }
 
   add(line: string | DynamicRecord | null): void {
@@ -54,8 +60,12 @@ export class ClaudeTranscript {
     const { content } = record.message;
     const blocks = isString(content) ? [{ type: "text", text: content }] : Array.isArray(content) ? content : [];
     const shown = blocks.filter(isDynamicRecord);
-    if (record.type === "assistant") this.#assistant(record, shown, at);
-    else if (record.type === "user") this.#user(record, shown, at);
+    if (record.type === "assistant") {
+      const model = textOf(record.message.model);
+      if (model !== null && model !== NO_MODEL) this.#model = model;
+      this.#assistant(record, shown, at);
+    }
+    if (record.type === "user") this.#user(record, shown, at);
   }
 
   #assistant(record: DynamicRecord, blocks: readonly DynamicRecord[], at: number | null): void {

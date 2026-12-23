@@ -30,6 +30,11 @@ All notable changes to Marion Agent are recorded here. The project follows
 - Use `/btw` in side threads and with several lines. Muse, Hermes and custom agents cannot answer a side
   question, because their tools cannot be turned off. The app now says so.
 
+### Fixed
+
+- Keep the Marion Code settings and unsent drafts of the desktop window after a restart. Before, each start
+  of Marion Agent used a new local address, so they were lost.
+
 ## [0.86.0] - 2026-12-22
 
 ### Added

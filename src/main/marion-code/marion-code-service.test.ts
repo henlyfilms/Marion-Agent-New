@@ -13,9 +13,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { allocateMarionCodePorts } from "./marion-code-ports";
 import { marionCodeProviderSwitchEnvironment } from "./marion-code-provider-switches";
 import {
-  allocateMarionCodePorts,
   describeStartupFailure,
   type MarionCodeClock,
   type MarionCodeProcessHandle,
@@ -191,7 +191,7 @@ describe("MarionCodeService", () => {
       ports.push(args[args.indexOf("--port") + 1] ?? "");
       return (ports.length <= conflicts ? occupied : fake.spawner)(path, args, env, cwd);
     };
-    const loopbackPorts = await allocateMarionCodePorts();
+    const loopbackPorts = await allocateMarionCodePorts(join(dir, "ports.json"));
     const service = new MarionCodeService({
       dataDir: dir,
       serverEntryPath: entry,
@@ -207,7 +207,7 @@ describe("MarionCodeService", () => {
 
   it("rotates the allowed ports so connected phones see a new origin on restart", async () => {
     const fake = fakeSpawner({ ready: true, exitDelayMs: 5 });
-    const ports = await allocateMarionCodePorts();
+    const ports = await allocateMarionCodePorts(join(dir, "ports.json"));
     const service = new MarionCodeService({
       dataDir: dir,
       serverEntryPath: entry,

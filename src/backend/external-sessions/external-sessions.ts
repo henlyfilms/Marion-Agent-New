@@ -138,7 +138,8 @@ export class ExternalSessions {
   async snapshot(id: string, listAge = LIST_AGE_MS): Promise<ExternalSessionSnapshot> {
     const session = await this.#session(id, listAge);
     const { transcript, version } = await this.#transcript(session, EXTERNAL_MESSAGE_LIMIT);
-    return { session: this.#withOverride(session), transcript, version };
+    const shown = this.#withOverride(session);
+    return { session: { ...shown, model: shown.model ?? transcript.model ?? null }, transcript, version };
   }
 
   async open(id: string): Promise<void> {
