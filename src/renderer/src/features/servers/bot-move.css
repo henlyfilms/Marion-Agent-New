@@ -9,3 +9,19 @@
   font-size: var(--marion-text-sm);
   overflow-wrap: anywhere;
 }
+
+.bot-away {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--marion-space-3);
+}
+
+.bot-away-restore {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--marion-space-3);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+}

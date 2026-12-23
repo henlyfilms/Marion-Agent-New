@@ -3575,7 +3575,10 @@ export async function createApplicationServices({
     Effect.gen(function* () {
       yield* service.initialize({
         heldRoutines: takeRoutineHold(routineHoldFile, (message) => logger.warn(message)),
-        rosterLoaded,
+        rosterLoaded: Effect.andThen(
+          rosterLoaded,
+          Effect.sync(() => moveStation.open()),
+        ),
         beforeProviderStart: Fiber.join(computerUseWarmUp).pipe(Effect.asVoid),
       });
       yield* coderRelay
@@ -3594,7 +3597,7 @@ export async function createApplicationServices({
       yield* routineFlowRuntime.sweep();
       yield* workflowRuntime.sweep();
       yield* Effect.sync(() => {
-        moveStation.open();
+        moveStation.started();
         messagingGateways.start();
       });
     }),

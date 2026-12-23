@@ -159,6 +159,7 @@ export class BotMoves {
   async #copyOne(host: string, place: MovePlace, agentId: string, known: boolean): Promise<void> {
     const { station } = this.#options;
     const fresh = `${station.folder("away", agentId)}.fresh`;
+    const startedAt = new Date().toISOString();
     await place.station.pack({ agentId, moveId: randomUUID() }, "copy");
     try {
       await this.#options.fetch({
@@ -170,7 +171,7 @@ export class BotMoves {
     } finally {
       await place.station.dropOutgoing(agentId);
     }
-    await station.keepSafetyCopy(agentId, fresh);
+    await station.keepSafetyCopy(agentId, fresh, startedAt);
   }
 
   async #run(request: MoveRequest, name: string, source: MovePlace, target: MovePlace): Promise<void> {

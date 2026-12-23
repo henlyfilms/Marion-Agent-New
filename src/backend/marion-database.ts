@@ -75,7 +75,6 @@ export type {
 } from "./database/provider-history-store";
 
 import { marionCodeUsageDirectory, UsagePriceCatalog } from "./agent/usage-price-catalog";
-import { keepNewMessagesAfterStored } from "./database/thread-message-order";
 import { perfTimed } from "./perf-probe-hooks";
 
 export type { ProviderSession } from "./database/provider-sessions";
@@ -336,10 +335,6 @@ export class MarionDatabase {
     );
   }
 
-  keepNewMessagesAfterStored(threadId: string, messages: readonly ConversationMessage[]): void {
-    keepNewMessagesAfterStored(this.connection, threadId, messages);
-  }
-
   persistStreamingMessage(input: StreamingMessageWrite): number {
     return perfTimed("db.persistStreamingMessage", () => this.#conversationWrites.persistStreamingMessage(input));
   }
@@ -388,6 +383,7 @@ export class MarionDatabase {
     detail?: unknown;
     commandId?: string;
     deletedMessageIds?: readonly string[];
+    keepMessageTimes?: boolean;
   }): number {
     return this.#conversationWrites.persistConversationChanges(input);
   }

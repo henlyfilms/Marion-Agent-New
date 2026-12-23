@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Effect } from "effect";
@@ -89,6 +89,7 @@ class Computer {
     this.station = this.#station();
     await this.station.load();
     this.station.open();
+    this.station.started();
   }
 
   api(): StationApi {
@@ -323,4 +324,15 @@ it("copies a changed bot for safety, and restores it when its computer is gone",
   expect(owners(mac, laptop)).toEqual([mac]);
   await expectWhole(mac, "version 3");
   expect(mac.station.restored()).toEqual([]);
+});
+
+it("still has the earlier safety copy after a power cut between the two copies", async () => {
+  const { mac, laptop } = await setup();
+  await conductor(mac, laptop).move(AGENT, "laptop");
+  const away = mac.station.folder("away", AGENT);
+  await rename(away, `${away}.previous`);
+  await mac.restart();
+  laptop.online = false;
+  await conductor(mac, laptop).restore(AGENT);
+  await expectWhole(mac, "version 1");
 });

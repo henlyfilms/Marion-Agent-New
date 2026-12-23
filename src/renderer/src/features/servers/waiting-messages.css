@@ -1,0 +1,16 @@
+.waiting-message {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--marion-space-2);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+}
+
+.waiting-message-text {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,5 +1,5 @@
 import { type BotMovePlan, LOCAL_SERVER_ID } from "@marion/contracts/ipc";
-import { Check, ChevronRight, ConfirmDialog, ContextMenu, Laptop } from "@marion/ui";
+import { Button, Check, ChevronRight, ConfirmDialog, ContextMenu, Laptop, Textarea } from "@marion/ui";
 import { useText } from "@marion/ui/text";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -7,10 +7,11 @@ import { createSimpleContext } from "../../simple-context";
 import { useServerSelection } from "./server-selection";
 import { useServers } from "./servers-context";
 import { serversPort } from "./servers-port";
+import { WaitingMessages } from "./WaitingMessages";
 import "./bot-move.css";
 
 interface MoveQuestion {
-  kind: "move" | "restore";
+  kind: "move" | "restore" | "away";
   agentId: string;
   name: string;
   from: string;
@@ -53,6 +54,25 @@ const BotMove = createSimpleContext({
       setQuestion({ kind: "restore", agentId: bot.id, name: bot.name, from, to: LOCAL_SERVER_ID, plan: null });
     }
 
+    function openAway(bot: { id: string; name: string }, from: string): void {
+      setQuestion({ kind: "away", agentId: bot.id, name: bot.name, from, to: LOCAL_SERVER_ID, plan: null });
+    }
+
+    async function leaveMessage(text: string): Promise<void> {
+      const asked = question();
+      if (!asked || text.trim() === "") return;
+      try {
+        await serversPort().agent.sendMessage(
+          { agentId: asked.agentId, text: text.trim(), clientMessageId: crypto.randomUUID() },
+          asked.from,
+        );
+        setQuestion(null);
+        actionToast.success(t("server.move.away.saved", { name: asked.name, place: placeName(asked.from) }));
+      } catch (error) {
+        actionToast.error(errorMessage(error, t("server.move.away.failed")));
+      }
+    }
+
     async function confirm(): Promise<void> {
       const asked = question();
       if (!asked) return;
@@ -71,7 +91,7 @@ const BotMove = createSimpleContext({
       }
     }
 
-    return { question, setQuestion, places, placeName, askMove, askRestore, confirm };
+    return { question, setQuestion, places, placeName, askMove, askRestore, openAway, leaveMessage, confirm };
   },
 });
 
@@ -149,7 +169,78 @@ function StaysBehind(props: { question: MoveQuestion; plan: BotMovePlan }) {
   );
 }
 
+function AwayDialog(props: { question: MoveQuestion }) {
+  const { t, format } = useText();
+  const { computers } = useServers();
+  const { setQuestion, placeName, askRestore, leaveMessage } = useBotMove();
+  const [text, setText] = createSignal("");
+  const place = () => placeName(props.question.from);
+  const waiting = () =>
+    computers()
+      .computers.flatMap((computer) => computer.waiting)
+      .filter((message) => message.agentId === props.question.agentId);
+  const copied = () => computers().copies.find((entry) => entry.agentId === props.question.agentId)?.syncedAt;
+  return (
+    <ConfirmDialog
+      open
+      tone="default"
+      icon={<Laptop />}
+      title={t("server.move.away.title", { place: place() })}
+      description={t("server.move.away.description", { name: props.question.name, place: place() })}
+      confirmLabel={t("server.move.away.send")}
+      initialFocus="field"
+      onCancel={() => setQuestion(null)}
+      onConfirm={() => leaveMessage(text())}
+    >
+      <div class="bot-away">
+        <Textarea
+          rows={3}
+          value={text()}
+          aria-label={t("server.move.away.field", { name: props.question.name })}
+          placeholder={t("server.move.away.field", { name: props.question.name })}
+          onInput={(event) => setText(event.currentTarget.value)}
+        />
+        <WaitingMessages messages={waiting()} />
+        <Show when={copied()}>
+          {(syncedAt) => (
+            <div class="bot-away-restore">
+              <span>
+                {t("server.move.away.copy", {
+                  time: format.date(new Date(syncedAt()), { dateStyle: "medium", timeStyle: "short" }),
+                })}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  askRestore({ id: props.question.agentId, name: props.question.name }, props.question.from)
+                }
+              >
+                {t("server.move.away.restore")}
+              </Button>
+            </div>
+          )}
+        </Show>
+      </div>
+    </ConfirmDialog>
+  );
+}
+
 export function BotMoveDialog() {
+  const { question } = useBotMove();
+  const away = () => {
+    const asked = question();
+    return asked?.kind === "away" ? asked : undefined;
+  };
+  return (
+    <Show when={away()} fallback={<MoveQuestionDialog />}>
+      {(asked) => <AwayDialog question={asked()} />}
+    </Show>
+  );
+}
+
+function MoveQuestionDialog() {
   const { t, format } = useText();
   const { computers } = useServers();
   const { question, setQuestion, placeName, confirm } = useBotMove();

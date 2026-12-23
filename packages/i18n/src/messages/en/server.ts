@@ -43,6 +43,15 @@ export const messages = defineMessages("server", {
   "server.move.restoreDescription":
     "{from} is not reachable. This Mac has a safety copy from {time}. Anything newer stays on {from} and is kept there.",
   "server.move.restore": "Restore",
+  "server.move.away.title": "{place} is not reachable",
+  "server.move.away.description":
+    "{name} lives on {place}. If {place} is on, {name} goes on working there. Leave a message: it goes out as soon as {place} is back.",
+  "server.move.away.field": "Message {name}",
+  "server.move.away.send": "Send later",
+  "server.move.away.saved": "Your message waits for {place}. {name} gets it later.",
+  "server.move.away.failed": "This message could not be saved.",
+  "server.move.away.copy": "This Mac has a safety copy from {time}.",
+  "server.move.away.restore": "Restore it here",
   "server.move.step.waiting": "{name} moves to {place}: waiting",
   "server.move.step.packing": "{name} moves to {place}: packing",
   "server.move.step.sending": "{name} moves to {place}: sending files",

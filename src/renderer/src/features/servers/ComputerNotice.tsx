@@ -1,9 +1,10 @@
 import { LOCAL_SERVER_ID } from "@marion/contracts/ipc";
-import { Button, IconButton, X } from "@marion/ui";
+import { Button } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { useServers } from "./servers-context";
 import { serversPort } from "./servers-port";
+import { WaitingMessages } from "./WaitingMessages";
 import "./computer-notice.css";
 
 export function ComputerNotice() {
@@ -15,10 +16,6 @@ export function ComputerNotice() {
     return state !== undefined && state !== "online";
   };
   const waiting = () => computer()?.waiting ?? [];
-  const dismiss = (id: string) =>
-    void serversPort()
-      .computers.dismissMessage(id)
-      .then(applyOverview, () => undefined);
   return (
     <Show when={away() || waiting().length > 0 ? computer() : undefined}>
       {(shown) => (
@@ -34,25 +31,7 @@ export function ComputerNotice() {
                 )}
               </p>
             </Show>
-            <For each={waiting()}>
-              {(message) => (
-                <div class="computer-notice-message">
-                  <span class="computer-notice-preview">
-                    {message.problem
-                      ? t("server.computers.notice.failed", { text: message.text, problem: message.problem })
-                      : t("server.computers.notice.waiting", { text: message.text })}
-                  </span>
-                  <IconButton
-                    size="icon-xs"
-                    variant="ghost"
-                    label={t("server.computers.notice.remove")}
-                    onClick={() => dismiss(message.id)}
-                  >
-                    <X aria-hidden="true" />
-                  </IconButton>
-                </div>
-              )}
-            </For>
+            <WaitingMessages messages={waiting()} />
           </div>
           <Show when={away()}>
             <div class="server-connection-actions">

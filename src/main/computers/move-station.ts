@@ -249,6 +249,7 @@ export class MoveStation {
   readonly #store: PreferenceStore<StationState>;
   readonly #root: string;
   readonly #opened = Promise.withResolvers<void>();
+  readonly #started = Promise.withResolvers<void>();
   #work: Promise<unknown> = this.#opened.promise;
 
   constructor(options: MoveStationOptions) {
@@ -268,10 +269,19 @@ export class MoveStation {
       if (step === "released") this.#options.service.keepAgentStillForMove(agentId);
     const packed = this.#store.get().moves.filter(({ step }) => step === "packed");
     for (const { agentId, moveId } of packed) await this.#forgetMove(agentId, moveId);
+    for (const { agentId } of this.#store.get().away) {
+      const away = this.folder("away", agentId);
+      const previous = `${away}.previous`;
+      if (!(await exists(away)) && (await exists(previous))) await rename(previous, away);
+    }
   }
 
   open(): void {
     this.#opened.resolve();
+  }
+
+  started(): void {
+    this.#started.resolve();
   }
 
   folder(kind: "outgoing" | "incoming" | "away" | "home", agentId: string): string {
@@ -317,7 +327,8 @@ export class MoveStation {
     };
   }
 
-  pack(request: MoveRequest, purpose: "move" | "copy"): Promise<BotManifest> {
+  async pack(request: MoveRequest, purpose: "move" | "copy"): Promise<BotManifest> {
+    if (purpose === "move") await this.#started.promise;
     return this.#serial(async () => {
       const { agentId, moveId } = request;
       const { service } = this.#options;
@@ -513,7 +524,7 @@ export class MoveStation {
     });
   }
 
-  keepSafetyCopy(agentId: string, fresh: string): Promise<void> {
+  keepSafetyCopy(agentId: string, fresh: string, syncedAt = new Date().toISOString()): Promise<void> {
     return this.#serial(async () => {
       const manifest = await readManifest(fresh);
       if (manifest.agentId !== agentId || (await filesDiffer(fresh, manifest)) !== null)
@@ -529,7 +540,7 @@ export class MoveStation {
         const copy: AwayBot = {
           agentId,
           name: manifest.name,
-          syncedAt: manifest.packedAt,
+          syncedAt,
           fingerprint: manifest.fingerprint,
           left: known?.left ?? false,
           autoApprove: known?.autoApprove ?? null,

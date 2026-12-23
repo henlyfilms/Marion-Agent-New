@@ -61,6 +61,7 @@ export interface ComputersServiceOptions {
 
 const SEND_MESSAGE = IPC_ENDPOINTS.agent.sendMessage.channel;
 const SAFETY_COPY_INTERVAL_MS = 10 * 60_000;
+const COPY_AFTER_ANSWER_MS = 15_000;
 
 interface RunningComputer {
   stored: StoredComputer;
@@ -68,6 +69,7 @@ interface RunningComputer {
   tunnel: SshTunnel | null;
   installing: boolean;
   problem: string | null;
+  copySoon: NodeJS.Timeout | null;
 }
 
 function decodeBots(value: unknown): ComputerBot[] {
@@ -302,6 +304,7 @@ export class ComputersService {
       tunnel: null,
       installing: false,
       problem: null,
+      copySoon: null,
       link: new ComputerLink({
         name: stored.name,
         endpoint: () => this.#endpoint(computer),
@@ -376,8 +379,24 @@ export class ComputersService {
     );
   }
 
+  #copySoon(computer: RunningComputer): void {
+    if (computer.copySoon) return;
+    computer.copySoon = setTimeout(() => {
+      computer.copySoon = null;
+      this.#lookAfter(computer);
+    }, COPY_AFTER_ANSWER_MS);
+    computer.copySoon.unref();
+  }
+
   #received(computer: RunningComputer, channel: string, args: readonly PhoneValue[]): void {
     const scoped = args[0];
+    if (
+      channel === IPC_ENDPOINTS.agent.scopedEvent.channel &&
+      isDynamicRecord(scoped) &&
+      isDynamicRecord(scoped.event) &&
+      scoped.event.type === "turn-completed"
+    )
+      this.#copySoon(computer);
     if (
       channel === IPC_ENDPOINTS.agent.scopedEvent.channel &&
       isDynamicRecord(scoped) &&
@@ -413,6 +432,8 @@ export class ComputersService {
   }
 
   #stopOne(computer: RunningComputer): void {
+    if (computer.copySoon) clearTimeout(computer.copySoon);
+    computer.copySoon = null;
     computer.link.stop();
     computer.tunnel?.close();
     computer.tunnel = null;

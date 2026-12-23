@@ -4,6 +4,7 @@ export interface ServersPort {
   agent: Pick<
     MarionDesktopApi["agent"],
     | "getStatus"
+    | "sendMessage"
     | "listAgents"
     | "listConversationReads"
     | "listHiddenAgents"

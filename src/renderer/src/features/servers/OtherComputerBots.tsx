@@ -78,10 +78,8 @@ function toBots(agents: readonly ClientAgentSummary[]): ComputerBot[] {
 function ComputerBots(props: { group: ComputerGroup; onOpen: () => void }) {
   const { t } = useText();
   const { openBotOn } = useServerSelection();
-  const { computers } = useServers();
-  const { askRestore } = useBotMove();
-  const canRestore = (bot: ComputerBot) =>
-    props.group.state === "offline" && computers().copies.some((copy) => copy.agentId === bot.id);
+  const { openAway } = useBotMove();
+  const away = () => props.group.state === "offline" || props.group.state === "failed";
   const [open, setOpen] = createSignal(true);
   const bodyId = () => `computer-bots-${props.group.id}`;
   const openBot = (bot: ComputerBot) => {
@@ -114,7 +112,7 @@ function ComputerBots(props: { group: ComputerGroup; onOpen: () => void }) {
                 variant="ghost"
                 class="computer-bots-row"
                 aria-label={t("server.computers.openBot", { bot: bot.name, name: props.group.name })}
-                onClick={() => (canRestore(bot) ? askRestore(bot, props.group.id) : openBot(bot))}
+                onClick={() => (away() ? openAway(bot, props.group.id) : openBot(bot))}
               >
                 <AgentAvatar agent={avatarOf(bot)} mood="idle" class="computer-bots-avatar" />
                 <span class="computer-bots-name">{bot.name}</span>
