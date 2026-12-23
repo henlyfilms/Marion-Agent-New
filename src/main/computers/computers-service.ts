@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { followsSelectedComputer } from "@marion/contracts/computer-routing";
 import {
   type AddComputerInput,
@@ -63,6 +64,7 @@ export interface RemoteInstall {
   port: number;
   session: string;
   state: InstalledRemote["state"];
+  staysOn: boolean;
 }
 
 const UPDATE_OF: Readonly<Record<InstalledRemote["state"], ComputerUpdate>> = {
@@ -91,6 +93,8 @@ const DELETE_AGENT = IPC_ENDPOINTS.agent.deleteAgent.channel;
 const SAFETY_COPY_INTERVAL_MS = 10 * 60_000;
 const COPY_AFTER_ANSWER_MS = 15_000;
 const LOOK_AGAIN_MS = 5_000;
+const BACK_ONLINE_MS = 60_000;
+const BACK_ONLINE_PROBE_MS = 250;
 const SHARE_SETTINGS_AFTER_MS = 1_000;
 
 interface RunningComputer {
@@ -101,8 +105,10 @@ interface RunningComputer {
   problem: string | null;
   reloads: number;
   botsRead: boolean;
+  staysOn: boolean;
   update: ComputerUpdate;
   updating: boolean;
+  connections: number;
   stopped: boolean;
   lookSoon: NodeJS.Timeout | null;
 }
@@ -141,6 +147,9 @@ export class ComputersService {
   #hosts: string[] = [];
   #moves: BotMoves | null = null;
   #station: MoveStation | null = null;
+  #started = false;
+  #sent = "";
+  readonly #loaded = Promise.withResolvers<void>();
   #safetyTimer: NodeJS.Timeout | null = null;
 
   constructor(options: ComputersServiceOptions) {
@@ -334,12 +343,29 @@ export class ComputersService {
     if (computer.update !== "waiting" || computer.updating || moves.busy() || computer.link.state !== "online") return;
     computer.updating = true;
     try {
-      const { state } = await this.#options.prepare(computer.stored.host, () => undefined);
-      computer.update = UPDATE_OF[state];
-      this.#publish();
+      await moves.alone(async () => {
+        const before = computer.connections;
+        const { state } = await this.#options.prepare(computer.stored.host, () => undefined);
+        computer.update = UPDATE_OF[state];
+        this.#publish();
+        if (state === "busy") return;
+        const deadline = Date.now() + BACK_ONLINE_MS;
+        while (!computer.stopped && Date.now() < deadline) {
+          if (computer.connections > before && computer.link.state === "online") return;
+          await delay(BACK_ONLINE_PROBE_MS);
+        }
+      });
     } finally {
       computer.updating = false;
     }
+  }
+
+  settingsChangedHere(channel: string): void {
+    if (!changesSharedSettings(channel)) return;
+    void this.#settings
+      .changedHere()
+      .catch((error: unknown) => logger.warn("A change of the settings could not be noted.", toLogValue(error)));
+    this.settingsChanged(channel);
   }
 
   settingsChanged(channel: string): void {
@@ -383,11 +409,20 @@ export class ComputersService {
     void removeOldFiles(this.#options.openedFilesPath).catch((error: unknown) =>
       logger.warn("Old files of other computers could not be removed.", toLogValue(error)),
     );
-    await Promise.all([runCauseEffect(this.#store.load()), this.#outbox.load(), this.#settings.load()]);
+    try {
+      await Promise.all([runCauseEffect(this.#store.load()), this.#outbox.load(), this.#settings.load()]);
+    } catch (error) {
+      this.#started = true;
+      this.#loaded.resolve();
+      throw error;
+    }
     await this.#macSteps
       .load()
       .catch((error: unknown) => logger.warn("The decided steps on this Mac could not be read.", toLogValue(error)));
     for (const stored of this.#store.get().computers) this.#run(stored);
+    this.#started = true;
+    this.#loaded.resolve();
+    this.#publish();
   }
 
   overview(): ComputersOverview {
@@ -402,7 +437,7 @@ export class ComputersService {
   }
 
   async list(): Promise<ComputersOverview> {
-    this.#hosts = await knownSshHosts();
+    [this.#hosts] = await Promise.all([knownSshHosts(), this.#loaded.promise]);
     return this.overview();
   }
 
@@ -436,8 +471,12 @@ export class ComputersService {
   }
 
   reconnect(id: string): ComputersOverview {
-    this.#running.get(id)?.link.wake();
-    return this.overview();
+    const computer = this.#running.get(id);
+    if (computer) {
+      computer.problem = null;
+      computer.link.wake();
+    }
+    return this.#publish();
   }
 
   wakeAll(): void {
@@ -514,8 +553,10 @@ export class ComputersService {
       problem: null,
       reloads: 0,
       botsRead: false,
+      staysOn: true,
       update: "current",
       updating: false,
+      connections: 0,
       stopped: false,
       lookSoon: null,
       link: new ComputerLink({
@@ -555,6 +596,7 @@ export class ComputersService {
       computer.tunnel = tunnel;
       computer.problem = null;
       computer.update = UPDATE_OF[install.state];
+      computer.staysOn = install.staysOn;
       return { tunnelPort: tunnel.port, remotePort: install.port, session: install.session };
     } catch (error) {
       computer.problem = computerProblem(error, computer.stored.name);
@@ -568,6 +610,7 @@ export class ComputersService {
     if (state !== "online") computer.botsRead = false;
     this.#publish();
     if (state !== "online") return;
+    computer.connections += 1;
     void this.#readBots(computer);
     this.#lookAfter(computer);
   }
@@ -656,7 +699,9 @@ export class ComputersService {
   }
 
   #summary(computer: RunningComputer): ComputerSummary {
-    const state: ComputerLinkState = computer.installing ? "installing" : computer.link.state;
+    const tries = computer.link.state === "connecting" && computer.problem !== null;
+    const link: ComputerLinkState = tries ? "offline" : computer.link.state;
+    const state: ComputerLinkState = computer.installing ? "installing" : link;
     const { id, name, host, bots, macSteps } = computer.stored;
     const waiting = this.#outbox.waiting(id).map(({ id: messageId, agentId, text, problem }) => ({
       id: messageId,
@@ -665,12 +710,15 @@ export class ComputersService {
       problem,
     }));
     const problem = state === "online" ? null : computer.problem;
-    const { reloads, update } = computer;
-    return { id, name, host, bots, waiting, macSteps, state, problem, reloads, update };
+    const { reloads, update, staysOn } = computer;
+    return { id, name, host, bots, waiting, macSteps, state, problem, reloads, update, staysOn };
   }
 
   #publish(): ComputersOverview {
     const overview = this.overview();
+    const text = JSON.stringify(overview);
+    if (!this.#started || text === this.#sent) return overview;
+    this.#sent = text;
     this.#options.changed(overview);
     return overview;
   }

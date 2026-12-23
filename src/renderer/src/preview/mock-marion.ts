@@ -1696,6 +1696,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
             macSteps: "ask",
             reloads: 0,
             update: "current",
+            staysOn: true,
             bots: [
               {
                 id: "agent-laptop",
@@ -1746,6 +1747,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
               macSteps: "ask",
               reloads: 0,
               update: "current",
+              staysOn: true,
             },
           ]),
         remove: async (id) => publish(overview.computers.filter((computer) => computer.id !== id)),

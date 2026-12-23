@@ -172,9 +172,14 @@ export class RemoteInstaller {
     return { id, schema: LATEST_SCHEMA_VERSION, builtAt: Math.floor(details.mtimeMs / 1000) };
   }
 
-  #bundle(arch: RemoteArch, version: RemoteVersion): Promise<string> {
+  async #bundle(arch: RemoteArch, version: RemoteVersion): Promise<string> {
     const known = this.#bundles.get(arch);
-    if (known) return known;
+    if (known) {
+      const target = await known;
+      if (await stat(join(target, "checksums.txt")).catch(() => null)) return target;
+      if (this.#bundles.get(arch) === known) this.#bundles.delete(arch);
+      return this.#bundle(arch, version);
+    }
     const bundle = this.#makeBundle(arch, version);
     this.#bundles.set(arch, bundle);
     bundle.catch(() => this.#bundles.delete(arch));
@@ -187,10 +192,10 @@ export class RemoteInstaller {
     if (await stat(join(target, "checksums.txt")).catch(() => null)) return target;
     await mkdir(cacheDirectory, { recursive: true, mode: 0o700 });
     for (const old of await readdir(cacheDirectory))
-      if (old.startsWith("bundle-") || old.startsWith("making-"))
+      if (old.startsWith(`bundle-${arch}-`) || old.startsWith(`making-${arch}-`))
         await rm(join(cacheDirectory, old), { recursive: true, force: true });
     const engine = await this.#engine(arch);
-    const making = await mkdtemp(join(cacheDirectory, "making-"));
+    const making = await mkdtemp(join(cacheDirectory, `making-${arch}-`));
     await run("/usr/bin/unzip", ["-q", engine, "-d", making]);
     await rename(join(making, "electron"), join(making, REMOTE_BINARY));
     const resources = join(making, "resources");

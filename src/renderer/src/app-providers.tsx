@@ -125,9 +125,16 @@ function startWithoutLastWorkspace(): void {
 }
 
 function ServerScopeBoundary(props: ParentProps<ScopedConversationProps>): JSX.Element {
-  const { activeServerId, serverScopeKey } = useServers();
-  const { followComputer } = useSettings();
+  const { activeServerId, computers, serverScopeKey } = useServers();
+  const { followComputer, readComputerPreferencesSoon } = useSettings();
   createEffect(serverScopeKey, () => followComputer(untrack(activeServerId)), { defer: true });
+  createEffect(
+    () => computers().computers.some(({ id, state }) => id === activeServerId() && state === "online"),
+    (online) => {
+      if (online) readComputerPreferencesSoon();
+    },
+    { defer: true },
+  );
   return (
     <Show keyed when={serverScopeKey()}>
       <ScopedProviders stableConversation={props.stableConversation}>{props.children}</ScopedProviders>

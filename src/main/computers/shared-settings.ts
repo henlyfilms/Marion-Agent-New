@@ -153,6 +153,7 @@ type SeenSettings = Record<string, string | string[]>;
 interface StoredSharedSettings {
   version: 1;
   computers: Record<string, SeenSettings>;
+  emptied: string[];
 }
 
 function decodeSeen(value: unknown): SeenSettings {
@@ -170,6 +171,7 @@ function decodeStored(value: unknown): StoredSharedSettings | null {
   return {
     version: 1,
     computers: Object.fromEntries(Object.entries(value.computers).map(([id, seen]) => [id, decodeSeen(seen)])),
+    emptied: Array.isArray(value.emptied) ? value.emptied.filter(isString) : [],
   };
 }
 
@@ -212,10 +214,11 @@ async function shareList(
   here: SettingsCall,
   there: SettingsCall,
   seen: SeenSetting,
+  emptied: boolean,
 ): Promise<string[]> {
   const [mine, theirs] = await Promise.all([shared.read(here), shared.read(there)]);
   const known = new Set(Array.isArray(seen) ? seen : []);
-  const lostHere = mine.length === 0 && known.size > 1;
+  const lostHere = mine.length === 0 && known.size > 1 && !emptied;
   const inBoth = new Set<string>();
   const change = async (item: SharedItem, work: () => Promise<unknown>, done: boolean) => {
     try {
@@ -261,11 +264,25 @@ export class SharedSettings {
 
   constructor(path: string, here: SettingsCall) {
     this.#here = here;
-    this.#store = new PreferenceStore({ path, defaultValue: { version: 1, computers: {} }, decode: decodeStored });
+    this.#store = new PreferenceStore({
+      path,
+      defaultValue: { version: 1, computers: {}, emptied: [] },
+      decode: decodeStored,
+    });
   }
 
   load(): Promise<void> {
     return runCauseEffect(this.#store.load());
+  }
+
+  async changedHere(): Promise<void> {
+    if (Object.keys(this.#store.get().computers).length === 0) return;
+    const lists = await Promise.all(
+      LISTS.map(async ({ key, read }) => ({ key, size: (await read(this.#here)).length })),
+    );
+    const emptied = lists.filter(({ size }) => size === 0).map(({ key }) => key);
+    if (JSON.stringify(emptied) === JSON.stringify(this.#store.get().emptied)) return;
+    await runCauseEffect(this.#store.update((stored) => ({ ...stored, emptied })));
   }
 
   async share(computerId: string, there: SettingsCall): Promise<void> {
@@ -304,7 +321,9 @@ export class SharedSettings {
     for (const shared of VALUES)
       await attempt(shared.key, () => shareValue(shared, this.#here, there, before[shared.key]));
     for (const shared of LISTS)
-      await attempt(shared.key, () => shareList(shared, this.#here, there, before[shared.key]));
+      await attempt(shared.key, () =>
+        shareList(shared, this.#here, there, before[shared.key], this.#store.get().emptied.includes(shared.key)),
+      );
     if (!setUp) await finishSetup(this.#here, there);
     if (JSON.stringify(seen) !== JSON.stringify(before))
       await this.#save((computers) => ({ ...computers, [computerId]: seen }));

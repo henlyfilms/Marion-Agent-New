@@ -4,7 +4,6 @@ import { readdir, readFile } from "node:fs/promises";
 import { homedir, hostname, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { isKeyOnlyProvider, isManagedRuntimeProvider } from "@marion/contracts/agent-providers";
-import { leadingAddress } from "@marion/contracts/chat-tag-references";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   AgentStatus,
@@ -25,7 +24,6 @@ import {
   agentBrowserProfile,
   agentComputerUseEnabled,
   agentMemoryEnabled,
-  type ChannelCommand,
   DEFAULT_APP_LANGUAGE,
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
   DEFAULT_PROVIDER_ACCOUNT_ID,
@@ -217,6 +215,12 @@ import {
   liveSession,
   pointerOnDesktop,
 } from "./computer-use-target-window";
+import {
+  type CallComputer,
+  dockChannelCommand,
+  performCriticalActionElsewhere,
+  sendFromDockElsewhere,
+} from "./computers/actions-elsewhere";
 import { giveBelongings, readBelongings } from "./computers/bot-belongings";
 import { COMPUTERS_FILE, ComputersService } from "./computers/computers-service";
 import { MAC_STEPS_FOLDER } from "./computers/decided-mac-steps";
@@ -863,7 +867,7 @@ export async function createApplicationServices({
     else if (windowsStayInBackground()) await shell.openExternal(url);
     else await runCauseEffect(externalLinks.open(url));
   };
-  let criticalActionTargets: { agents: AgentService; person: LocalPerson } | null = null;
+  let criticalActionTargets: { agents: AgentService; person: LocalPerson; elsewhere: CallComputer } | null = null;
   const windowKind = aboveAppsWindowKind(false);
   const language = new LanguageService({
     path: join(app.getPath("userData"), LANGUAGE_PREFERENCE_FILE),
@@ -910,7 +914,12 @@ export async function createApplicationServices({
         if (!criticalActionTargets) {
           return Effect.fail(new DynamicIslandFailed({ cause: new Error(sourceText("error.app.notReady")) }));
         }
-        const { agents, person } = criticalActionTargets;
+        const { agents, person, elsewhere } = criticalActionTargets;
+        if (action.serverId !== LOCAL_SERVER_ID)
+          return Effect.tryPromise({
+            try: () => performCriticalActionElsewhere(elsewhere, action),
+            catch: (cause) => new DynamicIslandFailed({ cause }),
+          });
         return performDynamicIslandCriticalAction(action, agents, () => person.conversationSender()).pipe(
           toDynamicIslandFailed,
         );
@@ -932,32 +941,29 @@ export async function createApplicationServices({
         if (!criticalActionTargets) {
           return Effect.fail(new AgentDockFailed({ cause: new Error(sourceText("error.app.notReady")) }));
         }
-        const { agents, person } = criticalActionTargets;
-        if (action.type === "start-thread") {
-          const input = { agentId: action.agentId, text: action.text, clientMessageId: action.clientMessageId };
-          const started = agents.startTask(input, person.conversationSender()).pipe(toAgentDockFailed);
-          return started.pipe(
-            Effect.flatMap((task) =>
-              agentDock.performAction(0, {
+        const { agents, person, elsewhere } = criticalActionTargets;
+        const openStarted = (threadId: string | null) =>
+          threadId === null || action.type !== "start-thread"
+            ? Effect.void
+            : agentDock.performAction(0, {
                 type: "open-thread",
                 serverId: action.serverId,
                 agentId: action.agentId,
-                threadId: task.id,
+                threadId,
                 started: true,
-              }),
-            ),
-          );
+              });
+        if (action.serverId !== LOCAL_SERVER_ID)
+          return Effect.tryPromise({
+            try: () => sendFromDockElsewhere(elsewhere, action),
+            catch: (cause) => new AgentDockFailed({ cause }),
+          }).pipe(Effect.flatMap(openStarted));
+        if (action.type === "start-thread") {
+          const input = { agentId: action.agentId, text: action.text, clientMessageId: action.clientMessageId };
+          const started = agents.startTask(input, person.conversationSender()).pipe(toAgentDockFailed);
+          return started.pipe(Effect.flatMap((task) => openStarted(task.id)));
         }
         if (action.seat.kind === "channel") {
-          const command: ChannelCommand = {
-            type: "send",
-            operationId: action.clientMessageId,
-            channelId: action.seat.id,
-            text: action.text,
-            recipientAgentId: leadingAddress(action.text).mentions[0]?.id ?? null,
-            replyToMessageId: null,
-            attachmentDraftIds: [],
-          };
+          const command = dockChannelCommand(action.seat.id, action.text, action.clientMessageId);
           const sent = agents.channels.command(command, person.channelActor()).pipe(Effect.asVoid);
           return sent.pipe(toAgentDockFailed);
         }
@@ -2962,7 +2968,7 @@ export async function createApplicationServices({
   openOnMac = (url) => linkServer?.openPage(url);
   setRendererMirror((window, channel, args) => {
     linkServer?.broadcast(channel, args);
-    computers.settingsChanged(channel);
+    computers.settingsChangedHere(channel);
     if (phoneServer.port === null) return;
     if (window && window !== windows.getMainWindow()) return;
     phoneServer.broadcast(channel, args);
@@ -3440,7 +3446,11 @@ export async function createApplicationServices({
   service.on("event", (event) => resourceMonitor.observeAgentEvent(event));
   resourceMonitor.start(() => {});
   performance.mark("marion:services.plugin-catalog");
-  criticalActionTargets = { agents: service, person };
+  criticalActionTargets = {
+    agents: service,
+    person,
+    elsewhere: (computerId, channel, payload) => computers.call(computerId, channel, payload),
+  };
   configureAttachmentProtocol({
     mailbox,
     agents: service,

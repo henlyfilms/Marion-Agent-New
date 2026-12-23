@@ -75,9 +75,10 @@ export class DecidedMacSteps {
     return this.#steps.has(id);
   }
 
-  answerTo(id: string): MacStepAnswer | null {
+  answerTo(id: string, computerId: string): MacStepAnswer | null {
     const step = this.#steps.get(id);
-    return step === null ? UNKNOWN : (step?.answer ?? null);
+    if (step === null) return UNKNOWN;
+    return step?.computerId === computerId ? step.answer : null;
   }
 
   unreported(computerId: string): DecidedMacStep[] {

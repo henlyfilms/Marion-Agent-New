@@ -33,6 +33,8 @@ import { whileSettingsTabActive } from "./settings-tab-activity";
 
 const PHONE_CODE_REFRESH_MS = 10_000;
 
+const KEEP_ON_COMMAND = "sudo loginctl enable-linger $USER";
+
 const COMPUTER_STATE_LABEL = {
   online: "server.computers.state.online",
   connecting: "server.computers.state.connecting",
@@ -42,10 +44,11 @@ const COMPUTER_STATE_LABEL = {
 } as const satisfies Record<ComputerLinkState, string>;
 
 const UPDATE_LABEL = {
+  current: null,
   waiting: "server.computers.update.waiting",
   newer: "server.computers.update.newer",
   failed: "server.computers.update.failed",
-} as const satisfies Record<Exclude<ComputerUpdate, "current">, string>;
+} as const satisfies Record<ComputerUpdate, string | null>;
 
 function ComputerPhoneRow(props: { computer: ComputerSummary }) {
   const i18n = useI18n();
@@ -200,26 +203,31 @@ export function SettingsComputersTab(props: { selectMount?: HTMLElement | undefi
             <ItemDescription>{i18n.t("server.computers.description")}</ItemDescription>
           </ItemContent>
         </Item>
-        <For each={computers().computers}>
+        <For each={computers().computers} keyed={({ id }) => id}>
           {(computer) => (
             <>
               <Item class="settings-modal-row">
                 <ItemContent>
-                  <ItemTitle>{computer.name}</ItemTitle>
-                  <ItemDescription role="status">{i18n.t(COMPUTER_STATE_LABEL[computer.state])}</ItemDescription>
-                  <Show when={computer.state === "online" && computer.update !== "current" && computer.update}>
-                    {(update) => <ItemDescription>{i18n.t(UPDATE_LABEL[update()])}</ItemDescription>}
+                  <ItemTitle>{computer().name}</ItemTitle>
+                  <ItemDescription role="status">{i18n.t(COMPUTER_STATE_LABEL[computer().state])}</ItemDescription>
+                  <Show when={computer().state === "online" && UPDATE_LABEL[computer().update]}>
+                    {(label) => <ItemDescription>{i18n.t(label())}</ItemDescription>}
                   </Show>
-                  <Show when={computer.problem}>{(problem) => <ItemDescription>{problem()}</ItemDescription>}</Show>
+                  <Show when={computer().state === "online" && !computer().staysOn}>
+                    <ItemDescription>
+                      {i18n.t("server.computers.staysOff")} <code>{KEEP_ON_COMMAND}</code>
+                    </ItemDescription>
+                  </Show>
+                  <Show when={computer().problem}>{(problem) => <ItemDescription>{problem()}</ItemDescription>}</Show>
                 </ItemContent>
                 <ItemActions>
-                  <Show when={computer.state === "offline"}>
+                  <Show when={computer().state === "offline"}>
                     <Button
                       variant="outline"
                       size="sm"
                       type="button"
                       disabled={busy() !== null}
-                      onClick={() => void run(computer.id, () => settingsPort().computers.reconnect(computer.id))}
+                      onClick={() => void run(computer().id, () => settingsPort().computers.reconnect(computer().id))}
                     >
                       {i18n.t("server.computers.retry")}
                     </Button>
@@ -229,24 +237,24 @@ export function SettingsComputersTab(props: { selectMount?: HTMLElement | undefi
                     size="sm"
                     type="button"
                     disabled={busy() !== null}
-                    onClick={() => void run(computer.id, () => settingsPort().computers.remove(computer.id))}
+                    onClick={() => void run(computer().id, () => settingsPort().computers.remove(computer().id))}
                   >
                     {i18n.t("server.computers.remove")}
                   </Button>
                 </ItemActions>
               </Item>
               <ComputerMacStepsRow
-                computer={computer}
+                computer={computer()}
                 selectMount={props.selectMount}
                 disabled={busy() !== null}
                 onChange={(setting) =>
-                  void run(computer.id, () =>
-                    settingsPort().computers.setMacSteps({ computerId: computer.id, setting }),
+                  void run(computer().id, () =>
+                    settingsPort().computers.setMacSteps({ computerId: computer().id, setting }),
                   )
                 }
               />
-              <Show when={computer.state === "online"}>
-                <ComputerPhoneRow computer={computer} />
+              <Show when={computer().state === "online"}>
+                <ComputerPhoneRow computer={computer()} />
               </Show>
             </>
           )}

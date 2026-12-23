@@ -155,6 +155,16 @@ describe("SharedSettings", () => {
     expect(mac.texts).toEqual(["Speak plainly", "Use metric units"]);
   });
 
+  it("removes the entries everywhere when the owner empties the list, also while the computer is off", async () => {
+    await settings.share("laptop", laptop.call);
+    mac.memories = [];
+    await settings.changedHere();
+    const restarted = new SharedSettings(join(folder, "shared.json"), mac.call);
+    await restarted.load();
+    await restarted.share("laptop", laptop.call);
+    expect([mac.texts, laptop.texts]).toEqual([[], []]);
+  });
+
   it("leaves the color palette of each computer alone", async () => {
     laptop.appearance = { appearance: "dark", palette: null };
     mac.appearance = { appearance: "light", palette: "cobalt" };

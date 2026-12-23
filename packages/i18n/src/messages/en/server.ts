@@ -108,6 +108,8 @@ export const messages = defineMessages("server", {
   "server.computers.state.installing":
     "Marion Agent is copied to this computer. This takes a few minutes the first time.",
   "server.computers.state.failed": "Not ready",
+  "server.computers.staysOff":
+    "Linux can stop the bots here as soon as this Mac closes. To keep them on, run this command once on this computer:",
   "server.computers.update.waiting":
     "A new version of Marion Agent waits here until its bots finish their work. They go on working until then.",
   "server.computers.update.newer":

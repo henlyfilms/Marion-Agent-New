@@ -148,7 +148,7 @@ export class MacSteps {
     const known = this.#open.get(place.id);
     const open = new Map<string, OpenMacStep>();
     for (const request of await place.asks.list()) {
-      const answer = this.#decided.answerTo(request.id);
+      const answer = this.#decided.answerTo(request.id, place.id);
       if (answer) {
         await place.asks.answer(request.id, answer);
         await this.#decided.reported(request.id);

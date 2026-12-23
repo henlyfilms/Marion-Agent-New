@@ -18,7 +18,7 @@ import { PHONE_SESSION_COOKIE } from "../phone-access/phone-server";
 
 const logger = createMarionLogger("computer-link");
 
-const RECONNECT_DELAYS_MS = [500, 1_000, 2_000, 5_000, 10_000, 20_000];
+const RECONNECT_DELAYS_MS = [500, 1_000, 2_000, 5_000, 10_000, 20_000, 20_000, 20_000, 20_000, 60_000];
 const HANDSHAKE_TIMEOUT_MS = 15_000;
 const PING_AFTER_MS = 10_000;
 const SILENCE_LIMIT_MS = 25_000;
@@ -303,7 +303,7 @@ export class ComputerLink {
 
   #scheduleRetry(): void {
     if (!this.#running || this.#retry) return;
-    const delay = RECONNECT_DELAYS_MS[Math.min(this.#attempt, RECONNECT_DELAYS_MS.length - 1)] ?? 20_000;
+    const delay = RECONNECT_DELAYS_MS[Math.min(this.#attempt, RECONNECT_DELAYS_MS.length - 1)] ?? 60_000;
     this.#attempt += 1;
     this.#retry = setTimeout(() => {
       this.#retry = null;
@@ -339,8 +339,19 @@ export class ComputerLink {
     if (!endpoint || !this.#pending.has(id)) return;
     try {
       const bytes = Buffer.from(await body.arrayBuffer());
-      const response = await this.#request(endpoint, "POST", PHONE_UPLOAD_PATH, {}, bytes, PHONE_UPLOAD_TIMEOUT_MS);
-      const text = await readText(response, RESULT_LIMIT);
+      const { response, text } = await this.#request(
+        endpoint,
+        "POST",
+        PHONE_UPLOAD_PATH,
+        {},
+        bytes,
+        PHONE_UPLOAD_TIMEOUT_MS,
+      )
+        .then(async (answer) => ({ response: answer, text: await readText(answer, RESULT_LIMIT) }))
+        .catch((error: unknown) => {
+          logger.info("A file did not reach another computer.", toLogValue(error));
+          throw new ComputerOffline(this.#options.unreachable(), true);
+        });
       const message = response.statusCode === 200 ? decodePhoneServerMessage(text) : null;
       if (message?.t !== "result" || message.id !== id)
         throw new Error(`The other computer refused the file (HTTP ${response.statusCode ?? 0}).`);

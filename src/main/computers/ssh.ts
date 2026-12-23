@@ -143,14 +143,15 @@ export async function openTunnel(host: string, remotePort: number, closed: () =>
       ...COMMON_OPTIONS,
       "-o",
       "ExitOnForwardFailure=yes",
-      "-N",
       "-L",
       `127.0.0.1:${port}:127.0.0.1:${remotePort}`,
       "--",
       requireHost(host),
+      "cat",
     ],
-    { stdio: ["ignore", "ignore", "pipe"] },
+    { stdio: ["pipe", "ignore", "pipe"] },
   );
+  child.stdin?.on("error", () => undefined);
   let problem = "";
   let ended = false;
   let ready = false;

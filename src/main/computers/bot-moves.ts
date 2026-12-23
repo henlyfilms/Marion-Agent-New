@@ -111,6 +111,10 @@ export class BotMoves {
     });
   }
 
+  alone(work: () => Promise<void>): Promise<void> {
+    return this.#serial(work);
+  }
+
   busy(): boolean {
     return this.#active.size > 0;
   }

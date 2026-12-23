@@ -155,17 +155,21 @@ function ComputerBots(props: { group: ComputerGroup; onOpen: () => void }) {
       </Button>
       <Show when={open()}>
         <div id={bodyId()} class="computer-bots-body">
-          <For each={props.group.bots} fallback={<p class="computer-bots-empty">{t("server.computers.noBots")}</p>}>
+          <For
+            each={props.group.bots}
+            keyed={({ id }) => id}
+            fallback={<p class="computer-bots-empty">{t("server.computers.noBots")}</p>}
+          >
             {(bot) => (
               <Button
                 type="button"
                 variant="ghost"
                 class="computer-bots-row"
-                aria-label={t("server.computers.openBot", { bot: bot.name, name: props.group.name })}
-                onClick={() => (away() ? openAway(bot, props.group.id) : openBot(bot))}
+                aria-label={t("server.computers.openBot", { bot: bot().name, name: props.group.name })}
+                onClick={() => (away() ? openAway(bot(), props.group.id) : openBot(bot()))}
               >
-                <AgentAvatar agent={avatarOf(bot)} mood="idle" class="computer-bots-avatar" />
-                <span class="computer-bots-name">{bot.name}</span>
+                <AgentAvatar agent={avatarOf(bot())} mood="idle" class="computer-bots-avatar" />
+                <span class="computer-bots-name">{bot().name}</span>
               </Button>
             )}
           </For>
@@ -222,9 +226,15 @@ export function OtherComputerBots(props: { onOpen: () => void }) {
   ]);
   return (
     <>
-      <For each={computers().moves}>{(move) => <MoveRow move={move} />}</For>
-      <For each={computers().copies.filter((copy) => copy.only)}>{(copy) => <OnlyCopyRow copy={copy} />}</For>
-      <For each={groups()}>{(group) => <ComputerBots group={group} onOpen={props.onOpen} />}</For>
+      <For each={computers().moves} keyed={({ agentId }) => agentId}>
+        {(move) => <MoveRow move={move()} />}
+      </For>
+      <For each={computers().copies.filter((copy) => copy.only)} keyed={({ agentId }) => agentId}>
+        {(copy) => <OnlyCopyRow copy={copy()} />}
+      </For>
+      <For each={groups()} keyed={({ id }) => id}>
+        {(group) => <ComputerBots group={group()} onOpen={props.onOpen} />}
+      </For>
     </>
   );
 }

@@ -466,22 +466,22 @@ const Settings = createSimpleContext({
 
     async function readComputerPreferences(): Promise<void> {
       const read = ++computerPreferencesRead;
-      const [busyMessageMode, agentDefaults, memoryLimit, automation] = await Promise.all([
+      const [busyMessageMode, agentDefaults, memoryLimit, automation] = await Promise.allSettled([
         settingsPort().getBusyMessageModePreference(),
         settingsPort().getAgentDefaults(),
         settingsPort().getAgentMemoryLimitPreference(),
-        settingsPort()
-          .getApprovalAutomation()
-          .catch(() => null),
+        settingsPort().getApprovalAutomation(),
       ]);
       if (read !== computerPreferencesRead) return;
-      if (automation) setApprovalAutomation(automation);
+      if (automation.status === "fulfilled") setApprovalAutomation(automation.value);
       setGeneralSettings((current) => ({
         ...current,
-        busyMessageMode: busyMessageMode.mode,
-        agentDefaults,
-        agentMemoryLimit: memoryLimit.limit,
+        ...(busyMessageMode.status === "fulfilled" ? { busyMessageMode: busyMessageMode.value.mode } : {}),
+        ...(agentDefaults.status === "fulfilled" ? { agentDefaults: agentDefaults.value } : {}),
+        ...(memoryLimit.status === "fulfilled" ? { agentMemoryLimit: memoryLimit.value.limit } : {}),
       }));
+      for (const result of [busyMessageMode, agentDefaults, memoryLimit])
+        if (result.status === "rejected") throw result.reason;
     }
 
     let soonRead: Promise<void> | null = null;
@@ -591,6 +591,7 @@ const Settings = createSimpleContext({
       preferencesLoadFailed: () => preferencesLoad() === "failed",
       reloadPreferences: loadPreferences,
       followComputer,
+      readComputerPreferencesSoon,
       generalSettings,
       builtInDisplayGeometry,
       updateGeneralSettings,

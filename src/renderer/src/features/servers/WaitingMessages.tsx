@@ -14,19 +14,19 @@ export function WaitingMessages(props: { messages: readonly WaitingMessage[] }) 
       .computers.dismissMessage(id)
       .then(applyOverview, () => undefined);
   return (
-    <For each={props.messages}>
+    <For each={props.messages} keyed={({ id }) => id}>
       {(message) => (
         <div class="waiting-message">
           <span class="waiting-message-text">
-            {message.problem
-              ? t("server.computers.notice.failed", { text: message.text, problem: message.problem })
-              : t("server.computers.notice.waiting", { text: message.text })}
+            {message().problem
+              ? t("server.computers.notice.failed", { text: message().text, problem: message().problem ?? "" })
+              : t("server.computers.notice.waiting", { text: message().text })}
           </span>
           <IconButton
             size="icon-xs"
             variant="ghost"
             label={t("server.computers.notice.remove")}
-            onClick={() => dismiss(message.id)}
+            onClick={() => dismiss(message().id)}
           >
             <X aria-hidden="true" />
           </IconButton>

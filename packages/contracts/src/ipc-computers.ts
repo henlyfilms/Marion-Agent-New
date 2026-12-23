@@ -32,6 +32,7 @@ export interface ComputerSummary {
   macSteps: MacStepsSetting;
   reloads: number;
   update: ComputerUpdate;
+  staysOn: boolean;
 }
 
 export interface WaitingMessage {
@@ -176,7 +177,8 @@ function isComputer(value: unknown): value is ComputerSummary {
     value.waiting.every(isWaiting) &&
     isMacStepsSetting(value.macSteps) &&
     Number.isSafeInteger(value.reloads) &&
-    COMPUTER_UPDATES.some((update) => update === value.update)
+    COMPUTER_UPDATES.some((update) => update === value.update) &&
+    typeof value.staysOn === "boolean"
   );
 }
 

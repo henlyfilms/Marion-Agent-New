@@ -73,6 +73,8 @@ The Mac sends a ping every 10 seconds. After 25 seconds without a byte it ends t
 - A window of the Mac can also run the `DESKTOP_ONLY` calls of the selected computer, such as to show a
   password. An iPhone cannot, also not through `computers.call`.
 - To copy a password of the other computer, the Mac reads it and writes its own clipboard.
+- The Dynamic Island and the agent dock send an answer or a message to the computer where the bot lives
+  (`actions-elsewhere.ts`).
 - A page that the other computer wants to open, such as a provider sign-in, opens on the Mac. It must be
   `https`, and the owner must have pressed a button that opens a page there in the last 2 minutes. Each
   press opens one page (`expected-pages.ts`).
@@ -151,6 +153,7 @@ each computer, so it knows which side changed.
   exists only there stays there. An entry that the Mac removed is removed there.
 - A computer that is not set up yet only receives. So a new or repaired computer cannot empty the Mac.
 - If a list of the Mac that had entries is suddenly empty, it is filled again, only with entries that it had.
+  If the owner emptied the list, the Mac keeps a note of that, and the other computers empty theirs too.
 
 ## iPhone without the Mac
 
