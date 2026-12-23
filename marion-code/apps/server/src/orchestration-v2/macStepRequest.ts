@@ -88,7 +88,13 @@ export function macStepNotice(
     notification: {
       source,
       outcome: succeeded ? "completed" : stopped ? "cancelled" : "failed",
-      summary: succeeded ? "Mac step done" : stopped ? "Mac step stopped" : "Mac step failed",
+      summary: succeeded
+        ? "Mac step done"
+        : stopped
+          ? "Mac step stopped"
+          : result.outcome === "unknown"
+            ? "Mac step interrupted"
+            : "Mac step failed",
     },
   };
 }
