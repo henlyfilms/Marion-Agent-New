@@ -3,15 +3,15 @@
     "version": "0.89.0",
     "date": "2026-12-22",
     "notices": [
-      "To use your laptop, open Marion Code, Settings, Environments. Then sign in to Claude and Codex there with one click."
+      "To use another computer, open Marion Code, Settings, Environments. It needs Linux (on Windows: Ubuntu in WSL) and Node.js 22 or 24. Then sign in to Claude and Codex there with one click."
     ],
     "groups": [
       {
         "type": "added",
         "items": [
-          "Run Marion Code chats on another computer, so your Mac keeps its memory free. Marion Agent installs what it needs there and keeps it up to date.",
-          "Start a chat on another computer, or move one there and back at any time. Pick the computer under the message box. Messages, files and uncommitted changes go along.",
-          "Write a reply while the other computer is off. It waits, also after a restart, and goes out once when the computer is back.",
+          "Run Marion Code chats on another computer, so your Mac keeps its memory free. Marion Agent puts its own server there and keeps it up to date.",
+          "Start a chat on another computer, or move one there and back between two replies. Pick the computer under the message box. Messages, files and uncommitted changes go along. Files with passwords stay.",
+          "Write a reply while the other computer is off. It waits, also after a restart, and goes out once when the computer is back and Marion Code is open.",
           "Let a chat on another computer ask for a step that needs your Mac. You see the full command, and it runs only after you click Allow once."
         ]
       }

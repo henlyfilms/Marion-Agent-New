@@ -93,9 +93,17 @@ in the safety folder and the error names that folder.
 The broker writes to the disk that it asks for the commit before it asks. So after a restart in steps 1 and 2,
 the other computer cannot have the chat: the broker asks for at most 30 seconds, then opens the first copy.
 
+Placing the files of a large project can take longer than one request may wait. So `commit` answers null after
+20 seconds while it still works, and the broker asks again. A computer that works is not "away", so the window
+does not offer "Open here" then.
+
 If the other computer never answers after that point, the owner can click "Open here" (`openHere`), for a chat
 that was on this Mac. The broker asks one last time. A "yes" ends the move as usual. Without an answer, the
-chat opens on this Mac and the message says that the other computer can also have an open copy.
+chat opens on this Mac and the message says that the other computer can also have an open copy. The broker
+keeps asking for the cancel while Marion runs, and a computer that hears it stops before it stores the chat.
+
+The broker remembers which ended moves no window showed (`ended`, `told`), so that the owner also hears what
+stayed behind when Marion was closed at the end.
 
 SQLite does not wait for the disk at each commit (`synchronous = NORMAL`), so a power loss can undo the last
 ones. `flushCommits` in `persistence/durable.ts` waits for the disk at the few steps that decide where the chat
@@ -117,6 +125,28 @@ The number of a move names a folder, so `ChatMoveId` refuses all but letters, di
 
 Nothing starts on the other computer because a chat arrives. It gets one `thread.created` event for each chat.
 The relay to phones skips it, and an open window loads the chat again.
+
+### What a returning chat may not bring
+
+Another computer can be broken into, and the owner does not look at each file that comes back. So the receiver
+trusts nothing in the package (`chatMoveGuard.ts`, `chatMoveRows.ts`):
+
+- No path may lead into a `.git` folder or make a folder that Git takes for a store of its own. Git runs programs
+  that such a store names. The folder of the chat may not be a link to a place outside its project.
+- Each row must belong to the chat, its helpers or a source of it. A chat that exists here and did not leave with
+  this one is never changed. A run that is not finished is refused, because a restart could start it.
+- The broker refuses a package for another chat or another project than the check showed.
+
+These rules also apply to each move that does not start on the Mac (`guarded`):
+
+- The chat keeps the permission level that it had here. A new chat gets at most the usual level of its project.
+  The other computer can only lower it. Tool switches come from the copy here, and a chat does not go on by itself
+  after a usage limit.
+- Settings that let an AI tool run commands by itself (`isAgentSetting`) stay as they are here. The other version
+  goes to `<userdata>/chat-moves/<move>/held`, and the window names it.
+
+This does not make the project files safe to run. A changed script runs when the owner or an agent starts it, as
+with each change that comes from Git.
 
 ### New chats, typed text and the window
 
