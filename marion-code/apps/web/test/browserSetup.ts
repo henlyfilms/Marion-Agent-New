@@ -1,7 +1,13 @@
-import { beforeEach } from "vite-plus/test";
+import { beforeEach, vi } from "vite-plus/test";
 import { commands } from "vite-plus/test/browser";
 
 import { initializeI18n } from "../src/i18n/initializeI18n";
+
+// The runner's own frame looks like the window in Marion Agent, but no server answers behind it.
+vi.mock(import("../src/connection/sshBridge"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getSshBridge: () => window.desktopBridge,
+}));
 
 declare module "vite-plus/test/browser" {
   interface BrowserCommands {
