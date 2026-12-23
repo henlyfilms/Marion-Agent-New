@@ -24,7 +24,7 @@ import { ContentFlow, ContentSwap } from "@marion/ui/content-stage";
 import { formatUsageRefreshedAt } from "@marion/ui/features/account/AccountUsageDetails";
 import type { AccountUsageProviderRow } from "@marion/ui/features/account/account-usage-view";
 import { AgentUsageReport } from "@marion/ui/features/usage/AgentUsageReport";
-import { type BillingLinks, BillingView } from "@marion/ui/features/usage/BillingView";
+import { type BillingAccount, type BillingLinks, BillingView } from "@marion/ui/features/usage/BillingView";
 import { type UsageLimitsActions, UsageLimitsPooled } from "@marion/ui/features/usage/UsageLimitsPooled";
 import { UsageProviderFilter } from "@marion/ui/features/usage/UsageProviderFilter";
 import { UsageQuotaStrip } from "@marion/ui/features/usage/UsageQuotaStrip";
@@ -82,10 +82,11 @@ interface AgentUsagePanelProps {
   onEnvironment?: ((serverId: string) => void) | undefined;
   onSetPrices?: ((model?: string) => void) | undefined;
   covered?: boolean | undefined;
-  billingRequested?: boolean | undefined;
+  billingRequested?: BillingAccount | boolean | undefined;
   onBillingShown?: (() => void) | undefined;
   onOpenApp?: ((appId: string) => void) | undefined;
   onOpenProviders?: (() => void) | undefined;
+  onOpenLifeSettings?: (() => void) | undefined;
 }
 
 interface UsageState {
@@ -162,7 +163,17 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
   );
 }
 
-function BillingPanel(props: { billing: BillingController; links: BillingLinks }) {
+interface BillingHistoryView {
+  account: BillingAccount | null;
+  reveal: boolean;
+}
+
+function BillingPanel(props: {
+  billing: BillingController;
+  links: BillingLinks;
+  history: BillingHistoryView;
+  onHistory: (history: BillingHistoryView) => void;
+}) {
   const { t } = useText();
   return (
     <>
@@ -189,6 +200,10 @@ function BillingPanel(props: { billing: BillingController; links: BillingLinks }
             refreshing={props.billing.state.refreshing}
             actions={props.billing.actions}
             links={props.links}
+            account={props.history.account}
+            revealPayments={props.history.reveal}
+            onAccount={(account) => props.onHistory({ account, reveal: false })}
+            onPaymentsRevealed={() => props.onHistory({ ...props.history, reveal: false })}
           />
         )}
       </Show>
@@ -227,6 +242,7 @@ function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePane
     initial: { serverId: target.serverId, range: initialRange },
   });
   const billing = createBillingController(port);
+  const [history, setHistory] = createSignal<BillingHistoryView>({ account: null, reveal: false });
   const billingLinks: BillingLinks = {
     openUrl: (url) => void port().openUrl(url),
     get openGmail() {
@@ -235,6 +251,9 @@ function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePane
     },
     get openProviders() {
       return props.onOpenProviders;
+    },
+    get openLifeSettings() {
+      return props.onOpenLifeSettings;
     },
   };
   const agents = () => reports.state.value?.agents ?? [];
@@ -354,9 +373,10 @@ function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePane
     setNow(Date.now());
   };
   createEffect(
-    () => props.billingRequested === true,
+    () => props.billingRequested ?? false,
     (requested) => {
-      if (!requested) return;
+      if (requested === false) return;
+      if (requested !== true) setHistory({ account: requested, reveal: true });
       showView("billing");
       props.onBillingShown?.();
     },
@@ -544,7 +564,12 @@ function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePane
             <Show
               when={state.view === "limits" ? props.limits : null}
               fallback={
-                <Show when={state.view === "limits"} fallback={<BillingPanel billing={billing} links={billingLinks} />}>
+                <Show
+                  when={state.view === "limits"}
+                  fallback={
+                    <BillingPanel billing={billing} links={billingLinks} history={history()} onHistory={setHistory} />
+                  }
+                >
                   <p class="agent-usage-notice" role="status">
                     {t("usage.limits.empty")}
                   </p>

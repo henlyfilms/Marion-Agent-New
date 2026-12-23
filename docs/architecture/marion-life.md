@@ -87,6 +87,12 @@ stays in the file until the answer is sent.
 repository is named, asks the owner, and runs `claude --cloud <goal>` in the folder until it prints a
 `claude.ai/code` link.
 
+## AI payments
+
+`list_ai_payments` is not in the tool list that agents see. Only Usage > Billing calls it
+(`src/main/billing/billing-life.ts`). An older Marion Life answers "missing tool", and Billing says that
+Marion Life needs an update. The contract is section 9 of `MARION_AGENT_CONNECTOR.md` in Marion Life.
+
 ## Outage notices
 
 `src/main/outage-monitor.ts` reads `net.isOnline()` every 10 seconds and the power events. Two offline

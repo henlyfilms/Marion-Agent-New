@@ -12,6 +12,7 @@ const STATES: BillingStates = {
   reports: { "claude-api": "ready", "openai-api": "ready" },
   modal: "ready",
   colab: "ready",
+  life: "ready",
   mail: {
     state: "ready",
     accounts: ["owner@example.com"],

@@ -1,10 +1,16 @@
-import type { BillingOverview, BillingPlan, BillingPlanChange, BillingWarning } from "@marion/contracts/ipc";
+import type {
+  BillingLifeState,
+  BillingOverview,
+  BillingPlan,
+  BillingPlanChange,
+  BillingWarning,
+} from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import { Button, Info, TriangleAlert } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { For, Match, Show, Switch } from "solid-js";
 import { type TextValue, useText } from "../../text";
-import { type BillingLinks, billingDate, billingServiceLabels } from "./billing-format";
+import { type BillingLinks, billingDate, billingServiceLabels, MARION_LIFE_URL } from "./billing-format";
 import { usageCost } from "./usage-format";
 
 function BillingFigure(props: { label: string; value: string; children?: JSX.Element }) {
@@ -87,6 +93,41 @@ function BillingPlanValue(props: { overview: BillingOverview; refreshing: boolea
   );
 }
 
+const LIFE_START = {
+  "not-set-up": "billing.life.notSetUp",
+  "needs-update": "billing.life.needsUpdate",
+  ready: "billing.life.empty",
+  refused: "billing.life.refused",
+  failed: "billing.life.failed",
+  unread: "billing.state.unread",
+} as const satisfies Record<BillingLifeState, AppTextKey>;
+
+export function BillingLifeButton(props: {
+  overview: BillingOverview;
+  links: BillingLinks;
+  variant?: "outline" | undefined;
+}) {
+  const { t } = useText();
+  const action = (): { label: AppTextKey; run: () => void } | null => {
+    const { state } = props.overview.life;
+    const settings = props.links.openLifeSettings;
+    if (state === "not-set-up" || state === "refused")
+      return settings
+        ? { label: state === "refused" ? "billing.life.fix" : "billing.life.connect", run: settings }
+        : null;
+    return { label: "billing.life.open", run: () => props.links.openUrl(MARION_LIFE_URL) };
+  };
+  return (
+    <Show when={action()}>
+      {(open) => (
+        <Button variant={props.variant} size="sm" type="button" onClick={() => open().run()}>
+          {t(open().label)}
+        </Button>
+      )}
+    </Show>
+  );
+}
+
 export function BillingTotals(props: { overview: BillingOverview; refreshing: boolean; links: BillingLinks }) {
   const text = useText();
   const { t } = text;
@@ -95,16 +136,12 @@ export function BillingTotals(props: { overview: BillingOverview; refreshing: bo
   const receiptsNote = (): AppTextKey | null => {
     if (props.overview.receipts.state === "refused") return "billing.receipts.refused";
     if (props.overview.receipts.inboxOnly) return "billing.receipts.inboxOnly";
-    if (props.overview.receipts.missed) return "billing.receipts.missed";
-    return props.overview.receipts.state === "not-set-up" && !billingPaidKnown(props.overview)
-      ? "billing.receipts.start"
-      : null;
+    return props.overview.receipts.missed ? "billing.receipts.missed" : null;
   };
-  const gmailLabel = (): AppTextKey => {
-    if (props.overview.receipts.state === "refused") return "billing.receipts.fix";
-    return props.overview.receipts.inboxOnly || props.overview.receipts.missed
-      ? "billing.receipts.open"
-      : "billing.receipts.connect";
+  const lifeNote = (): AppTextKey | null => {
+    const { state } = props.overview.life;
+    if (billingPaidKnown(props.overview) || (state === "unread" && props.refreshing)) return null;
+    return LIFE_START[state];
   };
   return (
     <section class="usage-hero" aria-label={t("billing.total.label")}>
@@ -137,10 +174,18 @@ export function BillingTotals(props: { overview: BillingOverview; refreshing: bo
             <Show when={props.links.openGmail}>
               {(open) => (
                 <Button size="sm" type="button" onClick={() => open()()}>
-                  {t(gmailLabel())}
+                  {t(props.overview.receipts.state === "refused" ? "billing.receipts.fix" : "billing.receipts.open")}
                 </Button>
               )}
             </Show>
+          </p>
+        )}
+      </Show>
+      <Show when={lifeNote()}>
+        {(note) => (
+          <p class="billing-start">
+            <span>{t(note())}</span>
+            <BillingLifeButton overview={props.overview} links={props.links} />
           </p>
         )}
       </Show>

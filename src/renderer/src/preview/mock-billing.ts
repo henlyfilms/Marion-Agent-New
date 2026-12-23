@@ -46,6 +46,8 @@ function mockCredit(change: Partial<BillingApiCredit> & Pick<BillingApiCredit, "
     leftSource: null,
     leftReadOn: null,
     leftFollowsUse: false,
+    localMonthUsd: null,
+    localMonthPartial: false,
     ...change,
   };
 }
@@ -101,6 +103,15 @@ export function mockBilling(): MarionDesktopApi["billing"] {
       note: "Refund",
       source: "typed",
     },
+    {
+      id: "life:mock-6",
+      service: "google",
+      date: earlier(0),
+      amountUsd: 19.99,
+      taxUsd: null,
+      note: "Google AI Pro",
+      source: "life",
+    },
   ];
   let plans: BillingPlan[] = [
     mockPlan({
@@ -136,6 +147,7 @@ export function mockBilling(): MarionDesktopApi["billing"] {
       paidUsd: 25,
       usedUsd: 21.4,
       monthUsedUsd: 6.2,
+      localMonthUsd: 4.1,
       leftUsd: 3.6,
       leftSource: "calculated",
       leftReadOn: today,
@@ -199,6 +211,7 @@ export function mockBilling(): MarionDesktopApi["billing"] {
         readAt: new Date().toISOString(),
         unread,
       },
+      life: { state: "ready", readAt: new Date().toISOString(), found: 1 },
       payments: listed,
       months: [0, -1, -2, -3].map((offset) => {
         const entry = addBillingMonths(`${month}-01`, offset).slice(0, 7);

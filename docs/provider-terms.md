@@ -79,6 +79,7 @@ Before you use a subscription plan, read what the provider says about third-part
 
 Usage > Billing uses only sources that the providers publish for programs, and the owner's own mail:
 
+- The AI subscriptions and expenses that the owner keeps in their own Marion Life.
 - Receipts in the owner's Gmail, read with an
   [app password](https://support.google.com/accounts/answer/185833).
 - The [Claude cost report](https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api)

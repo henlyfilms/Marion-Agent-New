@@ -38,6 +38,7 @@ let olderMails: GmailMail[];
 let keys: Map<BillingKeyProvider, string>;
 let findMails: ((query: string) => GmailMail[]) | null;
 let waitFor: Promise<void> | null;
+let life: (() => Effect.Effect<unknown, { readonly kind: string }>) | null;
 let planTypes: Record<"chatgpt" | "google", string | null>;
 
 async function command(name: string, script: string): Promise<void> {
@@ -87,6 +88,7 @@ async function open(use: unknown = { buckets: [], sources }) {
         return Effect.succeed(input.query.startsWith(BILLING_MAIL_QUERIES[0]) ? mails : []);
       },
     },
+    life: { isOn: () => life !== null, read: () => (life ? life() : Effect.fail({ kind: "refused" })) },
     keys: {
       get: (provider) => keys.get(provider) ?? null,
       set: async (provider, key) => {
@@ -120,6 +122,7 @@ beforeEach(async () => {
   olderMails = [];
   findMails = null;
   waitFor = null;
+  life = null;
   keys = new Map();
   planTypes = { chatgpt: "prolite", google: null };
   await mkdir(join(home, ".local", "bin"), { recursive: true });
@@ -714,5 +717,63 @@ describe("billing readers", () => {
       ["chatgpt", 0],
       ["google", null],
     ]);
+  });
+});
+
+describe("Marion Life", () => {
+  const answer = {
+    ok: true,
+    version: 1,
+    subscriptions: [
+      {
+        id: "personal:a",
+        name: "Claude Max 5x",
+        amount_cents: 10_000,
+        cycle: "monthly",
+        first: "2026-11-09",
+        active: true,
+      },
+    ],
+    expenses: [],
+  };
+
+  it("reads the payments, keeps them for a failed read, and forgets them when the link goes off", async () => {
+    life = () => Effect.succeed(answer);
+    const { service, refresh, store } = await open();
+    const read = await refresh();
+    expect(read.life).toMatchObject({ state: "ready", found: 1 });
+    expect(read.totals).toMatchObject({ monthUsd: 100, allUsd: 200 });
+    life = () => Effect.fail({ kind: "failed" });
+    now += 60_000;
+    const failed = await refresh();
+    expect(failed.life.state).toBe("failed");
+    expect(failed.totals.allUsd).toBe(200);
+    const saved = JSON.parse(await readFile(join(home, BILLING_FILE), "utf8"));
+    expect(decodeBillingFile(saved)?.life).toEqual(store.get().life);
+    life = null;
+    expect(service.read().totals.allUsd).toBeNull();
+    const off = await refresh();
+    expect(off.life).toEqual({ state: "not-set-up", readAt: null, found: 0 });
+    expect(store.get().life).toBeNull();
+  });
+
+  it.each([
+    ["missing-tool", "needs-update"],
+    ["refused", "refused"],
+    ["uncertain", "failed"],
+  ])("shows the %s answer as %s", async (kind, state) => {
+    life = () => Effect.fail({ kind });
+    const { refresh } = await open();
+    expect((await refresh()).life.state).toBe(state);
+  });
+
+  it("refuses an answer that is not payments, and an edit of a payment that lives in Marion Life", async () => {
+    life = () => Effect.succeed({ error: "failed" });
+    const { refresh, service } = await open();
+    expect((await refresh()).life.state).toBe("failed");
+    const id = "life:personal:a:2026-12-09";
+    const edit = { id, service: "claude", date: "2026-12-09", amountUsd: 5, note: "" } as const;
+    await expect(Effect.runPromise(service.editPayment(edit))).rejects.toThrow();
+    await expect(Effect.runPromise(service.removePayment(id))).rejects.toThrow();
   });
 });

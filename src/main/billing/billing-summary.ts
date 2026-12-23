@@ -3,7 +3,9 @@ import {
   BILLING_API_PROVIDERS,
   BILLING_LIMITS,
   BILLING_PLAN_PROVIDERS,
+  type BillingApiProvider,
   type BillingKeyProvider,
+  type BillingLifeState,
   type BillingMail,
   type BillingMailState,
   type BillingMonth,
@@ -18,6 +20,7 @@ import {
 } from "@marion/contracts/ipc";
 import { apiCredit, isLowCredit, reportedUse } from "./billing-credits";
 import { localDay } from "./billing-days";
+import { lifeBilling } from "./billing-life";
 import type { MailFact } from "./billing-mails";
 import { billingPayments, type KnownPayment, type ReceiptPayment, receiptPayments } from "./billing-payments";
 import { type PlanFacts, planChanges, planFacts, planHistory, planWarnings } from "./billing-plans";
@@ -49,6 +52,7 @@ export interface BillingStates {
   reports: Record<BillingKeyProvider, BillingReportState>;
   modal: BillingReadState;
   colab: BillingReadState;
+  life: BillingLifeState;
   mail: { state: BillingMailState; accounts: string[]; inboxOnly: boolean; missed: boolean; readAt: string | null };
 }
 
@@ -82,7 +86,7 @@ function planWithValue(facts: PlanFacts, state: BillingReadState, today: string,
 
 export function planPeriodStarts(file: BillingFile, today: string): string[] {
   const receipts = receiptPayments(file);
-  const payments = billingPayments(file);
+  const payments = billingPayments(file, today);
   return BILLING_PLAN_PROVIDERS.flatMap((provider) => {
     const start = planFacts(file, provider, planHistory(file, provider, receipts, payments), today).periodStart;
     return start !== null && start <= today ? [start] : [];
@@ -173,6 +177,28 @@ function unreadMail(mail: MailFact): BillingMail {
   };
 }
 
+const API_USE_PROVIDERS = {
+  "claude-api": "claude",
+  "openai-api": "chatgpt",
+  "gemini-api": "google",
+} as const satisfies Record<BillingApiProvider, BillingPlanProvider>;
+
+function localApiUse(
+  api: BillingApiProvider,
+  rows: readonly BillingUse[] | null,
+  use: MachineUse | null,
+): { localMonthUsd: number | null; localMonthPartial: boolean } {
+  const provider = API_USE_PROVIDERS[api];
+  const value =
+    rows === null || !use?.readProviders.includes(provider)
+      ? null
+      : useValue(rows.filter((row) => row.provider === provider && row.kind === "api"));
+  return {
+    localMonthUsd: value?.usd ?? null,
+    localMonthPartial: value !== null && (value.partial || use?.partialProviders.includes(provider) === true),
+  };
+}
+
 export function billingOverview(
   file: BillingFile,
   states: BillingStates,
@@ -181,10 +207,17 @@ export function billingOverview(
 ): BillingOverview {
   const month = today.slice(0, 7);
   const receipts = receiptPayments(file);
-  const payments = billingPayments(file);
+  const payments = billingPayments(file, today);
+  const life = lifeBilling(file.life);
+  const lifeFound = life === null ? 0 : life.subscriptions.length + life.expenses.length;
   const unread = openMails(file, receipts);
   const isPartialRead = states.mail.inboxOnly || states.mail.missed;
   const receiptsReadAt = isPartialRead ? null : states.mail.readAt;
+  const paidReadAt =
+    [receiptsReadAt, lifeFound > 0 ? (file.life?.readAt ?? null) : null]
+      .filter((readAt) => readAt !== null)
+      .sort()
+      .at(-1) ?? null;
   const areReceiptsReady = states.mail.state === "ready" && !isPartialRead;
   const histories = BILLING_PLAN_PROVIDERS.map((provider) => {
     const history = planHistory(file, provider, receipts, payments);
@@ -201,10 +234,13 @@ export function billingOverview(
       today,
     ),
   );
-  const credits = readCredits.map(({ isCurrent: _isCurrent, ...credit }) => credit);
+  const inMonth = use && use.readProviders.length > 0 ? use.rows.filter((row) => row.day.startsWith(month)) : null;
+  const credits = readCredits.map(({ isCurrent: _isCurrent, ...credit }) => ({
+    ...credit,
+    ...localApiUse(credit.provider, inMonth, use),
+  }));
   const known = credits.flatMap((credit) => credit.leftUsd ?? []);
   const modalMonth = file.modal.months[month] ?? null;
-  const inMonth = use && use.readProviders.length > 0 ? use.rows.filter((row) => row.day.startsWith(month)) : null;
   const planValue = inMonth && useValue(inMonth.filter((row) => row.kind === "plan"));
   return {
     today,
@@ -232,12 +268,13 @@ export function billingOverview(
       readAt: states.mail.readAt,
       unread: unread.slice(0, BILLING_LIMITS.mails).map(unreadMail),
     },
+    life: { state: states.life, readAt: file.life?.readAt ?? null, found: lifeFound },
     payments: payments.slice(0, BILLING_LIMITS.payments).map(({ at: _at, ...payment }) => payment),
-    months: billingMonths(file, payments, receiptsReadAt, today),
+    months: billingMonths(file, payments, paidReadAt, today),
     totals: {
-      monthUsd: paidIn(month, payments, receiptsReadAt),
-      yearUsd: paidIn(today.slice(0, 4), payments, receiptsReadAt),
-      allUsd: paidIn("", payments, receiptsReadAt),
+      monthUsd: paidIn(month, payments, paidReadAt),
+      yearUsd: paidIn(today.slice(0, 4), payments, paidReadAt),
+      allUsd: paidIn("", payments, paidReadAt),
       since: payments.at(-1)?.date ?? null,
       creditLeftUsd: known.length === 0 ? null : sumBillingAmounts(known),
       creditMissing: credits.flatMap((credit) => (credit.leftUsd === null ? [credit.provider] : [])),

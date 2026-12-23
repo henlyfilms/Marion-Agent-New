@@ -55,7 +55,7 @@ function firstCreditDay(payments: readonly KnownPayment[]): string | null {
   );
 }
 
-export interface ReadCredit extends BillingApiCredit {
+export interface ReadCredit extends Omit<BillingApiCredit, "localMonthUsd" | "localMonthPartial"> {
   isCurrent: boolean;
 }
 

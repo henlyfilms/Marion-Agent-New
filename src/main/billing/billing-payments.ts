@@ -6,11 +6,13 @@ import {
   billingDayDistance,
 } from "@marion/contracts/ipc";
 import { isOneOf } from "@marion/contracts/runtime-values";
+import { LIFE_PAYMENT_PREFIX, type LifeCharge, lifeBilling, lifeCharges } from "./billing-life";
 import type { MailFact } from "./billing-mails";
 import type { BillingFile, MailEdit, SavedPayment } from "./billing-store";
 
 const SAME_PAYMENT_DAYS = 2;
 const OWN_PAYMENT_DAYS = 3;
+const RENEWAL_DAYS = 10;
 const TYPED_LEAST_SHARE = 0.7;
 const TYPED_MOST_SHARE = 1.35;
 const API_TAX_MOST_SHARE = 1.13;
@@ -185,8 +187,12 @@ export function receiptPayments(file: Pick<BillingFile, "mails" | "mailEdits">):
   });
 }
 
-function coversOwn(receipt: ReceiptPayment, own: SavedPayment): boolean {
-  if (billingDayDistance(receipt.date, own.date) > OWN_PAYMENT_DAYS) return false;
+function coversOwn(
+  receipt: Pick<ReceiptPayment, "service" | "date" | "amountUsd" | "taxUsd">,
+  own: Pick<SavedPayment, "service" | "date" | "amountUsd" | "source">,
+  days = OWN_PAYMENT_DAYS,
+): boolean {
+  if (billingDayDistance(receipt.date, own.date) > days) return false;
   if (receipt.service !== own.service) return own.service === "other" && receipt.amountUsd === own.amountUsd;
   if (receipt.amountUsd === own.amountUsd) return true;
   if (isOneOf(BILLING_API_PROVIDERS, own.service)) {
@@ -251,7 +257,43 @@ export interface KnownPayment extends BillingPayment {
   at: string | null;
 }
 
-export function billingPayments(file: BillingFile): KnownPayment[] {
+function coversCharge(payment: KnownPayment, likely: BillingService | null, charge: LifeCharge): boolean {
+  const isSameUnnamed =
+    payment.service === "other" && (payment.amountUsd === charge.amountUsd || likely === charge.service);
+  const shown = isSameUnnamed ? { ...payment, service: charge.service } : payment;
+  const days = charge.renews ? RENEWAL_DAYS : OWN_PAYMENT_DAYS;
+  return [charge.service, ...(charge.likely === null ? [] : [charge.likely])].some((service) =>
+    coversOwn(shown, { ...charge, service, source: "typed" }, days),
+  );
+}
+
+function withLifePayments(known: readonly KnownPayment[], file: BillingFile, today: string): KnownPayment[] {
+  const payments = [...known];
+  const likely = new Map<string, BillingService>();
+  for (const charges of lifeCharges(lifeBilling(file.life), today)) {
+    const free = new Set(payments);
+    const added: KnownPayment[] = [];
+    for (const charge of charges) {
+      const [match] = [...free]
+        .filter((payment) => coversCharge(payment, likely.get(payment.id) ?? null, charge))
+        .toSorted((a, b) => billingDayDistance(a.date, charge.date) - billingDayDistance(b.date, charge.date));
+      if (match) {
+        free.delete(match);
+        if (match.service === "other" && charge.service !== "other")
+          payments[payments.indexOf(match)] = { ...match, service: charge.service };
+        continue;
+      }
+      const id = `${LIFE_PAYMENT_PREFIX}${charge.id}`;
+      if (charge.likely !== null) likely.set(id, charge.likely);
+      const { service, date, amountUsd, note } = charge;
+      added.push({ id, service, date, amountUsd, taxUsd: null, note, source: "life", at: null });
+    }
+    payments.push(...added);
+  }
+  return payments;
+}
+
+export function billingPayments(file: BillingFile, today: string): KnownPayment[] {
   const receipts = receiptPayments(file);
   const own = uncoveredPayments(file.payments, receipts).map(
     ({ separate: _separate, ...payment }): KnownPayment => ({ ...payment, taxUsd: null, at: null }),
@@ -268,5 +310,7 @@ export function billingPayments(file: BillingFile): KnownPayment[] {
       at: receipt.at,
     }),
   );
-  return [...own, ...read].sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+  return withLifePayments([...own, ...read], file, today).sort(
+    (a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id),
+  );
 }

@@ -4,6 +4,7 @@ import {
   BILLING_CHANGE_KINDS,
   BILLING_CREDIT_SOURCES,
   BILLING_INTERVALS,
+  BILLING_LIFE_STATES,
   BILLING_LIMITS,
   BILLING_MAIL_PROBLEMS,
   BILLING_MAIL_STATES,
@@ -133,6 +134,8 @@ function credit(value: unknown): BillingApiCredit {
     leftSource: orNull(row.leftSource, (value) => choice(BILLING_CREDIT_SOURCES, value)),
     leftReadOn: orNull(row.leftReadOn, date),
     leftFollowsUse: flag(row.leftFollowsUse),
+    localMonthUsd: orNull(row.localMonthUsd, amount),
+    localMonthPartial: flag(row.localMonthPartial),
   };
 }
 
@@ -209,6 +212,7 @@ export function decodeBillingOverview(value: unknown): BillingOverview {
   const colab = record(overview.colab);
   const totals = record(overview.totals);
   const receipts = record(overview.receipts);
+  const life = record(overview.life);
   return {
     today: date(overview.today),
     plans: list(overview.plans, BILLING_PLAN_PROVIDERS.length, plan),
@@ -234,6 +238,11 @@ export function decodeBillingOverview(value: unknown): BillingOverview {
       missed: flag(receipts.missed),
       readAt: orNull(receipts.readAt, date),
       unread: list(receipts.unread, BILLING_LIMITS.mails, mail),
+    },
+    life: {
+      state: choice(BILLING_LIFE_STATES, life.state),
+      readAt: orNull(life.readAt, date),
+      found: amount(life.found),
     },
     payments: list(overview.payments, BILLING_LIMITS.payments, payment),
     months: list(overview.months, BILLING_LIMITS.months, month),

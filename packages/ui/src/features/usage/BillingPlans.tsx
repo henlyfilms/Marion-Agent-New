@@ -34,6 +34,8 @@ function BillingPlanRow(props: {
         return t("billing.source.provider", { service: service() });
       case "user":
         return t("billing.source.user");
+      case "life":
+        return t("billing.source.life");
       case null:
         return null;
     }

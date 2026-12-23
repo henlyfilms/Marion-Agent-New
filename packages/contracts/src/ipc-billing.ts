@@ -19,7 +19,7 @@ export type BillingService = (typeof BILLING_SERVICES)[number];
 export const BILLING_INTERVALS = ["month", "year"] as const;
 export type BillingInterval = (typeof BILLING_INTERVALS)[number];
 
-export const BILLING_SOURCES = ["receipt", "provider", "user"] as const;
+export const BILLING_SOURCES = ["receipt", "provider", "user", "life"] as const;
 export type BillingSource = (typeof BILLING_SOURCES)[number];
 
 export const BILLING_READ_STATES = ["ready", "not-set-up", "signed-out", "failed", "unread"] as const;
@@ -28,11 +28,14 @@ export type BillingReadState = (typeof BILLING_READ_STATES)[number];
 export const BILLING_VALUE_STATES = ["ready", "not-allowed", "failed", "unread"] as const;
 export type BillingValueState = (typeof BILLING_VALUE_STATES)[number];
 
-export const BILLING_PAYMENT_SOURCES = ["receipt", "pasted", "typed"] as const;
+export const BILLING_PAYMENT_SOURCES = ["receipt", "pasted", "typed", "life"] as const;
 export type BillingPaymentSource = (typeof BILLING_PAYMENT_SOURCES)[number];
 
 export const BILLING_MAIL_STATES = ["not-set-up", "ready", "refused", "failed", "unread"] as const;
 export type BillingMailState = (typeof BILLING_MAIL_STATES)[number];
+
+export const BILLING_LIFE_STATES = ["not-set-up", "ready", "needs-update", "refused", "failed", "unread"] as const;
+export type BillingLifeState = (typeof BILLING_LIFE_STATES)[number];
 
 export const BILLING_REPORT_STATES = [
   "no-report",
@@ -130,6 +133,8 @@ export interface BillingApiCredit {
   leftSource: BillingCreditSource | null;
   leftReadOn: string | null;
   leftFollowsUse: boolean;
+  localMonthUsd: number | null;
+  localMonthPartial: boolean;
 }
 
 export interface BillingMail {
@@ -201,6 +206,12 @@ interface BillingReceipts {
   unread: BillingMail[];
 }
 
+interface BillingLife {
+  state: BillingLifeState;
+  readAt: string | null;
+  found: number;
+}
+
 export interface BillingOverview {
   today: string;
   plans: BillingPlan[];
@@ -208,6 +219,7 @@ export interface BillingOverview {
   modal: BillingModal;
   colab: BillingColab;
   receipts: BillingReceipts;
+  life: BillingLife;
   payments: BillingPayment[];
   months: BillingMonth[];
   totals: BillingTotals;

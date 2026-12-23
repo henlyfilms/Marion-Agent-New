@@ -171,6 +171,7 @@ import { AttachmentPreviews } from "./attachment-previews";
 import { AutomationServer } from "./automation-server";
 import { backgroundServiceRegistrarFor } from "./background-service";
 import { windowsStayInBackground } from "./background-windows";
+import { MARION_LIFE_BILLING_TOOL } from "./billing/billing-life";
 import { BillingService } from "./billing/billing-service";
 import { BILLING_FILE, BillingStore } from "./billing/billing-store";
 import { managedBitwardenCli } from "./bitwarden-cli-installer";
@@ -2536,6 +2537,7 @@ export async function createApplicationServices({
   const marionLifeOutbox = new MarionLifeOutboxStore(join(app.getPath("userData"), MARION_LIFE_OUTBOX_FILE));
   await runCauseEffect(marionLifeSettings.load());
   await runCauseEffect(marionLifeOutbox.load());
+  const lifeClient = marionLifeClient(MARION_LIFE_ENDPOINT);
   const marionLife = new MarionLifeService({
     key: {
       get: () => marionLifeKey.get(),
@@ -2543,7 +2545,7 @@ export async function createApplicationServices({
     },
     settings: marionLifeSettings,
     outbox: marionLifeOutbox,
-    client: marionLifeClient(MARION_LIFE_ENDPOINT),
+    client: lifeClient,
     servers: service,
     heartbeat: NO_HEARTBEAT_RECEIVER,
     counts: () => ({
@@ -3205,6 +3207,10 @@ export async function createApplicationServices({
     fetch: (url, init) => net.fetch(url, init),
     accountPlan: (provider) => service.getProviderAccountKind(provider === "chatgpt" ? "codex" : "antigravity"),
     mail: { accounts: () => gmail.status().accounts, search: gmail.search },
+    life: {
+      isOn: () => marionLife.state().enabled,
+      read: () => lifeClient.callTool(marionLifeKey.get() ?? "", MARION_LIFE_BILLING_TOOL, {}),
+    },
     keys: {
       get: (provider) => billingKeys.get(provider)?.key ?? null,
       set: (provider, key) => (key === null ? billingKeys.clear(provider) : billingKeys.set(provider, { key })),

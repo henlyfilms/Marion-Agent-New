@@ -24,6 +24,7 @@ import { Effect, Semaphore } from "effect";
 import { isMissingFileError } from "../../backend/file-errors";
 import { PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "../preference-file";
 import { localDay } from "./billing-days";
+import { type LifeReading, readLifeAnswer } from "./billing-life";
 import type { MailFact } from "./billing-mails";
 
 const logger = createMarionLogger("billing-store");
@@ -109,6 +110,7 @@ export interface BillingFile {
   agentIds: string[];
   choices: Partial<Record<BillingPlanProvider, SavedPlanChoice>>;
   readings: Partial<Record<BillingPlanProvider, PlanReading>>;
+  life: LifeReading | null;
   modal: { readAt: string | null; months: Record<string, ModalMonth> };
   colab: {
     readAt: string | null;
@@ -130,6 +132,7 @@ export function emptyBillingFile(): BillingFile {
     agentIds: [],
     choices: {},
     readings: {},
+    life: null,
     modal: { readAt: null, months: {} },
     colab: { readAt: null, balanceUnits: null, unitsPerHour: null, days: {} },
   };
@@ -243,6 +246,12 @@ function planDates(entry: DynamicRecord, readAt: string): PlanDates | null {
   };
 }
 
+function lifeReading(value: unknown): LifeReading | null {
+  if (!isDynamicRecord(value) || !isDynamicRecord(value.answer)) return null;
+  const readAt = instant(value.readAt);
+  return readAt === null || readLifeAnswer(value.answer) === null ? null : { readAt, answer: value.answer };
+}
+
 export function decodeBillingFile(value: unknown): BillingFile | null {
   if (!isDynamicRecord(value) || value.version !== 1) return null;
   const modal = isDynamicRecord(value.modal) ? value.modal : {};
@@ -324,6 +333,7 @@ export function decodeBillingFile(value: unknown): BillingFile | null {
         dates: planDates(entry, readAt),
       };
     }),
+    life: lifeReading(value.life),
     modal: {
       readAt: instant(modal.readAt),
       months: Object.fromEntries(

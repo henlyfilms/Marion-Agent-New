@@ -26,7 +26,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const opened = { app: vi.fn(), providers: vi.fn(), url: vi.fn(async () => undefined) };
+const opened = { app: vi.fn(), life: vi.fn(), providers: vi.fn(), url: vi.fn(async () => undefined) };
 const [covered, setCovered] = createSignal(false);
 
 async function openBilling() {
@@ -43,6 +43,7 @@ async function openBilling() {
             covered={covered()}
             onOpenApp={opened.app}
             onOpenProviders={opened.providers}
+            onOpenLifeSettings={opened.life}
             port={{ billing: mock.api.billing, agent: mock.api.agent, openUrl: opened.url }}
           />
         </AgentsProvider>
@@ -96,6 +97,7 @@ const EMPTY = (overview: BillingOverview): BillingOverview => ({
   ...overview,
   payments: [],
   warnings: [],
+  life: { state: "not-set-up", readAt: null, found: 0 },
   receipts: { state: "not-set-up", accounts: [], inboxOnly: false, missed: false, readAt: null, unread: [] },
   totals: {
     monthUsd: null,
@@ -118,7 +120,7 @@ const MAIL: BillingMail = {
   amountUsd: 12.5,
 };
 
-it("asks for Gmail and shows no amount when nothing was read", async () => {
+it("asks for Marion Life and shows no amount when nothing was read", async () => {
   await openWith((overview) => ({
     ...EMPTY(overview),
     credits: overview.credits.map((credit) => ({ ...credit, boughtUsd: null, paidUsd: null, usedUsd: null })),
@@ -127,7 +129,10 @@ it("asks for Gmail and shows no amount when nothing was read", async () => {
   expect(totals.queryByText("$0.00")).toBeNull();
   expect(totals.getAllByText("–")).toHaveLength(4);
   expect(region("API credits").getAllByText("Bought: not known · Used: not known")).toHaveLength(3);
-  fireEvent.click(totals.getByRole("button", { name: "Connect Gmail" }));
+  expect(totals.queryByRole("button", { name: "Connect Gmail" })).toBeNull();
+  fireEvent.click(totals.getByRole("button", { name: "Connect Marion Life" }));
+  expect(opened.life).toHaveBeenCalledOnce();
+  fireEvent.click(region("Connections").getByRole("button", { name: "Connect Gmail" }));
   expect(opened.app).toHaveBeenCalledWith("gmail");
   expect(screen.queryByRole("region", { name: "Warnings" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Mails to check" })).toBeNull();
@@ -473,7 +478,7 @@ it("offers the Gmail fix when Gmail refused the sign-in", async () => {
   await openWith((overview) => ({ ...overview, receipts: { ...overview.receipts, state: "refused" } }));
   const connections = region("Connections");
   expect(connections.getByText("owner@example.com")).toBeVisible();
-  expect(connections.getByText(/^Last read on /u)).toBeVisible();
+  expect(connections.getAllByText(/^Last read on /u)).toHaveLength(2);
   fireEvent.click(connections.getByRole("button", { name: "Fix Gmail" }));
   expect(opened.app).toHaveBeenCalledWith("gmail");
   expect(region("What you pay").getByRole("button", { name: "Fix Gmail" })).toBeVisible();
@@ -567,4 +572,61 @@ it("opens on Billing when a bot's card asks for it, and stays free to change aft
   expect(shown).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
   await waitFor(() => expect(screen.queryByRole("region", { name: "Payments" })).toBeNull());
+});
+
+it.each([
+  ["needs-update", /^Marion Life needs an update/u, "Open Marion Life"],
+  ["refused", /^Marion Life refused the key/u, "Fix Marion Life"],
+  ["ready", /^Marion Life has no AI payments yet/u, "Open Marion Life"],
+] as const)("says what to do when Marion Life is %s and nothing is known", async (state, note, button) => {
+  await openWith((overview) => ({ ...EMPTY(overview), life: { state, readAt: null, found: 0 } }));
+  expect(region("What you pay").getByText(note)).toBeTruthy();
+  fireEvent.click(region("What you pay").getByRole("button", { name: button }));
+  if (state === "refused") expect(opened.life).toHaveBeenCalledOnce();
+  else expect(opened.url).toHaveBeenCalledWith("https://marionberry.app");
+});
+
+it("shows a Marion Life payment without edit and delete", async () => {
+  await openBilling();
+  const life = row("Payments", "Google AI");
+  expect(life.getByText("Marion Life")).toBeTruthy();
+  expect(life.queryByRole("button")).toBeNull();
+  expect(region("Connections").getByText(/^1 AI entry\./u)).toBeTruthy();
+  expect(region("API credits").getByText("$4.10 of API use this month on this Mac, at API prices")).toBeTruthy();
+});
+
+it("shows the history and the sums of one account", async () => {
+  await openBilling();
+  fireEvent.click(region("Payments").getByRole("tab", { name: "Claude" }));
+  const sum = await region("Payments").findByRole("status");
+  expect(sum.textContent).toMatch(/^Claude: .* this month, .* this year, \$145\.39 in total since /u);
+  expect(region("Payments").getAllByRole("listitem")).toHaveLength(3);
+  expect(region("Payments").queryByText("OpenAI API")).toBeNull();
+  fireEvent.click(region("Payments").getByRole("tab", { name: "All" }));
+  await waitFor(() => expect(region("Payments").getAllByRole("listitem")).toHaveLength(6));
+});
+
+it("opens the history of the account that the chat command asks for", async () => {
+  const scrolled = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+  const [requested, setRequested] = createSignal<"chatgpt" | false>("chatgpt");
+  render(() => (
+    <StoryAppProviders>
+      <PresenceProvider>
+        <AgentsProvider>
+          <AgentUsagePanel
+            serverId="local"
+            hostName="This Mac"
+            onBack={vi.fn()}
+            billingRequested={requested()}
+            onBillingShown={() => setRequested(false)}
+            port={{ billing: mock.api.billing, agent: mock.api.agent, openUrl: opened.url }}
+          />
+        </AgentsProvider>
+      </PresenceProvider>
+    </StoryAppProviders>
+  ));
+  const payments = await screen.findByRole("region", { name: "Payments" });
+  expect(within(payments).getByRole("tab", { name: "ChatGPT" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(scrolled.mock.contexts).toContain(payments));
+  scrolled.mockRestore();
 });

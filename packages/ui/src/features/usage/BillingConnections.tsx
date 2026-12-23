@@ -1,9 +1,10 @@
-import type { BillingMailState, BillingOverview } from "@marion/contracts/ipc";
+import type { BillingLifeState, BillingMailState, BillingOverview } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
-import { Button, Mail, SwitchField } from "@marion/ui";
+import { Button, CreditCard, Mail, SwitchField } from "@marion/ui";
 import { For, Show } from "solid-js";
 import { useText } from "../../text";
 import { BillingRetryButton, BillingSection, createBillingWork } from "./BillingNotes";
+import { BillingLifeButton } from "./BillingSummary";
 import type { BillingAgent, BillingLinks } from "./billing-format";
 
 const RECEIPT_NOTES = {
@@ -12,6 +13,77 @@ const RECEIPT_NOTES = {
   failed: "billing.receipts.failed",
   unread: "billing.state.unread",
 } as const satisfies Record<Exclude<BillingMailState, "ready">, AppTextKey>;
+
+const LIFE_NOTES = {
+  "not-set-up": "billing.life.notSetUp",
+  "needs-update": "billing.life.needsUpdate",
+  refused: "billing.life.refused",
+  failed: "billing.life.failed",
+  unread: "billing.state.unread",
+} as const satisfies Record<Exclude<BillingLifeState, "ready">, AppTextKey>;
+
+function BillingReadTime(props: { readAt: string | null }) {
+  const { t, format } = useText();
+  return (
+    <Show when={props.readAt}>
+      {(readAt) => (
+        <p class="billing-row-line">
+          {t("billing.state.readOn", {
+            date: format.date(new Date(readAt()), {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+            }),
+          })}
+        </p>
+      )}
+    </Show>
+  );
+}
+
+function BillingLifeRow(props: {
+  overview: BillingOverview;
+  refreshing: boolean;
+  links: BillingLinks;
+  onRefresh: () => void;
+}) {
+  const { t } = useText();
+  const note = () => {
+    const { state, found } = props.overview.life;
+    if (state === "ready") return found === 0 ? t("billing.life.empty") : t("billing.life.counts", { count: found });
+    return state === "unread" && props.refreshing ? null : t(LIFE_NOTES[state]);
+  };
+  return (
+    <div class="billing-row">
+      <CreditCard class="billing-row-icon" aria-hidden="true" />
+      <div class="billing-row-text">
+        <p class="billing-row-title">
+          <strong>{t("billing.life.title")}</strong>
+        </p>
+        <BillingReadTime readAt={props.overview.life.readAt} />
+        <Show when={note()}>
+          {(line) => (
+            <p class="billing-row-line">
+              <span>{line()}</span>
+              <Show when={props.overview.life.state === "failed" || props.overview.life.state === "needs-update"}>
+                <BillingRetryButton
+                  service={t("billing.life.title")}
+                  refreshing={props.refreshing}
+                  onRefresh={props.onRefresh}
+                />
+              </Show>
+            </p>
+          )}
+        </Show>
+      </div>
+      <span class="billing-row-side">
+        <BillingLifeButton overview={props.overview} links={props.links} variant="outline" />
+      </span>
+    </div>
+  );
+}
 
 function BillingReceiptsRow(props: {
   overview: BillingOverview;
@@ -41,21 +113,7 @@ function BillingReceiptsRow(props: {
             <span class="billing-accounts">{format.list(receipts().accounts)}</span>
           </Show>
         </p>
-        <Show when={receipts().readAt}>
-          {(readAt) => (
-            <p class="billing-row-line">
-              {t("billing.state.readOn", {
-                date: format.date(new Date(readAt()), {
-                  month: "short",
-                  day: "numeric",
-                  year: "numeric",
-                  hour: "numeric",
-                  minute: "2-digit",
-                }),
-              })}
-            </p>
-          )}
-        </Show>
+        <BillingReadTime readAt={receipts().readAt} />
         <Show when={note()}>
           {(key) => (
             <p class="billing-row-line">
@@ -121,6 +179,12 @@ export function BillingConnections(props: {
   const { t } = useText();
   return (
     <BillingSection title={t("billing.connections.title")}>
+      <BillingLifeRow
+        overview={props.overview}
+        refreshing={props.refreshing}
+        links={props.links}
+        onRefresh={props.onRefresh}
+      />
       <BillingReceiptsRow
         overview={props.overview}
         refreshing={props.refreshing}

@@ -26,7 +26,7 @@ export function WindowPageView(props: { view: ShownWindowView }) {
   const { servers, activeServer } = useServers();
   const limitActions = useUsageLimitActions(planLimitRows, () => refreshPlanLimits());
   const marionCode = useOptionalMarionCode();
-  const { setPendingPluginSlug, setPendingPluginConnect, setSkillsMarketplaceOpen } = useSettings();
+  const { setPendingPluginSlug, setPendingPluginConnect, setSkillsMarketplaceOpen, openAppSettingRow } = useSettings();
   const { openServerSettings } = useServerSettings();
   const [refreshingLimits, setRefreshingLimits] = createSignal(false);
   const [limitsError, setLimitsError] = createSignal<string | null>(null);
@@ -91,6 +91,7 @@ export function WindowPageView(props: { view: ShownWindowView }) {
                   setSkillsMarketplaceOpen(true);
                 }}
                 onOpenProviders={() => openServerSettings(activeServer()?.id ?? LOCAL_SERVER_ID, null, "providers")}
+                onOpenLifeSettings={() => openAppSettingRow("connections", "settings.connections.marionLife.key.title")}
                 onSetPrices={marionCode ? (model) => marionCode.openMarionCodeUsagePrices(model) : undefined}
               />
             </Loading>

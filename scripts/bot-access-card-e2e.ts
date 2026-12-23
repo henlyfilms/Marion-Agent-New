@@ -200,6 +200,7 @@ const overview: BillingOverview = {
   modal: { state: "ready", readAt: null, usedUsd: null, coveredUsd: null, billedUsd: null },
   colab: { state: "ready", readAt: null, balanceUnits: null, unitsPerHour: null, monthUnits: 0 },
   receipts: { state: "not-set-up", accounts: [], inboxOnly: false, missed: false, readAt: null, unread: [] },
+  life: { state: "not-set-up", readAt: null, found: 0 },
   payments: [],
   months: [],
   totals: { monthUsd: 0, yearUsd: 99.14, allUsd: 99.14, since: null, creditLeftUsd: null, creditMissing: [] },

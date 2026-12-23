@@ -12,6 +12,7 @@ import type {
   AttachmentSummary,
   AvatarColor,
   AvatarImageInput,
+  BillingPlanProvider,
   BrowserControlState,
   BrowserTab,
   BusyMessageMode,
@@ -111,6 +112,7 @@ export interface ConversationProps {
   contextState?: AgentContextState | undefined;
   notice?: JSX.Element | undefined;
   onOpenUsage?: ((trigger: HTMLElement | null) => void) | undefined;
+  onOpenBilling?: ((account: BillingPlanProvider | null) => void) | undefined;
   onOpenMarketplace?: (() => void) | undefined;
   onOpenMarketplaceApp?: ((request: { appId: string; connect: boolean }) => void) | undefined;
   appSettingOpener?: ((settingId: AppSettingLinkId) => (() => void) | undefined) | undefined;

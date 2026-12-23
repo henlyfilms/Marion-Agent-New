@@ -21,6 +21,7 @@ import { BillingMails, BillingPayments } from "./BillingPayments";
 import { BillingPlans } from "./BillingPlans";
 import { BillingTotals, BillingWarnings } from "./BillingSummary";
 import {
+  type BillingAccount,
   type BillingActions,
   type BillingAgent,
   type BillingLinks,
@@ -30,7 +31,7 @@ import {
 } from "./billing-format";
 import { usageCost } from "./usage-format";
 
-export type { BillingActions, BillingAgent, BillingLinks } from "./billing-format";
+export type { BillingAccount, BillingActions, BillingAgent, BillingLinks } from "./billing-format";
 
 type OpenDialog =
   | { kind: "plan"; plan: BillingPlan }
@@ -45,6 +46,10 @@ export function BillingView(props: {
   refreshing: boolean;
   actions: BillingActions;
   links: BillingLinks;
+  account: BillingAccount | null;
+  revealPayments: boolean;
+  onAccount: (account: BillingAccount | null) => void;
+  onPaymentsRevealed: () => void;
 }) {
   const text = useText();
   const { t } = text;
@@ -86,6 +91,10 @@ export function BillingView(props: {
       <BillingCloud overview={props.overview} refreshing={props.refreshing} onRefresh={refresh} />
       <BillingPayments
         overview={props.overview}
+        account={props.account}
+        reveal={props.revealPayments}
+        onAccount={props.onAccount}
+        onRevealed={props.onPaymentsRevealed}
         onAdd={() => setDialog({ kind: "payment", draft: newBillingPayment(today()) })}
         onPaste={() => setDialog({ kind: "paste" })}
         onEdit={(payment) => setDialog({ kind: "payment", draft: paymentDraftOf(payment) })}

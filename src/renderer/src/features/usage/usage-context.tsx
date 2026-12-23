@@ -1,3 +1,4 @@
+import type { BillingAccount } from "@marion/ui/features/usage/BillingView";
 import { createEffect, createMemo, createSignal, createStore, untrack } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
 import { createCrmEnabled } from "../crm/crm-enabled";
@@ -18,7 +19,7 @@ const context = createSimpleContext({
       view: "usage",
     });
     const [workflowRequest, setWorkflowRequest] = createSignal<{ serverId: string; workflowId: string }>();
-    const [billingRequested, setBillingRequested] = createSignal(false);
+    const [billingRequested, setBillingRequested] = createSignal<BillingAccount | boolean>(false);
     const [crmConnectorsRequest, setCrmConnectorsRequest] = createSignal<string>();
     const { activeServer, activeServerId } = useServers();
     const crmServerId = createMemo(() => {
@@ -47,8 +48,8 @@ const context = createSimpleContext({
       open("usage", serverId, source, agentId);
     }
 
-    function openBilling(serverId: string) {
-      setBillingRequested(true);
+    function openBilling(serverId: string, account: BillingAccount | null = null) {
+      setBillingRequested(account ?? true);
       open("usage", serverId, null);
     }
 

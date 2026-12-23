@@ -56,7 +56,8 @@ costs of the Claude API, the OpenAI API, Modal and Google Colab in `marion-billi
 Mac. For each billing mail that it reads, it keeps the date, amount, tax, plan and receipt number.
 For a mail that it cannot read, it also keeps the sender and the subject. It does not keep the text
 of a mail. It reads the plan name in `~/.claude.json` and the unit balances in the log of the Colab
-command. Admin keys for the cost reports are encrypted in `marion-billing-keys.json`. No key,
+command. When Marion Life is connected, it also keeps the last answer about AI payments: name, plan,
+price, dates and changes. Admin keys for the cost reports are encrypted in `marion-billing-keys.json`. No key,
 password or sign-in token goes in the billing file. An agent can read billing only when the owner
 turns it on for that agent and asks for it in a message.
 
@@ -94,7 +95,9 @@ You can also configure your own servers. Those addresses depend on your settings
   `auth.kimi.ai`, `api.kimi.ai`, `api.kimi.com`, `opencode.ai`, `api.cline.bot`,
   `api.inceptionlabs.ai`, `app.devin.ai` and the endpoint of the selected model or CLI.
 - **Billing** checks run only while the owner has Usage > Billing open, or when the owner asks an
-  agent that they allowed. Marion Agent then searches the connected Gmail accounts for receipts, and
+  agent that they allowed. Marion Agent then asks Marion Life (`marionberry.app`) for the AI
+  subscriptions and expenses that the owner keeps there, when Marion Life is connected. It sends only
+  the key and the name of that request. It also searches the connected Gmail accounts for receipts, and
   asks `api.anthropic.com` and `api.openai.com` for the official cost reports when the owner saved an
   Admin key for them. It does not open the billing pages of a provider. When Modal or Colab is set up
   on the Mac, it runs their own commands to read costs, and those commands contact Modal and Google

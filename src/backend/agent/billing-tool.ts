@@ -42,9 +42,19 @@ function billingRefusal(caller: BillingToolCaller): string | null {
     : "Billing is read only when the user asks for it in a message. Tell the user to ask in this agent's own chat.";
 }
 
-function toConnect({ receipts, credits }: BillingOverview): string[] {
+const LIFE_STEPS = {
+  "not-set-up": "Marion Life in Settings, Connections, for the AI subscriptions and expenses that the user keeps there",
+  "needs-update": "Marion Life: it needs its newest version and database update before it can share AI payments",
+  refused: "Marion Life again: it refused the key",
+} as const;
+
+function toConnect({ life, receipts, credits }: BillingOverview): string[] {
   const steps: string[] = [];
-  if (receipts.state === "not-set-up") steps.push("Gmail, for the receipts");
+  if (life.state === "not-set-up" || life.state === "needs-update" || life.state === "refused")
+    steps.push(LIFE_STEPS[life.state]);
+  if (life.state === "ready" && life.found === 0)
+    steps.push("the Claude, ChatGPT and Gemini subscriptions, which the user adds in Marion Life, Tracking");
+  if (receipts.state === "not-set-up" && life.found === 0) steps.push("Gmail, for the receipts");
   if (receipts.state === "refused") steps.push("Gmail again: Google refused the sign-in");
   for (const { provider, report, leftUsd } of credits) {
     if (report === "no-key") steps.push(`${provider}: an Admin key, for the API use`);
@@ -82,6 +92,7 @@ function billingView(overview: BillingOverview) {
     colab: overview.colab,
     toConnect: missing,
     ...(missing.length > 0 || overview.receipts.unread.length > 0 ? { next: CONNECT_NEXT } : {}),
+    marionLife: overview.life,
     receipts: {
       gmailAccounts: overview.receipts.accounts.length,
       state: overview.receipts.state,
@@ -98,6 +109,8 @@ function billingView(overview: BillingOverview) {
       taxUsd,
       source,
     })),
+    aboutLifePayments:
+      "A payment with the source life is a renewal day or an expense that the user keeps in Marion Life. The user changes it there.",
     paymentsInAll: overview.payments.length,
     warnings: overview.warnings,
   };

@@ -77,9 +77,14 @@ export function BillingReadDate(props: { readAt: string | null; today: string })
   );
 }
 
-export function BillingSection(props: { title: string; actions?: JSX.Element; children: JSX.Element }) {
+export function BillingSection(props: {
+  title: string;
+  actions?: JSX.Element;
+  children: JSX.Element;
+  ref?: ((element: HTMLElement) => void) | undefined;
+}) {
   return (
-    <section class="billing-section" aria-label={props.title}>
+    <section class="billing-section" aria-label={props.title} ref={(element) => props.ref?.(element)}>
       <header class="billing-section-header">
         <h3>{props.title}</h3>
         {props.actions}

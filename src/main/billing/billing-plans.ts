@@ -10,6 +10,7 @@ import {
   billingDayDistance,
 } from "@marion/contracts/ipc";
 import { daysAfter } from "./billing-days";
+import { lifeBilling, lifePlan } from "./billing-life";
 import type { MailFact } from "./billing-mails";
 import type { ReceiptPayment } from "./billing-payments";
 import type { BillingFile } from "./billing-store";
@@ -125,15 +126,27 @@ export function planFacts(
     ((readName !== null && saved.forPlan !== null && saved.forPlan !== readName) ||
       (named !== null && named.date > savedOn && saved.name !== null && !isSamePlan(saved.name, named.plan)));
   const choice = saved === null || isOutdated ? null : saved;
-  const name = choice?.name ?? detectedName;
+  const knownName = choice?.name ?? detectedName;
+  const life = lifePlan(lifeBilling(file.life), provider, (plan) => isSamePlan(plan, knownName), today);
+  const name = knownName ?? life?.name ?? null;
   const isFree = name === FREE_PLAN;
   const priced =
     receipts.findLast((receipt) => receipt.full && isSamePlan(receipt.plan, named?.plan ?? receipt.plan)) ?? null;
   const isPriceCurrent =
     priced !== null && (named === null || named.plan === null || isSamePlan(name, priced.plan ?? name));
   const isChoicePrice = choice?.priceUsd != null && !(priced !== null && priced.date > savedOn);
-  const interval = choice?.interval ?? priced?.interval ?? last?.interval ?? "month";
-  const dates = planDates(file, provider, lastDated(receipts), choice?.nextDate ?? null, savedOn, today, interval);
+  const interval = choice?.interval ?? priced?.interval ?? last?.interval ?? life?.interval ?? "month";
+  const isLifePrice =
+    life !== null &&
+    life.interval === interval &&
+    !isChoicePrice &&
+    !isPriceCurrent &&
+    (life.name === null || isSamePlan(life.name, name));
+  const known = planDates(file, provider, lastDated(receipts), choice?.nextDate ?? null, savedOn, today, interval);
+  const dates: KnownDates =
+    known.next === null && life?.next != null
+      ? { start: life.start, next: life.next, source: "life", readOn: null, renews: life.renews }
+      : known;
   const notice = notices.at(-1) ?? null;
   const lastPaid = payments.toSorted((a, b) => a.date.localeCompare(b.date)).at(-1) ?? null;
   const isCancelled =
@@ -143,14 +156,25 @@ export function planFacts(
   return {
     provider,
     name,
-    nameSource: name === null ? null : choice?.name ? "user" : isReadNewest ? "provider" : "receipt",
+    nameSource:
+      name === null
+        ? null
+        : knownName === null
+          ? "life"
+          : choice?.name
+            ? "user"
+            : isReadNewest
+              ? "provider"
+              : "receipt",
     priceUsd: isFree
       ? 0
       : isChoicePrice
         ? (choice?.priceUsd ?? null)
         : isPriceCurrent
           ? (priced?.priceUsd ?? null)
-          : null,
+          : isLifePrice
+            ? life.priceUsd
+            : null,
     interval,
     lastPaidUsd: lastPaid?.amountUsd ?? null,
     lastPaidDate: lastPaid?.date ?? null,

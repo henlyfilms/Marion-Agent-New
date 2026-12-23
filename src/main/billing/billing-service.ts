@@ -22,10 +22,10 @@ import {
   billingDayDistance,
   isFarBillingDate,
 } from "@marion/contracts/ipc";
-import { isOneOf } from "@marion/contracts/runtime-values";
+import { isDynamicRecord, isOneOf } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
-import { Effect, Schema } from "effect";
+import { Effect, Result, Schema } from "effect";
 import { isMissingFileError } from "../../backend/file-errors";
 import type { GmailFailure } from "../../backend/gmail/gmail-failure";
 import type { GmailMail, GmailSearch } from "../../backend/gmail/gmail-mail";
@@ -33,6 +33,7 @@ import { endProcessGroup } from "../process-group";
 import { runBillingCommand } from "./billing-command";
 import { CostRefused, isAdminKey, readCosts } from "./billing-costs";
 import { localDay } from "./billing-days";
+import { LIFE_PAYMENT_PREFIX, readLifeAnswer } from "./billing-life";
 import {
   BILLING_MAIL_PARSER,
   BILLING_MAIL_QUERIES,
@@ -85,6 +86,11 @@ interface BillingKeyStore {
   set: (provider: BillingKeyProvider, key: string | null) => Promise<void>;
 }
 
+interface BillingLifePort {
+  isOn: () => boolean;
+  read: () => Effect.Effect<unknown, { readonly kind: string }>;
+}
+
 export interface BillingServiceOptions {
   store: BillingStore;
   home: string;
@@ -92,6 +98,7 @@ export interface BillingServiceOptions {
   fetch: (url: string, init: RequestInit) => Promise<Response>;
   accountPlan: (provider: "chatgpt" | "google") => { planType: string | null } | null;
   mail: BillingMailPort;
+  life: BillingLifePort;
   keys: BillingKeyStore;
   machineUse: (sinceDay: string, untilDay: string) => Promise<unknown>;
   now?: () => number;
@@ -110,6 +117,7 @@ export class BillingService {
     mail: { state: "unread" },
     modal: "unread",
     colab: "unread",
+    life: "unread",
     value: "unread",
   };
   readonly #running = new Set<ChildProcess>();
@@ -120,6 +128,7 @@ export class BillingService {
   #refreshedAt = Number.NEGATIVE_INFINITY;
   #useReadAt = Number.NEGATIVE_INFINITY;
   #mailAccounts = "";
+  #wasLifeOn = false;
   readonly #keyChanges = new Map<BillingKeyProvider, number>();
   readonly #stop = new AbortController();
 
@@ -142,9 +151,9 @@ export class BillingService {
   }
 
   #refreshFloor(): number {
-    const { plans, reports, modal, colab, mail } = this.#states;
-    const states = [...Object.values(plans), ...Object.values(reports), modal, colab, mail.state];
-    return states.some((state) => state === "failed" || state === "signed-out" || state === "refused")
+    const { plans, reports, modal, colab, life, mail } = this.#states;
+    const states = [...Object.values(plans), ...Object.values(reports), modal, colab, life, mail.state];
+    return states.some((state) => isOneOf(["failed", "signed-out", "refused", "needs-update"], state))
       ? RETRY_FLOOR_MS
       : REFRESH_FLOOR_MS;
   }
@@ -154,11 +163,22 @@ export class BillingService {
     const use = this.#useDay === today ? this.#use : null;
     const value = use === null && this.#states.value !== "failed" ? "unread" : this.#states.value;
     return billingOverview(
-      this.#options.store.get(),
-      { ...this.#states, value, mail: this.#mailState(), reports: this.#reportStates() },
+      this.#file(),
+      {
+        ...this.#states,
+        value,
+        life: this.#options.life.isOn() ? this.#states.life : "not-set-up",
+        mail: this.#mailState(),
+        reports: this.#reportStates(),
+      },
       use,
       today,
     );
+  }
+
+  #file(): BillingFile {
+    const file = this.#options.store.get();
+    return file.life === null || this.#options.life.isOn() ? file : { ...file, life: null };
   }
 
   #mailState(): BillingStates["mail"] {
@@ -221,17 +241,21 @@ export class BillingService {
   #isRefreshDue(): boolean {
     return (
       !this.#disposed &&
-      (this.#mailAccountIds() !== this.#mailAccounts || this.#hasPassed(this.#refreshedAt, this.#refreshFloor()))
+      (this.#mailAccountIds() !== this.#mailAccounts ||
+        this.#options.life.isOn() !== this.#wasLifeOn ||
+        this.#hasPassed(this.#refreshedAt, this.#refreshFloor()))
     );
   }
 
   async #refreshAll(): Promise<void> {
     this.#mailAccounts = this.#mailAccountIds();
+    this.#wasLifeOn = this.#options.life.isOn();
     await Promise.all([
       this.#refreshPlan("claude", () => this.#readClaude()),
       this.#refreshPlan("chatgpt", async () => this.#readAccount("chatgpt", readChatgptPlan)),
       this.#refreshPlan("google", async () => this.#readAccount("google", readGooglePlan)),
       this.#refreshMails(),
+      this.#refreshLife(),
       ...BILLING_KEY_PROVIDERS.map((provider) => this.#refreshCosts(provider)),
       this.#refreshModal(),
       this.#refreshColab(),
@@ -278,6 +302,32 @@ export class BillingService {
   #readAccount(provider: "chatgpt" | "google", read: (planType: string | null) => string | null): PlanRead {
     const account = this.#options.accountPlan(provider);
     return account === null ? { state: "signed-out", name: null } : { state: "ready", name: read(account.planType) };
+  }
+
+  async #refreshLife(): Promise<void> {
+    try {
+      if (!this.#options.life.isOn()) {
+        this.#states.life = "unread";
+        await this.#save((file) => (file.life === null ? file : { ...file, life: null }));
+        return;
+      }
+      const read = await Effect.runPromise(Effect.result(this.#options.life.read()), { signal: this.#stop.signal });
+      if (Result.isFailure(read)) {
+        const { kind } = read.failure;
+        logger.warn("Could not read the AI payments in Marion Life.", { kind });
+        this.#states.life = kind === "missing-tool" ? "needs-update" : kind === "refused" ? "refused" : "failed";
+        return;
+      }
+      const answer = read.success;
+      if (!isDynamicRecord(answer) || readLifeAnswer(answer) === null)
+        throw new Error("The answer of Marion Life has no payments.");
+      const readAt = this.#readAt();
+      await this.#save((file) => (this.#options.life.isOn() ? { ...file, life: { readAt, answer } } : file));
+      this.#states.life = "ready";
+    } catch (error) {
+      logger.warn("Could not read the AI payments in Marion Life.", toLogValue(error));
+      this.#states.life = "failed";
+    }
   }
 
   async #refreshMails(): Promise<void> {
@@ -467,7 +517,7 @@ export class BillingService {
 
   #firstUseDay(): string {
     const today = this.#today();
-    return [`${today.slice(0, 7)}-01`, ...planPeriodStarts(this.#options.store.get(), today)].sort()[0] ?? today;
+    return [`${today.slice(0, 7)}-01`, ...planPeriodStarts(this.#file(), today)].sort()[0] ?? today;
   }
 
   async #refreshUse(): Promise<void> {
@@ -565,6 +615,7 @@ export class BillingService {
     yield* this.#options.store.update((file) => {
       this.#refuseFuture(input.date);
       const { id, service, date, amountUsd, note } = input;
+      refuseLifePayment(id);
       if (id.startsWith(MAIL_PAYMENT_PREFIX))
         return withReceiptEdit(file, id, { kind: "payment", service, date, amountUsd, note });
       if (!file.payments.some((payment) => payment.id === id)) throw new Error(sourceText("error.billing.paymentGone"));
@@ -580,6 +631,7 @@ export class BillingService {
 
   readonly removePayment = Effect.fn("Billing.removePayment")(function* (this: BillingService, id: string) {
     yield* this.#options.store.update((file) => {
+      refuseLifePayment(id);
       if (id.startsWith(MAIL_PAYMENT_PREFIX)) return withReceiptEdit(file, id, { kind: "removed" });
       return file.payments.some((payment) => payment.id === id)
         ? { ...file, payments: file.payments.filter((payment) => payment.id !== id) }
@@ -655,6 +707,10 @@ export class BillingService {
   isAgentAllowed(agentId: string): boolean {
     return this.#options.store.get().agentIds.includes(agentId);
   }
+}
+
+function refuseLifePayment(id: string): void {
+  if (id.startsWith(LIFE_PAYMENT_PREFIX)) throw new Error(sourceText("error.billing.lifePayment"));
 }
 
 const NOT_ADMIN_KEY = {

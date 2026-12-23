@@ -546,6 +546,12 @@ does not move the switch.
 - No figure is an estimate. A missing price, date or balance is `null`, and the page shows the last
   exact figure with its date. Do not add list prices. Do not read the web pages or undocumented
   addresses of a provider: their terms forbid it ([provider terms](../provider-terms.md)).
+- Marion Life is the first source (`billing-life.ts`). `BillingService` calls the tool
+  `list_ai_payments` with the saved Marion Life key while Planner tools is on. Each renewal day through
+  today counts as paid, the same rule as `subscriptionPaid.ts` in Marion Life, so the totals agree. A
+  receipt, a pasted or typed payment, or an expense near that day replaces the renewal, one to one.
+  The owner changes these rows only in Marion Life. The data goes when the link goes off.
+- `/billing`, `/billing claude`, `/billing chatgpt` and `/billing gemini` open the payment history.
 - API credits (`billing-credits.ts`): a purchase counts as paid when it is bought. Credits left come
   from a balance that the owner typed plus later purchases minus later use, or from all purchases
   minus the official use.

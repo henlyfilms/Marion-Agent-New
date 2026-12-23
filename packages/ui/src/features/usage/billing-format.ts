@@ -5,6 +5,7 @@ import type {
   BillingEditPaymentInput,
   BillingKeyInput,
   BillingPlanInput,
+  BillingPlanProvider,
   BillingService,
 } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
@@ -21,6 +22,16 @@ export const billingServiceLabels = {
   modal: "billing.service.modal",
   other: "billing.service.other",
 } as const satisfies Record<BillingService, AppTextKey>;
+
+export type BillingAccount = BillingPlanProvider;
+
+export const BILLING_ACCOUNT_SERVICES = {
+  claude: ["claude", "claude-api"],
+  chatgpt: ["chatgpt", "openai-api"],
+  google: ["google", "gemini-api"],
+} as const satisfies Record<BillingAccount, readonly BillingService[]>;
+
+export const MARION_LIFE_URL = "https://marionberry.app";
 
 export const BILLING_PROVIDER_MARKS = {
   claude: "claude",
@@ -53,6 +64,7 @@ export interface BillingLinks {
   openUrl: (url: string) => void;
   openGmail?: (() => void) | undefined;
   openProviders?: (() => void) | undefined;
+  openLifeSettings?: (() => void) | undefined;
 }
 
 export interface BillingAgent {

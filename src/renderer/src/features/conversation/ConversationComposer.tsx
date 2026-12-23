@@ -488,6 +488,7 @@ export function ConversationComposer() {
       openSettings: agentId ? () => setActiveRightPanel("settings", agentId) : undefined,
       openMarketplace: props.onOpenMarketplace,
       openUsage: props.onOpenUsage ? () => props.onOpenUsage?.(null) : undefined,
+      openBilling: props.onOpenBilling,
       attach: attachmentBusy() ? undefined : openAttachmentPicker,
       screenshots: screenshotsAvailable() ? () => void openScreenshotPicker() : undefined,
       voice: openVoiceConversation(),

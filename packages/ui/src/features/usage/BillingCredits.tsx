@@ -81,6 +81,15 @@ function BillingCreditRow(props: {
                 : t("billing.credits.used", { amount: usageCost(props.credit.usedUsd, text) }),
           })}
         </p>
+        <Show when={props.credit.localMonthUsd}>
+          {(use) => (
+            <p class="billing-row-line">
+              {t(props.credit.localMonthPartial ? "billing.credits.localAtLeast" : "billing.credits.local", {
+                amount: usageCost(use(), text),
+              })}
+            </p>
+          )}
+        </Show>
         <Show when={leftFrom()}>{(line) => <p class="billing-row-line">{line()}</p>}</Show>
         <BillingReadDate readAt={props.credit.readAt} today={props.today} />
         <Show when={note()}>

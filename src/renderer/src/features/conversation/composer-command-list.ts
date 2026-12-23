@@ -1,10 +1,11 @@
-import type { AgentReasoningEffort } from "@marion/contracts/ipc";
+import type { AgentReasoningEffort, BillingPlanProvider } from "@marion/contracts/ipc";
 import { OWNER_COMMAND_ALIASES, OWNER_COMMANDS, type OwnerCommandName } from "@marion/contracts/owner-commands";
 import type { AppTextKey } from "@marion/i18n";
 import {
   AudioLines,
   Brain,
   CircleCheck,
+  CreditCard,
   Eraser,
   File,
   Gauge,
@@ -55,6 +56,7 @@ export interface ComposerCommandActions {
   openSettings?: (() => void) | undefined;
   openMarketplace?: (() => void) | undefined;
   openUsage?: (() => void) | undefined;
+  openBilling?: ((account: BillingPlanProvider | null) => void) | undefined;
   attach?: (() => void) | undefined;
   screenshots?: (() => void) | undefined;
   voice?: (() => void) | undefined;
@@ -109,12 +111,19 @@ const COMMAND_TEXT = {
   routines: { title: "composer.command.routines.title", description: "composer.command.routines.description" },
   settings: { title: "composer.command.settings.title", description: "composer.command.settings.description" },
   usage: { title: "composer.command.usage.title", description: "composer.command.usage.description" },
+  billing: { title: "composer.command.billing.title", description: "composer.command.billing.description" },
   attach: { title: "composer.command.attach.title", description: "composer.command.attach.description" },
   screenshot: { title: "composer.command.screenshot.title", description: "composer.command.screenshot.description" },
   voice: { title: "composer.command.voice.title", description: "composer.command.voice.description" },
   teach: { title: "composer.command.teach.title", description: "composer.command.teach.description" },
   marketplace: { title: "composer.command.marketplace.title", description: "composer.command.marketplace.description" },
 } as const satisfies Record<string, { title: AppTextKey; description: AppTextKey; hint?: AppTextKey }>;
+
+const BILLING_CHOICES = {
+  claude: { provider: "claude", label: "billing.service.claude" },
+  chatgpt: { provider: "chatgpt", label: "billing.service.chatgpt" },
+  gemini: { provider: "google", label: "composer.command.billing.gemini" },
+} as const satisfies Record<string, { provider: BillingPlanProvider; label: AppTextKey }>;
 
 type CommandKey = keyof typeof COMMAND_TEXT;
 
@@ -143,7 +152,7 @@ export function composerCommands(actions: ComposerCommandActions): ComposerComma
     label: actions.effortLabel(effort),
     current: effort === actions.effort,
   }));
-  const { clearContext, compactContext, stop, sideQuestion, search, setEffort, fastMode } = actions;
+  const { clearContext, compactContext, stop, sideQuestion, search, setEffort, fastMode, openBilling } = actions;
   const ownerCommands = OWNER_COMMANDS.map(
     (name): CommandSpec => ({
       key: name,
@@ -320,6 +329,18 @@ export function composerCommands(actions: ComposerCommandActions): ComposerComma
       icon: Gauge,
       group: "agent",
       run: actions.openUsage,
+    },
+    openBilling && {
+      key: "billing",
+      name: "billing",
+      aliases: ["paid", "payments", "subscriptions"],
+      icon: CreditCard,
+      group: "agent",
+      choices: Object.entries(BILLING_CHOICES).map(([id, choice]) => ({ id, label: t(choice.label) })),
+      run: (argument) => {
+        const choice = Object.entries(BILLING_CHOICES).find(([id]) => id === argument);
+        openBilling(choice?.[1].provider ?? null);
+      },
     },
     actions.attach && {
       key: "attach",

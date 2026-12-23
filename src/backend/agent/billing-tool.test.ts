@@ -29,6 +29,7 @@ const overview: BillingOverview = {
       },
     ],
   },
+  life: { state: "ready", readAt: null, found: 2 },
   payments: ["a", "b"].map((id) => ({
     id,
     service: "claude",
@@ -112,6 +113,8 @@ describe("billing tool", () => {
       leftSource: null,
       leftReadOn: null,
       leftFollowsUse: false,
+      localMonthUsd: null,
+      localMonthPartial: false,
     };
     const { text } = await call(
       {},
@@ -120,6 +123,7 @@ describe("billing tool", () => {
         read: () =>
           Effect.succeed({
             ...overview,
+            life: { state: "needs-update" as const, readAt: null, found: 0 },
             receipts: { ...overview.receipts, state: "not-set-up" as const, accounts: [] },
             credits: [
               { ...credit, provider: "claude-api" as const, report: "no-key" as const },
@@ -130,6 +134,7 @@ describe("billing tool", () => {
       },
     );
     expect(text).toContain("Gmail, for the receipts");
+    expect(text).toContain("Marion Life: it needs its newest version");
     expect(text).toContain("usage.billing");
     expect(text).toContain("claude-api: an Admin key");
     expect(text).toContain("gemini-api: the credit balance");

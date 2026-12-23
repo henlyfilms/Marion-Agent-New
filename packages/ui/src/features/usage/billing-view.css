@@ -77,6 +77,10 @@
 .billing-row-title > span {
   color: var(--marion-text-secondary);
 }
+.billing-filter {
+  align-self: flex-start;
+  max-width: 100%;
+}
 .billing-row-line {
   display: flex;
   flex-wrap: wrap;

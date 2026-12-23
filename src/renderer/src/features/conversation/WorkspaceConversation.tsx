@@ -423,6 +423,11 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
         }}
         refreshMcpSignIns={() => refreshMcpSignIns(activeServer()?.id)}
         onOpenUsage={(trigger) => usage.openUsage(activeServer()?.id ?? "local", trigger, activeAgent()?.id)}
+        onOpenBilling={
+          platform.chatWindow === null
+            ? (account) => usage.openBilling(activeServer()?.id ?? "local", account)
+            : undefined
+        }
         agentStatus={agentStatus()}
         agentsConnecting={agentListConnecting()}
         accountUsage={auth.accountUsage()}
