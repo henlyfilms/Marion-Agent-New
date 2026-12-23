@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Effect } from "effect";
@@ -331,7 +331,9 @@ it("still has the earlier safety copy after a power cut between the two copies",
   await conductor(mac, laptop).move(AGENT, "laptop");
   const away = mac.station.folder("away", AGENT);
   await rename(away, `${away}.previous`);
+  await mkdir(`${away}.fresh.1.partial`);
   await mac.restart();
+  expect(await readdir(dirname(away))).toEqual([AGENT]);
   laptop.online = false;
   await conductor(mac, laptop).restore(AGENT);
   await expectWhole(mac, "version 1");

@@ -1,0 +1,133 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { IPC_ENDPOINTS } from "@marion/contracts/ipc";
+import type { PhoneValue } from "@marion/contracts/phone-wire";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { type SettingsCall, SharedSettings } from "./shared-settings";
+
+const { app, profile } = IPC_ENDPOINTS;
+
+class FakeComputer {
+  completed = false;
+  fullAccess = false;
+  name: string | null = null;
+  provider = "codex";
+  memories: { id: string; text: string; locked: boolean }[] = [];
+  writes = 0;
+  #next = 0;
+
+  readonly call: SettingsCall = async (channel, payload) => {
+    const input = Object(payload);
+    switch (channel) {
+      case app.getSetupState.channel:
+        return { completed: this.completed, preferredProvider: "opencode", preferredModel: "ollama/local" };
+      case app.saveSetup.channel:
+        this.completed = true;
+        return input;
+      case profile.get.channel:
+        return { id: "owner", name: this.name, avatarUrl: null, chatColor: null };
+      case profile.updateName.channel:
+        this.writes += 1;
+        this.name = String(payload) || null;
+        return null;
+      case app.getFullAccessPreference.channel:
+        return { enabled: this.fullAccess };
+      case app.setFullAccessPreference.channel:
+        this.writes += 1;
+        this.fullAccess = input.enabled;
+        return null;
+      case app.getUniversalMemories.channel:
+        return { memories: this.memories };
+      case app.changeUniversalMemories.channel:
+        this.#change(input);
+        return { memories: this.memories };
+      case app.getUniversalSkills.channel:
+        return { skillIds: [] };
+      case app.getModelDefaults.channel:
+        return { provider: this.provider, providers: {}, quotaFallback: true };
+      default:
+        return {};
+    }
+  };
+
+  #change(change: { action: string; id: string; text: string; locked: boolean }): void {
+    this.writes += 1;
+    if (change.action === "add") {
+      this.#next += 1;
+      this.memories = [...this.memories, { id: `m${this.#next}-${Math.random()}`, text: change.text, locked: false }];
+    } else if (change.action === "delete") this.memories = this.memories.filter(({ id }) => id !== change.id);
+    else
+      this.memories = this.memories.map((memory) => (memory.id === change.id ? { ...memory, locked: true } : memory));
+  }
+
+  remember(...texts: string[]): void {
+    for (const text of texts) void this.call(app.changeUniversalMemories.channel, { action: "add", text });
+  }
+
+  forget(text: string): void {
+    this.memories = this.memories.filter((memory) => memory.text !== text);
+  }
+
+  get texts(): PhoneValue {
+    return this.memories.map(({ text }) => text).sort();
+  }
+}
+
+describe("SharedSettings", () => {
+  let folder = "";
+  let mac: FakeComputer;
+  let laptop: FakeComputer;
+  let settings: SharedSettings;
+
+  beforeEach(async () => {
+    folder = await mkdtemp(join(tmpdir(), "shared-settings-"));
+    mac = new FakeComputer();
+    laptop = new FakeComputer();
+    mac.completed = true;
+    mac.name = "Owner";
+    mac.fullAccess = true;
+    mac.remember("Speak plainly", "Use metric units");
+    settings = new SharedSettings(join(folder, "shared.json"), mac.call);
+    await settings.share("laptop", laptop.call);
+  });
+
+  afterEach(() => rm(folder, { recursive: true, force: true }));
+
+  it("sets up a new computer with the settings of this one, and then has nothing more to do", async () => {
+    expect(laptop).toMatchObject({ completed: true, name: "Owner", fullAccess: true });
+    expect(laptop.texts).toEqual(mac.texts);
+    const writes = mac.writes + laptop.writes;
+    await settings.share("laptop", laptop.call);
+    expect(mac.writes + laptop.writes).toBe(writes);
+  });
+
+  it("brings a change of each side to the other, also after a restart", async () => {
+    mac.name = "New name";
+    laptop.fullAccess = false;
+    laptop.remember("Learned on the laptop");
+    mac.forget("Use metric units");
+    const restarted = new SharedSettings(join(folder, "shared.json"), mac.call);
+    await restarted.load();
+    await restarted.share("laptop", laptop.call);
+    expect(laptop.name).toBe("New name");
+    expect(mac.fullAccess).toBe(false);
+    expect(mac.texts).toEqual(["Learned on the laptop", "Speak plainly"]);
+    expect(laptop.texts).toEqual(mac.texts);
+  });
+
+  it("never takes the empty settings of a computer that was set up again", async () => {
+    const replaced = new FakeComputer();
+    await settings.share("laptop", replaced.call);
+    expect(mac).toMatchObject({ name: "Owner", fullAccess: true });
+    expect(mac.texts).toEqual(["Speak plainly", "Use metric units"]);
+    expect(replaced.texts).toEqual(mac.texts);
+  });
+
+  it("fills a list again that one computer lost", async () => {
+    laptop.memories = [];
+    await settings.share("laptop", laptop.call);
+    expect(mac.texts).toEqual(["Speak plainly", "Use metric units"]);
+    expect(laptop.texts).toEqual(mac.texts);
+  });
+});

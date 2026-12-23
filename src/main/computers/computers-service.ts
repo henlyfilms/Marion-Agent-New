@@ -33,6 +33,7 @@ import { localStation, remoteStation } from "./move-channel";
 import type { MoveStation } from "./move-station";
 import { Outbox } from "./outbox";
 import { fetchPackage, sendPackage } from "./package-transfer";
+import { changesSharedSettings, type SettingsCall, SharedSettings } from "./shared-settings";
 import { isSshHost, knownSshHosts, openTunnel, type SshTunnel } from "./ssh";
 
 const logger = createMarionLogger("computers");
@@ -65,12 +66,15 @@ export interface ComputersServiceOptions {
   outboxPath: string;
   openedFilesPath: string;
   macStepsPath: string;
+  sharedSettingsPath: string;
+  settingsHere: SettingsCall;
   sendHere: (payload: PhoneValue) => Promise<PhoneValue>;
 }
 
 const SEND_MESSAGE = IPC_ENDPOINTS.agent.sendMessage.channel;
 const SAFETY_COPY_INTERVAL_MS = 10 * 60_000;
 const COPY_AFTER_ANSWER_MS = 15_000;
+const SHARE_SETTINGS_AFTER_MS = 1_000;
 
 interface RunningComputer {
   stored: StoredComputer;
@@ -108,6 +112,8 @@ export class ComputersService {
   readonly #store: PreferenceStore<StoredComputers>;
   readonly #outbox: Outbox;
   readonly #macSteps: MacSteps;
+  readonly #settings: SharedSettings;
+  #settingsSoon: NodeJS.Timeout | null = null;
   readonly #running = new Map<string, RunningComputer>();
   #hosts: string[] = [];
   #moves: BotMoves | null = null;
@@ -116,6 +122,7 @@ export class ComputersService {
   constructor(options: ComputersServiceOptions) {
     this.#options = options;
     this.#outbox = new Outbox(options.outboxPath, () => this.#publish());
+    this.#settings = new SharedSettings(options.sharedSettingsPath, options.settingsHere);
     this.#macSteps = new MacSteps({
       folder: options.macStepsPath,
       changed: () => this.#publish(),
@@ -244,12 +251,31 @@ export class ComputersService {
     const moves = this.#moves;
     if (!moves || computer.link.state !== "online") return;
     this.#macSteps.refresh(computer.stored.id);
+    this.#shareSettings(computer);
     const place = this.#place(computer);
     void this.#outbox
       .flush(computer.stored.id, (payload) => computer.link.call(SEND_MESSAGE, payload))
       .then(() => moves.settle(place))
       .then(() => moves.copyFrom(place))
       .catch((error: unknown) => logger.warn("The bots of another computer could not be checked.", toLogValue(error)));
+  }
+
+  settingsChanged(channel: string): void {
+    if (!changesSharedSettings(channel) || this.#settingsSoon) return;
+    this.#settingsSoon = setTimeout(() => {
+      this.#settingsSoon = null;
+      for (const computer of this.#running.values()) this.#shareSettings(computer);
+    }, SHARE_SETTINGS_AFTER_MS);
+    this.#settingsSoon.unref();
+  }
+
+  #shareSettings(computer: RunningComputer): void {
+    if (computer.link.state !== "online") return;
+    void this.#settings
+      .share(computer.stored.id, (channel, payload) => computer.link.call(channel, payload))
+      .catch((error: unknown) =>
+        logger.warn("The settings could not be shared with another computer.", toLogValue(error)),
+      );
   }
 
   async #providerReady(place: MovePlace, provider: string): Promise<boolean> {
@@ -272,7 +298,7 @@ export class ComputersService {
   }
 
   async start(): Promise<void> {
-    await Promise.all([runCauseEffect(this.#store.load()), this.#outbox.load()]);
+    await Promise.all([runCauseEffect(this.#store.load()), this.#outbox.load(), this.#settings.load()]);
     await this.#macSteps
       .load()
       .catch((error: unknown) => logger.warn("The decided steps on this Mac could not be read.", toLogValue(error)));
@@ -318,6 +344,7 @@ export class ComputersService {
     await this.#save(this.#store.get().computers.filter((stored) => stored.id !== id));
     this.#running.delete(id);
     this.#macSteps.forgetComputer(id);
+    await this.#settings.forget(id);
     this.#stopOne(computer);
     return this.#publish();
   }
@@ -362,6 +389,7 @@ export class ComputersService {
 
   async stop(): Promise<void> {
     if (this.#safetyTimer) clearInterval(this.#safetyTimer);
+    if (this.#settingsSoon) clearTimeout(this.#settingsSoon);
     for (const computer of this.#running.values()) this.#stopOne(computer);
     this.#running.clear();
     await this.#macSteps.dispose();
@@ -462,6 +490,7 @@ export class ComputersService {
       this.#macSteps.refresh(computer.stored.id);
       return;
     }
+    this.settingsChanged(channel);
     const scoped = args[0];
     if (
       channel === IPC_ENDPOINTS.agent.scopedEvent.channel &&

@@ -34,7 +34,7 @@ import {
   writeManifest,
 } from "./bot-package";
 
-const { mkdir, rename, rm, statfs } = realFiles.promises;
+const { mkdir, readdir, rename, rm, statfs } = realFiles.promises;
 
 const logger = createMarionLogger("move-station");
 
@@ -273,6 +273,13 @@ export class MoveStation {
       const away = this.folder("away", agentId);
       const previous = `${away}.previous`;
       if (!(await exists(away)) && (await exists(previous))) await rename(previous, away);
+    }
+    for (const kind of ["incoming", "away"] as const) {
+      const folder = join(this.#root, kind);
+      const names = (await exists(folder)) ? await readdir(folder) : [];
+      for (const name of names)
+        if (name.endsWith(".partial") || name.includes(".fresh."))
+          await rm(join(folder, name), { recursive: true, force: true });
     }
   }
 

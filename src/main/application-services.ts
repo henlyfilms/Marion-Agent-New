@@ -46,6 +46,7 @@ import {
   QUOTA_FLOOR_FILE_ENV,
   QUOTA_FLOOR_STATE_FILE,
 } from "@marion/contracts/ipc";
+import { isPhoneValue } from "@marion/contracts/phone-wire";
 import { isValidSemver } from "@marion/contracts/release-version";
 import { localeDirection } from "@marion/i18n";
 import { sourceText } from "@marion/i18n/source";
@@ -227,6 +228,7 @@ import { localStation, moveChannel } from "./computers/move-channel";
 import { MoveStation } from "./computers/move-station";
 import { OUTBOX_FILE } from "./computers/outbox";
 import { RemoteInstaller } from "./computers/remote-install";
+import { SHARED_SETTINGS_FILE } from "./computers/shared-settings";
 import { developmentOrigin } from "./content-security-policy";
 import { createCrmPreferenceStore, crmSettingsStore } from "./crm-preference-store";
 import { CuaDriverActionTap } from "./cua-driver-action-tap";
@@ -2850,6 +2852,15 @@ export async function createApplicationServices({
     openedFilesPath: openedFilesFolder,
     outboxPath: join(app.getPath("userData"), OUTBOX_FILE),
     macStepsPath: join(app.getPath("userData"), MAC_STEPS_FOLDER),
+    sharedSettingsPath: join(app.getPath("userData"), SHARED_SETTINGS_FILE),
+    settingsHere: (channel, payload) =>
+      new Promise((done, failed) =>
+        invokeFromPhone(channel, payload, {
+          done: (value) =>
+            isPhoneValue(value) ? done(value) : failed(new Error("A setting has a form that is not known.")),
+          failed,
+        }),
+      ),
     sendHere: (payload) =>
       runCauseEffect(service.sendMessage(agentRequest(parseSendMessage)(payload).payload)).then(() => null),
     prepare: (host, copying) => remoteInstaller.install(host, copying),
@@ -2940,6 +2951,7 @@ export async function createApplicationServices({
     : null;
   setRendererMirror((window, channel, args) => {
     linkServer?.broadcast(channel, args);
+    computers.settingsChanged(channel);
     if (phoneServer.port === null) return;
     if (window && window !== windows.getMainWindow()) return;
     phoneServer.broadcast(channel, args);
