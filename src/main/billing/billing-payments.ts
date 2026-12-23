@@ -267,23 +267,54 @@ function coversCharge(payment: KnownPayment, likely: BillingService | null, char
   );
 }
 
+type ChargedSubscriptions = Map<string, Set<string>>;
+
+function isPairedCharge(
+  payment: KnownPayment,
+  charge: LifeCharge,
+  owners: ChargedSubscriptions,
+  pairs: ReadonlySet<string>,
+): boolean {
+  if (billingDayDistance(payment.date, charge.date) > RENEWAL_DAYS) return false;
+  return [...(owners.get(payment.id) ?? [])].some((owner) => pairs.has(`${charge.subscription}|${owner}`));
+}
+
+function addOwner(owners: ChargedSubscriptions, paymentId: string, subscription: string | null): void {
+  if (subscription === null) return;
+  owners.set(paymentId, new Set([...(owners.get(paymentId) ?? []), subscription]));
+}
+
 function withLifePayments(known: readonly KnownPayment[], file: BillingFile, today: string): KnownPayment[] {
   const payments = [...known];
   const likely = new Map<string, BillingService>();
+  const owners: ChargedSubscriptions = new Map();
   for (const charges of lifeCharges(lifeBilling(file.life), today)) {
     const free = new Set(payments);
-    const added: KnownPayment[] = [];
+    const pairs = new Set<string>();
+    const left: LifeCharge[] = [];
     for (const charge of charges) {
       const [match] = [...free]
         .filter((payment) => coversCharge(payment, likely.get(payment.id) ?? null, charge))
         .toSorted((a, b) => billingDayDistance(a.date, charge.date) - billingDayDistance(b.date, charge.date));
       if (match) {
         free.delete(match);
+        for (const owner of owners.get(match.id) ?? []) pairs.add(`${charge.subscription}|${owner}`);
+        addOwner(owners, match.id, charge.subscription);
         if (match.service === "other" && charge.service !== "other")
           payments[payments.indexOf(match)] = { ...match, service: charge.service };
         continue;
       }
+      left.push(charge);
+    }
+    const added: KnownPayment[] = [];
+    for (const charge of left) {
+      const same = [...free].find((payment) => isPairedCharge(payment, charge, owners, pairs));
+      if (same) {
+        free.delete(same);
+        continue;
+      }
       const id = `${LIFE_PAYMENT_PREFIX}${charge.id}`;
+      addOwner(owners, id, charge.subscription);
       if (charge.likely !== null) likely.set(id, charge.likely);
       const { service, date, amountUsd, note } = charge;
       added.push({ id, service, date, amountUsd, taxUsd: null, note, source: "life", at: null });

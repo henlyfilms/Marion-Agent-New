@@ -14,6 +14,7 @@ import {
   type BillingPlan,
   type BillingPlanInput,
   type BillingService,
+  type BillingWarning,
   isBillingDay,
   isFarBillingDate,
   parseBillingHistory,
@@ -256,6 +257,15 @@ export interface BillingPaymentDraft {
 
 export function newBillingPayment(today: string): BillingPaymentDraft {
   return { id: null, mailId: null, service: "claude", date: today, amountUsd: null, note: "" };
+}
+
+export function warningPaymentDraft(warning: BillingWarning, today: string): BillingPaymentDraft | null {
+  const draft = newBillingPayment(today);
+  if (warning.kind === "price-check")
+    return { ...draft, service: warning.provider, date: warning.date ?? today, note: warning.plan };
+  if (warning.kind === "not-counted")
+    return { ...draft, service: warning.provider, date: "", amountUsd: warning.amountUsd, note: warning.name };
+  return null;
 }
 
 export function paymentDraftOf(payment: BillingPayment): BillingPaymentDraft {

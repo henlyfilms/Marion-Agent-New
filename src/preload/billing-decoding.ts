@@ -168,6 +168,21 @@ function warning(value: unknown): BillingWarning {
     case "ends-soon":
     case "no-receipt":
       return { kind: row.kind, provider: planProvider(row.provider), date: date(row.date) };
+    case "price-check":
+      return {
+        kind: row.kind,
+        provider: planProvider(row.provider),
+        plan: planName(row.plan),
+        priceUsd: amount(row.priceUsd),
+        date: orNull(row.date, date),
+      };
+    case "not-counted":
+      return {
+        kind: row.kind,
+        provider: service(row.provider),
+        name: text(row.name, BILLING_LIMITS.note),
+        amountUsd: orNull(row.amountUsd, amount),
+      };
     case "changed":
       return {
         kind: row.kind,

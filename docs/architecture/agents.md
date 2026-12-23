@@ -550,6 +550,8 @@ does not move the switch.
   `list_ai_payments` with the saved Marion Life key while Planner tools is on. Each renewal day through
   today counts as paid, the same rule as `subscriptionPaid.ts` in Marion Life, so the totals agree. A
   receipt, a pasted or typed payment, or an expense near that day replaces the renewal, one to one.
+  When Tracking and Accounting have the same plan with different prices, only one counts. `lifeWarnings`
+  tells the owner about an entry without dates and about a plan that costs more than Marion Life says.
   The owner changes these rows only in Marion Life. The data goes when the link goes off.
 - `/billing`, `/billing claude`, `/billing chatgpt` and `/billing gemini` open the payment history.
 - API credits (`billing-credits.ts`): a purchase counts as paid when it is bought. Credits left come

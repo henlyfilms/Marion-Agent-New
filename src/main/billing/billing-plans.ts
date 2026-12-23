@@ -10,7 +10,7 @@ import {
   billingDayDistance,
 } from "@marion/contracts/ipc";
 import { daysAfter } from "./billing-days";
-import { lifeBilling, lifePlan } from "./billing-life";
+import { leastPlanPayment, lifeBilling, lifePlan, undatedLife } from "./billing-life";
 import type { MailFact } from "./billing-mails";
 import type { ReceiptPayment } from "./billing-payments";
 import type { BillingFile } from "./billing-store";
@@ -21,6 +21,7 @@ const SAME_CHANGE_DAYS = 35;
 const USED_TIME_GAP_DAYS = 5;
 const SWITCH_NOTICE_DAYS = 2;
 const SAME_PRICE_USD = 0.01;
+const TAX_MOST_SHARE = 1.15;
 const FREE_PLAN = "Free";
 
 export type PlanFacts = Omit<BillingPlan, "state" | "periodValueUsd" | "periodValueSince" | "periodValuePartial">;
@@ -141,7 +142,8 @@ export function planFacts(
     life.interval === interval &&
     !isChoicePrice &&
     !isPriceCurrent &&
-    (life.name === null || isSamePlan(life.name, name));
+    (life.name === null || isSamePlan(life.name, name)) &&
+    (life.priceUsd ?? 0) >= (leastPlanPayment(name) ?? 0);
   const known = planDates(file, provider, lastDated(receipts), choice?.nextDate ?? null, savedOn, today, interval);
   const dates: KnownDates =
     known.next === null && life?.next != null
@@ -286,6 +288,43 @@ export function planChanges(
 
 function dollars(amount: number): string {
   return `$${amount.toFixed(2)}`;
+}
+
+export function lifeWarnings(
+  file: BillingFile,
+  plans: readonly PlanFacts[],
+  payments: readonly BillingPayment[],
+  today: string,
+): BillingWarning[] {
+  const life = lifeBilling(file.life);
+  const prices = plans.flatMap(({ provider, name: plan, nameSource, interval, periodStart }) => {
+    const least = leastPlanPayment(plan);
+    const own = lifePlan(life, provider, (known) => isSamePlan(known, plan), today);
+    if (plan === null || least === null || nameSource === "life" || interval !== "month") return [];
+    if (own?.priceUsd == null || own.interval !== "month" || own.priceUsd >= least) return [];
+    const since = daysAfter(periodStart ?? today, periodStart === null ? -SAME_CHANGE_DAYS : -LATE_PAYMENT_DAYS);
+    const isPaid = payments.some(
+      (payment) => payment.service === provider && payment.date >= since && payment.amountUsd >= least,
+    );
+    return isPaid ? [] : [{ kind: "price-check" as const, provider, plan, priceUsd: own.priceUsd, date: periodStart }];
+  });
+  const missing = undatedLife(life)
+    .filter(
+      ({ service, priceUsd }) =>
+        !payments.some(
+          (payment) =>
+            payment.service === service &&
+            payment.amountUsd >= (priceUsd ?? 0) &&
+            payment.amountUsd <= (priceUsd ?? 0) * TAX_MOST_SHARE,
+        ),
+    )
+    .map(({ service, name, priceUsd }) => ({
+      kind: "not-counted" as const,
+      provider: service,
+      name,
+      amountUsd: priceUsd,
+    }));
+  return [...prices, ...missing];
 }
 
 export function planWarnings(

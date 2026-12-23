@@ -15,6 +15,7 @@ import {
   mailPaymentDraft,
   newBillingPayment,
   paymentDraftOf,
+  warningPaymentDraft,
 } from "./BillingDialogs";
 import { createBillingWork } from "./BillingNotes";
 import { BillingMails, BillingPayments } from "./BillingPayments";
@@ -73,7 +74,13 @@ export function BillingView(props: {
   return (
     <div class="billing-view">
       <BillingTotals overview={props.overview} refreshing={props.refreshing} links={props.links} />
-      <BillingWarnings warnings={props.overview.warnings} />
+      <BillingWarnings
+        warnings={props.overview.warnings}
+        onAdd={(warning) => {
+          const draft = warningPaymentDraft(warning, today());
+          if (draft) setDialog({ kind: "payment", draft });
+        }}
+      />
       <BillingPlans
         overview={props.overview}
         refreshing={props.refreshing}

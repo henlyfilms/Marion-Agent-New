@@ -6,6 +6,18 @@ All notable changes to Marion Agent are recorded here. The project follows
 
 ## [Unreleased]
 
+## [0.91.1] - 2026-12-23
+
+### Added
+
+- See in Billing when a payment can be missing: a plan that costs more than the price in Marion Life, or
+  an entry in Marion Life without payment dates. Add the payment from there.
+
+### Fixed
+
+- Count a plan one time when it is in Tracking and in Accounting of Marion Life with different prices.
+- Do not show the old price of Marion Life for a new, more expensive plan.
+
 ## [0.91.0] - 2026-12-23
 
 ### Added

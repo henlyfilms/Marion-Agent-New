@@ -240,12 +240,33 @@ function warningText(warning: BillingWarning, text: Pick<TextValue, "t" | "forma
       return t("billing.warning.ends", { service, date: billingDate(warning.date, text) });
     case "no-receipt":
       return t("billing.warning.noReceipt", { service, date: billingDate(warning.date, text) });
+    case "price-check": {
+      const { plan, date } = warning;
+      const amount = usageCost(warning.priceUsd, text);
+      return date === null
+        ? t("billing.warning.priceCheck", { service, plan, amount })
+        : t("billing.warning.priceCheckSince", { service, plan, amount, date: billingDate(date, text) });
+    }
+    case "not-counted":
+      return warning.amountUsd === null
+        ? t("billing.warning.notCounted", { name: warning.name })
+        : t("billing.warning.notCountedAmount", {
+            name: warning.name,
+            amount: usageCost(warning.amountUsd, text),
+          });
     case "changed":
       return changeText(warning, text);
   }
 }
 
-export function BillingWarnings(props: { warnings: BillingWarning[] }) {
+function missingName(
+  warning: Extract<BillingWarning, { kind: "price-check" | "not-counted" }>,
+  { t }: Pick<TextValue, "t">,
+): string {
+  return warning.kind === "not-counted" ? warning.name : `${t(billingServiceLabels[warning.provider])} ${warning.plan}`;
+}
+
+export function BillingWarnings(props: { warnings: BillingWarning[]; onAdd: (warning: BillingWarning) => void }) {
   const text = useText();
   const { t } = text;
   return (
@@ -261,6 +282,19 @@ export function BillingWarnings(props: { warnings: BillingWarning[] }) {
                   </Match>
                 </Switch>
                 <span>{warningText(warning, text)}</span>
+                <Show when={warning.kind === "price-check" || warning.kind === "not-counted" ? warning : undefined}>
+                  {(missing) => (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      type="button"
+                      aria-label={t("billing.warning.addOf", { name: missingName(missing(), text) })}
+                      onClick={() => props.onAdd(missing())}
+                    >
+                      {t("billing.payments.add")}
+                    </Button>
+                  )}
+                </Show>
               </li>
             )}
           </For>

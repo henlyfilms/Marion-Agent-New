@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.91.1",
+    "date": "2026-12-23",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": ["See in Billing when a payment can be missing, for example after an upgrade, and add it from there."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Count a plan one time when Marion Life has it in Tracking and in Accounting with different prices.",
+          "Show no old price for a plan that you upgraded."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.91.0",
     "date": "2026-12-23",
     "notices": [],

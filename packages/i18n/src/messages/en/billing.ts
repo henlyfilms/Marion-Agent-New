@@ -37,6 +37,14 @@ export const messages = defineMessages("billing", {
   "billing.warning.renewsFor": "{service} renews on {date} for {amount}.",
   "billing.warning.ends": "{service} ends on {date}. It does not renew.",
   "billing.warning.noReceipt": "{service}: Expected a payment on {date}. No receipt found yet.",
+  "billing.warning.priceCheck":
+    "{service} is on {plan}, but Marion Life has {amount} a month. A payment can be missing.",
+  "billing.warning.priceCheckSince":
+    "{service} is on {plan} and its billing period started on {date}, but Marion Life has {amount} a month. A payment can be missing.",
+  "billing.warning.notCounted": "{name} is not in the totals. Marion Life has no full payment dates for it.",
+  "billing.warning.notCountedAmount":
+    "{name} ({amount}) is not in the totals. Marion Life has no full payment dates for it.",
+  "billing.warning.addOf": "Add the {name} payment",
   "billing.warning.started": "{service} started on {date}.",
   "billing.warning.startedPlan": "{service} {plan} started on {date}.",
   "billing.warning.cancelled": "{service} was cancelled on {date}.",

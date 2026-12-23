@@ -630,3 +630,23 @@ it("opens the history of the account that the chat command asks for", async () =
   await waitFor(() => expect(scrolled.mock.contexts).toContain(payments));
   scrolled.mockRestore();
 });
+
+it("offers to add a payment that Marion Life does not know, with the facts filled in", async () => {
+  const warnings: BillingWarning[] = [
+    { kind: "price-check", provider: "chatgpt", plan: "Pro 5x", priceUsd: 20, date: "2026-12-16" },
+    { kind: "not-counted", provider: "google", name: "Gemini Pro", amountUsd: 5 },
+  ];
+  await openWith((overview) => ({ ...overview, warnings }));
+  expect(region("Warnings").getByText(/ChatGPT is on Pro 5x.*Marion Life has \$20\.00 a month/u)).toBeVisible();
+  expect(region("Warnings").getByText(/Gemini Pro \(\$5\.00\) is not in the totals/u)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Add the ChatGPT Pro 5x payment" }));
+  expect((await dialog()).getByLabelText("Service")).toHaveValue("chatgpt");
+  expect((await dialog()).getByLabelText("Date")).toHaveValue("2026-12-16");
+  expect((await dialog()).getByLabelText("Amount in USD")).toHaveValue("");
+  await press("Cancel");
+  await closed();
+  fireEvent.click(screen.getByRole("button", { name: "Add the Gemini Pro payment" }));
+  expect((await dialog()).getByLabelText("Service")).toHaveValue("google");
+  expect((await dialog()).getByLabelText("Date")).toHaveValue("");
+  expect((await dialog()).getByLabelText("Amount in USD")).toHaveValue("5");
+});

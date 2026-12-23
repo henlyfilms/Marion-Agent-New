@@ -23,7 +23,7 @@ import { localDay } from "./billing-days";
 import { lifeBilling } from "./billing-life";
 import type { MailFact } from "./billing-mails";
 import { billingPayments, type KnownPayment, type ReceiptPayment, receiptPayments } from "./billing-payments";
-import { type PlanFacts, planChanges, planFacts, planHistory, planWarnings } from "./billing-plans";
+import { lifeWarnings, type PlanFacts, planChanges, planFacts, planHistory, planWarnings } from "./billing-plans";
 import type { BillingFile } from "./billing-store";
 
 const FEWEST_MONTHS = 12;
@@ -280,6 +280,12 @@ export function billingOverview(
       creditMissing: credits.flatMap((credit) => (credit.leftUsd === null ? [credit.provider] : [])),
     },
     warnings: [
+      ...lifeWarnings(
+        file,
+        histories.map(({ facts }) => facts),
+        payments,
+        today,
+      ),
       ...readCredits
         .filter(isLowCredit)
         .map(({ provider, leftUsd }) => ({ kind: "low-credit" as const, provider, leftUsd })),

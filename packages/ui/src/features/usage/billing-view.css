@@ -156,6 +156,10 @@
   gap: var(--marion-space-2);
   overflow-wrap: anywhere;
 }
+.billing-warnings li > span {
+  min-width: 0;
+  flex: 1;
+}
 .billing-warnings svg {
   width: var(--marion-space-4);
   height: var(--marion-space-4);

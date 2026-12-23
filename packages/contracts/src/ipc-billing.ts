@@ -84,6 +84,15 @@ export const BILLING_PLAN_NAMES: Readonly<Record<BillingPlanProvider, readonly s
   google: ["AI Plus", "AI Pro", "AI Ultra 5x", "AI Ultra 20x"],
 };
 
+export const BILLING_PLAN_LIST_USD: Readonly<Partial<Record<string, number>>> = {
+  "Max 5x": 100,
+  "Max 20x": 200,
+  "Pro 5x": 100,
+  "Pro 20x": 200,
+  "AI Ultra 5x": 99.99,
+  "AI Ultra 20x": 199.99,
+};
+
 export interface BillingPlanChoice {
   name: string | null;
   priceUsd: number | null;
@@ -162,6 +171,8 @@ export type BillingWarning =
   | { kind: "renews-soon"; provider: BillingPlanProvider; date: string; amountUsd: number | null }
   | { kind: "ends-soon"; provider: BillingPlanProvider; date: string }
   | { kind: "no-receipt"; provider: BillingPlanProvider; date: string }
+  | { kind: "price-check"; provider: BillingPlanProvider; plan: string; priceUsd: number; date: string | null }
+  | { kind: "not-counted"; provider: BillingService; name: string; amountUsd: number | null }
   | BillingPlanChange;
 
 interface BillingModal {

@@ -1,6 +1,7 @@
 import {
   addBillingMonths,
   BILLING_LIMITS,
+  BILLING_PLAN_LIST_USD,
   BILLING_PLAN_NAMES,
   BILLING_PLAN_PROVIDERS,
   type BillingInterval,
@@ -21,6 +22,7 @@ const LIFE_ID_LIMIT = 80;
 const LIFE_ROWS = 2_000;
 const LIFE_CHANGES = 200;
 const LIFE_CHARGES = 2_000;
+const LEAST_LIST_SHARE = 0.5;
 
 interface LifeChange {
   on: string;
@@ -62,6 +64,7 @@ export interface LifeBilling {
 
 export interface LifeCharge {
   id: string;
+  subscription: string | null;
   service: BillingService;
   likely: BillingPlanProvider | null;
   date: string;
@@ -108,6 +111,13 @@ function lifeService(
   return { service: "other", likely: product.plan };
 }
 
+const GOOGLE_PLANS = [
+  { words: /\b(?:ultra|max)\b.*\b20 ?x\b/u, plan: "AI Ultra 20x" },
+  { words: /\b(?:ultra|max)\b.*\b5 ?x\b/u, plan: "AI Ultra 5x" },
+  { words: /\bpro\b/u, plan: "AI Pro" },
+  { words: /\bplus\b/u, plan: "AI Plus" },
+] as const;
+
 function planName(provider: BillingService, plan: string | null, name: string): string | null {
   if (!isOneOf(BILLING_PLAN_PROVIDERS, provider)) return null;
   const plain = (value: string) =>
@@ -121,6 +131,11 @@ function planName(provider: BillingService, plan: string | null, name: string): 
   for (const text of [plan ?? "", name]) {
     const match = known.find((entry) => plain(text).includes(plain(entry)));
     if (match) return match;
+  }
+  if (provider === "google") {
+    const words = `${name} ${plan ?? ""}`.toLowerCase();
+    const match = GOOGLE_PLANS.find((entry) => entry.words.test(words));
+    if (match) return match.plan;
   }
   return plan?.trim() || null;
 }
@@ -230,18 +245,32 @@ export function lifeCharges(life: LifeBilling | null, today: string): LifeCharge
   if (life === null) return [];
   const expenses = life.expenses
     .filter((expense) => expense.date <= today && expense.amountUsd > 0)
-    .map(({ name, ...expense }): LifeCharge => ({ ...expense, note: name, renews: false }));
+    .map(({ name, ...expense }): LifeCharge => ({ ...expense, subscription: null, note: name, renews: false }));
   const charged = (isWanted: (subscription: LifeSubscription) => boolean) =>
     life.subscriptions.filter(isWanted).flatMap((subscription) =>
       chargeDays(subscription, today).days.flatMap((date): LifeCharge[] => {
         const amountUsd = priceOn(subscription, date);
         const { id, name, service, cycle } = subscription;
         const renews = cycle !== "weekly" && cycle !== "once";
-        return amountUsd ? [{ id: `${id}:${date}`, service, likely: null, date, amountUsd, note: name, renews }] : [];
+        return amountUsd
+          ? [{ id: `${id}:${date}`, subscription: id, service, likely: null, date, amountUsd, note: name, renews }]
+          : [];
       }),
     );
   const isBusiness = ({ id }: LifeSubscription) => id.startsWith("business:");
   return [expenses, charged((subscription) => !isBusiness(subscription)), charged(isBusiness)];
+}
+
+export function undatedLife(life: LifeBilling | null): LifeSubscription[] {
+  return (life?.subscriptions ?? []).filter(
+    ({ first, active, cancelledOn, priceUsd }) =>
+      priceUsd !== null && priceUsd > 0 && (first === null || (!active && cancelledOn === null)),
+  );
+}
+
+export function leastPlanPayment(plan: string | null): number | null {
+  const list = plan === null ? undefined : BILLING_PLAN_LIST_USD[plan];
+  return list === undefined ? null : list * LEAST_LIST_SHARE;
 }
 
 const LIFE_INTERVALS = {

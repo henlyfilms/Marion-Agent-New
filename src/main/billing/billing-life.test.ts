@@ -220,3 +220,94 @@ describe("plans and API use", () => {
     expect(view([]).totals).toMatchObject({ monthUsd: null, allUsd: null });
   });
 });
+
+describe("payments that Marion Life does not know", () => {
+  const personal = {
+    ...claude,
+    plan: undefined,
+    first: "2026-09-08",
+    changes: [{ on: "2026-11-23", kind: "upgrade", fromCents: 2_000, toCents: 10_000 }],
+  };
+  const business = {
+    id: "business:a",
+    name: "claude",
+    amount_cents: 2_000,
+    cycle: "monthly",
+    first: "2026-09-10",
+    active: true,
+  };
+  const plus = {
+    id: "personal:gpt",
+    name: "ChatGPT",
+    service: "chatgpt",
+    amount_cents: 2_000,
+    cycle: "monthly",
+    first: "2026-10-15",
+    active: true,
+  };
+  const pro = {
+    chatgpt: {
+      readAt: `${TODAY}T18:00:00.000Z`,
+      name: "Pro 5x",
+      dates: { readOn: "2026-12-22", start: "2026-12-16", next: "2027-01-16", renews: false },
+    },
+  };
+  const undated = {
+    id: "personal:g",
+    name: "Gemini Pro",
+    service: "other",
+    amount_cents: 500,
+    cycle: "monthly",
+    active: false,
+  };
+  const checks = (overview: BillingOverview) =>
+    overview.warnings.filter(({ kind }) => kind === "price-check" || kind === "not-counted");
+
+  it("counts one plan in Tracking and Accounting one time after a new price in only one of them", () => {
+    expect(rows(view([personal, business]))).toEqual([
+      ["claude", "2026-12-08", 100],
+      ["claude", "2026-11-08", 20],
+      ["claude", "2026-10-08", 20],
+      ["claude", "2026-09-08", 20],
+    ]);
+    const earlier = { ...business, first: "2026-07-10" };
+    expect(rows(view([personal, earlier])).slice(-2)).toEqual([
+      ["claude", "2026-08-10", 20],
+      ["claude", "2026-07-10", 20],
+    ]);
+    const bill = { id: "expense:c", name: "Claude", date: "2026-12-09", amount_cents: 10_800 };
+    expect(view([personal, business], [bill]).totals.monthUsd).toBe(108);
+  });
+
+  it("asks for the payment of an upgrade until it is there, and shows no old price for the new plan", () => {
+    const before = view([plus], [], { readings: pro });
+    expect(checks(before)).toEqual([
+      { kind: "price-check", provider: "chatgpt", plan: "Pro 5x", priceUsd: 20, date: "2026-12-16" },
+    ]);
+    expect(planOf(before, "chatgpt")).toMatchObject({ priceUsd: null, nextDate: "2027-01-16", renews: false });
+    const paid = own({ service: "chatgpt", date: "2026-12-16", amountUsd: 100 });
+    const after = view([plus], [], { readings: pro, payments: [paid] });
+    expect(checks(after)).toEqual([]);
+    expect(after.totals.allUsd).toBe(160);
+  });
+
+  it("names an entry without dates until its payment is there", () => {
+    expect(checks(view([undated]))).toEqual([
+      { kind: "not-counted", provider: "google", name: "Gemini Pro", amountUsd: 5 },
+    ]);
+    const paid = own({ service: "google", date: "2026-11-02", amountUsd: 5 });
+    const after = view([undated], [], { payments: [paid] });
+    expect(checks(after)).toEqual([]);
+    expect(after.totals.allUsd).toBe(5);
+  });
+
+  it("knows the Google plans by their everyday names", () => {
+    const named = (name: string) =>
+      planOf(view([{ ...undated, name, active: true, first: "2026-12-01" }]), "google")?.name;
+    expect(["Gemini Pro", "Google AI Max 5x", "Google AI Ultra (20x)"].map(named)).toEqual([
+      "AI Pro",
+      "AI Ultra 5x",
+      "AI Ultra 20x",
+    ]);
+  });
+});
