@@ -17,6 +17,8 @@ const HAND_WRITTEN_METHODS: ReadonlyMap<string, IpcEndpoint | null> = new Map<st
   ["agent.discardAttachmentImport", null],
   ["agent.addDroppedAgentFolder", null],
   ["agent.onEvent", IPC_ENDPOINTS.agent.scopedEvent],
+  ["computers.select", null],
+  ["computers.phoneAccess", null],
 ]);
 
 const SANDBOX_MODULES = new Set(["electron", "events", "timers", "url"]);
