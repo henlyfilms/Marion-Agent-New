@@ -152,10 +152,9 @@ function OpenMacStep(props: { readonly environmentId: EnvironmentId; readonly it
       setError(
         cause instanceof Error && cause.message ? cause.message : gt`Could not answer. Try again.`,
       );
-    } finally {
-      answering.current = false;
-      setBusy(false);
     }
+    answering.current = false;
+    setBusy(false);
   };
 
   return (

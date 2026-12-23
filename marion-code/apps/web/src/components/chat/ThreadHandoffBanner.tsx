@@ -16,7 +16,7 @@ import { useEffect, useState } from "react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { carryTypedMessage } from "~/state/chatMove";
+import { carryTypedMessage, readChatMoveEnd } from "~/state/chatMove";
 import { useConnectedEnvironmentIds } from "~/state/environments";
 import {
   canMoveThreadsAtom,
@@ -51,7 +51,7 @@ export function threadHandoffSendBlockReason(
 /**
  * Takes the client to where a moved thread continues, so the conversation reads as one thread:
  * its own connection to that machine when it has one, else a view over the link that pairs
- * with the machine by itself.
+ * with the machine by itself. A computer that this Mac runs chats on is followed once it answers.
  */
 export function ThreadHandoffFollower({
   shell,
@@ -68,7 +68,9 @@ export function ThreadHandoffFollower({
   }, [arrivedIn, arrivedAs]);
   if (shell == null || handoff?.state !== "departed") return null;
   const there = scopeThreadRef(handoff.environmentId, handoff.threadId);
-  return connected.includes(handoff.environmentId) ? (
+  const isConnected = connected.includes(handoff.environmentId);
+  if (!isConnected && readChatMoveEnd(handoff.environmentId) !== null) return null;
+  return isConnected ? (
     <Navigate to="/$environmentId/$threadId" params={buildThreadRouteParams(there)} replace />
   ) : (
     <Navigate
@@ -190,6 +192,18 @@ export function useThreadHandoffBannerItem(
       return { id, variant: "info", icon, title: gt`Moving to ${{ machine }}…` };
     case "departed": {
       const there = scopeThreadRef(handoff.environmentId, handoff.threadId);
+      if (
+        !connected.includes(handoff.environmentId) &&
+        readChatMoveEnd(handoff.environmentId) !== null
+      ) {
+        return {
+          id,
+          variant: "info",
+          icon,
+          title: gt`This chat is on ${{ machine }} now`,
+          description: gt`${{ machine }} does not answer at the moment. The chat opens there by itself when it does.`,
+        };
+      }
       return {
         id,
         variant: "info",

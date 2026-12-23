@@ -116,6 +116,7 @@ export const PHONE_CODE_REFUSED_ACTIONS = [
   "issues.setState",
   "issues.templates",
   "issues.update",
+  "macSteps.answer",
   "mcpApps.callTool",
   "mcpApps.readResource",
   "mcpApps.toolInfo",
