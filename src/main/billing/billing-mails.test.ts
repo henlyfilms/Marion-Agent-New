@@ -549,6 +549,62 @@ Amount paid\t$171.10`;
     expect(read({ sender, subject, text })).toMatchObject({ kind: "payment", problem: null, amountUsd: 21.65 });
   });
 
+  it.each([
+    [
+      PLAY,
+      "Your Google AI Pro trial is ending in 3 days",
+      "Order date: Dec 2, 2026\nGoogle AI Pro (Google One)\t$19.99/month\nTotal: $19.99/month\nYou'll be charged on Dec 12, 2026 unless you cancel.",
+    ],
+    [
+      PLAY,
+      "Your Google AI Pro free trial has started",
+      "Order date: Dec 2, 2026\nGoogle AI Pro (Google One)\t$19.99/month\nTotal: $19.99/month\nYou'll be charged on Dec 12, 2026.",
+    ],
+    [
+      STRIPE,
+      "Changes to our paid plans",
+      "You paid $20.00 for Claude Pro on December 9, 2026. From January it is $25.00.",
+    ],
+    [STRIPE, "Your paid plan will renew soon", "Claude Pro\nTotal\t$20.00"],
+    [
+      PLAY,
+      "Your Google Play Order Receipt",
+      "YouTube Premium\n$13.99\nPaid with Visa-4242\nTotal: $13.99\nGet more with Google One.",
+    ],
+  ])("counts nothing for a mail from %s with the subject %s", (sender, subject, text) => {
+    expect(read({ sender, subject, text })).toBeNull();
+  });
+
+  it("asks about an order that starts a trial, and about two products with one total", () => {
+    const trial =
+      "Order date: Dec 2, 2026\nGoogle AI Pro (Google One)\t$19.99/month\nTotal: $19.99/month\nYou'll be charged on Dec 12, 2026 unless you cancel.";
+    expect(read({ sender: PLAY, subject: "Your Google One order", text: trial })).toMatchObject({
+      problem: "unproven",
+    });
+    const other = "Thank you, Google One member.\nOrder date: Dec 9, 2026\nItem\nPrice\nGem Pack\t$4.99\nTotal: $4.99";
+    expect(read({ sender: PLAY, subject: "Your Google Play Order Receipt", text: other })).toMatchObject({
+      problem: "service",
+    });
+    const two = "Google AI Pro\n$19.99\nGem Pack\n$5.00\nPaid with Visa-4242\nTotal: $24.99";
+    expect(read({ sender: PLAY, subject: "Your Google Play Order Receipt", text: two })).toMatchObject({
+      problem: "service",
+    });
+  });
+
+  it("asks when the cents of an amount stand apart", () => {
+    const text = "Claude Pro\nAmount paid\t$108 25\nPaid December 9, 2026";
+    expect(read({ text })).toMatchObject({ problem: "amount", amountUsd: null });
+    expect(read({ text: text.replace("$108 25", "$108 1") })).toMatchObject({ problem: null, amountUsd: 108 });
+  });
+
+  it.each([
+    ["We received your request. After review, we have issued a refund of $21.65 for Claude Pro to your card.", null],
+    ["When you canceled Claude Pro, we issued a refund of $21.65.", null],
+    ["Claude Pro refund: $21.65. We tell you when the refund has been issued.", "unproven"],
+  ])("reads the refund in: %s", (text, problem) => {
+    expect(read({ subject: "Your refund from Anthropic", text })).toMatchObject({ problem, amountUsd: -21.65 });
+  });
+
   it("asks when a mail about a change also says that something was paid", () => {
     const text = "Claude Pro\nAmount paid\t$21.65";
     expect(read({ subject: "Your subscription price is changing", text })).toMatchObject({ problem: "unproven" });

@@ -77,9 +77,10 @@ const FUTURE_CHARGE =
 const WILL_CHARGE = /\b(?:will be|you'll be|be|is|gets?) (?:charged|billed)\b(?! \$)|\brenews? (?:at|for)\b/iu;
 const PLANNED_CHARGE = /\b(?:will|you'll|going to|about to|to be) (?:be )?(?:charged?|billed?)\b/iu;
 const NOT_PAID_SUBJECT =
-  /\b(?:reminder|upcoming|chang(?:es?|ing)|on hold|low|renews?|will|expir(?:es?|ing)|ending(?! (?:in|with) \S*\d)|price|estimated?)\b/iu;
+  /\b(?:reminder|upcoming|chang(?:es?|ing)|on hold|low|renews?|will|expir(?:es?|ing)|ending|trial|price|estimated?)\b/iu;
+const CARD_ENDING = /\b(?:card|visa|mastercard|amex|express|discover|account)\b\D{0,12}\bending (?:in|with) \S*\d+/giu;
 const STRONG_SUBJECT =
-  /\breceipt\b|\bpayment received\b|\breceived your payment\b|\bthank(?:s| you) for your (?:payment|order|purchase)\b|\bpaid\b/iu;
+  /\breceipt\b|\bpayment received\b|\breceived your payment\b|\bthank(?:s| you) for your (?:payment|order|purchase)\b|\b(?:invoice|order|bill|payment|purchase)\b[^\n]{0,30}\bpaid\b(?! (?:plans?|subscriptions?|accounts?|tiers?|features?|members?|memberships?|users?|seats?|usage|version))|\bpaid$/iu;
 const CANCELLED_ORDER = /\b(?:orders?|payments?|purchases?)\b/iu;
 const NOT_CANCELLED_ORDER = /\b(?:polic(?:y|ies)|terms|if|how to|receipt)\b/iu;
 const NOT_CHARGED = /\bnot (?:been |be )?(?:charged|billed)\b/iu;
@@ -98,6 +99,9 @@ const CANCEL_TEXT =
 const CANCEL_UNDONE = /\b(?:reversed|undone|withdrawn|revoked)\b/iu;
 const EARLIER_CANCEL =
   /\b(?:come back|we miss|we've missed|last (?:week|month|year)|ago|previously|rejoin|return to)\b/iu;
+const REPEATED_CHARGE = /\b(?:each|every|automatically|monthly|yearly|annually)\b/iu;
+const FREE_TIME = /\btrial\b|\bunless you cancel\b/iu;
+const REFUND_CONDITION = /\b(?:if|once|until|unless|should)\b/iu;
 const CONDITION = /\b(?:if|when|whenever|until|unless|once|after|before|should)\b/iu;
 const RESUME_SUBJECT =
   /\bresubscribed\b|\b(?:subscription|plan|membership)\b.{0,60}\b(?:reactivated|resumed|restored)\b|\b(?:reactivated|resumed|restored)\b.{0,60}\b(?:subscription|plan|membership)\b/iu;
@@ -107,7 +111,7 @@ const PAID_LABEL =
 const SURE_PAID_LABEL = /\b(?:amount (?:paid|charged)|total (?:paid|charged)|payment received)\b/iu;
 const DUE_LABEL = /\b(?:amount|balance|total) due\b/iu;
 const PAID_SUBJECT =
-  /\breceipt\b|\bpayment received\b|\breceived your payment\b|\bthank(?:s| you) for your (?:payment|order|purchase)\b|\b(?:subscribed|funded|charged|paid)\b/iu;
+  /\breceipt\b|\bpayment received\b|\breceived your payment\b|\bthank(?:s| you) for your (?:payment|order|purchase)\b|\b(?:subscribed|funded|charged)\b/iu;
 const UNREAD_SUBJECT = /\breceipt\b|\bpayment received\b|\breceived your payment\b|\b(?:funded|charged)\b/iu;
 const PAID_TEXT =
   /\b(?:receipt|transaction) (?:number|id|no)\b|\bthank(?:s| you) for your (?:payment|order|purchase)\b|\bpayment received\b/iu;
@@ -140,15 +144,19 @@ const MONEY = new RegExp(
 interface Money {
   usd: number | null;
   start: number;
+  isSplit: boolean;
 }
 
+const SPLIT_CENTS = /^ \d{2}(?:$| ?\/)/u;
 const MINUS = /^\s?[-−]\S|\$\s?[-−]/u;
 
 function moneyIn(text: string): Money[] {
   return [...text.matchAll(MONEY)].map((match) => {
     const usd = match.groups?.usd;
-    const amount = usd === undefined ? null : readBillingAmount(usd.replace(/[^\d.,]/gu, ""));
+    const isSplit = !match[0].includes(".") && SPLIT_CENTS.test(text.slice(match.index + match[0].length));
+    const amount = usd === undefined || isSplit ? null : readBillingAmount(usd.replace(/[^\d.,]/gu, ""));
     return {
+      isSplit,
       usd: amount !== null && amount > 0 && MINUS.test(usd ?? "") ? -amount : amount,
       start: match.index,
     };
@@ -299,6 +307,16 @@ function isMet(pattern: RegExp, sentence: string): boolean {
   return match !== null && !CONDITION.test(sentence.slice(0, match.index + match[0].length));
 }
 
+type RefundProof = "done" | "maybe" | null;
+
+function refundProof(sentence: string): RefundProof {
+  const match = REFUND_DONE.exec(sentence);
+  if (match === null) return null;
+  const before = sentence.slice(0, match.index + match[0].length);
+  if (REFUND_CONDITION.test(before)) return null;
+  return CONDITION.test(before.slice(before.lastIndexOf(",") + 1)) ? "maybe" : "done";
+}
+
 function withoutBrackets(line: string): string {
   return line.replace(/\([^()]{0,120}\)/gu, (part) => " ".repeat(part.length));
 }
@@ -332,13 +350,27 @@ function headerAmount(lines: readonly string[]): Money[] {
   });
 }
 
+function isPaidDayLine(line: string): boolean {
+  return /^(?:date )?paid\b(?! (?:with|by|via|using|from)\b)/iu.test(line) && line.search(DATE) !== -1;
+}
+
+function isDayLine(line: string | undefined): boolean {
+  return line !== undefined && line.search(DATE) === 0;
+}
+
 function isHeaderAmount(lines: readonly string[], index: number): boolean {
   if ((lines[index] ?? "").length > 24) return false;
-  return lines.slice(index + 1, index + 3).some((next) => /^(?:date )?paid\b/iu.test(next));
+  return lines
+    .slice(index + 1, index + 3)
+    .some(
+      (next, place) =>
+        isPaidDayLine(next) || (/^(?:date )?paid(?: on)?:?$/iu.test(next) && isDayLine(lines[index + place + 2])),
+    );
 }
 
 function oneAmount(amounts: readonly Money[]): number | "foreign" | "mixed" | null {
   if (amounts.length === 0) return null;
+  if (amounts.some((amount) => amount.isSplit)) return "mixed";
   if (amounts.some((amount) => amount.usd === null)) return "foreign";
   const values = new Set(amounts.map((amount) => amount.usd));
   return values.size === 1 ? (amounts[0]?.usd ?? null) : "mixed";
@@ -439,7 +471,8 @@ function itemsOf(lines: readonly string[]): Item[] {
     const isLabel = ANY_LABEL.test(line);
     const amount = moneyIn(line)[0];
     if (!isLabel && amount === undefined) return;
-    const text = lines.slice(Math.max(first, index - ITEM_LINES_BEFORE), index + 1).join("\n");
+    const above = lines.slice(Math.max(first, index - ITEM_LINES_BEFORE), index);
+    const text = [...above.filter((known) => !/[.!?]$/u.test(known)), line].join("\n");
     first = index + 1;
     if (
       !isLabel &&
@@ -564,7 +597,8 @@ function datedAfter(lines: readonly string[], label: RegExp, day: string): strin
   return null;
 }
 
-const PAID_DATE = /\b(?:date paid|paid(?: on)?|order date|payment date|purchase date)\b[^\d\n]{0,16}$/iu;
+const PAID_DATE = /\b(?:date paid|paid(?: on)?|payment date)\b[^\d\n]{0,16}$/iu;
+const ORDER_DATE = /\b(?:order|purchase) date\b[^\d\n]{0,16}$/iu;
 const REFUND_DATE = /\b(?:refunded(?: on)?|refund date)\b[^\d\n]{0,16}$/iu;
 const LATE_MAIL_DAYS = 400;
 
@@ -609,8 +643,9 @@ interface Paid {
 
 function refunded(subject: string, sentences: readonly string[], isCancelledOrder: boolean): Paid | null {
   const text = sentences.join("\n");
-  const isDone = sentences.some((sentence) => isMet(REFUND_DONE, sentence));
-  if (!isDone && (REFUND_DENIED.test(text) || REFUND_ASKED.test(text))) return null;
+  const proofs = sentences.map(refundProof);
+  const isDone = proofs.includes("done");
+  if (!proofs.some((proof) => proof !== null) && (REFUND_DENIED.test(text) || REFUND_ASKED.test(text))) return null;
   if (isCancelledOrder && !isDone && NOT_CHARGED.test(text)) return null;
   const amounts = (label: RegExp) =>
     labelled(sentences, label).map((amount) => ({
@@ -619,19 +654,31 @@ function refunded(subject: string, sentences: readonly string[], isCancelledOrde
     }));
   const read = oneAmount(amounts(REFUND_LABEL)) ?? oneAmount(amounts(TOTAL_LABEL));
   const hasReceipt = RECEIPT_NUMBER.test(text) || /#\s?\S*\d{3}/u.test(subject);
-  if (read === null && !isDone && !hasReceipt) return null;
-  return { read, total: null, proven: isDone || (hasReceipt && !isCancelledOrder) };
+  if (read === null && !proofs.some((proof) => proof !== null) && !hasReceipt) return null;
+  return { read, total: null, proven: isDone || (hasReceipt && !isCancelledOrder && !proofs.includes("maybe")) };
 }
 
-function paidIn(subject: string, sentences: readonly string[], hasPaidDay: boolean): Paid | null {
+interface PaidDays {
+  hasPaidDay: boolean;
+  hasOrderDay: boolean;
+}
+
+function isPlannedCharge(sentence: string): boolean {
+  return PLANNED_CHARGE.test(sentence) && (!REPEATED_CHARGE.test(sentence) || sentence.search(DATE) !== -1);
+}
+
+function paidIn(source: string, sentences: readonly string[], days: PaidDays): Paid | null {
+  const subject = source.replace(CARD_ENDING, "card");
   if (FAILED_PAYMENT.test(subject) || FAILED_SUBJECT.test(subject)) return null;
   const sure = labelled(sentences, SURE_PAID_LABEL, DUE_LABEL);
   const isOtherSubject = NOT_PAID_SUBJECT.test(subject) && !STRONG_SUBJECT.test(subject);
-  if (isOtherSubject && sure.length === 0) return null;
-  const isPaidSubject = PAID_SUBJECT.test(subject) && !isOtherSubject;
+  const isSure = sure.length > 0 || days.hasPaidDay;
+  if (isOtherSubject && !isSure) return null;
+  const isPaidSubject = (PAID_SUBJECT.test(subject) || STRONG_SUBJECT.test(subject)) && !isOtherSubject;
+  const hasPaidDay = days.hasPaidDay || days.hasOrderDay;
   const isPlanned =
     isOtherSubject ||
-    (!isPaidSubject && !hasPaidDay && sure.length === 0 && sentences.some((sentence) => PLANNED_CHARGE.test(sentence)));
+    (!isPaidSubject && !isSure && sentences.some((sentence) => FREE_TIME.test(sentence) || isPlannedCharge(sentence)));
   const sum = oneAmount(labelled(sentences, TOTAL_LABEL, DUE_LABEL));
   const total = typeof sum === "number" ? sum : null;
   const isDue = labelled(sentences, DUE_LABEL).some((amount) => amount.usd === null || amount.usd > 0);
@@ -671,8 +718,12 @@ export function readBillingMail(mail: GmailMail): MailFact | null {
   const isCancelledOrder =
     CANCEL_SUBJECT.test(subject) && CANCELLED_ORDER.test(subject) && !NOT_CANCELLED_ORDER.test(subject);
   const isRefund = REFUND_SUBJECT.test(subject) || isCancelledOrder;
-  const paidDay = namedDay(lines, isRefund ? REFUND_DATE : PAID_DATE, received);
-  const paid = isRefund ? refunded(subject, sentences, isCancelledOrder) : paidIn(subject, sentences, paidDay !== null);
+  const surePaidDay = namedDay(lines, isRefund ? REFUND_DATE : PAID_DATE, received);
+  const orderDay = isRefund ? null : namedDay(lines, ORDER_DATE, received);
+  const paidDay = surePaidDay ?? orderDay;
+  const paid = isRefund
+    ? refunded(subject, sentences, isCancelledOrder)
+    : paidIn(subject, sentences, { hasPaidDay: surePaidDay !== null, hasOrderDay: orderDay !== null });
   const fact: MailFact = {
     id: billingMailId(mail),
     accountId: mail.accountId,

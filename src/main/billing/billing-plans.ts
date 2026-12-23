@@ -54,7 +54,11 @@ function isSwitchNotice(notice: MailFact, receipts: readonly ReceiptPayment[]): 
   if (notice.plan === null || notice.kind !== "cancelled") return false;
   const named = receipts.filter((receipt) => receipt.plan !== null);
   const current = named.findLast((receipt) => receipt.at <= notice.at);
-  if (notice.nextDate !== null && current?.nextDate === notice.nextDate) return false;
+  const before = named.findLast(
+    (receipt) => receipt.at <= notice.at && !isSamePlan(receipt.plan, current?.plan ?? null),
+  );
+  const isSameEnd = notice.nextDate !== null && current?.nextDate === notice.nextDate;
+  if (isSameEnd && !isSamePlan(before?.plan ?? null, notice.plan)) return false;
   const next = named.find(
     (receipt) => receipt.at > notice.at && billingDayDistance(receipt.date, notice.date) <= SWITCH_NOTICE_DAYS,
   );

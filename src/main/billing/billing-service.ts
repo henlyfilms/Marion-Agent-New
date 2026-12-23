@@ -322,16 +322,22 @@ export class BillingService {
   }
 
   async #searchMails(wanted: Omit<GmailSearch, "limit">, since: number | null): Promise<GmailMail[]> {
-    const search = (range: string) =>
-      Effect.runPromise(this.#options.mail.search({ ...wanted, query: `${wanted.query}${range}`, limit: MAIL_PAGE }), {
-        signal: this.#stop.signal,
-      });
+    const search = async (range: string) => {
+      let missed = 0;
+      const onMissed = (mails: number) => {
+        missed += mails;
+        wanted.onMissed?.(mails);
+      };
+      const input = { ...wanted, query: `${wanted.query}${range}`, limit: MAIL_PAGE, onMissed };
+      const mails = await Effect.runPromise(this.#options.mail.search(input), { signal: this.#stop.signal });
+      return { mails, isLastPage: mails.length + missed < MAIL_PAGE };
+    };
     const seconds = (at: number) => Math.floor(at / 1000);
     const found = await search(since === null ? "" : ` after:${seconds(since)}`);
-    if (found.length < MAIL_PAGE) return found;
+    if (found.isLastPage) return found.mails;
     const searchWindow = async (from: number, to: number): Promise<GmailMail[]> => {
-      const mails = await search(` after:${seconds(from) - 1} before:${seconds(to) + 1}`);
-      if (mails.length < MAIL_PAGE) return mails;
+      const { mails, isLastPage } = await search(` after:${seconds(from) - 1} before:${seconds(to) + 1}`);
+      if (isLastPage) return mails;
       if (to - from <= SHORTEST_MAIL_WINDOW_MS) throw new Error("The mailbox has too many billing mails to read.");
       const middle = from + Math.floor((to - from) / 2);
       return [...(await searchWindow(from, middle)), ...(await searchWindow(middle, to))];

@@ -459,6 +459,21 @@ describe("plan notices and names", () => {
     expect(planOf(view({ mails: [fact(MAX), cancel] }), "claude")).toMatchObject({ renews: false });
   });
 
+  it("keeps an upgrade when the old plan ends on the same day", () => {
+    const pro = fact({ plan: "Pro", amountUsd: 21.65, date: "2026-12-09", nextDate: "2027-01-09" });
+    const max = fact({ ...MAX, date: "2026-12-20", nextDate: "2027-01-09", full: false });
+    const cancel = fact({
+      kind: "cancelled",
+      amountUsd: null,
+      plan: "Pro",
+      date: "2026-12-20",
+      nextDate: "2027-01-09",
+    });
+    const overview = view({ mails: [pro, max, cancel] });
+    expect(planOf(overview, "claude")).toMatchObject({ name: "Max 5x", renews: true });
+    expect(overview.warnings.filter((warning) => warning.kind === "ends-soon")).toEqual([]);
+  });
+
   it("takes the plan of a new receipt before an old name of the account", () => {
     const reading = { readAt: `${TODAY}T18:00:00.000Z`, name: "Pro", dates: null };
     const named = (nameSince: string | null, today = TODAY) =>
