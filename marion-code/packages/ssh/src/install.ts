@@ -1,5 +1,6 @@
 import type { DesktopSshEnvironmentTarget } from "@marion-code/contracts";
 import { fromLenientJson } from "@marion-code/shared/schemaJson";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -21,7 +22,8 @@ export const MARION_SERVER_UNIT = "marion-server.service";
 
 const DEFAULT_SERVER_PORT = 23_900;
 const UPLOAD_TIMEOUT_MS = 15 * 60_000;
-const ACTIVATE_TIMEOUT_MS = 3 * 60_000;
+const ACTIVATE_TIMEOUT_MS = 10 * 60_000;
+const START_SECONDS = 120;
 const BUNDLE_ID = /^[0-9a-f]{16,64}$/u;
 
 export type RemoteServerArch = "x64" | "arm64";
@@ -29,6 +31,10 @@ export type RemoteServerArch = "x64" | "arm64";
 /** The files a server needs, as the app ships them. */
 export interface RemoteServerBundle {
   readonly id: string;
+  /** The last database change that this version knows. */
+  readonly schema: number;
+  /** Seconds since 1970. Of two versions with the same database, the later one wins. */
+  readonly builtAt: number;
   /** Holds `dist`, `package.json` and `checksums.txt`. */
   readonly directory: string;
   readonly packages: Readonly<Record<RemoteServerArch, string>>;
@@ -37,7 +43,14 @@ export interface RemoteServerBundle {
 
 export type RemoteInstallStage = "checking" | "copying" | "starting";
 
-export const RemoteHostProblem = Schema.Literals(["system", "processor", "libc", "node", "tools"]);
+export const RemoteHostProblem = Schema.Literals([
+  "system",
+  "processor",
+  "libc",
+  "node",
+  "tools",
+  "service",
+]);
 export type RemoteHostProblem = typeof RemoteHostProblem.Type;
 
 export class SshUnsupportedHostError extends Schema.TaggedError<SshUnsupportedHostError>()(
@@ -59,23 +72,24 @@ const RemoteProbe = Schema.Struct({
   musl: Schema.Boolean,
   node: Schema.String,
   tools: Schema.Boolean,
+  service: Schema.Boolean,
   installed: Schema.Boolean,
 });
 
 const RemoteActivation = Schema.Struct({
-  state: Schema.Literals(["ready", "busy"]),
+  state: Schema.Literals(["ready", "busy", "newer", "failed"]),
   active: Schema.String,
-  service: Schema.Boolean,
   staysOn: Schema.Boolean,
   home: Schema.String,
 });
 
 export interface RemoteServerInstallation {
-  /** The version that runs. It is the older one while a chat still works on it. */
   readonly activeId: string;
-  readonly updateWaits: boolean;
-  /** Runs as a service that starts again by itself. */
-  readonly service: boolean;
+  /**
+   * `busy`: the older version runs until its chats are done. `newer`: another Mac put a later
+   * version there, which stays. `failed`: this version did not start, so the older one is back.
+   */
+  readonly update: (typeof RemoteActivation.Type)["state"];
   /** Keeps running while nobody is logged in. */
   readonly staysOn: boolean;
   readonly nodeScriptPath: string;
@@ -92,21 +106,19 @@ MUSL=false
 if ldd --version 2>&1 | grep -qi musl; then MUSL=true; fi
 TOOLS=true
 for TOOL in tar gzip sha256sum; do command -v "$TOOL" >/dev/null 2>&1 || TOOLS=false; done
+SERVICE=false
+if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then SERVICE=true; fi
 INSTALLED=false
 [ -f "$HOME/${MARION_SERVER_HOME}/versions/${bundle.id}/.complete" ] && INSTALLED=true
-printf '{"system":"%s","processor":"%s","musl":%s,"node":"%s","tools":%s,"installed":%s}\\n' "$(uname -s)" "$(uname -m)" "$MUSL" "$NODE_VERSION" "$TOOLS" "$INSTALLED"
+printf '{"system":"%s","processor":"%s","musl":%s,"node":"%s","tools":%s,"service":%s,"installed":%s}\\n' "$(uname -s)" "$(uname -m)" "$MUSL" "$NODE_VERSION" "$TOOLS" "$SERVICE" "$INSTALLED"
 `;
 
-const stagingName = (bundle: RemoteServerBundle) => `.staging-${bundle.id}`;
-
-const unpackCommand = (bundle: RemoteServerBundle, fresh: boolean) => {
-  const staging = `"$HOME/${MARION_SERVER_HOME}/versions/${stagingName(bundle)}"`;
+const unpackCommand = (staging: string) => {
+  const folder = `"$HOME/${MARION_SERVER_HOME}/versions/${staging}"`;
   return [
     "sh",
     "-c",
-    shellSingleQuote(
-      `set -eu; umask 077; ${fresh ? `rm -rf ${staging}; ` : ""}mkdir -p ${staging}; tar -xzf - -C ${staging}`,
-    ),
+    shellSingleQuote(`set -eu; umask 077; mkdir -p ${folder}; tar -xzf - -C ${folder}`),
   ];
 };
 
@@ -118,53 +130,79 @@ try {
   const { DatabaseSync } = require("node:sqlite");
   const db = new DatabaseSync(file, { readOnly: true });
   const known = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'orchestration_v2_projection_runs'").get();
-  const row = known && db.prepare("SELECT 1 FROM orchestration_v2_projection_runs WHERE status IN ('preparing', 'starting', 'running') LIMIT 1").get();
+  const row = known && db.prepare("SELECT 1 FROM orchestration_v2_projection_runs WHERE status NOT IN ('completed', 'failed', 'cancelled', 'interrupted', 'rolled_back') LIMIT 1").get();
   db.close();
   process.exit(row ? 0 : 1);
 } catch {
   process.exit(0);
 }`;
 
-const activateScript = (bundle: RemoteServerBundle) => `set -eu
+/**
+ * Runs as one function, so that all of it has arrived before its first step, and goes on when the
+ * connection ends. Only one runs at a time on that computer.
+ */
+export const activateScript = (
+  bundle: RemoteServerBundle,
+  staging: string,
+  startSeconds = START_SECONDS,
+) => `set -eu
 umask 077
+trap '' HUP PIPE
 ${buildRemoteNodeEnvScript({ nodeEngineRange: bundle.nodeEngineRange })}
-ensure_remote_node_path
 ROOT="$HOME/${MARION_SERVER_HOME}"
 VERSIONS="$ROOT/versions"
 ID="${bundle.id}"
-STAGING="$VERSIONS/${stagingName(bundle)}"
+STAGING="$VERSIONS/${staging}"
+DATABASE="$ROOT/userdata/statev2.sqlite"
+SAVED="$ROOT/before-update"
 UNIT_DIR="$HOME/.config/systemd/user"
 UNIT_FILE="$UNIT_DIR/${MARION_SERVER_UNIT}"
-if [ ! -f "$VERSIONS/$ID/.complete" ]; then
-  (cd "$STAGING" && sha256sum --quiet -c checksums.txt packages.sha256) >&2
-  node "$STAGING/dist/bin.mjs" --version </dev/null >/dev/null 2>&1 || { printf 'The copied server does not start.\\n' >&2; exit 1; }
-  rm -rf "$VERSIONS/$ID"
-  mv "$STAGING" "$VERSIONS/$ID"
-  : >"$VERSIONS/$ID/.complete"
-fi
-ACTIVE="$(basename "$(readlink "$ROOT/current" 2>/dev/null || true)")"
-SERVICE=false
-if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then SERVICE=true; fi
-RUNNING=false
-if [ "$SERVICE" = true ] && systemctl --user is-active --quiet "${MARION_SERVER_UNIT}"; then RUNNING=true; fi
-STATE=ready
-if [ "$ACTIVE" != "$ID" ] && [ -n "$ACTIVE" ] && [ -f "$VERSIONS/$ACTIVE/.complete" ] && node - "$ROOT/userdata/statev2.sqlite" <<'NODE'
+
+service() { systemctl --user "$@" "${MARION_SERVER_UNIT}" >&2; }
+
+carry_database() {
+  mkdir -p "$3" || return 1
+  for FILE in "$2/statev2.sqlite" "$2/statev2.sqlite-wal" "$2/statev2.sqlite-shm"; do
+    if [ -f "$FILE" ]; then $1 "$FILE" "$3/" || return 1; fi
+  done
+}
+
+use_version() {
+  ln -sfn "versions/$1" "$ROOT/current.next"
+  mv -Tf "$ROOT/current.next" "$ROOT/current"
+  ACTIVE="$1"
+}
+
+active_is_newer() {
+  read -r SCHEMA BUILT <"$VERSIONS/$ACTIVE/release" 2>/dev/null || return 1
+  [ "$SCHEMA" -gt ${bundle.schema} ] || [ "$BUILT" -gt ${bundle.builtAt} ]
+}
+
+failed_lately() {
+  [ -n "$(find "$VERSIONS/$ID/.failed" -mmin -1440 2>/dev/null)" ]
+}
+
+is_busy() {
+  node - "$DATABASE" <<'NODE'
 ${BUSY_SCRIPT}
 NODE
-then
-  STATE=busy
-elif [ "$ACTIVE" != "$ID" ]; then
-  ln -sfn "versions/$ID" "$ROOT/current.next"
-  mv -Tf "$ROOT/current.next" "$ROOT/current"
-  PREVIOUS="$ACTIVE"
-  ACTIVE="$ID"
-  RUNNING=false
-  for OLD in "$VERSIONS"/*; do
-    [ "$OLD" = "$VERSIONS/$ACTIVE" ] || [ "$OLD" = "$VERSIONS/$PREVIOUS" ] || rm -rf "$OLD"
+}
+
+wait_for_server() {
+  WAITED=0
+  until node -e 'const {pid,port}=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));process.kill(pid,0);fetch("http://127.0.0.1:"+port+"/.well-known/t3/environment").then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))' "$ROOT/userdata/server-runtime.json" >/dev/null 2>&1; do
+    WAITED=$((WAITED + 1))
+    if [ "$WAITED" -ge ${startSeconds} ]; then return 1; fi
+    sleep 1
   done
-fi
-STAYS_ON=false
-if [ "$SERVICE" = true ]; then
+}
+
+port_is_free() {
+  node -e 'const s=require("node:net").createServer();s.once("error",()=>process.exit(1));s.listen(Number(process.argv[1]),"127.0.0.1",()=>s.close())' "$(cat "$ROOT/port")" 2>/dev/null
+}
+
+write_unit() {
+  if [ -f "$ROOT/port" ] && [ "$RUNNING" = false ] && ! port_is_free; then rm -f "$ROOT/port"; fi
   if [ ! -f "$ROOT/port" ]; then
     node -e 'const net=require("node:net");const from=Number(process.argv[1]);const next=(port)=>{const s=net.createServer();s.once("error",()=>port<from+90?next(port+1):process.exit(1));s.listen(port,"127.0.0.1",()=>s.close(()=>console.log(port)))};next(from)' ${DEFAULT_SERVER_PORT} >"$ROOT/port.next"
     mv "$ROOT/port.next" "$ROOT/port"
@@ -197,23 +235,95 @@ UNIT
     mv "$UNIT_FILE.next" "$UNIT_FILE"
     systemctl --user daemon-reload
   fi
-  systemctl --user enable --quiet "${MARION_SERVER_UNIT}" >&2
-  if [ "$RUNNING" = false ]; then systemctl --user restart "${MARION_SERVER_UNIT}" >&2; fi
+}
+
+start_again() {
+  systemctl --user reset-failed "${MARION_SERVER_UNIT}" >/dev/null 2>&1 || true
+  service restart
+}
+
+go_back() {
+  service stop || true
+  rm -rf "$ROOT/failed-update"
+  carry_database mv "$ROOT/userdata" "$ROOT/failed-update" || return 1
+  carry_database mv "$SAVED" "$ROOT/userdata" || return 1
+  : >"$VERSIONS/$ID/.failed"
+  use_version "$PREVIOUS"
+  STATE=failed
+  start_again
+  wait_for_server
+}
+
+activate() {
+  ensure_remote_node_path
+  mkdir -p "$VERSIONS"
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>"$ROOT/install.lock"
+    flock -w 240 9 || { printf 'Another installation still runs on this computer.\\n' >&2; exit 1; }
+  fi
+  if [ ! -f "$VERSIONS/$ID/.complete" ]; then
+    (cd "$STAGING" && sha256sum --quiet -c checksums.txt packages.sha256) >&2
+    node "$STAGING/dist/bin.mjs" --version </dev/null >/dev/null 2>&1 || { printf 'The copied server does not start.\\n' >&2; exit 1; }
+    : >"$STAGING/.complete"
+    sync
+    rm -rf "$VERSIONS/$ID"
+    mv "$STAGING" "$VERSIONS/$ID"
+  fi
+  rm -rf "$STAGING"
+  if [ ! -f "$VERSIONS/$ID/release" ]; then echo "${bundle.schema} ${bundle.builtAt}" >"$VERSIONS/$ID/release"; fi
+  find "$VERSIONS" -maxdepth 1 -name '.staging-*' -mmin +1440 -exec rm -rf {} + || true
+
+  ACTIVE="$(basename "$(readlink "$ROOT/current" 2>/dev/null || true)")"
+  if [ -n "$ACTIVE" ] && [ ! -f "$VERSIONS/$ACTIVE/.complete" ]; then ACTIVE=""; fi
+  PREVIOUS=""
+  RUNNING=false
+  if systemctl --user is-active --quiet "${MARION_SERVER_UNIT}"; then RUNNING=true; fi
+  STATE=ready
+  SWITCHED=false
+  if [ "$ACTIVE" != "$ID" ]; then
+    if [ -z "$ACTIVE" ]; then
+      use_version "$ID"
+      RUNNING=false
+    elif active_is_newer; then
+      STATE=newer
+    elif failed_lately; then
+      STATE=failed
+    elif is_busy; then
+      STATE=busy
+    else
+      if [ "$RUNNING" = true ]; then service stop; fi
+      rm -rf "$SAVED"
+      carry_database "cp -p" "$ROOT/userdata" "$SAVED" || { rm -rf "$SAVED"; service start; printf 'There is no room for a safety copy.\\n' >&2; exit 1; }
+      PREVIOUS="$ACTIVE"
+      SWITCHED=true
+      RUNNING=false
+      use_version "$ID"
+    fi
+  fi
+
+  write_unit
+  service enable --quiet
+  if [ "$RUNNING" = false ]; then start_again; fi
+  STAYS_ON=false
   if [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || true)" = yes ] || loginctl enable-linger >/dev/null 2>&1; then
     STAYS_ON=true
   fi
-  WAITED=0
-  until node -e 'const {pid,port}=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));process.kill(pid,0);fetch("http://127.0.0.1:"+port+"/.well-known/t3/environment").then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))' "$ROOT/userdata/server-runtime.json" >/dev/null 2>&1; do
-    WAITED=$((WAITED + 1))
-    if [ "$WAITED" -ge 60 ]; then
+  if ! wait_for_server; then
+    journalctl --user -u "${MARION_SERVER_UNIT}" -n 20 --no-pager >&2 2>/dev/null || true
+    if [ "$SWITCHED" = false ] || ! go_back; then
       printf 'The server did not start.\\n' >&2
-      journalctl --user -u "${MARION_SERVER_UNIT}" -n 20 --no-pager >&2 2>/dev/null || true
       exit 1
     fi
-    sleep 1
-  done
-fi
-printf '{"state":"%s","active":"%s","service":%s,"staysOn":%s,"home":"%s"}\\n' "$STATE" "$ACTIVE" "$SERVICE" "$STAYS_ON" "$HOME"
+  fi
+  if [ "$SWITCHED" = true ] && [ "$STATE" = ready ]; then
+    rm -f "$VERSIONS/$ID/.failed"
+    for OLD in "$VERSIONS"/*; do
+      [ "$OLD" = "$VERSIONS/$ID" ] || [ "$OLD" = "$VERSIONS/$PREVIOUS" ] || rm -rf "$OLD"
+    done
+  fi
+  printf '{"state":"%s","active":"%s","staysOn":%s,"home":"%s"}\\n' "$STATE" "$ACTIVE" "$STAYS_ON" "$HOME"
+}
+activate
 `;
 
 const processorArch = (processor: string): RemoteServerArch | null => {
@@ -233,6 +343,7 @@ export const remoteHostArch = Effect.fn("ssh/install.remoteHostArch")(function* 
   if (arch === null) return yield* refuse("processor", probe.processor);
   if (probe.musl) return yield* refuse("libc", "musl");
   if (!probe.tools) return yield* refuse("tools", "tar, gzip, sha256sum");
+  if (!probe.service) return yield* refuse("service", "systemctl --user");
   if (probe.node === "") return yield* refuse("node", nodeEngineRange);
   return arch;
 });
@@ -241,7 +352,8 @@ const lastLine = (output: string) => getLastNonEmptyOutputLine(output) ?? "";
 
 /**
  * Puts the server on another computer and starts it as a service. A copy that stops halfway never
- * becomes the active version, and a server with a working chat keeps its version until later.
+ * becomes the active version, a server with a working chat keeps its version until later, and a new
+ * version that does not start gives way to the one before it, with the database from then.
  */
 export const installRemoteServer = Effect.fn("ssh/install.installRemoteServer")(function* (
   target: DesktopSshEnvironmentTarget,
@@ -253,7 +365,10 @@ export const installRemoteServer = Effect.fn("ssh/install.installRemoteServer")(
 ): Effect.fn.Return<
   RemoteServerInstallation,
   SshCommandError | SshInvalidTargetError | SshUnsupportedHostError | SshInstallError,
-  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+  | ChildProcessSpawner.ChildProcessSpawner
+  | FileSystem.FileSystem
+  | Path.Path
+  | SecureRandom.SecureRandom
 > {
   if (!BUNDLE_ID.test(bundle.id)) {
     return yield* new SshInstallError({
@@ -277,6 +392,8 @@ export const installRemoteServer = Effect.fn("ssh/install.installRemoteServer")(
   );
   const arch = yield* remoteHostArch(probe, bundle.nodeEngineRange);
 
+  const random = yield* SecureRandom.SecureRandom;
+  const staging = `.staging-${bundle.id}-${(yield* random.uuidV4()).slice(0, 8)}`;
   if (!probe.installed) {
     yield* stage("copying");
     const fs = yield* FileSystem.FileSystem;
@@ -306,14 +423,14 @@ export const installRemoteServer = Effect.fn("ssh/install.installRemoteServer")(
             ),
           );
         yield* run({
-          remoteCommandArgs: unpackCommand(bundle, true),
+          remoteCommandArgs: unpackCommand(staging),
           stdin: tar.stdout,
           timeoutMs: UPLOAD_TIMEOUT_MS,
         });
       }),
     );
     yield* run({
-      remoteCommandArgs: unpackCommand(bundle, false),
+      remoteCommandArgs: unpackCommand(staging),
       stdin: fs.stream(bundle.packages[arch]),
       timeoutMs: UPLOAD_TIMEOUT_MS,
     });
@@ -322,7 +439,7 @@ export const installRemoteServer = Effect.fn("ssh/install.installRemoteServer")(
   yield* stage("starting");
   const activation = yield* run({
     remoteCommandArgs: remoteLoginShellArgs(),
-    stdin: activateScript(bundle),
+    stdin: activateScript(bundle, staging),
     timeoutMs: ACTIVATE_TIMEOUT_MS,
   }).pipe(
     Effect.flatMap((result) =>
@@ -331,8 +448,7 @@ export const installRemoteServer = Effect.fn("ssh/install.installRemoteServer")(
   );
   return {
     activeId: activation.active,
-    updateWaits: activation.state === "busy",
-    service: activation.service,
+    update: activation.state,
     staysOn: activation.staysOn,
     nodeScriptPath: `${activation.home}/${MARION_SERVER_HOME}/versions/${activation.active}/dist/bin.mjs`,
   };

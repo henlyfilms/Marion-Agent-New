@@ -217,6 +217,7 @@ import * as ObservedSessionsHttp from "./project/observedSessionsHttp.ts";
 import * as MarionServers from "./servers/MarionServers.ts";
 import * as MarionServersHttp from "./servers/marionServersHttp.ts";
 import * as ChatMove from "./servers/move/ChatMove.ts";
+import * as WaitingMessagesHttp from "./servers/waitingMessagesHttp.ts";
 import * as ChatMoveBroker from "./servers/move/ChatMoveBroker.ts";
 import * as ChatMoveBrokerHttp from "./servers/move/chatMoveBrokerHttp.ts";
 import * as ChatMoveHttp from "./servers/move/chatMoveHttp.ts";
@@ -963,6 +964,7 @@ const layerMakeRoutes = Layer.mergeAll(
     MarionServersHttp.layer,
     ChatMoveHttp.layer,
     ChatMoveBrokerHttp.layer,
+    WaitingMessagesHttp.layer,
     DeviceHubProxy.layer,
     ServerBrowserStream.routeLayer,
     PreviewTunnel.routeLayer,

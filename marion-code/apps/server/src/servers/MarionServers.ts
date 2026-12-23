@@ -43,7 +43,7 @@ export class MarionServersError extends Schema.TaggedError<MarionServersError>()
 
 export interface ServerProgress {
   readonly stage: RemoteInstallStage | "connecting" | "connected" | "failed";
-  readonly updateWaits: boolean;
+  readonly update: RemoteServerInstallation["update"];
   readonly staysOn: boolean;
 }
 
@@ -83,10 +83,9 @@ const isUnsupportedHost = Schema.is(SshUnsupportedHostError);
 export const serverProblem = (cause: unknown): string | null => {
   if (isUnsupportedHost(cause)) return cause.problem;
   const message = cause instanceof Error ? cause.message : String(cause);
-  if (/permission denied|too many authentication failures/iu.test(message)) return "sign-in";
-  return /host key verification failed|identification has changed/iu.test(message)
-    ? "host-key"
-    : null;
+  if (/identification has changed/iu.test(message)) return "host-key-changed";
+  if (/permission denied \(|too many authentication failures/iu.test(message)) return "sign-in";
+  return /host key verification failed/iu.test(message) ? "host-key" : null;
 };
 
 const toServersError = (cause: unknown) =>
@@ -119,7 +118,7 @@ const make = Effect.gen(function* () {
     Effect.sync(() => {
       const previous = progress.get(key) ?? {
         stage: "checking",
-        updateWaits: false,
+        update: "ready",
         staysOn: true,
       };
       progress.set(key, { ...previous, ...change });
@@ -138,7 +137,7 @@ const make = Effect.gen(function* () {
           installations.set(key, installation);
           yield* note(key, {
             stage: "connecting",
-            updateWaits: installation.updateWaits,
+            update: installation.update,
             staysOn: installation.staysOn,
           });
           const bootstrap = yield* manager.ensureEnvironment(target, options);

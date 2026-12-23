@@ -13,6 +13,7 @@ const linux = {
   musl: false,
   node: "v24.10.0",
   tools: true,
+  service: true,
   installed: false,
 };
 
@@ -38,6 +39,7 @@ describe("remote server install", () => {
         [{ musl: true }, "libc"],
         [{ tools: false }, "tools"],
         [{ node: "" }, "node"],
+        [{ service: false }, "service"],
       ] as const;
       for (const [change, problem] of cases) {
         const error = yield* Effect.flip(remoteHostArch({ ...linux, ...change }, ">=24"));

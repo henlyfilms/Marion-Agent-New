@@ -4,6 +4,7 @@ import {
   type ModelSelection,
   type ScopedThreadRef,
   type ThreadId,
+  type UploadChatAttachment,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
 } from "@marion-code/contracts";
 import {
@@ -418,6 +419,22 @@ export function resolveMultipleModelTargets(input: {
     };
   });
 }
+
+/** Pictures with their bytes, for a message that waits here until its computer can take uploads. */
+export const prepareWaitingAttachments = (
+  images: ReadonlyArray<ComposerImageAttachment>,
+): Promise<UploadChatAttachment[]> =>
+  Promise.all(
+    images.map(async (image) => ({
+      type: "image" as const,
+      id: image.id,
+      name: image.name,
+      mimeType: image.mimeType,
+      sizeBytes: image.sizeBytes,
+      dataUrl: await readFileAsDataUrl(image.file),
+      ...(image.source ? { source: image.source } : {}),
+    })),
+  );
 
 /**
  * The attachments a turn sends: the server's upload records when it takes uploads, otherwise

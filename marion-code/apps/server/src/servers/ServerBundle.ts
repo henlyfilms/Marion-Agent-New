@@ -7,7 +7,12 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 const BundleManifest = Schema.fromJsonString(
-  Schema.Struct({ id: Schema.String, nodeEngineRange: Schema.String }),
+  Schema.Struct({
+    id: Schema.String,
+    schema: Schema.Int,
+    builtAt: Schema.Int,
+    nodeEngineRange: Schema.String,
+  }),
 );
 const decodeManifest = Schema.decodeUnknownEffect(BundleManifest);
 
@@ -36,6 +41,8 @@ export const readServerBundle = Effect.fn("servers.readServerBundle")(function* 
   );
   return {
     id: manifest.id,
+    schema: manifest.schema,
+    builtAt: manifest.builtAt,
     nodeEngineRange: manifest.nodeEngineRange,
     directory,
     packages: {

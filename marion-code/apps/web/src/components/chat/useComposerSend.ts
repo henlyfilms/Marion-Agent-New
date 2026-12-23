@@ -76,7 +76,12 @@ import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   encodeComposerContextFragment,
 } from "@marion-code/shared/composerContextClipboard";
-import { newMessageId, newThreadId } from "~/lib/utils";
+import { newCommandId, newMessageId, newThreadId } from "~/lib/utils";
+import {
+  canKeepMessagesFor,
+  hasWaitingMessages,
+  keepWaitingMessage,
+} from "~/state/waitingMessages";
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
@@ -146,7 +151,11 @@ import {
   fileAttachmentCapabilityBlockReason,
 } from "./composerAttachmentFiles";
 import { useLinkedEnvironments } from "../../state/peerLinks";
-import { readEnvironmentScope, readPreparedConnection } from "../../state/session";
+import {
+  readEnvironmentScope,
+  readEnvironmentScopeDenied,
+  readPreparedConnection,
+} from "../../state/session";
 import { ensureWorktreeLayoutApproved } from "../../worktreeLayoutApproval";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import {
@@ -159,6 +168,7 @@ import {
   type MultipleModelTarget,
   resolveMultipleModelTargets,
   prepareTurnAttachments,
+  prepareWaitingAttachments,
   restoreComposerDraft,
 } from "./chatViewSend";
 import type {
@@ -522,8 +532,16 @@ export function useComposerSend(input: ComposerSendInput) {
         }),
       );
     };
+    // Messages of a chat go out in order, so one that is sent while others wait joins them.
+    const waitsForComputer =
+      isServerThread &&
+      activeThread !== null &&
+      activeThread !== undefined &&
+      canKeepMessagesFor(environmentId) &&
+      !readEnvironmentScopeDenied(environmentId, AuthOrchestrationOperateScope) &&
+      (activeEnvironmentUnavailable || hasWaitingMessages(activeThread.id));
     if (
-      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
+      (!waitsForComputer && !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) ||
       !activeThread ||
       // Saving a queued edit is fine; steering or restarting with it starts a turn.
       (input.workspaceMissing &&
@@ -565,7 +583,7 @@ export function useComposerSend(input: ComposerSendInput) {
       });
       return;
     }
-    if (activeEnvironmentUnavailable) {
+    const warnNotConnected = (description: string) => {
       const toastSlot = environmentUnavailableSendToastSlotRef.current;
       environmentUnavailableSendToastSlotRef.current =
         (toastSlot + 1) % ENVIRONMENT_UNAVAILABLE_SEND_TOAST_TRAIL_SIZE;
@@ -573,10 +591,16 @@ export function useComposerSend(input: ComposerSendInput) {
         ...stackedThreadToast({
           type: "warning",
           title: m(msg("Not connected: message not sent")),
-          description: m(msg("Reconnecting to the environment. Try again once it is connected.")),
+          description,
         }),
         id: `chat-send-environment-unavailable:${toastSlot}`,
       });
+    };
+    if (
+      activeEnvironmentUnavailable &&
+      (!waitsForComputer || queuedRunEdit.isEditing || sideChatCommand !== null)
+    ) {
+      warnNotConnected(m(msg("Reconnecting to the environment. Try again once it is connected.")));
       return;
     }
     // Where side chats are unavailable, `/side` text can still be a literal answer.
@@ -916,6 +940,12 @@ export function useComposerSend(input: ComposerSendInput) {
         ? parseCodexFeedbackCommand(trimmed)
         : null;
     if (feedbackCommand && multipleModelSelections === null) {
+      if (activeEnvironmentUnavailable) {
+        warnNotConnected(
+          m(msg("Reconnecting to the environment. Try again once it is connected.")),
+        );
+        return;
+      }
       if (!isServerThread || activeThread.activeProviderThreadId === null) {
         toastManager.add(
           stackedThreadToast({
@@ -1181,6 +1211,71 @@ export function useComposerSend(input: ComposerSendInput) {
       composerRef.current?.validateProviderInput(outgoingMessageText) === false
     ) {
       return;
+    }
+
+    if (waitsForComputer) {
+      if (
+        composerFilesSnapshot.length > 0 ||
+        baseBranchForWorktree ||
+        multipleModelSelections !== null ||
+        pendingApprovalsRef.current.length > 0
+      ) {
+        if (activeEnvironmentUnavailable) {
+          warnNotConnected(
+            composerFilesSnapshot.length > 0
+              ? m(msg("Only text and pictures can wait. Send files once it is connected."))
+              : m(msg("Reconnecting to the environment. Try again once it is connected.")),
+          );
+          return;
+        }
+      } else {
+        sendInFlightRef.current = true;
+        clearComposerDraftContent(composerDraftTarget);
+        if (isCurrentRouteThread()) {
+          promptRef.current = "";
+          composerRef.current?.resetCursorState();
+        }
+        const kept = await settlePromise(async () =>
+          keepWaitingMessage({
+            messageId: messageIdForSend,
+            commandId: newCommandId(),
+            environmentId,
+            threadId: threadIdForSend,
+            createdAt: messageCreatedAt,
+            text: outgoingMessageText,
+            draftText: sendSnapshot.draftText,
+            ...(outgoingMessageContext === undefined ? {} : { context: outgoingMessageContext }),
+            attachments: await prepareWaitingAttachments(sendSnapshot.images),
+            modelSelection: ctxSelectedModelSelection,
+            titleSeed: deriveComposerSendTitle(sendSnapshot),
+            runtimeMode,
+            interactionMode: DEFAULT_INTERACTION_MODE,
+            freshContext: freshArm !== undefined,
+            tried: false,
+            refusal: null,
+          }),
+        );
+        sendInFlightRef.current = false;
+        if (kept._tag === "Failure") {
+          restoreComposerDraft(composerDraftTarget, sendSnapshot);
+          if (isCurrentRouteThread()) {
+            const prompt =
+              useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.prompt ?? "";
+            promptRef.current = prompt;
+            composerRef.current?.resetCursorState({ prompt });
+          }
+          warnNotConnected(
+            thrownErrorMessage(squashAtomCommandFailure(kept), m) ??
+              m(msg("This Mac could not keep the message.")),
+          );
+        } else if (freshArm !== undefined) {
+          disarmFreshSession(routeThreadKey, freshArm);
+        }
+        for (const image of composerImages) {
+          if (image.previewUrl.startsWith("blob:")) URL.revokeObjectURL(image.previewUrl);
+        }
+        return;
+      }
     }
 
     const readLiveAttachmentCapabilities = () =>

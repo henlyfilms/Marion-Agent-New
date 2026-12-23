@@ -260,6 +260,12 @@ function checksums(root: string, folders: readonly string[]): string {
     .join("");
 }
 
+/** Another computer never goes back to a server that does not know its database. */
+function newestMigration(): number {
+  const folder = join(MARION_CODE_ROOT, "apps", "server", "src", "persistence", "Migrations");
+  return Math.max(...readdirSync(folder).map((name) => Number(/^(\d+)_/u.exec(name)?.[1] ?? 0)));
+}
+
 function pruneServerPackages(stageRoot: string): void {
   const modules = join(stageRoot, "node_modules");
   for (const name of VOICE_PACKAGES) rmSync(join(modules, name), { recursive: true, force: true });
@@ -304,11 +310,13 @@ async function packServers(nodeEngineRange: string): Promise<void> {
     }),
   );
   for (const sums of packages) id.update(sums);
-  writeFileSync(
-    join(servers, "bundle.json"),
-    `${JSON.stringify({ id: id.digest("hex").slice(0, 32), nodeEngineRange }, null, 2)}\n`,
-    "utf8",
-  );
+  const manifest = {
+    id: id.digest("hex").slice(0, 32),
+    schema: newestMigration(),
+    builtAt: Math.floor(Date.now() / 1000),
+    nodeEngineRange,
+  };
+  writeFileSync(join(servers, "bundle.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
 }
 
 async function main(): Promise<void> {

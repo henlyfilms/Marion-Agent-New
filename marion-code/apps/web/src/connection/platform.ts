@@ -210,9 +210,21 @@ function serverProblemDetail(problem: string): string {
       );
     case "tools":
       return m(msg("This computer needs tar, gzip and sha256sum. Install them there, then retry."));
+    case "service":
+      return m(
+        msg(
+          "This computer cannot keep the server running by itself. In WSL, turn on systemd, restart WSL, then retry.",
+        ),
+      );
     case "sign-in":
       return m(
         msg("This computer refused the SSH key of this Mac. Add the key there, then retry."),
+      );
+    case "host-key-changed":
+      return m(
+        msg(
+          "This computer shows a different identity than before. If you did not reinstall it, do not connect: another computer could pretend to be it.",
+        ),
       );
     case "host-key":
       return m(

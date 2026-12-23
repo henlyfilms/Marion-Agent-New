@@ -240,6 +240,8 @@ import {
   threadHandoffSendBlockReason,
   useThreadHandoffBannerItem,
 } from "./chat/ThreadHandoffBanner";
+import { useWaitingMessages, useWaitingMessagesBannerItem } from "./chat/useWaitingMessages";
+import { canKeepMessagesFor, waitingChatMessage } from "../state/waitingMessages";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
 import { BranchToolbarEnvironmentSelector } from "./BranchToolbarEnvironmentSelector";
 import { useChatComputers } from "./chat/useChatComputers";
@@ -305,7 +307,7 @@ import { useKnownTerminalSessions, useThreadRunningTerminalIds } from "../state/
 import { useEnvironmentQuery, useEnvironmentQueryRefresh } from "../state/query";
 import { filesystemEnvironment } from "../state/filesystem";
 import { revisionedQuery } from "@marion-code/client-runtime/state/revisionedQuery";
-import { useEnvironmentScope } from "~/state/session";
+import { useEnvironmentScope, useEnvironmentScopeDenied } from "~/state/session";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
 import { holdBrowserTraceUploads } from "../state/browserTraceUpload";
 import { hostEnvironmentIdAtom } from "../state/primaryEnvironment";
@@ -601,6 +603,10 @@ export default function ChatView(props: ChatViewProps) {
   const embedded = parentPanel !== undefined;
   const panelHostShell = useQuietThreadShell(parentPanel?.hostRef ?? null);
   const canOperateThread = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const operateThreadDenied = useEnvironmentScopeDenied(
+    environmentId,
+    AuthOrchestrationOperateScope,
+  );
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
   const draftId = routeKind === "draft" ? props.draftId : null;
   const handleNewThread = useNewThreadHandler();
@@ -865,7 +871,11 @@ export default function ChatView(props: ChatViewProps) {
     optimisticBlobPreviews.handOff(optimisticState);
     setHeldOptimisticUserMessages(optimisticState);
   }
-  const optimisticUserMessages = optimisticState.messages;
+  const waitingMessages = useWaitingMessages(threadId, serverAcknowledgedUserMessageIds);
+  const optimisticUserMessages =
+    waitingMessages.length === 0
+      ? optimisticState.messages
+      : [...optimisticState.messages, ...waitingMessages.map(waitingChatMessage)];
   const setOptimisticUserMessages = (action: SetStateAction<ChatMessage[]>) =>
     setHeldOptimisticUserMessages((state) =>
       applyOptimisticUserMessagesAction(state, threadId, action),
@@ -1477,6 +1487,11 @@ export default function ChatView(props: ChatViewProps) {
   const activeEnvironmentUnavailable =
     activeEnvironment !== null && activeEnvironment.connection.phase !== "connected";
   const activeEnvironmentUnavailableLabel = activeEnvironment?.label ?? null;
+  const messagesWait =
+    activeEnvironmentUnavailable &&
+    isServerThread &&
+    !operateThreadDenied &&
+    canKeepMessagesFor(environmentId);
   const activeEnvironmentUnavailableState = (() => {
     if (!activeEnvironmentUnavailable || !activeEnvironmentUnavailableLabel || !activeEnvironment) {
       return null;
@@ -3040,10 +3055,18 @@ export default function ChatView(props: ChatViewProps) {
   );
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
   const desktopThreadBannerItem = useDesktopThreadBanner(isServerThread ? activeThreadRef : null);
+  const waitingMessagesBannerItem = useWaitingMessagesBannerItem({
+    waiting: waitingMessages,
+    environmentId,
+    label: activeEnvironment?.label ?? null,
+    draftTarget: composerDraftTarget,
+  });
   const composerBannerItems = (() => {
-    const handoffItems = [threadHandoffBannerItem, desktopThreadBannerItem].filter(
-      (item) => item !== null,
-    );
+    const handoffItems = [
+      threadHandoffBannerItem,
+      desktopThreadBannerItem,
+      waitingMessagesBannerItem,
+    ].filter((item) => item !== null);
     const fallbackSelection = draftFallback?.selection;
     const defaultSelection =
       draftDefaultModelSelection ??
@@ -4269,7 +4292,7 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
-                                canOperateThread={canOperateThread}
+                                canOperateThread={canOperateThread || messagesWait}
                                 reportedModelSelection={reportedModelSelection}
                                 multipleModelSelections={multipleModelSelections}
                                 supportsMultipleModels={
@@ -4350,6 +4373,7 @@ export default function ChatView(props: ChatViewProps) {
                                     : undefined
                                 }
                                 environmentUnavailable={activeEnvironmentUnavailableState}
+                                messagesWait={messagesWait}
                                 activePendingApproval={activePendingApproval}
                                 pendingApprovals={pendingApprovals}
                                 onHeldRequestIdsChange={onHeldRequestIdsChange}

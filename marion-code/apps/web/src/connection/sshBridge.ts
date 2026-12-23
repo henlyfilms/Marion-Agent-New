@@ -14,7 +14,9 @@ import {
   DesktopSshEnvironmentTargetSchema,
   type DesktopBridge,
   type DesktopSshEnvironmentTarget,
+  type MessageId,
   type ThreadId,
+  WaitingMessage,
 } from "@marion-code/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -46,6 +48,12 @@ export type SshBridge = Pick<
     readonly start: (request: ChatMoveRequest) => Promise<ChatMoveProgress>;
     readonly status: (threadId: ThreadId) => Promise<ChatMoveProgress | null>;
     readonly cancel: (moveId: string) => Promise<ChatMoveProgress>;
+  };
+  /** Keeps replies on this Mac for a computer that does not answer. */
+  readonly waitingMessages?: {
+    readonly list: () => Promise<ReadonlyArray<WaitingMessage>>;
+    readonly save: (message: WaitingMessage) => Promise<void>;
+    readonly remove: (messageId: MessageId) => Promise<void>;
   };
 };
 
@@ -87,6 +95,8 @@ const decodeBootstrap = Schema.decodeUnknownSync(DesktopSshEnvironmentBootstrapS
 const decodePreview = Schema.decodeUnknownSync(ChatMovePreview);
 const decodeProgress = Schema.decodeUnknownSync(ChatMoveProgress);
 const decodeLastProgress = Schema.decodeUnknownSync(Schema.NullOr(ChatMoveProgress));
+const decodeWaiting = Schema.decodeUnknownSync(Schema.Array(WaitingMessage));
+const encodeWaiting = Schema.encodeSync(WaitingMessage);
 const decodeCatalog = Schema.decodeUnknownSync(Schema.NullOr(Schema.String));
 
 /** The Marion Code server on this Mac starts SSH for the window inside Marion Agent. */
@@ -109,6 +119,15 @@ const hostSshBridge: SshBridge = {
     start: async (request) => decodeProgress(await askHost("move/start", request)),
     status: async (threadId) => decodeLastProgress(await askHost("move/status", { threadId })),
     cancel: async (moveId) => decodeProgress(await askHost("move/cancel", { moveId })),
+  },
+  waitingMessages: {
+    list: async () => decodeWaiting(await askHost("waiting/list", {})),
+    save: async (message) => {
+      await askHost("waiting/save", { message: encodeWaiting(message) });
+    },
+    remove: async (messageId) => {
+      await askHost("waiting/remove", { messageId });
+    },
   },
   fetchSshEnvironmentDescriptor: (httpBaseUrl) =>
     runHttp(fetchRemoteEnvironmentDescriptor({ httpBaseUrl })),
