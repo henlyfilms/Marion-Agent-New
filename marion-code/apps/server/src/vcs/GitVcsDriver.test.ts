@@ -2322,3 +2322,32 @@ it.effect("GitVcsDriver meters each git command once under its operation", () =>
     Effect.provideService(Metric.MetricRegistry, new Map()),
   ),
 );
+
+it.effect("keeps files with keys or passwords that the restored state does not have", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const driver = yield* GitVcsDriver.makeVcsDriverShape();
+    const cwd = yield* fileSystem.makeTempDirectoryScoped();
+    yield* runGit(cwd, ["init"]);
+    yield* runGit(cwd, ["config", "user.name", "Test"]);
+    yield* runGit(cwd, ["config", "user.email", "test@test.com"]);
+    yield* runGit(cwd, ["commit", "--allow-empty", "-m", "initial"]);
+    const checkpointRef = CheckpointRef.make("refs/t3/checkpoints/from-elsewhere");
+    yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
+    const folder = path.join(cwd, "my [app]");
+    yield* fileSystem.makeDirectory(folder);
+    yield* fileSystem.writeFileString(path.join(cwd, ".env"), "KEY=1\n");
+    yield* fileSystem.writeFileString(path.join(folder, ".env.local"), "KEY=2\n");
+    yield* fileSystem.writeFileString(path.join(folder, "new.txt"), "remove\n");
+    assert.isTrue(
+      yield* driver.checkpoints.restoreCheckpoint({ cwd, checkpointRef, fallbackToHead: false }),
+    );
+    assert.strictEqual(yield* fileSystem.readFileString(path.join(cwd, ".env")), "KEY=1\n");
+    assert.strictEqual(
+      yield* fileSystem.readFileString(path.join(folder, ".env.local")),
+      "KEY=2\n",
+    );
+    assert.isFalse(yield* fileSystem.exists(path.join(folder, "new.txt")));
+  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);

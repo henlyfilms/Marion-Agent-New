@@ -44,6 +44,7 @@ import {
 import { isMissingExecutable } from "@marion-code/source-control-core/server/discovery";
 import * as HostProcess from "@marion-code/shared/HostProcess";
 import { quoteGitPatchPath, unquoteGitPatchPath } from "@marion-code/shared/gitPatchPath";
+import { isPrivateFile } from "../servers/move/privateFiles.ts";
 import {
   gitPathParents,
   makeGitVcsDriverCore,
@@ -2645,14 +2646,40 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         }
       }
       yield* recreateWorkspace;
-      const clean = execute({
+      // A state that came from another computer never holds files with keys or passwords. The ones
+      // here stay, so that going back cannot delete the only copy.
+      const keptPrivate = execute({
         operation,
         cwd: input.cwd,
-        args: [...longPaths, "clean", "-fd", "--", ...scope],
-        env: { LC_ALL: "C" },
-        allowNonZeroExit: true,
-        onSpawn,
-      });
+        args: [
+          ...longPaths,
+          "ls-files",
+          "--others",
+          "--exclude-standard",
+          "--full-name",
+          "-z",
+          "--",
+          ...scope,
+        ],
+        maxOutputBytes: WORKSPACE_FILES_MAX_OUTPUT_BYTES,
+      }).pipe(
+        Effect.map(({ stdout }) =>
+          stdout
+            .split("\0")
+            .filter((file) => file !== "" && isPrivateFile(file))
+            .flatMap((file) => ["-e", `/${file.replace(/[\\*?[\] ]/gu, "\\$&")}`]),
+        ),
+      );
+      const clean = Effect.flatMap(keptPrivate, (kept) =>
+        execute({
+          operation,
+          cwd: input.cwd,
+          args: [...longPaths, "clean", "-fd", ...kept, "--", ...scope],
+          env: { LC_ALL: "C" },
+          allowNonZeroExit: true,
+          onSpawn,
+        }),
+      );
       let cleaned = yield* clean;
       // Removing a new .gitignore exposes the files it hid; clean again until nothing is left.
       for (
@@ -2668,7 +2695,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         const remaining = yield* execute({
           operation,
           cwd: input.cwd,
-          args: [...longPaths, "clean", "-dn", "--", ...scope],
+          args: [...longPaths, "clean", "-dn", ...(yield* keptPrivate), "--", ...scope],
           env: { LC_ALL: "C" },
         });
         if (/^Would remove /m.test(remaining.stdout)) {
