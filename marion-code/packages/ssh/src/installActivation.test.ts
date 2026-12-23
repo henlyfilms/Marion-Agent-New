@@ -23,6 +23,7 @@ start() {
 }
 case "$1" in
   is-active) [ -f "$STATE" ] && kill -0 "$(cat "$STATE")" 2>/dev/null ;;
+  is-failed) [ -f "$STATE" ] && ! kill -0 "$(cat "$STATE")" 2>/dev/null ;;
   stop) stop ;;
   start) start ;;
   restart) stop; start ;;

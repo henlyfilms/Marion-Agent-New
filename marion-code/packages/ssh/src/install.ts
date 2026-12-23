@@ -211,7 +211,7 @@ wait_for_server() {
   WAITED=0
   until node -e 'const {pid,port}=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));process.kill(pid,0);fetch("http://127.0.0.1:"+port+"/.well-known/t3/environment").then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))' "$ROOT/userdata/server-runtime.json" >/dev/null 2>&1; do
     WAITED=$((WAITED + 1))
-    if [ "$WAITED" -ge ${startSeconds} ]; then return 1; fi
+    if [ "$WAITED" -ge ${startSeconds} ] || systemctl --user is-failed --quiet "${MARION_SERVER_UNIT}"; then return 1; fi
     sleep 1
   done
 }
