@@ -454,7 +454,7 @@ import { LEGACY_TEAM_STORE_FILE, TEAM_STORE_FILE, TeamStore } from "./team-store
 import type { TeardownRegistry } from "./teardown-registry";
 import { THEME_PALETTE_DIRECTORY } from "./theme-palette-files";
 import { TraceFile } from "./trace-file";
-import { invokeFromPhone } from "./trusted-ipc";
+import { invokeFromOwnComputer, invokeFromPhone } from "./trusted-ipc";
 import { developmentRendererUrl } from "./trusted-renderer";
 import { UniversalSkillSync } from "./universal-skill-sync";
 import { UniversalTeamPreferenceStore } from "./universal-team-preference-store";
@@ -857,8 +857,12 @@ export async function createApplicationServices({
         fallback,
       ),
   });
-  const openLink = (url: string) =>
-    windowsStayInBackground() ? shell.openExternal(url) : runCauseEffect(externalLinks.open(url));
+  let openOnMac: ((url: string) => void) | null = null;
+  const openLink = async (url: string) => {
+    if (runsAsServer()) openOnMac?.(url);
+    else if (windowsStayInBackground()) await shell.openExternal(url);
+    else await runCauseEffect(externalLinks.open(url));
+  };
   let criticalActionTargets: { agents: AgentService; person: LocalPerson } | null = null;
   const windowKind = aboveAppsWindowKind(false);
   const language = new LanguageService({
@@ -2863,6 +2867,7 @@ export async function createApplicationServices({
       ),
     sendHere: (payload) =>
       runCauseEffect(service.sendMessage(agentRequest(parseSendMessage)(payload).payload)).then(() => null),
+    openPage: openLink,
     prepare: (host, copying) => remoteInstaller.install(host, copying),
     changed: (overview) =>
       broadcastToRenderers(BrowserWindow.getAllWindows(), IPC_ENDPOINTS.computers.changed, overview),
@@ -2940,7 +2945,7 @@ export async function createApplicationServices({
         userDataDirectory: app.getPath("userData"),
         rendererDirectory: resolve(__dirname, "../renderer"),
         appVersion: app.getVersion(),
-        invoke: invokeFromPhone,
+        invoke: invokeFromOwnComputer,
         fetchResource: fetchPhoneResource,
         resync: phone.resync,
         phoneAccess,
@@ -2949,6 +2954,7 @@ export async function createApplicationServices({
         macStep: macStepChannel(macStepAsks),
       })
     : null;
+  openOnMac = (url) => linkServer?.openPage(url);
   setRendererMirror((window, channel, args) => {
     linkServer?.broadcast(channel, args);
     computers.settingsChanged(channel);
@@ -3434,7 +3440,7 @@ export async function createApplicationServices({
     mailbox,
     agents: service,
     attachmentPreviews,
-    otherComputers: (url, headers) => computers.resource(url, headers),
+    otherComputers: async (url, headers) => (runsAsServer() ? null : computers.resource(url, headers)),
   });
   configureServerLogoProtocols({ teamStore });
   const voicePreferences = new VoicePreferenceStore(join(app.getPath("userData"), "voice-preference.json"), () => {

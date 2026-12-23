@@ -1,4 +1,9 @@
-import { needsOwnWindow, reachesOtherComputers } from "@marion/contracts/computer-routing";
+import {
+  needsOwnWindow,
+  opensPage,
+  reachesOtherComputers,
+  sharesPhoneAccess,
+} from "@marion/contracts/computer-routing";
 import {
   type AddComputerInput,
   type BotMoveInput,
@@ -6,12 +11,14 @@ import {
   decodeAnswerMacStepInput,
   decodeMacStepRef,
   decodeSetMacStepsInput,
+  isDesktopOnlyRequest,
 } from "@marion/contracts/ipc";
 import { isPhoneValue } from "@marion/contracts/phone-wire";
 import { sourceText } from "@marion/i18n/source";
 import type { IpcMainInvokeEvent } from "electron";
 import type { ComputersService } from "../computers/computers-service";
-import { authorizedHandler, handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
+import { PhoneChannelUnavailable } from "../trusted-ipc";
+import { authorizedHandler, handler, type IpcGroupHandlers, payloadHandler, senderHandler } from "./define-ipc-group";
 import type { RemoteFileCalls } from "./remote-file-calls";
 import { isObject, requireString } from "./validation";
 
@@ -57,6 +64,7 @@ export function computersIpcHandlers(
     | "remove"
     | "reconnect"
     | "call"
+    | "expectPage"
     | "planMove"
     | "moveBot"
     | "restoreBot"
@@ -90,7 +98,11 @@ export function computersIpcHandlers(
         computers.answerMacStep(input),
       ),
       stopMacStep: authorizedHandler(fromOwnWindow, decodeMacStepRef, (_event, ref) => computers.stopMacStep(ref)),
-      call: payloadHandler(parseCall, ({ computerId, channel, payload }) => {
+      call: senderHandler(parseCall, (sender, { computerId, channel, payload }) => {
+        const fromOwner = sender !== null && ownWindowIds().has(sender.id);
+        if (!fromOwner && (isDesktopOnlyRequest(channel) || sharesPhoneAccess(channel)))
+          throw new PhoneChannelUnavailable(channel);
+        if (fromOwner && opensPage(channel)) computers.expectPage(computerId);
         const file = files.get(channel);
         return file ? file(computerId, payload) : computers.call(computerId, channel, payload);
       }),

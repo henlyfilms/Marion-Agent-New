@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { join } from "node:path";
+import { followsSelectedComputer } from "@marion/contracts/computer-routing";
 import {
   type AddComputerInput,
   type AnswerMacStepInput,
@@ -26,7 +27,8 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import { PreferenceStore } from "../preference-file";
 import { BotMoves, type MovePlace } from "./bot-moves";
 import { ComputerLink, type LinkEndpoint, type LinkState } from "./computer-link";
-import { fetchLinkedFile, type LinkedFile, type LinkedFileRequest } from "./linked-file";
+import { ExpectedPages, PAGE_CHANNEL } from "./expected-pages";
+import { fetchLinkedFile, type LinkedFile, type LinkedFileRequest, removeOldFiles } from "./linked-file";
 import { MAC_STEP_CHANNEL, remoteMacStepAsks } from "./mac-step-channel";
 import { type MacStepPlace, MacSteps } from "./mac-steps";
 import { localStation, remoteStation } from "./move-channel";
@@ -35,6 +37,7 @@ import { Outbox } from "./outbox";
 import { fetchPackage, sendPackage } from "./package-transfer";
 import { changesSharedSettings, type SettingsCall, SharedSettings } from "./shared-settings";
 import { isSshHost, knownSshHosts, openTunnel, type SshTunnel } from "./ssh";
+import { computerProblem } from "./ssh-problem";
 
 const logger = createMarionLogger("computers");
 
@@ -69,6 +72,7 @@ export interface ComputersServiceOptions {
   sharedSettingsPath: string;
   settingsHere: SettingsCall;
   sendHere: (payload: PhoneValue) => Promise<PhoneValue>;
+  openPage: (url: string) => Promise<void>;
 }
 
 const SEND_MESSAGE = IPC_ENDPOINTS.agent.sendMessage.channel;
@@ -82,6 +86,8 @@ interface RunningComputer {
   tunnel: SshTunnel | null;
   installing: boolean;
   problem: string | null;
+  reloads: number;
+  stopped: boolean;
   copySoon: NodeJS.Timeout | null;
 }
 
@@ -113,6 +119,7 @@ export class ComputersService {
   readonly #outbox: Outbox;
   readonly #macSteps: MacSteps;
   readonly #settings: SharedSettings;
+  readonly #pages = new ExpectedPages();
   #settingsSoon: NodeJS.Timeout | null = null;
   readonly #running = new Map<string, RunningComputer>();
   #hosts: string[] = [];
@@ -298,6 +305,9 @@ export class ComputersService {
   }
 
   async start(): Promise<void> {
+    void removeOldFiles(this.#options.openedFilesPath).catch((error: unknown) =>
+      logger.warn("Old files of other computers could not be removed.", toLogValue(error)),
+    );
     await Promise.all([runCauseEffect(this.#store.load()), this.#outbox.load(), this.#settings.load()]);
     await this.#macSteps
       .load()
@@ -344,6 +354,7 @@ export class ComputersService {
     await this.#save(this.#store.get().computers.filter((stored) => stored.id !== id));
     this.#running.delete(id);
     this.#macSteps.forgetComputer(id);
+    this.#pages.forget(id);
     await this.#settings.forget(id);
     this.#stopOne(computer);
     return this.#publish();
@@ -375,7 +386,11 @@ export class ComputersService {
     return receipt;
   }
 
-  file(id: string, request: LinkedFileRequest): Promise<LinkedFile> {
+  expectPage(id: string): void {
+    this.#pages.expect(id);
+  }
+
+  file(id: string, request: LinkedFileRequest, limit?: number): Promise<LinkedFile> {
     const computer = this.#running.get(id);
     if (!computer) return Promise.reject(new Error(sourceText("error.connector.computerUnknown")));
     return fetchLinkedFile({
@@ -383,6 +398,7 @@ export class ComputersService {
       call: (channel, payload) => computer.link.call(channel, payload),
       request,
       folder: join(this.#options.openedFilesPath, randomUUID()),
+      ...(limit === undefined ? {} : { limit }),
     });
   }
 
@@ -410,13 +426,18 @@ export class ComputersService {
       tunnel: null,
       installing: false,
       problem: null,
+      reloads: 0,
+      stopped: false,
       copySoon: null,
       link: new ComputerLink({
         name: stored.name,
         endpoint: () => this.#endpoint(computer),
         stateChanged: (state) => this.#stateChanged(computer, state),
         received: (channel, args) => this.#received(computer, channel, args),
-        resynced: () => undefined,
+        resynced: () => {
+          computer.reloads += 1;
+          this.#publish();
+        },
         openAgents: () => [],
         unreachable: () => sourceText("error.connector.computerOffline", { name: computer.stored.name }),
       }),
@@ -434,14 +455,19 @@ export class ComputersService {
         computer.installing = true;
         this.#publish();
       });
+      if (computer.stopped) throw new Error("The computer was removed.");
       const tunnel = await openTunnel(computer.stored.host, install.port, () => {
         if (computer.tunnel === tunnel) computer.tunnel = null;
       });
+      if (computer.stopped) {
+        tunnel.close();
+        throw new Error("The computer was removed.");
+      }
       computer.tunnel = tunnel;
       computer.problem = null;
       return { tunnelPort: tunnel.port, remotePort: install.port, session: install.session };
     } catch (error) {
-      computer.problem = error instanceof Error ? error.message : String(error);
+      computer.problem = computerProblem(error, computer.stored.name);
       throw error;
     } finally {
       computer.installing = false;
@@ -499,7 +525,12 @@ export class ComputersService {
       this.#macSteps.refresh(computer.stored.id);
       return;
     }
+    if (channel === PAGE_CHANNEL) {
+      this.#openPage(computer, args[0]);
+      return;
+    }
     this.settingsChanged(channel);
+    if (!followsSelectedComputer(channel)) return;
     const scoped = args[0];
     if (
       channel === IPC_ENDPOINTS.agent.scopedEvent.channel &&
@@ -520,6 +551,17 @@ export class ComputersService {
     this.#options.forwarded({ computerId: computer.stored.id, channel, args });
   }
 
+  #openPage(computer: RunningComputer, address: unknown): void {
+    const url = this.#pages.take(computer.stored.id, address);
+    if (url === null) {
+      logger.warn("Another computer asked for a page that nobody expected.", { computer: computer.stored.name });
+      return;
+    }
+    void this.#options
+      .openPage(url)
+      .catch((error: unknown) => logger.warn("A page of another computer did not open.", toLogValue(error)));
+  }
+
   #summary(computer: RunningComputer): ComputerSummary {
     const state: ComputerLinkState = computer.installing ? "installing" : computer.link.state;
     const { id, name, host, bots, macSteps } = computer.stored;
@@ -529,7 +571,8 @@ export class ComputersService {
       text,
       problem,
     }));
-    return { id, name, host, bots, waiting, macSteps, state, problem: state === "online" ? null : computer.problem };
+    const problem = state === "online" ? null : computer.problem;
+    return { id, name, host, bots, waiting, macSteps, state, problem, reloads: computer.reloads };
   }
 
   #publish(): ComputersOverview {
@@ -543,6 +586,7 @@ export class ComputersService {
   }
 
   #stopOne(computer: RunningComputer): void {
+    computer.stopped = true;
     if (computer.copySoon) clearTimeout(computer.copySoon);
     computer.copySoon = null;
     computer.link.stop();

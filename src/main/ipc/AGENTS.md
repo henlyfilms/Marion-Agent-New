@@ -16,7 +16,7 @@ a channel: `index.ts` spreads all groups into `registerIpcGroups`.
 4. Run `bun run test:desktop -- src/main/ipc-channel-coverage.test.ts`. It finds what the types cannot:
    a hand-written preload call that is missing, or two endpoints with one wire value.
 
-## The five ways to bind a handler
+## The six ways to bind a handler
 
 From `define-ipc-group.ts`. There is no other way in, and none lets a payload through undecoded.
 
@@ -24,6 +24,7 @@ From `define-ipc-group.ts`. There is no other way in, and none lets a payload th
 | --- | --- |
 | `handler(fn)` | takes nothing that the renderer sent |
 | `payloadHandler(decode, fn)` | takes a payload |
+| `senderHandler(decode, fn)` | takes a payload, and treats a window and a phone in a different way. The sender is `null` for a phone |
 | `eventHandler(fn)` | needs the `IpcMainInvokeEvent`, for `event.sender` or its window |
 | `eventPayloadHandler(decode, fn)` | takes a payload and needs the event |
 | `authorizedHandler(authorize, decode, fn)` | needs a check of which window calls *before* anything is decoded |
@@ -45,9 +46,12 @@ Decode with the primitives in `validation.ts` and the parsers in the `*-inputs.t
 A paired phone calls the same handlers through `invokeFromPhone` in `../trusted-ipc.ts`, with no
 window and no sender check:
 
-- An endpoint that is bound with `handler`, `payloadHandler`, `scopedHandler` or `scopedQueryHandler` is
-  open to the phone by default. Add its channel to `DESKTOP_ONLY` in `ipc-endpoints.ts` when it shows a
-  secret, starts a program that the caller names, or exports data.
+- An endpoint that is bound with `handler`, `payloadHandler`, `senderHandler`, `scopedHandler` or
+  `scopedQueryHandler` is open to the phone by default. Add its channel to `DESKTOP_ONLY` in
+  `ipc-endpoints.ts` when it shows a secret, starts a program that the caller names, or exports data.
+- Another computer of the owner calls through `invokeFromOwnComputer`. It can also run the `DESKTOP_ONLY`
+  channels that follow the selected computer. On the Mac, `computers.call` sends these only for a window
+  of the app.
 - An endpoint that is bound with one of the three event constructors is closed to the phone.
   `phone-access-handlers.ts` and `marion-code-handlers.ts` use them for this reason, although some
   handlers do not read the event. Do not change these to `payloadHandler`.

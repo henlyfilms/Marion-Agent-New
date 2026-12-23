@@ -5,7 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   handleTrusted,
   handleTrustedWithEvent,
+  handleTrustedWithSender,
   type IpcCallRecord,
+  invokeFromOwnComputer,
   invokeFromPhone,
   setIpcCallObserver,
 } from "./trusted-ipc";
@@ -295,5 +297,40 @@ describe("phone calls", () => {
 
     await expect(phoneCall("test:phone-window-only", null)).rejects.toMatchObject({ name: "PhoneChannelUnavailable" });
     expect(handled).toBe(0);
+  });
+});
+
+describe("calls from the other computer of the owner", () => {
+  const reply = () => ({ done: vi.fn(), failed: vi.fn() });
+
+  it("runs a desktop-only channel of the selected computer for it, and never for a phone", () => {
+    const { channel } = IPC_ENDPOINTS.vault.reveal;
+    handleTrusted(channel, () => "secret");
+    const own = reply();
+    const phone = reply();
+    invokeFromOwnComputer(channel, undefined, own);
+    invokeFromPhone(channel, undefined, phone);
+    expect(own.failed).not.toHaveBeenCalled();
+    expect(phone.failed).toHaveBeenCalledOnce();
+  });
+
+  it("does not run a desktop-only channel that belongs to the Mac", () => {
+    const { channel } = IPC_ENDPOINTS.computers.answerMacStep;
+    handleTrusted(channel, () => "added");
+    const own = reply();
+    invokeFromOwnComputer(channel, undefined, own);
+    expect(own.failed).toHaveBeenCalledOnce();
+  });
+
+  it("tells a handler that a phone has no window", async () => {
+    handleTrustedWithSender("test:sender", String, (sender, payload) => [sender, payload]);
+    const answer = { done: vi.fn(), failed: vi.fn() };
+    invokeFromPhone("test:sender", "one", answer);
+    await vi.waitFor(() => expect(answer.done).toHaveBeenCalled());
+    expect(JSON.stringify(answer.done.mock.calls[0]?.[0])).toBe('[null,"one"]');
+    expect(registrations.get("test:sender")?.({ ...TRUSTED_EVENT, sender: "window" }, "one")).toEqual([
+      "window",
+      "one",
+    ]);
   });
 });

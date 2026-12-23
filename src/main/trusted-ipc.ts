@@ -1,3 +1,4 @@
+import { followsSelectedComputer } from "@marion/contracts/computer-routing";
 import { isDesktopOnlyRequest } from "@marion/contracts/ipc";
 import { redactText } from "@marion/logging";
 import { errorReference, referenceCarrierName } from "@marion/user-errors";
@@ -46,7 +47,9 @@ let ipcCallObserver: ((call: IpcCallRecord) => void) | null = null;
 type PhoneHandler = (payload: unknown) => unknown;
 
 const phoneHandlers = new Map<string, PhoneHandler | null>();
-class PhoneChannelUnavailable extends Error {
+const linkHandlers = new Map<string, PhoneHandler>();
+
+export class PhoneChannelUnavailable extends Error {
   override readonly name = "PhoneChannelUnavailable";
 }
 
@@ -56,7 +59,19 @@ export interface PhoneReply {
 }
 
 export function invokeFromPhone(channel: string, payload: unknown, reply: PhoneReply): void {
-  const phoneHandler = phoneHandlers.get(channel);
+  answer(phoneHandlers.get(channel), channel, payload, reply);
+}
+
+export function invokeFromOwnComputer(channel: string, payload: unknown, reply: PhoneReply): void {
+  answer(linkHandlers.get(channel) ?? phoneHandlers.get(channel), channel, payload, reply);
+}
+
+function answer(
+  phoneHandler: PhoneHandler | null | undefined,
+  channel: string,
+  payload: unknown,
+  reply: PhoneReply,
+): void {
   if (phoneHandler === undefined) {
     reply.failed(new Error("Rejected phone request for an unknown channel."));
     return;
@@ -142,12 +157,30 @@ export function handleTrusted(channel: string, ...registration: TrustedRegistrat
         return handler(decode(payload));
       }),
     );
-  phoneHandlers.set(channel, isDesktopOnlyRequest(channel) ? null : run);
+  const desktopOnly = isDesktopOnlyRequest(channel);
+  phoneHandlers.set(channel, desktopOnly ? null : run);
+  if (desktopOnly && followsSelectedComputer(channel)) linkHandlers.set(channel, run);
   ipcMain.handle(channel, (event, payload: unknown) => {
     if (!isTrustedRendererUrl(event.senderFrame?.url)) {
       throw new Error("Rejected IPC request from an untrusted renderer.");
     }
     return run(payload);
+  });
+}
+
+export function handleTrustedWithSender<Payload, Result>(
+  channel: string,
+  decode: PayloadDecoder<Payload>,
+  handler: (sender: IpcMainInvokeEvent["sender"] | null, payload: Payload) => Result,
+): void {
+  const run = (sender: IpcMainInvokeEvent["sender"] | null, payload: unknown) =>
+    carryReference(() => observeCall(channel, () => handler(sender, decode(payload))));
+  phoneHandlers.set(channel, isDesktopOnlyRequest(channel) ? null : (payload) => run(null, payload));
+  ipcMain.handle(channel, (event, payload: unknown) => {
+    if (!isTrustedRendererUrl(event.senderFrame?.url)) {
+      throw new Error("Rejected IPC request from an untrusted renderer.");
+    }
+    return run(event.sender, payload);
   });
 }
 
