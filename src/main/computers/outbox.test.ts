@@ -54,6 +54,23 @@ describe("Outbox", () => {
     expect(restarted.waiting("laptop")).toEqual([]);
   });
 
+  it("keeps the messages for a bot that moves, and sends the others", async () => {
+    const moving = new Set(["builder"]);
+    const held = new Outbox(
+      join(folder, "outbox.json"),
+      () => undefined,
+      (agentId) => moving.has(agentId),
+    );
+    await held.send("laptop", message("one"), laptop.send);
+    await held.send("laptop", message("other", "chief"), laptop.send);
+    await held.flush("laptop", laptop.send);
+    expect(laptop.received).toEqual(["other"]);
+    expect(held.waiting("laptop").map(({ text }) => text)).toEqual(["one"]);
+    moving.clear();
+    await held.flush("laptop", laptop.send);
+    expect(laptop.received).toEqual(["other", "one"]);
+  });
+
   it("does not double a message whose answer got lost", async () => {
     laptop.losesAnswers = true;
     await outbox.send("laptop", message("one"), laptop.send);

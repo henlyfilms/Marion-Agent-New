@@ -344,6 +344,10 @@ export class MoveStation {
     return this.away().some((bot) => bot.agentId === agentId) && !this.#listed(agentId);
   }
 
+  livesHere(agentId: string): boolean {
+    return this.#listed(agentId) && !this.#move(agentId);
+  }
+
   held(): AwayBot[] {
     const { moves, away } = this.#store.get();
     return away.filter(({ agentId }) => moves.some((move) => move.agentId === agentId && move.step === "released"));
@@ -539,6 +543,13 @@ export class MoveStation {
     return this.#serial(async () => {
       await mkdir(this.#aside(), { recursive: true, mode: 0o700 });
       await copyTree(this.folder("away", agentId), join(this.#aside(), `${agentId}-${randomUUID()}`));
+    });
+  }
+
+  deleteCopy(agentId: string): Promise<void> {
+    return this.#serial(async () => {
+      if (this.#move(agentId)) throw new Error(sourceText("error.agent.moveLost"));
+      await this.#dropAway(agentId);
     });
   }
 

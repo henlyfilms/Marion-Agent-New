@@ -1,5 +1,30 @@
 [
   {
+    "version": "0.90.0",
+    "date": "2026-12-23",
+    "notices": [
+      "To use another computer for your bots, open Settings, Computers, and press Add next to it. Then sign in to Claude and ChatGPT there once: select the computer and open Settings, AI providers.",
+      "To use the bots of that computer on your iPhone while the Mac is closed, press Show code in Settings, Computers, and scan it once."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Move a whole bot to another computer. Right-click the bot, choose Runs on, and pick the computer. Its chats, memories, files and routines go along, and it works while your Mac is closed.",
+          "Keep a safety copy of each moved bot on your Mac, new after each answer. If the other computer is off, you can start the bot again from this copy.",
+          "Write to a bot while its computer is off. The message waits on your Mac and goes out once when the computer is back.",
+          "Open the bots of the other computer on your iPhone directly, without your Mac.",
+          "Let a bot on another computer ask for a step that needs your Mac. You see the full command, and it runs only after you click Allow once.",
+          "Keep your profile, look, language, default models and the memories for all bots the same on each computer."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": ["Show new messages at the end of the chat, also after the clock of the computer was ahead."]
+      }
+    ]
+  },
+  {
     "version": "0.89.0",
     "date": "2026-12-22",
     "notices": [

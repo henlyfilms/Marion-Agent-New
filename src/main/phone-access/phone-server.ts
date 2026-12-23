@@ -33,6 +33,7 @@ import { PHONE_SERVICE_WORKER_PATH, phoneServiceWorkerSource } from "./service-w
 const logger = createMarionLogger("phone-server");
 
 export const PHONE_SESSION_COOKIE = "marion_phone";
+export const WORKING_PATH = "/__marion/working";
 const PHONE_BRIDGE_FILE = "phone-bridge.js";
 
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
@@ -121,6 +122,7 @@ export interface PhoneServerOptions {
   refreshHost?: () => Promise<boolean>;
   frameOrigin?: ((phoneHost: string | null) => Promise<string | null>) | undefined;
   clientEvents?: ((phoneHost: string | null) => Promise<readonly PhoneResyncEvent[]>) | undefined;
+  working?: (() => boolean) | undefined;
 }
 
 interface SentEvent {
@@ -628,6 +630,11 @@ export class PhoneServer {
         path: safePath(request),
       });
       response.writeHead(405).end();
+      return;
+    }
+    if (url.pathname === WORKING_PATH && this.#options.working) {
+      response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      response.end(JSON.stringify({ working: this.#options.working() }));
       return;
     }
     if (url.pathname.startsWith(PHONE_RESOURCE_PREFIX)) return this.#resourceRoute(request, response, url);

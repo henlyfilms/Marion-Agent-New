@@ -1,6 +1,8 @@
 import {
+  type ComputerLinkState,
   type ComputerSummary,
   type ComputersOverview,
+  type ComputerUpdate,
   MAC_STEPS_SETTINGS,
   type MacStepsSetting,
   type PhoneAccessStatus,
@@ -30,6 +32,20 @@ import { settingsPort } from "./settings-port";
 import { whileSettingsTabActive } from "./settings-tab-activity";
 
 const PHONE_CODE_REFRESH_MS = 10_000;
+
+const COMPUTER_STATE_LABEL = {
+  online: "server.computers.state.online",
+  connecting: "server.computers.state.connecting",
+  offline: "server.computers.state.offline",
+  installing: "server.computers.state.installing",
+  failed: "server.computers.state.failed",
+} as const satisfies Record<ComputerLinkState, string>;
+
+const UPDATE_LABEL = {
+  waiting: "server.computers.update.waiting",
+  newer: "server.computers.update.newer",
+  failed: "server.computers.update.failed",
+} as const satisfies Record<Exclude<ComputerUpdate, "current">, string>;
 
 function ComputerPhoneRow(props: { computer: ComputerSummary }) {
   const i18n = useI18n();
@@ -190,7 +206,10 @@ export function SettingsComputersTab(props: { selectMount?: HTMLElement | undefi
               <Item class="settings-modal-row">
                 <ItemContent>
                   <ItemTitle>{computer.name}</ItemTitle>
-                  <ItemDescription role="status">{i18n.t(`server.computers.state.${computer.state}`)}</ItemDescription>
+                  <ItemDescription role="status">{i18n.t(COMPUTER_STATE_LABEL[computer.state])}</ItemDescription>
+                  <Show when={computer.state === "online" && computer.update !== "current" && computer.update}>
+                    {(update) => <ItemDescription>{i18n.t(UPDATE_LABEL[update()])}</ItemDescription>}
+                  </Show>
                   <Show when={computer.problem}>{(problem) => <ItemDescription>{problem()}</ItemDescription>}</Show>
                 </ItemContent>
                 <ItemActions>

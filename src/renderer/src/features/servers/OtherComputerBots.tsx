@@ -1,5 +1,7 @@
 import {
+  type AwayCopy,
   type BotMove,
+  type BotMoveStep,
   type ClientAgentSummary,
   type ComputerBot,
   type ComputerLinkState,
@@ -32,6 +34,16 @@ const GROUP_STATE = {
   failed: "server.computers.state.failed",
 } as const satisfies Record<ComputerLinkState, string | null>;
 
+const MOVE_STEP = {
+  waiting: "server.move.step.waiting",
+  packing: "server.move.step.packing",
+  sending: "server.move.step.sending",
+  checking: "server.move.step.checking",
+  arriving: "server.move.step.arriving",
+  failed: "server.move.step.failed",
+  held: "server.move.step.held",
+} as const satisfies Record<BotMoveStep, string>;
+
 function MoveRow(props: { move: BotMove }) {
   const { t, errorMessage } = useText();
   const { applyOverview } = useServers();
@@ -47,7 +59,7 @@ function MoveRow(props: { move: BotMove }) {
   return (
     <div class="computer-bots-move" role="status">
       <div class="computer-bots-move-text">
-        <span>{t(`server.move.step.${props.move.step}`, words())}</span>
+        <span>{t(MOVE_STEP[props.move.step], words())}</span>
         <Show when={props.move.problem}>
           {(problem) => <span class="computer-bots-move-problem">{problem()}</span>}
         </Show>
@@ -72,6 +84,31 @@ function MoveRow(props: { move: BotMove }) {
           <X aria-hidden="true" />
         </Button>
       </Show>
+    </div>
+  );
+}
+
+function OnlyCopyRow(props: { copy: AwayCopy }) {
+  const { t } = useText();
+  const { placeName, askRestore, askDeleteCopy } = useBotMove();
+  const bot = () => ({ id: props.copy.agentId, name: props.copy.name });
+  return (
+    <div class="computer-bots-move" role="status">
+      <div class="computer-bots-move-text">
+        <span>{t("server.move.onlyCopy", { name: props.copy.name, place: placeName(props.copy.computerId) })}</span>
+      </div>
+      <Button type="button" variant="outline" size="sm" onClick={() => askRestore(bot(), props.copy.computerId)}>
+        {t("server.move.restore")}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t("server.move.deleteCopy", { name: props.copy.name })}
+        onClick={() => askDeleteCopy(bot(), props.copy.computerId)}
+      >
+        <X aria-hidden="true" />
+      </Button>
     </div>
   );
 }
@@ -186,6 +223,7 @@ export function OtherComputerBots(props: { onOpen: () => void }) {
   return (
     <>
       <For each={computers().moves}>{(move) => <MoveRow move={move} />}</For>
+      <For each={computers().copies.filter((copy) => copy.only)}>{(copy) => <OnlyCopyRow copy={copy} />}</For>
       <For each={groups()}>{(group) => <ComputerBots group={group} onOpen={props.onOpen} />}</For>
     </>
   );

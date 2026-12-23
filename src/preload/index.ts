@@ -922,6 +922,7 @@ const marionApi: MarionDesktopApi = {
       moveBot: decodeComputersOverview,
       restoreBot: decodeComputersOverview,
       keepBotHere: decodeComputersOverview,
+      deleteCopy: decodeComputersOverview,
       dismissMove: decodeComputersOverview,
       dismissMessage: decodeComputersOverview,
       setMacSteps: decodeComputersOverview,

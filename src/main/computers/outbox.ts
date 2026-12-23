@@ -70,15 +70,21 @@ function named(payload: PhoneValue): NamedSend | null {
 export class Outbox {
   readonly #store: PreferenceStore<StoredOutbox>;
   readonly #changed: () => void;
+  readonly #held: (agentId: string) => boolean;
   readonly #flushing = new Map<string, Promise<void>>();
 
-  constructor(path: string, changed: () => void) {
+  constructor(path: string, changed: () => void, held: (agentId: string) => boolean = () => false) {
     this.#changed = changed;
+    this.#held = held;
     this.#store = new PreferenceStore({ path, defaultValue: { version: 1, sends: [] }, decode: decodeOutbox });
   }
 
   async load(): Promise<void> {
     await runCauseEffect(this.#store.load());
+  }
+
+  agents(): string[] {
+    return this.#store.get().sends.map(({ agentId }) => agentId);
   }
 
   waiting(computerId: string): WaitingSend[] {
@@ -91,7 +97,7 @@ export class Outbox {
     const behind = this.waiting(computerId).some(
       (entry) => entry.agentId === message.agentId && entry.problem === null && entry.id !== message.id,
     );
-    if (!behind) {
+    if (!behind && !this.#held(message.agentId)) {
       try {
         const receipt = await send(message.payload);
         await this.dismiss(message.id);
@@ -140,7 +146,7 @@ export class Outbox {
   }
 
   #next(computerId: string): WaitingSend | undefined {
-    return this.waiting(computerId).find((entry) => entry.problem === null);
+    return this.waiting(computerId).find((entry) => entry.problem === null && !this.#held(entry.agentId));
   }
 
   async #deliver(entry: WaitingSend, send: Send): Promise<boolean> {

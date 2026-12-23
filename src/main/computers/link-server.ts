@@ -40,6 +40,7 @@ export interface LinkServerOptions {
   file: PhoneLocalChannel;
   macStep: PhoneLocalChannel;
   phoneAccess: Pick<PhoneAccessIpc, "status" | "setEnabled" | "linkTailscale" | "resetPairing">;
+  working: () => boolean;
 }
 
 function digest(value: string): Buffer {
@@ -83,6 +84,7 @@ export class LinkServer {
       clientsChanged: () => undefined,
       resync: options.resync,
       image: async () => null,
+      working: options.working,
       localChannel: (channel) => {
         if (channel === MOVE_CHANNEL) return options.move();
         if (channel === MAC_STEP_CHANNEL) return options.macStep;

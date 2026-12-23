@@ -18,6 +18,9 @@ export interface ComputerBot {
   avatarStemColor: AvatarColor | null;
 }
 
+export const COMPUTER_UPDATES = ["current", "waiting", "newer", "failed"] as const;
+export type ComputerUpdate = (typeof COMPUTER_UPDATES)[number];
+
 export interface ComputerSummary {
   id: string;
   name: string;
@@ -28,6 +31,7 @@ export interface ComputerSummary {
   waiting: WaitingMessage[];
   macSteps: MacStepsSetting;
   reloads: number;
+  update: ComputerUpdate;
 }
 
 export interface WaitingMessage {
@@ -52,6 +56,8 @@ export interface AwayCopy {
   agentId: string;
   name: string;
   syncedAt: string;
+  computerId: string;
+  only: boolean;
 }
 
 export interface BotMovePlan {
@@ -136,7 +142,9 @@ function isCopy(value: unknown): value is AwayCopy {
     isDynamicRecord(value) &&
     typeof value.agentId === "string" &&
     typeof value.name === "string" &&
-    typeof value.syncedAt === "string"
+    typeof value.syncedAt === "string" &&
+    typeof value.computerId === "string" &&
+    typeof value.only === "boolean"
   );
 }
 
@@ -167,7 +175,8 @@ function isComputer(value: unknown): value is ComputerSummary {
     Array.isArray(value.waiting) &&
     value.waiting.every(isWaiting) &&
     isMacStepsSetting(value.macSteps) &&
-    Number.isSafeInteger(value.reloads)
+    Number.isSafeInteger(value.reloads) &&
+    COMPUTER_UPDATES.some((update) => update === value.update)
   );
 }
 

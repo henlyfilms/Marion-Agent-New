@@ -132,7 +132,7 @@ export const messages = defineMessages("error.agent", {
   "error.agent.moveOffline": "{name} is not reachable. Nothing was moved.",
   "error.agent.moveArrived": "This bot already arrived on the other computer.",
   "error.agent.moveThroughMac": "A bot moves between this Mac and another computer. Move it to this Mac first.",
-  "error.agent.moveSourceOffline": "The computer of this bot is not reachable. Nothing was moved.",
+  "error.agent.moveSourceOffline": "Nothing was moved, because the computer of this bot is not reachable.",
   "error.agent.restoreOnline": "This bot is on {name}, and {name} is reachable. Move it instead.",
   "error.agent.moveExists": "{name} already lives on this computer.",
   "error.agent.unknown": "Unknown agent: {id}",

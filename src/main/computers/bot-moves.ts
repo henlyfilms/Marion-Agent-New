@@ -55,8 +55,17 @@ export class BotMoves {
     return [...this.#active.values(), ...held, ...problems];
   }
 
-  awayCopies(): AwayCopy[] {
-    return this.#options.station.away().map(({ agentId, name, syncedAt }) => ({ agentId, name, syncedAt }));
+  awayCopies(): Omit<AwayCopy, "only">[] {
+    const { station } = this.#options;
+    return station.away().map(({ agentId, name, syncedAt, computerId }) => ({ agentId, name, syncedAt, computerId }));
+  }
+
+  waits(agentId: string): boolean {
+    return this.#active.has(agentId) || this.#options.station.held().some((bot) => bot.agentId === agentId);
+  }
+
+  deleteCopy(agentId: string): Promise<void> {
+    return this.#serial(() => this.#options.station.deleteCopy(agentId));
   }
 
   dismiss(agentId: string): void {
@@ -100,10 +109,6 @@ export class BotMoves {
         throw error;
       }
     });
-  }
-
-  moving(agentId: string): boolean {
-    return this.#active.has(agentId);
   }
 
   busy(): boolean {

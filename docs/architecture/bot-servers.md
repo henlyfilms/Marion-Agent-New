@@ -17,8 +17,10 @@ Marion Code chats on another computer are a different feature: [Marion Code serv
 ## The other computer runs the same app
 
 The other computer runs the files of the installed Mac app on the Linux build of the same Electron
-version. The two versions are always equal, so there is no second protocol and no version table. The Mac
-updates the other computer before it opens a link.
+version, so there is no second protocol and no version table. The Mac updates the other computer before it
+opens a link. If a bot works there, the update waits: the app on that computer answers on
+`/__marion/working`, only for the session of the link. The Mac asks again after each answer and every 10
+minutes. Until then the link works, but a bot can move only when both database versions are equal.
 
 ## Link
 
@@ -89,7 +91,13 @@ it makes new ids and drops queues, reactions and secrets.
 
 The folders are in `bot-moves/` in the user data: `outgoing`, `incoming`, `away` (safety copies), `home`
 (places in channels and the learned state that wait for the bot) and `set-aside` (old copies, never
-deleted by the app). `state-v1.json` names each open move and each safety copy.
+deleted by the app). `state-v1.json` names each open move, each safety copy and the move number of each bot.
+
+The **move number** (`hop`) of a bot goes up by one at each arrival and each restore. It is in the manifest
+and on both computers. If two computers have the same bot, the one with the lower number has the old copy.
+The conductor puts that copy into `set-aside`, and it never runs again. The order of clocks plays no part.
+
+Each open move names its other computer. So a check of one computer never touches a move with another one.
 
 1. **Report**: both computers must have the same database version, and only one may have the bot.
 2. **Pack** (source): the bot must be idle. Its deliveries and routines stop first. New messages wait in the
@@ -97,23 +105,32 @@ deleted by the app). `state-v1.json` names each open move and each safety copy.
 3. **Transfer**: `tar` through SSH, into a folder with the ending `.partial` that gets its name at the end.
 4. **Receive** (target): checks the hash of each file, the count of each table and each unique key, before it
    changes anything.
-5. **Release** (source): the point of no return. If the fingerprint changed, the move stops here and the
-   bot goes on at the source.
+5. **Release** (source): the point of no return. If the fingerprint or a file changed, the move stops here
+   and the bot goes on at the source.
 6. **Adopt** (target): files first, then all rows in one transaction, then the live stores.
    `orchestration_events.sequence` gets new numbers.
 7. **Finish** (source) and **settle** (target): the package at the source becomes the safety copy.
 
+Before each step that the other side builds on, the files, the folders and both databases go to the disk
+(`fsync` and a full checkpoint). A power cut cannot leave a step that is written down but not done. The steps
+`leaving` and `restoring` mark work that a restart does again.
+
 A move that stops before step 5 is cancelled, and nothing changed. After step 5 each side knows its step.
 When the link is back, the conductor reads both and completes the move. A bot in this state does not run on
-either side. The owner can press "Keep it here".
+either side. The owner can press "Keep it here". Messages to a bot that moves wait in the outbox and go to the
+computer where it arrives.
 
 **Safety copies**: for each bot on the other computer the Mac keeps a copy. It gets a new one 15 seconds
 after a finished answer, when the link comes online, and every 10 minutes. The new copy is complete and
-checked before it replaces the earlier one.
+checked before it replaces the earlier one. The keys of the bot come with it.
 
-**Restore** starts the safety copy on the Mac. It works only when the other computer is not reachable. When
-that computer is back, its bot is packed into `set-aside` there before anything else, so its later work is
-kept, but it does not run.
+**Restore** starts the safety copy on the Mac. It works when the other computer is not reachable, and when
+that computer is there but no longer has the bot. When the computer is back, its bot is packed into
+`set-aside` there before anything else, so its later work is kept, but it does not run. A copy from an older
+database version is brought to the newest version first (`agent-rows-upgrade.ts`).
+
+A bot that the owner deletes in the Mac window takes its safety copy along. If a bot is gone from the other
+computer for another reason, the sidebar shows its copy with "Restore" and a button to delete the copy.
 
 What stays on its computer: channels, workflows, CRM data, connections, provider sign-ins and shared
 tables. The dialog lists each reference that stops working before the move starts.

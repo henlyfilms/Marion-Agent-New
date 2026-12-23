@@ -1695,6 +1695,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
             waiting: [],
             macSteps: "ask",
             reloads: 0,
+            update: "current",
             bots: [
               {
                 id: "agent-laptop",
@@ -1711,7 +1712,15 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         ],
         available: ["studio"],
         moves: [],
-        copies: [{ agentId: "agent-laptop", name: "Night Owl", syncedAt: "2026-12-22T21:40:00.000Z" }],
+        copies: [
+          {
+            agentId: "agent-laptop",
+            name: "Night Owl",
+            syncedAt: "2026-12-22T21:40:00.000Z",
+            computerId: "computer-laptop",
+            only: false,
+          },
+        ],
         macSteps: options.macSteps ?? [],
       };
       const listeners = new Set<(value: ComputersOverview) => void>();
@@ -1736,6 +1745,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
               waiting: [],
               macSteps: "ask",
               reloads: 0,
+              update: "current",
             },
           ]),
         remove: async (id) => publish(overview.computers.filter((computer) => computer.id !== id)),
@@ -1754,6 +1764,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         moveBot: async () => overview,
         restoreBot: async () => overview,
         keepBotHere: async () => overview,
+        deleteCopy: async () => overview,
         dismissMove: async () => overview,
         dismissMessage: async () => overview,
         setMacSteps: async ({ computerId, setting }) =>

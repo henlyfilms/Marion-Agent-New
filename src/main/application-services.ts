@@ -2956,6 +2956,7 @@ export async function createApplicationServices({
         move: () => moveChannel(localStation(moveStation)),
         file: linkedFileChannel(service, mailbox),
         macStep: macStepChannel(macStepAsks),
+        working: () => service.workBeforeRestart().length > 0 || workflowRuntime.working(),
       })
     : null;
   openOnMac = (url) => linkServer?.openPage(url);

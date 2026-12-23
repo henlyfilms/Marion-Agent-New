@@ -1,3 +1,5 @@
+import { PHONE_SESSION_COOKIE, WORKING_PATH } from "../phone-access/phone-server";
+
 export const REMOTE_HOME = ".marion-bots";
 export const REMOTE_UNIT = "marion-bots.service";
 export const REMOTE_BINARY = "marion-agent-server";
@@ -16,18 +18,27 @@ const link = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
 process.kill(link.pid, 0);
 fetch("http://127.0.0.1:" + link.port + "/", { method: "HEAD" }).then(() => process.exit(0), () => process.exit(1));`;
 
-const BUSY_CHECK = `const fs = require("node:fs");
-const file = process.argv[1];
-if (!fs.existsSync(file)) process.exit(1);
-try {
+export const BUSY_CHECK = `const fs = require("node:fs");
+const [, file, linkFile] = process.argv;
+const answerOfApp = async () => {
+  const link = JSON.parse(fs.readFileSync(linkFile, "utf8"));
+  const answer = await fetch("http://127.0.0.1:" + link.port + "${WORKING_PATH}", {
+    headers: { Cookie: "${PHONE_SESSION_COOKIE}=" + link.session },
+    signal: AbortSignal.timeout(10000),
+  });
+  const { working } = await answer.json();
+  if (typeof working !== "boolean") throw new Error("no answer");
+  return working;
+};
+const answerOfDatabase = () => {
+  if (!fs.existsSync(file)) return false;
   const { DatabaseSync } = require("node:sqlite");
   const db = new DatabaseSync(file, { readOnly: true });
   const row = db.prepare("SELECT 1 FROM projection_turns WHERE completed_at IS NULL AND started_at > ? LIMIT 1").get(new Date(Date.now() - 86400000).toISOString());
   db.close();
-  process.exit(row ? 0 : 1);
-} catch {
-  process.exit(0);
-}`;
+  return row !== undefined;
+};
+answerOfApp().catch(answerOfDatabase).then((busy) => process.exit(busy ? 0 : 1), () => process.exit(0));`;
 
 export function probeScript(id: string): string {
   return `set -eu
@@ -135,7 +146,7 @@ failed_lately() {
 }
 
 is_busy() {
-  run_node "$VERSIONS/$ACTIVE" -e '${BUSY_CHECK}' "$DATA/marion.db"
+  run_node "$VERSIONS/$ACTIVE" -e '${BUSY_CHECK}' "$DATA/marion.db" "$LINK"
 }
 
 wait_for_server() {

@@ -959,6 +959,7 @@ export const IPC_ENDPOINTS = {
     moveBot: request<BotMoveInput, ComputersOverview>()("computers:move-bot"),
     restoreBot: request<string, ComputersOverview>()("computers:restore-bot"),
     keepBotHere: request<string, ComputersOverview>()("computers:keep-bot-here"),
+    deleteCopy: request<string, ComputersOverview>()("computers:delete-copy"),
     dismissMessage: request<string, ComputersOverview>()("computers:dismiss-message"),
     dismissMove: request<string, ComputersOverview>()("computers:dismiss-move"),
     setMacSteps: request<SetMacStepsInput, ComputersOverview>()("computers:set-mac-steps"),

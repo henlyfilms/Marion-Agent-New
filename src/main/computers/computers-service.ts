@@ -5,12 +5,14 @@ import { followsSelectedComputer } from "@marion/contracts/computer-routing";
 import {
   type AddComputerInput,
   type AnswerMacStepInput,
+  type AwayCopy,
   type BotMovePlan,
   type ComputerBot,
   type ComputerEvent,
   type ComputerLinkState,
   type ComputerSummary,
   type ComputersOverview,
+  type ComputerUpdate,
   decodeComputerBot,
   IPC_ENDPOINTS,
   isMacStepsSetting,
@@ -35,6 +37,7 @@ import { localStation, remoteStation } from "./move-channel";
 import type { MoveStation } from "./move-station";
 import { Outbox } from "./outbox";
 import { fetchPackage, sendPackage } from "./package-transfer";
+import type { InstalledRemote } from "./remote-install";
 import { changesSharedSettings, type SettingsCall, SharedSettings } from "./shared-settings";
 import { isSshHost, knownSshHosts, openTunnel, type SshTunnel } from "./ssh";
 import { computerProblem } from "./ssh-problem";
@@ -59,7 +62,15 @@ interface StoredComputers {
 export interface RemoteInstall {
   port: number;
   session: string;
+  state: InstalledRemote["state"];
 }
+
+const UPDATE_OF: Readonly<Record<InstalledRemote["state"], ComputerUpdate>> = {
+  ready: "current",
+  busy: "waiting",
+  newer: "newer",
+  failed: "failed",
+};
 
 export interface ComputersServiceOptions {
   path: string;
@@ -76,6 +87,7 @@ export interface ComputersServiceOptions {
 }
 
 const SEND_MESSAGE = IPC_ENDPOINTS.agent.sendMessage.channel;
+const DELETE_AGENT = IPC_ENDPOINTS.agent.deleteAgent.channel;
 const SAFETY_COPY_INTERVAL_MS = 10 * 60_000;
 const COPY_AFTER_ANSWER_MS = 15_000;
 const SHARE_SETTINGS_AFTER_MS = 1_000;
@@ -87,6 +99,9 @@ interface RunningComputer {
   installing: boolean;
   problem: string | null;
   reloads: number;
+  botsRead: boolean;
+  update: ComputerUpdate;
+  updating: boolean;
   stopped: boolean;
   copySoon: NodeJS.Timeout | null;
 }
@@ -124,11 +139,16 @@ export class ComputersService {
   readonly #running = new Map<string, RunningComputer>();
   #hosts: string[] = [];
   #moves: BotMoves | null = null;
+  #station: MoveStation | null = null;
   #safetyTimer: NodeJS.Timeout | null = null;
 
   constructor(options: ComputersServiceOptions) {
     this.#options = options;
-    this.#outbox = new Outbox(options.outboxPath, () => this.#publish());
+    this.#outbox = new Outbox(
+      options.outboxPath,
+      () => this.#publish(),
+      (agentId) => this.#moves?.waits(agentId) ?? false,
+    );
     this.#settings = new SharedSettings(options.sharedSettingsPath, options.settingsHere);
     this.#macSteps = new MacSteps({
       folder: options.macStepsPath,
@@ -143,6 +163,7 @@ export class ComputersService {
   }
 
   useStation(station: MoveStation): void {
+    this.#station = station;
     this.#moves = new BotMoves({
       station,
       here: () => ({
@@ -172,9 +193,13 @@ export class ComputersService {
   }
 
   async moveBot(agentId: string, to: string): Promise<ComputersOverview> {
-    await this.#requireMoves().move(agentId, to);
-    await this.#readAllBots();
-    this.#lookAfterAll();
+    try {
+      await this.#requireMoves().move(agentId, to);
+      await this.#handOverArrived();
+      await this.#readAllBots();
+    } finally {
+      this.#lookAfterAll();
+    }
     return this.overview();
   }
 
@@ -187,7 +212,35 @@ export class ComputersService {
 
   async keepBotHere(agentId: string): Promise<ComputersOverview> {
     await this.#requireMoves().keepHere(agentId);
+    await this.#handOverArrived();
     return this.overview();
+  }
+
+  async deleteCopy(agentId: string): Promise<ComputersOverview> {
+    if (!this.#copies().some((copy) => copy.agentId === agentId && copy.only))
+      throw new Error(sourceText("error.agent.moveLost"));
+    await this.#requireMoves().deleteCopy(agentId);
+    return this.overview();
+  }
+
+  async #handOverArrived(): Promise<void> {
+    for (const agentId of new Set(this.#outbox.agents()))
+      if (this.#station?.livesHere(agentId)) await this.#outbox.handOver(agentId, this.#options.sendHere);
+  }
+
+  #copies(): AwayCopy[] {
+    const moves = this.#moves;
+    if (!moves) return [];
+    return moves.awayCopies().map((copy) => {
+      const computer = this.#running.get(copy.computerId);
+      const only =
+        !moves.waits(copy.agentId) &&
+        (computer === undefined ||
+          (computer.link.state === "online" &&
+            computer.botsRead &&
+            !computer.stored.bots.some((bot) => bot.id === copy.agentId)));
+      return { ...copy, only };
+    });
   }
 
   async dismissMessage(id: string): Promise<ComputersOverview> {
@@ -260,11 +313,32 @@ export class ComputersService {
     this.#macSteps.refresh(computer.stored.id);
     this.#shareSettings(computer);
     const place = this.#place(computer);
-    void this.#outbox
-      .flush(computer.stored.id, (payload) => computer.link.call(SEND_MESSAGE, payload))
-      .then(() => moves.settle(place))
-      .then(() => moves.copyFrom(place))
-      .catch((error: unknown) => logger.warn("The bots of another computer could not be checked.", toLogValue(error)));
+    void this.#lookAfterBots(computer, moves, place).catch((error: unknown) =>
+      logger.warn("The bots of another computer could not be checked.", toLogValue(error)),
+    );
+  }
+
+  async #lookAfterBots(computer: RunningComputer, moves: BotMoves, place: MovePlace): Promise<void> {
+    try {
+      await moves.settle(place);
+      await this.#handOverArrived();
+    } finally {
+      await this.#outbox.flush(computer.stored.id, (payload) => computer.link.call(SEND_MESSAGE, payload));
+    }
+    await moves.copyFrom(place);
+    await this.#updateWhenIdle(computer, moves);
+  }
+
+  async #updateWhenIdle(computer: RunningComputer, moves: BotMoves): Promise<void> {
+    if (computer.update !== "waiting" || computer.updating || moves.busy() || computer.link.state !== "online") return;
+    computer.updating = true;
+    try {
+      const { state } = await this.#options.prepare(computer.stored.host, () => undefined);
+      computer.update = UPDATE_OF[state];
+      this.#publish();
+    } finally {
+      computer.updating = false;
+    }
   }
 
   settingsChanged(channel: string): void {
@@ -321,7 +395,7 @@ export class ComputersService {
       computers: [...this.#running.values()].map((computer) => this.#summary(computer)),
       available: this.#hosts.filter((host) => ![...this.#running.values()].some(({ stored }) => stored.host === host)),
       moves: this.#moves?.moves() ?? [],
-      copies: this.#moves?.awayCopies() ?? [],
+      copies: this.#copies(),
       macSteps: [...this.#running.values()].flatMap(({ stored }) => this.#macSteps.steps(stored)),
     };
   }
@@ -373,7 +447,18 @@ export class ComputersService {
     const computer = this.#running.get(id);
     if (!computer) return Promise.reject(new Error(sourceText("error.connector.computerUnknown")));
     if (channel === SEND_MESSAGE) return this.#sendMessage(computer, payload);
+    if (channel === DELETE_AGENT) return this.#deleteBot(computer, payload);
     return computer.link.call(channel, payload);
+  }
+
+  async #deleteBot(computer: RunningComputer, payload: PhoneValue): Promise<PhoneValue> {
+    const answer = await computer.link.call(DELETE_AGENT, payload);
+    const agentId = isDynamicRecord(payload) ? payload.payload : null;
+    if (typeof agentId === "string")
+      await this.#moves
+        ?.deleteCopy(agentId)
+        .catch((error: unknown) => logger.warn("The copy of a deleted bot stays for now.", toLogValue(error)));
+    return answer;
   }
 
   async #sendMessage(computer: RunningComputer, payload: PhoneValue): Promise<PhoneValue> {
@@ -427,6 +512,9 @@ export class ComputersService {
       installing: false,
       problem: null,
       reloads: 0,
+      botsRead: false,
+      update: "current",
+      updating: false,
       stopped: false,
       copySoon: null,
       link: new ComputerLink({
@@ -465,6 +553,7 @@ export class ComputersService {
       }
       computer.tunnel = tunnel;
       computer.problem = null;
+      computer.update = UPDATE_OF[install.state];
       return { tunnelPort: tunnel.port, remotePort: install.port, session: install.session };
     } catch (error) {
       computer.problem = computerProblem(error, computer.stored.name);
@@ -475,6 +564,7 @@ export class ComputersService {
   }
 
   #stateChanged(computer: RunningComputer, state: LinkState): void {
+    if (state !== "online") computer.botsRead = false;
     this.#publish();
     if (state !== "online") return;
     void this.#readBots(computer);
@@ -488,6 +578,8 @@ export class ComputersService {
         payload: null,
       });
       await this.#botsChanged(computer, decodeBots(agents));
+      computer.botsRead = true;
+      this.#publish();
     } catch (error) {
       logger.warn("The bots of another computer could not be read.", toLogValue(error));
     }
@@ -572,7 +664,8 @@ export class ComputersService {
       problem,
     }));
     const problem = state === "online" ? null : computer.problem;
-    return { id, name, host, bots, waiting, macSteps, state, problem, reloads: computer.reloads };
+    const { reloads, update } = computer;
+    return { id, name, host, bots, waiting, macSteps, state, problem, reloads, update };
   }
 
   #publish(): ComputersOverview {

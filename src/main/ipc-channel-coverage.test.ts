@@ -70,6 +70,7 @@ const FORWARDED_CHANNEL_ARGUMENTS: readonly string[] = [
 ];
 
 const COMPUTER_ROUTING_REFERENCES: readonly string[] = [
+  "src/main/computers/computers-service.ts: IPC_ENDPOINTS.agent.deleteAgent",
   "src/main/computers/computers-service.ts: IPC_ENDPOINTS.agent.getStatus",
   "src/main/computers/computers-service.ts: IPC_ENDPOINTS.agent.listAgents",
   "src/main/computers/computers-service.ts: IPC_ENDPOINTS.agent.scopedEvent",

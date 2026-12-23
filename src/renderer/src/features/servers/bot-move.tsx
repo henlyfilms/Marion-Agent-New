@@ -1,7 +1,7 @@
 import { type BotMovePlan, LOCAL_SERVER_ID } from "@marion/contracts/ipc";
 import { Button, Check, ChevronRight, ConfirmDialog, ContextMenu, Laptop, Textarea } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { createSimpleContext } from "../../simple-context";
 import { useServerSelection } from "./server-selection";
@@ -11,7 +11,7 @@ import { WaitingMessages } from "./WaitingMessages";
 import "./bot-move.css";
 
 interface MoveQuestion {
-  kind: "move" | "restore" | "away";
+  kind: "move" | "restore" | "away" | "delete-copy";
   agentId: string;
   name: string;
   from: string;
@@ -57,6 +57,21 @@ const BotMove = createSimpleContext({
       setQuestion({ kind: "restore", agentId: bot.id, name: bot.name, from, to: LOCAL_SERVER_ID, plan: null });
     }
 
+    function askDeleteCopy(bot: { id: string; name: string }, from: string): void {
+      setQuestion({ kind: "delete-copy", agentId: bot.id, name: bot.name, from, to: LOCAL_SERVER_ID, plan: null });
+    }
+
+    async function deleteCopy(): Promise<void> {
+      const asked = question();
+      if (!asked) return;
+      setQuestion(null);
+      try {
+        applyOverview(await serversPort().computers.deleteCopy(asked.agentId));
+      } catch (error) {
+        actionToast.error(errorMessage(error, t("server.move.deleteCopyFailed")));
+      }
+    }
+
     function openAway(bot: { id: string; name: string }, from: string): void {
       setQuestion({ kind: "away", agentId: bot.id, name: bot.name, from, to: LOCAL_SERVER_ID, plan: null });
     }
@@ -94,7 +109,19 @@ const BotMove = createSimpleContext({
       }
     }
 
-    return { question, setQuestion, places, placeName, askMove, askRestore, openAway, leaveMessage, confirm };
+    return {
+      question,
+      setQuestion,
+      places,
+      placeName,
+      askMove,
+      askRestore,
+      askDeleteCopy,
+      deleteCopy,
+      openAway,
+      leaveMessage,
+      confirm,
+    };
   },
 });
 
@@ -231,16 +258,38 @@ function AwayDialog(props: { question: MoveQuestion }) {
   );
 }
 
+function DeleteCopyDialog(props: { question: MoveQuestion }) {
+  const { t, format } = useText();
+  const { computers } = useServers();
+  const { setQuestion, placeName, deleteCopy } = useBotMove();
+  const time = () => {
+    const copy = computers().copies.find((entry) => entry.agentId === props.question.agentId);
+    return copy ? format.date(new Date(copy.syncedAt), { dateStyle: "medium", timeStyle: "short" }) : "";
+  };
+  const words = () => ({ name: props.question.name, place: placeName(props.question.from), time: time() });
+  return (
+    <ConfirmDialog
+      open
+      title={t("server.move.deleteCopyTitle", words())}
+      description={t("server.move.deleteCopyDescription", words())}
+      confirmLabel={t("server.move.deleteCopyConfirm")}
+      onCancel={() => setQuestion(null)}
+      onConfirm={() => void deleteCopy()}
+    />
+  );
+}
+
 export function BotMoveDialog() {
   const { question } = useBotMove();
-  const away = () => {
-    const asked = question();
-    return asked?.kind === "away" ? asked : undefined;
+  const asked = (kind: MoveQuestion["kind"]) => {
+    const current = question();
+    return current?.kind === kind ? current : undefined;
   };
   return (
-    <Show when={away()} fallback={<MoveQuestionDialog />}>
-      {(asked) => <AwayDialog question={asked()} />}
-    </Show>
+    <Switch fallback={<MoveQuestionDialog />}>
+      <Match when={asked("away")}>{(away) => <AwayDialog question={away()} />}</Match>
+      <Match when={asked("delete-copy")}>{(copy) => <DeleteCopyDialog question={copy()} />}</Match>
+    </Switch>
   );
 }
 
@@ -266,7 +315,10 @@ function MoveQuestionDialog() {
       title={t(restoring() ? "server.move.restoreTitle" : "server.move.title", words())}
       description={
         restoring()
-          ? t("server.move.restoreDescription", { ...words(), time: copyTime() })
+          ? t(copy()?.only ? "server.move.restoreOnlyDescription" : "server.move.restoreDescription", {
+              ...words(),
+              time: copyTime(),
+            })
           : t("server.move.description", words())
       }
       confirmLabel={t(restoring() ? "server.move.restore" : "server.move.confirm")}

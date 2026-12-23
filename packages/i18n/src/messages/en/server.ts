@@ -8,7 +8,6 @@ export const messages = defineMessages("server", {
   "server.computers.adding": "Adding",
   "server.computers.remove": "Remove",
   "server.computers.retry": "Try again",
-  "server.computers.open": "Open",
   "server.computers.empty":
     "This Mac does not know another computer yet. Set up the connection to it with SSH first. Then it shows here.",
   "server.computers.thisMac": "This Mac",
@@ -49,7 +48,16 @@ export const messages = defineMessages("server", {
   "server.move.restoreTitle": "Restore {name} on this Mac?",
   "server.move.restoreDescription":
     "{from} is not reachable. This Mac has a safety copy from {time}. Anything newer stays on {from} and is kept there.",
+  "server.move.restoreOnlyDescription":
+    "{name} is no longer on {from}. This Mac has a safety copy from {time}. {name} starts again here with that copy.",
   "server.move.restore": "Restore",
+  "server.move.onlyCopy": "{name} is no longer on {place}. This Mac has a safety copy.",
+  "server.move.deleteCopy": "Delete the safety copy of {name}",
+  "server.move.deleteCopyTitle": "Delete the safety copy of {name}?",
+  "server.move.deleteCopyDescription":
+    "{name} is no longer on {place}. Without this copy from {time}, its chats, memories and files cannot come back.",
+  "server.move.deleteCopyConfirm": "Delete copy",
+  "server.move.deleteCopyFailed": "The safety copy could not be deleted. Try again.",
   "server.move.away.title": "{place} is not reachable",
   "server.move.away.description":
     "{name} lives on {place}. If {place} is on, {name} goes on working there. Leave a message: it goes out as soon as {place} is back.",
@@ -100,6 +108,12 @@ export const messages = defineMessages("server", {
   "server.computers.state.installing":
     "Marion Agent is copied to this computer. This takes a few minutes the first time.",
   "server.computers.state.failed": "Not ready",
+  "server.computers.update.waiting":
+    "A new version of Marion Agent waits here until its bots finish their work. They go on working until then.",
+  "server.computers.update.newer":
+    "This computer has a newer version of Marion Agent than this Mac. Update this Mac to move bots.",
+  "server.computers.update.failed":
+    "The new version of Marion Agent did not start here. Its bots go on working with the version before. Marion Agent tries again tomorrow.",
   "server.computers.changeFailed": "The list of computers could not change. Try again.",
   "server.connection.updating": "Updating {name}",
   "server.connection.loading": "Loading {name}",

@@ -45,6 +45,7 @@ registerIpcGroup(
       moveBot: unused,
       restoreBot: unused,
       keepBotHere: unused,
+      deleteCopy: unused,
       dismissMove: unused,
       dismissMessage: unused,
       setMacSteps: unused,

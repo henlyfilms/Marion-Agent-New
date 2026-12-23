@@ -69,6 +69,7 @@ export function computersIpcHandlers(
     | "moveBot"
     | "restoreBot"
     | "keepBotHere"
+    | "deleteCopy"
     | "dismissMove"
     | "dismissMessage"
     | "setMacSteps"
@@ -91,6 +92,7 @@ export function computersIpcHandlers(
       moveBot: payloadHandler(parseMove, ({ agentId, to }) => computers.moveBot(agentId, to)),
       restoreBot: payloadHandler(parseBot, (agentId) => computers.restoreBot(agentId)),
       keepBotHere: payloadHandler(parseBot, (agentId) => computers.keepBotHere(agentId)),
+      deleteCopy: payloadHandler(parseBot, (agentId) => computers.deleteCopy(agentId)),
       dismissMessage: payloadHandler(parseBot, (id) => computers.dismissMessage(id)),
       dismissMove: payloadHandler(parseBot, (agentId) => computers.dismissMove(agentId)),
       setMacSteps: payloadHandler(decodeSetMacStepsInput, (input) => computers.setMacSteps(input)),
