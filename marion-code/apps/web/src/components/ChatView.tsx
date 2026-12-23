@@ -241,6 +241,8 @@ import {
   useThreadHandoffBannerItem,
 } from "./chat/ThreadHandoffBanner";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
+import { BranchToolbarEnvironmentSelector } from "./BranchToolbarEnvironmentSelector";
+import { useChatComputers } from "./chat/useChatComputers";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
@@ -1496,6 +1498,10 @@ export default function ChatView(props: ChatViewProps) {
     activeProject,
     activeProjectIsScratch && draftId !== null,
   );
+  const chatComputers = useChatComputers(
+    isServerThread ? serverThread : null,
+    logicalProjectEnvironments,
+  );
   const hasMultipleEnvironments = logicalProjectEnvironments.length > 1;
   const canAutoBalanceEnvironments = hasMultipleEnvironments && !activeProjectIsScratch;
   const activeEnvironmentOption =
@@ -2141,6 +2147,7 @@ export default function ChatView(props: ChatViewProps) {
       isGitRepo,
       showEnvironmentIndicator: showComposerEnvironmentIndicator,
     });
+  const showChatComputerPicker = !embedded && !isDraftHeroState && chatComputers !== null;
   const terminalShortcutLabelOptions = {
     context: {
       terminalFocus: true,
@@ -4228,7 +4235,9 @@ export default function ChatView(props: ChatViewProps) {
                   >
                     <ChildThreadApprovals threadRef={activeThreadRef} />
                     <div className="relative">
-                      <ComposerSurface.Shell contextRow={showComposerContextStrip}>
+                      <ComposerSurface.Shell
+                        contextRow={showComposerContextStrip || showChatComputerPicker}
+                      >
                         <ComposerSurface.Host
                           inert={queuedRunEdit.isSaving}
                           aria-busy={queuedRunEdit.isSaving}
@@ -4437,7 +4446,7 @@ export default function ChatView(props: ChatViewProps) {
                             data-terminal-open={terminalUiState.terminalOpen ? "true" : undefined}
                             className="relative z-0"
                           >
-                            {showComposerContextStrip && (
+                            {(showComposerContextStrip || showChatComputerPicker) && (
                               <div className="pointer-events-auto">
                                 <BranchToolbar
                                   forceNewWorktree={multipleModelSelections !== null}
@@ -4447,8 +4456,20 @@ export default function ChatView(props: ChatViewProps) {
                                   projectId={activeThread.projectId}
                                   worktreePath={activeThread.worktreePath}
                                   isServerThread={isServerThread}
-                                  showGitControls={workspaceModesOffered}
-                                  showBranchControls={isGitRepo}
+                                  showGitControls={
+                                    showComposerContextStrip && workspaceModesOffered
+                                  }
+                                  showBranchControls={showComposerContextStrip && isGitRepo}
+                                  computerPicker={
+                                    showChatComputerPicker ? (
+                                      <BranchToolbarEnvironmentSelector
+                                        envLocked={chatComputers.moving}
+                                        environmentId={activeThread.environmentId}
+                                        availableEnvironments={chatComputers.options}
+                                        onEnvironmentChange={chatComputers.move}
+                                      />
+                                    ) : null
+                                  }
                                   {...(routeKind === "draft" && draftId ? { draftId } : {})}
                                   onEnvModeChange={onEnvModeChangeStable}
                                   startFromOrigin={startFromOrigin}

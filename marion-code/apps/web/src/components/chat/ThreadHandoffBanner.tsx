@@ -29,6 +29,7 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import { Button } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
+import { useChatMoveBannerItem } from "./useChatMoveBannerItem";
 
 type HandoffShell = Pick<EnvironmentThreadShell, "environmentId" | "id" | "handoff"> & {
   readonly linkOrigin?: EnvironmentThreadShell["linkOrigin"];
@@ -95,6 +96,8 @@ export function useThreadHandoffBannerItem(
     threadHandoffEnvironment.adopt.permissionAtom(shell?.environmentId ?? null),
   );
   const handoff = shell?.handoff ?? null;
+  const chatMove = useChatMoveBannerItem(shell);
+  if (chatMove !== null) return chatMove;
   if (shell != null && handoff === null && threadAwaitsAdoption(shell)) {
     const origin = shell.linkOrigin?.label ?? "";
     return {

@@ -83,6 +83,10 @@ const makeGitChat = Effect.fn(function* (mac: TestServer) {
   yield* fileSystem.writeFileString(path.join(root, "a.txt"), "two\n");
   yield* fileSystem.writeFileString(path.join(root, "new.txt"), "new\n");
   yield* fileSystem.writeFileString(path.join(root, ".env"), "KEY=secret\n");
+  yield* fileSystem.writeFileString(path.join(root, ".git", "info", "exclude"), "local.db\ndist\n");
+  yield* fileSystem.writeFileString(path.join(root, "local.db"), "rows");
+  yield* fileSystem.makeDirectory(path.join(root, "dist"));
+  yield* fileSystem.writeFileString(path.join(root, "dist", "app.js"), "built");
   return { root, session };
 });
 
@@ -153,12 +157,14 @@ live(
     const { root, session } = yield* makeGitChat(mac);
     const before = yield* readChat(mac, CHAT);
 
+    const stays = [
+      { what: ".env", why: "It can hold keys or passwords." },
+      { what: "local.db", why: "Git ignores it." },
+    ];
+    assert.deepEqual([...(yield* mac.move.check({ threadId })).left], stays);
     const out = yield* move("move-0000-out", mac, laptop);
     assert.isTrue(out.arrival.createdProject);
-    assert.deepInclude(out.manifest.left, {
-      what: ".env",
-      why: "It can hold keys or passwords.",
-    });
+    assert.deepEqual([...out.manifest.left], stays);
     const there = out.arrival.root;
     assert.equal(yield* fileSystem.readFileString(path.join(there, "a.txt")), "two\n");
     assert.equal(yield* fileSystem.readFileString(path.join(there, "new.txt")), "new\n");

@@ -6,11 +6,15 @@ import { fetchRemoteEnvironmentDescriptor } from "@marion-code/client-runtime/en
 import { layerRemoteHttpClient } from "@marion-code/client-runtime/rpc";
 import {
   AuthStandardClientScopes,
+  ChatMovePreview,
+  ChatMoveProgress,
+  type ChatMoveRequest,
   DesktopDiscoveredSshHostSchema,
   DesktopSshEnvironmentBootstrapSchema,
   DesktopSshEnvironmentTargetSchema,
   type DesktopBridge,
   type DesktopSshEnvironmentTarget,
+  type ThreadId,
 } from "@marion-code/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -36,6 +40,13 @@ export type SshBridge = Pick<
 > & {
   /** Carries a sign-in page's answer on `localhost:port` to that computer. */
   readonly carrySignInReturn?: (target: DesktopSshEnvironmentTarget, port: number) => Promise<void>;
+  /** Moves a chat between this Mac and the computers it reaches through SSH. */
+  readonly chatMoves?: {
+    readonly check: (request: ChatMoveRequest) => Promise<ChatMovePreview>;
+    readonly start: (request: ChatMoveRequest) => Promise<ChatMoveProgress>;
+    readonly status: (threadId: ThreadId) => Promise<ChatMoveProgress | null>;
+    readonly cancel: (moveId: string) => Promise<ChatMoveProgress>;
+  };
 };
 
 const SERVERS_ROUTE = "/api/marion-agent/servers";
@@ -73,6 +84,9 @@ const runHttp = <A, E>(effect: Effect.Effect<A, E, HttpClient.HttpClient>) =>
 const decodeHosts = Schema.decodeUnknownSync(Schema.Array(DesktopDiscoveredSshHostSchema));
 const decodeTarget = Schema.decodeUnknownSync(DesktopSshEnvironmentTargetSchema);
 const decodeBootstrap = Schema.decodeUnknownSync(DesktopSshEnvironmentBootstrapSchema);
+const decodePreview = Schema.decodeUnknownSync(ChatMovePreview);
+const decodeProgress = Schema.decodeUnknownSync(ChatMoveProgress);
+const decodeLastProgress = Schema.decodeUnknownSync(Schema.NullOr(ChatMoveProgress));
 const decodeCatalog = Schema.decodeUnknownSync(Schema.NullOr(Schema.String));
 
 /** The Marion Code server on this Mac starts SSH for the window inside Marion Agent. */
@@ -89,6 +103,12 @@ const hostSshBridge: SshBridge = {
   },
   carrySignInReturn: async (target, port) => {
     await askHost("sign-in-return", { target, port });
+  },
+  chatMoves: {
+    check: async (request) => decodePreview(await askHost("move/check", request)),
+    start: async (request) => decodeProgress(await askHost("move/start", request)),
+    status: async (threadId) => decodeLastProgress(await askHost("move/status", { threadId })),
+    cancel: async (moveId) => decodeProgress(await askHost("move/cancel", { moveId })),
   },
   fetchSshEnvironmentDescriptor: (httpBaseUrl) =>
     runHttp(fetchRemoteEnvironmentDescriptor({ httpBaseUrl })),

@@ -70,11 +70,7 @@ import {
   sessionHome,
   sessionTarget,
 } from "./chatMoveSessions.ts";
-import type {
-  ChatMoveCheck,
-  ChatMoveSide,
-  ChatMoveStatus,
-} from "./chatMoveSide.ts";
+import type { ChatMoveCheck, ChatMoveSide, ChatMoveStatus } from "./chatMoveSide.ts";
 import { hashFile } from "./fileHash.ts";
 import { type FileJournal, openJournal, undoJournal } from "./fileJournal.ts";
 import { isPrivateFile } from "./privateFiles.ts";
@@ -428,6 +424,8 @@ const make = Effect.gen(function* () {
             }),
           ),
         );
+      } else {
+        left.push(...(yield* MoveGit.filesThatStay(root)));
       }
       return {
         threadId,
@@ -606,9 +604,7 @@ const make = Effect.gen(function* () {
           }),
         );
       yield* fileSystem.rename(packed.bundlePath, add("bundle"));
-      left.push(
-        ...packed.leftBehind.map((what) => ({ what, why: "It can hold keys or passwords." })),
-      );
+      left.push(...(yield* MoveGit.filesThatStay(root)));
       if (packed.lfs) {
         left.push({
           what: "Large files kept with Git LFS",

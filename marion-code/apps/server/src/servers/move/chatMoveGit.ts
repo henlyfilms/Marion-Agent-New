@@ -1,9 +1,11 @@
+import type { ChatMoveLeft } from "@marion-code/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import { CHECKPOINT_REFS_PREFIX } from "../../vcs/VcsDriver.ts";
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
+import { isPrivateFile, isRebuiltFile, PRIVATE_REASON } from "./privateFiles.ts";
 
 /** Room for the whole history of a project, for a computer that has no copy of it yet. */
 export const MAX_GIT_BYTES = 1024 * 1024 * 1024;
@@ -58,6 +60,24 @@ export const describeRepository = Effect.fn("chatMove.describeRepository")(funct
     rootCommit: roots.split("\n").at(-1) || null,
     remoteUrl: remote === "" ? null : withoutCredentials(remote),
   };
+});
+
+/** Files of a Git project that Git does not carry, without the ones a project makes again. */
+export const filesThatStay = Effect.fn("chatMove.filesThatStay")(function* (root: string) {
+  const list = (args: ReadonlyArray<string>) =>
+    git(root, ["ls-files", "-z", "--others", "--exclude-standard", ...args]).pipe(
+      Effect.map(({ stdout }) => stdout.split("\0").filter((file) => file !== "")),
+    );
+  const [untracked, ignored] = yield* Effect.all([list([]), list(["--ignored", "--directory"])]);
+  return [
+    ...untracked.filter(isPrivateFile).map((what): ChatMoveLeft => ({ what, why: PRIVATE_REASON })),
+    ...ignored
+      .filter((file) => !isRebuiltFile(file))
+      .map((what): ChatMoveLeft => ({
+        what,
+        why: isPrivateFile(what) ? PRIVATE_REASON : "Git ignores it.",
+      })),
+  ];
 });
 
 export const hasCommit = (root: string, commit: string) =>

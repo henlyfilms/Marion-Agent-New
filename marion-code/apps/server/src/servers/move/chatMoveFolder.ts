@@ -7,7 +7,7 @@ import * as VcsProcess from "../../vcs/VcsProcess.ts";
 import { ChatMoveError, type ChatMoveFolderFile } from "./chatMovePackage.ts";
 import { hashFile } from "./fileHash.ts";
 import type { FileJournal } from "./fileJournal.ts";
-import { isPrivateFile } from "./privateFiles.ts";
+import { isPrivateFile, PRIVATE_REASON } from "./privateFiles.ts";
 
 export const MAX_FOLDER_BYTES = 500 * 1024 * 1024;
 export const MAX_FOLDER_FILES = 20_000;
@@ -43,7 +43,7 @@ export const scanFolder = Effect.fn("chatMove.scanFolder")(function* (root: stri
       const full = path.join(root, relative);
       if (SYSTEM_FILES.has(name) || name === ".git") continue;
       if (isPrivateFile(name)) {
-        left.push({ what: relative, why: "It can hold keys or passwords." });
+        left.push({ what: relative, why: PRIVATE_REASON });
         continue;
       }
       const isLink = yield* fileSystem.readLink(full).pipe(

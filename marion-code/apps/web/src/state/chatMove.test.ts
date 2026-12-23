@@ -1,0 +1,89 @@
+import { type ChatMoveProgress, ThreadId } from "@marion-code/contracts";
+import { beforeEach, expect, it, vi } from "vite-plus/test";
+
+const mocks = vi.hoisted(() => ({
+  check: vi.fn(),
+  start: vi.fn(),
+  status: vi.fn(),
+  cancel: vi.fn(),
+  toast: vi.fn(),
+}));
+vi.mock("../connection/sshBridge", () => ({
+  getSshBridge: () => ({
+    chatMoves: {
+      check: mocks.check,
+      start: mocks.start,
+      status: mocks.status,
+      cancel: mocks.cancel,
+    },
+  }),
+}));
+vi.mock("../components/ui/toast", () => ({
+  stackedThreadToast: (toast: unknown) => toast,
+  toastManager: { add: mocks.toast },
+}));
+
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { chatMoveQuestionAtom, chatMovesAtom, requestChatMove, watchChatMove } from "./chatMove";
+
+const threadId = ThreadId.make("chat");
+const progress = (change: Partial<ChatMoveProgress>): ChatMoveProgress => ({
+  moveId: "move",
+  threadId,
+  title: "Chat",
+  toLabel: "Laptop",
+  phase: "sending",
+  waiting: false,
+  sentBytes: 1,
+  totalBytes: 2,
+  left: [],
+  error: null,
+  arrival: null,
+  ...change,
+});
+const preview = { title: "Chat", toLabel: "Laptop", blocked: null, projectTitle: null, left: [] };
+const input = { threadId, from: null, to: null, toLabel: "Laptop", projectId: null };
+
+beforeEach(() => {
+  for (const mock of Object.values(mocks)) mock.mockReset();
+  appAtomRegistry.set(chatMovesAtom, new Map());
+  appAtomRegistry.set(chatMoveQuestionAtom, null);
+});
+
+it("moves at once when all of the chat goes along, and follows it to the end", async () => {
+  mocks.check.mockResolvedValue(preview);
+  mocks.start.mockResolvedValue(progress({ phase: "preparing" }));
+  mocks.status.mockResolvedValueOnce(progress({})).mockResolvedValue(progress({ phase: "done" }));
+  await requestChatMove(input);
+  expect(mocks.start).toHaveBeenCalledOnce();
+  await vi.waitFor(() =>
+    expect(appAtomRegistry.get(chatMovesAtom).get(threadId)?.phase).toBe("sending"),
+  );
+  await vi.waitFor(() => expect(appAtomRegistry.get(chatMovesAtom).size).toBe(0));
+  expect(mocks.toast).not.toHaveBeenCalled();
+});
+
+it("asks first when something stays behind", async () => {
+  const left = [{ what: ".env", why: "It can hold keys or passwords." }];
+  mocks.check.mockResolvedValue({ ...preview, left });
+  await requestChatMove(input);
+  expect(mocks.start).not.toHaveBeenCalled();
+  expect(appAtomRegistry.get(chatMoveQuestionAtom)?.preview.left).toEqual(left);
+  expect(appAtomRegistry.get(chatMovesAtom).size).toBe(0);
+});
+
+it("says why a chat cannot move, before and after the start", async () => {
+  mocks.check.mockResolvedValue({ ...preview, blocked: { reason: "busy", message: "Working." } });
+  await requestChatMove(input);
+  expect(mocks.toast).toHaveBeenLastCalledWith(
+    expect.objectContaining({ description: "Working." }),
+  );
+  mocks.status.mockResolvedValue(
+    progress({ phase: "failed", error: { reason: "failed", message: "No room." } }),
+  );
+  await watchChatMove(threadId);
+  expect(mocks.toast).toHaveBeenLastCalledWith(
+    expect.objectContaining({ description: "No room." }),
+  );
+  expect(appAtomRegistry.get(chatMovesAtom).size).toBe(0);
+});
