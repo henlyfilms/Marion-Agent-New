@@ -57,6 +57,7 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import { forkParked } from "../serverActivation.ts";
+import { MOVED_IN_EVENT_PREFIX } from "../servers/move/chatMovePackage.ts";
 
 export class AgentAwarenessRelay extends Context.Service<
   AgentAwarenessRelay,
@@ -81,8 +82,10 @@ function isTurnItemPayload(
 }
 
 function shouldPublishAgentAwarenessEvent(
-  event: Pick<OrchestrationV2DomainEvent, "type"> & { readonly payload?: unknown },
+  event: Pick<OrchestrationV2DomainEvent, "id" | "type"> & { readonly payload?: unknown },
 ): boolean {
+  // A chat that came from another computer brings old results along, which are not news.
+  if (event.id.startsWith(MOVED_IN_EVENT_PREFIX)) return false;
   if (
     event.type === "thread.created" &&
     typeof event.payload === "object" &&

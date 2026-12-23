@@ -1,4 +1,10 @@
-import { EnvironmentId, ProjectId, ThreadId } from "@marion-code/contracts";
+import {
+  ChatMoveFailureReason,
+  ChatMoveLeft,
+  EnvironmentId,
+  ProjectId,
+  ThreadId,
+} from "@marion-code/contracts";
 import * as Schema from "effect/Schema";
 
 export const CHAT_MOVE_FORMAT = 1;
@@ -11,9 +17,8 @@ export const ChatMovePart = Schema.Struct({
 });
 export type ChatMovePart = typeof ChatMovePart.Type;
 
-/** Something that does not go along, in words for the owner. */
-export const ChatMoveLeft = Schema.Struct({ what: Schema.String, why: Schema.String });
-export type ChatMoveLeft = typeof ChatMoveLeft.Type;
+/** Marks the event that opens a chat that came from another computer. */
+export const MOVED_IN_EVENT_PREFIX = "event:chat-move:";
 
 export const ChatMovePlace = Schema.Struct({
   environmentId: EnvironmentId,
@@ -116,15 +121,6 @@ export const ChatMoveArrival = Schema.Struct({
 export type ChatMoveArrival = typeof ChatMoveArrival.Type;
 
 export class ChatMoveError extends Schema.TaggedError<ChatMoveError>()("ChatMoveError", {
-  /** `busy` clears by itself; `both-changed` and `version` need the owner. */
-  reason: Schema.Literals([
-    "busy",
-    "refused",
-    "both-changed",
-    "version",
-    "cancelled",
-    "unreachable",
-    "failed",
-  ]),
+  reason: ChatMoveFailureReason,
   message: Schema.String,
 }) {}

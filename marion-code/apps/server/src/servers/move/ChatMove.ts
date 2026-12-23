@@ -1,4 +1,5 @@
 import {
+  type ChatMoveLeft,
   CommandId,
   EventId,
   isListedThreadLineage,
@@ -46,7 +47,6 @@ import {
   type ChatMoveArrival,
   ChatMoveArrival as ChatMoveArrivalSchema,
   ChatMoveError,
-  type ChatMoveLeft,
   type ChatMoveManifest,
   ChatMoveManifest as ChatMoveManifestSchema,
   type ChatMovePart,
@@ -54,6 +54,7 @@ import {
   type ChatMoveProject,
   type ChatMoveSession,
   type ChatMoveWork,
+  MOVED_IN_EVENT_PREFIX,
 } from "./chatMovePackage.ts";
 import {
   chatFamily,
@@ -69,12 +70,16 @@ import {
   sessionHome,
   sessionTarget,
 } from "./chatMoveSessions.ts";
+import type {
+  ChatMoveCheck,
+  ChatMoveSide,
+  ChatMoveStatus,
+} from "./chatMoveSide.ts";
 import { hashFile } from "./fileHash.ts";
 import { type FileJournal, openJournal, undoJournal } from "./fileJournal.ts";
 import { isPrivateFile } from "./privateFiles.ts";
 
 /** An event of this kind only says that a chat arrived; nothing happened in it just now. */
-export const MOVED_IN_EVENT_PREFIX = "event:chat-move:";
 
 const RELEASE_AFTER_MINUTES = 30;
 const DELETE_ARRIVING_AFTER_HOURS = 24;
@@ -105,71 +110,6 @@ const encodeDetail = Schema.encodeEffect(Schema.fromJsonString(Detail));
 type SourceState = "preparing" | "ready" | "sealed" | "done" | "released";
 type TargetState = "receiving" | "placing" | "committed" | "cancelled";
 
-export interface ChatMoveCheck {
-  readonly threadId: ThreadId;
-  readonly title: string;
-  readonly place: ChatMovePlace;
-  readonly shape: Readonly<Record<string, string>>;
-  readonly history: ReadonlyArray<string>;
-  readonly project: ChatMoveProject;
-  readonly providers: ReadonlyArray<string>;
-  /** Null when the chat can move now. */
-  readonly blocked: { readonly reason: "busy" | "refused"; readonly message: string } | null;
-  readonly left: ReadonlyArray<ChatMoveLeft>;
-}
-
-export interface ChatMoveDestination {
-  readonly place: ChatMovePlace;
-  readonly shape: Readonly<Record<string, string>>;
-  readonly copy: "none" | "moved-away" | "here";
-  readonly known: ReadonlyArray<string>;
-  readonly project: { readonly id: ProjectId; readonly title: string } | null;
-  readonly providers: ReadonlyArray<string>;
-}
-
-export interface ChatMoveStatus {
-  readonly state: "none" | "receiving" | "committed" | "cancelled";
-  readonly arrival: ChatMoveArrival | null;
-}
-
-type Result<A> = Effect.Effect<A, ChatMoveError>;
-
-/** What a computer does for a move, whether it sends the chat or receives it. */
-export interface ChatMoveSide {
-  readonly check: (input: { readonly threadId: ThreadId }) => Result<ChatMoveCheck>;
-  readonly prepare: (input: {
-    readonly moveId: string;
-    readonly threadId: ThreadId;
-    readonly to: ChatMovePlace;
-    readonly known: ReadonlyArray<string>;
-  }) => Result<ChatMoveManifest>;
-  readonly readPart: (moveId: string, name: string) => Stream.Stream<Uint8Array, ChatMoveError>;
-  /** From here on only an answer from the other computer decides where the chat is. */
-  readonly seal: (input: { readonly moveId: string }) => Result<void>;
-  readonly finish: (input: {
-    readonly moveId: string;
-    readonly arrival: ChatMoveArrival;
-  }) => Result<void>;
-  readonly release: (input: { readonly moveId: string }) => Result<void>;
-  readonly describe: (input: {
-    readonly threadId: ThreadId;
-    readonly project: ChatMoveProject;
-    readonly projectId: ProjectId | null;
-  }) => Result<ChatMoveDestination>;
-  readonly begin: (input: { readonly manifest: ChatMoveManifest }) => Result<void>;
-  readonly writePart: <E>(
-    moveId: string,
-    name: string,
-    body: Stream.Stream<Uint8Array, E>,
-  ) => Result<void>;
-  readonly commit: (input: {
-    readonly moveId: string;
-    readonly projectId: ProjectId | null;
-  }) => Result<ChatMoveArrival>;
-  readonly status: (input: { readonly moveId: string }) => Result<ChatMoveStatus>;
-  readonly cancel: (input: { readonly moveId: string }) => Result<ChatMoveStatus>;
-}
-
 export class ChatMove extends Context.Service<
   ChatMove,
   ChatMoveSide & {
@@ -178,7 +118,7 @@ export class ChatMove extends Context.Service<
       readonly moveId: string;
       readonly threadId: ThreadId;
       readonly to: ChatMovePlace;
-    }) => Result<void>;
+    }) => Effect.Effect<void, ChatMoveError>;
     /** Settles what a restart cut off, then frees chats whose move was given up. */
     readonly start: () => Effect.Effect<void, never, Scope.Scope>;
   }

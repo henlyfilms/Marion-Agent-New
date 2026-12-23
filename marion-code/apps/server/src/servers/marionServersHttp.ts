@@ -48,7 +48,7 @@ export const isHostWindow = (input: {
   input.sessionId?.startsWith(REUSABLE_DEV_SESSION_PREFIX) === true &&
   (input.origin === undefined || input.origin === `http://${input.host}`);
 
-const refuseCaller = Effect.fn("MarionServersHttp.refuseCaller")(function* () {
+export const refuseCaller = Effect.fn("MarionServersHttp.refuseCaller")(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const auth = yield* EnvironmentAuth.EnvironmentAuth;
   const session = yield* auth.authenticateHttpRequest(request).pipe(Effect.option);

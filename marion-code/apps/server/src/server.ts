@@ -214,7 +214,12 @@ import * as CloudHttp from "./cloud/http.ts";
 import * as GuestHttp from "./guest/http.ts";
 import * as LinkThreadHttp from "./peer/linkThreadHttp.ts";
 import * as ObservedSessionsHttp from "./project/observedSessionsHttp.ts";
+import * as MarionServers from "./servers/MarionServers.ts";
 import * as MarionServersHttp from "./servers/marionServersHttp.ts";
+import * as ChatMove from "./servers/move/ChatMove.ts";
+import * as ChatMoveBroker from "./servers/move/ChatMoveBroker.ts";
+import * as ChatMoveBrokerHttp from "./servers/move/chatMoveBrokerHttp.ts";
+import * as ChatMoveHttp from "./servers/move/chatMoveHttp.ts";
 import * as CloudLink from "./cloud/CloudLink.ts";
 import * as HostEnrollment from "./cloud/HostEnrollment.ts";
 import * as ConnectReachability from "./cloud/ConnectReachability.ts";
@@ -956,6 +961,8 @@ const layerMakeRoutes = Layer.mergeAll(
     LinkThreadHttp.layer,
     ObservedSessionsHttp.layer,
     MarionServersHttp.layer,
+    ChatMoveHttp.layer,
+    ChatMoveBrokerHttp.layer,
     DeviceHubProxy.layer,
     ServerBrowserStream.routeLayer,
     PreviewTunnel.routeLayer,
@@ -989,6 +996,13 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.effectDiscard(
     ThreadHandoff.ThreadHandoff.pipe(Effect.flatMap((handoff) => handoff.start_())),
   ),
+  // The engine settles its own side first, so that the broker finds a side that can answer.
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      yield* (yield* ChatMove.ChatMove).start();
+      yield* (yield* ChatMoveBroker.ChatMoveBroker).start();
+    }),
+  ),
 ).pipe(
   Layer.provide(
     PullRequestReviewGuideService.layer.pipe(Layer.provide(PullRequestReviewGuides.layer)),
@@ -1002,7 +1016,17 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(
     Layer.merge(
       ThreadHandoff.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
-      HandoffImport.layer,
+      Layer.merge(
+        HandoffImport.layer,
+        ChatMoveBroker.layer.pipe(
+          Layer.provide(MarionServers.layer),
+          Layer.provideMerge(
+            ChatMove.layer.pipe(
+              Layer.provide(Layer.merge(ProjectionStoreV2.layer, RuntimeLayer.layerEventSink)),
+            ),
+          ),
+        ),
+      ),
     ).pipe(Layer.provideMerge(HandoffGit.layer)),
   ),
   // Share the service so HTTP/WS clients single-flight reads and invalidate each other's cached patches.

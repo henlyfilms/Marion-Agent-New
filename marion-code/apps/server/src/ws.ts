@@ -349,6 +349,7 @@ import {
 } from "@marion-code/shared/usageLimits";
 import * as AgentSessionScanner from "./project/AgentSessionScanner.ts";
 import * as AgentSessionImporter from "./project/AgentSessionImporter.ts";
+import { MOVED_IN_EVENT_PREFIX } from "./servers/move/chatMovePackage.ts";
 import { readBilledUsageSummary } from "./usage/usageBilling.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
 import { requestUrl } from "./requestUrl.ts";
@@ -1450,13 +1451,20 @@ export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subs
       ),
     );
 
-    const eventStreamFrom = (afterSequence: number) =>
-      threadManagement
+    const eventStreamFrom = (
+      afterSequence: number,
+    ): Stream.Stream<OrchestrationV2ThreadStreamItem, OrchestrationV2GetThreadProjectionError> => {
+      let movedIn = false;
+      return threadManagement
         .streamStoredEventsFrom({
           threadId: input.threadId,
           afterSequence,
         })
         .pipe(
+          Stream.takeUntil(({ event }) => {
+            movedIn = event.id.startsWith(MOVED_IN_EVENT_PREFIX);
+            return movedIn;
+          }),
           Stream.map(threadStreamEventItem),
           coalesceThreadLiveStream,
           Stream.mapError(
@@ -1467,7 +1475,12 @@ export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subs
                 cause,
               }),
           ),
+          // A chat that came back from another computer replaced its rows without events for them.
+          Stream.concat(
+            Stream.suspend(() => (movedIn ? Stream.unwrap(snapshotThenLive()) : Stream.empty)),
+          ),
         );
+    };
 
     const loadReplayThrough = (afterSequence: number, throughSequence: number) =>
       applicationEvents

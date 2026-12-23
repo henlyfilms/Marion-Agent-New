@@ -1,9 +1,10 @@
+import type { ChatMoveLeft } from "@marion-code/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
-import { ChatMoveError, type ChatMoveFolderFile, type ChatMoveLeft } from "./chatMovePackage.ts";
+import { ChatMoveError, type ChatMoveFolderFile } from "./chatMovePackage.ts";
 import { hashFile } from "./fileHash.ts";
 import type { FileJournal } from "./fileJournal.ts";
 import { isPrivateFile } from "./privateFiles.ts";
