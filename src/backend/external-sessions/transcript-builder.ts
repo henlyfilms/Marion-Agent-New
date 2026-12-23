@@ -48,6 +48,11 @@ export class TranscriptBuilder {
     return this.#messages.has(id);
   }
 
+  firstUserText(): string | null {
+    for (const message of this.#messages.values()) if (message.type === "user") return message.text;
+    return null;
+  }
+
   user(id: string, text: string, images: number, at: number | null): void {
     if (!text && images === 0) return;
     this.#endTurn();

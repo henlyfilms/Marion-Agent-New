@@ -5,6 +5,7 @@ export type ExternalSessionsOperation =
   | "read"
   | "continue"
   | "open"
+  | "update"
   | "thread"
   | "copy"
   | "takeOver";

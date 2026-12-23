@@ -177,12 +177,19 @@ describe("messages from the Marion Code frame", () => {
       decodeFrameMessage({ type: "marion-code:external-sessions-request", requestId, op, input });
     const id = "claude:00000000-0000-4000-8000-000000000001";
     const messageId = "00000000-0000-4000-8000-000000000002";
-    expect(request("list")).toMatchObject({ requestId: "r1", request: { op: "list" } });
+    expect(request("list", { version: null })).toMatchObject({ requestId: "r1", request: { op: "list" } });
     expect(request("read", { id, limit: 50, version: null })).toMatchObject({
       request: { op: "read", input: { id, limit: 50, version: null } },
     });
     expect(request("continue", { id, messageId, text: "Go" })).toMatchObject({ request: { op: "continue" } });
     expect(request("open", id)).toMatchObject({ request: { op: "open", input: id } });
+    expect(request("update", { id, title: "New name", hidden: false })).toMatchObject({ request: { op: "update" } });
+    expect(request("update", { id: "claude:agent-a000000000000001", hidden: true })).not.toBeNull();
+    expect(request("list", { version: null }, "")).toBeNull();
+    expect(request("list")).toBeNull();
+    expect(request("update", { id })).toBeNull();
+    expect(request("update", { id, title: " " })).toBeNull();
+    expect(request("update", { id: "../../etc", hidden: true })).toBeNull();
     expect(request("thread", { id, follow: true })).toMatchObject({
       request: { op: "thread", input: { id, follow: true } },
     });
@@ -190,7 +197,6 @@ describe("messages from the Marion Code frame", () => {
     expect(request("copy", id)).toMatchObject({ request: { op: "copy", input: id } });
     expect(request("takeOver", id)).toMatchObject({ request: { op: "takeOver", input: id } });
     expect(request("takeOver", "claude:../../etc")).toBeNull();
-    expect(request("list", undefined, "")).toBeNull();
     expect(request("read", { id: "../../etc", limit: 50, version: null })).toBeNull();
     expect(request("continue", { id, messageId, text: " " })).toBeNull();
     expect(request("open", "https://example.com")).toBeNull();

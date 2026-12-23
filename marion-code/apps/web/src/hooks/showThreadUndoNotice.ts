@@ -16,7 +16,7 @@ import { primaryServerKeybindingsAtom } from "../state/server";
 import * as ThreadUndo from "@marion-code/client-runtime/state/thread-undo";
 
 type UndoOptions = {
-  action: "Settled" | "Snoozed" | "Unpinned" | "Archived" | "Discarded";
+  action: "Settled" | "Snoozed" | "Unpinned" | "Archived" | "Discarded" | "Deleted";
   undo: () => Promise<AtomCommandResult<unknown, unknown>>;
   failureTitle: string;
   claim: ReturnType<typeof ThreadUndo.begin>;
@@ -72,6 +72,14 @@ const SUMMARY = {
         other: part`${{ count }} drafts`,
       },
     )}`,
+  Deleted: ({ count }: { count: number }) =>
+    msg`Deleted from Marion Code: ${plural(
+      { count },
+      {
+        one: part`${{ count }} thread`,
+        other: part`${{ count }} threads`,
+      },
+    )}`,
 } satisfies Record<UndoOptions["action"], (values: { count: number }) => string | Msg>;
 
 const UNDONE = {
@@ -113,6 +121,14 @@ const UNDONE = {
       {
         one: part`${{ count }} draft`,
         other: part`${{ count }} drafts`,
+      },
+    )}`,
+  Deleted: ({ count }: { count: number }) =>
+    msg`Undid delete of ${plural(
+      { count },
+      {
+        one: part`${{ count }} thread`,
+        other: part`${{ count }} threads`,
       },
     )}`,
 } satisfies Record<UndoOptions["action"], (values: { count: number }) => string | Msg>;

@@ -86,19 +86,55 @@ export function latestMessageAt(messages: readonly ExternalSessionMessage[]): nu
   return times.length > 0 ? Math.max(...times) : null;
 }
 
+export interface ExternalSessionRow {
+  session: ExternalSession;
+  helpers: readonly ExternalSession[];
+}
+
+export interface ShownExternalSessions {
+  live: ExternalSessionRow[];
+  recent: ExternalSessionRow[];
+  archived: ExternalSessionRow[];
+}
+
+export function externalSessionRows(sessions: readonly ExternalSession[]): ExternalSessionRow[] {
+  const byId = new Map(sessions.map((session) => [session.id, session]));
+  const helpers = new Map<string, ExternalSession[]>();
+  for (const session of sessions) {
+    let root = session;
+    for (const seen = new Set<string>(); root.parentId !== null && !seen.has(root.id); ) {
+      seen.add(root.id);
+      root = byId.get(root.parentId) ?? root;
+    }
+    if (root === session) continue;
+    const known = helpers.get(root.id);
+    if (known) known.push(session);
+    else helpers.set(root.id, [session]);
+  }
+  return sessions
+    .filter(({ parentId }) => parentId === null)
+    .map((session) => ({ session, helpers: helpers.get(session.id) ?? [] }));
+}
+
 export function shownExternalSessions(
   sessions: readonly ExternalSession[],
   filters: ExternalSessionFilters,
-): { live: ExternalSession[]; recent: ExternalSession[] } {
+): ShownExternalSessions {
   const words = filters.query.toLowerCase().split(/\s+/u).filter(Boolean);
-  const shown = sessions.filter((session) => {
-    if (filters.app !== ALL && session.app !== filters.app) return false;
-    if (!filters.terminal && session.origin === "terminal") return false;
+  const matches = (session: ExternalSession): boolean => {
     const text = `${session.title ?? ""} ${session.folder ?? ""}`.toLowerCase();
     return words.every((word) => text.includes(word));
+  };
+  const rows = externalSessionRows(sessions).flatMap(({ session, helpers }): ExternalSessionRow[] => {
+    if (filters.app !== ALL && session.app !== filters.app) return [];
+    if (!filters.terminal && session.origin === "terminal") return [];
+    if (words.length === 0) return [{ session, helpers }];
+    const found = helpers.filter(matches);
+    return found.length > 0 || matches(session) ? [{ session, helpers: found }] : [];
   });
   return {
-    live: shown.filter(externalSessionIsLive),
-    recent: shown.filter((session) => !externalSessionIsLive(session)),
+    live: rows.filter(({ session }) => !session.archived && externalSessionIsLive(session)),
+    recent: rows.filter(({ session }) => !session.archived && !externalSessionIsLive(session)),
+    archived: rows.filter(({ session }) => session.archived),
   };
 }

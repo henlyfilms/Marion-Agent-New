@@ -1137,6 +1137,7 @@ const marionApi: MarionDesktopApi = {
     read: decodeExternalSessionTranscript,
     continue: decodeExternalSessionContinueResult,
     open: decodeVoid,
+    update: decodeVoid,
     thread: decodeExternalSessionThread,
     copy: decodeExternalSessionContinueResult,
     takeOver: decodeExternalSessionThread,

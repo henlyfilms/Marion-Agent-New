@@ -7,7 +7,7 @@ export async function runExternalSessionsRequest(
 ): Promise<ExternalSessionsValue> {
   switch (request.op) {
     case "list":
-      return await port.list();
+      return await port.list(request.input);
     case "read":
       return await port.read(request.input);
     case "continue":
@@ -20,6 +20,9 @@ export async function runExternalSessionsRequest(
       return await port.takeOver(request.input);
     case "open":
       await port.open(request.input);
+      return undefined;
+    case "update":
+      await port.update(request.input);
       return undefined;
   }
 }

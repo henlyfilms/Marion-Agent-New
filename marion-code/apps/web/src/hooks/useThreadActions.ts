@@ -24,6 +24,7 @@ import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react";
 import { useRouter } from "@tanstack/react-router";
 
+import { keepDesktopSessionChange } from "../components/desktopSessions/keepDesktopSessionChange";
 import { getFallbackThreadIdAfterDelete, pinOrderKeyBetween } from "../components/Sidebar.logic";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentSession, readEnvironmentScope } from "../state/session";
@@ -389,7 +390,10 @@ export function useThreadActions() {
     return resolveThreadRouteRef(currentRouteParams);
   };
 
-  const unarchiveThread = async (target: ScopedThreadRef, opts: { navigate?: boolean } = {}) => {
+  const unarchiveThread = async (
+    target: ScopedThreadRef,
+    opts: { navigate?: boolean; keepSessionArchived?: boolean } = {},
+  ) => {
     ThreadUndo.invalidate("archive", scopedThreadKey(target));
     const requestingRouteHref = router.state.location.href;
     const result = await unarchiveThreadMutation({
@@ -399,6 +403,7 @@ export function useThreadActions() {
     if (result._tag === "Failure") {
       return result;
     }
+    if (!opts.keepSessionArchived) keepDesktopSessionChange(target, { archived: false });
     refreshArchivedThreadsForEnvironment(target.environmentId);
     if (opts.navigate) {
       // The reply arrives before the shell stream, and the route sends an unlisted thread home.
@@ -448,6 +453,7 @@ export function useThreadActions() {
       action.finish();
       return archiveResult;
     }
+    keepDesktopSessionChange(threadRef, { archived: true });
     expireThreadUndos(threadRef, LIST_PLACEMENT_UNDO_KINDS);
     const wokeAt = threadWokeAt(thread, { now: new Date().toISOString() });
     if (wokeAt !== null) {
@@ -502,6 +508,7 @@ export function useThreadActions() {
         input: { threadId: target.threadId },
       });
       if (result._tag === "Success") {
+        keepDesktopSessionChange(target, { hidden: true });
         for (const ref of [
           target,
           ...threads
@@ -665,6 +672,7 @@ export function useThreadActions() {
     if (deleteResult._tag === "Failure") {
       return deleteResult;
     }
+    keepDesktopSessionChange(threadRef, { hidden: true });
     expireThreadUndos(threadRef, [...LIST_PLACEMENT_UNDO_KINDS, "archive"]);
     refreshArchivedThreadsForEnvironment(threadRef.environmentId);
     releaseComposerDraftUploads(threadRef);

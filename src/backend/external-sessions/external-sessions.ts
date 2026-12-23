@@ -2,11 +2,12 @@ import { createHash } from "node:crypto";
 import {
   EXTERNAL_MESSAGE_LIMIT,
   EXTERNAL_SESSION_APPS,
-  EXTERNAL_SESSION_LIMIT,
   type ExternalSession,
   type ExternalSessionApp,
   type ExternalSessionContinueResult,
   type ExternalSessionList,
+  type ExternalSessionListContent,
+  type ExternalSessionListInput,
   type ExternalSessionReadInput,
   type ExternalSessionTranscript,
 } from "@marion/contracts/ipc";
@@ -16,7 +17,12 @@ import { createMarionLogger, redactText } from "@marion/logging";
 import { AntigravityExternalSessions } from "./antigravity-external-sessions";
 import { ClaudeExternalSessions, type ClaudeLiveSession } from "./claude-external-sessions";
 import { CodexExternalSessions } from "./codex-external-sessions";
-import type { ExternalSessionSource, SourceSession, SourceTranscript } from "./external-session-source";
+import {
+  type ExternalSessionSource,
+  type SourceSession,
+  type SourceTranscript,
+  withListedParents,
+} from "./external-session-source";
 import { type OpenFiles, openSessionFiles } from "./open-session-files";
 import { oneLine } from "./session-files";
 import { runCli, type SessionCli } from "./session-processes";
@@ -32,6 +38,12 @@ export interface ExternalSessionContinuations {
   readonly of: (sessionId: string) => ExternalSessionContinueResult | null;
 }
 
+export interface ExternalSessionOverride {
+  title?: string;
+  archived?: boolean;
+  hidden?: boolean;
+}
+
 export interface ExternalSessionsOptions {
   claudeConfigDirectory: string;
   claudeDesktopDirectory: string;
@@ -41,6 +53,7 @@ export interface ExternalSessionsOptions {
   openFiles?: () => Promise<OpenFiles | null>;
   openLink: (url: string) => Promise<void>;
   continuations?: ExternalSessionContinuations;
+  overrideOf?: (sessionId: string) => ExternalSessionOverride | undefined;
 }
 
 export interface ExternalSessionSnapshot {
@@ -54,6 +67,11 @@ interface Snapshot {
   apps: ExternalSessionApp[];
 }
 
+interface KeptList {
+  text: string;
+  version: string;
+}
+
 interface KeptTranscript {
   stamp: string;
   version: string;
@@ -64,6 +82,10 @@ function failureText(error: unknown): string {
   return oneLine(redactText(error instanceof Error ? error.message : String(error)), ERROR_LENGTH);
 }
 
+function contentVersion(text: string): string {
+  return createHash("sha256").update(text).digest("hex").slice(0, 40);
+}
+
 export class ExternalSessions {
   readonly #options: ExternalSessionsOptions;
   readonly #sources: Readonly<Record<ExternalSessionApp, ExternalSessionSource>>;
@@ -72,6 +94,7 @@ export class ExternalSessions {
   #snapshot: Promise<Snapshot> | null = null;
   #snapshotAt = 0;
   #lastSnapshot: Snapshot | null = null;
+  #lastList: KeptList | null = null;
 
   constructor(options: ExternalSessionsOptions) {
     this.#options = options;
@@ -86,16 +109,18 @@ export class ExternalSessions {
     };
   }
 
-  async list(): Promise<ExternalSessionList> {
+  async list({ version }: ExternalSessionListInput = { version: null }): Promise<ExternalSessionList> {
     const { sessions, apps } = await this.#current();
     const copies = this.#options.continuations?.copies();
-    const own = copies && copies.size > 0 ? sessions.filter(({ nativeId }) => !copies.has(nativeId)) : sessions;
-    const shown = own.slice(0, EXTERNAL_SESSION_LIMIT);
-    return {
-      sessions: shown.map((session) => this.#shown(session)),
+    const kept = sessions.filter(({ id, nativeId }) => !copies?.has(nativeId) && !this.#override(id)?.hidden);
+    const content: ExternalSessionListContent = {
+      sessions: withListedParents(kept).map((session) => this.#shown(session)),
       apps,
-      truncated: own.length > shown.length,
     };
+    const text = JSON.stringify(content);
+    if (this.#lastList?.text !== text) this.#lastList = { text, version: contentVersion(text) };
+    const list = this.#lastList;
+    return { version: list.version, content: list.version === version ? null : content };
   }
 
   async read({ id, limit, version }: ExternalSessionReadInput): Promise<ExternalSessionTranscript> {
@@ -113,11 +138,12 @@ export class ExternalSessions {
   async snapshot(id: string): Promise<ExternalSessionSnapshot> {
     const session = await this.#session(id);
     const { transcript, version } = await this.#transcript(session, EXTERNAL_MESSAGE_LIMIT);
-    return { session, transcript, version };
+    return { session: this.#withOverride(session), transcript, version };
   }
 
   async open(id: string): Promise<void> {
     const session = await this.#session(id);
+    if (session.app === "claude" && session.parentId !== null) return this.open(session.parentId);
     if (session.app === "codex") return this.#options.openLink(`codex://threads/${session.nativeId}`);
     if (session.app === "antigravity") {
       const scheme = session.settings.home === "antigravity-ide" ? "antigravity-ide" : "antigravity";
@@ -155,8 +181,7 @@ export class ExternalSessions {
       return kept;
     }
     const transcript = await source.read(session, limit);
-    const version = createHash("sha256").update(JSON.stringify(transcript)).digest("hex").slice(0, 40);
-    const fresh = { stamp, version, transcript };
+    const fresh = { stamp, version: contentVersion(JSON.stringify(transcript)), transcript };
     this.#transcripts.set(key, fresh);
     for (const old of this.#transcripts.keys()) {
       if (this.#transcripts.size <= KEPT_TRANSCRIPTS) break;
@@ -166,8 +191,22 @@ export class ExternalSessions {
   }
 
   #shown(session: SourceSession): ExternalSession {
-    const { nativeId: _nativeId, settings: _settings, ...shown } = session;
+    const { nativeId: _nativeId, settings: _settings, ...shown } = this.#withOverride(session);
     return { ...shown, continued: this.#options.continuations?.of(session.id) ?? null };
+  }
+
+  #override(id: string): ExternalSessionOverride | undefined {
+    return this.#options.overrideOf?.(id);
+  }
+
+  #withOverride(session: SourceSession): SourceSession {
+    const override = this.#override(session.id);
+    if (!override) return session;
+    return {
+      ...session,
+      title: override.title ?? session.title,
+      archived: override.archived ?? session.archived,
+    };
   }
 
   #current(): Promise<Snapshot> {
@@ -206,7 +245,9 @@ export class ExternalSessions {
     const read = parts.filter((part) => part !== null);
     return {
       apps: read.map(({ app }) => app),
-      sessions: read.flatMap(({ sessions }) => sessions).sort((left, right) => right.updatedAt - left.updatedAt),
+      sessions: read
+        .flatMap(({ sessions }) => sessions)
+        .sort((left, right) => right.updatedAt - left.updatedAt || (left.id < right.id ? -1 : 1)),
     };
   }
 

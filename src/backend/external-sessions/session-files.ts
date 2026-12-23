@@ -18,6 +18,25 @@ export async function fileStamp(path: string): Promise<FileStamp | null> {
   }
 }
 
+export function stampText(stamp: FileStamp | null): string {
+  return stamp ? `${stamp.mtimeMs}:${stamp.size}` : "";
+}
+
+export async function databaseStamp(path: string): Promise<string> {
+  return (await Promise.all([fileStamp(path), fileStamp(`${path}-wal`)])).map(stampText).join(" ");
+}
+
+export async function mapLimited<Item, Result>(
+  items: readonly Item[],
+  limit: number,
+  work: (item: Item) => Promise<Result>,
+): Promise<Result[]> {
+  const results: Result[] = [];
+  for (let start = 0; start < items.length; start += limit)
+    results.push(...(await Promise.all(items.slice(start, start + limit).map(work))));
+  return results;
+}
+
 export async function realFolder(path: string): Promise<string> {
   return realpath(path).catch(() => path);
 }

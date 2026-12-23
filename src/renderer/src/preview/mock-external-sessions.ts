@@ -19,6 +19,8 @@ function session(
     origin: "desktop",
     folder: "/Users/you/Projects/website",
     model: null,
+    archived: false,
+    parentId: null,
     continued: null,
     createdAt: now - index * 90 * MINUTE,
     updatedAt: now - index * 7 * MINUTE,
@@ -81,24 +83,43 @@ function conversation(id: string, title: string, now: number, working: boolean):
 
 export function createMockExternalSessions(): MarionDesktopApi["externalSessions"] {
   const now = Date.now();
-  const sessions = [
+  const checkout = externalSessionId("claude", "00000000-0000-4000-8000-000000000001");
+  let sessions = [
     session(1, now, { app: "claude", title: "Fix the checkout form", status: "working", open: true }),
     session(2, now, { app: "codex", title: "Write the launch notes", status: "idle", open: true }),
     session(3, now, { app: "antigravity", title: "Design the home page", status: "idle", open: true }),
     session(4, now, { app: "claude", title: "Plan the data move", status: "idle", open: false }),
     session(5, now, { app: "claude", origin: "terminal", title: "Check the build", status: "idle", open: false }),
+    session(6, now, { app: "codex", title: "Compare two databases", status: "idle", open: false, archived: true }),
+    session(7, now, {
+      app: "claude",
+      id: externalSessionId("claude", "agent-a000000000000001"),
+      title: "Check the form on a phone",
+      status: "working",
+      open: true,
+      parentId: checkout,
+    }),
+    session(8, now, {
+      app: "claude",
+      id: externalSessionId("claude", "agent-a000000000000002"),
+      title: "Read the old form",
+      status: "idle",
+      open: false,
+      parentId: checkout,
+    }),
   ];
+  let changes = 0;
   const find = (id: string): ExternalSession => {
     const found = sessions.find((candidate) => candidate.id === id);
     if (!found) throw new Error("This session is not on this computer any more.");
     return found;
   };
   return {
-    list: async () => ({
-      sessions: sessions.map((item) => ({ ...item })),
-      apps: [...EXTERNAL_SESSION_APPS],
-      truncated: false,
-    }),
+    list: async ({ version }) => {
+      const content = { sessions: sessions.map((item) => ({ ...item })), apps: [...EXTERNAL_SESSION_APPS] };
+      const current = String(changes);
+      return { version: current, content: current === version ? null : content };
+    },
     read: async ({ id, version }) => {
       const found = find(id);
       const working = found.status === "working";
@@ -113,9 +134,17 @@ export function createMockExternalSessions(): MarionDesktopApi["externalSessions
     continue: async ({ id }) => {
       const found = find(id);
       found.continued = { workspaceRoot: found.folder ?? "/Users/you", threadId: `desktop-app:${id}` };
+      changes += 1;
       return found.continued;
     },
     open: async () => undefined,
+    update: async ({ id, title, archived, hidden }) => {
+      const found = find(id);
+      if (title) found.title = title;
+      found.archived = archived ?? found.archived;
+      if (hidden) sessions = sessions.filter((item) => item !== found && item.parentId !== id);
+      changes += 1;
+    },
     copy: async (id) => ({
       workspaceRoot: find(id).folder ?? "/Users/you",
       threadId: `desktop-app:${id}`,
