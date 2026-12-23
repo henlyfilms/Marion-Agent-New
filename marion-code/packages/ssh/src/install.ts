@@ -152,7 +152,8 @@ try {
 
 /**
  * Runs as one function, so that all of it has arrived before its first step, and goes on when the
- * connection ends. Only one runs at a time on that computer.
+ * connection ends. Only one runs at a time on that computer. A way back that a power cut stopped goes
+ * on at the next run, and until then the service stays off, so it cannot start without its database.
  */
 export const activateScript = (
   bundle: RemoteServerBundle,
@@ -168,6 +169,7 @@ ID="${bundle.id}"
 STAGING="$VERSIONS/${staging}"
 DATABASE="$ROOT/userdata/statev2.sqlite"
 SAVED="$ROOT/before-update"
+GOING_BACK="$ROOT/going-back"
 UNIT_DIR="$HOME/.config/systemd/user"
 UNIT_FILE="$UNIT_DIR/${MARION_SERVER_UNIT}"
 
@@ -261,14 +263,31 @@ start_again() {
   service restart
 }
 
+finish_going_back() {
+  read -r FAILED BEFORE <"$GOING_BACK" || return 1
+  if [ ! -f "$ROOT/failed-update/.complete" ]; then
+    carry_database mv "$ROOT/userdata" "$ROOT/failed-update" || return 1
+    : >"$ROOT/failed-update/.complete"
+    sync
+  fi
+  carry_database mv "$SAVED" "$ROOT/userdata" || return 1
+  if [ -d "$VERSIONS/$FAILED" ]; then : >"$VERSIONS/$FAILED/.failed"; fi
+  use_version "$BEFORE"
+  sync
+  rm -f "$GOING_BACK"
+}
+
 go_back() {
   service stop || true
+  service disable --quiet || return 1
   rm -rf "$ROOT/failed-update"
-  carry_database mv "$ROOT/userdata" "$ROOT/failed-update" || return 1
-  carry_database mv "$SAVED" "$ROOT/userdata" || return 1
-  : >"$VERSIONS/$ID/.failed"
-  use_version "$PREVIOUS"
+  echo "$ID $PREVIOUS" >"$GOING_BACK.next"
+  sync
+  mv "$GOING_BACK.next" "$GOING_BACK"
+  sync
+  finish_going_back || return 1
   STATE=failed
+  service enable --quiet
   start_again
   wait_for_server
 }
@@ -292,6 +311,10 @@ activate() {
   if [ ! -f "$VERSIONS/$ID/release" ]; then echo "${bundle.schema} ${bundle.builtAt}" >"$VERSIONS/$ID/release"; fi
   find "$VERSIONS" ${ABANDONED_COPIES} -exec rm -rf {} + || true
 
+  if [ -f "$GOING_BACK" ]; then
+    service stop || true
+    finish_going_back || { printf 'The server could not go back to the version before.\\n' >&2; exit 1; }
+  fi
   ACTIVE="$(basename "$(readlink "$ROOT/current" 2>/dev/null || true)")"
   if [ -n "$ACTIVE" ] && [ ! -f "$VERSIONS/$ACTIVE/.complete" ]; then ACTIVE=""; fi
   PREVIOUS=""

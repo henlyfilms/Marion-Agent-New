@@ -30,9 +30,15 @@ case "$1" in
 esac
 `;
 const MOVE = `#!/bin/sh
+if [ -f "$HOME/power-cut" ] && [ "$1" = "$HOME/.marion-server/$(cat "$HOME/power-cut")/statev2.sqlite" ]; then
+  rm "$HOME/power-cut"
+  kill -9 $PPID
+  exit 1
+fi
 if [ "$1" = -Tf ]; then exec node -e 'require("node:fs").renameSync(process.argv[1],process.argv[2])' "$2" "$3"; fi
 exec /bin/mv "$@"
 `;
+const LINUX_MOVE = MOVE.replace(/^if \[ "\$1" = -Tf.*\n/m, "");
 const SUMS = `#!/bin/sh
 exec shasum -a 256 -s -c "$3" "$4"
 `;
@@ -64,7 +70,7 @@ beforeEach(() => {
     ["loginctl", "#!/bin/sh\necho yes\n"],
     ["journalctl", "#!/bin/sh\n"],
     ...(linux
-      ? []
+      ? ([["mv", LINUX_MOVE]] as const)
       : ([
           ["mv", MOVE],
           ["sha256sum", SUMS],
@@ -166,6 +172,29 @@ describe("server activation", () => {
     const repaired = version("c", 11, 300);
     assert.deepEqual(pick(await install(repaired)), active("ready", repaired));
   });
+
+  for (const [moment, folder] of [
+    ["before the new database is away", "userdata"],
+    ["before the old database is back", "before-update"],
+  ] as const) {
+    it(`finishes the way back after a power cut ${moment}`, { timeout: 60_000 }, async () => {
+      const works = version("a", 10, 100);
+      const broken = version("b", 11, 200, false);
+      await install(works);
+      NodeFs.writeFileSync(NodePath.join(home, "power-cut"), folder);
+      assert.equal((await install(broken)).state, "error");
+      assert.isFalse(NodeFs.existsSync(NodePath.join(home, "power-cut")));
+      const switches = NodeFs.readFileSync(NodePath.join(home, "systemctl.log"), "utf8")
+        .split("\n")
+        .filter((line) => /^(en|dis)able/.test(line));
+      assert.match(switches.at(-1) ?? "", /^disable/);
+      assert.deepEqual(pick(await install(broken)), active("failed", works));
+      assert.deepEqual(opened(), ["a", "a"]);
+      const repaired = version("c", 11, 300);
+      assert.deepEqual(pick(await install(repaired)), active("ready", repaired));
+      assert.deepEqual(opened(), ["a", "a", "c"]);
+    });
+  }
 
   it("leaves a server with a working chat alone", { timeout: 60_000 }, async () => {
     const first = version("a", 10, 100);

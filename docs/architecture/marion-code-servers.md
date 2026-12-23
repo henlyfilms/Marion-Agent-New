@@ -33,9 +33,12 @@ Messages that only wait in a queue do not block an update.
 An update never puts chats at risk (`packages/ssh/src/install.ts`):
 
 - Each file of the bundle has a checksum. A copy that does not match is removed before anything changes.
-- The database and settings are copied to `before-update` while the old version is stopped.
+- The database (the three SQLite files) is copied to `before-update` while the old version is stopped.
+  The settings are not copied.
 - If the new version does not answer, or systemd gives up on it, the old version and that copy come back.
   Settings shows that the last update did not start.
+- A power cut on the way back does not lose the database. The service is off and `going-back` names both versions
+  until the old database is in place. The next connection finishes the way back first.
 
 The tunnel holds a session on its standard input. It ends with the app, also after a crash.
 
@@ -152,10 +155,14 @@ with each change that comes from Git.
 
 A new chat of a project that the other computer does not know (`startChatElsewhere` in the window) becomes an
 empty chat on the first computer and then moves like any other. So the same rules decide which files go along
-and what stays. If the owner cancels, the empty chat stays with its text. A project that both computers know by
-its Git address uses the normal choice of computer: the new chat starts in the copy that is already there.
+and what stays. A new worktree, the group and the pull request that the owner chose are made first. If one of
+them fails, nothing starts and the draft stays. If the owner cancels the move, the empty chat stays with its
+text. A project that both computers know by its Git address uses the normal choice of computer: the new chat
+starts in the copy that is already there.
 
-`carryTypedMessage` takes text that is not sent yet to the computer that has the chat. The window opens the
+`carryTypedMessage` takes text that is not sent yet to the computer that has the chat. Files that only the old
+computer has are loaded from there first. If that fails, the message stays whole in the old copy and the window
+says so. When both copies have text, the moved text comes after the other. The window opens the
 chat there when that computer answers (`ThreadHandoffFollower`). Until then the old copy stays on the screen and
 says where the chat is.
 
