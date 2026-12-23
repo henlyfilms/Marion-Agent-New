@@ -1005,7 +1005,7 @@ const make = Effect.gen(function* () {
     if (copy === "here") {
       return yield* refuse(
         "both-changed",
-        "This computer also has an open copy of this chat. Marion never mixes two copies.",
+        "The other computer also has an open copy of this chat. Marion never mixes two copies. Delete the copy that you do not need, then move the chat.",
       );
     }
     const departed = yield* lastDeparture(coming.threadId);

@@ -118,6 +118,19 @@ The number of a move names a folder, so `ChatMoveId` refuses all but letters, di
 Nothing starts on the other computer because a chat arrives. It gets one `thread.created` event for each chat.
 The relay to phones skips it, and an open window loads the chat again.
 
+### New chats, typed text and the window
+
+A new chat of a project that the other computer does not know (`startChatElsewhere` in the window) becomes an
+empty chat on the first computer and then moves like any other. So the same rules decide which files go along
+and what stays. If the owner cancels, the empty chat stays with its text. A project that both computers know by
+its Git address uses the normal choice of computer: the new chat starts in the copy that is already there.
+
+`carryTypedMessage` takes text that is not sent yet to the computer that has the chat. The window opens the
+chat there when that computer answers (`ThreadHandoffFollower`). Until then the old copy stays on the screen and
+says where the chat is.
+
+If both copies stay open, a move is refused until the owner deletes one of them.
+
 ### Who may move a chat
 
 The Mac gets its pairing code through SSH from `auth pairing create --ssh-owner` on the other computer. The code

@@ -10,7 +10,7 @@
         "type": "added",
         "items": [
           "Run Marion Code chats on another computer, so your Mac keeps its memory free. Marion Agent installs what it needs there and keeps it up to date.",
-          "Move a chat to another computer and back at any time. Pick the computer under the message box. Messages, files and uncommitted changes go along.",
+          "Start a chat on another computer, or move one there and back at any time. Pick the computer under the message box. Messages, files and uncommitted changes go along.",
           "Write a reply while the other computer is off. It waits, also after a restart, and goes out once when the computer is back.",
           "Let a chat on another computer ask for a step that needs your Mac. You see the full command, and it runs only after you click Allow once."
         ]
