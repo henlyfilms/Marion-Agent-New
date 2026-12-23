@@ -69,6 +69,10 @@ export const messages = defineMessages("status.agent", {
   "status.agent.browserProfileOwn": "Give {agents} each a browser profile of its own. Their open tabs close.",
   "status.agent.workflowDelete": "Delete the workflow {title} with its runs and versions. Its open steps stop.",
   "status.agent.deleteAgents": "Delete {agents} with their chats and files. You cannot undo this.",
+  "status.agent.allowBilling":
+    "Let {agent} read your plans, payments, API spend and credits when you ask. It cannot change them. You can turn this off in Usage > Billing.",
+  "status.agent.allowGmail":
+    "Let {agent} search and read all mail in {accounts}. It can also see sign-in codes and password reset mails. It cannot send mail. You can turn this off in Marketplace > Apps > Gmail.",
   "status.agent.vaultCardFillFrames": "The card fields are in frames from {origins}.",
   "status.agent.linkCardFill":
     "Fill the one-time Link card {card} on {site}. You approved this payment in Link for {merchant}.",

@@ -542,3 +542,28 @@ it("shows what was paid when the tax of a purchase is not known", async () => {
   }));
   expect(region("API credits").getAllByText("Paid $15.00, tax not known · Used: not known")).toHaveLength(3);
 });
+
+it("opens on Billing when a bot's card asks for it, and stays free to change after that", async () => {
+  const [requested, setRequested] = createSignal(true);
+  const shown = vi.fn(() => setRequested(false));
+  render(() => (
+    <StoryAppProviders>
+      <PresenceProvider>
+        <AgentsProvider>
+          <AgentUsagePanel
+            serverId="local"
+            hostName="This Mac"
+            onBack={vi.fn()}
+            billingRequested={requested()}
+            onBillingShown={shown}
+            port={{ billing: mock.api.billing, agent: mock.api.agent, openUrl: opened.url }}
+          />
+        </AgentsProvider>
+      </PresenceProvider>
+    </StoryAppProviders>
+  ));
+  await screen.findByRole("region", { name: "Payments" });
+  expect(shown).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Payments" })).toBeNull());
+});

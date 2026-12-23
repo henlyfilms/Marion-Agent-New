@@ -48,8 +48,15 @@ function SettingRowChatCard(props: SettingLinkChatCardProps) {
       };
     }
     if (settingId === "credits.explainer") return { title: "", path: [], open: undefined, note: undefined };
-    const target = appSettingLinkTarget(settingId, platform.appInfo()?.platform);
     const open = props.appSettingOpener?.(settingId);
+    if (settingId === "usage.billing")
+      return {
+        title: t("usage.view.billing"),
+        path: [t("usage.panel.title"), t("usage.view.billing")],
+        open,
+        note: open ? undefined : t("chat.settingLink.desktopOnly"),
+      };
+    const target = appSettingLinkTarget(settingId, platform.appInfo()?.platform);
     return {
       title: t(target.row),
       path: [t("app.settingsPage.title"), t(navItem(target.tab).titleKey)],

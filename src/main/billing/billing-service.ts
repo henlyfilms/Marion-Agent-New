@@ -646,6 +646,12 @@ export class BillingService {
     return this.read();
   });
 
+  readonly allowAgent = Effect.fn("Billing.allowAgent")(function* (this: BillingService, agentId: string) {
+    yield* this.#options.store.update((file) =>
+      file.agentIds.includes(agentId) ? file : { ...file, agentIds: [...file.agentIds, agentId] },
+    );
+  });
+
   isAgentAllowed(agentId: string): boolean {
     return this.#options.store.get().agentIds.includes(agentId);
   }

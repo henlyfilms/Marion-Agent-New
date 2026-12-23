@@ -83,6 +83,8 @@ export function WindowPageView(props: { view: ShownWindowView }) {
                 environments={servers().map((server) => ({ id: server.id, name: server.name }))}
                 onEnvironment={(id) => usage.openUsage(id, null)}
                 covered={marionCode?.open() === true}
+                billingRequested={usage.billingRequested()}
+                onBillingShown={usage.takeBillingRequest}
                 onOpenApp={(appId) => {
                   setPendingPluginConnect(false);
                   setPendingPluginSlug(appId);

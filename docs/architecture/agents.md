@@ -552,6 +552,12 @@ does not move the switch.
 - `billing_read` (`agent/billing-tool.ts`) answers only an agent in `agentIds`, in a turn that the
   owner's own message started. Routines, missions, other agents, team members, channels and outside
   chats are refused.
+- When the owner asks an agent that has no access, `billing_read`, `gmail_search` or `gmail_read` shows
+  an approval card (`agent/bot-access.ts`). Only the owner can answer it: Full access and
+  auto-approve do not (`dataAccess` in `ownerKeepsDeciding`). A yes turns on the agent and answers in
+  the same turn. A no is kept for the turn. `scripts/bot-access-card-e2e.ts` checks these rules.
+- `billing_read` names what is not connected in `toConnect`. `show_setting` with `usage.billing` shows
+  the card that opens Usage > Billing. An agent never asks for a password or a key in the chat.
 - `GmailService` (`src/backend/gmail/`) signs in to `imap.gmail.com` with an app password and opens
   the mailbox with `EXAMINE`. `gmail_search` and `gmail_read` (`agent/gmail-tool.ts`) answer only the
   agents that the owner turned on, and only in a turn whose message is known. They check the access

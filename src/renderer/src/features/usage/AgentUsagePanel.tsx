@@ -82,6 +82,8 @@ interface AgentUsagePanelProps {
   onEnvironment?: ((serverId: string) => void) | undefined;
   onSetPrices?: ((model?: string) => void) | undefined;
   covered?: boolean | undefined;
+  billingRequested?: boolean | undefined;
+  onBillingShown?: (() => void) | undefined;
   onOpenApp?: ((appId: string) => void) | undefined;
   onOpenProviders?: (() => void) | undefined;
 }
@@ -351,6 +353,14 @@ function usageForTarget(props: AgentUsagePanelProps, target: Pick<AgentUsagePane
     });
     setNow(Date.now());
   };
+  createEffect(
+    () => props.billingRequested === true,
+    (requested) => {
+      if (!requested) return;
+      showView("billing");
+      props.onBillingShown?.();
+    },
+  );
   const showPeriod = (period: UsagePeriod) => {
     keep({ period });
     setState((draft) => {

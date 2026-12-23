@@ -18,6 +18,7 @@ const context = createSimpleContext({
       view: "usage",
     });
     const [workflowRequest, setWorkflowRequest] = createSignal<{ serverId: string; workflowId: string }>();
+    const [billingRequested, setBillingRequested] = createSignal(false);
     const [crmConnectorsRequest, setCrmConnectorsRequest] = createSignal<string>();
     const { activeServer, activeServerId } = useServers();
     const crmServerId = createMemo(() => {
@@ -44,6 +45,11 @@ const context = createSimpleContext({
 
     function openUsage(serverId: string, source: HTMLElement | null, agentId?: string) {
       open("usage", serverId, source, agentId);
+    }
+
+    function openBilling(serverId: string) {
+      setBillingRequested(true);
+      open("usage", serverId, null);
     }
 
     function openSchedule(serverId: string, source: HTMLElement | null) {
@@ -88,6 +94,7 @@ const context = createSimpleContext({
     });
 
     function clear() {
+      setBillingRequested(false);
       setWorkflowRequest(undefined);
       setCrmConnectorsRequest(undefined);
       setState((draft) => {
@@ -99,6 +106,9 @@ const context = createSimpleContext({
     return {
       state,
       openUsage,
+      openBilling,
+      billingRequested,
+      takeBillingRequest: () => setBillingRequested(false),
       openSchedule,
       openTasks,
       openSessions,

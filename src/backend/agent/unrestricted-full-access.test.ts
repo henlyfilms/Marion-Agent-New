@@ -28,10 +28,11 @@ describe("Unrestricted Full Access permissions and safety rails", () => {
     expect(workspaceAccessEnforced({})).toBe(false);
   });
 
-  it("keeps ownerKeepsDeciding safety rail active for payments, credits holds, and phone prompts", () => {
+  it("keeps ownerKeepsDeciding safety rail active for payments, credits holds, phone prompts, and access to private data", () => {
     expect(ownerKeepsDeciding({})).toBe(false);
     expect(ownerKeepsDeciding({ payment: true })).toBe(true);
     expect(ownerKeepsDeciding({ reconciliation: true })).toBe(true);
+    expect(ownerKeepsDeciding({ dataAccess: true })).toBe(true);
     expect(ownerKeepsDeciding({ needsPhone: true })).toBe(true);
     expect(ownerKeepsDeciding({ creditsHold: { holdId: "h1" } })).toBe(true);
   });

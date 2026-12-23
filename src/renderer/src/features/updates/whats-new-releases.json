@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.88.1",
+    "date": "2026-12-22",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Ask a bot to check your billing or mail. If it has no access, it shows a card, and only you can answer it.",
+          "Ask a bot to help you connect billing. It says what is missing and shows a card that opens Billing."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.88.0",
     "date": "2026-12-22",
     "notices": ["Connect your Gmail accounts in Marketplace to fill Billing with your real receipts."],

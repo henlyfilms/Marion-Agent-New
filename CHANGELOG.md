@@ -6,6 +6,15 @@ All notable changes to Marion Agent are recorded here. The project follows
 
 ## [Unreleased]
 
+## [0.88.1] - 2026-12-23
+
+### Added
+
+- Ask a bot to check your billing or your mail. A bot without access shows a card, and only you can
+  answer it, also with Full access.
+- Ask a bot what is not connected in Billing. It names the missing accounts and keys, and shows a card
+  that opens Billing.
+
 ## [0.88.0] - 2026-12-22
 
 ### Added

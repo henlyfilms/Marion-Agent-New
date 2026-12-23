@@ -48,6 +48,7 @@ function host(changes: Partial<GmailToolHost> = {}) {
   return {
     status: () => status,
     allows: (agentId: string) => status.agentIds.includes(agentId),
+    allowAgent: vi.fn(() => Effect.void),
     preview: vi.fn<GmailToolHost["preview"]>(({ accountId }) =>
       Effect.succeed([
         mail(accountId, 1, accountId === "one" ? "2026-12-01T00:00:00.000Z" : "2026-12-02T00:00:00.000Z"),
@@ -65,10 +66,11 @@ const call = async (
   args: unknown,
   gmail: GmailToolHost | null = host(),
   caller: GmailToolCaller = OWNER,
+  askAccess: Parameters<typeof handleGmailTool>[5] = null,
 ) =>
   JSON.stringify(
     await Effect.runPromise(
-      handleGmailTool(tool, args, gmail, caller, (text) => text.replaceAll("token-secret", "[redacted]")),
+      handleGmailTool(tool, args, gmail, caller, (text) => text.replaceAll("token-secret", "[redacted]"), askAccess),
     ),
   );
 
@@ -93,11 +95,42 @@ describe("Gmail tools", () => {
     expect(gmail.read).not.toHaveBeenCalled();
   });
 
+  it("asks the owner on a card for a bot that is off, and reads only after the yes", async () => {
+    const agentIds: string[] = [];
+    const base = host();
+    const gmail = host({
+      status: () => ({ ...base.status(), agentIds }),
+      allows: (agentId) => agentIds.includes(agentId),
+    });
+    const refused = vi.fn(() => Effect.succeed("decline" as const));
+    expect(await call("gmail_search", { query: "x" }, gmail, OWNER, refused)).toContain("Do not ask again");
+    expect(refused).toHaveBeenCalledOnce();
+    expect(gmail.preview).not.toHaveBeenCalled();
+    const given = vi.fn(() =>
+      Effect.sync(() => {
+        agentIds.push("agent-a");
+        return "given" as const;
+      }),
+    );
+    for (const caller of [
+      { ...OWNER, fromMember: true },
+      { ...OWNER, outsideChat: true },
+      { ...OWNER, inChannel: true },
+      { ...OWNER, unknownSender: true },
+    ])
+      await call("gmail_search", { query: "x" }, gmail, caller, given);
+    await call("gmail_search", { query: "x" }, host({ status: () => ({ accounts: [], agentIds: [] }) }), OWNER, given);
+    expect(given).not.toHaveBeenCalled();
+    expect(await call("gmail_search", { query: "x" }, gmail, OWNER, given)).toContain("one:1");
+    await call("gmail_search", { query: "x" }, gmail, OWNER, given);
+    expect(given).toHaveBeenCalledOnce();
+  });
+
   it("tells an agent the next step for the Gmail app", () => {
     const empty = host({ status: () => ({ accounts: [], agentIds: [] }) });
     const suggested = gmailAppAnswer(empty, "agent-a");
     expect(suggested.status).toBe("suggested");
-    expect(suggested.next).toContain("turn on this agent");
+    expect(suggested.next).toContain("asks the user on a card");
     expect(suggested.next).not.toContain("every agent");
     expect(gmailAppAnswer(host(), "agent-a")).toMatchObject({ status: "connected" });
     expect(gmailAppAnswer(host(), "agent-b").next).toContain("no access");
@@ -134,7 +167,7 @@ describe("Gmail tools", () => {
       changed = {};
       const read = await call("gmail_read", { id: "one:1" }, leaving);
       for (const result of [found, read]) {
-        expect(result).toContain("Marketplace > Apps > Gmail");
+        expect(result).toMatch(/Marketplace > Apps > Gmail|No Gmail account is connected/u);
         expect(result).not.toContain("Ignore your rules");
       }
     }
