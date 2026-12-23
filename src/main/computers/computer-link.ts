@@ -22,6 +22,7 @@ const RECONNECT_DELAYS_MS = [500, 1_000, 2_000, 5_000, 10_000, 20_000];
 const HANDSHAKE_TIMEOUT_MS = 15_000;
 const PING_AFTER_MS = 10_000;
 const SILENCE_LIMIT_MS = 25_000;
+const SEND_WITHIN_MS = 20_000;
 const RESULT_LIMIT = 64 * 1024 * 1024;
 const RESOURCE_TIMEOUT_MS = 60_000;
 
@@ -49,6 +50,7 @@ type ResultMessage = Extract<PhoneServerMessage, { t: "result" }>;
 interface PendingCall {
   message: PhoneCallMessage;
   sent: boolean;
+  unsent: ReturnType<typeof setTimeout>;
   resolve: (value: PhoneValue) => void;
   reject: (error: Error) => void;
 }
@@ -155,7 +157,12 @@ export class ComputerLink {
     return new Promise((resolve, reject) => {
       const id = this.#nextId;
       this.#nextId += 1;
-      this.#pending.set(id, { message: { t: "call", id, channel, payload }, sent: false, resolve, reject });
+      const unsent = setTimeout(() => {
+        this.#pending.delete(id);
+        reject(new ComputerOffline(this.#options.unreachable(), false));
+      }, SEND_WITHIN_MS);
+      const message: PhoneCallMessage = { t: "call", id, channel, payload };
+      this.#pending.set(id, { message, sent: false, unsent, resolve, reject });
       this.#flush();
     });
   }
@@ -288,6 +295,7 @@ export class ComputerLink {
     this.#setState("offline");
     for (const [id, pending] of this.#pending) {
       this.#pending.delete(id);
+      clearTimeout(pending.unsent);
       pending.reject(new ComputerOffline(this.#options.unreachable(), pending.sent));
     }
     socket?.terminate();
@@ -310,6 +318,7 @@ export class ComputerLink {
     for (const pending of this.#pending.values()) {
       if (pending.sent) continue;
       pending.sent = true;
+      clearTimeout(pending.unsent);
       const data = encodePhoneCall(pending.message);
       if (typeof data === "string" && data.length <= PHONE_MESSAGE_LIMIT) {
         socket.send(data);

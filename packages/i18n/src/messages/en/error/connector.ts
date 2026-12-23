@@ -95,10 +95,16 @@ export const messages = defineMessages("error.connector", {
     "Could not make the vault Shared with Marion Agent or its access key in Proton Pass. Connect again.",
   "error.connector.computerHostInvalid": "This name of a computer is not valid. Select a computer from the list.",
   "error.connector.onlyThisComputer":
-    "This works only for a bot on this computer. Move the bot here first, or do it in the app on its own computer.",
+    "This works only on this Mac, not for the bots on another computer. Go back to this Mac, or move the bot here first.",
   "error.connector.computerUnknown": "This computer is not in the list now. Add it again.",
   "error.connector.computerOffline": "{name} is not reachable. Check that it is on and has a connection.",
-  "error.connector.computerHasBots": "Bots still live on this computer. Move them first, then remove the computer.",
+  "error.connector.computerHostKey":
+    "This Mac does not know {name}, or {name} is not the same computer as before. Connect to it once in the Terminal app and confirm it, then try again.",
+  "error.connector.computerSignInRefused":
+    "{name} did not let this Mac sign in. Set up the sign-in with an SSH key again, then try again.",
+  "error.connector.computerTimeout": "{name} did not answer in time. Check that it is awake, then try again.",
+  "error.connector.computerHasBots":
+    "Bots still live on this computer. Move them to this Mac first. If the computer is away, open each bot and start it from the copy on this Mac. Then remove the computer.",
   "error.connector.macStepClosed": "This request is no longer open.",
   "error.connector.macStepChanged": "The other computer changed this request after it was shown. It cannot run.",
   "error.connector.macStepNotSaved":
