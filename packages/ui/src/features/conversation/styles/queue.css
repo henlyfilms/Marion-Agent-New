@@ -1,4 +1,5 @@
 .agent-queue-panel-list {
+  container: agent-queue / inline-size;
   max-height: calc(7 * var(--queue-row-height) + 2 * var(--queue-row-gutter));
   overflow-y: auto;
   padding-block: var(--queue-row-gutter);
@@ -250,6 +251,17 @@
 }
 
 @media (max-width: 620px) {
+  .agent-queue-steer {
+    width: 26px;
+    padding: 0;
+  }
+
+  .agent-queue-steer span {
+    display: none;
+  }
+}
+
+@container agent-queue (max-width: 420px) {
   .agent-queue-steer {
     width: 26px;
     padding: 0;

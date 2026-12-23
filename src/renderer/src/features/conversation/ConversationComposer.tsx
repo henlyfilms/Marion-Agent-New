@@ -860,6 +860,7 @@ export function ConversationComposer() {
                       onCancel={props.onCancelQueuedMessage}
                       onEdit={editQueuedMessage}
                       onReorder={reorderPresentedQueue}
+                      onSetPaused={props.onSetQueuePaused}
                     />
                   </Loading>
                 )}

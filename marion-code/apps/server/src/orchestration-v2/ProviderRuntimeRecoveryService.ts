@@ -20,6 +20,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as EffectOutbox from "./EffectOutbox.ts";
+import { sharesNativeSession } from "./desktopSessionThreads.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@marion-code/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -584,12 +585,17 @@ export const make = Effect.gen(function* () {
         ...retryableRuns,
         ...queuedRunsInDeliveryOrder({ runs: queuedRuns, messages: queuedMessages }),
       ];
+      // Only another app kept these replies back, not a run that this restart cut.
+      const waitsForOtherApp =
+        sharesNativeSession(projection.thread.id) &&
+        runs.length === 0 &&
+        unstartedRuns.length === 0;
       for (const [index, run] of heldRuns.entries()) {
         if (bufferedMessageIds.has(run.userMessageId)) {
           runs.push(run);
           continue;
         }
-        if (run.queueHeld === true && retryableRuns.length === 0) continue;
+        if (waitsForOtherApp || (run.queueHeld === true && retryableRuns.length === 0)) continue;
         events.push({
           id: yield* allocateEventId(),
           type: "run.updated",

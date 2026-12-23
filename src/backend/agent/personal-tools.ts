@@ -51,7 +51,7 @@ const ASK_CODER_TOOL = "ask_coder";
 const START_CLOUD_SESSION_TOOL = "start_cloud_session";
 const REQUEST_APP_CONNECTION_TOOL = "request_app_connection";
 
-export const CLAUDE_CLOUD_SETTINGS = { permissionMode: "auto", model: "claude-opus-5-5", effort: "medium" } as const;
+export const CLAUDE_CLOUD_SETTINGS = { permissionMode: "auto", model: "claude-opus-5-6", effort: "medium" } as const;
 
 export const PERSONAL_TOOLS: ReadonlySet<string> = new Set([
   ASK_CODER_TOOL,
@@ -86,7 +86,7 @@ export const coderRequestSchema = z.strictObject({
     .max(INPUT_LIMITS.identifier)
     .optional()
     .describe(
-      "Model id, such as claude-opus-5-5 or claude-sonnet-5-5 for claude, gpt-6.2-sol for codex, gemini-4-neon for antigravity. Use the model the owner names; leave unset for the owner's default.",
+      "Model id, such as claude-opus-5-6 or claude-sonnet-5-6 for claude, gpt-6.3-astra for codex, gemini-4-neon for antigravity. Use the model the owner names; omit for the owner's default.",
     ),
   effort: z.enum(CODER_EFFORTS).optional().describe("Leave unset to use the owner's default effort for this provider."),
   new_session: z.boolean().optional().describe("True to start fresh instead of continuing the last session there."),
@@ -249,7 +249,7 @@ export const PERSONAL_TOOL_DEFINITIONS = [
   {
     name: START_CLOUD_SESSION_TOOL,
     description:
-      "Start a Builder in the cloud: a Claude Opus 5.5 Medium session in Auto mode on claude.ai for an exact GitHub repository. Pass repo (owner/name); a local folder is optional. Marion Agent checks the Claude sign-in, Auto mode, and GitHub access before it asks the owner to approve each start. Use this, not a local run, when the owner asks for cloud work or your Builder location is Cloud. The call reports any failed check or returns the session link.",
+      "Start a Builder in the cloud: a Claude Opus 5.6 Medium session in Auto mode on claude.ai for an exact GitHub repository. Pass repo (owner/name); a local folder is optional. Marion Agent checks the Claude sign-in, Auto mode, and GitHub access before it asks the owner to approve each start. Use this, not a local run, when the owner asks for cloud work or your Builder location is Cloud. The call reports any failed check or returns the session link.",
     shape: startCloudSessionToolSchema.shape,
   },
   {
@@ -484,7 +484,7 @@ const askCloudBuilder = Effect.fn("PersonalTools.askCloudBuilder")(function* (
       `The Builder location is Cloud, and cloud Builders run only on Claude. Marion Agent did not run ${String(args.provider)} on this Mac. Ask the owner to set the Builder location to Local to use it.`,
     );
   if (args.model !== undefined && args.model !== CLAUDE_CLOUD_SETTINGS.model)
-    return marionToolFailure("Cloud Builders run Claude Opus 5.5 at Medium effort. Leave model out.");
+    return marionToolFailure("Cloud Builders run Claude Opus 5.6 at Medium effort. Leave model out.");
   const parsed = cloudAskSchema.safeParse(args);
   if (!parsed.success) return marionToolFailure(`The ask_coder request is not valid: ${parsed.error.message}`);
   return yield* runCloudBuilder({ repo, folder: parsed.data.folder ?? null, goal: parsed.data.prompt }, host, context);
@@ -1024,7 +1024,7 @@ const runCloudBuilder = Effect.fn("PersonalTools.runCloudBuilder")(function* (
   if (Result.isFailure(preflight)) return marionToolFailure(context.redact(preflight.failure.detail));
   const plan = preflight.success;
   const source = plan.managed ? "a fresh GitHub checkout" : plan.folder;
-  const launch = `Start a Builder in the cloud: Claude Opus 5.5 Medium in Auto mode on claude.ai for ${plan.repo} (from ${source}): ${input.goal.slice(0, 400)}`;
+  const launch = `Start a Builder in the cloud: Claude Opus 5.6 Medium in Auto mode on claude.ai for ${plan.repo} (from ${source}): ${input.goal.slice(0, 400)}`;
   const answer = yield* context.approve(
     needsGrant && folder !== null ? folderGrantRequest(context.agent.name, folder, launch) : launch,
   );

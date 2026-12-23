@@ -1,23 +1,10 @@
 # `packages/team-client`
 
-`@marion/team-client` holds the Team connection code that desktop, mobile, and the public web
-client share: the remote directory, the authenticated WebRTC peer, recovery, file transfer, and
-WebRTC framing. It also holds the Dynamic Island state (`dynamic-island-coordinator.ts`), which the
-macOS island and the iOS Live Activity both read, so the two show the same event for the same state.
-It holds the routine schedule (`routine-schedule.ts`) and calendar (`routine-calendar.ts`) too: the
-host fires runs with them, and the desktop and phone calendars place runs with the same code.
-The profile stats (`profile-stats.ts`) are here because the desktop
-Profile tab and the phone Profile page show the same numbers.
+`@marion/team-client` holds logic with no platform code that main, the backend and the UI share, so
+that all of them give the same answer: routine schedules and calendars, Dynamic Island state,
+notifications, plan limits, profile stats and load recovery. The host fires routine runs with the same
+`routine-schedule.ts` that draws the calendar. The name is old: there is no Team API client here.
 
-- Do not change the meaning of a shipped wire format. `webrtc-framing.ts` encodes the frames of
-  Team protocol v2, and hosts and clients of older releases still use it. Put a new behaviour behind
-  a new protocol version or capability in `packages/contracts/src/team-protocol`. See
-  [contract rules](../contracts/AGENTS.md).
-- Keep the code independent of Electron, Node, and the DOM beyond WebRTC and `fetch`. Mobile runs it
-  in React Native. Pass platform objects in as arguments, as `TeamClientFetch` does.
-- Do not re-export `@marion/contracts/team-protocol` from `index.ts`. That barrel adds every
-  frozen protocol codec and adapter to each consumer of the root export. On React Native and in a
-  browser, that is bundle weight for protocol versions that the client never uses. A consumer that
-  needs a protocol symbol imports it from its contracts subpath. Each module of this package has
-  its own subpath in `package.json`.
-- Do not log tokens, tickets, or message bodies.
+- Keep the code independent of Electron, Node and the DOM. Pass platform objects in as arguments.
+- There is no barrel. Each module has its own subpath in `package.json`; add one for a new module.
+- Do not log tokens or message bodies.

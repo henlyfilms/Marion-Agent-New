@@ -19,6 +19,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Statement from "effect/sql/Statement";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -27,9 +28,12 @@ import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
+import * as DesktopSessionGate from "./desktopSessionGate.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProviderAdapter from "@marion-code/provider-core/server/ProviderAdapter";
 
 const forkCases = (
@@ -562,7 +566,7 @@ const writeParentRun = (input: {
   });
 
 /** Marks `threadId` as imported from V1 and gives it one runless imported user message. */
-const writeImportedHistory = (threadId: ThreadId, text: string) =>
+const writeImportedHistory = (threadId: ThreadId, text: string, ordinal = 1) =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     const eventSink = yield* EventSink.EventSinkV2;
@@ -571,19 +575,19 @@ const writeImportedHistory = (threadId: ThreadId, text: string) =>
     yield* eventSink.write({
       events: [
         {
-          id: EventId.make(`${threadId}:imported`),
+          id: EventId.make(`${threadId}:imported:${ordinal}`),
           type: "thread.metadata-updated",
           threadId,
           occurredAt: now,
           payload: { ...thread, historyOrigin: "v1_import" },
         },
         {
-          id: EventId.make(`${threadId}:imported-item`),
+          id: EventId.make(`${threadId}:imported-item:${ordinal}`),
           type: "turn-item.updated",
           threadId,
           occurredAt: now,
           payload: {
-            id: TurnItemId.make(`${threadId}:imported-item`),
+            id: TurnItemId.make(`${threadId}:imported-item:${ordinal}`),
             threadId,
             runId: null,
             nodeId: null,
@@ -591,7 +595,7 @@ const writeImportedHistory = (threadId: ThreadId, text: string) =>
             providerTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
-            ordinal: 1,
+            ordinal,
             status: "completed",
             title: null,
             startedAt: now,
@@ -601,7 +605,7 @@ const writeImportedHistory = (threadId: ThreadId, text: string) =>
             createdBy: "user",
             creationSource: "web",
             inputIntent: "turn_start",
-            messageId: MessageId.make(`${threadId}:imported-message`),
+            messageId: MessageId.make(`${threadId}:imported-message:${ordinal}`),
             text,
             attachments: [],
           },
@@ -1104,6 +1108,133 @@ it.effect("a side chat opened during the parent's first turn starts from a diges
     assert.isNotNull((yield* orchestrator.getThreadProjection(sideChatId)).thread.deletedAt);
   }).pipe(Effect.provide(forkCases[0]!.layer)),
 );
+
+const layerDesktopFork = Layer.mergeAll(
+  ProviderReplayHarness.layerWithRegistry(
+    { name: "fork-desktop-session" },
+    ProviderAdapterRegistry.layerFromAdapters([forkCases[0]!.adapter]),
+    { runEffectWorker: false, databaseLayer: SqlitePersistence.layerMemory },
+  ),
+  TurnItemPositionStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("a side chat of a desktop session also gets what the other app wrote later", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const parentId = ThreadId.make("desktop-session:codex:side-chat-parent");
+    const sideChatId = ThreadId.make("side-chat-of-desktop-session");
+    yield* createParent(parentId);
+    yield* writeImportedHistory(parentId, "WRITTEN_BEFORE");
+    yield* writeParentRun({
+      threadId: parentId,
+      runId: RunId.make("side-chat-desktop-run"),
+      ordinal: 1,
+      status: "completed",
+      text: "WRITTEN_HERE",
+      stable: true,
+    });
+    const positions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
+    yield* positions.allocate({
+      threadId: parentId,
+      turnItemId: TurnItemId.make(`${parentId}:imported-item:2`),
+      runId: null,
+      runOrdinal: 1,
+    });
+    yield* writeImportedHistory(parentId, "WRITTEN_LATER", 2);
+    yield* orchestrator.dispatch({
+      type: "thread.fork",
+      commandId: CommandId.make("side-chat-desktop-fork"),
+      sourceThreadId: parentId,
+      targetThreadId: sideChatId,
+      sourcePoint: { type: "latest_stable" },
+      sideChat: true,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make("side-chat-desktop-first-message"),
+      threadId: sideChatId,
+      messageId: MessageId.make("side-chat-desktop-first-message"),
+      text: "What changed?",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "user",
+      creationSource: "web",
+    });
+    const texts = (yield* orchestrator.getThreadProjection(sideChatId)).contextHandoffs
+      .map(({ summaryText }) => summaryText)
+      .join("\n");
+    assert.include(texts, "WRITTEN_LATER");
+    assert.notInclude(texts, "WRITTEN_BEFORE");
+  }).pipe(Effect.provide(layerDesktopFork)),
+);
+
+it.effect("keeps the order of two replies when the other app closes the chat between them", () => {
+  let checks = 0;
+  const free = () => Effect.succeed("free" as const);
+  // The check before the second reply still finds the other app. Each later check does not.
+  const gate = {
+    claim: () => Effect.sync(() => ((checks += 1) <= 2 ? ("working" as const) : ("free" as const))),
+    peek: free,
+    takeOver: free,
+    refresh: () => Effect.succeed(0),
+  };
+  return Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const threadId = ThreadId.make("desktop-session:codex:two-replies");
+    yield* createParent(threadId);
+    yield* writeParentRun({
+      threadId,
+      runId: RunId.make("two-replies-earlier"),
+      ordinal: 1,
+      status: "completed",
+      text: "earlier",
+      stable: true,
+    });
+    const send = (name: string) =>
+      orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(`two-replies-${name}`),
+        threadId,
+        messageId: MessageId.make(`two-replies-${name}`),
+        text: name,
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "user",
+        creationSource: "web",
+      });
+    const states = orchestrator
+      .getThreadProjection(threadId)
+      .pipe(
+        Effect.map(({ messages, runs }) =>
+          runs
+            .slice(1)
+            .map((run) => [
+              messages.find((message) => message.runId === run.id && message.role === "user")?.text,
+              run.status === "queued",
+            ]),
+        ),
+      );
+    yield* send("first");
+    yield* send("second");
+    assert.deepEqual(yield* states, [
+      ["first", true],
+      ["second", true],
+    ]);
+    yield* orchestrator.resumeDesktopReplies;
+    assert.deepEqual(yield* states, [
+      ["first", false],
+      ["second", true],
+    ]);
+  }).pipe(
+    Effect.provide(
+      layerDesktopFork.pipe(
+        Layer.provide(Layer.succeed(DesktopSessionGate.DesktopSessionGate, gate)),
+      ),
+    ),
+  );
+});
 
 it.effect("merge-back rejects a second fork's context until the first is consumed", () =>
   Effect.gen(function* () {

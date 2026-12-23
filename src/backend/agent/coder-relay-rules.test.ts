@@ -33,10 +33,10 @@ describe("decideCoderRun", () => {
     expect(decideCoderRun({ provider: "claude" }, READY)).toEqual({
       kind: "run",
       provider: "claude",
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       effort: "medium",
     });
-    expect(decideCoderRun({ provider: "codex" }, READY)).toMatchObject({ model: "gpt-6.2-sol", effort: "medium" });
+    expect(decideCoderRun({ provider: "codex" }, READY)).toMatchObject({ model: "gpt-6.3-astra", effort: "medium" });
     expect(decideCoderRun({ provider: "gemini" }, READY)).toMatchObject({ model: "gemini-4-neon", effort: "medium" });
   });
 
@@ -101,8 +101,8 @@ describe("decideCoderRun", () => {
       },
     });
     expect(defaults.gemini.model).toBe("gemini-4-neon");
-    expect(defaults.codex.model).toBe("gpt-6.2-sol");
-    expect(defaults.claude.model).toBe("claude-opus-5-5");
+    expect(defaults.codex.model).toBe("gpt-6.3-astra");
+    expect(defaults.claude.model).toBe("claude-opus-5-6");
     expect(coderModelFits("codex", "gpt-5.3-codex")).toBe(true);
     expect(coderModelFits("gemini", "Gemini-3.8-flash")).toBe(true);
     expect(coderModelFits("gemini", "claude-opus-5-5")).toBe(false);

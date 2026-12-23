@@ -31,7 +31,7 @@ marion-cli run "Ada" "Run the tests and tell me what failed" --wait
 marion-cli run "Ada" - --wait --json < task.md     # the task from standard input, one JSON answer
 marion-cli status "Ada" <deliveryId>               # a delivery that an earlier run left
 marion-cli agent set-account "Ada" <accountId>     # or "default" for the provider's own sign-in
-marion-cli agent set-model "Ada" claude-opus-5-5 --effort high
+marion-cli agent set-model "Ada" claude-opus-5-6 --effort high
 marion-cli agent new-chat "Ada"                    # the agent forgets the chat; its setup stays
 ```
 
@@ -182,7 +182,7 @@ not use the request limit.
 
 ### `POST /v1/agents/:agentId/settings`
 
-Send one or more of `{ "provider": "claude", "model": "claude-opus-5-5", "reasoningEffort": "high",
+Send one or more of `{ "provider": "claude", "model": "claude-opus-5-6", "reasoningEffort": "high",
 "providerAccountId": "default" }` with `Content-Type: application/json`. This is the same change as
 the model and account controls in the agent's settings. `providerAccountId` is an account ID from
 **Settings > Providers**, `default` for the provider's own sign-in, or `null`. A `model` without

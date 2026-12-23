@@ -6,7 +6,11 @@ import { createMarionLogger, toLogValue } from "@marion/logging";
 import { app, shell } from "electron";
 import { resolveAntigravityCli, resolveClaudeCli, resolveCodexCli } from "../backend/cli";
 import { runCauseEffect } from "../backend/effect-boundary";
-import { type ExternalSessionContinuations, ExternalSessions } from "../backend/external-sessions/external-sessions";
+import {
+  type ExternalSessionContinuations,
+  type ExternalSessionOverride,
+  ExternalSessions,
+} from "../backend/external-sessions/external-sessions";
 import type { SessionCli } from "../backend/external-sessions/session-processes";
 
 const logger = createMarionLogger("external-sessions");
@@ -34,6 +38,7 @@ async function removeOldReplyPlugin(claudeConfigDirectory: string): Promise<void
 export function createExternalSessions(
   executablePath: (app: ExternalSessionApp) => string | null,
   continuations: ExternalSessionContinuations,
+  overrideOf: (sessionId: string) => ExternalSessionOverride | undefined,
 ): ExternalSessions {
   const home = sessionsHome();
   const resolved = new Map<ExternalSessionApp, { at: number; cli: Promise<SessionCli> }>();
@@ -45,6 +50,7 @@ export function createExternalSessions(
     codexHome: (app.isPackaged && process.env.CODEX_HOME) || join(home, ".codex"),
     geminiHome: join(home, ".gemini"),
     continuations,
+    overrideOf,
     resolveCli: (provider) => {
       const known = resolved.get(provider);
       if (known && Date.now() - known.at < CLI_AGE_MS) return known.cli;

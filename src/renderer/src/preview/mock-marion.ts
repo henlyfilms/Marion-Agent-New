@@ -195,6 +195,7 @@ import {
   type SendMessageInput,
   type SetAgentAvatarInput,
   type SetMessageReactionInput,
+  type SetQueuePausedInput,
   type SharedTable,
   SIDEBAR_PEOPLE_SECTION_ID,
   SIDEBAR_UNASSIGNED_SECTION_ID,
@@ -3644,6 +3645,17 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         );
         queues.set(input.agentId, queue);
         emitAgentEvent({ type: "queue-changed", snapshot: queue });
+      },
+      setQueuePaused: async (input: SetQueuePausedInput) => {
+        const queue = queues.get(input.agentId) ?? emptyQueue(input.agentId);
+        queue.deliveries = queue.deliveries.map((delivery) => {
+          const { held: _held, ...released } = delivery;
+          if (delivery.status !== "queued" || delivery.sender.kind !== "user") return delivery;
+          if (input.deliveryId !== undefined && input.deliveryId !== delivery.id) return delivery;
+          return input.paused ? { ...delivery, held: true } : released;
+        });
+        queues.set(input.agentId, queue);
+        emitAgentEvent({ type: "queue-changed", snapshot: structuredClone(queue) });
       },
       reorderQueue: async (input: ReorderQueueInput) => {
         const queue = queues.get(input.agentId) ?? emptyQueue(input.agentId);

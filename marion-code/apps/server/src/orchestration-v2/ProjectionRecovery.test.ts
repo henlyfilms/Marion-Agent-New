@@ -64,7 +64,7 @@ const createThread = Effect.fn(function* (
 ) {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const now = yield* DateTime.now;
-  const threadId = ThreadId.make(`thread:recovery:${name}`);
+  const threadId = overrides.id ?? ThreadId.make(`thread:recovery:${name}`);
   const thread: OrchestrationV2AppThread = {
     createdBy: "user",
     creationSource: "web",
@@ -209,6 +209,60 @@ it.effect.each(["startup", "shutdown"] as const)(
         assert.isTrue(projection.runs[0]?.queueHeld);
       }
       assert.deepEqual(yield* projections.getRecoveryThreadIds("runtime"), []);
+    }).pipe(Effect.provide(layerRecoveryTest)),
+);
+
+it.effect.each(["startup", "shutdown"] as const)(
+  "%s holds a reply to a desktop session only when the restart cut a run",
+  (trigger) =>
+    Effect.gen(function* () {
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+      const now = yield* DateTime.now;
+      const withReply = Effect.fnUntraced(function* (name: string, cut: boolean) {
+        const id = ThreadId.make(`desktop-session:claudeAgent:${trigger}-${name}`);
+        const threadId = yield* createThread(name, { id });
+        yield* createRun(threadId, cut ? "running" : "completed");
+        const messageId = MessageId.make(`message:${threadId}`);
+        const runId = yield* createRun(threadId, "queued", {
+          ordinal: 2,
+          userMessageId: messageId,
+          startedAt: null,
+          queuePosition: 1,
+        });
+        yield* projections.apply({
+          id: EventId.make(`message:${threadId}`),
+          type: "message.updated",
+          threadId,
+          runId,
+          occurredAt: now,
+          payload: {
+            id: messageId,
+            threadId,
+            runId,
+            nodeId: null,
+            role: "user",
+            text: "A reply that waits",
+            attachments: [],
+            streaming: false,
+            createdAt: now,
+            updatedAt: now,
+            createdBy: "user",
+            creationSource: "web",
+          },
+        });
+        return threadId;
+      });
+      const waiting = yield* withReply("waiting", false);
+      const cut = yield* withReply("cut", true);
+      yield* recovery.reconcile(trigger);
+      const reply = (threadId: ThreadId) =>
+        projections
+          .getThreadProjection(threadId)
+          .pipe(Effect.map(({ runs }) => [runs[1]?.status, runs[1]?.queueHeld === true]));
+      assert.deepEqual(yield* reply(waiting), ["queued", false]);
+      assert.isTrue(yield* projections.canStartQueuedRun(waiting));
+      assert.deepEqual(yield* reply(cut), ["queued", true]);
     }).pipe(Effect.provide(layerRecoveryTest)),
 );
 

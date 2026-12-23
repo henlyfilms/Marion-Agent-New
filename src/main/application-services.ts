@@ -323,6 +323,7 @@ import {
 import { BuilderProviderInstances, builderSavedKeyEnvironment } from "./marion-code/builder-provider-instances";
 import { BuilderThreadRuns } from "./marion-code/builder-thread-runs";
 import { DESKTOP_CONTINUATIONS_FILE, DesktopSessionContinuer } from "./marion-code/desktop-session-continuer";
+import { DESKTOP_OVERRIDES_FILE, DesktopSessionOverrides } from "./marion-code/desktop-session-overrides";
 import { MarionCodeClient } from "./marion-code/marion-code-client";
 import { removeStaleMarionCodeCookies } from "./marion-code/marion-code-cookies";
 import { marionCodeDevHome } from "./marion-code/marion-code-dev-home";
@@ -669,6 +670,7 @@ export interface ApplicationServices {
   crm: CrmHandle;
   externalSessions: ExternalSessions;
   desktopSessionContinuer: DesktopSessionContinuer;
+  desktopSessionOverrides: DesktopSessionOverrides;
   providerRuntimes: ProviderRuntimeManager;
   providerCredentials: ProviderCredentialStore;
   mcpOAuth: McpOAuth;
@@ -1790,10 +1792,12 @@ export async function createApplicationServices({
     spareFolder: () => join(filesHome, "Marion", "Desktop sessions"),
     home: filesHome,
   });
-  await desktopSessionContinuer.load();
+  const desktopSessionOverrides = new DesktopSessionOverrides(join(app.getPath("userData"), DESKTOP_OVERRIDES_FILE));
+  await Promise.all([desktopSessionContinuer.load(), desktopSessionOverrides.load()]);
   const externalSessions = createExternalSessions(
     (provider) => providerRuntimes.executablePath(provider) ?? null,
     desktopSessionContinuer,
+    desktopSessionOverrides.of,
   );
   const selfBuildSessions = new SelfBuildSessions({
     connection: () => marionCodeForBuilders?.connection() ?? Effect.succeed(null),
@@ -3645,6 +3649,7 @@ export async function createApplicationServices({
     skills,
     externalSessions,
     desktopSessionContinuer,
+    desktopSessionOverrides,
     routineFeed,
     events,
     eventsRuntime,

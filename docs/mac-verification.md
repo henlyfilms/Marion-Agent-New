@@ -78,13 +78,13 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
 
 ## Providers and models
 
-- [ ] Claude Code runs a real turn in `auto` permission mode on `claude-opus-5-5` at Medium effort.
-- [ ] Codex runs a real turn on `gpt-6.2-sol` at Medium effort.
+- [ ] Claude Code runs a real turn in `auto` permission mode on `claude-opus-5-6` at Medium effort.
+- [ ] Codex runs a real turn on `gpt-6.3-astra` at Medium effort.
 - [ ] Gemini runs a real turn on `gemini-4-neon` at Medium effort.
 - [ ] A sign-in problem shows the sign-in card for that provider only.
 - [ ] Quit, Stop and an app update leave no provider process behind (`ps -ax | grep -E 'claude|codex|agy'`).
-- [ ] Settings > Models shows Codex as the default provider, and `gpt-6.2-sol`, `gemini-4-neon` and
-      `claude-opus-5-5`, each at Medium. A change stays after a restart
+- [ ] Settings > Models shows Codex as the default provider, and `gpt-6.3-astra`, `gemini-4-neon` and
+      `claude-opus-5-6`, each at Medium. A change stays after a restart
       (`~/Library/Application Support/Marion Agent Next/marion-model-defaults-v1.json`).
 - [ ] A new agent made in the form without a model change shows "Follows the default model" and "Effort: Medium, the default of this provider".
 - [ ] An agent from before Phase 4 keeps its provider, model and effort, and shows "Use the default
@@ -273,7 +273,7 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
 - [ ] Select Import. Each agent of the export shows in the sidebar with its label, avatar, model,
       instructions (AGENTS.md), memories, skills and routines. The primary agent is the executive.
       One-time routines that already ran are off. The universal memory is locked. Settings > Models
-      keeps `claude-opus-5-5` for Claude when the export has no Claude default.
+      keeps `claude-opus-5-6` for Claude when the export has no Claude default.
 - [ ] Import the same file again: the preview shows 0 to add and 0 to update, and nothing changes.
 - [ ] Turn off one change (for example the short names) and import again: only those agents update,
       and no agent is duplicated. `marion-import-ledger-v1.json` is in the same folder.

@@ -539,6 +539,12 @@ export function agentSteersTurns(
   );
 }
 
+const NO_SIDE_QUESTION_PROVIDERS = ["muse", "hermes", "acp"] as const satisfies readonly AgentProviderId[];
+
+export function answersSideQuestions(provider: AgentProviderRef): boolean {
+  return !isOneOf(NO_SIDE_QUESTION_PROVIDERS, provider);
+}
+
 export function agentProviderName(provider: AgentProviderId): string {
   return AGENT_PROVIDER_DESCRIPTOR_TABLE[provider].displayName;
 }

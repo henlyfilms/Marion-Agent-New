@@ -1,10 +1,10 @@
-import { T, useGT, useMessages } from "gt-react";
-import { SearchIcon, SquareTerminalIcon } from "lucide-react";
+import { T, part, plural, useGT, useMessages } from "gt-react";
+import { ChevronDownIcon, SearchIcon, SquareTerminalIcon } from "lucide-react";
 import { memo, useState, type ReactNode } from "react";
 
 import { formatModelSlugName } from "@marion-code/shared/model";
 import { useNowMinute } from "~/hooks/useNowMinute";
-import type { ExternalSession, ExternalSessionList } from "~/lib/externalSessions";
+import type { ExternalSession, ExternalSessionListContent } from "~/lib/externalSessions";
 import { cn } from "~/lib/utils";
 import { formatRelativeTimeLabel } from "~/timestampFormat";
 
@@ -21,9 +21,12 @@ import {
   folderName,
   groupDesktopSessions,
   type DesktopAppFilter,
+  type DesktopSessionRow,
 } from "./desktopSessions.logic";
 import { DesktopActivityDot, DesktopAppIcon, useDesktopActivityLabel } from "./DesktopSessionMarks";
 
+const ROWS_PER_PAGE = 100;
+const NO_HELPERS: readonly ExternalSession[] = [];
 const SKELETON_ROWS = ["w-3/5", "w-4/5", "w-2/5", "w-3/4", "w-1/2", "w-2/3"] as const;
 
 export interface DesktopSessionPreferences {
@@ -41,7 +44,7 @@ export function DesktopSessionListPane({
   onSelect,
   onRetry,
 }: {
-  readonly list: ExternalSessionList | null;
+  readonly list: ExternalSessionListContent | null;
   readonly error: string | null;
   readonly selectedId: string | null;
   readonly preferences: DesktopSessionPreferences;
@@ -53,7 +56,7 @@ export function DesktopSessionListPane({
   const gt = useGT();
   const [text, setText] = useState("");
   const groups = groupDesktopSessions(list?.sessions ?? [], { ...preferences, text });
-  const shownCount = groups.active.length + groups.recent.length;
+  const shownCount = groups.active.length + groups.recent.length + groups.archived.length;
   const filtered = preferences.app !== "all" || text.trim() !== "";
 
   return (
@@ -145,15 +148,24 @@ export function DesktopSessionListPane({
             )}
             <SessionGroup
               title={gt`Open now`}
-              sessions={groups.active}
+              rows={groups.active}
               selectedId={selectedId}
               onSelect={onSelect}
             />
             <SessionGroup
               title={gt({ context: "group of sessions" })`Recent`}
-              sessions={groups.recent}
+              rows={groups.recent}
               selectedId={selectedId}
               onSelect={onSelect}
+            />
+            <SessionGroup
+              key={`archived:${text.trim() !== ""}`}
+              title={gt({ context: "group of sessions" })`Archived`}
+              rows={groups.archived}
+              selectedId={selectedId}
+              onSelect={onSelect}
+              collapsible
+              startsOpen={text.trim() !== ""}
             />
             {shownCount > 0 ? null : (
               <ListEmpty
@@ -188,16 +200,9 @@ export function DesktopSessionListPane({
                 ) : null}
               </ListEmpty>
             )}
-            <div className="flex flex-col gap-1.5 px-2 pt-3 pb-2 text-xs text-muted-foreground">
-              {list.truncated ? (
-                <p>
-                  <T>Only the newest sessions are here.</T>
-                </p>
-              ) : null}
-              <p>
-                <T>Chats on claude.ai and chatgpt.com stay in the cloud, so they are not here.</T>
-              </p>
-            </div>
+            <p className="px-2 pt-3 pb-2 text-xs text-muted-foreground">
+              <T>Cloud chats (claude.ai, chatgpt.com, the Gemini app) are not here.</T>
+            </p>
           </>
         )}
       </div>
@@ -207,42 +212,109 @@ export function DesktopSessionListPane({
 
 function SessionGroup({
   title,
-  sessions,
+  rows,
   selectedId,
   onSelect,
+  collapsible = false,
+  startsOpen = true,
 }: {
   readonly title: string;
-  readonly sessions: readonly ExternalSession[];
+  readonly rows: readonly DesktopSessionRow[];
   readonly selectedId: string | null;
   readonly onSelect: (sessionId: string) => void;
+  readonly collapsible?: boolean;
+  readonly startsOpen?: boolean;
 }) {
   const nowMs = Date.parse(`${useNowMinute()}:00Z`);
-  if (sessions.length === 0) return null;
+  const [open, setOpen] = useState(startsOpen);
+  if (rows.length === 0) return null;
   return (
     <section aria-label={title} className="pb-2">
-      <h2 className="px-2 pt-1 pb-1 text-xs font-medium text-muted-foreground">{title}</h2>
-      <ul className="flex flex-col gap-px">
-        {sessions.map((session) => (
-          <SessionRow
-            key={session.id}
-            session={session}
-            current={session.id === selectedId}
-            nowMs={nowMs}
-            onSelect={onSelect}
-          />
-        ))}
-      </ul>
+      {collapsible ? (
+        <h2>
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 pt-1 pb-1 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          >
+            {title}
+            <span className="font-normal tabular-nums">{rows.length}</span>
+            <ChevronDownIcon
+              aria-hidden
+              className={cn("size-3 transition-transform", !open && "-rotate-90")}
+            />
+          </button>
+        </h2>
+      ) : (
+        <h2 className="px-2 pt-1 pb-1 text-xs font-medium text-muted-foreground">{title}</h2>
+      )}
+      {open ? (
+        <Paged items={rows} listClassName="flex flex-col gap-px">
+          {({ session, helpers }) => (
+            <SessionRow
+              key={session.id}
+              session={session}
+              helpers={helpers}
+              current={session.id === selectedId}
+              selectedHelper={helpers.find(({ id }) => id === selectedId)?.id ?? null}
+              nowMs={nowMs}
+              onSelect={onSelect}
+            />
+          )}
+        </Paged>
+      ) : null}
     </section>
   );
 }
 
+function Paged<Item>({
+  items,
+  listClassName,
+  children,
+}: {
+  readonly items: readonly Item[];
+  readonly listClassName: string;
+  readonly children: (item: Item) => ReactNode;
+}) {
+  const [count, setCount] = useState(ROWS_PER_PAGE);
+  const more = Math.min(items.length - count, ROWS_PER_PAGE);
+  return (
+    <>
+      <ul className={listClassName}>{items.slice(0, count).map(children)}</ul>
+      {more > 0 ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="mt-1 w-full text-muted-foreground"
+          onClick={() => setCount(count + ROWS_PER_PAGE)}
+        >
+          <ShowMore count={more} />
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+function ShowMore({ count }: { readonly count: number }) {
+  const gt = useGT();
+  return gt`${plural(
+    { count },
+    { one: part`Show ${{ count }} more`, other: part`Show ${{ count }} more` },
+  )}`;
+}
+
 const SessionRow = memo(function SessionRow({
   session,
+  helpers = NO_HELPERS,
+  selectedHelper = null,
   current,
   nowMs,
   onSelect,
 }: {
   readonly session: ExternalSession;
+  readonly helpers?: readonly ExternalSession[];
+  readonly selectedHelper?: string | null;
   readonly current: boolean;
   readonly nowMs: number;
   readonly onSelect: (sessionId: string) => void;
@@ -250,6 +322,7 @@ const SessionRow = memo(function SessionRow({
   const gt = useGT();
   const resolve = useMessages();
   const activityLabel = useDesktopActivityLabel();
+  const [open, setOpen] = useState(selectedHelper !== null);
   const activity = desktopSessionActivity(session);
   const age =
     session.updatedAt === 0
@@ -297,6 +370,41 @@ const SessionRow = memo(function SessionRow({
           )}
         </span>
       </button>
+      {helpers.length === 0 ? null : (
+        <div className="ps-8">
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          >
+            <ChevronDownIcon
+              aria-hidden
+              className={cn("size-3 transition-transform", !open && "-rotate-90")}
+            />
+            {gt`${plural(
+              { count: helpers.length },
+              {
+                one: part`${{ count: helpers.length }} helper`,
+                other: part`${{ count: helpers.length }} helpers`,
+              },
+            )}`}
+          </button>
+          {open ? (
+            <Paged items={helpers} listClassName="flex flex-col gap-px">
+              {(helper) => (
+                <SessionRow
+                  key={helper.id}
+                  session={helper}
+                  current={helper.id === selectedHelper}
+                  nowMs={nowMs}
+                  onSelect={onSelect}
+                />
+              )}
+            </Paged>
+          ) : null}
+        </div>
+      )}
     </li>
   );
 });

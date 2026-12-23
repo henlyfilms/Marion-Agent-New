@@ -9,11 +9,11 @@ interface HostPollState<Value> {
   readonly error: string | null;
 }
 
-function isPageShown(): boolean {
+export function isPageShown(): boolean {
   return document.visibilityState === "visible" && isShownByMarionAgent();
 }
 
-function subscribePageShown(listener: () => void): () => void {
+export function subscribePageShown(listener: () => void): () => void {
   const unsubscribe = subscribeShownByMarionAgent(listener);
   document.addEventListener("visibilitychange", listener);
   return () => {
@@ -26,9 +26,12 @@ export function useHostPoll<Value>({
   load,
   everyMs,
   initial = null,
+  key = null,
 }: {
   readonly load: () => Promise<Value>;
   readonly everyMs: number;
+  /** Another key reads again at once. */
+  readonly key?: string | null;
   /** A value from an earlier visit. The page shows it at once and reads again. */
   readonly initial?: Value | null;
 }): HostPollState<Value> & { readonly refresh: () => void } {
@@ -63,7 +66,7 @@ export function useHostPoll<Value>({
       started.stop();
       poll.current = null;
     };
-  }, [everyMs]);
+  }, [everyMs, key]);
 
   return { ...state, refresh: () => poll.current?.refresh() };
 }

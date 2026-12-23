@@ -1,26 +1,20 @@
 # Shared SolidJS UI
 
-Follow the SolidJS, accessibility, and design-token guidance in
-[renderer instructions](../../src/renderer/AGENTS.md).
+`@marion/ui` owns the shared controls and feature components of the app, the preview and Storybook.
+Follow the SolidJS and design-token rules in
+[renderer instructions](../../src/renderer/AGENTS.md). To pick a control, read
+[the UI foundation](../../docs/ui-foundation.md#which-component-to-pick).
 
-This package owns shared primitives and feature UI: sidebar, account screens, server controls,
-message rendering, composer editor, attachments, preview renderers, and reusable settings panels.
-Primitives live in `src/`; feature components and their local interaction logic live in
-`src/features/<domain>/`. Export features through explicit package subpaths. Shared display
-models live in `src/data.ts`.
-
-Keep app contexts, desktop persistence, host transports, and platform controllers in consumers.
-Do not import renderer, main, backend, or preload code, or call `window.marion` here.
-Receive data and actions through typed props and callbacks. Move components; do not copy them.
-The one exception is interface text: call `useText()` from `@marion/ui/text` for `t`, `format`
-and `errorMessage`. Do not add a `t` prop. See [docs/i18n.md](../../docs/i18n.md).
-Preserve existing markup, styles, and behavior unless the user requests a design change.
-Shared feature CSS lives in this package. The app stylesheet imports it in the existing order.
-`features/conversation/conversation.css` is the ordered style manifest. Keep component rules in
-its `styles/` directory and preserve override order. Do not import those fragments separately.
-Keep platform features in typed content slots or adapters, not environment checks in shared UI.
-Biome rejects desktop preload access as well as application imports; keep its boundary fixtures
-in `tools/ui-foundation/fixtures` when extending the rule.
-
-Check affected desktop, public web, preview, and Storybook consumers. Run focused checks only, as
-required by the root instructions. Native mobile consumes shared brand tokens and contracts, not this UI.
+- Primitives live in `src/`. Feature components and their local interaction logic live in
+  `src/features/<domain>/`, and each has an explicit package subpath. Shared display models live in
+  `src/data.ts`.
+- Receive data and actions through typed props and callbacks. Application contexts, storage, IPC and
+  platform controllers stay in the renderer: no imports of application code and no `window.marion`.
+  Put a platform feature in a typed content slot or an adapter, not in an environment check.
+- The one exception is interface text: call `useText()` from `@marion/ui/text` for `t`, `format` and
+  `errorMessage`. Do not add a `t` prop. See [docs/i18n.md](../../docs/i18n.md).
+- When you share a component, move it. Do not copy it.
+- Keep existing markup, styles and behavior unless the owner asks for a design change.
+- Shared feature CSS lives here, and the app stylesheet imports it in a fixed order that is the cascade.
+  `features/conversation/conversation.css` is an ordered manifest of the files in its `styles/` folder.
+  Do not import those files separately or change their order.

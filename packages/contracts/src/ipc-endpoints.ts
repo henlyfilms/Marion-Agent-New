@@ -364,8 +364,12 @@ import type {
   ExternalSessionContinueInput,
   ExternalSessionContinueResult,
   ExternalSessionList,
+  ExternalSessionListInput,
   ExternalSessionReadInput,
+  ExternalSessionThread,
+  ExternalSessionThreadInput,
   ExternalSessionTranscript,
+  ExternalSessionUpdateInput,
 } from "./ipc-external-sessions";
 import type { GitHubConnectorRepositories, GitHubConnectorStatus } from "./ipc-github-connector";
 import type { GithubSkillSource } from "./ipc-github-skills";
@@ -505,6 +509,7 @@ import type {
   QueuedMessageReceipt,
   QueueSnapshot,
   ReorderQueueInput,
+  SetQueuePausedInput,
   SteerQueuedMessageInput,
   StopBuilderRunsInput,
   UpdateQueuedMessageInput,
@@ -1303,10 +1308,14 @@ export const IPC_ENDPOINTS = {
     list: request<undefined, SessionList>()("sessions:list"),
   },
   externalSessions: {
-    list: request<undefined, ExternalSessionList>()("external-sessions:list"),
+    list: request<ExternalSessionListInput, ExternalSessionList>()("external-sessions:list"),
     read: request<ExternalSessionReadInput, ExternalSessionTranscript>()("external-sessions:read"),
     continue: request<ExternalSessionContinueInput, ExternalSessionContinueResult>()("external-sessions:continue"),
     open: request<string, void>()("external-sessions:open"),
+    update: request<ExternalSessionUpdateInput, void>()("external-sessions:update"),
+    thread: request<ExternalSessionThreadInput, ExternalSessionThread>()("external-sessions:thread"),
+    copy: request<string, ExternalSessionContinueResult>()("external-sessions:copy"),
+    takeOver: request<string, ExternalSessionThread>()("external-sessions:take-over"),
   },
   routineFeed: {
     get: request<undefined, RoutineFeed>()("routine-feed:get"),
@@ -1445,6 +1454,7 @@ export const IPC_ENDPOINTS = {
     editQueuedMessage: scopedRequest<EditQueuedMessageInput, QueueSnapshot>()("agent:edit-queued-message"),
     updateQueuedMessage: scopedRequest<UpdateQueuedMessageInput, void>()("agent:update-queued-message"),
     reorderQueue: scopedRequest<ReorderQueueInput, void>()("agent:reorder-queue"),
+    setQueuePaused: scopedRequest<SetQueuePausedInput, void>()("agent:set-queue-paused"),
     interrupt: scopedRequest<InterruptTurnInput, void>()("agent:interrupt"),
     stopBuilderRuns: scopedRequest<StopBuilderRunsInput, number>()("agent:stop-builder-runs"),
     clearContext: scopedRequest<string, void>()("agent:clear-context"),

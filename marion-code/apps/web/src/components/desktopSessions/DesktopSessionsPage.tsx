@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 
 import { isElectron } from "~/env";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
-import { listExternalSessions, type ExternalSessionList } from "~/lib/externalSessions";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { cn } from "~/lib/utils";
 
@@ -15,7 +14,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { DESKTOP_APP_FILTERS } from "./desktopSessions.logic";
 import { DesktopSessionConversation } from "./DesktopSessionConversation";
 import { DesktopSessionListPane } from "./DesktopSessionList";
-import { useHostPoll } from "./useHostPoll";
+import { useExternalSessionList } from "./useExternalSessionList";
 
 const LIST_EVERY_MS = 3_000;
 const CLOSE_FALLBACK_MS = 600;
@@ -25,13 +24,6 @@ const Preferences = Schema.Struct({
   terminal: Schema.Boolean,
 });
 const DEFAULT_PREFERENCES: typeof Preferences.Type = { app: "all", terminal: false };
-
-let lastList: ExternalSessionList | null = null;
-
-async function loadList(): Promise<ExternalSessionList> {
-  lastList = await listExternalSessions();
-  return lastList;
-}
 
 /** Keeps the last session in the pane until the pane has moved out of view. */
 function useClosingSession(sessionId: string | undefined) {
@@ -57,11 +49,7 @@ export function DesktopSessionsPage() {
     DEFAULT_PREFERENCES,
     Preferences,
   );
-  const {
-    data: list,
-    error,
-    refresh,
-  } = useHostPoll({ load: loadList, everyMs: LIST_EVERY_MS, initial: lastList });
+  const { content: list, error, refresh } = useExternalSessionList({ everyMs: LIST_EVERY_MS });
 
   const select = (session: string | undefined) =>
     void navigate({ to: "/desktop-sessions", search: { session }, replace: true });
@@ -130,6 +118,7 @@ export function DesktopSessionsPage() {
                 sessionId={shownId}
                 listed={list?.sessions.find((session) => session.id === shownId) ?? null}
                 onClose={close}
+                onSelect={select}
               />
             )}
           </section>

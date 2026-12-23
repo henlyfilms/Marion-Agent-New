@@ -176,6 +176,8 @@ export const messages = defineMessages("error.agent", {
     'Stored agent profile {id} has an unreadable "{field}" value; update the data before starting Marion Agent.',
   "error.agent.queueEditRejected": "Queue edit rejected: {reason}",
   "error.agent.sideQuestionBusy": "Too many side questions are running. Try again shortly.",
+  "error.agent.sideQuestionUnsupported":
+    "{provider} cannot answer a side question because its tools cannot be turned off.",
   "error.agent.sideQuestionFailed": "The agent could not answer the side question. Try again.",
   "error.agent.webSearchSignIn": "Web search needs a Codex sign-in with a ChatGPT account.",
   "error.agent.webSearchBusy": "Too many searches and side questions are running. Try again shortly.",

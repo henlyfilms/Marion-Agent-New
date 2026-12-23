@@ -8,6 +8,7 @@ import {
   sidebarMarkerId,
   type SidebarListMarker,
 } from "../Sidebar.logic";
+import { SidebarMoreButton } from "./SidebarDesktopRows";
 import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
 
 function SortableSidebarMarker(props: {
@@ -42,6 +43,14 @@ function SortableSidebarMarker(props: {
     >
       {props.children}
     </li>
+  );
+}
+
+export function SidebarActiveMore(props: Parameters<typeof SidebarMoreButton>[0]) {
+  return (
+    <SortableSidebarMarker marker="active-more">
+      <SidebarMoreButton {...props} />
+    </SortableSidebarMarker>
   );
 }
 

@@ -206,6 +206,7 @@ export function composerCommands(actions: ComposerCommandActions): ComposerComma
       aliases: ["side", "ask"],
       icon: MessageCircleQuestionMark,
       group: "chat",
+      multiline: true,
       run: (question) => sideQuestion(question),
     },
     actions.newThread && {

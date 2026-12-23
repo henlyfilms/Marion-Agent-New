@@ -61,6 +61,7 @@ import { ContextUsageMeter, type ContextUsageView } from "@marion/ui/features/co
 import { ApprovalCard } from "@marion/ui/features/conversation/ConversationPrompts";
 import { dayMarkerLabel } from "@marion/ui/features/conversation/chat-day-markers";
 import { CHAT_TIME_GAP_MS, continuesSenderRun } from "@marion/ui/features/conversation/chat-grouping";
+import { type ComposerCommand, commandForSubmit } from "@marion/ui/features/conversation/composer-commands";
 import type { ImageCopies } from "@marion/ui/features/conversation/ImageLightbox";
 import {
   preferredMessageScrollBehavior,
@@ -174,6 +175,7 @@ export interface AgentThreadQueue {
   onEdit: (delivery: QueueDelivery) => void;
   onCancelEdit: () => void;
   onReorder: (deliveryIds: string[]) => void;
+  onSetPaused?: ((paused: boolean, deliveryId?: string) => void) | undefined;
 }
 
 export interface AgentThreadViewProps {
@@ -207,6 +209,7 @@ export interface AgentThreadViewProps {
   onOpenDraftAttachment?: ((attachment: DraftAttachment) => void) | undefined;
   onAttachFiles?: (() => void) | undefined;
   onSideQuestion?: (() => void) | undefined;
+  commands?: readonly ComposerCommand[] | undefined;
   voice?: AgentThreadVoice | undefined;
   focusRequest?: number | undefined;
   onSend: (text: string) => Promise<boolean>;
@@ -461,6 +464,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const voicePhase = () => props.voice?.phase ?? "idle";
   const recording = () => voicePhase() === "recording";
   const voiceBusy = () => voicePhase() !== "idle" && !recording();
+  const threadCommands = () => (props.queue?.editingDeliveryId ? [] : (props.commands ?? []));
   const send = async () => {
     if (recording()) {
       props.voice?.onSend();
@@ -468,6 +472,12 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     }
     const text = props.draft.trim();
     if (draftEmpty() || sending() || voiceBusy()) return;
+    const typed = commandForSubmit(threadCommands(), text);
+    if (typed) {
+      props.onDraftChange("");
+      void typed.command.run(typed.argument);
+      return;
+    }
     setSending(true);
     try {
       await props.onSend(text);
@@ -1099,6 +1109,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           onCancel={(deliveryId) => queue().onCancel(deliveryId)}
                           onEdit={(delivery) => queue().onEdit(delivery)}
                           onReorder={(deliveryIds) => queue().onReorder(deliveryIds)}
+                          onSetPaused={queue().onSetPaused}
                         />
                       )}
                     </Show>
@@ -1165,6 +1176,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               skills={props.skills}
               skillsLoadFailed={props.skillsLoadFailed}
               mcpServers={props.mcpServers}
+              commands={threadCommands()}
               browserTabs={props.browserTabs}
               threads={otherThreads()}
               onOpenTag={props.onOpenTag}

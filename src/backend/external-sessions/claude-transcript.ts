@@ -19,18 +19,27 @@ const HIDDEN_TOOLS = new Set([
   "TaskList",
   "mcp__ccd_session__mark_chapter",
 ]);
+export const OWN_ENTRYPOINTS = /^marion/u;
+const OWN_ORIGIN = "marion";
 const HOST_BLOCK = /<(system-reminder|marion_[a-z_]+)(?:\s[^>]*)?>[\s\S]*?<\/\1>/gu;
 
 type StepShape = Pick<ExternalSessionStep, "kind" | "title"> & { detail?: string | null };
 
 export class ClaudeTranscript {
   readonly builder = new TranscriptBuilder();
+  readonly #helper: boolean;
   readonly #tasks = new Map<string, { text: string; state: ReturnType<typeof planState> }>();
   readonly #tools = new Map<string, string>();
 
+  constructor({ helper = false }: { helper?: boolean } = {}) {
+    this.#helper = helper;
+  }
+
   add(line: string | DynamicRecord | null): void {
     const record = typeof line === "string" ? jsonRecord(line) : line;
-    if (!record || record.isSidechain === true) return;
+    if (!record || (record.isSidechain === true && !this.#helper)) return;
+    const entrypoint = textOf(record.entrypoint);
+    this.builder.from(entrypoint !== null && OWN_ENTRYPOINTS.test(entrypoint) ? OWN_ORIGIN : entrypoint);
     const at = timeOf(record.timestamp);
     if (record.type === "system") {
       if (record.subtype === "compact_boundary" && isString(record.uuid))

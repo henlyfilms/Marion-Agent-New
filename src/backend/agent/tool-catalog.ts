@@ -40,8 +40,6 @@ const DIRECT_NAMES = new Set([
   "react_to_user_message",
   "request_api_key",
   "suggest_marketplace_app",
-  "generate_image",
-  "generate_video",
 ]);
 
 const BROWSER_SCRIPT_TOOL = requireTool(`${MARION_BROWSER_NAMESPACE}.run_script`);
@@ -296,7 +294,7 @@ const CALL_NOTE =
   "Run each with marion.tool_call {name, arguments}, or directly when you also have it as a direct tool.";
 
 const BROWSER_SEARCH_NOTE =
-  "No browser tool is in these results. A website or web app with no dedicated tool, such as mail or a calendar, is reached through marion_browser. Call marion_browser.list_tabs first: your signed-in tabs stay open across sessions.";
+  "No browser tool is in these results. For a website or web app with no dedicated tool, such as mail or a calendar, call marion_browser.list_tabs first: your signed-in tabs stay open.";
 
 export const DEFERRED_MCP_NOTE =
   "The tools of the MCP servers in <mcp_servers> are not in this catalog. Load them with the separate tool named exactly tool_search, then call them directly by their mcp__ names.";

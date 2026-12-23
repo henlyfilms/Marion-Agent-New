@@ -24,7 +24,7 @@ export function createQueueStore(deps: QueueStoreDeps) {
     });
     if (deps.props.queue?.hold) return presented;
     const starting = deps.startingDeliveryIds();
-    return starting.size ? presented.filter((delivery) => !starting.has(delivery.id)) : presented;
+    return starting.size ? presented.filter((delivery) => delivery.held || !starting.has(delivery.id)) : presented;
   });
   const awaitingReplies = createMemo(() => {
     const hidden = deps.hiddenAwaitingReplyIds();

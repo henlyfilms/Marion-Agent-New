@@ -51,7 +51,7 @@ export function MarionAgentBridgeCoordinator() {
 
   const navigate = useNavigate();
   const unarchive = async (threadRef: ScopedThreadRef) => {
-    const result = await unarchiveThread(threadRef);
+    const result = await unarchiveThread(threadRef, { keepSessionArchived: true });
     reportProjectFailure(m(msg("Failed to unarchive thread")), result);
     return result._tag === "Success";
   };

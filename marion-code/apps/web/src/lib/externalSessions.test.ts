@@ -15,11 +15,18 @@ const session = {
   model: null,
   status: "idle",
   open: false,
+  archived: false,
+  parentId: null,
   continued: null,
   createdAt: 1,
   updatedAt: 2,
 };
-const list = { sessions: [session], apps: ["claude"], truncated: false };
+const content = { sessions: [session], apps: ["claude"] };
+const list = { version: "v1", content };
+const withSession = (patch: object) => ({
+  ...list,
+  content: { ...content, sessions: [{ ...session, ...patch }] },
+});
 const step = {
   id: "s",
   kind: "read",
@@ -64,16 +71,21 @@ describe("answers of the host", () => {
     const thread = { workspaceRoot: "/Users/me/project", threadId: "desktop-app:one" };
     expect(isContinuedThread(thread)).toBe(true);
     const continued = { ...session, continued: thread };
-    expect(isExternalSessionList({ ...list, sessions: [continued] })).toBe(true);
+    expect(isExternalSessionList(withSession(continued))).toBe(true);
+    expect(isExternalSessionList({ ...list, content: null })).toBe(true);
+    const many = Array.from({ length: 2_000 }, () => session);
+    expect(isExternalSessionList({ ...list, content: { ...content, sessions: many } })).toBe(true);
   });
 
   it.each([
     ["no answer", undefined],
-    ["an unknown app", { ...list, apps: ["cursor"] }],
-    ["an unknown status", { ...list, sessions: [{ ...session, status: "paused" }] }],
-    ["a time that is not a date", { ...list, sessions: [{ ...session, updatedAt: 1e20 }] }],
-    ["too many sessions", { ...list, sessions: Array.from({ length: 601 }, () => session) }],
-    ["sessions that are not a list", { ...list, sessions: { 0: session } }],
+    ["an unknown app", { ...list, content: { ...content, apps: ["cursor"] } }],
+    ["an unknown status", withSession({ status: "paused" })],
+    ["a time that is not a date", withSession({ updatedAt: 1e20 })],
+    ["no archived state", withSession({ archived: undefined })],
+    ["no parent state", withSession({ parentId: undefined })],
+    ["no version", { content }],
+    ["sessions that are not a list", { ...list, content: { ...content, sessions: { 0: session } } }],
   ])("refuses a list with %s", (_name, value) => {
     expect(isExternalSessionList(value)).toBe(false);
   });

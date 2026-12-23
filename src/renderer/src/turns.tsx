@@ -491,8 +491,18 @@ const Turns = createSimpleContext({
         ids[0] === deliveryId
           ? Promise.resolve(true)
           : moveToHead([deliveryId, ...ids.filter((id) => id !== deliveryId)]);
-      void reorder.then((moved) => {
-        if (!moved || activeTurns()[agent.id] !== turnId) return;
+      const release = () =>
+        queued.find((delivery) => delivery.id === deliveryId)?.held
+          ? port.setQueuePaused({ agentId: agent.id, paused: false, deliveryId }).then(
+              () => true,
+              (error: unknown) => {
+                failed(error, currentText().t("app.errorStatus.resumeQueue"));
+                return false;
+              },
+            )
+          : Promise.resolve(true);
+      void reorder.then(async (moved) => {
+        if (!moved || !(await release()) || activeTurns()[agent.id] !== turnId) return;
         return port
           .interrupt({ agentId: agent.id, turnId })
           .catch((error: unknown) => failed(error, currentText().t("app.errorStatus.stop")));
@@ -536,6 +546,22 @@ const Turns = createSimpleContext({
           rollBackQueueEdit(shown);
           appendUiError(agent.id, error, currentText().t("app.errorStatus.reorder"), serverId);
         });
+    }
+
+    function setQueuePaused(paused: boolean, deliveryId?: string) {
+      const agent = activeAgent();
+      if (!agent) return;
+      const serverId = activeServerId();
+      void turnsPort()
+        .agent.setQueuePaused({ agentId: agent.id, paused, ...(deliveryId === undefined ? {} : { deliveryId }) })
+        .catch((error) =>
+          appendUiError(
+            agent.id,
+            error,
+            currentText().t(paused ? "app.errorStatus.pauseQueue" : "app.errorStatus.resumeQueue"),
+            serverId,
+          ),
+        );
     }
 
     function codexSubagentTurn(agent: { id: string; provider: string }): string | null {
@@ -658,6 +684,7 @@ const Turns = createSimpleContext({
       sendQueuedMessageNow,
       updateQueuedMessage,
       reorderQueue,
+      setQueuePaused,
       stopActiveTurn,
       stopBuilderRun,
       stoppableSubagentTurn,

@@ -888,7 +888,7 @@ export class TurnLifecycle {
         deliveries.map(({ delivery }) => delivery.id),
       ) &&
       !this.#attention.hasAttentionFor(agentId) &&
-      this.#mailbox.laneQueuedIds(agentId, taskId).length === 0
+      this.#mailbox.laneWaitingIds(agentId, taskId).length === 0
     );
   }
 
@@ -4354,10 +4354,6 @@ const NO_ANSWER_CHECKED_PROVIDERS: ReadonlySet<AgentProviderId> = new Set([
 ]);
 
 const NARRATION_KEEPING_TOOLS = new Set([
-  "messaging_history",
-  "messaging_list_places",
-  "messaging_remember",
-  "messaging_forget_memory",
   "remember",
   "forget_memory",
   "search_memories",

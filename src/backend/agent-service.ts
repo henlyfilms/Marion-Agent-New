@@ -6,7 +6,9 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   AGENT_PROVIDERS,
   agentProviderDescriptor,
+  agentProviderName,
   agentSteersTurns,
+  answersSideQuestions,
   customAgentIdOfModel,
   isAgentProvider,
 } from "@marion/contracts/agent-providers";
@@ -126,6 +128,7 @@ import type {
   SetMcpServerEnabledInput,
   SetMessagePinnedInput,
   SetMessageReactionInput,
+  SetQueuePausedInput,
   SharedTable,
   SidebarLayoutSnapshot,
   SidebarSection,
@@ -2064,7 +2067,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       runningSenders: (agentId) => this.#burstRunningSenders(agentId),
       queued: (agentId) =>
-        this.#mailbox.laneQueuedIds(agentId, null).flatMap((deliveryId) => {
+        this.#mailbox.laneWaitingIds(agentId, null).flatMap((deliveryId) => {
           const context = this.#mailbox.getDelivery(deliveryId);
           return context ? [{ delivery: context.delivery, independent: this.#burstIndependent(agentId, context) }] : [];
         }),
@@ -3858,6 +3861,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const agent = this.listAgents().find((candidate) => candidate.id === input.agentId);
       if (!agent) return yield* failed(sourceText("error.agent.gone"));
       if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
+      if (!answersSideQuestions(agent.provider))
+        return yield* failed(
+          sourceText("error.agent.sideQuestionUnsupported", { provider: agentProviderName(agent.provider) }),
+        );
       if (this.#profileClients.busy()) return yield* failed(sourceText("error.agent.sideQuestionBusy"));
       yield* this.#providers.ensureProvider(agent.provider);
       const model = this.#agentModels(agent).find(
@@ -3879,7 +3886,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         loaded?.messages ??
         this.#store.database.readConversationPage(agent.id, threadId, { type: "latest" }, SIDE_QUESTION_CHAT_MESSAGES)
           .messages;
-      const client = this.#providers.createProfileClient(agent.provider, agent.providerAccountId);
+      const client = yield* Effect.try({
+        try: () => this.#providers.createProfileClient(agent.provider, agent.providerAccountId),
+        catch: (cause) => new ProfileGenerationFailed({ cause }),
+      });
       return yield* this.#profileClients
         .run(client, (cancelled) =>
           generateTextWithoutTools(
@@ -3887,6 +3897,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             { ...model, defaultReasoningEffort: agent.reasoningEffort },
             sideQuestionPrompt(agent, messages, input),
             cancelled,
+            sideSessionUsageObserver("side-question", this.#store.database.usage, agent.id, agent.provider, model.id),
           ),
         )
         .pipe(
@@ -8591,6 +8602,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .reorder(input)
       .pipe(
         Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "reorderQueue", cause: failure.cause })),
+      );
+  }
+
+  setQueuePaused(input: SetQueuePausedInput): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#queue
+      .setPaused(input)
+      .pipe(
+        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "setQueuePaused", cause: failure.cause })),
       );
   }
 

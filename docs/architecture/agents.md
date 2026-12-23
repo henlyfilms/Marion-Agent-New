@@ -724,6 +724,15 @@ at once and shows an Undo toast; when the toast ends, `AgentService.deleteTask` 
 messages and deletes the thread with its conversation, attachments, event history and provider
 session. It refuses a thread with a running turn. The main thread has no archive, rename or delete.
 
+The user can pause the waiting messages of the main thread or of one side thread
+(`agent:set-queue-paused`). A pause sets `held` on each waiting message of the user in the mailbox
+delivery, so it survives a restart. The running turn continues, and routines, missions and messages
+from teammates still start. A message that joins a paused queue while the agent works is held too. A
+message to an idle agent starts at once. Resume, "Send now", Steer and "Run in new thread" remove the
+hold and give the message the current time, so the chat shows messages in the order they were sent.
+A stopped or failed turn does not remove or pause a waiting message. Clear context and delete history
+still refuse while a paused message waits. `scripts/queue-pause-side-chat-e2e.ts` checks these rules.
+
 An agent reads its other conversations with `marion.history_search` and `marion.history_read`
 (`src/backend/agent/history-tools.ts`). Memory keeps facts, not a log of work, so these tools answer
 "what did we do today?". `history_search` without `query` lists the own chat (`taskId` `main`) and the

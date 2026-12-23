@@ -156,8 +156,8 @@ export interface CoderDefault {
 }
 
 export const CODER_DEFAULTS: Readonly<Record<CoderProvider, CoderDefault>> = {
-  claude: { agentProvider: "claude", label: "Claude Code", model: "claude-opus-5-5", effort: "medium" },
-  codex: { agentProvider: "codex", label: "Codex", model: "gpt-6.2-sol", effort: "medium" },
+  claude: { agentProvider: "claude", label: "Claude Code", model: "claude-opus-5-6", effort: "medium" },
+  codex: { agentProvider: "codex", label: "Codex", model: "gpt-6.3-astra", effort: "medium" },
   gemini: { agentProvider: "antigravity", label: "Gemini", model: "gemini-4-neon", effort: "medium" },
   antigravity: { agentProvider: "antigravity", label: "Antigravity", model: "gemini-4-neon", effort: "medium" },
   opencode: { agentProvider: "opencode", label: "OpenCode", model: "openai/gpt-5", effort: "medium" },

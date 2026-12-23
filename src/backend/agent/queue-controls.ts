@@ -4,6 +4,7 @@ import type {
   QueueDelivery,
   QueueSnapshot,
   ReorderQueueInput,
+  SetQueuePausedInput,
   SteerQueuedMessageInput,
   UpdateQueuedMessageInput,
 } from "@marion/contracts/ipc";
@@ -242,6 +243,21 @@ export class QueueControls {
       .reorderQueue(input.agentId, [...executionDeliveryIds, ...input.deliveryIds])
       .pipe(toQueueOperationFailed);
     this.#mailboxSync.emitQueue(input.agentId);
+  }, Effect.uninterruptible);
+
+  readonly setPaused = Effect.fn("QueueControls.setPaused")(function* (
+    this: QueueControls,
+    input: SetQueuePausedInput,
+  ): Effect.fn.Return<void, QueueOperationFailed> {
+    const { agentId, paused, deliveryId } = input;
+    if (deliveryId !== undefined && this.#hooks.channelAssignment(deliveryId))
+      return yield* new QueueOperationFailed({ cause: new Error(sourceText("error.backend.useChannelTaskControls")) });
+    const changed = yield* this.#mailbox
+      .setQueuePaused(agentId, input.taskId ?? null, paused, deliveryId)
+      .pipe(toQueueOperationFailed);
+    if (!changed) return;
+    this.#mailboxSync.emitQueue(agentId);
+    if (!paused) this.#drain.scheduleDrain(agentId);
   }, Effect.uninterruptible);
 
   readonly steer = Effect.fn("QueueControls.steer")(function* (

@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.87.0",
+    "version": "0.88.0",
     "date": "2026-12-22",
     "notices": ["Connect your Gmail accounts in Marketplace to fill Billing with your real receipts."],
     "groups": [
@@ -23,6 +23,29 @@
       {
         "type": "fixed",
         "items": ["Show only exact figures in Billing. Before, prices without tax showed as estimates."]
+      }
+    ]
+  },
+  {
+    "version": "0.87.0",
+    "date": "2026-12-22",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "See every chat of your Claude, ChatGPT and Antigravity apps in the Marion Code sidebar, with archived and helper chats. Show or hide desktop and terminal chats in the sort menu.",
+          "See who uses a chat. While Claude or ChatGPT has it, your reply waits, and you can make a copy. You can also take over a chat from Claude.",
+          "Pause and resume the messages that wait for a bot. The pause stays after a restart.",
+          "Add an answer of a side chat (/btw) to your message with Use in message."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Reply to a Claude or ChatGPT session in the same chat. Before, each reply made a new chat. Antigravity chats still continue in a copy.",
+          "Start new chats and bots with Claude Opus 5.6 or GPT-6.3 Astra, with Medium effort. Your own choices stay."
+        ]
       }
     ]
   },

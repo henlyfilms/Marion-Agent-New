@@ -388,6 +388,26 @@ CI checks out one commit and no tags, so the script fetches only that tag commit
 `scripts/check-frozen-migrations.test.ts`. A tag from before the folder (v0.72.0 and earlier) has
 no frozen files, so only the rules on the current folder apply.
 
+### Large-table compaction
+
+`orchestration_events` and `provider_history_staging` can hold many GB, so the app makes them smaller
+after start, not in a migration. SQLite uses the free pages again; the file keeps its size. The rules for
+a migration on these tables are in [src/backend/AGENTS.md](../src/backend/AGENTS.md#large-tables).
+
+- Each imported Codex and Claude row of `provider_history_staging` becomes a hash, in small
+  transactions, only at schema 64 or later. An older release cannot read a hash row, so the marker
+  migration 64 makes it refuse the file.
+- `database/thread-event-compaction.ts` removes from each old thread event the `changedMessages` items
+  that a replay does not need: one thread at a time, in small transactions, with each done thread in
+  `thread_event_compaction` (migration 65). It also deletes a generated
+  `conversation.snapshot-updated` row when, for each message of the row, a later update of that message
+  has all its keys. The replay then gives the same chat. The rule uses the replay's own fold
+  (`database/thread-message-fold.ts`).
+- The compaction runs at start and every 6 hours. A done thread runs again from its first event when the
+  events after its `through_sequence` are at least its message count, and at least 1000.
+- Each delete finds the activity rows of its event through the index of migration 70
+  (`projection_thread_activities(thread_id, last_event_sequence)`).
+
 ### Plugin cost
 
 Each GritQL plugin walks every file in its scope again. On 2026-10-06 the plugins used about 60 of

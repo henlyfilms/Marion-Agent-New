@@ -10,6 +10,7 @@ export interface SourceTranscript {
   messages: ExternalSessionMessage[];
   earlier: boolean;
   turnStartedAt: number | null;
+  origins: Readonly<Record<string, string>>;
 }
 
 export interface ExternalSessionSource {
@@ -19,7 +20,22 @@ export interface ExternalSessionSource {
   readonly read: (session: SourceSession, limit: number) => Promise<SourceTranscript>;
 }
 
-export const NO_TRANSCRIPT: SourceTranscript = { messages: [], earlier: false, turnStartedAt: null };
+export function withListedParents(sessions: readonly SourceSession[]): SourceSession[] {
+  const byId = new Map(sessions.map((session) => [session.id, session]));
+  const listed = new Map<string, boolean>();
+  const isListed = (id: string): boolean => {
+    const known = listed.get(id);
+    if (known !== undefined) return known;
+    listed.set(id, false);
+    const session = byId.get(id);
+    const found = session !== undefined && (session.parentId === null || isListed(session.parentId));
+    listed.set(id, found);
+    return found;
+  };
+  return sessions.filter(({ id }) => isListed(id));
+}
+
+export const NO_TRANSCRIPT: SourceTranscript = { messages: [], earlier: false, turnStartedAt: null, origins: {} };
 
 export function timeOf(value: unknown): number | null {
   const time = typeof value === "number" ? value : typeof value === "string" ? Date.parse(value) : Number.NaN;

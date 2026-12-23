@@ -29,7 +29,9 @@ export interface AgentTasksPort
   readTaskAround?: MarionDesktopApi["agent"]["readTaskAround"];
   branchTask?: MarionDesktopApi["agent"]["branchTask"];
   deleteTaskMessage?: ((input: { agentId: string; taskId: string; messageId: string }) => Promise<void>) | undefined;
-  queue?: Pick<MarionDesktopApi["agent"], "cancelQueuedMessage" | "steerQueuedMessage" | "reorderQueue"> | undefined;
+  queue?:
+    | Pick<MarionDesktopApi["agent"], "cancelQueuedMessage" | "steerQueuedMessage" | "reorderQueue" | "setQueuePaused">
+    | undefined;
 }
 
 export function agentTasksPort(server: string): AgentTasksPort {
@@ -65,6 +67,7 @@ export function agentTasksPort(server: string): AgentTasksPort {
       cancelQueuedMessage: (input) => agent.cancelQueuedMessage(input, server),
       steerQueuedMessage: (input) => agent.steerQueuedMessage(input, server),
       reorderQueue: (input) => agent.reorderQueue(input, server),
+      setQueuePaused: (input) => agent.setQueuePaused(input, server),
     },
   };
 }

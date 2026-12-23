@@ -5,6 +5,9 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
+/** The positions of one run. The next run starts after them. */
+export const TURN_ITEM_RUN_SPAN = 1_000_000;
+
 export class TurnItemPositionStoreError extends Schema.TaggedError<TurnItemPositionStoreError>()(
   "TurnItemPositionStoreError",
   {
@@ -73,7 +76,7 @@ export const layer: Layer.Layer<TurnItemPositionStoreV2, never, SqlClient.SqlCli
                 LIMIT 1
               `;
           const runOrdinal = suppliedRunOrdinal ?? runRows[0]?.ordinal ?? null;
-          const lowerBound = runOrdinal === null ? 0 : runOrdinal * 1_000_000;
+          const lowerBound = runOrdinal === null ? 0 : runOrdinal * TURN_ITEM_RUN_SPAN;
           const upperBound = runOrdinal === null ? 999_999 : lowerBound + 999_999;
           const nextPosition =
             placement === "run_start"

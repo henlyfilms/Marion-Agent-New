@@ -37,9 +37,20 @@ export class TranscriptBuilder {
   #plan: PlanMessage | null = null;
   #recap: RecapMessage | null = null;
   #turnStartedAt: number | null = null;
+  #origin: string | null = null;
+  readonly #origins = new Map<string, string>();
+
+  from(origin: string | null): void {
+    this.#origin = origin;
+  }
 
   has(id: string): boolean {
     return this.#messages.has(id);
+  }
+
+  firstUserText(): string | null {
+    for (const message of this.#messages.values()) if (message.type === "user") return message.text;
+    return null;
   }
 
   user(id: string, text: string, images: number, at: number | null): void {
@@ -109,9 +120,11 @@ export class TranscriptBuilder {
 
   plan(id: string, intro: string | null, items: readonly ExternalPlanItem[], at: number | null): void {
     if (items.length === 0) return;
+    const planId = this.#plan?.id ?? id;
+    this.#mark(planId);
     this.#plan = {
       type: "plan",
-      id: this.#plan?.id ?? id,
+      id: planId,
       intro: intro ? shorten(intro) : null,
       items: items.slice(0, EXTERNAL_PLAN_LIMIT).map(({ text, state }) => ({ text: stepTitle(text), state })),
       at,
@@ -135,6 +148,7 @@ export class TranscriptBuilder {
   }
 
   recap(id: string, text: string, ask: string | null, at: number | null): void {
+    this.#mark(id);
     this.#recap = { type: "recap", id, text: shorten(text), ask: ask && shorten(ask), at };
     for (const item of this.#plan?.items ?? []) if (item.state === "active") item.state = "done";
   }
@@ -147,10 +161,20 @@ export class TranscriptBuilder {
     for (const message of messages) if (message.type === "plan" && message !== current) stopPlan(message);
     const shown = messages.slice(-limit);
     trimOutput(shown);
-    return { messages: shown, earlier: !whole || messages.length > limit, turnStartedAt: this.#turnStartedAt };
+    return {
+      messages: shown,
+      earlier: !whole || messages.length > limit,
+      turnStartedAt: this.#turnStartedAt,
+      origins: Object.fromEntries(shown.flatMap(({ id }) => [[id, this.#origins.get(id)] as const]).filter(isMarked)),
+    };
+  }
+
+  #mark(id: string): void {
+    if (this.#origin !== null && !this.#origins.has(id)) this.#origins.set(id, this.#origin);
   }
 
   #add(message: ExternalSessionMessage): void {
+    this.#mark(message.id);
     this.#messages.delete(message.id);
     this.#messages.set(message.id, message);
     this.#lastId = message.id;
@@ -167,6 +191,10 @@ export class TranscriptBuilder {
     this.#plan = null;
     this.#recap = null;
   }
+}
+
+function isMarked(entry: readonly [string, string | undefined]): entry is readonly [string, string] {
+  return entry[1] !== undefined;
 }
 
 function stopPlan({ items }: PlanMessage): void {

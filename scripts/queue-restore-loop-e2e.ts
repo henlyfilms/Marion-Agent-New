@@ -390,7 +390,14 @@ try {
   step("message queued", queueBrief());
 
   const looping = () => turnStarts.calls - startsBefore >= LOOP_EVENTS / 2;
-  await waitFor("the queue to hold the message, or the loop", () => holds.length > 0 || looping());
+  const completed = () =>
+    agents
+      .listQueue(agent.id)
+      .deliveries.some((delivery) => delivery.text === "Plain follow-up." && delivery.status === "completed");
+  await waitFor(
+    "the queue to hold or complete the message, or the loop",
+    () => holds.length > 0 || completed() || looping(),
+  );
   stopTee();
   report.snapshotEvents.after = snapshotEvents(threadId);
   report.snapshotEvents.windowMs = Date.now() - watchStart;
@@ -410,11 +417,7 @@ try {
   step("watch ended", { log: logEntries().map((entry) => `${entry.event}:${entry.text ?? ""}`) });
   if (!report.loop) {
     writeFileSync(endAskFile, "");
-    await waitFor("the queued message to complete", () =>
-      agents
-        .listQueue(agent.id)
-        .deliveries.some((delivery) => delivery.text === "Plain follow-up." && delivery.status === "completed"),
-    );
+    await waitFor("the queued message to complete", completed);
     report.followUpCompleted = true;
     step("held message completed", queueBrief());
   }

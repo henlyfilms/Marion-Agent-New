@@ -3,6 +3,7 @@ import { msg } from "gt-react";
 import { thrownErrorMessage } from "@marion-code/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { isClearComposerCommand, parseSideChatCommand } from "@marion-code/shared/composerTrigger";
+import { listAnsweredDesktopSession } from "../desktopSessions/keepDesktopSessionChange";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import { armFreshSession, disarmFreshSession, readFreshSessionArm } from "./freshSessionArms";
 import {
@@ -1710,6 +1711,7 @@ export function useComposerSend(input: ComposerSendInput) {
         failure = startResult;
       } else {
         turnStartSucceeded = true;
+        listAnsweredDesktopSession(scopeThreadRef(environmentId, threadIdForSend));
         if (isSkillReloadCommand(trimmed)) {
           void refreshProviders({
             environmentId,

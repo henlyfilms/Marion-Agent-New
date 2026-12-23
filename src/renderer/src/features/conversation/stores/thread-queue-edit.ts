@@ -285,7 +285,7 @@ export function createThreadQueue(deps: ThreadQueueDeps) {
     const edit = editOf(task.id);
     const waits = task.state === "running" || task.hold !== null || threads.running >= threads.limit;
     return {
-      deliveries: waits || edit ? task.queue : [],
+      deliveries: waits || edit ? task.queue : task.queue.filter((delivery) => delivery.held),
       editingDeliveryId: edit?.deliveryId ?? null,
       editBusy: busy(),
       onSteer:
@@ -296,6 +296,7 @@ export function createThreadQueue(deps: ThreadQueueDeps) {
       onEdit: (delivery) => void begin(task, delivery, key),
       onCancelEdit: () => void cancel(),
       onReorder: (deliveryIds) => actions.reorder(task.id, deliveryIds),
+      onSetPaused: (paused, deliveryId) => actions.setPaused(task.id, paused, deliveryId),
     };
   }
 

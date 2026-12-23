@@ -35,7 +35,6 @@ export type ExternalNotice = (typeof NOTICES)[number];
 
 export const EXTERNAL_MESSAGE_LIMIT = 2_000;
 export const EXTERNAL_REPLY_LIMIT = 40_000;
-const SESSION_LIMIT = 600;
 const MESSAGE_TEXT_LIMIT = 40_000;
 const STEP_LIMIT = 300;
 const STEP_TITLE_LIMIT = 300;
@@ -44,7 +43,7 @@ const PLAN_LIMIT = 60;
 const QUESTION_LIMIT = 12;
 const ID_LIMIT = 200;
 const THREAD_ID_LIMIT = 300;
-const TITLE_LIMIT = 300;
+export const EXTERNAL_TITLE_LIMIT = 300;
 const PATH_LIMIT = 4096;
 const MODEL_LIMIT = 200;
 const LATEST_DATE_MS = 8.64e15;
@@ -53,6 +52,16 @@ const LATEST_DATE_MS = 8.64e15;
 export interface ContinuedThread {
   readonly workspaceRoot: string;
   readonly threadId: string;
+}
+
+const HOLDS = ["free", "open", "working", "unknown"] as const;
+
+/** Says if another app uses the session now. A reply starts when it is free. */
+export type ExternalSessionHold = (typeof HOLDS)[number];
+
+export interface ExternalSessionThread {
+  readonly thread: ContinuedThread | null;
+  readonly hold: ExternalSessionHold;
 }
 
 export interface ExternalSession {
@@ -64,15 +73,28 @@ export interface ExternalSession {
   readonly model: string | null;
   readonly status: (typeof STATUSES)[number];
   readonly open: boolean;
+  readonly archived: boolean;
+  readonly parentId: string | null;
   readonly continued: ContinuedThread | null;
   readonly createdAt: number;
   readonly updatedAt: number;
 }
 
-export interface ExternalSessionList {
+export interface ExternalSessionListContent {
   readonly sessions: readonly ExternalSession[];
   readonly apps: readonly ExternalSessionApp[];
-  readonly truncated: boolean;
+}
+
+export interface ExternalSessionList {
+  readonly version: string;
+  readonly content: ExternalSessionListContent | null;
+}
+
+export interface ExternalSessionUpdate {
+  readonly id: string;
+  readonly title?: string | null;
+  readonly archived?: boolean;
+  readonly hidden?: boolean;
 }
 
 export interface ExternalSessionStep {
@@ -170,11 +192,13 @@ function isExternalSession(value: unknown): value is ExternalSession {
     isId(value.id) &&
     isApp(value.app) &&
     isOneOf(ORIGINS, value.origin) &&
-    isTextOrNull(value.title, TITLE_LIMIT) &&
+    isTextOrNull(value.title, EXTERNAL_TITLE_LIMIT) &&
     isTextOrNull(value.folder, PATH_LIMIT) &&
     isTextOrNull(value.model, MODEL_LIMIT) &&
     isOneOf(STATUSES, value.status) &&
     typeof value.open === "boolean" &&
+    typeof value.archived === "boolean" &&
+    (value.parentId === null || isId(value.parentId)) &&
     (value.continued === null || isContinuedThread(value.continued)) &&
     isTime(value.createdAt) &&
     isTime(value.updatedAt)
@@ -245,9 +269,11 @@ function isExternalSessionMessage(value: unknown): value is ExternalSessionMessa
 export function isExternalSessionList(value: unknown): value is ExternalSessionList {
   return (
     isFields(value) &&
-    isListOf(value.sessions, SESSION_LIMIT, isExternalSession) &&
-    isListOf(value.apps, EXTERNAL_SESSION_APPS.length, isApp) &&
-    typeof value.truncated === "boolean"
+    isId(value.version) &&
+    (value.content === null ||
+      (isFields(value.content) &&
+        isListOf(value.content.sessions, Number.POSITIVE_INFINITY, isExternalSession) &&
+        isListOf(value.content.apps, EXTERNAL_SESSION_APPS.length, isApp)))
   );
 }
 
@@ -274,6 +300,14 @@ export function isContinuedThread(value: unknown): value is ContinuedThread {
   );
 }
 
+export function isExternalSessionThread(value: unknown): value is ExternalSessionThread {
+  return (
+    isFields(value) &&
+    (value.thread === null || isContinuedThread(value.thread)) &&
+    isOneOf(HOLDS, value.hold)
+  );
+}
+
 async function ask(op: ExternalSessionsOperation, input?: unknown): Promise<unknown> {
   const answer = await requestMarionAgentExternalSessions(op, input);
   if (answer.ok) return answer.value;
@@ -296,8 +330,12 @@ async function askFor<Value>(
   throw new Error(m(msg("Marion Agent sent an answer that Marion Code cannot read.")));
 }
 
-export function listExternalSessions(): Promise<ExternalSessionList> {
-  return askFor(isExternalSessionList, "list");
+export function listExternalSessions(version: string | null): Promise<ExternalSessionList> {
+  return askFor(isExternalSessionList, "list", { version });
+}
+
+export async function updateExternalSession(update: ExternalSessionUpdate): Promise<void> {
+  await ask("update", update);
 }
 
 export function readExternalSession(input: {
@@ -308,7 +346,25 @@ export function readExternalSession(input: {
   return askFor(isExternalSessionTranscript, "read", input);
 }
 
-/** Sends the text to a Marion Code chat that continues the session. The session stays as it is. */
+/** Opens the session as a chat. `thread` is null when only a copy can continue it. */
+export function openExternalSessionThread(id: string): Promise<ExternalSessionThread> {
+  return askFor(isExternalSessionThread, "thread", { id, follow: false });
+}
+
+/** Brings new messages into the chat of the session, only when Marion Code still has that chat. */
+export function followExternalSession(id: string): Promise<ExternalSessionThread> {
+  return askFor(isExternalSessionThread, "thread", { id, follow: true });
+}
+
+export function takeOverExternalSession(id: string): Promise<ExternalSessionThread> {
+  return askFor(isExternalSessionThread, "takeOver", id);
+}
+
+export function copyExternalSession(id: string): Promise<ContinuedThread> {
+  return askFor(isContinuedThread, "copy", id);
+}
+
+/** Sends the text to the chat that is the session, or to a copy when the session cannot continue. */
 export function continueExternalSession(input: {
   readonly id: string;
   readonly messageId: string;

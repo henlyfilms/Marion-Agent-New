@@ -25,9 +25,9 @@ export const BUILT_IN_REASONING_EFFORT: AgentReasoningEffort = "medium";
 export const DEFAULT_MODEL_DEFAULTS: ModelDefaults = {
   provider: "codex",
   providers: {
-    codex: { model: "gpt-6.2-sol", effort: "medium" },
+    codex: { model: "gpt-6.3-astra", effort: "medium" },
     antigravity: { model: "gemini-4-neon", effort: "medium" },
-    claude: { model: "claude-opus-5-5", effort: "medium" },
+    claude: { model: "claude-opus-5-6", effort: "medium" },
   },
   quotaFallback: true,
 };

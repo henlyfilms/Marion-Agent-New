@@ -21,9 +21,15 @@ export interface DesktopSessionFilter {
   readonly text: string;
 }
 
+export interface DesktopSessionRow {
+  readonly session: ExternalSession;
+  readonly helpers: readonly ExternalSession[];
+}
+
 export interface DesktopSessionGroups {
-  readonly active: readonly ExternalSession[];
-  readonly recent: readonly ExternalSession[];
+  readonly active: readonly DesktopSessionRow[];
+  readonly recent: readonly DesktopSessionRow[];
+  readonly archived: readonly DesktopSessionRow[];
   readonly hiddenTerminal: number;
 }
 
@@ -53,7 +59,34 @@ export function folderName(folder: string | null): string | null {
   );
 }
 
-function matchesText(session: ExternalSession, text: string): boolean {
+const NO_HELPERS: readonly ExternalSession[] = [];
+
+export function desktopSessionRows(
+  sessions: readonly ExternalSession[],
+): readonly DesktopSessionRow[] {
+  const byId = new Map(sessions.map((session) => [session.id, session]));
+  const helpers = new Map<string, ExternalSession[]>();
+  for (const session of sessions) {
+    let root = session;
+    const seen = new Set<string>();
+    while (root.parentId !== null && !seen.has(root.id)) {
+      seen.add(root.id);
+      root = byId.get(root.parentId) ?? root;
+    }
+    if (root === session) continue;
+    const known = helpers.get(root.id);
+    if (known) known.push(session);
+    else helpers.set(root.id, [session]);
+  }
+  return sessions
+    .filter(({ parentId }) => parentId === null)
+    .map((session) => ({ session, helpers: helpers.get(session.id) ?? NO_HELPERS }));
+}
+
+export function matchesText(
+  session: Pick<ExternalSession, "title" | "folder">,
+  text: string,
+): boolean {
   const content = `${session.title ?? ""} ${session.folder ?? ""}`.toLowerCase();
   return text
     .toLowerCase()
@@ -65,22 +98,31 @@ export function groupDesktopSessions(
   sessions: readonly ExternalSession[],
   filter: DesktopSessionFilter,
 ): DesktopSessionGroups {
-  const matching = sessions.filter(
-    (session) =>
-      (filter.app === "all" || session.app === filter.app) && matchesText(session, filter.text),
-  );
-  const shown = matching.filter((session) => filter.terminal || session.origin === "desktop");
+  const searching = filter.text.trim() !== "";
+  const matching = desktopSessionRows(sessions).flatMap((row): readonly DesktopSessionRow[] => {
+    if (filter.app !== "all" && row.session.app !== filter.app) return [];
+    if (!searching) return [row];
+    const helpers = row.helpers.filter((helper) => matchesText(helper, filter.text));
+    return helpers.length > 0 || matchesText(row.session, filter.text)
+      ? [{ session: row.session, helpers }]
+      : [];
+  });
+  const shown = matching.filter(({ session }) => filter.terminal || session.origin === "desktop");
+  const listed = shown.filter(({ session }) => !session.archived);
+  const newestFirst = (left: DesktopSessionRow, right: DesktopSessionRow) =>
+    right.session.updatedAt - left.session.updatedAt;
   return {
-    active: shown
-      .filter((session) => desktopSessionActivity(session) !== "idle")
+    active: listed
+      .filter(({ session }) => desktopSessionActivity(session) !== "idle")
       .toSorted(
-        (left, right) =>
+        ({ session: left }, { session: right }) =>
           ACTIVITY_ORDER[desktopSessionActivity(left)] -
             ACTIVITY_ORDER[desktopSessionActivity(right)] || right.createdAt - left.createdAt,
       ),
-    recent: shown
-      .filter((session) => desktopSessionActivity(session) === "idle")
-      .toSorted((left, right) => right.updatedAt - left.updatedAt),
+    recent: listed
+      .filter(({ session }) => desktopSessionActivity(session) === "idle")
+      .toSorted(newestFirst),
+    archived: shown.filter(({ session }) => session.archived).toSorted(newestFirst),
     hiddenTerminal: matching.length - shown.length,
   };
 }

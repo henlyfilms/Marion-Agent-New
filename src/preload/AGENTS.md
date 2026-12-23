@@ -1,39 +1,27 @@
 # `src/preload`
 
-The preload is the only code that runs with both `ipcRenderer` and renderer access. It is part of the
-renderer-to-main trust boundary. [Main-process rules](../main/AGENTS.md#trust-boundary) apply here.
+The preload is the only code with both `ipcRenderer` and renderer access. It is part of the
+[trust boundary](../main/AGENTS.md#trust-boundary). To add a method, follow
+[Adding an endpoint](../main/ipc/AGENTS.md#adding-an-endpoint).
 
-- `index.ts` maps each `MarionDesktopApi` method to one IPC channel and exposes the result with
-  `contextBridge.exposeInMainWorld`. Add no business rules here.
+- `index.ts` maps each `MarionDesktopApi` method to one IPC channel. Add no business rules here. Do not
+  expose `ipcRenderer`, Electron objects or Node APIs to the page.
 - Decode each value that main sends before the renderer can read it. Put decoders in the
-  `*-decoding.ts` file for their domain, not in `index.ts`. Keep the preload `FromMain` decoders
-  apart from the main `FromHost` decoders. They protect different boundaries.
-- Build a group whose methods pass straight through with `bridgeGroup(IPC_ENDPOINTS.group, decoders)`.
-  Pass the group directly, with no explicit type arguments, so the decoder map is checked against
-  every endpoint. A request's decoder decodes its result; an event's decoder decodes its payload, or
-  `dropInvalid(decode)` drops a value that answers null (for a deep-link id). A group is bridged
-  whole or written by hand; do not add a direct call for one endpoint of a bridged group. A bridged
-  method forwards only its first argument, so main still sees at most one payload. It also forwards
-  an argument that a no-payload method gets. A scoped endpoint (`scopedRequest`, `scopedQuery`) is
-  sent as `AgentIpcRequest`: the server is the argument after the payload, or the selected server,
-  read at call time. Do not pass a bridged method by reference as an event handler, such as
-  `onClick={api.update.check}`: Electron cannot copy the DOM event, and the call rejects.
-- Only `attachmentImports` and the untyped `browserInput` are written by hand. Invoke through
-  `invokeAgentForServer`, or `ipcRenderer.invoke` for the untyped endpoint. Subscribe through
-  `listen` and decode the raw value in the handler. Do not call `ipcRenderer.on` directly.
-- Invoke only request endpoints from `IPC_ENDPOINTS`, and subscribe only to event endpoints.
-  `src/main/ipc-channel-coverage.test.ts` reads these sources and fails on an unused or extra channel.
-- Do not expose `ipcRenderer`, Electron objects, or Node APIs to the page. `team-webrtc.ts` gives
-  the hidden WebRTC window only one `MessagePort`.
-- Add a method in the same change as its channel, handler, and preview mock. See
-  [IPC binding rules](../main/ipc/AGENTS.md#adding-an-endpoint).
-- Keep the sandbox and context isolation. The browser tabs' preload (`browser-page.ts`) has no IPC
-  and exposes no world: a tab page gets no `window.marion`. It only runs one function in the page
-  world, and `scripts/verify-preload-bundle.ts` checks both.
-
-- `scripts/verify-preload-bundle.ts` runs the built bundle and compares `window.marion` with
-  `IPC_ENDPOINTS` at the places that `IPC_GROUP_PATHS` gives. A method written by hand needs an
-  entry in `HAND_WRITTEN_METHODS`. CI runs it after the build in `check:desktop:static`.
-
-Run one test file: `bun run test:desktop -- src/preload/<name>.test.ts`. For a channel change, also
-run `bun run test:desktop -- src/main/ipc-channel-coverage.test.ts`.
+  `*-decoding.ts` file of their domain, not in `index.ts`.
+- Build each group with `bridgeGroup(IPC_ENDPOINTS.group, decoders)`. Pass no type arguments, so that
+  `tsc` checks the decoder map against every endpoint. The decoder of a request decodes its result, and the decoder of an
+  event decodes its payload. `dropInvalid(decode)` drops an event whose value decodes to null.
+- A group is bridged whole or written by hand; do not add a direct call for one endpoint of a bridged
+  group. Only `attachmentImports` is written by hand, because the renderer must never reach it: it
+  sends the paths of dropped files. When one method must read preload state, bridge the group into a
+  const, spread it, and write only that method next to the spread, as `agent.onEvent` does.
+- For a hand-written call, use `invokeAgentForServer`. For an event, use `listen` and decode the raw
+  value. Do not call `ipcRenderer.on` directly.
+- Do not pass a bridged method by reference as an event handler, such as
+  `onClick={api.update.check}`. It forwards its first argument, Electron cannot copy the DOM event, and
+  the call rejects.
+- The preload of the browser tabs (`browser-page.ts`) has no IPC and exposes no world: a tab page gets
+  no `window.marion`. It only runs one function in the page world.
+- After a build, `bun run verify:preload` runs the built bundles, checks the rule above, and compares
+  `window.marion` with `IPC_ENDPOINTS`. A method written by hand needs an entry in
+  `HAND_WRITTEN_METHODS` of `scripts/verify-preload-bundle.ts`.
