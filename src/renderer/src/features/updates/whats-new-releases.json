@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.91.2",
+    "date": "2026-12-23",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": ["Edit or delete a payment from Marion Life in Billing. Marion Life itself does not change."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Count only the new price when you upgrade a plan on its renewal day. Before, Billing also counted the old price."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.91.1",
     "date": "2026-12-23",
     "notices": [],

@@ -169,7 +169,7 @@ export function BillingView(props: {
         description={
           <Show when={removed()}>
             {(payment) =>
-              t("billing.payments.deleteBody", {
+              t(payment().source === "life" ? "billing.payments.deleteLifeBody" : "billing.payments.deleteBody", {
                 service: t(billingServiceLabels[payment().service]),
                 date: billingDate(payment().date, text),
                 amount: usageCost(payment().amountUsd, text),

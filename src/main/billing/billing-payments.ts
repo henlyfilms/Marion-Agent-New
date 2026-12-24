@@ -6,7 +6,7 @@ import {
   billingDayDistance,
 } from "@marion/contracts/ipc";
 import { isOneOf } from "@marion/contracts/runtime-values";
-import { LIFE_PAYMENT_PREFIX, type LifeCharge, lifeBilling, lifeCharges } from "./billing-life";
+import { LIFE_PAYMENT_PREFIX, type LifeCharge, leastPlanPayment, lifeBilling, lifeCharges } from "./billing-life";
 import type { MailFact } from "./billing-mails";
 import type { BillingFile, MailEdit, SavedPayment } from "./billing-store";
 
@@ -267,6 +267,18 @@ function coversCharge(payment: KnownPayment, likely: BillingService | null, char
   );
 }
 
+function isUpgradePayment(payment: KnownPayment, charge: LifeCharge, file: BillingFile): boolean {
+  if (!charge.renews || payment.source === "life" || payment.service !== charge.service) return false;
+  if (!isOneOf(BILLING_PLAN_PROVIDERS, charge.service)) return false;
+  const least = leastPlanPayment(file.readings[charge.service]?.name ?? null);
+  return (
+    least !== null &&
+    charge.amountUsd < least &&
+    payment.amountUsd >= least &&
+    billingDayDistance(payment.date, charge.date) <= OWN_PAYMENT_DAYS
+  );
+}
+
 type ChargedSubscriptions = Map<string, Set<string>>;
 
 function isPairedCharge(
@@ -294,7 +306,10 @@ function withLifePayments(known: readonly KnownPayment[], file: BillingFile, tod
     const left: LifeCharge[] = [];
     for (const charge of charges) {
       const [match] = [...free]
-        .filter((payment) => coversCharge(payment, likely.get(payment.id) ?? null, charge))
+        .filter(
+          (payment) =>
+            coversCharge(payment, likely.get(payment.id) ?? null, charge) || isUpgradePayment(payment, charge, file),
+        )
         .toSorted((a, b) => billingDayDistance(a.date, charge.date) - billingDayDistance(b.date, charge.date));
       if (match) {
         free.delete(match);
@@ -321,7 +336,13 @@ function withLifePayments(known: readonly KnownPayment[], file: BillingFile, tod
     }
     payments.push(...added);
   }
-  return payments;
+  return payments.flatMap((payment) => {
+    const edit = payment.source === "life" ? file.lifeEdits[payment.id] : undefined;
+    if (edit === undefined) return [payment];
+    if (edit.kind === "removed") return [];
+    const { service, date, amountUsd, note } = edit;
+    return [{ ...payment, service, date, amountUsd, note, source: "typed" }];
+  });
 }
 
 export function billingPayments(file: BillingFile, today: string): KnownPayment[] {

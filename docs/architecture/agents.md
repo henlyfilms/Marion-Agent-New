@@ -552,7 +552,8 @@ does not move the switch.
   receipt, a pasted or typed payment, or an expense near that day replaces the renewal, one to one.
   When Tracking and Accounting have the same plan with different prices, only one counts. `lifeWarnings`
   tells the owner about an entry without dates and about a plan that costs more than Marion Life says.
-  The owner changes these rows only in Marion Life. The data goes when the link goes off.
+  An edit or removal of such a row stays in `lifeEdits` of the billing file. Marion Life does not change.
+  The payment of an upgrade within 3 days replaces the renewal at the old price. The data goes when the link goes off.
 - `/billing`, `/billing claude`, `/billing chatgpt` and `/billing gemini` open the payment history.
 - API credits (`billing-credits.ts`): a purchase counts as paid when it is bought. Credits left come
   from a balance that the owner typed plus later purchases minus later use, or from all purchases

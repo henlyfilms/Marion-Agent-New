@@ -103,6 +103,7 @@ export interface BillingFile {
   payments: SavedPayment[];
   mails: MailFact[];
   mailEdits: Record<string, MailEdit>;
+  lifeEdits: Record<string, MailEdit>;
   mailCursors: Record<string, MailCursor>;
   changes: BillingPlanChange[];
   reports: Partial<Record<BillingKeyProvider, CostReport>>;
@@ -125,6 +126,7 @@ export function emptyBillingFile(): BillingFile {
     payments: [],
     mails: [],
     mailEdits: {},
+    lifeEdits: {},
     mailCursors: {},
     changes: [],
     reports: {},
@@ -267,6 +269,12 @@ export function decodeBillingFile(value: unknown): BillingFile | null {
       return [{ id, service: entry.service, date, amountUsd, note, source, separate: entry.separate === true }];
     }),
     mails: records(value.mails).flatMap(mailFact),
+    lifeEdits: Object.fromEntries(
+      entries(value.lifeEdits).flatMap(([id, entry]) => {
+        const edit = mailEdit(entry);
+        return id.length > INPUT_LIMITS.identifier || edit === null ? [] : [[id, edit]];
+      }),
+    ),
     mailEdits: Object.fromEntries(
       entries(value.mailEdits).flatMap(([id, entry]) => {
         const edit = mailEdit(entry);

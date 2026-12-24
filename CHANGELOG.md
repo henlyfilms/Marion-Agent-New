@@ -6,6 +6,17 @@ All notable changes to Marion Agent are recorded here. The project follows
 
 ## [Unreleased]
 
+## [0.91.2] - 2026-12-24
+
+### Added
+
+- Edit or delete a payment from Marion Life in Billing. The change is only in Marion Agent and stays after
+  the next read.
+
+### Fixed
+
+- Count only the payment of an upgrade when it comes within 3 days of the old renewal, not the old price too.
+
 ## [0.91.1] - 2026-12-23
 
 ### Added

@@ -63,26 +63,24 @@ function BillingPaymentRow(props: { payment: BillingPayment; onEdit: () => void;
           {t(PAYMENT_SOURCES[props.payment.source])}
         </Badge>
         <span class="billing-row-amount">{usageCost(props.payment.amountUsd, text)}</span>
-        <Show when={props.payment.source !== "life"}>
-          <span class="billing-row-actions">
-            <IconButton
-              label={t("billing.payments.editOf", names())}
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => props.onEdit()}
-            >
-              <Pencil />
-            </IconButton>
-            <IconButton
-              label={t("billing.payments.deleteOf", names())}
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => props.onRemove()}
-            >
-              <Trash2 />
-            </IconButton>
-          </span>
-        </Show>
+        <span class="billing-row-actions">
+          <IconButton
+            label={t("billing.payments.editOf", names())}
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => props.onEdit()}
+          >
+            <Pencil />
+          </IconButton>
+          <IconButton
+            label={t("billing.payments.deleteOf", names())}
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => props.onRemove()}
+          >
+            <Trash2 />
+          </IconButton>
+        </span>
       </span>
     </li>
   );

@@ -274,7 +274,9 @@ export function mockBilling(): MarionDesktopApi["billing"] {
       return overview();
     },
     editPayment: async (input) => {
-      payments = payments.map((payment) => (payment.id === input.id ? { ...payment, ...input } : payment));
+      payments = payments.map((payment) =>
+        payment.id === input.id ? { ...payment, ...input, source: "typed" } : payment,
+      );
       return overview();
     },
     removePayment: async ({ id }) => {

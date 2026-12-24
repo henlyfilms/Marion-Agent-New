@@ -767,7 +767,7 @@ describe("Marion Life", () => {
     expect((await refresh()).life.state).toBe(state);
   });
 
-  it("refuses an answer that is not payments, and an edit of a payment that lives in Marion Life", async () => {
+  it("refuses an answer that is not payments, and an edit of a payment that is not there", async () => {
     life = () => Effect.succeed({ error: "failed" });
     const { refresh, service } = await open();
     expect((await refresh()).life.state).toBe("failed");
@@ -775,5 +775,28 @@ describe("Marion Life", () => {
     const edit = { id, service: "claude", date: "2026-12-09", amountUsd: 5, note: "" } as const;
     await expect(Effect.runPromise(service.editPayment(edit))).rejects.toThrow();
     await expect(Effect.runPromise(service.removePayment(id))).rejects.toThrow();
+  });
+
+  it("keeps the edits and removals of Marion Life payments after the next read and a restart", async () => {
+    life = () => Effect.succeed(answer);
+    const { refresh, service } = await open();
+    const [latest, first] = (await refresh()).payments;
+    if (!latest || !first) throw new Error("The payments are missing.");
+    const edit = { id: latest.id, service: "claude", date: latest.date, amountUsd: 108.25, note: "tax" } as const;
+    expect((await Effect.runPromise(service.editPayment(edit))).payments[0]).toMatchObject({
+      id: latest.id,
+      amountUsd: 108.25,
+      source: "typed",
+    });
+    expect((await Effect.runPromise(service.removePayment(first.id))).totals.allUsd).toBe(108.25);
+    now += 60_000;
+    expect((await refresh()).totals.allUsd).toBe(108.25);
+    const saved = decodeBillingFile(JSON.parse(await readFile(join(home, BILLING_FILE), "utf8")));
+    expect(saved?.lifeEdits).toEqual({
+      [latest.id]: { kind: "payment", service: "claude", date: latest.date, amountUsd: 108.25, note: "tax" },
+      [first.id]: { kind: "removed" },
+    });
+    await Effect.runPromise(service.removePayment(latest.id));
+    expect(service.read().payments).toEqual([]);
   });
 });

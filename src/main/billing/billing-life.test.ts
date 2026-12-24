@@ -288,7 +288,22 @@ describe("payments that Marion Life does not know", () => {
     const paid = own({ service: "chatgpt", date: "2026-12-16", amountUsd: 100 });
     const after = view([plus], [], { readings: pro, payments: [paid] });
     expect(checks(after)).toEqual([]);
-    expect(after.totals.allUsd).toBe(160);
+    expect(rows(after)).toEqual([
+      ["chatgpt", "2026-12-16", 100],
+      ["chatgpt", "2026-11-15", 20],
+      ["chatgpt", "2026-10-15", 20],
+    ]);
+    const extra = own({ service: "chatgpt", date: "2026-12-16", amountUsd: 40 });
+    expect(view([plus], [], { readings: pro, payments: [extra] }).totals.monthUsd).toBe(60);
+  });
+
+  it("does not bring back the copy of a payment that the owner removed", () => {
+    const lifeEdits = { "life:personal:a:2026-12-08": { kind: "removed" } } as const;
+    expect(rows(view([personal, business], [], { lifeEdits })).map(([, date]) => date)).toEqual([
+      "2026-11-08",
+      "2026-10-08",
+      "2026-09-08",
+    ]);
   });
 
   it("names an entry without dates until its payment is there", () => {

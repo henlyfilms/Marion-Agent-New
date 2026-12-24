@@ -41,7 +41,13 @@ import {
   type MailFact,
   readBillingMail,
 } from "./billing-mails";
-import { coveringReceipts, MAIL_PAYMENT_PREFIX, receiptPayments, uncoveredPayments } from "./billing-payments";
+import {
+  billingPayments,
+  coveringReceipts,
+  MAIL_PAYMENT_PREFIX,
+  receiptPayments,
+  uncoveredPayments,
+} from "./billing-payments";
 import { readingChange } from "./billing-plans";
 import {
   mergeColabDays,
@@ -615,7 +621,8 @@ export class BillingService {
     yield* this.#options.store.update((file) => {
       this.#refuseFuture(input.date);
       const { id, service, date, amountUsd, note } = input;
-      refuseLifePayment(id);
+      if (id.startsWith(LIFE_PAYMENT_PREFIX))
+        return withLifeEdit(file, id, { kind: "payment", service, date, amountUsd, note }, this.#today());
       if (id.startsWith(MAIL_PAYMENT_PREFIX))
         return withReceiptEdit(file, id, { kind: "payment", service, date, amountUsd, note });
       if (!file.payments.some((payment) => payment.id === id)) throw new Error(sourceText("error.billing.paymentGone"));
@@ -631,7 +638,7 @@ export class BillingService {
 
   readonly removePayment = Effect.fn("Billing.removePayment")(function* (this: BillingService, id: string) {
     yield* this.#options.store.update((file) => {
-      refuseLifePayment(id);
+      if (id.startsWith(LIFE_PAYMENT_PREFIX)) return withLifeEdit(file, id, { kind: "removed" }, this.#today());
       if (id.startsWith(MAIL_PAYMENT_PREFIX)) return withReceiptEdit(file, id, { kind: "removed" });
       return file.payments.some((payment) => payment.id === id)
         ? { ...file, payments: file.payments.filter((payment) => payment.id !== id) }
@@ -709,8 +716,10 @@ export class BillingService {
   }
 }
 
-function refuseLifePayment(id: string): void {
-  if (id.startsWith(LIFE_PAYMENT_PREFIX)) throw new Error(sourceText("error.billing.lifePayment"));
+function withLifeEdit(file: BillingFile, id: string, edit: MailEdit, today: string): BillingFile {
+  if (!billingPayments(file, today).some((payment) => payment.id === id))
+    throw new Error(sourceText("error.billing.paymentGone"));
+  return { ...file, lifeEdits: { ...file.lifeEdits, [id]: edit } };
 }
 
 const NOT_ADMIN_KEY = {

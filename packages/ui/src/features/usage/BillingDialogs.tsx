@@ -249,6 +249,7 @@ export function BillingPlanDialog(props: {
 export interface BillingPaymentDraft {
   id: string | null;
   mailId: string | null;
+  isLife: boolean;
   service: BillingService;
   date: string;
   amountUsd: number | null;
@@ -256,7 +257,7 @@ export interface BillingPaymentDraft {
 }
 
 export function newBillingPayment(today: string): BillingPaymentDraft {
-  return { id: null, mailId: null, service: "claude", date: today, amountUsd: null, note: "" };
+  return { id: null, mailId: null, isLife: false, service: "claude", date: today, amountUsd: null, note: "" };
 }
 
 export function warningPaymentDraft(warning: BillingWarning, today: string): BillingPaymentDraft | null {
@@ -269,14 +270,15 @@ export function warningPaymentDraft(warning: BillingWarning, today: string): Bil
 }
 
 export function paymentDraftOf(payment: BillingPayment): BillingPaymentDraft {
-  const { id, service, date, amountUsd, note } = payment;
-  return { id, mailId: null, service, date, amountUsd, note };
+  const { id, service, date, amountUsd, note, source } = payment;
+  return { id, mailId: null, isLife: source === "life", service, date, amountUsd, note };
 }
 
 export function mailPaymentDraft(mail: BillingMail): BillingPaymentDraft {
   return {
     id: null,
     mailId: mail.id,
+    isLife: false,
     service: mail.service ?? "other",
     date: mail.date,
     amountUsd: mail.amountUsd,
@@ -310,6 +312,9 @@ export function BillingPaymentDialog(props: {
         return props.onSave(service(), { date: date(), amountUsd, note: note().trim() });
       }}
     >
+      <Show when={draft.isLife}>
+        <p class="billing-row-line">{t("billing.form.lifeHint")}</p>
+      </Show>
       <BillingServiceField value={service()} onChange={setService} />
       <div class="billing-dialog-pair">
         <Field

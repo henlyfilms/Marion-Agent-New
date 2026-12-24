@@ -586,13 +586,22 @@ it.each([
   else expect(opened.url).toHaveBeenCalledWith("https://marionberry.app");
 });
 
-it("shows a Marion Life payment without edit and delete", async () => {
+it("edits and deletes a Marion Life payment, and says that Marion Life does not change", async () => {
   await openBilling();
   const life = row("Payments", "Google AI");
   expect(life.getByText("Marion Life")).toBeTruthy();
-  expect(life.queryByRole("button")).toBeNull();
   expect(region("Connections").getByText(/^1 AI entry\./u)).toBeTruthy();
   expect(region("API credits").getByText("$4.10 of API use this month on this Mac, at API prices")).toBeTruthy();
+  fireEvent.click(life.getByRole("button", { name: /^Delete/u }));
+  expect(await screen.findByText(/Marion Life does not change\.$/u)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull());
+  fireEvent.click(life.getByRole("button", { name: /^Edit/u }));
+  expect((await dialog()).getByText(/^This changes only this payment/u)).toBeVisible();
+  await type("Amount in USD", "7.77");
+  await press("Save");
+  await closed();
+  expect(row("Payments", "$7.77").getByText("Entered by you")).toBeVisible();
 });
 
 it("shows the history and the sums of one account", async () => {

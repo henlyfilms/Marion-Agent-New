@@ -110,7 +110,7 @@ function billingView(overview: BillingOverview) {
       source,
     })),
     aboutLifePayments:
-      "A payment with the source life is a renewal day or an expense that the user keeps in Marion Life. The user changes it there.",
+      "A payment with the source life is a renewal day or an expense that the user keeps in Marion Life. The user can correct one payment in Billing, or the subscription in Marion Life.",
     paymentsInAll: overview.payments.length,
     warnings: overview.warnings,
   };

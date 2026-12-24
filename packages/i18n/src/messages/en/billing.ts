@@ -128,6 +128,8 @@ export const messages = defineMessages("billing", {
   "billing.payments.editOf": "Edit the {service} payment of {date}",
   "billing.payments.deleteOf": "Delete the {service} payment of {date}",
   "billing.payments.deleteTitle": "Delete this payment?",
+  "billing.payments.deleteLifeBody":
+    "{service}, {date}, {amount}. Marion Agent removes it from your totals. Marion Life does not change.",
   "billing.payments.deleteBody": "{service}, {date}, {amount}. Marion Agent removes it from your totals.",
   "billing.mails.title": "Mails to check",
   "billing.mails.noSubject": "No subject",
@@ -216,6 +218,8 @@ export const messages = defineMessages("billing", {
   "billing.form.date": "Date",
   "billing.form.amount": "Amount in USD",
   "billing.form.amountHint": "Enter the amount with tax. Start a refund with a minus.",
+  "billing.form.lifeHint":
+    "This changes only this payment, and only in Marion Agent. To correct the next renewals too, change the price in Marion Life.",
   "billing.form.note": "Note",
   "billing.form.history": "Billing history",
   "billing.form.historyHint": "Open the billing page, copy the list of invoices and paste it here.",
